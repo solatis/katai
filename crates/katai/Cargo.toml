@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The stage texts are templates of askama. Its default features add the
+# encoding of a URL, which no text uses.
+askama = { version = "0.16", default-features = false, features = ["config", "derive", "std"] }
 axum = "0.8"
 clap = { version = "4", features = ["derive"] }
 directories = "6"

@@ -2,7 +2,7 @@
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start`, two
 //! transitions to one step that a value of their commands tells apart, and
-//! a template that a capability adds. It also refuses a run for a unit that
+//! a text that a capability adds. It also refuses a run for a unit that
 //! has no work item.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
@@ -13,9 +13,12 @@
 
 use std::collections::BTreeMap;
 
+use askama::Template;
+
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
-    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, step_named,
+    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, render_text,
+    step_named,
 };
 use crate::adapter::Capability;
 
@@ -73,6 +76,55 @@ pub const NO_WORK_ITEM_REFUSAL: Refusal<TestStage> = Refusal {
     variables: BTreeMap::new(),
     next: Vec::new(),
 };
+
+// The templates of the steps' texts. Each struct is the template of the step
+// that it is named for, except `HandoverTemplate`, whose text `Preview` and
+// `Show` add to their own.
+
+/// The text of `List`, with the work items in landing order.
+#[derive(Template)]
+#[template(path = "test/steps/list.md")]
+pub struct ListTemplate<'a> {
+    pub work_items: &'a [Slug],
+}
+
+#[derive(Template)]
+#[template(path = "test/steps/ask.md")]
+pub struct AskTemplate<'a> {
+    pub work_item: &'a Slug,
+}
+
+#[derive(Template)]
+#[template(path = "test/steps/work.md")]
+pub struct WorkTemplate<'a> {
+    pub work_item: &'a Slug,
+}
+
+#[derive(Template)]
+#[template(path = "test/steps/preview.md")]
+pub struct PreviewTemplate<'a> {
+    pub work_item: &'a Slug,
+}
+
+#[derive(Template)]
+#[template(path = "test/steps/show.md")]
+pub struct ShowTemplate<'a> {
+    pub work_item: &'a Slug,
+}
+
+#[derive(Template)]
+#[template(path = "test/steps/handover.md")]
+pub struct HandoverTemplate;
+
+#[derive(Template)]
+#[template(path = "test/steps/reply.md")]
+pub struct ReplyTemplate<'a> {
+    pub work_item: &'a Slug,
+}
+
+#[derive(Template)]
+#[template(path = "test/steps/report.md")]
+pub struct ReportTemplate;
 
 /// The steps of the test stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,16 +331,24 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
         .unwrap_or(TestStep::Show)
 }
 
-/// Returns the templates of a step that shows the owner the work: the
-/// template named `base`, and after it the template `handover` where the
-/// session can be handed over to a fresh one. `Preview` and `Show` are the
-/// steps of this stage whose text has a template that a capability adds.
-fn show_templates(base: &'static str, cx: &Context<TestStage>) -> Vec<&'static str> {
-    let mut templates = vec![base];
+/// Returns the run's work item, which the text of a step names.
+fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
+    // Each step whose text names the work item requires the option, so a
+    // call without it fails in `parse_call`.
+    cx.state
+        .get(&WORK_ITEM)
+        .expect("a step whose text names the work item requires it")
+}
+
+/// Returns the texts of a step that shows the owner the work: `text`, and
+/// after it the text on the handover where the session can be handed over
+/// to a fresh one.
+fn texts_with_handover(text: String, cx: &Context<TestStage>) -> Vec<String> {
+    let mut texts = vec![text];
     if cx.capabilities.contains(Capability::Handover) {
-        templates.push("handover");
+        texts.push(render_text(&HandoverTemplate));
     }
-    templates
+    texts
 }
 
 /// Returns the definition of a step that a run never skips.
@@ -296,17 +356,48 @@ fn unguarded_definition(
     name: &'static str,
     title: &'static str,
     params: &'static [Parameter],
-    templates: fn(&Context<TestStage>) -> Vec<&'static str>,
+    texts: fn(&Context<TestStage>) -> Vec<String>,
     transitions: Vec<StepTransition<TestStage>>,
 ) -> StepDefinition<TestStage> {
     StepDefinition {
         name,
         title,
         params,
-        templates,
+        texts,
         transitions,
         guard: None,
     }
+}
+
+/// Returns the definition of `List`, the step that a run starts at.
+/// No transition leads to this step, so within a run only `start` reaches
+/// it, and a run at another step refuses a call of `list`. Where there is no
+/// run, `answer_call` answers a call of `list` with it.
+fn list_definition() -> StepDefinition<TestStage> {
+    unguarded_definition(
+        "list",
+        "The work items of this run",
+        &[],
+        |cx| {
+            vec![render_text(&ListTemplate {
+                work_items: &cx.repo.work_items,
+            })]
+        },
+        vec![
+            StepTransition {
+                label: "work on the first work item",
+                to: Destination::Fixed(TestStep::Ask),
+                options: WORK_ITEM_OPTIONS,
+                values: first_work_item_values,
+            },
+            StepTransition {
+                label: "the owner picked the work item to start at",
+                to: Destination::Start,
+                options: START_AT_OPTIONS,
+                values: start_at_values,
+            },
+        ],
+    )
 }
 
 /// Returns the definition of `Reply`, which acts on the owner's reply to
@@ -316,7 +407,11 @@ fn reply_definition() -> StepDefinition<TestStage> {
         "reply",
         "Act on the owner's reply",
         WORK_ITEM_ONLY,
-        |_| vec!["reply"],
+        |cx| {
+            vec![render_text(&ReplyTemplate {
+                work_item: work_item(cx),
+            })]
+        },
         vec![
             StepTransition {
                 label: "the owner approved, and a work item follows",
@@ -369,35 +464,16 @@ impl Stage for TestStage {
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {
-            // No transition leads to this step, so within a run only `start`
-            // reaches it, and a run at another step refuses a call of
-            // `list`. Where there is no run, `answer_call` answers a call of
-            // `list` with it.
-            TestStep::List => unguarded_definition(
-                "list",
-                "The work items of this run",
-                &[],
-                |_| vec!["list"],
-                vec![
-                    StepTransition {
-                        label: "work on the first work item",
-                        to: Destination::Fixed(TestStep::Ask),
-                        options: WORK_ITEM_OPTIONS,
-                        values: first_work_item_values,
-                    },
-                    StepTransition {
-                        label: "the owner picked the work item to start at",
-                        to: Destination::Start,
-                        options: START_AT_OPTIONS,
-                        values: start_at_values,
-                    },
-                ],
-            ),
+            TestStep::List => list_definition(),
             TestStep::Ask => StepDefinition {
                 name: "ask",
                 title: "Ask for a choice",
                 params: WORK_ITEM_AND_APPROVED,
-                templates: |_| vec!["ask"],
+                texts: |cx| {
+                    vec![render_text(&AskTemplate {
+                        work_item: work_item(cx),
+                    })]
+                },
                 transitions: vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Work),
@@ -410,7 +486,11 @@ impl Stage for TestStage {
                 "work",
                 "Work on the work item",
                 WORK_PARAMS,
-                |_| vec!["work"],
+                |cx| {
+                    vec![render_text(&WorkTemplate {
+                        work_item: work_item(cx),
+                    })]
+                },
                 vec![StepTransition {
                     label: "the work is done",
                     to: Destination::Fixed(TestStep::Show),
@@ -424,7 +504,12 @@ impl Stage for TestStage {
                 "preview",
                 "Show a preview",
                 WORK_ITEM_AND_APPROVED,
-                |cx| show_templates("preview", cx),
+                |cx| {
+                    let text = render_text(&PreviewTemplate {
+                        work_item: work_item(cx),
+                    });
+                    texts_with_handover(text, cx)
+                },
                 vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Reply),
@@ -436,7 +521,12 @@ impl Stage for TestStage {
                 "show",
                 "Show the work",
                 WORK_ITEM_AND_APPROVED,
-                |cx| show_templates("show", cx),
+                |cx| {
+                    let text = render_text(&ShowTemplate {
+                        work_item: work_item(cx),
+                    });
+                    texts_with_handover(text, cx)
+                },
                 vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Reply),
@@ -449,7 +539,7 @@ impl Stage for TestStage {
                 "report",
                 "Post the report",
                 WORK_ITEM_AND_APPROVED,
-                |_| vec!["report"],
+                |_| vec![render_text(&ReportTemplate)],
                 Vec::new(),
             ),
         }

@@ -8,14 +8,16 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use proptest::prelude::*;
 
 use super::test_stage::{
-    APPROVED, CHOICE, CHOICES, Choice, LAST_SHOWN, RepoState, SELECTION, START_AT, TestStage,
-    TestStep, WORK_ITEM,
+    APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
+    PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION, START_AT, ShowTemplate,
+    TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
     Answer, Arrival, CallError, CommandOption, Context, CurrentStep, Destination, Need,
     NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal, RunState, Slug, Source,
     Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition, StepTransition, Target,
-    Token, ValueEnum, answer_call, call_state, content, parse_call, parse_target, step_named,
+    Token, ValueEnum, answer_call, call_state, content, parse_call, parse_target, render_text,
+    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -387,29 +389,36 @@ enum Response {
     Content(StepContent<TestStage>),
 }
 
-/// Returns the content of `List` with `next`.
-fn list_content(next: Vec<NextCommand<TestStage>>) -> Response {
+/// Returns the content of `List` for the work items `work_items`, with
+/// `next`.
+fn list_content(work_items: &[&str], next: Vec<NextCommand<TestStage>>) -> Response {
+    let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
     Response::Content(StepContent {
         title: "The work items of this run",
-        templates: vec!["list"],
+        texts: vec![render_text(&ListTemplate {
+            work_items: &work_items,
+        })],
         next,
     })
 }
 
-/// Returns the content of `Reply` with `next`.
-fn reply_content(next: Vec<NextCommand<TestStage>>) -> Response {
+/// Returns the content of `Reply` for `work_item`, with `next`.
+fn reply_content(work_item: &str, next: Vec<NextCommand<TestStage>>) -> Response {
     Response::Content(StepContent {
         title: "Act on the owner's reply",
-        templates: vec!["reply"],
+        texts: vec![render_text(&ReplyTemplate {
+            work_item: &slug_of(work_item),
+        })],
         next,
     })
 }
 
-/// Returns the content of `Show` with `templates`, for work item `a`.
-fn show_content(templates: Vec<&'static str>) -> Response {
+/// Returns the content titled `title` with `texts`, whose one command leads
+/// to `Reply` for work item `a`, as `Preview` and `Show` have it.
+fn shown_content(title: &'static str, texts: Vec<String>) -> Response {
     Response::Content(StepContent {
-        title: "Show the work",
-        templates,
+        title,
+        texts,
         next: vec![command(
             "the owner answered",
             Target::Step(TestStep::Reply),
@@ -420,7 +429,7 @@ fn show_content(templates: Vec<&'static str>) -> Response {
 
 /// Checks one case per shape of the test stage. A shape is one kind of
 /// behavior that a stage's step has, such as a skipped step, a transition
-/// that its values leave out or a template that a capability adds. The
+/// that its values leave out or a text that a capability adds. The
 /// values of a transition decide where its command leads and fill the
 /// options that the command shows. `state_at` gives the choices and the
 /// steps shown last as `<work item>=<value>`, where the value of a step shown
@@ -450,6 +459,8 @@ fn the_step_engine_answers_each_shape() {
     earlier_selection.insert(&SELECTION, "earlier words".to_owned());
     let handover: Capabilities = [Capability::Handover].into_iter().collect();
     let none = Capabilities::default();
+    let a = slug_of("a");
+    let show_text = || render_text(&ShowTemplate { work_item: &a });
 
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Response)> = vec![
         (
@@ -482,10 +493,13 @@ fn the_step_engine_answers_each_shape() {
             earlier_selection,
             &none,
             Query::Content(TestStep::List),
-            list_content(vec![
-                to_first(),
-                command(START_AT_PICKED, Target::Start, vec![start_at_option()]),
-            ]),
+            list_content(
+                &["a", "b"],
+                vec![
+                    to_first(),
+                    command(START_AT_PICKED, Target::Start, vec![start_at_option()]),
+                ],
+            ),
         ),
         (
             "the transition to start shows the owner's selection where its values hold it",
@@ -493,14 +507,17 @@ fn the_step_engine_answers_each_shape() {
             RunState::default(),
             &none,
             Query::Content(TestStep::List),
-            list_content(vec![
-                to_first(),
-                command(
-                    START_AT_PICKED,
-                    Target::Start,
-                    vec![start_at_option(), filled("selection", "a and b")],
-                ),
-            ]),
+            list_content(
+                &["a", "b"],
+                vec![
+                    to_first(),
+                    command(
+                        START_AT_PICKED,
+                        Target::Start,
+                        vec![start_at_option(), filled("selection", "a and b")],
+                    ),
+                ],
+            ),
         ),
         // With one work item the run has no other work item to start at, so
         // `start_at_values` leaves the transition out.
@@ -510,7 +527,7 @@ fn the_step_engine_answers_each_shape() {
             RunState::default(),
             &none,
             Query::Content(TestStep::List),
-            list_content(vec![to_first()]),
+            list_content(&["a"], vec![to_first()]),
         ),
         // The changes and the remarks lead to one step with one work item,
         // and `approved` tells them apart, so `content` finds no conflict.
@@ -520,23 +537,26 @@ fn the_step_engine_answers_each_shape() {
             state_at("a", "a=first", "a=show"),
             &none,
             Query::Content(TestStep::Reply),
-            reply_content(vec![
-                command(
-                    NEXT_WORK_ITEM,
-                    Target::Step(TestStep::Ask),
-                    vec![filled("work-item", "b"), filled("approved", "a")],
-                ),
-                command(
-                    CHANGES,
-                    Target::Step(TestStep::Show),
-                    vec![filled("work-item", "a")],
-                ),
-                command(
-                    REMARKS,
-                    Target::Step(TestStep::Show),
-                    vec![filled("work-item", "a"), filled("approved", "a")],
-                ),
-            ]),
+            reply_content(
+                "a",
+                vec![
+                    command(
+                        NEXT_WORK_ITEM,
+                        Target::Step(TestStep::Ask),
+                        vec![filled("work-item", "b"), filled("approved", "a")],
+                    ),
+                    command(
+                        CHANGES,
+                        Target::Step(TestStep::Show),
+                        vec![filled("work-item", "a")],
+                    ),
+                    command(
+                        REMARKS,
+                        Target::Step(TestStep::Show),
+                        vec![filled("work-item", "a"), filled("approved", "a")],
+                    ),
+                ],
+            ),
         ),
         (
             "the next work item with a choice skips Ask, and the changes lead to the step shown last",
@@ -544,23 +564,26 @@ fn the_step_engine_answers_each_shape() {
             state_at("a", "a=first,b=second", "a=preview"),
             &none,
             Query::Content(TestStep::Reply),
-            reply_content(vec![
-                command(
-                    NEXT_WORK_ITEM,
-                    Target::Step(TestStep::Work),
-                    vec![filled("work-item", "b"), filled("approved", "a")],
-                ),
-                command(
-                    CHANGES,
-                    Target::Step(TestStep::Preview),
-                    vec![filled("work-item", "a")],
-                ),
-                command(
-                    REMARKS,
-                    Target::Step(TestStep::Preview),
-                    vec![filled("work-item", "a"), filled("approved", "a")],
-                ),
-            ]),
+            reply_content(
+                "a",
+                vec![
+                    command(
+                        NEXT_WORK_ITEM,
+                        Target::Step(TestStep::Work),
+                        vec![filled("work-item", "b"), filled("approved", "a")],
+                    ),
+                    command(
+                        CHANGES,
+                        Target::Step(TestStep::Preview),
+                        vec![filled("work-item", "a")],
+                    ),
+                    command(
+                        REMARKS,
+                        Target::Step(TestStep::Preview),
+                        vec![filled("work-item", "a"), filled("approved", "a")],
+                    ),
+                ],
+            ),
         ),
         (
             "the last work item leaves out the transition to the next work item",
@@ -568,25 +591,28 @@ fn the_step_engine_answers_each_shape() {
             state_at("b", "", ""),
             &none,
             Query::Content(TestStep::Reply),
-            reply_content(vec![
-                // The run showed no step for `b` yet, so the changes lead to
-                // `Show`, as `last_shown` gives it then.
-                command(
-                    CHANGES,
-                    Target::Step(TestStep::Show),
-                    vec![filled("work-item", "b")],
-                ),
-                command(
-                    REMARKS,
-                    Target::Step(TestStep::Show),
-                    vec![filled("work-item", "b"), filled("approved", "b")],
-                ),
-                command(
-                    LAST_WORK_ITEM,
-                    Target::Step(TestStep::Report),
-                    vec![filled("work-item", "b"), filled("approved", "b")],
-                ),
-            ]),
+            reply_content(
+                "b",
+                vec![
+                    // The run showed no step for `b` yet, so the changes lead to
+                    // `Show`, as `last_shown` gives it then.
+                    command(
+                        CHANGES,
+                        Target::Step(TestStep::Show),
+                        vec![filled("work-item", "b")],
+                    ),
+                    command(
+                        REMARKS,
+                        Target::Step(TestStep::Show),
+                        vec![filled("work-item", "b"), filled("approved", "b")],
+                    ),
+                    command(
+                        LAST_WORK_ITEM,
+                        Target::Step(TestStep::Report),
+                        vec![filled("work-item", "b"), filled("approved", "b")],
+                    ),
+                ],
+            ),
         ),
         (
             "Ask requires the choice and lists the words of Choice, although Work takes it as optional",
@@ -596,7 +622,7 @@ fn the_step_engine_answers_each_shape() {
             Query::Content(TestStep::Ask),
             Response::Content(StepContent {
                 title: "Ask for a choice",
-                templates: vec!["ask"],
+                texts: vec![render_text(&AskTemplate { work_item: &a })],
                 next: vec![command(
                     "the owner answered",
                     Target::Step(TestStep::Work),
@@ -612,20 +638,65 @@ fn the_step_engine_answers_each_shape() {
             }),
         ),
         (
-            "a session with the handover gets the handover template",
+            "Work names its work item",
+            repo_state(&["a", "b"], None),
+            state_at("a", "", ""),
+            &none,
+            Query::Content(TestStep::Work),
+            Response::Content(StepContent {
+                title: "Work on the work item",
+                texts: vec![render_text(&WorkTemplate { work_item: &a })],
+                next: vec![command(
+                    "the work is done",
+                    Target::Step(TestStep::Show),
+                    vec![filled("work-item", "a")],
+                )],
+            }),
+        ),
+        (
+            "Preview gets the handover text as Show does",
+            repo_state(&["a", "b"], None),
+            state_at("a", "", ""),
+            &handover,
+            Query::Content(TestStep::Preview),
+            shown_content(
+                "Show a preview",
+                vec![
+                    render_text(&PreviewTemplate { work_item: &a }),
+                    render_text(&HandoverTemplate),
+                ],
+            ),
+        ),
+        (
+            "a session with the handover gets the handover text",
             repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &handover,
             Query::Content(TestStep::Show),
-            show_content(vec!["show", "handover"]),
+            shown_content(
+                "Show the work",
+                vec![show_text(), render_text(&HandoverTemplate)],
+            ),
         ),
         (
-            "a session without the handover gets no handover template",
+            "a session without the handover gets no handover text",
             repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &none,
             Query::Content(TestStep::Show),
-            show_content(vec!["show"]),
+            shown_content("Show the work", vec![show_text()]),
+        ),
+        (
+            "Report has a text without values and no command",
+            repo_state(&["a", "b"], None),
+            state_at("b", "", ""),
+            &none,
+            Query::Content(TestStep::Report),
+            Response::Content(StepContent {
+                title: "Post the report",
+                texts: vec![render_text(&ReportTemplate)],
+                next: Vec::new(),
+            }),
         ),
     ];
 
@@ -640,6 +711,55 @@ fn the_step_engine_answers_each_shape() {
             Query::Content(s) => Response::Content(content(s, &cx)),
         };
         assert_eq!(actual, expected, "{name}");
+    }
+}
+
+proptest! {
+    #[test]
+    fn each_step_has_its_own_text_with_the_values_of_its_run(
+        // No text of the test stage has a word of this form, so a slug that
+        // a text holds came from the run.
+        work_items in proptest::collection::vec("zq[0-9]{6}", 1..4),
+    ) {
+        let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
+        let current = work_items[0].clone();
+        let mut state = RunState::default();
+        state.insert(&WORK_ITEM, current.clone());
+        let repo = RepoState { work_items, selection: None };
+        let handover: Capabilities = [Capability::Handover].into_iter().collect();
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover };
+        let texts_of = |s| content(s, &cx).texts;
+
+        // The entries of the loop form one block of lines, with one empty
+        // line before it and one after it.
+        let entries: Vec<String> = repo.work_items.iter().map(|i| format!("- `{i}`")).collect();
+        let block = format!("\n\n{}\n\n", entries.join("\n"));
+        let list = &texts_of(TestStep::List)[0];
+        prop_assert!(list.contains(&block), "{}", list);
+
+        let on_a_work_item = [
+            TestStep::Ask,
+            TestStep::Work,
+            TestStep::Preview,
+            TestStep::Show,
+            TestStep::Reply,
+        ];
+        for s in on_a_work_item {
+            let text = &texts_of(s)[0];
+            prop_assert!(text.contains(current.as_str()), "{:?}: {}", s, text);
+        }
+
+        // Each template names its file by hand, and two templates that name
+        // one file by mistake give one text. The second text of `Show` is
+        // the one on the handover.
+        let mut texts: Vec<String> = TestStage::STEPS
+            .iter()
+            .map(|s| texts_of(*s)[0].clone())
+            .collect();
+        texts.push(texts_of(TestStep::Show)[1].clone());
+        for (at, text) in texts.iter().enumerate() {
+            prop_assert!(!texts[at + 1..].contains(text), "two templates give: {}", text);
+        }
     }
 }
 
@@ -1065,7 +1185,7 @@ fn broken_definition(
         name,
         title: name,
         params: &[],
-        templates: |_| Vec::new(),
+        texts: |_| Vec::new(),
         transitions: to
             .map(|s| StepTransition {
                 label: "go",

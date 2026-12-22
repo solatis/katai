@@ -1,0 +1,5 @@
+# A stage text is a file below `stages/` at the root of the repository. The
+# `path` of its template starts there, as `test/steps/ask.md`, and is the only
+# form in which the code names the file.
+[general]
+dirs = ["../../stages"]

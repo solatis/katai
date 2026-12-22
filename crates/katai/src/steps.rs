@@ -4,18 +4,19 @@
 //! A run is the calls that a session makes of the steps of one stage, from a
 //! call of `start` on.
 //! A stage names its steps as one enum and declares each option that a
-//! session reports as a typed key. For each step it gives the templates that
-//! make up the step's text, its transitions, which are the ways the step can
-//! end, each with the command that the session runs next, and a guard that
-//! makes a run skip the step where the guard fails.
+//! session reports as a typed key. For each step it gives the texts of the
+//! step, each filled in from a template of its own, its transitions, which
+//! are the ways the step can end, each with the command that the session
+//! runs next, and a guard that makes a run skip the step where the guard
+//! fails.
 //! A call names a step, or `start`, which starts a run. A call whose step
 //! and options parse answers with a step or with a refusal, the reason why
 //! the stage says no to it, and any other call fails with a `CallError`. A
 //! call of `start` answers with the step that a run starts at, which the
 //! stage computes.
-//! The step engine answers which templates a step takes and which commands
-//! end it, for the run state and the capabilities of the calling session,
-//! and it prints nothing.
+//! The step engine answers which texts a step has and which commands end it,
+//! for the run state and the capabilities of the calling session, and it
+//! prints nothing.
 //! A run keeps each value under the name of its key, in a map of the same
 //! form, `RunState`, whatever its stage. A key is declared once with its name
 //! and its type, and a read through the key gives the value back as that
@@ -26,6 +27,8 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
+
+use askama::Template;
 
 use crate::adapter::Capabilities;
 
@@ -99,6 +102,13 @@ pub struct Slug(String);
 impl Slug {
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// Prints the slug as its text, so that a template can name it.
+impl fmt::Display for Slug {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -567,8 +577,8 @@ pub trait Stage: Sized + 'static {
 
 /// What `answer_call`, `content` and the other functions of the step engine
 /// read of a run: what the stage read from the repository, the run state and
-/// the capabilities of the calling session, which decide the templates that
-/// a step shows.
+/// the capabilities of the calling session, which decide the texts that a
+/// step has.
 pub struct Context<'a, S: Stage> {
     pub repo: &'a S::RepoState,
     pub state: &'a RunState,
@@ -601,16 +611,16 @@ pub struct StepTransition<S: Stage> {
 }
 
 /// One step of a stage: its name as a command line and the log carry it,
-/// its title, the options that a call of it accepts, the templates of its
-/// text for a run, its transitions, and its guard, which is `None` for a
-/// step that a run never skips (ADR-10).
-/// `templates` returns the names of the templates, each the name of a text
-/// of the step, in the order of the text.
+/// its title, the options that a call of it accepts, its texts for a run,
+/// its transitions, and its guard, which is `None` for a step that a run
+/// never skips (ADR-10).
+/// `texts` returns the texts that make up the step for a run, in the order
+/// in which a session reads them, with their values filled in.
 pub struct StepDefinition<S: Stage> {
     pub name: &'static str,
     pub title: &'static str,
     pub params: &'static [Parameter],
-    pub templates: fn(&Context<S>) -> Vec<&'static str>,
+    pub texts: fn(&Context<S>) -> Vec<String>,
     pub transitions: Vec<StepTransition<S>>,
     pub guard: Option<fn(&Context<S>) -> bool>,
 }
@@ -652,6 +662,18 @@ impl<S: Stage> PartialEq for Target<S> {
 }
 
 impl<S: Stage> Eq for Target<S> {}
+
+/// Returns the text of template `t` with its values filled in.
+///
+/// # Panics
+///
+/// Panics with the name of the template's type where a value cannot be
+/// printed, which is a fault of katai's code (ADR-10). No value of a stage
+/// fails to print, and the text is written into a string, which cannot fail.
+pub fn render_text(t: &impl Template) -> String {
+    t.render()
+        .unwrap_or_else(|e| panic!("`{}` does not render: {e}", std::any::type_name_of_val(t)))
+}
 
 /// The reason why a stage says no to a call, which the call gets in place
 /// of a step (ADR-10).
@@ -1254,12 +1276,13 @@ fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<Next
     })
 }
 
-/// What the step engine answers for a step: its title, the names of its
-/// templates in order, and the command of each transition that the run
-/// offers, in the order of the definition's transitions.
+/// What the step engine answers for a step: its title, its finished texts in
+/// the order in which a session reads them, and the command of each
+/// transition that the run offers, in the order of the definition's
+/// transitions.
 pub struct StepContent<S: Stage> {
     pub title: &'static str,
-    pub templates: Vec<&'static str>,
+    pub texts: Vec<String>,
     pub next: Vec<NextCommand<S>>,
 }
 
@@ -1267,7 +1290,7 @@ impl<S: Stage> fmt::Debug for StepContent<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StepContent")
             .field("title", &self.title)
-            .field("templates", &self.templates)
+            .field("texts", &self.texts)
             .field("next", &self.next)
             .finish()
     }
@@ -1275,17 +1298,20 @@ impl<S: Stage> fmt::Debug for StepContent<S> {
 
 impl<S: Stage> PartialEq for StepContent<S> {
     fn eq(&self, other: &Self) -> bool {
-        self.title == other.title && self.templates == other.templates && self.next == other.next
+        self.title == other.title && self.texts == other.texts && self.next == other.next
     }
 }
 
-/// Returns the content of step `s` for the context: its title, the
-/// templates that its definition gives for the run state and the
-/// capabilities, and the command of each transition that the run offers.
+/// Returns the content of step `s` for the context: its title, the texts
+/// that its definition gives for the run state and the capabilities, and the
+/// command of each transition that the run offers.
 /// Panics with the `StageDefect` of the first transition that the run
 /// offers and that has one, and with `ConflictingTransitions` where two of
-/// the step's commands cannot be told apart. A transition that the run does not
-/// offer is not checked.
+/// the step's commands cannot be told apart. A transition that the run does
+/// not offer is not checked.
+/// A text may also panic where the run state lacks a value that it names and
+/// that a call of the step requires, so the caller passes the run state of a
+/// call that `parse_call` checked.
 pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
     // A transition whose values leave it out gives no command.
@@ -1297,7 +1323,7 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     check_distinct(s, &next);
     StepContent {
         title: definition.title,
-        templates: (definition.templates)(cx),
+        texts: (definition.texts)(cx),
         next,
     }
 }
