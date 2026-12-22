@@ -380,17 +380,17 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         },
     };
-    let t = unit_of_feed(1);
+    let u = unit_of_feed(1);
     let words = vec![
         format_truncation_warning(&truncation),
         missing_warning(&missing),
-        damaged_warning(&t, &refused()),
+        damaged_warning(&u, &refused()),
     ];
     let warnings = TaskWarnings(vec![
         LogWarning::TruncatedAtLoad(truncation),
         LogWarning::MissingAtLoad(missing),
         LogWarning::DamagedAtLoad {
-            unit: t,
+            unit: u,
             error: refused(),
         },
         LogWarning::TruncateFailed {

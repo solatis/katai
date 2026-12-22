@@ -437,10 +437,10 @@ impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotAnEvent { source } => write!(f, "the line is no event: {source}"),
-            Self::WrongUnit { found: Some(t) } => write!(
+            Self::WrongUnit { found: Some(u) } => write!(
                 f,
                 "the line names unit {} of {}, which is not the unit of this log",
-                t.number, t.repository
+                u.number, u.repository
             ),
             Self::WrongUnit { found: None } => {
                 write!(f, "the line names no unit, and it lies in a unit's log")

@@ -438,10 +438,10 @@ pub fn units_folder(data_folder: &Path, repository: &str) -> PathBuf {
         .join(UNITS_FOLDER)
 }
 
-/// Returns the folder of the unit `t`, as
+/// Returns the folder of the unit `u`, as
 /// `repos/feed-518cce/units/0041/`.
-pub fn unit_folder(data_folder: &Path, t: &UnitKey) -> PathBuf {
-    units_folder(data_folder, &t.repository).join(unit_folder_name(t.number))
+pub fn unit_folder(data_folder: &Path, u: &UnitKey) -> PathBuf {
+    units_folder(data_folder, &u.repository).join(unit_folder_name(u.number))
 }
 
 /// The name of a log's file, in a unit's folder and in the data folder
@@ -482,10 +482,10 @@ pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
-/// Returns the path of the log of the unit `t`, `events.jsonl` in the
+/// Returns the path of the log of the unit `u`, `events.jsonl` in the
 /// unit's folder.
-pub fn unit_log_path(data_folder: &Path, t: &UnitKey) -> PathBuf {
-    unit_folder(data_folder, t).join(LOG_FILE)
+pub fn unit_log_path(data_folder: &Path, u: &UnitKey) -> PathBuf {
+    unit_folder(data_folder, u).join(LOG_FILE)
 }
 
 /// Returns the number of the unit whose folder has the name `name`, or

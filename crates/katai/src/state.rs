@@ -143,8 +143,8 @@ impl Folds for UnitLog {
 pub fn next_unit_number<'a>(known: impl IntoIterator<Item = &'a UnitKey>, repository: &str) -> u32 {
     known
         .into_iter()
-        .filter(|t| t.repository == repository)
-        .map(|t| t.number)
+        .filter(|u| u.repository == repository)
+        .map(|u| u.number)
         .max()
         // The addition stops at the highest number there is, and the claim
         // of the folder then fails with `NoUnitNumberLeft`.
@@ -411,12 +411,12 @@ pub enum UnitLoad {
     Failed(LogLoadError),
 }
 
-/// Looks for the log of the unit `t` in `data_folder`, catches it up from
+/// Looks for the log of the unit `u` in `data_folder`, catches it up from
 /// its first line and opens it at its end. The start and the load of a new
 /// unit in a running server call it, so both load a unit's log one way.
 /// It makes no log, so a folder that was claimed before a crash stays as it
 /// is.
-pub fn load_unit(data_folder: &Path, t: &UnitKey) -> UnitLoad {
+pub fn load_unit(data_folder: &Path, u: &UnitKey) -> UnitLoad {
     // We read the unit's log into its state and only then open it for
     // writes, so that the truncation of an unfinished end drops only what
     // the state did not apply.
@@ -426,7 +426,7 @@ pub fn load_unit(data_folder: &Path, t: &UnitKey) -> UnitLoad {
     // 3. We open the log for writes at the cursor's offset.
 
     // 1. look for the log
-    let path = unit_log_path(data_folder, t);
+    let path = unit_log_path(data_folder, u);
     // A path that the disk refuses to look at counts as a log that is
     // there, and the read of its lines then fails and says why.
     if let Ok(false) = path.try_exists() {
@@ -434,7 +434,7 @@ pub fn load_unit(data_folder: &Path, t: &UnitKey) -> UnitLoad {
     }
 
     // 2. catch the cursor up
-    let unread = LogCursor::new(path.clone(), UnitLog(t.clone()));
+    let unread = LogCursor::new(path.clone(), UnitLog(u.clone()));
     let (state, caught_up) = catch_up(None, &unread);
     let (moved, missing) = match caught_up {
         Ok(read) => read,
@@ -461,13 +461,13 @@ pub fn load_unit(data_folder: &Path, t: &UnitKey) -> UnitLoad {
     }
 }
 
-/// Takes what the load of the unit `t` found into what the start of
+/// Takes what the load of the unit `u` found into what the start of
 /// `data_folder` has built so far, the logs `l` and the report `r`. Fails
 /// with `NewerVersion`.
 fn with_unit(
     data_folder: &Path,
     (mut l, mut r): (LoadedLogs, StartReport),
-    t: UnitKey,
+    u: UnitKey,
 ) -> Result<(LoadedLogs, StartReport), StateError> {
     // We load the unit's log and sort what the load found by the start's
     // rule: which unit is started, which is damaged, which stops the
@@ -481,12 +481,12 @@ fn with_unit(
     // 3. We report the truncation and the missing files of the log.
 
     // 1. load the log
-    let found = load_unit(data_folder, &t);
+    let found = load_unit(data_folder, &u);
 
     // 2. sort the outcome
     let (truncation, missing) = match found {
         UnitLoad::NoLog => {
-            r.folders_without_unit.push(t);
+            r.folders_without_unit.push(u);
             return Ok((l, r));
         }
         // This program would show the unit of a newer katai wrong.
@@ -497,13 +497,13 @@ fn with_unit(
                     ..
                 },
             ..
-        }) => return Err(StateError::NewerVersion { unit: t, source }),
+        }) => return Err(StateError::NewerVersion { unit: u, source }),
         // An unknown kind, a version below the first, or a log that cannot
         // be read, truncated or opened. ADR-5 stops a start only for a newer
         // version of a kind, so that the user runs the newer katai, which
         // reads the unit.
         UnitLoad::Failed(LogLoadError { error, missing }) => {
-            l.units.insert(t, UnitStatus::Damaged(error));
+            l.units.insert(u, UnitStatus::Damaged(error));
             // The files that a read found missing are still reported.
             (None, missing)
         }
@@ -516,9 +516,9 @@ fn with_unit(
             missing,
         }) => {
             if log.state.is_some() {
-                l.units.insert(t, UnitStatus::Ok(log));
+                l.units.insert(u, UnitStatus::Ok(log));
             } else {
-                r.folders_without_unit.push(t);
+                r.folders_without_unit.push(u);
             }
             (truncation, missing)
         }
@@ -585,5 +585,5 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     // 4. load each unit's log
     units
         .into_iter()
-        .try_fold((loaded, report), |l, t| with_unit(data_folder, l, t))
+        .try_fold((loaded, report), |l, u| with_unit(data_folder, l, u))
 }

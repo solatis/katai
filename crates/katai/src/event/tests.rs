@@ -209,8 +209,8 @@ pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
 fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, RecordedEvent)> {
     prop_oneof![
         a_recorded(&RootLog, drawn_root_event()).prop_map(|r| (AnyLog::Root(RootLog), r)),
-        a_unit_key().prop_flat_map(|t| {
-            let log = UnitLog(t);
+        a_unit_key().prop_flat_map(|u| {
+            let log = UnitLog(u);
             a_recorded(&log, drawn_unit_event()).prop_map(move |r| (AnyLog::Unit(log.clone()), r))
         }),
     ]

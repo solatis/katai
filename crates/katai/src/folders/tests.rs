@@ -399,8 +399,8 @@ proptest::proptest! {
                 numbers.iter().map(|number| UnitKey { repository: repository.clone(), number: *number })
             })
             .collect();
-        for t in &expected {
-            fs::create_dir_all(unit_folder(tmp.path(), t)).unwrap();
+        for u in &expected {
+            fs::create_dir_all(unit_folder(tmp.path(), u)).unwrap();
         }
         proptest::prop_assert_eq!(list_units(tmp.path()).unwrap(), expected);
     }

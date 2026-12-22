@@ -384,9 +384,9 @@ fn missing_warning(m: &MissingFileInLog) -> String {
     )
 }
 
-/// Returns the warning of the unit `t`, damaged by the error `e`.
-fn damaged_warning(t: &UnitKey, e: &LogError) -> String {
-    format!("{t} is damaged and takes no command: {e}")
+/// Returns the warning of the unit `u`, damaged by the error `e`.
+fn damaged_warning(u: &UnitKey, e: &LogError) -> String {
+    format!("{u} is damaged and takes no command: {e}")
 }
 
 /// Returns one line for each thing that the read of the logs `l` in
@@ -397,14 +397,14 @@ fn damaged_warning(t: &UnitKey, e: &LogError) -> String {
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
     let missing = r.missing.iter().map(missing_warning);
-    let damaged = l.units.iter().filter_map(|(t, s)| match s {
-        UnitStatus::Damaged(e) => Some(damaged_warning(t, e)),
+    let damaged = l.units.iter().filter_map(|(u, s)| match s {
+        UnitStatus::Damaged(e) => Some(damaged_warning(u, e)),
         UnitStatus::Ok(_) => None,
     });
-    let without_unit = r.folders_without_unit.iter().map(|t| {
+    let without_unit = r.folders_without_unit.iter().map(|u| {
         format!(
             "the folder {} holds no unit",
-            unit_folder(data_folder, t).display()
+            unit_folder(data_folder, u).display()
         )
     });
     truncations

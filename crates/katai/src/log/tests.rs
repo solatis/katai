@@ -35,8 +35,8 @@ fn a_log_and_its_recorded(
     prop_oneof![
         prop::collection::vec(a_recorded(&RootLog, drawn_root_event()), count)
             .prop_map(|r| (AnyLog::Root(RootLog), r)),
-        a_unit_key().prop_flat_map(move |t| {
-            let log = UnitLog(t);
+        a_unit_key().prop_flat_map(move |u| {
+            let log = UnitLog(u);
             prop::collection::vec(a_recorded(&log, drawn_unit_event()), of_a_unit.clone())
                 .prop_map(move |r| (AnyLog::Unit(log.clone()), r))
         }),
@@ -214,9 +214,9 @@ proptest! {
 #[test]
 fn a_unit_log_without_its_folder_is_not_opened_on_disk() {
     let tmp = TempDir::new().unwrap();
-    let t = unit_of_feed(41);
+    let u = unit_of_feed(41);
     assert!(matches!(
-        open_log(&unit_log_path(tmp.path(), &t), UnitLog(t), 0),
+        open_log(&unit_log_path(tmp.path(), &u), UnitLog(u), 0),
         Err(LogError::NotOpened { .. })
     ));
     // The open makes no folder for a unit that nobody claimed.
@@ -227,17 +227,17 @@ fn a_unit_log_without_its_folder_is_not_opened_on_disk() {
 /// folder, as the claim of the unit's number does.
 fn a_claimed_unit() -> (TempDir, UnitKey) {
     let tmp = TempDir::new().unwrap();
-    let t = unit_of_feed(41);
-    claim_unit_folder(&units_folder(tmp.path(), &t.repository), t.number).unwrap();
-    (tmp, t)
+    let u = unit_of_feed(41);
+    claim_unit_folder(&units_folder(tmp.path(), &u.repository), u.number).unwrap();
+    (tmp, u)
 }
 
 #[test]
 fn read_after_names_a_file_that_is_gone_on_disk() {
-    let (tmp, t) = a_claimed_unit();
-    let path = unit_log_path(tmp.path(), &t);
+    let (tmp, u) = a_claimed_unit();
+    let path = unit_log_path(tmp.path(), &u);
     copy_fixture("missing-file.jsonl", &path);
-    let r = read_after(&path, &UnitLog(t), 0, 0).unwrap();
+    let r = read_after(&path, &UnitLog(u), 0, 0).unwrap();
     assert_eq!(r.events.len(), 1);
     assert_eq!(
         r.missing,
@@ -443,11 +443,11 @@ fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FileP
 /// What `read_and_open` gives for one log.
 type ReadAndOpened<L> = (ReadLines, OpenLog<L>, Option<Truncation>);
 
-/// Reads and opens the root log and the log of the unit `t`.
-fn open_both(data_folder: &Path, t: &UnitKey) -> (ReadAndOpened<RootLog>, ReadAndOpened<UnitLog>) {
+/// Reads and opens the root log and the log of the unit `u`.
+fn open_both(data_folder: &Path, u: &UnitKey) -> (ReadAndOpened<RootLog>, ReadAndOpened<UnitLog>) {
     (
         read_and_open(&root_log_path(data_folder), RootLog).unwrap(),
-        read_and_open(&unit_log_path(data_folder, t), UnitLog(t.clone())).unwrap(),
+        read_and_open(&unit_log_path(data_folder, u), UnitLog(u.clone())).unwrap(),
     )
 }
 
@@ -475,16 +475,16 @@ proptest! {
         // 1. open the two logs
         let tmp = TempDir::new().unwrap();
         let data = tmp.path().join("data");
-        let t = unit_of_feed(1);
+        let u = unit_of_feed(1);
         make_folder(&data).unwrap();
         let mut root = read_and_open(&root_log_path(&data), RootLog).unwrap().1;
-        let claimed = claim_unit_folder(&units_folder(&data, &t.repository), t.number).unwrap();
+        let claimed = claim_unit_folder(&units_folder(&data, &u.repository), u.number).unwrap();
         // The claim made the unit's folder below `units_folder`, and
         // the open looks for the log below `unit_folder`. The two
         // functions have to give one path, or the open finds no folder.
-        let folder = unit_folder(&data, &t);
-        prop_assert_eq!(claimed, (t.number, folder.clone()));
-        let mut unit = read_and_open(&unit_log_path(&data, &t), UnitLog(t.clone())).unwrap().1;
+        let folder = unit_folder(&data, &u);
+        prop_assert_eq!(claimed, (u.number, folder.clone()));
+        let mut unit = read_and_open(&unit_log_path(&data, &u), UnitLog(u.clone())).unwrap().1;
 
         // 2. record each event
         // An index after the last event means that the logs are not opened
@@ -493,8 +493,8 @@ proptest! {
         let (mut in_root, mut in_unit, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());
         for (i, (event, origin, files)) in drawn.iter().enumerate() {
             if i == reopen_at {
-                let (r, u) = open_both(&data, &t);
-                (root, unit) = (r.1, u.1);
+                let (r, opened) = open_both(&data, &u);
+                (root, unit) = (r.1, opened.1);
             }
             // The match has no catch-all, so a new kind does not compile
             // until this test records it through its log.
@@ -514,7 +514,7 @@ proptest! {
                     let (log, r) = unit.append(k, origin_of(origin), given).unwrap();
                     unit = log;
                     prop_assert_eq!(unit.end(), fs::metadata(unit.path()).unwrap().len());
-                    prop_assert_eq!(&r.meta, &meta_expected(Some(&t), origin));
+                    prop_assert_eq!(&r.meta, &meta_expected(Some(&u), origin));
                     // The digest has a test of its own, on bytes whose
                     // SHA-256 is published.
                     let named: Vec<_> = r.files.iter().map(|f| (f.path.clone(), f.size)).collect();
@@ -530,7 +530,7 @@ proptest! {
         }
 
         // 3. read both logs back
-        let ((root, _, root_truncation), (unit, _, unit_truncation)) = open_both(&data, &t);
+        let ((root, _, root_truncation), (unit, _, unit_truncation)) = open_both(&data, &u);
         prop_assert_eq!(root.events, in_root);
         prop_assert_eq!(unit.events, in_unit);
         prop_assert_eq!((root_truncation, unit_truncation), (None, None));
@@ -544,13 +544,13 @@ proptest! {
 /// Makes the folder of unit 41 of `feed-518cce` in a temporary data
 /// folder and opens the unit's log, which is not there yet, for writes.
 fn a_unit_log() -> (TempDir, UnitKey, OpenLog<UnitLog>) {
-    let (tmp, t) = a_claimed_unit();
+    let (tmp, u) = a_claimed_unit();
     // The log is not there, so it opens at offset 0 and nothing is
     // truncated, and the test keeps only the open log.
-    let log = open_log(&unit_log_path(tmp.path(), &t), UnitLog(t.clone()), 0)
+    let log = open_log(&unit_log_path(tmp.path(), &u), UnitLog(u.clone()), 0)
         .unwrap()
         .0;
-    (tmp, t, log)
+    (tmp, u, log)
 }
 
 fn at_a_fixed_time() -> Origin {
@@ -649,7 +649,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
     ];
     for (name, before, files, expected) in rows {
         // 1. put what lies there before
-        let (tmp, t, log) = a_unit_log();
+        let (tmp, u, log) = a_unit_log();
         let folder = log.folder().to_path_buf();
         let (log, events_before, kept) = match before {
             Before::Nothing => (log, 0, None),
@@ -668,7 +668,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
                 (log, 1, Some(p))
             }
         };
-        let log_before = fs::read(unit_log_path(tmp.path(), &t)).unwrap();
+        let log_before = fs::read(unit_log_path(tmp.path(), &u)).unwrap();
 
         // 2. append and expect the refusal
         let refused = match log.append(UnitStarted {}, at_a_fixed_time(), files) {
@@ -679,10 +679,10 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         assert_eq!(refused, expected, "{name}");
 
         // 3. compare the log and the file
-        let log_after = fs::read(unit_log_path(tmp.path(), &t)).unwrap();
+        let log_after = fs::read(unit_log_path(tmp.path(), &u)).unwrap();
         assert_eq!(log_after, log_before, "{name}");
         let (read, _, truncation) =
-            read_and_open(&unit_log_path(tmp.path(), &t), UnitLog(t.clone())).unwrap();
+            read_and_open(&unit_log_path(tmp.path(), &u), UnitLog(u.clone())).unwrap();
         assert_eq!(
             (read.events.len(), truncation),
             (events_before, None),
@@ -705,7 +705,7 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     // 2. An event that brings the path again is refused.
 
     // 1. bring one path twice
-    let (tmp, t, log) = a_unit_log();
+    let (tmp, u, log) = a_unit_log();
     let brings = || EventFile {
         path: file_path("messages/b.md"),
         bytes: b"second".to_vec(),
@@ -714,7 +714,7 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     assert!(matches!(refused, Err(LogError::FileExists { .. })));
 
     // 2. bring the path again
-    let log = read_and_open(&unit_log_path(tmp.path(), &t), UnitLog(t))
+    let log = read_and_open(&unit_log_path(tmp.path(), &u), UnitLog(u))
         .unwrap()
         .1;
     let again = log.append(UnitStarted {}, at_a_fixed_time(), vec![brings()]);
