@@ -471,9 +471,11 @@ pub enum StageDefect {
         transition: &'static str,
         option: &'static str,
     },
-    /// Two transitions of `step` lead to one target, and one call can match
-    /// the commands of both, so a call cannot tell which one the session
-    /// took. `first` and `second` are their labels.
+    /// Two transitions of `step` lead to one target, which is `start` or the
+    /// step reached once the steps whose guard fails are skipped, and one
+    /// call can match the commands of both by the rule of `call_matches`, so
+    /// a call cannot tell which one the session took. `first` and `second`
+    /// are their labels.
     ConflictingTransitions {
         stage: &'static str,
         step: &'static str,
@@ -657,13 +659,14 @@ impl<S: Stage> Eq for Target<S> {}
 /// It names the template that gives the reason, the variables that the
 /// template reads, and the commands with which the session can go on, so
 /// that the text tells the session how to recover. A refusal is no step: it
-/// has no templates of a step and no transitions.
+/// has one template and a list of commands, and no step definition with its
+/// templates and transitions.
 pub struct Refusal<S: Stage> {
     /// The path of the template without `.md`. A stage's own refusal names
     /// it from the stage's folder, as `refusals/no-work-item`, and a refusal
     /// that any stage gives names it from `stages/shared/`, as
-    /// `errors/<error>`, so the first word of the path says which folder
-    /// holds it.
+    /// `errors/<error>`, so a path that starts with `errors/` names the
+    /// shared folder, and a stage's own refusals sit in other folders.
     pub template: &'static str,
     /// The named texts that the template reads.
     pub variables: BTreeMap<&'static str, String>,
@@ -694,8 +697,10 @@ impl<S: Stage> PartialEq for Refusal<S> {
 /// The template of the refusal of a call of a step that the run's step
 /// does not offer, among the errors that every stage shares.
 /// Its variables are `stage`, `current_step`, the step that the run is at,
-/// `target`, the step that the call named, and `call`, the call's options
-/// as it sent them, and its commands are those that the run offers.
+/// `target`, the step that the call named, which is never `start`, and
+/// `call`, each option of the call that the target accepts, as `--name text`
+/// with the text of the parsed value, in the order of the names. Its
+/// commands are those that the run offers.
 pub const CALL_NOT_OFFERED: &str = "errors/call-not-offered";
 
 // The step engine
@@ -832,6 +837,9 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> S::Step {
 
 /// Panics with `ReservedStepName` where step `s` is named `start`, because
 /// a call of `start` starts a run, so no call can reach the step.
+/// The engine checks only the steps that it reaches: the step that `start`
+/// answers and the target of each command that `content` builds, so a step
+/// named `start` that nothing leads to is not found.
 fn check_name<S: Stage>(s: S::Step) {
     if S::definition(s).name == START {
         panic_with_defect(&StageDefect::ReservedStepName { stage: S::NAME });
@@ -964,10 +972,10 @@ fn unfilled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need
         .collect()
 }
 
-/// Says whether a call whose options have the texts `texts` holds the
-/// options of command `c`: the options that `c` filled, with their texts,
-/// each option that `c` requires of the agent, and no other option except
-/// those that `c` leaves to the agent.
+/// Says whether a call whose options have the texts `texts` matches command
+/// `c`. It does where the call, leaving out the options that `c` leaves to
+/// the agent, holds exactly the options that `c` filled with the same texts,
+/// and holds each option that `c` requires of the agent.
 /// It takes texts, not a `RunState`, so that `commands_conflict` can build
 /// a candidate call from the texts of two commands without a value of a
 /// key's type.
@@ -1071,7 +1079,8 @@ impl<S: Stage> PartialEq for Answer<S> {
 }
 
 /// The step that a run is at, with the commands that the run offers there,
-/// which `answer_call` holds a call against.
+/// which `answer_call` holds a call against. `next` is what `content`
+/// returned for the step, whose commands `check_distinct` has checked.
 pub struct CurrentStep<'a, S: Stage> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
@@ -1093,8 +1102,10 @@ impl<S: Stage> Copy for CurrentStep<'_, S> {}
 /// gives the call.
 /// A call of `start` gets the stage's refusal, or the stage's initial step
 /// or the first step after it whose guard passes. A call of a step gets
-/// that step where it is the run's own or a command of the run leads to
-/// it, and the refusal `CALL_NOT_OFFERED` otherwise.
+/// that step where it is the run's own step, or where the call holds the
+/// options of a command of the run that leads to it (`call_matches`). Where
+/// there is no run, it gets the step that it names, and otherwise the
+/// refusal `CALL_NOT_OFFERED`.
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
 pub fn answer_call<S: Stage>(
@@ -1117,10 +1128,12 @@ pub fn answer_call<S: Stage>(
     // 3. We answer a step, or refuse it.
 
     // 1. find the matching command
-    // `check_distinct` lets at most one command to a target match a call,
-    // so the first match is the only one.
+    // `current_step.next` comes from `content`, which runs `check_distinct`,
+    // so at most one command to a target matches a call and the first match
+    // is the only one.
     // `texts` holds the text of each option of `call` that the target
-    // accepts, built once for every command.
+    // accepts, built once for every command. `RunState` offers a value only
+    // by the name of its key, so the target's parameters give the names.
     let texts: BTreeMap<&'static str, String> = params_of(t)
         .iter()
         .filter_map(|p| call.text_of(p.key.name).map(|text| (p.key.name, text)))
@@ -1135,8 +1148,8 @@ pub fn answer_call<S: Stage>(
 
     match t {
         // 2. answer start
-        // `?` passes a refusal through. A refusal has no guard and no name,
-        // so the skips and the check of the name do not apply to it.
+        // `?` returns the stage's refusal as the answer. A refusal is no
+        // step, so no guard skips it and no step name is checked.
         Target::Start => {
             let s = first_enabled(S::initial(cx)?, cx);
             check_name::<S>(s);
@@ -1146,8 +1159,9 @@ pub fn answer_call<S: Stage>(
             })
         }
         // 3. answer a step
-        // A call of the run's own step is accepted by its name alone,
-        // whatever its options.
+        // A call of the run's own step prints it again, whatever its
+        // options, because it writes no event (ADR-10). Only a call of
+        // another step has to match a command.
         Target::Step(s) => match (taken, current_step) {
             (Some(arrival), _) => Ok(Answer { step: s, arrival }),
             (None, None) => Ok(Answer {
@@ -1196,8 +1210,8 @@ fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<Next
     //    for. The values are therefore computed before the destination is
     //    found.
     // 3. We find the target: `start`, or the first step from the
-    //    destination's step on whose guard passes and whose name a call can
-    //    give.
+    //    destination's step on whose guard passes. A step named `start`
+    //    there is a defect, because no call can name it.
     // 4. We give each option that the command shows the transition's value
     //    or the need that it declares, against the options that the target
     //    accepts.

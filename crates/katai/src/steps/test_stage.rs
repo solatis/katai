@@ -222,7 +222,7 @@ fn next_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
 }
 
 /// Returns the run's work item as the values of a transition, with that
-/// work item as approved.
+/// work item as approved, or `None` where the run has no work item.
 fn approved_with_remarks_values(cx: &Context<TestStage>) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     Some(state_after_approval(current, current))
@@ -369,8 +369,9 @@ impl Stage for TestStage {
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {
-            // A run reaches this step only as the initial step that `start`
-            // computes, because no transition leads to it.
+            // No transition leads to this step, so within a run only `start`
+            // reaches it, and a run at another step refuses a call of
+            // `list`. Where there is no run, a call of `list` answers it.
             TestStep::List => unguarded_definition(
                 "list",
                 "The work items of this run",
@@ -416,8 +417,10 @@ impl Stage for TestStage {
                     values: work_item_values,
                 }],
             ),
-            // A run reaches this step by its name, or through the computed
-            // transition of `Reply` where the run showed it last.
+            // The two computed transitions of `Reply` lead to the step that
+            // the run showed last, which is this one or `Show`. A call names
+            // this step only through a command of the run, or as the run's
+            // own step.
             TestStep::Preview => unguarded_definition(
                 "preview",
                 "Show a preview",
