@@ -280,7 +280,8 @@ impl ArtifactPath {
         let Self(FilePath(artifact)) = self;
         // The copy keeps the extension, so that an editor opens it as it
         // opens the artifact. `Path::extension` looks at the last part
-        // alone, so the dot in `v1.2` gives none.
+        // alone, so the dot in `v1.2` gives none. The path is a `String`, so
+        // its extension is UTF-8 and `to_string_lossy` loses nothing.
         let extension = Path::new(artifact)
             .extension()
             .map_or_default(|e| format!(".{}", e.to_string_lossy()));
