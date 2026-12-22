@@ -71,29 +71,30 @@ impl From<EventId> for Uuid {
     }
 }
 
+/// Makes a UUID version 7 of the time `t`, a new one at each call.
+fn uuid_at(t: Timestamp) -> Uuid {
+    // The time of a UUID has no sign, so a time before 1970 counts as 1970.
+    // Only a clock that is set wrong gives one, and the random bits still
+    // make the UUID unique.
+    let (seconds, nanoseconds) = match (
+        u64::try_from(t.as_second()),
+        u32::try_from(t.subsec_nanosecond()),
+    ) {
+        (Ok(s), Ok(n)) => (s, n),
+        _ => (0, 0),
+    };
+    // The random bits come from the system, through the `uuid` crate. They
+    // only keep two UUIDs of one millisecond apart, and no code reads their
+    // value.
+    Uuid::new_v7(uuid::Timestamp::from_unix(NoContext, seconds, nanoseconds))
+}
+
 impl EventId {
     /// Makes the id of an event that happened at `t`. Two ids of one
     /// millisecond are different, and which of them sorts first says
     /// nothing.
     pub fn at(t: Timestamp) -> Self {
-        // The id's time has no sign, so a time before 1970 counts as 1970.
-        // Only a clock that is set wrong gives one, and the random bits
-        // still make the id unique.
-        let (seconds, nanoseconds) = match (
-            u64::try_from(t.as_second()),
-            u32::try_from(t.subsec_nanosecond()),
-        ) {
-            (Ok(s), Ok(n)) => (s, n),
-            _ => (0, 0),
-        };
-        // The random bits come from the system, through the `uuid` crate.
-        // They only keep two ids of one millisecond apart, and no code
-        // reads their value.
-        Self(Uuid::new_v7(uuid::Timestamp::from_unix(
-            NoContext,
-            seconds,
-            nanoseconds,
-        )))
+        Self(uuid_at(t))
     }
 }
 
