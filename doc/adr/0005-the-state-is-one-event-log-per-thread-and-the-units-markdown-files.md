@@ -179,20 +179,33 @@ forgotten at a restart is in the server's memory alone.
   | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
   | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                    |
-  | a unit, for a run      | a run was started, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended                                                                                                                                                                                                         |
+  | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the documents as they stood and whether its text held the frame; a run ended, with the run and its stage                                                                                               |
   | a unit, for work items | a work item joined the unit, with its name and, where it has one, its ticket; a unit or a work item reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                 |
   | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                            |
 
-  The first two kinds that the program has are `repository_seen` and
-  `work_unit_started` (owner,
-  2026-12-12). A repository seen carries the name of the repository's
-  folder, the path of its main checkout and its remote where one is
-  known. A unit started carries nothing under `data`, because its
-  unit and who started it stand under `meta`.
+  The kinds that the program has are `repository_seen`,
+  `work_unit_started`, `run_started`, `step_invoked` and `run_ended`
+  (owner, 2026-12-12, for the first two). A repository seen carries the
+  name of the repository's folder, the path of its main checkout and its
+  remote where one is known. A unit started carries nothing under `data`,
+  because its unit and who started it stand under `meta`. A run started
+  carries its stage and its checkout. A step invoked carries the run, the
+  stage, the step's name, the values that the run keeps after the step
+  and, in a field of their own, the values that held for that call only
+  (owner, 2026-12-22), each as text by the name of its key, and whether
+  its text held the frame. A run ended carries the run and the stage. The
+  values that the run keeps restore a run from its log alone, and the
+  values of the one call show what the session passed.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
   same pages before and after a restart.
+
+- **An event is relatively denormalized.** An event repeats what a reader
+  of its line would otherwise look up in another line, such as the stage
+  of a run in each event of that run. The owner's words are "in general,
+  we want events to be relatively denormalized, it makes replaying and
+  reasoning about events easier" (owner, 2026-12-22).
 
 - **What has to hold together is one event, and one event is one line.**
   A reply with its answers, its comments and their anchors is one line,
@@ -785,6 +798,13 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - "Work package", "task" and "plan". Rejected by the owner on 2026-12-17:
   the first "feels weird", a task "is too ambiguous", and a plan "is only a
   certain phase".
+- The event of an invoked step holds only the options that the session
+  reported in its call. Rejected by the owner (2026-12-22). The values
+  that a stage derives are then in no event, and a restart cannot restore
+  a run from the log alone.
+- The event of an invoked step holds only the values that the run keeps
+  after the step. Rejected by the owner (2026-12-22). The log then never
+  shows what a session passed for a single call.
 
 ## Consequences
 
@@ -917,3 +937,6 @@ start --unit 41`, with a number that it was given or that it found in
 - The program checks the options of a step's call by their types. It still
   trusts the session on how a step ended, because the step that the next
   call names is the session's report.
+- A value can stand in several events, such as the stage of a run, and no
+  check holds the copies equal. The state takes the stage of the event
+  that started the run.

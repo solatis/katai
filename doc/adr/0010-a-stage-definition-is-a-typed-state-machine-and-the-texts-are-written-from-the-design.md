@@ -238,8 +238,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   picks up. A stage declares each key
   once, with its name, its
   type and its scope, which is the run or the one step that the call names
-  (owner, 2026-12-16). No step searches a text for a value of the run
-  state.
+  (owner, 2026-12-16). A stage also lists every key of its run state, so
+  that a recorded value is read back through the key of its name. No step
+  searches a text for a value of the run state.
 - **The build of the binary checks every text.** A text that names a value
   which its template's type lacks, and a type that names a file which does
   not exist, stop the build, where the first katai found both by a test. A
@@ -613,10 +614,11 @@ The templates, the files and the statuses:
 - A call of the codebase analysis that names a wrong step is not refused,
   because no run says which step is current.
 - The keys of one stage must have different names, because the run keeps
-  each value under its key's name. A read through a key of the wrong type
-  stops the program. Nothing checks the names yet. The events that store
-  the run state read it back by name, and they bring the check when they
-  are built.
+  each value under its key's name. The step engine checks the names when
+  it reads a recorded run state back for a stage, and panics with the
+  defect where two keys share one. A stage whose recorded values are never
+  read back is not checked, and a key that a stage leaves out of its list
+  is found only when its value is read back.
 - A capability that the table of an agent's adapter
   ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)) gets wrong
   prints a template
