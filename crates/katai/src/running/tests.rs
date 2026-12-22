@@ -474,9 +474,9 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
 #[test]
 fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     use std::os::unix::fs::PermissionsExt;
-    // The stop of the server names the offset that the load of the start
-    // reached, which no write of the server moved, once a truncation of the
-    // log fails.
+    // Where a truncation fails and stays pending until the stop, the
+    // writer's warning names the offset that the server's start loaded the
+    // log to, because no write moved that offset.
     //
     // 1. It writes the log of a unit before the start, so the start loads
     //    it, and starts the running logs.
@@ -513,8 +513,8 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
         .map(|w| (w.path.clone(), w.synced))
         .collect();
     assert_eq!(truncations_failed, vec![(path, loaded_to)]);
-    // The truncation of the half line failed, and not a later step of the
-    // open.
+    // `open_log` truncates the log and then opens it to append. The error
+    // shows that the truncation of the half line is the step that failed.
     assert!(
         matches!(warnings[0].error, LogError::NotTruncated { .. }),
         "{warnings:?}"
@@ -587,8 +587,8 @@ fn classify_append_error(r: &Result<RecordedEvent, AppendError>) -> Option<Appen
 /// One row of the table of refused appends.
 struct AppendErrorRow {
     name: &'static str,
-    /// Puts into the data folder what lies there before the start for the
-    /// unit that the row's appends name.
+    /// Writes the files of the row's unit into the data folder, before the
+    /// server starts.
     before: fn(&Path, &WorkUnitKey),
     expected: AppendErrorKind,
 }
@@ -650,8 +650,9 @@ fn each_refused_append_fails_with_its_case_on_disk() {
             "{name}: {second:?}"
         );
         assert_eq!(fs::read(&path).ok(), bytes, "{name}");
-        // The close gives the root log's two tasks and the unit starter
-        // alone, so no refused append started a task.
+        // The close gives the root log's two tasks and the unit starter, the
+        // task that starts new units, and no more. So no refused append
+        // started a task.
         let tasks = logs.close();
         assert_eq!(tasks.len(), 3, "{name}");
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
@@ -709,8 +710,8 @@ proptest! {
     #[test]
     fn started_units_get_numbers_of_their_own_and_a_restart_finds_them_on_disk(
         starts in drawn_starts_per_repository(),
-        // An event whose time, session, folder and cause the starts of
-        // step 5 give as what their caller knows.
+        // A drawn event. The starts of step 5 pass its time, session,
+        // folder and cause as their origin.
         described in a_recorded(
             &WorkUnitLog(work_unit_of_feed(1)),
             Just(Event::WorkUnitStarted(WorkUnitStarted {})),
@@ -734,9 +735,9 @@ proptest! {
         // 3. We append a second event to each unit whose event we hold,
         //    close, and start once more. The close gives two tasks for the
         //    root log, the unit starter, and two for each usable unit, the
-        //    dropped start's too, so no append started a second pair. We
-        //    join them, and none panicked or left a warning. The start
-        //    after the close fails with `Stopped`.
+        //    dropped start's too. So each append ran on the tasks that the
+        //    unit's start made. We join them, and none panicked or left a
+        //    warning. The start after the close fails with `Stopped`.
         // 4. We read the logs again from the disk. The read finds every
         //    unit, the dropped start's too, each with the id of its first
         //    event where the test holds it, and reports no folder without
@@ -775,8 +776,9 @@ proptest! {
         }
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
-        // The crate has no `join_all` over futures, so each start is a task
-        // of a `JoinSet` that holds a clone of the running logs.
+        // tokio joins several futures of a list only as the tasks of a
+        // `JoinSet`, and katai does not depend on the `futures` crate. So
+        // each start is a task that holds a clone of the running logs.
         let events: Vec<RecordedEvent> = rt
             .block_on(async {
                 let mut set = JoinSet::new();
@@ -876,6 +878,8 @@ proptest! {
                 (&described.meta.agent, &described.meta.folder, &described.meta.cause)
             );
         }
+        // Step 3 checked what a close leaves. This join only ends the tasks
+        // before the temporary folder goes.
         rt.block_on(join_all_tasks(logs.close()));
     }
 }
@@ -888,10 +892,11 @@ fn a_start_whose_claim_fails_names_the_claim_and_starts_no_tasks_on_disk() {
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
     // The file lies where the folder of the repository's units would be
-    // made, so the claim cannot make a folder below it on any system. The
-    // test makes the folder above it first, because a start on an empty data
-    // folder makes none. The file comes after the start of the server, which
-    // could not list the units of such a repository.
+    // made. A start of a unit claims the unit's number by making its
+    // folder there, and no system makes a folder below a file. The test
+    // makes the repository's folder first, because the server's start on
+    // an empty data folder makes none. The file comes after the server's
+    // start, which could not list the units of such a repository.
     let units = work_units_folder(data, "feed-518cce");
     fs::create_dir_all(units.parent().unwrap()).unwrap();
     fs::write(&units, b"").unwrap();
