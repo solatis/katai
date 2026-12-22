@@ -186,12 +186,15 @@ pub struct ReadLines {
     pub missing: Vec<MissingFile>,
 }
 
-/// A file that an event brings, as the caller gives it: where it goes
-/// below the folder of the log, and its bytes, which the log writes.
+/// A file that an event names, as the caller gives it to the append.
 #[derive(Debug)]
-pub struct EventFile {
-    pub path: FilePath,
-    pub bytes: Vec<u8>,
+pub enum EventFile {
+    /// A file that the event brings: where it goes below the folder of the
+    /// log, and its bytes, which the log writes.
+    New { path: FilePath, bytes: Vec<u8> },
+    /// A file that an earlier event brought. The append neither writes it
+    /// nor looks whether it is still there.
+    Existing(FileRef),
 }
 
 /// What the caller knows of an event beside its kind: when it happened,
@@ -411,13 +414,13 @@ pub fn open_log<L: Log>(
     Ok((open, truncation))
 }
 
-/// Writes the file `f` below `folder` and returns how its event names it:
-/// its path, its size and its digest. The file is synced to the disk, in
-/// a folder that `make_folder` makes where it is missing. Fails with
-/// `Folders`, and with `FileExists` where the file's path already holds a
-/// file, a folder or a link.
-fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
-    let path = f.path.below(folder);
+/// Writes `bytes` to `file_path` below `folder` and returns how the file's
+/// event names it: its path, its size and its digest. The file is synced to
+/// the disk, in a folder that `make_folder` makes where it is missing.
+/// Fails with `Folders`, and with `FileExists` where the path already holds
+/// a file, a folder or a link.
+fn write_file(folder: &Path, file_path: FilePath, bytes: &[u8]) -> Result<FileRef, LogError> {
+    let path = file_path.below(folder);
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
     make_folder(folder_of(&path)).map_err(LogError::Folders)?;
@@ -432,13 +435,13 @@ fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     if path.symlink_metadata().is_ok() {
         return Err(LogError::FileExists { path });
     }
-    write_atomic(&path, &f.bytes).map_err(LogError::Folders)?;
+    write_atomic(&path, bytes).map_err(LogError::Folders)?;
     // The size and the SHA-256 are taken from the bytes that were written,
     // so the event names the file as the caller gave it.
     Ok(FileRef {
-        path: f.path,
-        size: f.bytes.len() as u64,
-        sha256: Sha256Hex::of(&f.bytes),
+        path: file_path,
+        size: bytes.len() as u64,
+        sha256: Sha256Hex::of(bytes),
     })
 }
 
@@ -480,9 +483,9 @@ impl<L: Log> OpenLog<L> {
         self.end
     }
 
-    /// Records an event of the kind `k`: writes the files that it brings,
-    /// then appends its line, and returns the log and the event as it was
-    /// recorded. Fails with `Folders`, `FileExists`, `NotEncoded` or
+    /// Records an event of the kind `k`, which names `files`: writes the new
+    /// ones among them, then appends its line, and returns the log and the
+    /// event as it was recorded. Fails with `Folders`, `FileExists`, `NotEncoded` or
     /// `NotAppended`, and the log is then gone, so the caller opens it
     /// again.
     fn append_event<K: Kind<Log = L>>(
@@ -495,7 +498,8 @@ impl<L: Log> OpenLog<L> {
         // files are there before the event (ADR-5).
         //
         // 1. We write each file that the event brings below the log's
-        //    folder. A crash or a failure after a file is written leaves a
+        //    folder. A file that an earlier event brought is there already,
+        //    so the event only names it. A crash or a failure after a file is written leaves a
         //    file that no event names. The file stays at its path, and
         //    `FileExists` refuses that path, so a caller that tries the
         //    event again has to choose another path for its file.
@@ -512,7 +516,10 @@ impl<L: Log> OpenLog<L> {
         let folder = self.folder();
         let files = files
             .into_iter()
-            .map(|f| write_file(folder, f))
+            .map(|f| match f {
+                EventFile::New { path, bytes } => write_file(folder, path, &bytes),
+                EventFile::Existing(r) => Ok(r),
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         // 2. make the id and fill in `meta`

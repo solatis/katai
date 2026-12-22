@@ -435,7 +435,7 @@ fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FileP
         .enumerate()
         .map(|(i, f)| {
             let path = path_of(event, i, f);
-            let given = EventFile {
+            let given = EventFile::New {
                 path: path.clone(),
                 bytes: f.bytes.clone(),
             };
@@ -613,7 +613,7 @@ fn file_path(text: &str) -> FilePath {
 #[test]
 fn an_appended_file_is_named_with_its_size_and_sha256_on_disk() {
     let (_tmp, _, log) = a_work_unit_log();
-    let brought = EventFile {
+    let brought = EventFile::New {
         path: file_path("messages/a.md"),
         bytes: b"abc".to_vec(),
     };
@@ -661,7 +661,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
     //    its files come before its line. A file that lay in the folder
     //    before is as it was, because a new file is refused where one
     //    lies.
-    let brings = |path: &str| EventFile {
+    let brings = |path: &str| EventFile::New {
         path: file_path(path),
         bytes: b"second".to_vec(),
     };
@@ -702,7 +702,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
                 (log, 0, Some(p))
             }
             Before::EarlierEvent(p) => {
-                let earlier = EventFile {
+                let earlier = EventFile::New {
                     path: file_path(p),
                     bytes: b"first".to_vec(),
                 };
@@ -750,7 +750,7 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
 
     // 1. bring one path twice
     let (tmp, u, log) = a_work_unit_log();
-    let brings = || EventFile {
+    let brings = || EventFile::New {
         path: file_path("messages/b.md"),
         bytes: b"second".to_vec(),
     };

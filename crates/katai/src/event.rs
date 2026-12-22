@@ -584,7 +584,8 @@ pub struct RecordedEvent {
     /// say.
     pub at: Timestamp,
     pub meta: Meta,
-    /// The files that it names, which were on the disk before its line.
+    /// The files that it names, which were on the disk before its line. The
+    /// event brought each of them, or an earlier event of the log did.
     pub files: Vec<FileRef>,
     pub event: Event,
 }

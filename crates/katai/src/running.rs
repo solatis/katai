@@ -305,8 +305,8 @@ impl RunningLogs {
         append(self.root()?, write).await
     }
 
-    /// Records the event `k` of the unit `u`, with the files that it
-    /// brings, and returns it once the unit's projection folded it. Fails
+    /// Records the event `k` of the unit `u`, with the files that it names,
+    /// and returns it once the unit's projection folded it. Fails
     /// with `WorkUnitDamaged`, `UnknownWorkUnit`, `Append`, `Read` or
     /// `Stopped`.
     pub async fn append_work_unit(

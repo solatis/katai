@@ -348,7 +348,7 @@ fn event_file_at_existing_path(data: &Path, u: &WorkUnitKey, n: u32) -> EventFil
     let disk_path = work_unit_folder(data, u).join(&relative_path);
     fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
     fs::write(&disk_path, b"taken").unwrap();
-    EventFile {
+    EventFile::New {
         path: FilePath::try_from(relative_path).unwrap(),
         bytes: b"new".to_vec(),
     }
