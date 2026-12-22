@@ -511,7 +511,7 @@ fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 
 /// Returns the entries of `folder` in the order that the system gives, or
 /// `None` where `folder` is not there. Fails with `Unreadable` where
-/// `folder` is there and cannot be listed, as a file of that name.
+/// `folder` is there and cannot be listed, such as when it is a file.
 fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FoldersError> {
     match fs::read_dir(folder) {
         Ok(entries) => entries
@@ -525,7 +525,7 @@ fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FoldersErr
 
 /// Lists the names of the folders that `folder` holds, or returns `None`
 /// where `folder` is not there. Fails with `Unreadable` where `folder` is
-/// there and cannot be listed, as a file of that name, or where an entry
+/// there and cannot be listed, such as when it is a file, or where an entry
 /// cannot be looked at.
 fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
     let Some(entries) = folder_entries(folder)? else {
@@ -613,9 +613,8 @@ fn collect_file_paths(
     for entry in folder_entries(folder)?.unwrap_or_default() {
         let path = entry.path();
         // This type does not follow a link, so a link is neither a file nor
-        // a folder here and is passed over. A link among the artifacts has
-        // no version and gives no error, because its case is not worth the
-        // code of one (ADR-5).
+        // a folder here. It is passed over without an error, because its
+        // case is not worth the code of one (ADR-5).
         let entry_type = entry.file_type().map_err(unreadable(&path))?;
         if !entry_type.is_file() && !entry_type.is_dir() {
             continue;
@@ -829,16 +828,7 @@ pub const FROM_THE_START: u64 = 0;
 pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader of a file that katai wrote sees the old file or the new one
-    // (ADR-5). A session writes an artifact with its own tools, so a read
-    // during that write can see a part of the text. No caller notices, and
-    // the next step finds the whole text as a change. A log grows at its
-    // end, and its reader stops before a line without its line feed. In the
-    // server each log has a writer task, which writes and truncates it, and
-    // a projection task, which reads its lines and applies each to the
-    // log's state. The writer truncates only bytes that the projection has
-    // not read, and only once the projection has applied every line that
-    // the writer synced and runs no read. So a reader never meets a
-    // truncation.
+    // (ADR-5).
     let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
