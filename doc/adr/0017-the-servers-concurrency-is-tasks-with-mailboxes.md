@@ -68,8 +68,10 @@ And of 2026-12-16:
   The task handles what came before the close, ends and drops what it
   owns, and its owner waits for that end through a `JoinSet`. The closed
   channel is the sentinel.
-- **A task that owns state and panics stops the server.** The server
-  reports every such panic from the tasks' join errors. A panic in a
+- **A task of the logs that panics stops the server.** These tasks are
+  each log's writer and projection, which own state, and the unit
+  starter. The server reports every such panic from the tasks' join
+  errors. A panic in a
   request ends that request alone.
 
 ### The logs
@@ -157,7 +159,7 @@ that a request reads after its write shows the write. Each query lands with the 
   tasks, so this would be a second way to start them, with states,
   warnings and errors of its own.
 - A request that claims a unit's number and makes its log itself, on a
-  blocking thread. Rejected by the session that wrote the record: the
+  blocking thread. Rejected by the session that wrote the record. The
   stop would not wait for that thread, so it could write after the lock
   is given back, and two claims at one moment could leave a folder
   unsynced.
