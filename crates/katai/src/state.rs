@@ -309,9 +309,7 @@ impl Folds for WorkUnitLog {
                     r.current_step = Some(i.clone());
                     apply_statuses(u, i, e.at);
                     // The artifacts belong to the unit and not to the run,
-                    // because every stage works in one folder. A list per
-                    // run would have the first step of each stage copy
-                    // every artifact again.
+                    // because every stage works in one folder.
                     u.artifact_manifest = artifact_manifest_of(&e.files);
                 }
             }
