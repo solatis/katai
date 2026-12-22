@@ -504,7 +504,7 @@ The templates, the files and the statuses:
 - The unit is no option of a stage, and no stage declares an option named
   `unit`. The command layer resolves `--unit` to its run before the step
   engine answers, and each printed command carries `--unit` from the print
-  of a step on.
+  of a step on. A stage's option of that name would clash with it.
 - A change to a text needs a build to be seen, also while katai itself is
   worked on, because the template engine reads a text when the program is
   compiled.

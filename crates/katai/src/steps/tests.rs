@@ -1017,10 +1017,10 @@ proptest! {
             &call(&[("begin-at", begin_at.as_str())]),
         )
         .expect("a test sends a valid call");
-        // The kept state holds a work item, choices and a step shown last, so
-        // these assertions pin that `call_state` drops it at `start`, and the
-        // others that the test stage derives nothing there, also from the
-        // option that the call names.
+        // The first three assertions pin that `call_state` drops the kept
+        // work item, choices and step shown last at `start`. The other four
+        // pin that the test stage derives nothing there, also from the option
+        // that the call names.
         let started = call_state::<TestStage>(Target::Start, &repo, kept.clone(), named);
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);

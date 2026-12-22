@@ -43,17 +43,15 @@ impl Token for Choice {}
 /// What the test stage read for a call: the work items in landing order,
 /// which is the order in which a run works on them, and the owner's
 /// selection of work items, in the owner's words, where the owner gave one.
-/// The work items of a unit are those that the owner does in one go.
 pub struct RepoState {
     pub work_items: Vec<Slug>,
     pub selection: Option<String>,
 }
 
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
-// The work item that the owner asked the run to begin at. No step reads it.
-// The transition back to `start` takes it from the session and requires it,
-// so that a call of `start` without options matches no command of `List`,
-// while `start` itself also takes a call without it.
+// Holds the work item that the owner asked the run to begin at. No step
+// reads it. The transition back to `start` requires it, so its command always
+// differs from a call of `start` without options, which `start` also takes.
 pub const BEGIN_AT: StateKey<Slug> = StateKey::for_run("begin-at");
 pub const SELECTION: StateKey<String> = StateKey::for_run("selection");
 // A call reports the choice of its work item for one step, and
@@ -451,8 +449,8 @@ impl Stage for TestStage {
         }
     }
 
-    /// For a call of a step, keeps the call's choice under the call's work
-    /// item, and records `Preview` or `Show` as the step shown last for the
+    /// Keeps the call's choice under the call's work item for a call of a
+    /// step, and records `Preview` or `Show` as the step shown last for the
     /// work item. A call of `start` gets nothing derived.
     fn derive_state(t: Target<Self>, _repo: &RepoState, mut state: RunState) -> RunState {
         match t {

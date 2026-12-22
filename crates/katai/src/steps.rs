@@ -1050,9 +1050,8 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
 /// the `recorded` run state, which is what the run kept after its last step,
 /// with the state of `call` laid over it. For `start`, which begins a run or
 /// picks one up, it is the state of `call` alone. The stage then adds what it
-/// derives from that state and from `repo`, which at a `start` that picks a
-/// run up is what the unit's files and events hold now: the work item and
-/// the step that the run is at come back from there. After the step,
+/// derives from that state and from `repo`. At a `start` that picks a run up,
+/// `repo` is what the unit's files and events hold now. After the step,
 /// `RunState::after_step` gives what the run keeps.
 pub fn call_state<S: Stage>(
     t: Target<S>,

@@ -194,18 +194,18 @@ is.
 - **A post names the unit that it goes into, or starts one.**
   `katai message post notes.md` starts a unit, titled by the message's
   title, and prints its number. Each post without `--unit` starts a new
-  unit, also a later post of the same session (owner, 2026-12-22).
+  unit, and so does a later post of the same session (owner, 2026-12-22).
   `--unit 44` posts into unit 44, from the session that started it, from
   another session, after a clear, and from the other agent.
 - **One option names a unit in every command that names one**,
   `--unit <number>`, whether the unit holds work items or not (owner,
   2026-12-22). `katai unit view --unit 41` prints a unit with work items as
   it prints any other.
-- For a post, these are faults: `--stage` without `--unit`, and `--unit`
-  of a unit that holds a run of a stage without `--stage`, also a seed
-  without a brief or `setup` typed alone, because a post binds its unit to
-  the session that posts, and a post outside a stage would take the
-  owner's replies in such a unit away from the stage's session.
+- For a post, two cases are faults: `--stage` without `--unit`, and
+  `--unit` without `--stage` for a unit that holds a run of a stage, such
+  as a seed without a brief or `setup` typed alone. A post binds its unit
+  to the session that posts, so such a post would take the owner's replies
+  away from the stage's session.
 - **A unit is bound to one session at a time.** The owner's replies in
   the unit go to that session and to no other. A unit can be handed
   from one session to another, also of the other agent: "a thread can be

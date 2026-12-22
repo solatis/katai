@@ -53,7 +53,7 @@ for each system.
   spool/                                 what an adapter told while no server took it
   repos/feed-518cce/                     a repository: the name of its main checkout's folder and six hex characters of the SHA-256 of that checkout's resolved path
     note.md                              the local note of the repository: the facts of its workflow, which the agent edits freely
-    threads/0044/                        a unit outside a stage: its number, for life (the folder keeps the old word until the code is renamed)
+    threads/0044/                        a unit outside a stage: its number, for life (the folder's name still says thread)
       events.jsonl                       what happened in it, one event per line
       messages/m-<id>-notes.md           a message as the owner saw it
       messages/r-<id>.md                 a reply to it, or the owner's own words in the unit, as text
@@ -176,8 +176,8 @@ They work in two ways, as the owner described them:
 A unit has a number for life, which `--unit <unit>` names in every command
 that names a unit, and a title for the owner. The session always names the
 unit that a call works on, by `--unit` or by the id of a message or of a
-review's request, and katai never picks one for it: no call finds,
-derives or guesses a unit that the session did not name, and `katai unit
+review's request, and katai never picks one for it. No call finds,
+derives or guesses a unit that the session did not name. `katai unit
 list` only shows what the session then chooses from. Three calls make a unit and name none: the seed's `start`, the
 `start` of `setup` typed alone, and a post without `--unit`. A command
 that names a message or a review's request names it by its id, and the

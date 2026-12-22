@@ -78,10 +78,7 @@ messages and the log, and a unit was a thread that holds work items. The
 owner asked: "what about renaming thread to unit instead? that the concept
 of thread disappears, and we replace it with work unit?" Asked whether the
 rename reaches the code too, he picked "Docs and code" (owner,
-2026-12-22). The code is renamed after this record, so until then the
-names that the program stores keep the old word: the folder `threads/`,
-the key `thread` of an event's `meta` and the kind `thread_started`, as
-the examples below write them.
+2026-12-22).
 
 ## Decision
 
@@ -533,11 +530,9 @@ forgotten at a restart is in the server's memory alone.
   session from using it by mistake.
 - **A run is found by its unit and its stage.** A call that names a unit
   with `--unit` reaches the run of that unit's stage. A unit is named by
-  its number, which it has from its first command. The session always
-  names the unit that a call works on, and katai never picks one for it:
-  no call finds, derives or guesses a unit that the session did not name
-  (owner, 2026-12-22,
-  [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  its number, which it has from its first command. The session names it,
+  and katai picks none
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
   Every command that a step prints names it by that number, `--unit 41`,
   so a session that worked on two seeds reaches each, and so does a session
   that follows another after a clear. The seed's `start` without `--unit`
@@ -787,6 +782,9 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 
 ## Consequences
 
+- The names that the program stores still say thread: the folder
+  `threads/`, the key `thread` of an event's `meta` and the kind
+  `thread_started`, as the examples of this record write them.
 - A log that names the key `katai` under `meta` does not read, which no
   user meets yet.
 - The folder of a unit holds its whole history: its documents, each

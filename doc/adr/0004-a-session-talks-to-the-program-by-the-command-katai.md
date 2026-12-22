@@ -91,7 +91,8 @@ does (owner, 2026-12-08, who picked "Thing first"). The commands of a
 session are two groups.
 
 Messages and units, which are general purpose (owner, 2026-12-08, who
-picked the words "Thread, message, reply"):
+picked the words "Thread, message, reply", and 2026-12-22, who renamed
+the thread to unit):
 
 ```
 katai message post <file.md> [--unit <unit>] [--revises <message>]
@@ -118,7 +119,7 @@ unit's number, whether or not the unit holds work items (owner,
 id, and the server finds its unit. Nothing else names a unit: it has a
 title for the owner, which no command takes. The session always names the
 unit that a call works on, by `--unit` or by such an id, and katai never
-picks one for it: no call finds, derives or guesses a unit that the
+picks one for it. No call finds, derives or guesses a unit that the
 session did not name, and no `start` offers a list to pick from (owner,
 2026-12-22). `katai unit list` is a reader that the session runs when it
 wants to look, and the session chooses. Only the calls that make a unit
@@ -179,8 +180,8 @@ katai status                                     the server that it reached, wit
   from which the server
   knows the stage and the unit. A post is inside a stage exactly where
   its command names a stage or such a request. Outside a stage the session
-  names the unit with `--unit`, and a post without it starts a new unit,
-  also a later post of the same session (owner, 2026-12-22). A post
+  names the unit with `--unit`. A post without it starts a new unit, and
+  so does a later post of the same session (owner, 2026-12-22). A post
   outside a stage into a unit that holds a run of a stage is refused as a
   fault, because the post would take the unit and its replies away from
   the stage's session
@@ -206,15 +207,13 @@ katai status                                     the server that it reached, wit
   The owner types the skill, the session passes the number, and the owner
   tracks none (owner, 2026-12-22). A fresh session has the number from what
   it was given: a handover note, the last line of a pushed text, or a
-  command that a step printed, and a resumed session from its own context.
-  After a crash, the owner tells a new session in words what to restart,
-  and the session looks the unit up with `katai unit list`, which by
-  default lists the active units with their title, stage and step, and
-  `katai unit view` (owner, 2026-12-22). The session chooses; katai chooses
-  nothing. The first katai's `start` asked the owner "which unit" where
-  several units waited for the stage, and took the answer "all of them" to
-  run each in turn. No `start` lists the units that wait or asks that
-  question any more (owner, 2026-12-22).
+  command that a step printed. A resumed session has it from its own
+  context. After a crash, the owner tells a new session in words what to
+  restart, and the session looks the unit up with `katai unit list`, which
+  by default lists the active units with their title, stage and step, and
+  `katai unit view` (owner, 2026-12-22). The session chooses, and katai
+  chooses nothing. No `start` lists the units that wait or asks the owner
+  which unit, as the first katai's `start` did (Rejected alternatives).
 - The owner types a skill by its name, as `/katai-start` in Claude Code
   and as `$katai-start` in Codex, because a skill that a model must not
   open by itself is opened in each agent's own way (read).
@@ -293,8 +292,10 @@ katai status                                     the server that it reached, wit
   outside a stage into a unit of a stage.
 - A later stage's `start` that finds the unit that waits for that stage,
   derives it where one waits, and lists several with the command of each.
-  Rejected by the owner (2026-12-22). What he gives up: the question "which
-  unit" and the answer "all of them", and a session without a number and
+  The first katai's `start` asked the owner "which unit" where several
+  units waited, and ran each in turn on the answer "all of them". Rejected
+  by the owner (2026-12-22). What he gives up: that question and that
+  answer, and a session without a number and
   without the owner's words cannot start a later stage.
 - A resume line on each unit's web page, which the owner pastes into a new
   session after a crash. Rejected by the owner (2026-12-22), who tells the
