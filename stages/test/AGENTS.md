@@ -19,11 +19,12 @@ is the template that a type in `test_stage.rs` names by its path.
 | `steps/report.md`          | The text of `Report`, which has no value                                                                                       |
 | `refusals/no-work-item.md` | The text of the stage's refusal of a unit without a work item, which has no value                                              |
 
-- A template holds only values, loops and comments, and
-  `crates/katai/src/steps/tests/stage_templates.rs` refuses every other tag,
-  such as an `if` or a filter. The stage's definition picks a template per
-  case. Where a text needs a joined list or another prepared value, the
-  definition prepares that value.
+- A template holds only values, loops and comments, and no filter or call.
+  `crates/katai/src/steps/tests/stage_templates.rs` fails for a block other
+  than a loop, such as an `if`. A filter, a call or a loop with a condition in
+  its tag passes that test and is found in review. The stage's definition
+  picks a template per case. Where a text needs a joined list or another
+  prepared value, the definition prepares that value.
 - A list is a loop in the form of `steps/list.md`: `{% for i in items %}` on
   the line below its lead-in, and `{%- endfor %}` on the line after the entry.
   It prints one empty line, the entries with no empty line between them, and

@@ -247,7 +247,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   katai's tests did. A context is what a step is printed for: the
   repository state, the run state and the capabilities of the calling
   session. A change of a text then shows as a change of what a session
-  reads. A test refuses a template that holds a condition.
+  reads. A test fails for a template that holds a block other than a loop,
+  such as an `if`.
 - **A step differs per agent by its templates.** A template can ask for a
   capability of the calling session
   ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)), as it can
@@ -553,7 +554,10 @@ The templates, the files and the statuses:
   compiled.
 - A type per template costs about five lines of Rust for each text.
 - The template engine itself allows a condition in a template. Only the
-  test above keeps one out of a step text.
+  test above keeps one out of a step text. It looks only at the word that
+  opens a block, so a filter, a call, or a condition in the tag of a loop is
+  left to the review of a change. A check that finds those too has to parse
+  the template, and would need tests of its own.
 - No test sees three mistakes in the few lines of a template's type, and
   they are left to the review of a change: a stage that builds a text in
   the code or writes it into the type in place of a file, two types that
