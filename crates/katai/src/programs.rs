@@ -159,7 +159,8 @@ impl Error for ProgramError {
 /// The folders that package managers and installers of this system put
 /// programs in, in the order in which katai looks.
 const USUAL_FOLDERS: &[&str] = if cfg!(target_os = "macos") {
-    // Homebrew, MacPorts, a local install and the system.
+    // These are the folders of Homebrew, MacPorts, a local install and the
+    // system.
     &[
         "/opt/homebrew/bin",
         "/opt/local/bin",
@@ -167,13 +168,15 @@ const USUAL_FOLDERS: &[&str] = if cfg!(target_os = "macos") {
         "/usr/bin",
     ]
 } else if cfg!(windows) {
-    // The installer of Git for Windows, in its 64-bit and its 32-bit form.
+    // The installer of Git for Windows uses the first folder in its 64-bit
+    // form and the second in its 32-bit form.
     &[
         r"C:\Program Files\Git\cmd",
         r"C:\Program Files (x86)\Git\cmd",
     ]
 } else {
-    // A local install, the system, Homebrew on Linux and NixOS.
+    // These are the folders of a local install, the system, Homebrew on
+    // Linux and NixOS.
     &[
         "/usr/local/bin",
         "/usr/bin",
@@ -189,8 +192,8 @@ fn program_folders(search_path: Option<&OsStr>) -> Vec<PathBuf> {
     search_path
         .into_iter()
         .flat_map(env::split_paths)
-        // A relative entry such as `.` would name a file of the repository
-        // that katai runs in.
+        // With a relative entry such as `.`, katai could run a program that
+        // the repository holds.
         .filter(|p| p.is_absolute())
         // A coding agent can start its shell with a short search path, which
         // lacks a folder such as Homebrew's.
@@ -201,7 +204,8 @@ fn program_folders(search_path: Option<&OsStr>) -> Vec<PathBuf> {
 /// Says whether the permissions of a file let someone execute it.
 #[cfg(unix)]
 fn is_executable(m: &Metadata) -> bool {
-    // The executable bits of the owner, the group and everyone else.
+    // The mask holds the executable bits of the owner, the group and
+    // everyone else.
     m.permissions().mode() & 0o111 != 0
 }
 
@@ -335,11 +339,12 @@ fn wait_for_output(child: &mut Child, deadline: Instant) -> io::Result<Option<Ou
 /// Ends a program that katai no longer waits for.
 fn end_program(child: &mut Child) {
     // Only the program itself is ended. A process that it started can hold a
-    // pipe open, so the threads that read the pipes are left alone. Where
-    // the kill fails, a wait could last forever, so katai does not wait. An
-    // error of the kill or of the wait is dropped, because the caller already
-    // returns the error that made it end the program.
+    // pipe open, so the threads that read the pipes are left alone. After a
+    // failed kill, a wait could last forever.
     if child.kill().is_ok() {
+        // This wait has no limit, so a program that hangs on a drive can hold
+        // katai here. Its error is dropped, as that of the kill is, because
+        // the caller returns the error that made it end the program.
         let _ = child.wait();
     }
 }
@@ -347,7 +352,8 @@ fn end_program(child: &mut Child) {
 /// Runs a program and returns the bytes that it printed. The program reads
 /// an empty input. A run lasts until the program ended and each process
 /// that it started has closed its output, or until the time limit, where
-/// katai ends the program. Fails where the program cannot be started, runs
+/// katai ends the program. The start of the program and the wait for its end
+/// after the limit have no limit of their own. Fails where the program cannot be started, runs
 /// out of time, or ends with a status other than success, and where its
 /// output cannot be read.
 pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
@@ -410,7 +416,9 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
     }
 }
 
-/// How the environment of git differs from katai's own.
+/// How the environment of git differs from katai's own. The variables that
+/// pass settings, such as `GIT_CONFIG_COUNT`, stay, because a user can set
+/// them on purpose.
 const GIT_VARIABLES: &[(&str, Option<&str>)] = &[
     // git fails where it would ask for a password on the terminal, because
     // the coding agent that runs katai could not answer. A question that ssh
@@ -423,9 +431,7 @@ const GIT_VARIABLES: &[(&str, Option<&str>)] = &[
     ("LC_ALL", Some("C")),
     // Each of these makes git use files of another repository than the
     // folder's. katai can inherit them from git, which sets `GIT_DIR` for
-    // `git rebase --exec` and `GIT_INDEX_FILE` for a hook of a commit. The
-    // variables that pass settings, such as `GIT_CONFIG_COUNT`, stay, because
-    // a user can set them on purpose.
+    // `git rebase --exec` and `GIT_INDEX_FILE` for a hook of a commit.
     ("GIT_DIR", None),
     ("GIT_WORK_TREE", None),
     ("GIT_COMMON_DIR", None),
@@ -442,6 +448,7 @@ pub struct Git {
 
 impl Git {
     /// Finds `git` on the search path or in the usual folders of the system.
+    /// Fails with `NotFound`, which lists the folders searched.
     pub fn find() -> Result<Git, ProgramError> {
         let folders = program_folders(env::var_os("PATH").as_deref());
         find_program("git", &folders).map(|program| Git { program })
