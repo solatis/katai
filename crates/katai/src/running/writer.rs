@@ -1,8 +1,9 @@
 //! The writer task of one log, which owns the log's open file (ADR-17). It
-//! does only what writing needs: it waits until the projection has read the
-//! last line, writes, syncs, and truncates what a failed write left. It
-//! checks nothing and decides nothing about an event. Every check is done
-//! before the message is sent to it.
+//! does only what writing needs. It waits until the log's projection, the
+//! task that folds the lines into the log's state, has read the last line.
+//! Then it writes and syncs, and truncates what a failed write left. It
+//! never checks an event against the state. The caller does that before it
+//! sends the message.
 
 use std::path::{Path, PathBuf};
 
@@ -134,10 +135,9 @@ async fn serve_append<L: Folds>(
     //    truncate the log to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
     //    disk. A failure replies `Append`, which already tells the caller,
-    //    so what the truncation removed goes unreported, and a write that
-    //    succeeds replies its event alone.
+    //    so what the truncation removed goes unreported.
     // 4. We publish the new end, so that the projection reads the line,
-    //    and reply.
+    //    and reply the event and that end.
 
     // 1. ensure the log is open
     // The offset is copied in a statement of its own, because the borrow of
