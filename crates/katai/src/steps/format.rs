@@ -16,7 +16,7 @@ use super::{
 pub enum Ownership {
     /// It belongs to the owner.
     Own,
-    /// It belongs to someone else, and other people keep its files.
+    /// It belongs to someone else, and other people work on its files.
     Shared,
 }
 
