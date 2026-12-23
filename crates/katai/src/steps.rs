@@ -780,8 +780,8 @@ impl<S: Stage> PartialEq for Refusal<S> {
 /// which every stage shares.
 /// `current_step` is the step that the run is at. `call` is the step that
 /// the call names, which is never `start`, and after it each option of the
-/// call that this step accepts, in the order of the names, as
-/// `show --work-item b`.
+/// call that this step accepts, in the order of the names and with its value
+/// quoted for a shell, as `show --work-item b`.
 #[derive(Template)]
 #[template(path = "shared/errors/call-not-offered.md")]
 pub struct CallNotOfferedTemplate<'a> {
@@ -1259,6 +1259,21 @@ impl<S: Stage> Clone for CurrentStep<'_, S> {
 
 impl<S: Stage> Copy for CurrentStep<'_, S> {}
 
+/// Returns the option `name` with the value `text` as a command line carries
+/// it, as `--selection 'a and b'`, with the value quoted for a POSIX shell.
+///
+/// # Panics
+///
+/// Panics where `text` holds a NUL byte, with the option's name and the
+/// value in its escaped form.
+fn format_shell_option(name: &str, text: &str) -> String {
+    // No command line can carry a NUL byte, so no call brings one. A stage
+    // that fills an option from another source has to keep it out.
+    let quoted = shlex::try_quote(text)
+        .unwrap_or_else(|e| panic!("the value {text:?} of `--{name}` cannot be quoted: {e}"));
+    format!("--{name} {quoted}")
+}
+
 /// Returns what a call of target `t` answers: a step with the way that the
 /// call took, or the stage's refusal (ADR-10).
 /// `current_step` is the step that the run is at with its commands, or
@@ -1341,7 +1356,11 @@ pub fn answer_call<S: Stage>(
                 arrival: Arrival::Repeat,
             }),
             (None, Some(r)) => {
-                let options = texts.iter().map(|(name, text)| format!("--{name} {text}"));
+                // The values are quoted, so the text shows the call as a shell
+                // takes it, and a value with a space reads as one value.
+                let options = texts
+                    .iter()
+                    .map(|(name, text)| format_shell_option(name, text));
                 // A call without options is the step's name alone, so the
                 // sentence of the refusal has no gap where they would stand.
                 let call_text = std::iter::once(target_name(t).to_owned())

@@ -1368,6 +1368,46 @@ impl Stage for BrokenStage {
     }
 }
 
+proptest! {
+    #[test]
+    fn a_refused_call_shows_its_values_as_a_shell_takes_them(
+        // Any text with a space and without a NUL byte. The `s` flag lets the
+        // pattern draw a line feed too.
+        word in "(?s)[^\0]{0,8} [^\0]{0,8}",
+    ) {
+        let mut call = RunState::default();
+        call.insert(&WORD, word.clone());
+        let none = Capabilities::default();
+        let cx = Context::<BrokenStage> {
+            repo: &BrokenStep::Accepting,
+            state: &call,
+            capabilities: &none,
+        };
+        // `Accepting` offers no command, so the run refuses the call.
+        let at_accepting = CurrentStep { step: BrokenStep::Accepting, next: &[] };
+        let refusal =
+            answer_call(Some(at_accepting), Target::Step(BrokenStep::TakesWord), &call, &cx)
+                .unwrap_err();
+
+        // The template puts the call between these two texts, which the
+        // rendered marker finds without a copy of the template's words.
+        let marked = render_text(&CallNotOfferedTemplate {
+            stage: "broken",
+            current_step: "accepting",
+            call: "MARKER",
+        });
+        let (before, after) = marked.split_once("MARKER").expect("the text shows the call");
+        let shown = refusal
+            .text
+            .strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after));
+        prop_assert_eq!(
+            shown.and_then(shlex::split),
+            Some(vec!["takes-word".to_owned(), "--word".to_owned(), word])
+        );
+    }
+}
+
 #[test]
 #[expect(
     clippy::too_many_lines,
