@@ -14,8 +14,8 @@
 //! call of `start` answers with the step that a run starts at, which the
 //! stage computes.
 //! The step engine answers which texts a step has and which commands end it,
-//! for the run state and the capabilities of the calling session, and it
-//! prints nothing.
+//! for the run state and the capabilities of the calling session. The module
+//! `format` writes such an answer as the text that a session reads.
 //! A run keeps each value under the name of its key, in a map of the same
 //! form, `RunState`, whatever its stage. A key is declared once with its name
 //! and its type, and a read through the key gives the value back as that
@@ -32,6 +32,7 @@ use askama::Template;
 use crate::adapter::Capabilities;
 use crate::slug::Slug;
 
+pub mod format;
 pub mod test_stage;
 #[cfg(test)]
 mod tests;

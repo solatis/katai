@@ -1,13 +1,14 @@
 //! The tests of the step engine. Most run on the test stage, and the tests of
-//! a defective definition run on `BrokenStage`. No caller of the step engine
-//! exists yet, and the engine answers from a stage's definition and prints
-//! nothing, so the tests are unit tests of its functions.
+//! a defective definition run on `BrokenStage`. No command reaches the step
+//! engine yet, and its functions touch nothing outside the process, so the
+//! tests are unit tests of these functions.
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
 
+use super::format::format_step;
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
     NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
@@ -1071,6 +1072,61 @@ fn calls_are_held_against_the_run_step() {
         let actual =
             answer_call(Some(current_step), Target::Step(target), &sent, &cx).map_err(|r| r.text);
         assert_eq!(actual, expected, "{name}");
+    }
+}
+
+// The text that a session reads
+
+/// Returns the option `name` that the agent fills, with the words `choices`
+/// to pick from.
+fn unfilled(name: &'static str, need: Need, choices: &[&'static str]) -> NextOption {
+    NextOption {
+        name,
+        value: OptionValue::Unfilled(need),
+        choices: choices.to_vec(),
+    }
+}
+
+// The content is built here, because the test stage has no command with an
+// optional option that the agent fills.
+#[test]
+fn a_command_is_written_in_the_form_that_the_frame_explains() {
+    let cases = [
+        (
+            "an option with listed words shows the words",
+            Some(unfilled(
+                "choice",
+                Need::Required,
+                &["first", "second", "third"],
+            )),
+            "# test: Title\n\n## Next\n\n- done: `katai step test work --unit 41 --choice <first|second|third>`\n",
+        ),
+        (
+            "an option without listed words shows its name",
+            Some(unfilled("start-at", Need::Required, &[])),
+            "# test: Title\n\n## Next\n\n- done: `katai step test work --unit 41 --start-at <start-at>`\n",
+        ),
+        (
+            "an optional option stands in square brackets",
+            Some(unfilled("approved", Need::Optional, &[])),
+            "# test: Title\n\n## Next\n\n- done: `katai step test work --unit 41 [--approved <approved>]`\n",
+        ),
+        (
+            "a step without a command has no heading",
+            None,
+            "# test: Title\n",
+        ),
+    ];
+    for (name, option, expected) in cases {
+        let content = StepContent {
+            title: "Title",
+            texts: Vec::new(),
+            next: option
+                .map(|o| command("done", WORK, vec![o]))
+                .into_iter()
+                .collect(),
+        };
+        assert_eq!(format_step(&content, Some(41)), expected, "{name}");
     }
 }
 
