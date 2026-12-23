@@ -81,7 +81,8 @@ fn describe_call(program: &Path, arguments: &[OsString], folder: &Path) -> Strin
 /// Finds the line of the error text `stderr` that says why a program
 /// failed. Returns none where the text has only empty lines.
 fn find_reason(stderr: &str) -> Option<&str> {
-    // git can print other lines before the reason, such as a warning.
+    // git can print other lines before the reason, such as a warning. Where
+    // it prints several lines with one of the two words, the first counts.
     stderr
         .lines()
         .find(|l| l.starts_with("fatal:") || l.starts_with("error:"))
@@ -191,6 +192,8 @@ fn program_folders(search_path: Option<&OsStr>) -> Vec<PathBuf> {
         // A relative entry such as `.` would name a file of the repository
         // that katai runs in.
         .filter(|p| p.is_absolute())
+        // A coding agent can start its shell with a short search path, which
+        // lacks a folder such as Homebrew's.
         .chain(USUAL_FOLDERS.iter().map(PathBuf::from))
         .collect()
 }
@@ -286,14 +289,16 @@ fn receive_output(
 const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 /// Waits for the output and the end of a started program, at most until
-/// `deadline`. Returns none where the deadline came first.
+/// `deadline`. Returns none where the deadline came first. The program can
+/// still run after that and after an error, and the caller ends it.
 fn wait_for_output(child: &mut Child, deadline: Instant) -> io::Result<Option<Output>> {
     // We read both pipes and then ask for the exit status, all within one
     // deadline.
     //
     // 1. We start to read both pipes at once. A program that fills one pipe
     //    while katai reads only the other would wait forever.
-    // 2. We wait for the end of both pipes.
+    // 2. We wait for the end of both pipes, which comes once the program and
+    //    each process that it started have closed them.
     // 3. We ask for the exit status until it is there, because a program can
     //    close its pipes before it ends.
 
@@ -331,8 +336,9 @@ fn wait_for_output(child: &mut Child, deadline: Instant) -> io::Result<Option<Ou
 fn end_program(child: &mut Child) {
     // Only the program itself is ended. A process that it started can hold a
     // pipe open, so the threads that read the pipes are left alone. Where
-    // the kill fails, a wait could last forever, so katai does not wait. The
-    // caller already has an error to return, which neither failure changes.
+    // the kill fails, a wait could last forever, so katai does not wait. An
+    // error of the kill or of the wait is dropped, because the caller already
+    // returns the error that made it end the program.
     if child.kill().is_ok() {
         let _ = child.wait();
     }
@@ -406,15 +412,18 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
 
 /// How the environment of git differs from katai's own.
 const GIT_VARIABLES: &[(&str, Option<&str>)] = &[
-    // Nobody could answer a question about a password.
+    // git fails where it would ask for a password on the terminal, because
+    // the coding agent that runs katai could not answer. A question that ssh
+    // or an askpass program asks is not covered.
     ("GIT_TERMINAL_PROMPT", Some("0")),
     // Without it, a read such as `git status` may write the index.
     ("GIT_OPTIONAL_LOCKS", Some("0")),
     // git translates its messages, and a caller can tell some failures, such
     // as a folder of no repository, only by the message.
     ("LC_ALL", Some("C")),
-    // git sets these for a hook and for `git rebase --exec`, and they would
-    // point git at another repository than the folder's.
+    // Each of these makes git use files of another repository than the
+    // folder's. katai can inherit them from git, which sets `GIT_DIR` for
+    // `git rebase --exec` and `GIT_INDEX_FILE` for a hook of a commit.
     ("GIT_DIR", None),
     ("GIT_WORK_TREE", None),
     ("GIT_COMMON_DIR", None),
