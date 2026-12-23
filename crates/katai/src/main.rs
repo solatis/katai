@@ -1,14 +1,14 @@
 // Temporary: some modules below have items that no command uses yet, such as
 // the function that reads the checkout. Each such module carries a pair of
 // attributes that allows its dead code, and the reason in the pair says what
-// the module waits for. The module `running`, which holds the event logs of a running
-// server, is in use, and only some of its items wait: the functions that
-// append an event to the log of the data folder or start a unit, and the
-// write that follows a check of the state. Each of them carries an attribute
-// of its own that expects dead code outside the tests, in `src/running.rs`
-// and `src/running/messages.rs`. When a command uses the last waiting item
-// under an `expect`, the compiler warns that the `expect` finds no dead
-// code. Clippy's `-D warnings` then fails the build until the attributes are
+// the module waits for. The module `running`, which holds the event logs of a
+// running server, is in use, and only some of its items wait: the functions
+// that append an event to the log of the data folder or start a unit, and
+// the query of a log's state. Each of them carries an attribute of its own
+// that expects dead code outside the tests, in `src/running.rs` and
+// `src/running/messages.rs`. When a command uses the last waiting item under
+// an `expect`, the compiler warns that the `expect` finds no dead code.
+// Clippy's `-D warnings` then fails the build until the attributes are
 // removed.
 #[cfg_attr(
     not(test),

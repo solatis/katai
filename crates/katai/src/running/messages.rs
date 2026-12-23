@@ -111,41 +111,18 @@ pub struct QueryMessage<L: Folds> {
     pub reply: oneshot::Sender<L::Answer>,
 }
 
-/// The write of an open log: the log's own append, which the caller built
-/// from the event's kind.
+/// The write of an open log. The caller builds it from the event's kind,
+/// and it calls the log's own append and does nothing else. A check has no
+/// place in it, because it runs for the writer's task.
 pub type WriteFn<L> =
     Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
-/// The write of a checked event: the log's own append, built from the
-/// answer to the check's query.
-pub type CheckedWriteFn<L> = Box<
-    dyn FnOnce(<L as Folds>::Answer, OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError>
-        + Send,
->;
-
-/// The write of one event, and where it is checked, the query whose answer
-/// it gets. The writer sends the query once the projection has folded what
-/// is synced, so the check reads the state that the write follows (ADR-5).
-pub enum Write<L: Folds> {
-    Unchecked(WriteFn<L>),
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no append of the server is checked yet; the commands that check build it"
-        )
-    )]
-    Checked {
-        query: L::Query,
-        write: CheckedWriteFn<L>,
-    },
-}
-
 /// A message to a writer: the write, and the oneshot of its reply, the
-/// event and the offset after it. A message whose caller left still runs
-/// to its end, so a half-done write never meets the next one.
+/// event and the offset after it. The caller made every check of the write
+/// before it sent the message (ADR-17). A message whose caller left still
+/// runs to its end, so a half-done write never meets the next one.
 pub struct AppendMessage<L: Folds> {
-    pub write: Write<L>,
+    pub write: WriteFn<L>,
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
 }
 
@@ -206,12 +183,11 @@ impl Drop for PanicGuard {
 }
 
 /// The channels of a writer: its mailbox, the synced offset it publishes,
-/// the projection's status and mailbox, and its guard.
+/// the projection's status, and its guard.
 pub struct WriterChannels<L: Folds> {
     pub appends: mpsc::UnboundedReceiver<AppendMessage<L>>,
     pub synced: watch::Sender<u64>,
     pub folded: watch::Receiver<ProjectionStatus>,
-    pub queries: mpsc::UnboundedSender<QueryMessage<L>>,
     #[expect(
         dead_code,
         reason = "the guard acts only when it drops. The projection binds its own guard by name, and the writer keeps its guard in its channels"
@@ -244,6 +220,10 @@ pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
 
 /// Sends `q` to the projection whose mailbox is `queries` and returns its
 /// answer. Fails with `Stopped` where the projection is gone.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no route or command queries a log's state yet")
+)]
 pub async fn query<L: Folds>(
     queries: &mpsc::UnboundedSender<QueryMessage<L>>,
     q: L::Query,

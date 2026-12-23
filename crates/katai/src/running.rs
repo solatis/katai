@@ -4,11 +4,11 @@
 //! which owns the log's state, folds the lines up to that offset into it,
 //! publishes the offset it folded to, and answers typed queries from its
 //! mailbox with a copy of only what each asks. Nothing else reaches a
-//! log's state: no lock and no snapshot (ADR-17). The writer checks an
-//! append through a query once the projection has folded what is synced. A
-//! request appends through the writer and answers once the projection
-//! folded past its event, so the event reaches the state from the disk
-//! first (ADR-5). One more task, the unit starter, makes each new unit's
+//! log's state: no lock and no snapshot (ADR-17). A request makes every
+//! check of an append before it sends the message, and the writer checks
+//! nothing. The request answers once the projection folded past its event,
+//! so the event reaches the state from the disk first (ADR-5). One more
+//! task, the unit starter, makes each new unit's
 //! log, starts the unit's two tasks and appends its first event, one unit
 //! at a time. An append reaches only a unit whose tasks run. The stop
 //! closes every mailbox. Each writer then ends after the messages before
@@ -36,7 +36,7 @@ use crate::state::{
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
-    StartWorkUnitMessage, TruncateFailed, Write, WriterChannels, run_blocking,
+    StartWorkUnitMessage, TruncateFailed, WriteFn, WriterChannels, run_blocking,
 };
 use projection::run_projection;
 use writer::run_writer;
@@ -100,7 +100,6 @@ fn start_log_tasks<L: Folds>(
             appends: appends_received,
             synced,
             folded: folded_followed.clone(),
-            queries: queries.clone(),
             guard: PanicGuard(panicked.clone()),
         },
     ));
@@ -190,7 +189,7 @@ fn open_new_work_unit(
 
 /// Sends the write `w` to the writer of `l`, and returns its event once the
 /// projection's folded offset reached the end of the event.
-async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent, AppendError> {
+async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEvent, AppendError> {
     // We hand the write to the writer and answer only once the projection
     // folded the event, so the event reaches the state from the disk first
     // (ADR-5).
@@ -209,9 +208,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent,
         mut folded,
     } = l;
     // This caller drops its handle of the projection's mailbox at once, so
-    // that while it waits it does not keep the mailbox open. At a close the
-    // writer drops its own handle when it ends, and the projection can
-    // then end.
+    // that while it waits it does not keep the mailbox open after a close.
     drop(queries);
     let (reply, replied) = oneshot::channel();
     appends
@@ -301,7 +298,7 @@ impl RunningLogs {
         k: impl RootLogKind + Send + 'static,
         o: Origin,
     ) -> Result<RecordedEvent, AppendError> {
-        let write = Write::Unchecked(Box::new(move |open: OpenLog<RootLog>| open.append(k, o)));
+        let write = Box::new(move |open: OpenLog<RootLog>| open.append(k, o));
         append(self.root()?, write).await
     }
 
@@ -317,9 +314,7 @@ impl RunningLogs {
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {
         let l = self.work_unit(u)?;
-        let write = Write::Unchecked(Box::new(move |open: OpenLog<WorkUnitLog>| {
-            open.append(k, o, files)
-        }));
+        let write = Box::new(move |open: OpenLog<WorkUnitLog>| open.append(k, o, files));
         append(l, write).await
     }
 
@@ -421,9 +416,8 @@ impl RunningLogs {
     }
 
     /// Takes every handle out of the running logs and returns the set of
-    /// every task. Each writer's mailbox closes once no append holds it, and
-    /// a projection's mailbox once its writer ended too. The unit starter's
-    /// mailbox closes at once.
+    /// every task. A log's two mailboxes each close once no request holds a
+    /// handle of them. The unit starter's mailbox closes at once.
     pub fn close(&self) -> JoinSet<Option<TruncateFailed>> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }

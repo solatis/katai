@@ -1,12 +1,16 @@
-//! The writer task of one log, which owns the log's open file (ADR-17).
+//! The writer task of one log, which owns the log's open file (ADR-17). It
+//! does only what writing needs: it waits until the projection has read the
+//! last line, writes, syncs, and truncates what a failed write left. It
+//! checks nothing and decides nothing about an event. Every check is done
+//! before the message is sent to it.
 
 use std::path::{Path, PathBuf};
 
 use tokio::sync::watch;
 
 use super::messages::{
-    AppendError, AppendMessage, ProjectionStatus, TruncateFailed, Write, WriteFn, WriterChannels,
-    query, run_blocking,
+    AppendError, AppendMessage, ProjectionStatus, TruncateFailed, WriteFn, WriterChannels,
+    run_blocking,
 };
 use crate::event::RecordedEvent;
 use crate::log::{LogError, OpenLog, open_log};
@@ -116,26 +120,23 @@ async fn serve_append<L: Folds>(
     m: AppendMessage<L>,
     channels: &mut WriterChannels<L>,
 ) -> WriterLog<L> {
-    // We open a log that is not open, let the projection catch up, check,
-    // write and publish, so the projection reads only what is on the disk
-    // (ADR-5). Each reply's send drops its result: a closed oneshot means
-    // the caller left, and the message has done its work all the same.
+    // We open a log that is not open, let the projection catch up, write
+    // and publish, so the projection reads only what is on the disk (ADR-5).
+    // Each reply's send drops its result: a closed oneshot means the caller
+    // left, and the message has done its work all the same.
     //
     // 1. Where the log is not open, we ensure that it is. A failure replies
     //    its error and keeps the truncation pending.
-    // 2. We wait for the projection to fold what is synced, so a check
-    //    reads a state that holds every event of the log. A failure replies
-    //    and keeps the open log, and the message writes nothing.
-    // 3. We make the write of the open log: an unchecked write as it is, a
-    //    checked one from the answer to its query. A projection that is
-    //    gone replies `Stopped`, and the message writes nothing.
-    // 4. We write and sync in one blocking call, and where that fails,
+    // 2. We wait for the projection to fold what is synced. It reads to the
+    //    end of the file, so no write may run while it reads. A failure
+    //    replies and keeps the open log, and the message writes nothing.
+    // 3. We write and sync in one blocking call, and where that fails,
     //    truncate the log to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
     //    disk. A failure replies `Append`, which already tells the caller,
     //    so what the truncation removed goes unreported, and a write that
     //    succeeds replies its event alone.
-    // 5. We publish the new end, so that the projection reads the line,
+    // 4. We publish the new end, so that the projection reads the line,
     //    and reply.
 
     // 1. ensure the log is open
@@ -156,23 +157,11 @@ async fn serve_append<L: Folds>(
         return WriterLog::Open(open);
     }
 
-    // 3. make the write of the open log
-    let write: WriteFn<L> = match m.write {
-        Write::Unchecked(w) => w,
-        Write::Checked { query: q, write } => match query(&channels.queries, q).await {
-            Ok(a) => Box::new(move |o| write(a, o)),
-            Err(e) => {
-                m.reply.send(Err(e)).ok();
-                return WriterLog::Open(open);
-            }
-        },
-    };
-
-    // 4. write and sync, or truncate
+    // 3. write and sync, or truncate
     // The open log's end is the synced offset, because the writer
     // publishes each end that it reaches.
     let (path, log, synced) = (path.to_path_buf(), log.clone(), open.end());
-    let written = run_blocking(move || write_or_truncate(write, open, &path, log, synced)).await;
+    let written = run_blocking(move || write_or_truncate(m.write, open, &path, log, synced)).await;
     let (open, recorded) = match written {
         Ok(done) => done,
         Err(failed) => {
@@ -182,7 +171,7 @@ async fn serve_append<L: Folds>(
         }
     };
 
-    // 5. publish and reply
+    // 4. publish and reply
     let end = open.end();
     channels.synced.send_replace(end);
     m.reply.send(Ok((recorded, end))).ok();

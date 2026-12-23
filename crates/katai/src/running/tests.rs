@@ -275,36 +275,6 @@ proptest! {
     }
 }
 
-#[test]
-fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
-    // The test appends a repository seen of `a` and awaits it, then sends a
-    // checked write that asks for `a`, and checks that its write got that
-    // repository and that its event landed.
-    let tmp = TempDir::new().unwrap();
-    let rt = Runtime::new().unwrap();
-    let (logs, _panicked) = started(&rt, tmp.path());
-    rt.block_on(logs.append_root(seen("a"), an_origin()))
-        .unwrap();
-    let answered = Arc::new(Mutex::new(None));
-    let recorder = Arc::clone(&answered);
-    let write = Write::Checked {
-        query: RootQuery::Repository("a".to_owned()),
-        write: Box::new(move |answer, open: OpenLog<RootLog>| {
-            *recorder.lock().unwrap() = Some(answer);
-            open.append(seen("a"), an_origin())
-        }),
-    };
-    rt.block_on(append(logs.root().unwrap(), write)).unwrap();
-    let a = seen("a");
-    let expected = Repository {
-        checkout: a.checkout,
-        remote: a.remote,
-    };
-    assert_eq!(*answered.lock().unwrap(), Some(Some(expected)));
-    rt.block_on(join_all_tasks(logs.close()));
-    assert_eq!(line_count(&root_log_path(tmp.path())), 2);
-}
-
 /// Appends to the unit `u` of `logs` an event whose file goes to a path
 /// where a file already lies, `messages/taken-<n>.md`, which
 /// `event_file_at_existing_path` puts there, and checks that the append fails there with `FileExists`, before its
@@ -1332,7 +1302,7 @@ fn a_task_that_panics_sends_its_notice_and_its_text_on_disk() {
     let tmp = TempDir::new().unwrap();
     let rt = Runtime::new().unwrap();
     let (logs, mut panicked) = started(&rt, tmp.path());
-    let write: Write<RootLog> = Write::Unchecked(Box::new(|_| panic!("the test's write panics")));
+    let write: WriteFn<RootLog> = Box::new(|_| panic!("the test's write panics"));
     let failed = rt.block_on(append(logs.root().unwrap(), write));
     // The writer's panic drops the message with its reply.
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
