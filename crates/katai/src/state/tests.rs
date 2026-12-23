@@ -136,23 +136,25 @@ pub(crate) fn sorted_by_path(mut s: Repositories) -> Repositories {
     s
 }
 
+/// Returns the repository that the first event of `stream`, the events of
+/// one main checkout, names.
+pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
+    match &stream[0].event {
+        Event::RepositorySeen(r) => Repository {
+            repository: r.repository.clone(),
+            checkout: r.checkout.clone(),
+        },
+        Event::WorkUnitStarted(_)
+        | Event::RunStarted(_)
+        | Event::StepInvoked(_)
+        | Event::RunEnded(_) => unreachable!("a stream of a checkout holds only repositories seen"),
+    }
+}
+
 /// Returns the repositories that the root log's state holds after the
 /// streams of events, sorted by path: the first event of each stream counts.
 pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
-    let repositories = streams
-        .iter()
-        .filter_map(|stream| match &stream.first()?.event {
-            Event::RepositorySeen(r) => Some(Repository {
-                repository: r.repository.clone(),
-                checkout: r.checkout.clone(),
-            }),
-            Event::WorkUnitStarted(_)
-            | Event::RunStarted(_)
-            | Event::StepInvoked(_)
-            | Event::RunEnded(_) => None,
-        })
-        .collect();
-    sorted_by_path(repositories)
+    sorted_by_path(streams.iter().map(|s| first_seen(s)).collect())
 }
 
 /// Returns the units that the streams of events start, each with the id

@@ -13,7 +13,7 @@ use crate::checkout::tests::{add_worktree, make_repository, run_git};
 use crate::event::FilePath;
 use crate::event::tests::{a_recorded, checkout_path_of, copy_fixture, work_unit_of_feed};
 use crate::event::{Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted};
-use crate::folders::{paths_eq_ignore_case, root_log_path, work_unit_folder, work_units_folder};
+use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
 #[cfg(unix)]
 use crate::log::LogError;
 use crate::programs::Git;
@@ -21,8 +21,8 @@ use crate::programs::Git;
 use crate::state::tests::HALF_A_LINE;
 use crate::state::tests::{
     CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_spelling_of, a_work_unit_started,
-    drawn_paths, drawn_repository_streams, drawn_runs, drawn_work_unit_streams, interleaved,
-    origin_of, repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
+    drawn_paths, drawn_repository_streams, drawn_runs, drawn_work_unit_streams, first_seen,
+    interleaved, origin_of, repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
 };
 use crate::state::{StateError, WorkUnitQuery, load_logs};
 use jiff::{SignedDuration, Timestamp};
@@ -88,33 +88,27 @@ fn line_count(path: &Path) -> usize {
         .count()
 }
 
-/// Returns the repository at `path` as the first of `events` names it.
-fn first_seen(events: &[RecordedEvent], path: &MainCheckoutPath) -> Option<Repository> {
-    events.iter().find_map(|r| match &r.event {
-        Event::RepositorySeen(s) if paths_eq_ignore_case(s.checkout.as_path(), path.as_path()) => {
-            Some(Repository {
-                repository: s.repository.clone(),
-                checkout: s.checkout.clone(),
-            })
-        }
-        _ => None,
-    })
-}
-
-/// Checks that the projection of the root log, whose mailbox is `queries`,
-/// answers the repository at each of `paths` as the first of `events` names
-/// it.
+/// Checks what the projection of the root log, whose mailbox is `queries`,
+/// answers for the main checkout of each of `streams` after `events`, the
+/// events that the log holds: the repository that the stream's first event
+/// names, or none where the log does not hold that event yet.
 fn check_root(
     rt: &Runtime,
     queries: &mpsc::UnboundedSender<QueryMessage<RootLog>>,
-    paths: &[MainCheckoutPath],
+    streams: &[Vec<RecordedEvent>],
     events: &[RecordedEvent],
 ) -> Result<(), TestCaseError> {
-    for p in paths {
+    for (stream, named) in streams.iter().map(|s| (s, first_seen(s))) {
         let answer = rt
-            .block_on(query(queries, RootQuery::RepositoryAt(p.clone())))
+            .block_on(query(
+                queries,
+                RootQuery::RepositoryAt(named.checkout.clone()),
+            ))
             .unwrap();
-        prop_assert_eq!(answer, first_seen(events, p));
+        // The log gets the events of a stream in their order, so it holds
+        // none of them where it does not hold the first.
+        let is_recorded = events.iter().any(|r| r.id == stream[0].id);
+        prop_assert_eq!(answer, is_recorded.then_some(named));
     }
     Ok(())
 }
@@ -198,10 +192,8 @@ proptest! {
             .collect();
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, &data);
-        let paths: Vec<_> =
-            repositories_of(&repositories).into_iter().map(|r| r.checkout).collect();
         let root_queries = logs.root().unwrap().queries;
-        check_root(&rt, &root_queries, &paths, &on_disk)?;
+        check_root(&rt, &root_queries, &repositories, &on_disk)?;
         let on_disk_streams: Vec<_> =
             work_unit_parts.iter().map(|(u, first, _)| (u.clone(), first.clone())).collect();
         check_work_units(&rt, &logs, &on_disk_streams)?;
@@ -237,7 +229,7 @@ proptest! {
         }
 
         // 3. query every projection again
-        check_root(&rt, &root_queries, &paths, &root_events)?;
+        check_root(&rt, &root_queries, &repositories, &root_events)?;
         check_work_units(&rt, &logs, &streams)?;
 
         // 4. send the last, drop and close
