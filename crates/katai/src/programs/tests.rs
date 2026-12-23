@@ -236,7 +236,8 @@ proptest! {
         let lines: Vec<String> = before.iter().chain(&reason).cloned().collect();
         let text = ProgramError::Exited {
             program: PathBuf::from("git"),
-            arguments: vec![OsString::from("status")],
+            // The line feed of an argument starts no new line in the text.
+            arguments: vec![OsString::from("log"), OsString::from("--format=%H\n%s")],
             folder: PathBuf::from("repository"),
             status,
             stderr: lines.join("\n"),
