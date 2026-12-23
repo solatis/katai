@@ -124,8 +124,11 @@ every artifact stood. So the "reads" and "writes" of the tables are what a
 step needs, and they forbid nothing. A step refuses to go on where an
 artifact that it requires is missing (owner, 2026-12-22).
 
-The frame of a stage is printed once per run. It has two parts: one that
-every stage shares, written once, and one that only that stage has. The
+The frame of a stage is the introduction to a run, and stands above its first
+step. A repeated call of that step prints it again, and so does a `start` that
+picks the run up, because its session may not hold the frame. The frame has
+two parts: one that every stage shares, written once, and one that only that
+stage has. The
 shared part says how to read a step and run its commands, which checkout,
 repository and unit the run is for, who the owner is, and what a session
 writes between commands.
