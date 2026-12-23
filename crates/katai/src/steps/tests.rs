@@ -578,11 +578,6 @@ fn the_step_engine_answers_each_shape() {
                 "a",
                 vec![
                     command(
-                        NEXT_WORK_ITEM,
-                        Target::Step(TestStep::Ask),
-                        vec![filled("work-item", "b"), filled("approved", "a")],
-                    ),
-                    command(
                         CHANGES,
                         Target::Step(TestStep::Show),
                         vec![filled("work-item", "a")],
@@ -591,6 +586,11 @@ fn the_step_engine_answers_each_shape() {
                         REMARKS,
                         Target::Step(TestStep::Show),
                         vec![filled("work-item", "a"), filled("approved", "a")],
+                    ),
+                    command(
+                        NEXT_WORK_ITEM,
+                        Target::Step(TestStep::Ask),
+                        vec![filled("work-item", "b"), filled("approved", "a")],
                     ),
                 ],
             ),
@@ -605,11 +605,6 @@ fn the_step_engine_answers_each_shape() {
                 "a",
                 vec![
                     command(
-                        NEXT_WORK_ITEM,
-                        Target::Step(TestStep::Work),
-                        vec![filled("work-item", "b"), filled("approved", "a")],
-                    ),
-                    command(
                         CHANGES,
                         Target::Step(TestStep::Preview),
                         vec![filled("work-item", "a")],
@@ -618,6 +613,11 @@ fn the_step_engine_answers_each_shape() {
                         REMARKS,
                         Target::Step(TestStep::Preview),
                         vec![filled("work-item", "a"), filled("approved", "a")],
+                    ),
+                    command(
+                        NEXT_WORK_ITEM,
+                        Target::Step(TestStep::Work),
+                        vec![filled("work-item", "b"), filled("approved", "a")],
                     ),
                 ],
             ),

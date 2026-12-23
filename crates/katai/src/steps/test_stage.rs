@@ -446,13 +446,10 @@ fn reply_definition() -> StepDefinition<TestStage> {
             })]
         },
         &[],
+        // A session takes the first command whose label fits. An approval with
+        // remarks also fits the labels of the plain approvals, so it stands
+        // above them.
         vec![
-            StepTransition {
-                label: "the owner approved, and a work item follows",
-                to: Destination::Fixed(TestStep::Ask),
-                options: WORK_ITEM_AND_APPROVED_OPTIONS,
-                values: next_work_item_values,
-            },
             StepTransition {
                 label: "the owner asked for changes",
                 to: Destination::Computed(last_shown),
@@ -467,6 +464,12 @@ fn reply_definition() -> StepDefinition<TestStage> {
                 to: Destination::Computed(last_shown),
                 options: WORK_ITEM_AND_APPROVED_OPTIONS,
                 values: approved_with_remarks_values,
+            },
+            StepTransition {
+                label: "the owner approved, and a work item follows",
+                to: Destination::Fixed(TestStep::Ask),
+                options: WORK_ITEM_AND_APPROVED_OPTIONS,
+                values: next_work_item_values,
             },
             StepTransition {
                 label: "the owner approved the last work item",
