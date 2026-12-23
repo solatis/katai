@@ -4,16 +4,15 @@
 //! which owns the log's state, folds the lines up to that offset into it,
 //! publishes the offset it folded to, and answers typed queries from its
 //! mailbox with a copy of only what each asks. Nothing else reaches a
-//! log's state: no lock and no snapshot (ADR-17). A request makes every
-//! check of an append before it sends the message, and the writer checks
-//! nothing. The request answers once the projection folded past its event,
-//! so the event reaches the state from the disk first (ADR-5). One more
-//! task, the unit starter, makes each new unit's
-//! log, starts the unit's two tasks and appends its first event, one unit
-//! at a time. An append reaches only a unit whose tasks run. The stop
-//! closes every mailbox. Each writer then ends after the messages before
-//! the close, and each projection once it has read past the writer's last
-//! publish.
+//! log's state: no lock and no snapshot (ADR-17). A request checks an
+//! event against the state before it sends the append, and the writer never
+//! does. The request answers once the projection folded past its event, so
+//! the event reaches the state from the disk first (ADR-5). One more task,
+//! the unit starter, makes each new unit's log, starts the unit's two tasks
+//! and appends its first event, one unit at a time. An append reaches only a
+//! unit whose tasks run. The stop closes every mailbox. Each writer then
+//! ends after the messages before the close, and each projection once it has
+//! read past the writer's last publish.
 
 pub mod messages;
 mod projection;
@@ -302,9 +301,9 @@ impl RunningLogs {
 
     /// Returns the repository whose main checkout is `c`, or `None` where
     /// katai has not recorded it. It records nothing, so a command that only
-    /// reads calls it. It answers from what the projection last folded, so a
-    /// line whose read failed counts only after the next append. Fails with
-    /// `Stopped` after the close.
+    /// reads calls it. Where the projection could not read a new line of the
+    /// log, the answer leaves that line out until the next append makes the
+    /// projection read again. Fails with `Stopped` after the close.
     pub async fn find_repository(
         &self,
         c: &MainCheckoutPath,
@@ -320,8 +319,8 @@ impl RunningLogs {
     /// first, with an event as `o` describes it, where katai does not know
     /// it. A command that starts something calls it. Fails with `Append`,
     /// `Read` or `Stopped`, as `append_root` does. After `Read` or
-    /// `Stopped` the event may be on the disk all the same, and a later call
-    /// then returns its repository.
+    /// `Stopped` the event may be on the disk all the same. The repository
+    /// is then found after the next append, or after a restart of the server.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no route or command records a repository yet")
