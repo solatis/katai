@@ -388,6 +388,11 @@ impl MainCheckoutPath {
     pub fn from_resolved(r: ResolvedPath) -> Self {
         Self(r.0)
     }
+
+    /// Returns the path, to compare it with another one.
+    pub fn as_path(&self) -> &Path {
+        Path::new(&self.0)
+    }
 }
 
 /// Names a repository's folder by the checkout's folder name and the first

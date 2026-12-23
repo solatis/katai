@@ -9,11 +9,13 @@ use crate::artifacts::collect_artifact_versions;
 // use.
 #[cfg(unix)]
 use crate::event::FilePath;
-use crate::event::tests::{a_recorded, copy_fixture, work_unit_of_feed};
+use crate::event::tests::{a_recorded, checkout_path_of, copy_fixture, work_unit_of_feed};
 use crate::event::{
     Event, FileRef, RepositorySeen, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted,
 };
-use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
+use crate::folders::{
+    MainCheckoutPath, paths_eq_ignore_case, root_log_path, work_unit_folder, work_units_folder,
+};
 #[cfg(unix)]
 use crate::log::LogError;
 #[cfg(unix)]
@@ -21,7 +23,7 @@ use crate::state::tests::HALF_A_LINE;
 use crate::state::tests::{
     CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_work_unit_started,
     drawn_repository_streams, drawn_runs, drawn_work_unit_streams, interleaved, origin_of,
-    repositories_of, started_ids, work_units_of, write_log,
+    repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
 };
 use crate::state::{Repository, RootQuery, StateError, WorkUnitQuery, load_logs};
 use jiff::{SignedDuration, Timestamp};
@@ -54,9 +56,19 @@ fn an_origin() -> Origin {
     }
 }
 
-/// Returns a repository seen of the repository `name`.
+/// Returns the path of the main checkout of the repository that `seen`
+/// gives for `name`.
+fn path_of(name: &str) -> MainCheckoutPath {
+    checkout_path_of(&format!("/src/{name}"))
+}
+
+/// Returns a repository seen of the repository `name`, whose main checkout
+/// is at `path_of(name)`.
 fn seen(name: &str) -> RepositorySeen {
-    serde_json::from_value(serde_json::json!({ "repository": name, "checkout": "/src/a" })).unwrap()
+    RepositorySeen {
+        repository: name.to_owned(),
+        checkout: path_of(name),
+    }
 }
 
 /// Returns the mailbox of the projection of the running unit `u`.
@@ -77,29 +89,33 @@ fn line_count(path: &Path) -> usize {
         .count()
 }
 
-/// Returns the repository `name` as the latest of `events` names it.
-fn latest_seen(events: &[RecordedEvent], name: &str) -> Option<Repository> {
-    events.iter().rev().find_map(|r| match &r.event {
-        Event::RepositorySeen(s) if s.repository == name => Some(Repository {
-            checkout: s.checkout.clone(),
-        }),
+/// Returns the repository at `path` as the first of `events` names it.
+fn first_seen(events: &[RecordedEvent], path: &MainCheckoutPath) -> Option<Repository> {
+    events.iter().find_map(|r| match &r.event {
+        Event::RepositorySeen(s) if paths_eq_ignore_case(s.checkout.as_path(), path.as_path()) => {
+            Some(Repository {
+                repository: s.repository.clone(),
+                checkout: s.checkout.clone(),
+            })
+        }
         _ => None,
     })
 }
 
 /// Checks that the projection of the root log, whose mailbox is `queries`,
-/// answers each repository of `names` as the latest of `events` names it.
+/// answers the repository at each of `paths` as the first of `events` names
+/// it.
 fn check_root(
     rt: &Runtime,
     queries: &mpsc::UnboundedSender<QueryMessage<RootLog>>,
-    names: &[String],
+    paths: &[MainCheckoutPath],
     events: &[RecordedEvent],
 ) -> Result<(), TestCaseError> {
-    for n in names {
+    for p in paths {
         let answer = rt
-            .block_on(query(queries, RootQuery::Repository(n.clone())))
+            .block_on(query(queries, RootQuery::RepositoryAt(p.clone())))
             .unwrap();
-        prop_assert_eq!(answer, latest_seen(events, n));
+        prop_assert_eq!(answer, first_seen(events, p));
     }
     Ok(())
 }
@@ -183,9 +199,10 @@ proptest! {
             .collect();
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, &data);
-        let names: Vec<String> = repositories_of(&repositories).into_keys().collect();
+        let paths: Vec<_> =
+            repositories_of(&repositories).into_iter().map(|r| r.checkout).collect();
         let root_queries = logs.root().unwrap().queries;
-        check_root(&rt, &root_queries, &names, &on_disk)?;
+        check_root(&rt, &root_queries, &paths, &on_disk)?;
         let on_disk_streams: Vec<_> =
             work_unit_parts.iter().map(|(u, first, _)| (u.clone(), first.clone())).collect();
         check_work_units(&rt, &logs, &on_disk_streams)?;
@@ -221,7 +238,7 @@ proptest! {
         }
 
         // 3. query every projection again
-        check_root(&rt, &root_queries, &names, &root_events)?;
+        check_root(&rt, &root_queries, &paths, &root_events)?;
         check_work_units(&rt, &logs, &streams)?;
 
         // 4. send the last, drop and close
@@ -268,7 +285,7 @@ proptest! {
         // dropped appends, whose ids the test never learns, are none of
         // the first events.
         let (again, _) = load_logs(&data).unwrap();
-        prop_assert_eq!(&again.root.state, &repositories_of(&repositories));
+        prop_assert_eq!(sorted_by_path(again.root.state.clone()), repositories_of(&repositories));
         let known: Vec<Vec<RecordedEvent>> = streams.into_iter().map(|(_, s)| s).collect();
         prop_assert_eq!(started_ids(&again), work_units_of(&known));
     }
@@ -511,7 +528,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         .unwrap();
     let root_queries = logs.root().unwrap().queries;
     let answer = |name: &str| {
-        rt.block_on(query(&root_queries, RootQuery::Repository(name.to_owned())))
+        rt.block_on(query(&root_queries, RootQuery::RepositoryAt(path_of(name))))
             .unwrap()
     };
     let mut ran = false;

@@ -1,13 +1,13 @@
 //! The state says where everything stands, and the program builds it from
 //! the logs alone. Each log has a `LogCursor` and a state of its own: the
-//! root log folds into the repositories, and a unit's log into its
-//! unit, and no log reads the state of another (ADR-5). `catch_up` reads
-//! the lines after the cursor's offset and applies each event through its
-//! log's `Folds::apply`, and `Folds::answer` answers a query on the state with a
-//! copy of only what it asks. The server's start is one call of
-//! `load_logs`, which catches each log up from its first line and opens it
-//! for writes. `load_work_unit` does this for one unit, at the server's
-//! start.
+//! root log folds into the repositories, each known by the path of its
+//! main checkout, and a unit's log into its unit, and no log reads the
+//! state of another (ADR-5). `catch_up` reads the lines after the cursor's
+//! offset and applies each event through its log's `Folds::apply`, and
+//! `Folds::answer` answers a query on the state with a copy of only what it
+//! asks. The server's start is one call of `load_logs`, which catches each
+//! log up from its first line and opens it for writes. `load_work_unit`
+//! does this for one unit, at the server's start.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -22,7 +22,8 @@ use crate::event::{
 };
 use crate::folders::{
     FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
-    list_work_units, make_folder, root_log_path, work_unit_log_path, work_units_folder,
+    list_work_units, make_folder, paths_eq_ignore_case, root_log_path, work_unit_log_path,
+    work_units_folder,
 };
 use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
 use crate::slug::Slug;
@@ -30,9 +31,12 @@ use crate::slug::Slug;
 #[cfg(test)]
 pub(crate) mod tests;
 
-/// A repository as its latest event names it.
+/// A repository, as the first event of its main checkout names it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repository {
+    /// The name of its folder in the data folder, as `feed-518cce`.
+    pub repository: String,
+    /// Its main checkout, spelled as it was when it was recorded.
     pub checkout: MainCheckoutPath,
 }
 
@@ -183,9 +187,16 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
 }
 
-/// The repositories that the root log names, by the name of each
-/// repository's folder.
-pub type Repositories = BTreeMap<String, Repository>;
+/// The repositories that the root log names, in the order of their first
+/// lines.
+pub type Repositories = Vec<Repository>;
+
+/// Returns the repository whose main checkout is `c`, or `None` where the
+/// root log names none.
+fn repository_at<'a>(s: &'a Repositories, c: &MainCheckoutPath) -> Option<&'a Repository> {
+    s.iter()
+        .find(|r| paths_eq_ignore_case(r.checkout.as_path(), c.as_path()))
+}
 
 /// A log whose events fold into a state of its own, which only its
 /// projection holds and which a query reads.
@@ -207,14 +218,15 @@ pub trait Folds: Log + Clone + Send + Sync + 'static {
     fn answer(s: &Self::State, q: &Self::Query) -> Self::Answer;
 }
 
-/// What a check before a write of the root log asks.
+/// What a request asks of the root log.
 #[derive(Debug)]
 pub enum RootQuery {
-    /// The repository of this folder's name, as the latest event names it.
-    Repository(String),
+    /// The repository whose main checkout is at this path, in any case of
+    /// its letters.
+    RepositoryAt(MainCheckoutPath),
 }
 
-/// What a check before a write of a unit's log asks.
+/// What a request asks of a unit's log.
 #[derive(Debug)]
 pub enum WorkUnitQuery {
     /// The unit, where an event started it.
@@ -228,15 +240,15 @@ impl Folds for RootLog {
 
     fn apply(mut s: Repositories, e: &RecordedEvent) -> Repositories {
         match &e.event {
-            // A repository that is seen again replaces what the state held
-            // of it, so its latest path counts.
+            // Two requests at one moment can both record a checkout. The
+            // first line counts, so that both get one repository.
             Event::RepositorySeen(r) => {
-                s.insert(
-                    r.repository.clone(),
-                    Repository {
+                if repository_at(&s, &r.checkout).is_none() {
+                    s.push(Repository {
+                        repository: r.repository.clone(),
                         checkout: r.checkout.clone(),
-                    },
-                );
+                    });
+                }
             }
             // An event of a unit's kind cannot come here, because the read
             // of the root log refuses such a line and the compiler refuses
@@ -252,7 +264,7 @@ impl Folds for RootLog {
 
     fn answer(s: &Repositories, q: &RootQuery) -> Option<Repository> {
         match q {
-            RootQuery::Repository(name) => s.get(name).cloned(),
+            RootQuery::RepositoryAt(c) => repository_at(s, c).cloned(),
         }
     }
 }

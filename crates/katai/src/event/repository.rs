@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RootLog};
 use crate::folders::MainCheckoutPath;
 
-/// The program saw a repository for the first time (ADR-5).
+/// The program saw a repository for the first time (ADR-5). Where the root
+/// log has several of these events for one main checkout, the first counts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepositorySeen {

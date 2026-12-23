@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::event::tests::{
-    WorkItem, a_recorded, a_resolved_path, a_work_unit_key, drawn_brief_status,
+    WorkItem, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of, drawn_brief_status,
     drawn_lessons_status, drawn_root_event, drawn_run_ended, drawn_step_invoked,
     drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
 };
@@ -21,7 +21,7 @@ use tempfile::TempDir;
 /// How many repositories a drawn state has at most. This bound and the
 /// two below it are small, so that a case on real files stays fast.
 const MAX_REPOSITORIES: usize = 4;
-/// How many times a drawn repository is seen at most. The last time
+/// How many times a drawn repository is seen at most. The first time
 /// counts.
 const MAX_SEEN: usize = 3;
 /// How many units a drawn state has at most.
@@ -38,14 +38,29 @@ const MAX_WORK_UNIT_NUMBER: u32 = 1_000_000;
 /// The start of a line that a crash interrupted.
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
-/// Draws a repository seen of the repository `name`, as a recorded event of
-/// the root log.
-fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
-    a_recorded(&RootLog, drawn_root_event()).prop_map(move |mut r| {
-        // `drawn_root_event` draws the repository's name too, and the
-        // events of one stream have to name one repository.
+/// Draws the main checkout's path `path`, which has no letter outside
+/// ASCII, with the case of each letter drawn.
+pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainCheckoutPath> {
+    prop::collection::vec(any::<bool>(), path.len()).prop_map(move |upper| {
+        let spelled: String = path
+            .chars()
+            .zip(upper)
+            .map(|(c, u)| if u { c.to_ascii_uppercase() } else { c })
+            .collect();
+        checkout_path_of(&spelled)
+    })
+}
+
+/// Draws a repository seen at `path` in a drawn case, as a recorded event
+/// of the root log. The name of the repository's folder is drawn too, so
+/// the events of one path differ in it.
+fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
+    let recorded = a_recorded(&RootLog, drawn_root_event());
+    (recorded, a_spelling_of(path)).prop_map(|(mut r, checkout)| {
+        // `drawn_root_event` draws a path of its own, and the events of one
+        // stream have to name one main checkout.
         match &mut r.event {
-            Event::RepositorySeen(seen) => seen.repository.clone_from(&name),
+            Event::RepositorySeen(seen) => seen.checkout = checkout,
             Event::WorkUnitStarted(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
@@ -55,17 +70,22 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
     })
 }
 
-/// Draws the events of a few repositories, one stream per repository in
+/// Draws a few different paths of main checkouts, in lower case.
+pub(crate) fn drawn_paths(
+    count: impl Into<prop::collection::SizeRange>,
+) -> impl Strategy<Value = BTreeSet<String>> {
+    prop::collection::btree_set("/[a-z]{1,8}(/[a-z]{1,8}){0,3}", count)
+}
+
+/// Draws the events of a few repositories, one stream per main checkout in
 /// the order of its events.
 pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<RecordedEvent>>> {
-    prop::collection::btree_set("[a-z]{1,6}-[0-9a-f]{6}", 0..=MAX_REPOSITORIES).prop_flat_map(
-        |names| {
-            names
-                .into_iter()
-                .map(|n| prop::collection::vec(a_repository_seen_of(n), 1..=MAX_SEEN))
-                .collect::<Vec<_>>()
-        },
-    )
+    drawn_paths(0..=MAX_REPOSITORIES).prop_flat_map(|paths| {
+        paths
+            .into_iter()
+            .map(|p| prop::collection::vec(a_repository_seen_at(p), 1..=MAX_SEEN))
+            .collect::<Vec<_>>()
+    })
 }
 
 /// Draws a `WorkUnitStarted` event of the unit `u` that names no file, so that a
@@ -109,24 +129,30 @@ pub(crate) fn interleaved(streams: Vec<Vec<RecordedEvent>>, picks: &[Index]) -> 
     merged
 }
 
+/// Returns `s` sorted by path. The drawn order of the events decides the
+/// order of a state's list, so two lists are compared sorted.
+pub(crate) fn sorted_by_path(mut s: Repositories) -> Repositories {
+    s.sort_by(|a, b| a.checkout.as_path().cmp(b.checkout.as_path()));
+    s
+}
+
 /// Returns the repositories that the root log's state holds after the
-/// streams of events: the last event of each stream counts.
+/// streams of events, sorted by path: the first event of each stream counts.
 pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
-    streams
+    let repositories = streams
         .iter()
-        .filter_map(|stream| match &stream.last()?.event {
-            Event::RepositorySeen(r) => Some((
-                r.repository.clone(),
-                Repository {
-                    checkout: r.checkout.clone(),
-                },
-            )),
+        .filter_map(|stream| match &stream.first()?.event {
+            Event::RepositorySeen(r) => Some(Repository {
+                repository: r.repository.clone(),
+                checkout: r.checkout.clone(),
+            }),
             Event::WorkUnitStarted(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_) => None,
         })
-        .collect()
+        .collect();
+    sorted_by_path(repositories)
 }
 
 /// Returns the units that the streams of events start, each with the id
@@ -175,14 +201,18 @@ proptest! {
         let root = interleaved(repositories, &picks)
             .iter()
             .fold(Repositories::new(), RootLog::apply);
-        for (name, r) in &expected_repositories {
-            let answer = RootLog::answer(&root, &RootQuery::Repository(name.clone()));
+        for r in &expected_repositories {
+            // The case of each stored path is drawn, so nearly every query
+            // spells its path in another case than the state does.
+            let path = r.checkout.as_path().to_str().unwrap().to_uppercase();
+            let query = RootQuery::RepositoryAt(checkout_path_of(&path));
+            let answer = RootLog::answer(&root, &query);
             prop_assert_eq!(answer.as_ref(), Some(r));
         }
-        // A drawn name ends in six hex digits, so no repository has this
-        // one.
-        let unknown = RootLog::answer(&root, &RootQuery::Repository("unknown".to_owned()));
-        prop_assert_eq!(unknown, None);
+        // A drawn path has no digit, so no repository has this one.
+        let unknown = RootQuery::RepositoryAt(checkout_path_of("/0"));
+        prop_assert_eq!(RootLog::answer(&root, &unknown), None);
+        prop_assert_eq!(sorted_by_path(root), expected_repositories);
 
         for stream in &work_units {
             let u = stream[0].meta.work_unit.clone().unwrap();
@@ -826,7 +856,7 @@ proptest! {
 
         // 2. start and compare
         let (first, first_report) = load_logs(&data).unwrap();
-        prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
+        prop_assert_eq!(sorted_by_path(first.root.state.clone()), repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), work_units_of(&work_units));
         prop_assert_eq!(truncated_paths(&first_report), with_unfinished_end);
         // `a_work_unit_started_of` draws events that name no file, so no file
