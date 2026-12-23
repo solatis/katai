@@ -220,10 +220,6 @@ pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
 
 /// Sends `q` to the projection whose mailbox is `queries` and returns its
 /// answer. Fails with `Stopped` where the projection is gone.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no route or command queries a log's state yet")
-)]
 pub async fn query<L: Folds>(
     queries: &mpsc::UnboundedSender<QueryMessage<L>>,
     q: L::Query,

@@ -11,7 +11,7 @@ use crate::folders::{FoldersError, MainCheckoutPath, ResolvedPath, resolve_folde
 use crate::programs::{Git, ProgramError, escape_control_characters};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// How long one read of git may take. Every read here is local and normally
 /// takes milliseconds, so the limit only ends a git that hangs.

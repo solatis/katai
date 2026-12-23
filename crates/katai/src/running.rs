@@ -27,16 +27,18 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::{
-    RecordedEvent, RootLog, RootLogKind, WorkUnitLog, WorkUnitLogKind, WorkUnitStarted,
+    RecordedEvent, RepositorySeen, RootLog, RootLogKind, WorkUnitLog, WorkUnitLogKind,
+    WorkUnitStarted,
 };
-use crate::folders::{WorkUnitKey, work_unit_log_path};
+use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
-    Folds, LoadedLog, LoadedLogs, LogCursor, WorkUnitStatus, claim_work_unit, open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnitStatus,
+    claim_work_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
-    StartWorkUnitMessage, TruncateFailed, WriteFn, WriterChannels, run_blocking,
+    StartWorkUnitMessage, TruncateFailed, WriteFn, WriterChannels, query, run_blocking,
 };
 use projection::run_projection;
 use writer::run_writer;
@@ -289,10 +291,6 @@ impl RunningLogs {
     /// Records the event `k` of the root log, as `o` describes it, and
     /// returns it once the root log's projection folded it. Fails with
     /// `Append`, `Read` or `Stopped`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no route or command appends an event yet")
-    )]
     pub async fn append_root(
         &self,
         k: impl RootLogKind + Send + 'static,
@@ -300,6 +298,53 @@ impl RunningLogs {
     ) -> Result<RecordedEvent, AppendError> {
         let write = Box::new(move |open: OpenLog<RootLog>| open.append(k, o));
         append(self.root()?, write).await
+    }
+
+    /// Returns the repository whose main checkout is `c`, or `None` where
+    /// katai has not recorded it. It records nothing, so a command that only
+    /// reads calls it. It answers from what the projection last folded, so a
+    /// line whose read failed counts only after the next append. Fails with
+    /// `Stopped` after the close.
+    pub async fn find_repository(
+        &self,
+        c: &MainCheckoutPath,
+    ) -> Result<Option<Repository>, AppendError> {
+        // The query needs the projection's mailbox alone. The other handles
+        // drop here, before the wait, so that the query does not keep the
+        // writer's mailbox open at a close.
+        let queries = self.root()?.queries;
+        query(&queries, RootQuery::RepositoryAt(c.clone())).await
+    }
+
+    /// Returns the repository whose main checkout is `c`, and records it
+    /// first, with an event as `o` describes it, where katai does not know
+    /// it. A command that starts something calls it. Fails with `Append`,
+    /// `Read` or `Stopped`, as `append_root` does.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no route or command records a repository yet")
+    )]
+    pub async fn find_or_record_repository(
+        &self,
+        c: &MainCheckoutPath,
+        o: Origin,
+    ) -> Result<Repository, AppendError> {
+        if let Some(r) = self.find_repository(c).await? {
+            return Ok(r);
+        }
+        let seen = RepositorySeen {
+            repository: repository_folder_name(c),
+            checkout: c.clone(),
+        };
+        self.append_root(seen, o).await?;
+        // Another request may have recorded the checkout after the lookup
+        // above, perhaps in another case of its path. The first line of a
+        // checkout counts, so the state names the repository and this event
+        // may not.
+        let recorded = self.find_repository(c).await?;
+        // An append returns only once the state has folded its event, so the
+        // state holds a repository at `c`.
+        Ok(recorded.expect("the state holds the checkout that was just recorded"))
     }
 
     /// Records the event `k` of the unit `u`, with the files that it names,

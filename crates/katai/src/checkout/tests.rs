@@ -20,7 +20,7 @@ const SCRATCH_SETTINGS: &[&str] = &[
 ];
 
 /// Runs git in `folder` to build a scratch repository.
-fn run_git(git: &Git, folder: &Path, arguments: &[&str]) {
+pub(crate) fn run_git(git: &Git, folder: &Path, arguments: &[&str]) {
     let all = [SCRATCH_SETTINGS, arguments].concat();
     git.run(folder, &all, READ_TIMEOUT).unwrap();
 }
@@ -32,14 +32,14 @@ fn commit(git: &Git, repository: &Path) {
 }
 
 /// Makes a repository with one commit in the new folder `folder`.
-fn make_repository(git: &Git, folder: &Path) {
+pub(crate) fn make_repository(git: &Git, folder: &Path) {
     fs::create_dir(folder).unwrap();
     run_git(git, folder, &["init", "-q"]);
     commit(git, folder);
 }
 
 /// Adds the linked worktree `to`, a path from the folder `repository`.
-fn add_worktree(git: &Git, repository: &Path, to: &str) {
+pub(crate) fn add_worktree(git: &Git, repository: &Path, to: &str) {
     run_git(git, repository, &["worktree", "add", "-q", to]);
 }
 

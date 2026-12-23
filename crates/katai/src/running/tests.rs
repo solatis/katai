@@ -4,30 +4,29 @@
 
 use super::*;
 use crate::artifacts::collect_artifact_versions;
+use crate::checkout::read_checkout;
+use crate::checkout::tests::{add_worktree, make_repository, run_git};
 // The tests that take the rights of a file or a folder run on Unix alone,
 // and so do the helpers and the names marked `cfg(unix)`, which only they
 // use.
 #[cfg(unix)]
 use crate::event::FilePath;
 use crate::event::tests::{a_recorded, checkout_path_of, copy_fixture, work_unit_of_feed};
-use crate::event::{
-    Event, FileRef, RepositorySeen, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted,
-};
-use crate::folders::{
-    MainCheckoutPath, paths_eq_ignore_case, root_log_path, work_unit_folder, work_units_folder,
-};
+use crate::event::{Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted};
+use crate::folders::{paths_eq_ignore_case, root_log_path, work_unit_folder, work_units_folder};
 #[cfg(unix)]
 use crate::log::LogError;
+use crate::programs::Git;
 #[cfg(unix)]
 use crate::state::tests::HALF_A_LINE;
 use crate::state::tests::{
-    CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_work_unit_started,
-    drawn_repository_streams, drawn_runs, drawn_work_unit_streams, interleaved, origin_of,
-    repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
+    CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_spelling_of, a_work_unit_started,
+    drawn_paths, drawn_repository_streams, drawn_runs, drawn_work_unit_streams, interleaved,
+    origin_of, repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
 };
-use crate::state::{Repository, RootQuery, StateError, WorkUnitQuery, load_logs};
+use crate::state::{StateError, WorkUnitQuery, load_logs};
 use jiff::{SignedDuration, Timestamp};
-use messages::{Panicked, join_all_tasks, query};
+use messages::{Panicked, join_all_tasks};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::collections::BTreeSet;
@@ -289,6 +288,162 @@ proptest! {
         let known: Vec<Vec<RecordedEvent>> = streams.into_iter().map(|(_, s)| s).collect();
         prop_assert_eq!(started_ids(&again), work_units_of(&known));
     }
+}
+
+/// How many main checkouts the property of the recorded repositories draws
+/// at most, and how many calls for each. The numbers are picked and not
+/// measured.
+const MAX_CHECKOUTS: usize = 3;
+const MAX_CALLS: usize = 4;
+
+/// Draws a few main checkouts, each as the paths of the calls for it. The
+/// paths of one checkout differ only in case.
+fn drawn_calls_per_checkout() -> impl Strategy<Value = Vec<Vec<MainCheckoutPath>>> {
+    drawn_paths(1..=MAX_CHECKOUTS).prop_flat_map(|paths| {
+        paths
+            .into_iter()
+            .map(|p| prop::collection::vec(a_spelling_of(p), 1..=MAX_CALLS))
+            .collect::<Vec<_>>()
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_checkout_is_one_repository_from_its_first_call_on_disk(
+        calls in drawn_calls_per_checkout(),
+    ) {
+        // The test asks for each drawn checkout several times at one moment,
+        // once more later, and again after a restart.
+        //
+        // 1. We look every checkout up. Each lookup gives none, and the root
+        //    log stays without a line.
+        // 2. We send every call at one moment, each as a task of its own.
+        //    The calls for one checkout return one repository, whose path is
+        //    one of the paths sent and whose name comes from that path. Two
+        //    checkouts have two names.
+        // 3. We count the lines. Two calls at one moment may both write one,
+        //    so there is at least one per checkout and at most one per call.
+        // 4. We call and look up each checkout again, in upper case, before
+        //    and after a restart. Each gives the repository of step 2 and
+        //    adds no line.
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let root_log = root_log_path(data);
+        let rt = Runtime::new().unwrap();
+        let (logs, _panicked) = started(&rt, data);
+
+        // 1. look up before any call
+        for paths in &calls {
+            prop_assert_eq!(rt.block_on(logs.find_repository(&paths[0])).unwrap(), None);
+        }
+        prop_assert_eq!(line_count(&root_log), 0);
+
+        // 2. send every call at one moment
+        let returned = rt.block_on(async {
+            let mut set = JoinSet::new();
+            for (i, paths) in calls.iter().enumerate() {
+                for p in paths {
+                    let (logs, p) = (Arc::clone(&logs), p.clone());
+                    set.spawn(async move {
+                        (i, logs.find_or_record_repository(&p, an_origin()).await)
+                    });
+                }
+            }
+            set.join_all().await
+        });
+        let mut found: BTreeMap<usize, Repository> = BTreeMap::new();
+        for (i, r) in returned {
+            let r = r.unwrap();
+            prop_assert!(calls[i].contains(&r.checkout), "{:?}", r);
+            prop_assert_eq!(&r.repository, &repository_folder_name(&r.checkout));
+            let first = found.entry(i).or_insert_with(|| r.clone());
+            prop_assert_eq!(&*first, &r);
+        }
+        let names: BTreeSet<&String> = found.values().map(|r| &r.repository).collect();
+        prop_assert_eq!(names.len(), calls.len());
+
+        // 3. count the lines
+        let lines = line_count(&root_log);
+        let sent = calls.iter().map(Vec::len).sum();
+        prop_assert!((calls.len()..=sent).contains(&lines), "{} lines", lines);
+
+        // 4. ask again, before and after a restart
+        let ask_again = |logs: &RunningLogs| {
+            for (i, r) in &found {
+                let path = calls[*i][0].as_path().to_str().unwrap().to_uppercase();
+                let c = checkout_path_of(&path);
+                let looked_up = rt.block_on(logs.find_repository(&c)).unwrap();
+                prop_assert_eq!(looked_up.as_ref(), Some(r));
+                let called = rt.block_on(logs.find_or_record_repository(&c, an_origin())).unwrap();
+                prop_assert_eq!(&called, r);
+            }
+            prop_assert_eq!(line_count(&root_log), lines);
+            Ok(())
+        };
+        ask_again(&logs)?;
+        rt.block_on(join_all_tasks(logs.close()));
+        let (logs, _panicked) = started(&rt, data);
+        ask_again(&logs)?;
+        rt.block_on(join_all_tasks(logs.close()));
+    }
+}
+
+#[test]
+fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_on_disk() {
+    // This test is an example, because the layouts of a repository are few
+    // and each takes several runs of git. Every main checkout here is a
+    // folder `feed`, so a lookup by the folder's name alone would take them
+    // for one repository.
+    //
+    // 1. We make a repository, a linked worktree of it and a clone. The
+    //    worktree gives the repository of its main checkout, and the clone
+    //    gives another one.
+    // 2. We start a unit in the first repository and move its main checkout.
+    //    The moved checkout gives a new repository, whose first unit has the
+    //    number 1. The unit of the old one is still on the disk.
+
+    // 1. a worktree and a clone
+    let git = Git::find().unwrap();
+    let tmp = TempDir::new().unwrap();
+    let at = |name: &str| tmp.path().join(name);
+    let data = at("data");
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, &data);
+    let repository_of = |folder: &str| {
+        let c = read_checkout(&git, &at(folder)).unwrap().unwrap();
+        rt.block_on(logs.find_or_record_repository(&c.main_checkout, an_origin()))
+            .unwrap()
+    };
+    fs::create_dir(at("first")).unwrap();
+    make_repository(&git, &at("first/feed"));
+    add_worktree(&git, &at("first/feed"), "../linked");
+    run_git(
+        &git,
+        tmp.path(),
+        &["clone", "-q", "first/feed", "second/feed"],
+    );
+    let first = repository_of("first/feed");
+    assert_eq!(repository_of("first/linked"), first);
+    let clone = repository_of("second/feed");
+    assert_ne!(clone.repository, first.repository);
+
+    // 2. move the main checkout
+    let start_unit = |r: &Repository| {
+        let started = rt
+            .block_on(logs.start_work_unit(&r.repository, an_origin()))
+            .unwrap();
+        started.meta.work_unit.unwrap()
+    };
+    let old_unit = start_unit(&first);
+    fs::create_dir(at("third")).unwrap();
+    fs::rename(at("first/feed"), at("third/feed")).unwrap();
+    let moved = repository_of("third/feed");
+    assert!(moved.repository != first.repository && moved.repository != clone.repository);
+    assert_eq!(start_unit(&moved).number, 1);
+    assert_eq!(line_count(&work_unit_log_path(&data, &old_unit)), 1);
+    rt.block_on(join_all_tasks(logs.close()));
 }
 
 /// Appends to the unit `u` of `logs` an event whose file goes to a path
