@@ -533,8 +533,9 @@ forgotten at a restart is in the server's memory alone.
   names the repository of its main checkout. A repository without a main
   checkout, such as a bare clone with linked worktrees, is refused with one
   line (owner, 2026-12-23). So is a linked worktree of a repository whose
-  git folder was split off, because git does not know the main checkout
-  there. Where the split-off folder is named `.git`, git takes the folder
+  git folder was split off, which means that `git init --separate-git-dir`
+  put it outside the main checkout, because git does not know the main
+  checkout there. Where the split-off folder is named `.git`, git takes the folder
   around it for the main checkout, and katai follows git.
 - **Each version of an artifact that stood at a step or at a post is kept
   as a file.** Before each step that writes an event, and before each post
