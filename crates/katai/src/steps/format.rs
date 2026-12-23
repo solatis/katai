@@ -34,9 +34,11 @@ impl Ownership {
 /// run.
 #[derive(Clone, Copy)]
 pub struct FrameValues<'a> {
+    /// The path of the checkout's folder.
     pub checkout: &'a str,
-    /// The repository as GitHub names it, such as `octocat/hello-world`, and
-    /// not the name of its folder, which `WorkUnitKey.repository` holds.
+    /// The repository as GitHub names it, such as `octocat/hello-world`. The
+    /// field `repository` of a `WorkUnitKey` is another name, that of the
+    /// repository's folder in the data folder, such as `feed-518cce`.
     pub repository_full_name: &'a str,
     pub ownership: Ownership,
 }
@@ -50,8 +52,8 @@ struct SharedFrameTemplate<'a> {
     ownership: &'a str,
 }
 
-/// The part of the frame on the unit, which a run without a unit leaves out.
-/// It is a template of its own, because a template holds no condition.
+/// The part of the frame on the unit, the numbered container of the work that
+/// a run is for. A run without a unit leaves the part out. It is a template of its own, because a template holds no condition.
 #[derive(Template)]
 #[template(path = "shared/frame-unit.md")]
 struct WorkUnitFrameTemplate {
@@ -102,9 +104,8 @@ fn format_option(o: &NextOption) -> String {
 }
 
 /// Returns the shell command of `c`, as
-/// `katai step test work --unit 41 --work-item a`. The unit stands directly
-/// after the step where the run has one, because the session names the unit
-/// in every call.
+/// `katai step test work --unit 41 --work-item a`. Where the run has a unit,
+/// every command names it, and it stands before the options of the step.
 fn format_command<S: Stage>(c: &NextCommand<S>, work_unit_number: Option<u32>) -> String {
     let step = format!("katai step {} {}", S::NAME, target_name(c.target));
     std::iter::once(step)
@@ -130,7 +131,8 @@ fn format_next<S: Stage>(next: &[NextCommand<S>], work_unit_number: Option<u32>)
 }
 
 /// Joins the parts of a text with one empty line between them, and ends the
-/// text with a line feed. No part ends with a line feed of its own.
+/// text with a line feed. No part ends with a line feed of its own, because
+/// askama leaves out the one that ends a template file.
 fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
     let mut text = parts.into_iter().collect::<Vec<_>>().join("\n\n");
     text.push('\n');
@@ -140,9 +142,9 @@ fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 /// Returns the text of a step of `S`: its title after the name of the stage,
 /// its texts and its commands, and above them the frame where `frame` gives
 /// its values.
-/// The caller passes the values for the first step of a run, for a repeated
-/// call of a step whose text held the frame (ADR-5), and for a `start` that
-/// picks a run up in a session that may not hold the frame (ADR-6).
+/// The caller passes `frame` in three cases. The step is the first of its run.
+/// A call is repeated, and its step was printed with the frame before (ADR-5).
+/// A `start` picks a run up, and its session may not hold the frame (ADR-6).
 /// `work_unit_number` is `None` for a run without a unit, such as the
 /// codebase analysis (ADR-10).
 pub fn format_step<S: Stage>(
