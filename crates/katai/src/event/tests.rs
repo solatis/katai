@@ -51,8 +51,9 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
     }
 }
 
-/// The form of a drawn path of a folder: one to four names in lower case,
-/// without a digit.
+/// The form of a drawn path of a folder: one to four names in lower case.
+/// It has no digit, so a test gets a path that no draw gives by writing one
+/// with a digit.
 pub(crate) const FOLDER_PATH_PATTERN: &str = "/[a-z]{1,8}(/[a-z]{1,8}){0,3}";
 
 /// The form of the drawn name of a repository's folder, as `feed-518cce`.
