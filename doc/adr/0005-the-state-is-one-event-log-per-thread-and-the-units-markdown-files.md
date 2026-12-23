@@ -534,11 +534,11 @@ forgotten at a restart is in the server's memory alone.
   repository is kept in the same way, by its own path. A linked worktree
   names the repository of its main checkout. A repository without a main
   checkout, such as a bare clone with linked worktrees, is refused with one
-  line (owner, 2026-12-23). So is a linked worktree of a repository whose
-  git folder was split off, which means that `git init --separate-git-dir`
-  put it outside the main checkout, because git does not know the main
-  checkout there. Where the split-off folder is named `.git`, git takes the folder
-  around it for the main checkout, and katai follows git.
+  line (owner, 2026-12-23). `git init --separate-git-dir` can put the git
+  folder outside the main checkout. A linked worktree of such a repository
+  is refused too, because git does not know the main checkout there. Where
+  the split-off folder is named `.git`, git takes the folder around it for
+  the main checkout, and katai follows git.
 - **Each version of an artifact that stood at a step or at a post is kept
   as a file.** Before each step that writes an event, and before each post
   of a message of a stage, the server looks at every artifact of the unit.
@@ -915,12 +915,17 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   Rejected for "artifacts" (2026-12-22), because assets usually means files
   that a program ships with, and documents suggests text only.
 - The folder of a bare clone in place of the main checkout. Rejected by the
-  owner (2026-12-23), who wants support for such a repository later.
+  owner (2026-12-23), who wants support for such a repository later. The
+  repository's settings would lie among git's own files.
 
 ## Consequences
 
 - A user who works only in linked worktrees of a bare clone cannot use
-  katai. Issue #191 holds what has to be decided to support it.
+  katai. Issue #191 holds what has to be decided to support it. A user who
+  sets `safe.bareRepository=explicit` sees git's own refusal in place of
+  katai's line.
+- A repository whose git folder was split off to a folder named `.git` gets
+  two names, one from its main checkout and one from a linked worktree.
 - The read of a checkout needs git 2.31 or newer.
 - The program lists units only below `work_units/` and knows no kind
   `thread_started`, so a data folder that holds `threads/` or such a line
