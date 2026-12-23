@@ -55,8 +55,8 @@ fn step() -> impl Strategy<Value = TestStep> {
     proptest::sample::select(TestStage::STEPS)
 }
 
-/// Returns the steps of the test stage that are built, which are the steps
-/// that a run can be at.
+/// Returns the steps of the test stage whose definition has texts, as
+/// `StepTexts::Built`. A run can be at each of them and at no other step.
 fn built_steps() -> Vec<TestStep> {
     TestStage::STEPS
         .iter()
@@ -761,8 +761,9 @@ fn the_step_engine_answers_each_shape() {
     }
 }
 
-/// Returns the first of `parts` that `text` does not hold behind the parts
-/// before it, or `None` where `text` holds them all in their order.
+/// Looks for each of `parts` in `text`, behind the place where it found the
+/// part before. Returns the first part that is not there, or `None` where it
+/// finds them all.
 fn first_out_of_order<'a>(text: &str, parts: &'a [String]) -> Option<&'a str> {
     let mut rest = text;
     for part in parts {
@@ -791,8 +792,8 @@ proptest! {
         //    names the stage, the run's step and the call.
         // 4. We collect the texts, with that of the unit without a work item,
         //    that of a step that is not built, the stage's part of the
-        //    frame, the shared rules and the errors of a call, and check that
-        //    no two are equal. Each template names its file by hand, and two
+        //    introduction to a run, the shared rules and the errors of a
+        //    call, and check that no two are equal. Each template names its file by hand, and two
         //    templates that name one file by mistake give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
@@ -867,6 +868,8 @@ proptest! {
             CallError::UnknownOption { target: "work", option: option.to_owned(), value: value() },
             CallError::DuplicateOption { option: option.to_owned(), value: value() },
             CallError::MissingOption { option },
+            // An option without listed words has another template than one
+            // with them.
             CallError::InvalidValue { option, value: value(), choices: Vec::new() },
             CallError::InvalidValue { option, value: value(), choices: vec!["first"] },
         ];
@@ -898,9 +901,10 @@ fn printed_commands(text: &str, labels: &[&str]) -> Vec<String> {
     let mut rest = section
         .strip_prefix("\n## Next\n\n")
         .expect("an empty line follows the heading");
-    // A value can hold a line feed, so an entry is not one line. Each entry
-    // is read from its label to the end of the text, and is then cut off,
-    // which makes the entry before it the last one.
+    // A value can hold a line feed, so the end of a line does not show where
+    // an entry ends. Only the last entry has a known end, the end of the
+    // text. So the loop starts with the last label, reads its entry and cuts
+    // it off, which makes the entry before it the last one.
     let mut commands = Vec::new();
     for label in labels.iter().rev() {
         let (before, entry) = rest
@@ -917,10 +921,12 @@ fn printed_commands(text: &str, labels: &[&str]) -> Vec<String> {
     commands
 }
 
-/// Returns the target and the options of the call that a session sends for
-/// the printed command `command`, which has to name the test stage and to
-/// carry the unit exactly where `work_unit_number` is one. The session picks
-/// the choice `first`, and starts at `start_at`.
+/// Returns the call that a session sends for the printed command `command`,
+/// as its target and its options. For the open options, the session picks the
+/// choice `first` and starts at `start_at`.
+/// Panics where the command does not name the test stage, where it lacks
+/// `--unit` with the number that `work_unit_number` gives, and where it has
+/// `--unit` although `work_unit_number` is `None`.
 fn sent_call(
     command: &str,
     work_unit_number: Option<u32>,
@@ -960,7 +966,8 @@ fn sent_call(
 
 /// Draws the owner's selection of work items: any text without a NUL byte,
 /// which no command line can carry. The second pattern draws more of the
-/// characters that a shell or the form of an entry reads.
+/// characters that a shell reads, and of the hyphens, the backticks and the
+/// line feeds that set the entries under "Next" apart.
 fn drawn_selection() -> impl Strategy<Value = String> {
     prop_oneof!["(?s)[^\0]{0,12}", "[a-z '\"`$<>|\\\\\n-]{0,12}"]
 }
@@ -986,9 +993,11 @@ proptest! {
         // call, and then calls `start` and a drawn step. The drawn choices
         // decide whether the next work item skips `Ask`, and the drawn shown
         // steps decide whether the changes lead to `Preview` or `Show`, so
-        // the commands that the run offers vary.
+        // the commands that the run offers vary. A drawn handover adds a text
+        // above the commands of `Preview` and `Show`.
         //
-        // 1. We print the step and read the commands under "Next" back.
+        // 1. We find one entry under "Next" for each label of the step, in
+        //    the order of its transitions, and nothing beside them.
         // 2. We split each command as a shell does, fill its open options and
         //    answer the call. Each takes the transition of its label, since
         //    no two commands to one step match one call. The call to
@@ -996,12 +1005,12 @@ proptest! {
         //    step is not built.
         // 3. We call `start` with no option. No command of the test stage
         //    matches it, since "the owner picked the work item to start at"
-        //    requires `start-at`, so the call is a first call. It answers
-        //    `List`, the initial step for the drawn work items, which are
-        //    never empty.
-        // 4. We call the drawn step with no option. Each command of the test
-        //    stage fills the work item, so the call matches none. The run's
-        //    own step is answered again by way of `Repeat`, and any other
+        //    requires `start-at`, so the call is answered as one that no
+        //    command led to, although a run exists. It answers `List`, the
+        //    initial step for the drawn work items, which are never empty.
+        // 4. We call the drawn step with no option. Each command that leads
+        //    to a step carries the work item, so the call matches none. The
+        //    run's own step is answered again by way of `Repeat`, and any other
         //    step is refused with the commands that the step itself prints.
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
@@ -1059,6 +1068,9 @@ proptest! {
                 call: TestStage::definition(named).name,
             });
             let refusal = Refusal { text, next: next.clone() };
+            // The line feed ends the last line of the refusal's text. The
+            // section starts with a line feed of its own, which gives the
+            // empty line above its heading.
             prop_assert_eq!(
                 format_refusal(&refusal, work_unit_number),
                 format!("{}\n{}", refusal.text, next_section(&printed).unwrap_or_default())
@@ -1285,6 +1297,7 @@ proptest! {
     ) {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
+        // With the handover, `Preview` and `Show` have two texts of their own.
         let handover: Capabilities = [Capability::Handover].into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover };
         let content = content(s, &cx);
@@ -1322,10 +1335,10 @@ proptest! {
     }
 }
 
-/// Draws a call that does not parse, as the error that `parse_target` or
-/// `parse_call` returns for it, with the parts that its text has to hold in
-/// their order: the values of the error, and the words of an option that
-/// lists them.
+/// Draws a call that does not parse. Returns the error that `parse_target` or
+/// `parse_call` gives for it, and the parts that the text of that error has to
+/// hold, in their order. The parts are the values of the error and, for an
+/// option with listed words, those words.
 fn drawn_call_error() -> impl Strategy<Value = (CallError, Vec<String>)> {
     // Neither a step nor an option of the test stage has a digit in its
     // name, and no slug and no choice has an uppercase letter.
@@ -1695,8 +1708,9 @@ impl Stage for BrokenStage {
                 params: WORD_PARAMS,
                 ..broken_definition("takes-word", None, &[], None)
             },
-            // The list of transitions of a step that is not built has to be
-            // empty, and this one is not.
+            // `StepTexts::NotBuilt` asks for an empty list of transitions, and
+            // this step has one. So the test on the content of a step that is
+            // not built sees that the content leaves the command out.
             BrokenStep::NotBuilt => StepDefinition {
                 texts: StepTexts::NotBuilt,
                 ..broken_definition("not-built", Some(BrokenStep::Accepting), &[], None)
@@ -1722,16 +1736,18 @@ impl Stage for BrokenStage {
     }
 }
 
-/// Returns the text of the refusal that `answer` is, with whether it has no
-/// command, or the answered step as text.
+/// Returns `answer` in a form that the answers of two stages share. A refusal
+/// becomes `Err` with its text and `true` where it has no command. A step
+/// becomes `Ok` with the answer written out for the failure message.
 fn refusal_of<S: Stage>(answer: Result<Answer<S>, Refusal<S>>) -> Result<String, (String, bool)> {
     answer
         .map(|a| format!("{a:?}"))
         .map_err(|r| (r.text, r.next.is_empty()))
 }
 
-// The property on the printed commands holds a call by a command that leads
-// to a step that is not built, and a call that the run does not offer.
+// `each_printed_command_takes_its_transition_and_others_are_refused` checks
+// two more calls of such a step: one by a command that the run printed, and
+// one that the run does not offer.
 #[test]
 fn a_step_that_is_not_built_is_refused() {
     let none = Capabilities::default();
@@ -1810,8 +1826,9 @@ proptest! {
             answer_call(Some(at_accepting), Target::Step(BrokenStep::TakesWord), &call, &cx)
                 .unwrap_err();
 
-        // The template puts the call between these two texts, which the
-        // rendered marker finds without a copy of the template's words.
+        // We render the template with a marker as the call and split the text
+        // at the marker. That gives the words before and after the call, so
+        // the test holds no copy of them.
         let marked = render_text(&CallNotOfferedTemplate {
             stage: "broken",
             current_step: "accepting",
