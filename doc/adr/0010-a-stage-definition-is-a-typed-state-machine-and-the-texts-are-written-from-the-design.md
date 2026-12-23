@@ -162,9 +162,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   session to pass the number that it was given (owner, 2026-12-22). Each
   of them tells the session how to recover (owner, 2026-12-21). A
   refusal carries its finished text and, where the session can go on by a
-  call of the run, those calls. The text for a call that the run does not offer names the step
-  that the run is at, and its calls are those that the run offers. The
-  calls stand below the text and are printed as the commands of a step are
+  call of the run, those calls. The text for a call that the run does not
+  offer names the step that the run is at, and its calls are those that the
+  run offers. The calls stand below the text and are printed as the commands of a step are
   (owner, 2026-12-22). They stand below an error of the call too, where a
   run exists (owner, 2026-12-23). One function writes this list below a
   step, a refusal and an error of a call (owner, 2026-12-23). A stage's own
@@ -222,6 +222,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   step of a run, the templates, and under "Next" the command of each
   transition
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  A `start` that picks a run up prints the frame too, where the program
+  cannot tell that the session still holds it
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
   Each value that the program fills in a command is quoted for a POSIX
   shell, so that a session can copy the command as it stands.
 - **`start` is the command word that begins a run of a stage or picks it
@@ -627,6 +630,10 @@ The templates, the files and the statuses:
   `start` always begins a new run, and no command refuses a call of a step
   that the run's step does not offer, although the step engine has the rule.
 - A run whose steps ask several times prints the rules for asking each time.
+- A session outside a stage gets the shared rules only once the skill on
+  posting a message holds them.
+- A session that has another way to go on after the refusal of a step that
+  is not built finds it only in the step that it already read.
 - No test finds a step that asks and does not list both sets of rules. The
   review of each stage compares its definitions with the table of the stages
   document.
