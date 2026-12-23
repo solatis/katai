@@ -112,15 +112,17 @@ pub struct QueryMessage<L: Folds> {
 }
 
 /// The write of an open log. The caller builds it from the event's kind,
-/// and it calls the log's own append and does nothing else. A check has no
-/// place in it, because it runs for the writer's task.
+/// and it calls the log's own append and does nothing else. A check of the
+/// event against the state has no place in it, because the writer runs the
+/// write, and the writer only writes (ADR-17).
 pub type WriteFn<L> =
     Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
-/// A message to a writer: the write, and the oneshot of its reply, the
-/// event and the offset after it. The caller made every check of the write
-/// before it sent the message (ADR-17). A message whose caller left still
-/// runs to its end, so a half-done write never meets the next one.
+/// A message to a writer. It carries the write and the oneshot on which the
+/// writer replies the event and the offset after it. The caller checked the
+/// event against the state before it sent the message (ADR-17). A message
+/// whose caller left still runs to its end, so a half-done write never meets
+/// the next one.
 pub struct AppendMessage<L: Folds> {
     pub write: WriteFn<L>,
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
