@@ -170,7 +170,7 @@ fn a_run_returns_the_output_or_its_reason() {
             &git,
             here,
             &["hash-object", "--stdin"],
-            // The id that git gives an empty file.
+            // git gives an empty file this id.
             ExpectedRun::Prints("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n"),
         ),
         (
@@ -178,11 +178,11 @@ fn a_run_returns_the_output_or_its_reason() {
             &git,
             here,
             // A git alias that starts with `!` runs in a shell, which Git for
-            // Windows brings along, so the row runs on every system. The
-            // error output is more than a pipe holds, so a reader that read
-            // the output first would wait forever.
+            // Windows brings along, so the row runs on every system.
             &[
                 "-c",
+                // The error output is more than a pipe holds, so a reader
+                // that read the output first would wait forever.
                 "alias.loud=!head -c 1000000 /dev/zero >&2; echo done",
                 "loud",
             ],
@@ -318,7 +318,6 @@ fn a_late_run_ends_at_its_limit() {
             got => panic!("{name}: got {got:?}"),
         }
         assert!(elapsed >= SHORT_TIMEOUT, "{name}: ended after {elapsed:?}");
-        // A run that waited for the output would last as long as the sleep.
         assert!(
             elapsed < BEFORE_THE_SLEEP_ENDS,
             "{name}: ended after {elapsed:?}"
@@ -343,11 +342,19 @@ fn run_script(script: &str, folder: &Path, timeout: Duration) -> Result<Vec<u8>,
 #[cfg(unix)]
 #[test]
 fn a_late_program_that_closed_its_output_is_ended() {
+    // We let a program run past its limit and then look for its process.
+    //
+    // 1. We run a program that writes its process id into a file, closes its
+    //    output and sleeps past the limit. Because the output is closed, the
+    //    run waits only for the exit status.
+    // 2. We ask with a second program whether a process still has the id.
+
+    // 1. run a program past its limit
     let tmp = tempfile::tempdir().unwrap();
-    // `exec sleep` keeps the id that the shell wrote, so the id is the one of
-    // the program that katai started.
     let start = Instant::now();
     let got = run_script(
+        // `exec sleep` keeps the id that the shell wrote, so the id is the
+        // one of the program that katai started.
         "echo $$ > id; exec >&- 2>&-; exec sleep 10",
         tmp.path(),
         SHORT_TIMEOUT,
@@ -359,8 +366,9 @@ fn a_late_program_that_closed_its_output_is_ended() {
     );
     assert!(elapsed < BEFORE_THE_SLEEP_ENDS, "ended after {elapsed:?}");
 
-    // `kill -0` sends no signal, and fails where no process has the id.
+    // 2. ask whether a process has the id
     let id = fs::read_to_string(tmp.path().join("id")).unwrap();
+    // `kill -0` sends no signal, and fails where no process has the id.
     let alive = run_script(&format!("kill -0 {}", id.trim()), tmp.path(), AMPLE_TIMEOUT);
     assert!(
         matches!(alive, Err(ProgramError::Exited { .. })),
