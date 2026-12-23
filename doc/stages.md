@@ -125,13 +125,13 @@ step needs, and they forbid nothing. A step refuses to go on where an
 artifact that it requires is missing (owner, 2026-12-22).
 
 The frame of a stage is the introduction to a run, and stands above its first
-step. A repeated call of that step prints it again, and so does a `start` that
-picks the run up, because its session may not hold the frame. The frame has
-two parts: one that every stage shares, written once, and one that only that
-stage has. The
-shared part says how to read a step and run its commands, which checkout,
-repository and unit the run is for, who the owner is, and what a session
-writes between commands.
+step. A repeated call of that step prints it again. So does a `start` that
+picks the run up, where the program cannot tell that the session still holds
+the frame ([0006](adr/0006-katai-identifies-each-session-and-reaches-it.md)).
+The frame has two parts: one that every stage shares, written once, and one
+that only that stage has. The shared part says how to read a step and run
+its commands, which checkout, repository and unit the run is for, who the
+owner is, and what a session writes between commands.
 
 A transition is written as `label -> destination`. The program prints
 each transition of a step whose condition holds, in the order of the cell,
