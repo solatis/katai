@@ -53,7 +53,10 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
 
 /// The form of a drawn path of a folder: one to four names in lower case,
 /// without a digit.
-pub(crate) const FOLDER_PATH: &str = "/[a-z]{1,8}(/[a-z]{1,8}){0,3}";
+pub(crate) const FOLDER_PATH_PATTERN: &str = "/[a-z]{1,8}(/[a-z]{1,8}){0,3}";
+
+/// The form of the drawn name of a repository's folder, as `feed-518cce`.
+pub(crate) const REPOSITORY_FOLDER_PATTERN: &str = "[a-z]{1,8}-[0-9a-f]{6}";
 
 /// Returns the main checkout's path `text`. It reads the text as JSON,
 /// because `MainCheckoutPath::from_resolved` takes a path of
@@ -64,13 +67,13 @@ pub(crate) fn checkout_path_of(text: &str) -> MainCheckoutPath {
 
 /// Draws a main checkout's path.
 pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
-    FOLDER_PATH.prop_map(|s| checkout_path_of(&s))
+    FOLDER_PATH_PATTERN.prop_map(|s| checkout_path_of(&s))
 }
 
 /// Draws a resolved path by reading a drawn text as JSON, because
 /// `resolve_folder` needs a folder that exists.
 pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
-    FOLDER_PATH.prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
+    FOLDER_PATH_PATTERN.prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
 
 /// Draws a time from 1970 to the end of the year 9998.
@@ -85,7 +88,7 @@ pub(crate) fn an_event_id() -> impl Strategy<Value = EventId> {
 /// Draws a unit's key. The repository's name has the form that the
 /// folders code gives a repository's folder, as `feed-518cce`.
 pub(crate) fn a_work_unit_key() -> impl Strategy<Value = WorkUnitKey> {
-    ("[a-z]{1,8}-[0-9a-f]{6}", any::<u32>())
+    (REPOSITORY_FOLDER_PATTERN, any::<u32>())
         .prop_map(|(repository, number)| WorkUnitKey { repository, number })
 }
 

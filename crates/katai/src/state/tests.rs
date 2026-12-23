@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::event::tests::{
-    FOLDER_PATH, WorkItem, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
+    FOLDER_PATH_PATTERN, WorkItem, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
     drawn_brief_status, drawn_lessons_status, drawn_root_event, drawn_run_ended,
     drawn_step_invoked, drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
 };
@@ -74,7 +74,7 @@ fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
 pub(crate) fn drawn_paths(
     count: impl Into<prop::collection::SizeRange>,
 ) -> impl Strategy<Value = BTreeSet<String>> {
-    prop::collection::btree_set(FOLDER_PATH, count)
+    prop::collection::btree_set(FOLDER_PATH_PATTERN, count)
 }
 
 /// Draws the events of a few repositories, one stream per main checkout in

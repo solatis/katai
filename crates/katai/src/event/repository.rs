@@ -45,11 +45,12 @@ impl From<RepositorySeen> for Event {
 /// Draws a repository seen: a folder's name and a path.
 #[cfg(test)]
 pub fn drawn_repository_seen() -> impl proptest::strategy::Strategy<Value = RepositorySeen> {
+    use super::tests::{REPOSITORY_FOLDER_PATTERN, a_checkout_path};
     use proptest::strategy::Strategy;
-    ("[a-z]{1,8}-[0-9a-f]{6}", super::tests::a_checkout_path()).prop_map(
-        |(repository, checkout)| RepositorySeen {
+    (REPOSITORY_FOLDER_PATTERN, a_checkout_path()).prop_map(|(repository, checkout)| {
+        RepositorySeen {
             repository,
             checkout,
-        },
-    )
+        }
+    })
 }
