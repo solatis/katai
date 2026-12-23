@@ -654,7 +654,7 @@ pub enum SharedRules {
 }
 
 /// The texts of a step, its own and those of the shared rules that it
-/// needs.
+/// needs, or that katai does not have the step yet.
 pub enum StepTexts<S: Stage> {
     Built {
         /// Returns the step's own texts for a run, in the order in which a
@@ -665,6 +665,10 @@ pub enum StepTexts<S: Stage> {
         /// that whoever writes a step decides it.
         shared_rules: &'static [SharedRules],
     },
+    /// The step has its name, its title, its options and its guard, so that a
+    /// transition can lead to it. Its list of transitions is empty, because a
+    /// call that leads to the step is refused and no run is ever at it.
+    NotBuilt,
 }
 
 /// One step of a stage: its name as a command line and the log carry it,
@@ -792,6 +796,15 @@ pub struct CallNotOfferedTemplate<'a> {
     pub stage: &'a str,
     pub current_step: &'a str,
     pub call: &'a str,
+}
+
+/// The text of the refusal of a call that leads to a step that is not built,
+/// which every stage shares. It is one line.
+#[derive(Template)]
+#[template(path = "shared/errors/step-not-built.md")]
+pub struct StepNotBuiltTemplate<'a> {
+    pub stage: &'a str,
+    pub step: &'a str,
 }
 
 // The step engine
@@ -1278,6 +1291,23 @@ fn format_shell_option(name: &str, text: &str) -> String {
     format!("--{name} {quoted}")
 }
 
+/// Returns `answer`, or the refusal of its step where the step is not built.
+fn refuse_not_built<S: Stage>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>> {
+    let definition = S::definition(answer.step);
+    match definition.texts {
+        StepTexts::Built { .. } => Ok(answer),
+        StepTexts::NotBuilt => Err(Refusal {
+            text: render_text(&StepNotBuiltTemplate {
+                stage: S::NAME,
+                step: definition.name,
+            }),
+            // The commands of the run hold the call that was just refused, so
+            // they would send the session here again.
+            next: Vec::new(),
+        }),
+    }
+}
+
 /// Returns what a call of target `t` answers: a step with the way that the
 /// call took, or the stage's refusal (ADR-10).
 /// `current_step` is the step that the run is at with its commands, or
@@ -1294,6 +1324,8 @@ fn format_shell_option(name: &str, text: &str) -> String {
 /// options of a command of the run that leads to it (`call_matches`). Where
 /// there is no run, it gets the step that it names, and otherwise a refusal
 /// with the text of `CallNotOfferedTemplate` and the commands of the run.
+/// A call that leads to a step that is not built is refused, whichever way it
+/// took, with the text of `StepNotBuiltTemplate` and no command.
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
 pub fn answer_call<S: Stage>(
@@ -1302,18 +1334,19 @@ pub fn answer_call<S: Stage>(
     call: &RunState,
     cx: &Context<S>,
 ) -> Result<Answer<S>, Refusal<S>> {
-    // The function first finds the command of the run that the call
-    // matches, and then answers by the target: `start` with the stage's
-    // initial step or refusal, and a step by the first case that applies,
-    // a matching command, no run, the run's own step, or the refusal of any
-    // other call.
-    // The matching command comes first, because a transition back to
-    // `start` and a transition of a step to itself, as a review that leads
-    // to the next review, each have a label that the call must report.
+    // The function finds the command of the run that the call matches, answers
+    // by the target, and then refuses a step that katai does not have yet.
     //
-    // 1. We find the command of the run that the call matches, if any.
-    // 2. We answer `start`, with the way that the matching command gives.
-    // 3. We answer a step, or refuse it.
+    // 1. We find the command of the run that the call matches, if any. This
+    //    comes first, because a transition back to `start` and a transition of
+    //    a step to itself, as a review that leads to the next review, each
+    //    have a label that the call must report.
+    // 2. We answer `start` with the stage's initial step or its refusal.
+    // 3. We answer a step by the first case that applies: a matching command,
+    //    no run, or the run's own step. We refuse any other call.
+    // 4. We refuse the answer where its step is not built. This comes last, so
+    //    that a call that the run does not offer gets that reason, and so that
+    //    every way to a step passes it.
 
     // 1. find the matching command
     // Where `next` came from `content`, `check_distinct` lets at most one
@@ -1333,32 +1366,32 @@ pub fn answer_call<S: Stage>(
         })
         .map(|c| Arrival::Transition { label: c.label });
 
-    match t {
+    let answer = match t {
         // 2. answer start
         // `?` returns the stage's refusal as the answer. A refusal is no
         // step, so no guard skips it and no step name is checked.
         Target::Start => {
             let s = first_enabled(S::initial(cx)?, cx);
             check_name::<S>(s);
-            Ok(Answer {
+            Answer {
                 step: s,
                 arrival: taken.unwrap_or(Arrival::Start),
-            })
+            }
         }
         // 3. answer a step
         Target::Step(s) => match (taken, current_step) {
-            (Some(arrival), _) => Ok(Answer { step: s, arrival }),
-            (None, None) => Ok(Answer {
+            (Some(arrival), _) => Answer { step: s, arrival },
+            (None, None) => Answer {
                 step: s,
                 arrival: Arrival::Stateless,
-            }),
+            },
             // A call of the run's own step prints it again, whatever its
             // options, because it writes no event (ADR-10). Only a call of
             // another step has to match a command.
-            (None, Some(r)) if r.step == s => Ok(Answer {
+            (None, Some(r)) if r.step == s => Answer {
                 step: s,
                 arrival: Arrival::Repeat,
-            }),
+            },
             (None, Some(r)) => {
                 // The values are quoted, so the text shows the call as a shell
                 // takes it, and a value with a space reads as one value.
@@ -1371,17 +1404,20 @@ pub fn answer_call<S: Stage>(
                     .chain(options)
                     .collect::<Vec<_>>()
                     .join(" ");
-                Err(Refusal {
+                return Err(Refusal {
                     text: render_text(&CallNotOfferedTemplate {
                         stage: S::NAME,
                         current_step: S::definition(r.step).name,
                         call: &call_text,
                     }),
                     next: r.next.to_vec(),
-                })
+                });
             }
         },
-    }
+    };
+
+    // 4. refuse a step that is not built
+    refuse_not_built(answer)
 }
 
 /// Returns the command of transition `t` for the context, or `None` where
@@ -1465,7 +1501,8 @@ impl<S: Stage> PartialEq for StepContent<S> {
 
 /// Returns the content of step `s` for the context: its title, its own texts
 /// and after them those of its shared rules, and the command of each
-/// transition that the run offers.
+/// transition that the run offers. A step that is not built has no text and
+/// no command here.
 /// Checks each transition that the run offers, in order, and panics with the
 /// first `StageDefect` that it finds. It then panics with
 /// `ConflictingTransitions` where two of the step's commands cannot be told
@@ -1483,9 +1520,16 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
         .filter_map(|t| next_command(t, cx))
         .collect();
     check_distinct(s, &next);
-    let StepTexts::Built { own, shared_rules } = definition.texts;
-    let mut texts = own(cx);
-    texts.extend(shared_rules.iter().map(|r| r.text()));
+    let texts = match definition.texts {
+        StepTexts::Built { own, shared_rules } => {
+            let mut texts = own(cx);
+            texts.extend(shared_rules.iter().map(|r| r.text()));
+            texts
+        }
+        // `answer_call` refuses each call that leads to the step, so no
+        // session reads this content.
+        StepTexts::NotBuilt => Vec::new(),
+    };
     StepContent {
         title: definition.title,
         texts,

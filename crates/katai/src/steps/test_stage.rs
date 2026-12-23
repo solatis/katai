@@ -1,9 +1,9 @@
 //! The test stage: a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start`, two
-//! transitions to one step that a value of their commands tells apart, and
-//! a text that a capability adds. It also refuses a run for a unit that
-//! has no work item.
+//! transitions to one step that a value of their commands tells apart, a
+//! text that a capability adds, and `Inspect`, a step that is not built. It
+//! also refuses a run for a unit that has no work item.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
@@ -137,6 +137,7 @@ pub enum TestStep {
     List,
     Ask,
     Work,
+    Inspect,
     Preview,
     Show,
     Reply,
@@ -413,6 +414,20 @@ fn list_definition() -> StepDefinition<TestStage> {
     )
 }
 
+/// Returns the definition of `Inspect`, the step that is not built. A run at
+/// `Work` offers it, and a call that leads to it is refused, as at a step of
+/// a real stage before its text is written.
+fn inspect_definition() -> StepDefinition<TestStage> {
+    StepDefinition {
+        name: "inspect",
+        title: "Inspect the work",
+        params: WORK_ITEM_ONLY,
+        texts: StepTexts::NotBuilt,
+        transitions: Vec::new(),
+        guard: None,
+    }
+}
+
 /// Returns the definition of `Reply`, which acts on the owner's reply to
 /// what `Preview` or `Show` showed.
 fn reply_definition() -> StepDefinition<TestStage> {
@@ -479,6 +494,7 @@ impl Stage for TestStage {
         TestStep::List,
         TestStep::Ask,
         TestStep::Work,
+        TestStep::Inspect,
         TestStep::Preview,
         TestStep::Show,
         TestStep::Reply,
@@ -522,13 +538,22 @@ impl Stage for TestStage {
                     })]
                 },
                 &[],
-                vec![StepTransition {
-                    label: "the work is done",
-                    to: Destination::Fixed(TestStep::Show),
-                    options: WORK_ITEM_OPTIONS,
-                    values: work_item_values,
-                }],
+                vec![
+                    StepTransition {
+                        label: "the work is done",
+                        to: Destination::Fixed(TestStep::Show),
+                        options: WORK_ITEM_OPTIONS,
+                        values: work_item_values,
+                    },
+                    StepTransition {
+                        label: "the work needs an inspection",
+                        to: Destination::Fixed(TestStep::Inspect),
+                        options: WORK_ITEM_OPTIONS,
+                        values: work_item_values,
+                    },
+                ],
             ),
+            TestStep::Inspect => inspect_definition(),
             // The two computed transitions of `Reply` lead to the step that
             // the run showed last, which is this one or `Show`.
             TestStep::Preview => unguarded_definition(

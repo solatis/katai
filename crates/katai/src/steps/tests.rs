@@ -19,8 +19,9 @@ use super::{
     Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState,
     Scope, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
-    StepTexts, StepTransition, Target, Token, UntypedKey, ValueEnum, answer_call, call_state,
-    content, parse_call, parse_run_state, parse_target, render_text, step_named,
+    StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, UntypedKey, ValueEnum,
+    answer_call, call_state, content, parse_call, parse_run_state, parse_target, render_text,
+    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::drawn_value_text;
@@ -52,6 +53,21 @@ fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str, Vec<&'sta
 /// Draws any step of the test stage.
 fn step() -> impl Strategy<Value = TestStep> {
     proptest::sample::select(TestStage::STEPS)
+}
+
+/// Returns the steps of the test stage that are built, which are the steps
+/// that a run can be at.
+fn built_steps() -> Vec<TestStep> {
+    TestStage::STEPS
+        .iter()
+        .copied()
+        .filter(|s| !matches!(TestStage::definition(*s).texts, StepTexts::NotBuilt))
+        .collect()
+}
+
+/// Draws a step of the test stage that is built.
+fn built_step() -> impl Strategy<Value = TestStep> {
+    proptest::sample::select(built_steps())
 }
 
 /// Draws the slug of a step that a run shows, `preview` or `show`.
@@ -233,7 +249,7 @@ proptest! {
 
     #[test]
     fn a_call_of_a_step_answers_that_step(
-        s in step(),
+        s in built_step(),
         work_items in proptest::collection::vec(drawn_slug(), 1..4),
         selection in proptest::option::of(".*"),
         current in any::<proptest::sample::Index>(),
@@ -369,6 +385,12 @@ fn command(
         target,
         options,
     }
+}
+
+/// Returns the text of the refusal of a call that leads to `step`, a step of
+/// `stage` that is not built.
+fn not_built_text(stage: &str, step: &str) -> String {
+    render_text(&StepNotBuiltTemplate { stage, step })
 }
 
 const FIRST_WORK_ITEM: &str = "work on the first work item";
@@ -653,7 +675,7 @@ fn the_step_engine_answers_each_shape() {
             }),
         ),
         (
-            "Work names its work item",
+            "Work names its work item, and offers the step that is not built",
             repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &none,
@@ -661,11 +683,18 @@ fn the_step_engine_answers_each_shape() {
             Response::Content(StepContent {
                 title: "Work on the work item",
                 texts: vec![render_text(&WorkTemplate { work_item: &a })],
-                next: vec![command(
-                    "the work is done",
-                    Target::Step(TestStep::Show),
-                    vec![filled("work-item", "a")],
-                )],
+                next: vec![
+                    command(
+                        "the work is done",
+                        Target::Step(TestStep::Show),
+                        vec![filled("work-item", "a")],
+                    ),
+                    command(
+                        "the work needs an inspection",
+                        Target::Step(TestStep::Inspect),
+                        vec![filled("work-item", "a")],
+                    ),
+                ],
             }),
         ),
         (
@@ -761,8 +790,8 @@ proptest! {
         // 3. We make a call that the run refuses, and check that the text
         //    names the stage, the run's step and the call.
         // 4. We collect the texts, with that of the unit without a work item,
-        //    the shared rules and the errors of a call, and check that no two
-        //    are equal. Each template names its file by hand, and two
+        //    that of a step that is not built, the shared rules and the
+        //    errors of a call, and check that no two are equal. Each template names its file by hand, and two
         //    templates that name one file by mistake give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
@@ -817,11 +846,12 @@ proptest! {
             .text;
 
         // The second text of `Show` is the one on the handover.
-        let mut texts: Vec<String> = TestStage::STEPS
-            .iter()
-            .map(|s| texts_of(*s)[0].clone())
+        let mut texts: Vec<String> = built_steps()
+            .into_iter()
+            .map(|s| texts_of(s)[0].clone())
             .collect();
         texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
+        texts.push(not_built_text("test", "inspect"));
         texts.extend(with_asking_rules(Vec::new()));
         // The errors share their values, so only the words of their templates
         // tell the texts apart.
@@ -873,7 +903,7 @@ fn call_of(c: &NextCommand<TestStage>, start_at: &Slug) -> RunState {
 proptest! {
     #[test]
     fn each_offered_command_takes_its_transition_and_others_are_refused(
-        at in step(),
+        at in built_step(),
         work_items in proptest::collection::vec(drawn_slug(), 1..4),
         current in any::<proptest::sample::Index>(),
         start_at in drawn_slug(),
@@ -892,7 +922,8 @@ proptest! {
         //
         // 1. We build a call from each command and answer it with the run
         //    at the step. Each takes its own transition, since no two
-        //    commands to one step match one call.
+        //    commands to one step match one call. The call to `Inspect` is
+        //    refused, because the step is not built.
         // 2. We call `start` with no option. No command of the test stage
         //    matches it, since "the owner picked the work item to start at"
         //    requires `start-at`, so the call is a first call. It answers
@@ -919,9 +950,14 @@ proptest! {
                 Target::Step(s) => s,
                 Target::Start => TestStep::List,
             };
+            let expected = if step == TestStep::Inspect {
+                Err(Refusal { text: not_built_text("test", "inspect"), next: Vec::new() })
+            } else {
+                Ok(Answer { step, arrival: Arrival::Transition { label: c.label } })
+            };
             prop_assert_eq!(
                 answer_call(Some(current_step), c.target, &call_of(c, &start_at), &cx),
-                Ok(Answer { step, arrival: Arrival::Transition { label: c.label } })
+                expected
             );
         }
 
@@ -1213,7 +1249,7 @@ proptest! {
     #[test]
     fn an_error_of_a_call_names_its_values_and_shows_the_commands(
         (error, parts) in drawn_call_error(),
-        at in proptest::option::of(step()),
+        at in proptest::option::of(built_step()),
         work_unit_number in proptest::option::of(any::<u32>()),
     ) {
         let repo = repo_state(&["a", "b"], None);
@@ -1238,7 +1274,8 @@ proptest! {
 /// The steps of `BrokenStage`. Each step whose name starts with `To` leads
 /// somewhere and holds one defect, except `ToToldApart` and
 /// `ToToldApartReversed`, whose transitions can be told apart. The others
-/// are the steps they lead to. The list of steps lacks `Unlisted`, and
+/// are the steps they lead to, except `NotBuilt`, a step that is not built
+/// and that a run starts at. The list of steps lacks `Unlisted`, and
 /// `NamedStart` is named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
@@ -1255,6 +1292,7 @@ enum BrokenStep {
     ToToldApartReversed,
     Accepting,
     TakesWord,
+    NotBuilt,
     Skipped,
     NamedStart,
     Gated,
@@ -1482,6 +1520,7 @@ impl Stage for BrokenStage {
         BrokenStep::ToToldApartReversed,
         BrokenStep::Accepting,
         BrokenStep::TakesWord,
+        BrokenStep::NotBuilt,
         BrokenStep::Skipped,
         BrokenStep::NamedStart,
         BrokenStep::Gated,
@@ -1526,6 +1565,10 @@ impl Stage for BrokenStage {
                 params: WORD_PARAMS,
                 ..broken_definition("takes-word", None, &[], None)
             },
+            BrokenStep::NotBuilt => StepDefinition {
+                texts: StepTexts::NotBuilt,
+                ..broken_definition("not-built", None, &[], None)
+            },
             BrokenStep::Skipped => broken_definition("skipped", None, &[], Some(|_| false)),
             BrokenStep::NamedStart => broken_definition("start", None, &[], None),
             BrokenStep::Gated => broken_definition("gated", None, &[], Some(|_| false)),
@@ -1539,6 +1582,55 @@ impl Stage for BrokenStage {
 
     fn derive_state(_: Target<Self>, _: &BrokenStep, state: RunState) -> RunState {
         state
+    }
+}
+
+/// Returns the text of the refusal that `answer` is, with whether it has no
+/// command, or the answered step as text.
+fn refusal_of<S: Stage>(answer: Result<Answer<S>, Refusal<S>>) -> Result<String, (String, bool)> {
+    answer
+        .map(|a| format!("{a:?}"))
+        .map_err(|r| (r.text, r.next.is_empty()))
+}
+
+// The property on the printed commands holds a call by a command that leads
+// to a step that is not built, and a call that the run does not offer.
+#[test]
+fn a_step_that_is_not_built_is_refused() {
+    let none = Capabilities::default();
+    let state = state_at("a", "", "");
+    let call = RunState::default();
+    let test_cx = Context::<TestStage> {
+        repo: &repo_state(&["a"], None),
+        state: &state,
+        capabilities: &none,
+    };
+    // The first step of the test stage is built, so the row of `start` runs
+    // on `BrokenStage`, whose repository state is its initial step.
+    let broken_cx = Context::<BrokenStage> {
+        repo: &BrokenStep::NotBuilt,
+        state: &call,
+        capabilities: &none,
+    };
+    let cases = [
+        (
+            "a call of the step with no run",
+            refusal_of(answer_call(
+                None,
+                Target::Step(TestStep::Inspect),
+                &call,
+                &test_cx,
+            )),
+            not_built_text("test", "inspect"),
+        ),
+        (
+            "a call of start whose initial step is not built",
+            refusal_of(answer_call(None, Target::Start, &call, &broken_cx)),
+            not_built_text("broken", "not-built"),
+        ),
+    ];
+    for (name, actual, expected) in cases {
+        assert_eq!(actual, Err((expected, true)), "{name}");
     }
 }
 
