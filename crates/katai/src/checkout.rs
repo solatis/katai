@@ -13,9 +13,8 @@ use crate::programs::{Git, ProgramError, escape_control_characters};
 #[cfg(test)]
 mod tests;
 
-/// How long one read of git may take, which is what the program that this
-/// katai replaces gave each call. Every read here is local and normally takes
-/// milliseconds, so the limit only ends a git that hangs.
+/// How long one read of git may take. Every read here is local and normally
+/// takes milliseconds, so the limit only ends a git that hangs.
 const READ_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A checkout of a repository, and what git knows of the repository around
@@ -258,9 +257,10 @@ fn read_worktree_list(git: &Git, folder: &Path) -> Result<WorktreeList, Checkout
         .map_err(CheckoutError::Git)?;
     // A byte that is not UTF-8 becomes a replacement character. A linked
     // worktree with such a path then does not resolve and is left out, and
-    // it does not stop the read of this checkout. A first entry with such
-    // a path stops the read with an error, because git cannot run in the
-    // folder that the changed path names.
+    // it does not stop the read of this checkout. The first entry has
+    // such a path only for a read from inside a git folder. That read then
+    // ends with an error, because git cannot run in the folder that the
+    // changed path names.
     let output = String::from_utf8_lossy(&bytes);
     parse_worktree_list(&output).ok_or_else(|| unexpected_output(folder, &arguments, &output))
 }
