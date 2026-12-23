@@ -33,9 +33,12 @@ pub struct Checkout {
     /// `/store` for the main checkout when it is asked from a linked worktree,
     /// and so does this field (ADR-5).
     pub main_checkout: MainCheckoutPath,
-    /// The linked worktrees that git lists, without each one whose folder is
-    /// gone. A folder that took the place of a worktree is still listed where
-    /// git does not see the change, as for a locked worktree.
+    /// The linked worktrees that git lists and whose folder katai can resolve.
+    /// One whose folder is gone, or whose path is not UTF-8, is left out. One
+    /// that was moved by hand is missing until `git worktree repair`, also
+    /// when katai runs in it. A folder that took the place of a worktree is
+    /// still listed where git does not see the change, as for a locked
+    /// worktree.
     pub linked_worktrees: Vec<ResolvedPath>,
     /// The URL of the remote `origin`, after git applied the `insteadOf` rules
     /// of the user's settings. It can hold a password, from the repository or
@@ -153,10 +156,11 @@ const LOCATION_ARGUMENTS: &[&str] = &[
     "--git-common-dir",
 ];
 /// The start of git's message for a folder of no repository. git goes on
-/// with the parent folders that it searched. A linked worktree whose main
-/// checkout was moved gives a shorter message without `(or any`. It does not
-/// match, so the caller gets git's error and not the answer that there is no
-/// repository.
+/// with the parent folders that it searched. For a linked worktree whose main
+/// checkout was moved, some versions of git, such as 2.54, print a shorter
+/// message without `(or any`. It does not match, so the caller gets git's
+/// error and not the answer that there is no repository. A repository with a
+/// damaged `HEAD` gives the matching message, so it reads as no repository.
 const NOT_A_REPOSITORY: &str = "fatal: not a git repository (or any";
 /// git's message for a command that needs checked out files, inside a git
 /// folder.
@@ -210,7 +214,8 @@ fn read_location(git: &Git, folder: &Path) -> Result<Option<Location>, CheckoutE
 struct WorktreeEntry {
     path: String,
     /// git found no worktree in the folder. It does not look at the folder of
-    /// a locked worktree, and takes another repository there for the worktree.
+    /// a locked worktree. Where another repository lies in the folder, git
+    /// takes it for the worktree.
     prunable: bool,
 }
 
@@ -218,7 +223,8 @@ struct WorktreeEntry {
 #[derive(Debug, PartialEq)]
 struct WorktreeList {
     /// The main checkout, or a git folder where git knows no checkout or
-    /// where the repository is a submodule.
+    /// where the repository is a submodule. For a bare clone in a folder
+    /// `.git` it is the folder around that one.
     first: WorktreeEntry,
     linked: Vec<WorktreeEntry>,
 }
@@ -226,6 +232,9 @@ struct WorktreeList {
 /// Reads one entry of the list, or none where it has another form.
 fn parse_worktree_entry(s: &str) -> Option<WorktreeEntry> {
     let mut lines = s.split('\n');
+    // git prints a path as it is, so a path with a line end is cut there. The
+    // worktree is then left out, or the folder at the cut path is listed
+    // where there is one.
     let path = lines.next()?.strip_prefix("worktree ")?.to_owned();
     // The line goes on with the reason, as `prunable gitdir file points to
     // non-existent location`.
@@ -240,11 +249,9 @@ fn parse_worktree_list(s: &str) -> Option<WorktreeList> {
     let mut entries = s.split("\n\n").map(parse_worktree_entry);
     Some(WorktreeList {
         first: entries.next()??,
-        // git prints a path as it is, so a path with an empty line falls
-        // apart into an entry with the start of the path and a rest that is
-        // no entry. The rest is passed over, so that one such worktree does
-        // not stop the read of this checkout. The start is an entry like any
-        // other, and it is listed where a folder with that path exists.
+        // A path with an empty line falls apart into an entry with the start
+        // of the path and a rest that is no entry. The rest is passed over,
+        // so that one such worktree does not stop the read of this checkout.
         linked: entries.flatten().collect(),
     })
 }
@@ -257,10 +264,7 @@ fn read_worktree_list(git: &Git, folder: &Path) -> Result<WorktreeList, Checkout
         .map_err(CheckoutError::Git)?;
     // A byte that is not UTF-8 becomes a replacement character. A linked
     // worktree with such a path then does not resolve and is left out, and
-    // it does not stop the read of this checkout. The first entry has
-    // such a path only for a read from inside a git folder. That read then
-    // ends with an error, because git cannot run in the folder that the
-    // changed path names.
+    // it does not stop the read of this checkout.
     let output = String::from_utf8_lossy(&bytes);
     parse_worktree_list(&output).ok_or_else(|| unexpected_output(folder, &arguments, &output))
 }
@@ -270,20 +274,22 @@ fn read_worktree_list(git: &Git, folder: &Path) -> Result<WorktreeList, Checkout
 fn read_main_checkout(git: &Git, first: &WorktreeEntry) -> Result<Option<String>, CheckoutError> {
     // git lists the main checkout first. For a submodule it lists the git
     // folder instead, and asked there it names the submodule's checkout.
+    // Only a read from inside a git folder meets a first path that is not
+    // UTF-8. It ends with an error, because the path has a replacement
+    // character here and names no folder.
     match read_location(git, Path::new(&first.path))? {
         Some(Location::MainCheckout { top }) => Ok(Some(top)),
-        // `GitFolder` is the answer for a bare clone, which has no main
-        // checkout, and for a git folder that was split off to another name
-        // than `.git`, whose main checkout git does not know. The other two
-        // answers do not happen. The first entry is the git folder that all
+        // `GitFolder` means that git names no main checkout, as the comment
+        // of `NoMainCheckout` says. The other two answers do not happen. The
+        // first entry is the git folder that all
         // checkouts share, or the folder that holds it as `.git`, so git
         // always finds a repository there and never a linked worktree.
         Some(Location::GitFolder | Location::LinkedWorktree { .. }) | None => Ok(None),
     }
 }
 
-/// Resolves the linked worktrees, and leaves out each one whose folder is
-/// gone.
+/// Resolves the linked worktrees, and leaves out each one that git marks as
+/// `prunable` or whose path does not resolve.
 fn resolve_linked_worktrees(linked: &[WorktreeEntry]) -> Vec<ResolvedPath> {
     linked
         .iter()
@@ -330,7 +336,8 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     // 3. We find the main checkout, or refuse. A main checkout names itself.
     //    From a linked worktree or a git folder we ask git at the first entry.
     //    We do not trust that entry from a main checkout, because it is a git
-    //    folder for a submodule and for a git folder that was split off.
+    //    folder for a submodule and for a repository whose git folder was
+    //    split off.
     // 4. We resolve the paths, because git's spelling can differ from the
     //    resolved form by which katai knows a folder, and read the origin.
 
