@@ -27,8 +27,8 @@ The template types are in `crates/katai/src/steps.rs` and
 | `errors/invalid-word.md`     | The same error for an option with listed words, which the text lists                                                            | `InvalidWordTemplate`       | `format.rs` |
 
 - A text in `errors/` says what was wrong with the call and how the session
-  goes on. The commands of the run are printed below it and are no part of
-  the text. Only `errors/step-not-built.md` has no commands below it.
+  goes on. Where a run exists, its commands are printed below the text and
+  are no part of it. `errors/step-not-built.md` never has commands below it.
 - `doc/stages.md`, "The shared rules", shows which step prints which file of
   `rules/`.
 - `stages/test/AGENTS.md` says what a template may hold and how a list is
