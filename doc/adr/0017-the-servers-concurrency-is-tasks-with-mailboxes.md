@@ -85,13 +85,15 @@ log's state (owner, 2026-12-16: "Yes, this design").
   writing needs.** Before each write it waits until the projection has
   folded to the synced offset, so that no write runs while the projection
   reads the file. It writes and syncs in one blocking call, and then
-  publishes the synced offset. It holds no check and no other logic, and
-  asks the projection nothing. Every check is done before the message is
+  publishes the synced offset. It checks no event against the state,
+  holds no other logic, and asks the projection nothing. Every check is done before the message is
   sent to the writer (owner, 2026-12-24: "All checks and whatnot need to be
   done _before_ the message is sent to the writer"). The write that a
-  message carries is the log's own append, so no check hides in it. Two
-  requests can pass one check at the same moment. A command that this would
-  harm orders its checks before the writer.
+  message carries is the log's own append. The append refuses to write a file
+  over one that is there, which protects the files and says nothing of the
+  state. Two requests can pass one check at the same moment. The first
+  command that this would harm brings its own way to run its checks one at a
+  time before the writer.
 - **The projection reads after each publish.** It folds the new lines in
   one blocking call, and publishes its status: the offset that it folded
   to, and the error of its last read (owner, 2026-12-16).
