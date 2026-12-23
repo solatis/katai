@@ -224,19 +224,18 @@ fn parse_worktree_entry(s: &str) -> Option<WorktreeEntry> {
     Some(WorktreeEntry { path, prunable })
 }
 
-/// Reads the output of `git worktree list --porcelain`, or none where it
-/// has another form.
+/// Reads the output of `git worktree list --porcelain`, or none where its
+/// first entry has another form.
 fn parse_worktree_list(s: &str) -> Option<WorktreeList> {
     // An empty line ends each entry, also the last one.
-    let mut entries = s
-        .split("\n\n")
-        .filter(|e| !e.is_empty())
-        .map(parse_worktree_entry)
-        .collect::<Option<Vec<_>>>()?
-        .into_iter();
+    let mut entries = s.split("\n\n").map(parse_worktree_entry);
     Some(WorktreeList {
-        first: entries.next()?,
-        linked: entries.collect(),
+        first: entries.next()??,
+        // git prints a path as it is, so a path with an empty line falls
+        // apart into an entry with the start of the path and a rest that is
+        // no entry. The rest is passed over, so that one such worktree does
+        // not stop the read of this checkout.
+        linked: entries.flatten().collect(),
     })
 }
 

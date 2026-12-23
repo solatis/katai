@@ -43,6 +43,14 @@ fn add_worktree(git: &Git, repository: &Path, to: &str) {
     run_git(git, repository, &["worktree", "add", "-q", to]);
 }
 
+/// Renames the folder of a linked worktree, and tells git its new path.
+#[cfg(unix)]
+fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
+    let renamed = worktree.with_file_name(name);
+    fs::rename(worktree, &renamed).unwrap();
+    run_git(git, &renamed, &["worktree", "repair"]);
+}
+
 /// Makes a repository of each layout in the folder `root`.
 fn make_layouts(git: &Git, root: &Path) {
     let main = root.join("main");
@@ -174,11 +182,13 @@ fn only_a_folder_of_no_repository_reads_as_none() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
+    make_layouts(&git, tmp.path());
 
     fs::create_dir_all(at("plain/sub")).unwrap();
+    fs::remove_dir_all(at("parent/module")).unwrap();
 
     make_repository(&git, &at("moved"));
-    add_worktree(&git, &at("moved"), "../linked");
+    add_worktree(&git, &at("moved"), "../moved-linked");
     fs::rename(at("moved"), at("moved-away")).unwrap();
 
     make_repository(&git, &at("settings"));
@@ -194,7 +204,12 @@ fn only_a_folder_of_no_repository_reads_as_none() {
     let rows = [
         ("a plain folder", "plain", true),
         ("a subfolder of it", "plain/sub", true),
-        ("a worktree whose main checkout moved", "linked", false),
+        (
+            "a worktree whose main checkout moved",
+            "moved-linked",
+            false,
+        ),
+        ("a worktree whose submodule is gone", "module-linked", false),
         ("settings that git cannot parse", "settings", false),
         ("a later format of a repository", "format", false),
         ("a link to a missing git folder", "link", false),
@@ -224,20 +239,22 @@ fn each_linked_worktree_is_listed_unless_no_session_can_work_in_it() {
         run_git(git, w, &["worktree", "lock", "."]);
         fs::remove_dir_all(w).unwrap();
     };
-    #[cfg_attr(not(target_os = "linux"), expect(unused_mut))]
+    #[cfg_attr(windows, expect(unused_mut))]
     let mut rows = vec![
         ("deleted", delete),
         ("replaced by a plain folder", replace),
         ("locked and deleted", lock_and_delete),
     ];
+    // Windows allows no line end in a name.
+    #[cfg(unix)]
+    rows.push(("a name with an empty line", |git, w| {
+        rename_worktree(git, w, "gone\n\nend".as_ref());
+    }));
     // macOS and Windows allow only a name that is Unicode.
     #[cfg(target_os = "linux")]
     rows.push(("a name that is not UTF-8", |git, w| {
         use std::os::unix::ffi::OsStrExt as _;
-        let renamed = w.with_file_name(std::ffi::OsStr::from_bytes(b"gone-\xff"));
-        fs::rename(w, &renamed).unwrap();
-        // git learns the new path of a worktree that was moved by hand.
-        run_git(git, &renamed, &["worktree", "repair"]);
+        rename_worktree(git, w, std::ffi::OsStr::from_bytes(b"gone-\xff"));
     }));
 
     let git = Git::find().unwrap();
@@ -296,6 +313,21 @@ fn the_origin_is_the_url_that_git_uses_or_none() {
             assert_eq!(got.remote.as_deref(), expected, "{folder:?}");
         }
     }
+}
+
+#[test]
+fn an_origin_that_git_cannot_read_is_an_error() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main");
+    make_repository(&git, &main);
+    // The key `url` has no value, which git reads only for a remote.
+    fs::write(main.join(".git/config"), "[remote \"origin\"]\n\turl\n").unwrap();
+    let got = read_checkout(&git, &main);
+    assert!(
+        matches!(got, Err(CheckoutError::Git(ProgramError::Exited { .. }))),
+        "{got:?}"
+    );
 }
 
 /// Draws an entry of the list, and the text in which git prints it.
