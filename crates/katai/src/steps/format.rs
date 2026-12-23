@@ -1,10 +1,12 @@
 //! The text of what the step engine answers, as a session reads it: a step
-//! with its commands. The functions return the text, and the command that a
-//! session runs writes it out.
+//! with its commands, a refusal, and an error of a call. The functions return
+//! the text, and the command that a session runs writes it out.
+
+use askama::Template;
 
 use super::{
-    Need, NextCommand, NextOption, OptionValue, Stage, StepContent, format_shell_option,
-    target_name,
+    CallError, Need, NextCommand, NextOption, OptionValue, Refusal, Stage, StepContent,
+    format_shell_option, render_text, target_name,
 };
 
 /// Returns option `o` as a command shows it. An option that the program
@@ -77,4 +79,103 @@ pub fn format_step<S: Stage>(content: &StepContent<S>, work_unit_number: Option<
             .chain(content.texts.iter().cloned())
             .chain(format_next(&content.next, work_unit_number)),
     )
+}
+
+/// Returns the text of refusal `r` with its commands below it, in the form
+/// that the commands of a step have.
+pub fn format_refusal<S: Stage>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
+    join_parts(std::iter::once(r.text.clone()).chain(format_next(&r.next, work_unit_number)))
+}
+
+// The templates of the errors of a call, one per case of `CallError`, and two
+// for a value that does not fit.
+
+#[derive(Template)]
+#[template(path = "shared/errors/unknown-step.md")]
+struct UnknownStepTemplate<'a> {
+    stage: &'a str,
+    name: &'a str,
+}
+
+/// `target` is the name of the step that the call names, or `start`.
+#[derive(Template)]
+#[template(path = "shared/errors/unknown-option.md")]
+struct UnknownOptionTemplate<'a> {
+    target: &'a str,
+    option: &'a str,
+    value: &'a str,
+}
+
+/// `value` is the second value that the call gives.
+#[derive(Template)]
+#[template(path = "shared/errors/duplicate-option.md")]
+struct DuplicateOptionTemplate<'a> {
+    option: &'a str,
+    value: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "shared/errors/missing-option.md")]
+struct MissingOptionTemplate<'a> {
+    option: &'a str,
+}
+
+/// The text for an option without listed words.
+#[derive(Template)]
+#[template(path = "shared/errors/invalid-value.md")]
+struct InvalidValueTemplate<'a> {
+    option: &'a str,
+    value: &'a str,
+}
+
+/// The text for an option with listed words, which are `choices`.
+#[derive(Template)]
+#[template(path = "shared/errors/invalid-word.md")]
+struct InvalidWordTemplate<'a> {
+    option: &'a str,
+    value: &'a str,
+    choices: &'a [&'a str],
+}
+
+/// Returns the text of `e` with the commands `next` below it. `next` holds
+/// the commands that the run offers at its step, and is empty where no run
+/// exists.
+pub fn format_call_error<S: Stage>(
+    e: &CallError,
+    next: &[NextCommand<S>],
+    work_unit_number: Option<u32>,
+) -> String {
+    let text = match e {
+        CallError::UnknownStep { stage, name } => render_text(&UnknownStepTemplate { stage, name }),
+        CallError::UnknownOption {
+            target,
+            option,
+            value,
+        } => render_text(&UnknownOptionTemplate {
+            target,
+            option,
+            value,
+        }),
+        CallError::DuplicateOption { option, value } => {
+            render_text(&DuplicateOptionTemplate { option, value })
+        }
+        CallError::MissingOption { option } => render_text(&MissingOptionTemplate { option }),
+        // A template holds no condition, so an option with listed words has a
+        // text of its own (ADR-10).
+        CallError::InvalidValue {
+            option,
+            value,
+            choices,
+        } if choices.is_empty() => render_text(&InvalidValueTemplate { option, value }),
+        CallError::InvalidValue {
+            option,
+            value,
+            choices,
+        } => render_text(&InvalidWordTemplate {
+            option,
+            value,
+            choices,
+        }),
+    };
+    join_parts(std::iter::once(text).chain(format_next(next, work_unit_number)))
 }

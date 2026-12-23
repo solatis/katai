@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
 
-use super::format::format_step;
+use super::format::{format_call_error, format_step};
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
     NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
@@ -732,6 +732,19 @@ fn the_step_engine_answers_each_shape() {
     }
 }
 
+/// Returns the first of `parts` that `text` does not hold behind the parts
+/// before it, or `None` where `text` holds them all in their order.
+fn first_out_of_order<'a>(text: &str, parts: &'a [String]) -> Option<&'a str> {
+    let mut rest = text;
+    for part in parts {
+        match rest.split_once(part.as_str()) {
+            Some((_, behind)) => rest = behind,
+            None => return Some(part),
+        }
+    }
+    None
+}
+
 proptest! {
     #[test]
     fn each_step_and_refusal_has_its_own_text_with_the_values_of_its_run(
@@ -748,9 +761,9 @@ proptest! {
         // 3. We make a call that the run refuses, and check that the text
         //    names the stage, the run's step and the call.
         // 4. We collect the texts, with that of the unit without a work item,
-        //    and check that no two are equal. Each template names its file by
-        //    hand, and two templates that name one file by mistake give one
-        //    text.
+        //    the shared rules and the errors of a call, and check that no two
+        //    are equal. Each template names its file by hand, and two
+        //    templates that name one file by mistake give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
         let mut state = RunState::default();
@@ -791,16 +804,10 @@ proptest! {
         let refused_call = answer_call(Some(at_list), Target::Step(TestStep::Report), &state, &cx)
             .unwrap_err()
             .text;
+        // A text with the stage and the step swapped holds all three values
+        // too, and only their order shows the mistake.
         let values = ["`test`".to_owned(), "`list`".to_owned(), format!("`report --work-item {current}`")];
-        // Each value is searched for behind the one before it. A text with
-        // the stage and the step swapped holds all three values too, and only
-        // their order shows the mistake.
-        let mut rest = refused_call.as_str();
-        for value in &values {
-            let behind = rest.split_once(value.as_str()).map(|(_, behind)| behind);
-            prop_assert!(behind.is_some(), "{} is missing or out of order: {}", value, refused_call);
-            rest = behind.unwrap_or_default();
-        }
+        prop_assert_eq!(first_out_of_order(&refused_call, &values), None, "{}", refused_call);
 
         // 4. compare all texts
         let no_work_items = repo_state(&[], None);
@@ -816,6 +823,21 @@ proptest! {
             .collect();
         texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
         texts.extend(with_asking_rules(Vec::new()));
+        // The errors share their values, so only the words of their templates
+        // tell the texts apart.
+        let (option, value) = ("x", || "y".to_owned());
+        let errors = [
+            CallError::UnknownStep { stage: "test", name: value() },
+            CallError::UnknownOption { target: "work", option: option.to_owned(), value: value() },
+            CallError::DuplicateOption { option: option.to_owned(), value: value() },
+            CallError::MissingOption { option },
+            CallError::InvalidValue { option, value: value(), choices: Vec::new() },
+            CallError::InvalidValue { option, value: value(), choices: vec!["first"] },
+        ];
+        // The printed text ends with a line feed, which the other texts lack.
+        texts.extend(errors.iter().map(|e| {
+            format_call_error::<TestStage>(e, &[], None).trim_end().to_owned()
+        }));
         for (at, text) in texts.iter().enumerate() {
             prop_assert!(!texts[at + 1..].contains(text), "two templates give: {}", text);
         }
@@ -1127,6 +1149,86 @@ fn a_command_is_written_in_the_form_that_the_frame_explains() {
                 .collect(),
         };
         assert_eq!(format_step(&content, Some(41)), expected, "{name}");
+    }
+}
+
+/// Draws a call that does not parse, as the error that `parse_target` or
+/// `parse_call` returns for it, with the parts that its text has to hold in
+/// their order: the values of the error, and the words of an option that
+/// lists them.
+fn drawn_call_error() -> impl Strategy<Value = (CallError, Vec<String>)> {
+    // Neither a step nor an option of the test stage has a digit in its
+    // name, and no slug and no choice has an uppercase letter.
+    let unknown = || "[a-z]{1,8}[0-9]";
+    let junk = || "[A-Z]{1,8}";
+    let work_error = |options: &[(&str, &str)]| {
+        parse_call(WORK, &call(options)).expect_err("the call does not parse")
+    };
+    prop_oneof![
+        unknown().prop_map(|name| {
+            let e = parse_target::<TestStage>(&name).expect_err("the step is unknown");
+            (e, vec!["`test`".to_owned(), format!("`{name}`")])
+        }),
+        (unknown(), ".{0,8}").prop_map(move |(option, value)| {
+            let parts = vec![
+                "`work`".to_owned(),
+                format!("`--{option}`"),
+                format!("`{value}`"),
+            ];
+            (work_error(&[(&option, &value)]), parts)
+        }),
+        (drawn_slug(), drawn_slug()).prop_map(move |(first, second)| {
+            let options = [
+                ("work-item", first.as_str()),
+                ("work-item", second.as_str()),
+            ];
+            let parts = vec!["`--work-item`".to_owned(), format!("`{second}`")];
+            (work_error(&options), parts)
+        }),
+        choice().prop_map(move |c| {
+            (
+                work_error(&[("choice", c.word())]),
+                vec!["`--work-item`".to_owned()],
+            )
+        }),
+        junk().prop_map(move |value| {
+            let parts = vec!["`--work-item`".to_owned(), format!("`{value}`")];
+            (work_error(&[("work-item", &value)]), parts)
+        }),
+        junk().prop_map(move |value| {
+            let listed = "\n\n- `first`\n- `second`\n- `third`\n".to_owned();
+            let parts = vec!["`--choice`".to_owned(), format!("`{value}`"), listed];
+            (work_error(&[("choice", &value)]), parts)
+        }),
+    ]
+}
+
+/// Returns the section "Next" of the printed text `text`, from its heading to
+/// the end, or `None` where the text has no such section.
+fn next_section(text: &str) -> Option<&str> {
+    text.find("\n## Next\n").map(|at| &text[at..])
+}
+
+proptest! {
+    #[test]
+    fn an_error_of_a_call_names_its_values_and_shows_the_commands(
+        (error, parts) in drawn_call_error(),
+        at in proptest::option::of(step()),
+        work_unit_number in proptest::option::of(any::<u32>()),
+    ) {
+        let repo = repo_state(&["a", "b"], None);
+        let state = state_at("a", "", "");
+        let none = Capabilities::default();
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
+        let content = at.map(|s| content(s, &cx));
+        let next = content.as_ref().map_or(&[][..], |c| &c.next);
+
+        let text = format_call_error(&error, next, work_unit_number);
+        prop_assert_eq!(first_out_of_order(&text, &parts), None, "{}", text);
+        // The section is the one that the step prints itself. Without a run,
+        // and at a step without a command, both sides have none.
+        let printed = content.as_ref().map(|c| format_step(c, work_unit_number));
+        prop_assert_eq!(next_section(&text), printed.as_deref().and_then(next_section));
     }
 }
 
