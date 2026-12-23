@@ -241,7 +241,7 @@ fn a_run_returns_the_output_or_its_reason() {
 }
 
 /// Draws lines of an error text that start with neither `fatal:` nor
-/// `error:`. Some are empty, because a message never shows an empty line.
+/// `error:`. Some of them are empty.
 fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
     prop::collection::vec("|(warning|hint): [a-z]{1,8}", 0..4)
 }
@@ -373,8 +373,9 @@ fn a_run_changes_the_variables_it_names() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
-    // The run through `Git::run` shows the variables that every run of git
-    // gets, with the values of `GIT_VARIABLES`.
+    // The run through `Git::run` shows the three variables that
+    // `GIT_VARIABLES` sets. No test checks the six that it removes, because
+    // they would have to be set for the whole test process.
     let of_every_run = git
         .run(
             tmp.path(),
