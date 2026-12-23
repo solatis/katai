@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
 
-use super::format::{FrameValues, Ownership, format_call_error, format_step};
+use super::format::{FrameValues, Ownership, format_call_error, format_refusal, format_step};
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
     NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
@@ -877,33 +877,92 @@ proptest! {
 
 // Calls held against the step that the run is at
 
-/// Returns the call that a session sends for command `c`. It holds each
-/// option that `c` filled, with its text, and each option that `c` leaves to
-/// the agent. The agent's text is the first of the option's choices, or
-/// `start_at` where the option has no choices. The only such option in the
-/// test stage is `start-at`, which takes the slug of a work item, so a drawn
-/// slug is a valid text for it.
-fn call_of(c: &NextCommand<TestStage>, start_at: &Slug) -> RunState {
-    let options: Vec<(String, String)> = c
-        .options
-        .iter()
-        .map(|o| {
-            let text = match &o.value {
-                OptionValue::Filled(text) => text.clone(),
-                OptionValue::Unfilled(_) => o
-                    .choices
-                    .first()
-                    .map_or_else(|| start_at.to_text(), |w| (*w).to_owned()),
+/// Returns the section "Next" of the printed text `text`, from its heading to
+/// the end, or `None` where the text has no such section.
+fn next_section(text: &str) -> Option<&str> {
+    text.find("\n## Next\n").map(|at| &text[at..])
+}
+
+/// Returns the commands that the printed text `text` shows under "Next", for
+/// the labels `labels` in their order.
+fn printed_commands(text: &str, labels: &[&str]) -> Vec<String> {
+    let Some(section) = next_section(text) else {
+        assert!(labels.is_empty(), "no section for {labels:?}: {text}");
+        return Vec::new();
+    };
+    let mut rest = section
+        .strip_prefix("\n## Next\n\n")
+        .expect("an empty line follows the heading");
+    // A value can hold a line feed, so an entry is not one line. Each entry
+    // is read from its label to the end of the text, and is then cut off,
+    // which makes the entry before it the last one.
+    let mut commands = Vec::new();
+    for label in labels.iter().rev() {
+        let (before, entry) = rest
+            .rsplit_once(&format!("- {label}: `"))
+            .unwrap_or_else(|| panic!("no entry `{label}`: {text}"));
+        let command = entry
+            .strip_suffix("`\n")
+            .expect("a backtick and a line feed end an entry");
+        commands.push(command.to_owned());
+        rest = before;
+    }
+    assert_eq!(rest, "", "an entry without a label: {text}");
+    commands.reverse();
+    commands
+}
+
+/// Returns the target and the options of the call that a session sends for
+/// the printed command `command`, which has to name the test stage and to
+/// carry the unit exactly where `work_unit_number` is one. The session picks
+/// the choice `first`, and starts at `start_at`.
+fn sent_call(
+    command: &str,
+    work_unit_number: Option<u32>,
+    start_at: &Slug,
+) -> (Target<TestStage>, RunState) {
+    let words = shlex::split(command).expect("a shell splits the command");
+    let after_stage = words
+        .strip_prefix(["katai", "step", "test"].map(str::to_owned).as_slice())
+        .unwrap_or_else(|| panic!("the command names another stage: {command}"));
+    let (target, rest) = after_stage.split_first().expect("the command has a step");
+    let unit: Vec<String> =
+        work_unit_number.map_or_default(|n| vec!["--unit".to_owned(), n.to_string()]);
+    let words = rest
+        .strip_prefix(unit.as_slice())
+        .unwrap_or_else(|| panic!("the command lacks its unit: {command}"));
+    let options: Vec<(String, String)> = words
+        .chunks(2)
+        .map(|pair| {
+            let [name, value] = pair else {
+                panic!("an option without a value: {command}")
             };
-            (o.name.to_owned(), text)
+            let name = name.strip_prefix("--").expect("an option has two dashes");
+            let value = match (name, value.as_str()) {
+                ("choice", "<first|second|third>") => "first".to_owned(),
+                ("start-at", "<start-at>") => start_at.to_text(),
+                _ => value.clone(),
+            };
+            (name.to_owned(), value)
         })
         .collect();
-    parse_call(c.target, &options).expect("a command shows a valid call")
+    let target = parse_target(target).expect("the command names a step");
+    // `--unit` is no option of the stage, so this fails for a command that
+    // carries one where the run has no unit.
+    let call = parse_call(target, &options).expect("a command shows a valid call");
+    (target, call)
+}
+
+/// Draws the owner's selection of work items: any text without a NUL byte,
+/// which no command line can carry. The second pattern draws more of the
+/// characters that a shell or the form of an entry reads.
+fn drawn_selection() -> impl Strategy<Value = String> {
+    prop_oneof!["(?s)[^\0]{0,12}", "[a-z '\"`$<>|\\\\\n-]{0,12}"]
 }
 
 proptest! {
     #[test]
-    fn each_offered_command_takes_its_transition_and_others_are_refused(
+    fn each_printed_command_takes_its_transition_and_others_are_refused(
         at in built_step(),
         work_items in proptest::collection::vec(drawn_slug(), 1..4),
         current in any::<proptest::sample::Index>(),
@@ -914,72 +973,92 @@ proptest! {
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
         shown in proptest::collection::vec(proptest::option::of(shown_step()), 4),
         named in step(),
+        selection in proptest::option::of(drawn_selection()),
+        work_unit_number in proptest::option::of(any::<u32>()),
+        has_handover in any::<bool>(),
     ) {
-        // The test asks for the content of a drawn step, sends each offered
-        // command back as a call, and then calls a drawn step. The drawn
-        // choices decide whether the next work item skips `Ask`, and the
-        // drawn shown steps decide whether the changes lead to `Preview` or
-        // `Show`, so the commands that the run offers vary.
+        // The test prints a drawn step, sends each printed command back as a
+        // call, and then calls `start` and a drawn step. The drawn choices
+        // decide whether the next work item skips `Ask`, and the drawn shown
+        // steps decide whether the changes lead to `Preview` or `Show`, so
+        // the commands that the run offers vary.
         //
-        // 1. We build a call from each command and answer it with the run
-        //    at the step. Each takes its own transition, since no two
-        //    commands to one step match one call. The call to `Inspect` is
-        //    refused, because the step is not built.
-        // 2. We call `start` with no option. No command of the test stage
+        // 1. We print the step and read the commands under "Next" back.
+        // 2. We split each command as a shell does, fill its open options and
+        //    answer the call. Each takes the transition of its label, since
+        //    no two commands to one step match one call. The call to
+        //    `Inspect` is refused with one line and no command, because the
+        //    step is not built.
+        // 3. We call `start` with no option. No command of the test stage
         //    matches it, since "the owner picked the work item to start at"
         //    requires `start-at`, so the call is a first call. It answers
         //    `List`, the initial step for the drawn work items, which are
         //    never empty.
-        // 3. We call the drawn step with no option. Each command of the test
+        // 4. We call the drawn step with no option. Each command of the test
         //    stage fills the work item, so the call matches none. The run's
         //    own step is answered again by way of `Repeat`, and any other
-        //    step is refused with the stage's name, the run's step, the
-        //    named step and every offered command.
+        //    step is refused with the commands that the step itself prints.
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, per_work_item(&work_items, &choices));
         state.insert(&LAST_SHOWN, per_work_item(&work_items, &shown));
-        let repo = RepoState { work_items, selection: None };
-        let none = Capabilities::default();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
-        let next = content(at, &cx).next;
-        let current_step = CurrentStep { step: at, next: &next };
+        let repo = RepoState { work_items, selection };
+        let capabilities: Capabilities =
+            has_handover.then_some(Capability::Handover).into_iter().collect();
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities };
+        let content = content(at, &cx);
+        let next = &content.next;
+        let current_step = CurrentStep { step: at, next };
 
-        // 1. send each command back
-        for c in &next {
-            let step = match c.target {
+        // 1. print and read back
+        let printed = format_step(&content, work_unit_number, None);
+        let labels: Vec<_> = next.iter().map(|c| c.label).collect();
+        let commands = printed_commands(&printed, &labels);
+
+        // 2. send each command back
+        for (c, command) in next.iter().zip(&commands) {
+            let (target, call) = sent_call(command, work_unit_number, &start_at);
+            prop_assert_eq!(target, c.target);
+            let answer = answer_call(Some(current_step), target, &call, &cx);
+            let step = match target {
                 Target::Step(s) => s,
                 Target::Start => TestStep::List,
             };
-            let expected = if step == TestStep::Inspect {
-                Err(Refusal { text: not_built_text("test", "inspect"), next: Vec::new() })
+            if step == TestStep::Inspect {
+                let line = not_built_text("test", "inspect");
+                prop_assert_eq!(line.lines().count(), 1);
+                let refusal = Refusal { text: line.clone(), next: Vec::new() };
+                prop_assert_eq!(format_refusal(&refusal, work_unit_number), format!("{line}\n"));
+                prop_assert_eq!(answer, Err(refusal));
             } else {
-                Ok(Answer { step, arrival: Arrival::Transition { label: c.label } })
-            };
-            prop_assert_eq!(
-                answer_call(Some(current_step), c.target, &call_of(c, &start_at), &cx),
-                expected
-            );
+                prop_assert_eq!(
+                    answer,
+                    Ok(Answer { step, arrival: Arrival::Transition { label: c.label } })
+                );
+            }
         }
 
-        // 2. call start
+        // 3. call start
         prop_assert_eq!(
             answer_call(Some(current_step), Target::Start, &RunState::default(), &cx),
             Ok(Answer { step: TestStep::List, arrival: Arrival::Start })
         );
 
-        // 3. call the drawn step
+        // 4. call the drawn step
         let expected = if named == at {
             Ok(Answer { step: at, arrival: Arrival::Repeat })
         } else {
-            Err(Refusal {
-                text: render_text(&CallNotOfferedTemplate {
-                    stage: "test",
-                    current_step: TestStage::definition(at).name,
-                    call: TestStage::definition(named).name,
-                }),
-                next: next.clone(),
-            })
+            let text = render_text(&CallNotOfferedTemplate {
+                stage: "test",
+                current_step: TestStage::definition(at).name,
+                call: TestStage::definition(named).name,
+            });
+            let refusal = Refusal { text, next: next.clone() };
+            prop_assert_eq!(
+                format_refusal(&refusal, work_unit_number),
+                format!("{}\n{}", refusal.text, next_section(&printed).unwrap_or_default())
+            );
+            Err(refusal)
         };
         prop_assert_eq!(
             answer_call(Some(current_step), Target::Step(named), &RunState::default(), &cx),
@@ -1287,12 +1366,6 @@ fn drawn_call_error() -> impl Strategy<Value = (CallError, Vec<String>)> {
             (work_error(&[("choice", &value)]), parts)
         }),
     ]
-}
-
-/// Returns the section "Next" of the printed text `text`, from its heading to
-/// the end, or `None` where the text has no such section.
-fn next_section(text: &str) -> Option<&str> {
-    text.find("\n## Next\n").map(|at| &text[at..])
 }
 
 proptest! {
