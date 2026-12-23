@@ -25,7 +25,7 @@ fn run_git(git: &Git, folder: &Path, arguments: &[&str]) {
     git.run(folder, &all, READ_TIMEOUT).unwrap();
 }
 
-/// Commits nothing, because git makes a linked worktree only of a commit.
+/// Makes an empty commit. `git worktree add` needs one to check out.
 fn commit(git: &Git, repository: &Path) {
     let arguments = ["commit", "-q", "--allow-empty", "-m", "first"];
     run_git(git, repository, &arguments);
@@ -51,7 +51,8 @@ fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
     run_git(git, &renamed, &["worktree", "repair"]);
 }
 
-/// Makes a repository of each layout in the folder `root`.
+/// Makes a repository of each layout in the folder `root`. A layout is where
+/// the git folder, the main checkout and the linked worktrees lie.
 fn make_layouts(git: &Git, root: &Path) {
     let main = root.join("main");
     make_repository(git, &main);
@@ -77,6 +78,8 @@ fn make_layouts(git: &Git, root: &Path) {
 
     run_git(git, root, &["clone", "-q", "--bare", "main", "bare"]);
     add_worktree(git, &root.join("bare"), "../bare-linked");
+    // For a bare clone named `.git`, git's list names the folder around it,
+    // as it does for a main checkout.
     run_git(git, root, &["clone", "-q", "--bare", "main", "dotted/.git"]);
     add_worktree(git, &root.join("dotted"), "../dotted-linked");
 }
@@ -169,6 +172,8 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
 
     for (name, folder, expected) in rows {
         let got = read_checkout(&git, &folder);
+        // A failing command prints one line, which has to say which folder it
+        // refuses.
         if let Err(e) = &got {
             let text = e.to_string();
             let shown = folder.file_name().unwrap().display().to_string();
@@ -260,6 +265,8 @@ fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read()
         fs::remove_dir_all(w).unwrap();
         fs::create_dir(w).unwrap();
     };
+    // git never marks a locked worktree as `prunable`, so only the path that
+    // does not resolve shows that it is gone.
     let lock_and_delete: Change = |git, w| {
         run_git(git, w, &["worktree", "lock", "."]);
         fs::remove_dir_all(w).unwrap();
@@ -270,7 +277,8 @@ fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read()
         ("replaced by a plain folder", replace),
         ("locked and deleted", lock_and_delete),
     ];
-    // Windows allows no line end in a name.
+    // An empty line ends an entry of git's list, so this name splits its own
+    // entry in two. Windows allows no line end in a name.
     #[cfg(unix)]
     rows.push(("a name with an empty line", |git, w| {
         rename_worktree(git, w, "gone\n\nend".as_ref());
@@ -296,6 +304,7 @@ fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read()
             assert!(before.linked_worktrees.contains(w), "{name}: {w:?}");
         }
 
+        // Each change makes only `gone` drop out, so `live` stays alone.
         change(&git, &gone);
         for folder in [&main, &live] {
             let after = read_checkout(&git, folder).unwrap().unwrap();
@@ -340,7 +349,9 @@ fn the_origin_is_the_url_that_git_uses_or_none() {
     }
 }
 
-/// Draws an entry of the list, and the text in which git prints it.
+/// Draws an entry of `git worktree list --porcelain`, and the text in which
+/// git prints it. A path may hold an accent, a space or a quote, because git
+/// prints each as it is and does not quote or escape the path.
 fn drawn_entry() -> impl Strategy<Value = (WorktreeEntry, String)> {
     let states = [
         "bare\n",
