@@ -235,29 +235,36 @@ fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
     prop::collection::vec("|(warning|hint): [a-z]{1,8}", 0..4)
 }
 
-/// Draws the line that says why a program failed and the lines after it,
-/// some of which look like a reason too, or none.
-fn drawn_reason() -> impl Strategy<Value = Option<(String, Vec<String>)>> {
-    prop::option::of((
+/// Draws the lines of an error text, and which of them a message shows. That
+/// is none where every line is empty.
+fn drawn_error_text() -> impl Strategy<Value = (Vec<String>, Option<String>)> {
+    // Some of the lines after the reason look like a reason too.
+    let with_a_reason = (
+        drawn_other_lines(),
         "(fatal|error): [a-z]{1,8}",
         prop::collection::vec("|(hint|fatal|error): [a-z]{1,8}", 0..3),
-    ))
+    )
+        .prop_map(|(before, reason, after)| {
+            let lines = [before, vec![reason.clone()], after].concat();
+            (lines, Some(reason))
+        });
+    let without_a_reason = (
+        prop::collection::vec(Just(String::new()), 0..3),
+        prop::option::of(("(warning|hint): [a-z]{1,8}", drawn_other_lines())),
+    )
+        .prop_map(|(empty, rest)| match rest {
+            Some((first, after)) => ([empty, vec![first.clone()], after].concat(), Some(first)),
+            None => (empty, None),
+        });
+    prop_oneof![with_a_reason, without_a_reason]
 }
 
 proptest! {
     #[test]
-    fn an_exit_shows_the_line_that_says_why(
-        before in drawn_other_lines(),
-        reason in drawn_reason(),
-    ) {
+    fn an_exit_shows_the_line_that_says_why((lines, shown) in drawn_error_text()) {
         // The status of a success stands in for a failure's, because the
         // text shows any status the same way.
         let status = ExitStatus::default();
-        let mut lines = before.clone();
-        if let Some((reason, after)) = &reason {
-            lines.push(reason.clone());
-            lines.extend(after.iter().cloned());
-        }
         let text = ProgramError::Exited {
             program: PathBuf::from("git"),
             // The line feed of an argument starts no new line in the text.
@@ -267,10 +274,7 @@ proptest! {
             stderr: lines.join("\n"),
         }
         .to_string();
-        let expected = reason
-            .map(|(reason, _)| reason)
-            .or_else(|| before.into_iter().find(|l| !l.is_empty()))
-            .unwrap_or_else(|| status.to_string());
+        let expected = shown.unwrap_or_else(|| status.to_string());
         prop_assert!(text.contains(&expected), "{text:?} lacks {expected:?}");
         prop_assert_eq!(text.lines().count(), 1);
     }
