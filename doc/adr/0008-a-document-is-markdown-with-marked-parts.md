@@ -584,8 +584,10 @@ The owner picked it: "A comment stays on the revision that you read"
 
 - A session that posts again without `--unit` starts a new unit, and the
   owner sees its words in two units.
-- A stage's text says how its message is written, and the part of each
-  frame on asking is rewritten for it when the stages ask on the web
+- A stage's text says how its message is written, and the shared rules for
+  asking, which a step that asks prints
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  are rewritten for it when the stages ask on the web
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The form of a section's braces is one that not every viewer of Markdown
   draws. Such a viewer shows the braces as text at the end of the heading.

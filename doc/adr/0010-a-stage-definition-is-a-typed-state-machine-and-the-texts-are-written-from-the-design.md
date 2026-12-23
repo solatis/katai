@@ -96,12 +96,26 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   in record 0020, the `stop` steps below, and the question "which unit"
   with its answer "all of them" in record 0004 (owner, 2026-12-22).
 
-- **The stages share one part of the frame, one step and two templates**
-  (owner, 2026-12-18). The frame of a stage has a part that every stage
-  shares, written once, and a part that only that stage has. The step
-  `handover` is defined once. The templates `setting` and `delegate` are
-  written once. The sentences that stood word for word in every frame of
-  the first katai go into the shared part.
+- **The stages share a short part of the frame, two sets of rules, one step
+  and two templates** (owner, 2026-12-18 and 2026-12-23). The frame of a
+  stage has a part that every stage shares, written once, and a part that
+  only that stage has. The step `handover` is defined once. The templates
+  `setting` and `delegate` are written once. A sentence that stood word for
+  word in every frame of the first katai goes into the shared part of the
+  frame where every step needs it, and into a set of rules where only some
+  steps do.
+- **A step prints the shared rules that it needs.** One set holds the rules
+  for asking the owner, and the other the rules for writing to the owner. A
+  step's definition lists the sets that the step needs, also where it needs
+  none, and the step prints them below its own texts (owner, 2026-12-23). So
+  a session gets a rule when it needs it, also after the start of a long
+  session was summarized away. A step that asks lists both sets, because a
+  question is a message to the owner too. The stages document shows the sets
+  of every step ([stages.md](../stages.md)).
+- **A short text that a step always needs is printed by the step.** A long
+  text, or one that a session needs only in part, is a file of a skill,
+  which the step names (owner, 2026-12-23). A session cannot leave out a
+  text that the step prints, and that text has the version of the program.
 - **Each text is a template of the engine that draws the web**, and the
   build puts it into the binary (owner, 2026-12-08)
   ([0002](0002-the-program-is-written-in-rust.md)). A text may name a
@@ -151,8 +165,16 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   can go on. The text for a call that the run does not offer names the step
   that the run is at, and its calls are those that the run offers. The
   calls stand below the text and are printed as the commands of a step are
-  (owner, 2026-12-22). A stage's own refusal at `start` has no such calls
-  where nothing in the stage can go on.
+  (owner, 2026-12-22). They stand below an error of the call too, where a
+  run exists (owner, 2026-12-23). One function writes this list below a
+  step, a refusal and an error of a call (owner, 2026-12-23). A stage's own
+  refusal at `start` has no such calls where nothing in the stage can go on.
+- **A call that leads to a step that is not built is refused**, and nothing
+  is recorded, so the log never says that a session did a step that does not
+  exist (owner, 2026-12-23). A stage can name such a step before its texts
+  are written, so that a transition can lead to it. The refusal is one line
+  and has no calls below it, because the run's own calls hold the one that
+  was just refused.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
   each step offers (owner, 2026-12-17). The step engine is the code that
@@ -165,9 +187,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   leads to is a value of that enum (owner, 2026-12-16).
 - A command line and the log name a step by its text, and the program turns
   that text into the step where the text enters the program.
-- A step has a name, a title, the options that a call of it accepts, the
-  function that gives its texts for a run, its transitions, and a
-  guard, which makes a run skip the step where it fails.
+- A step has a name, a title, the options that a call of it accepts, its
+  texts, its transitions, and a guard, which makes a run skip the step where
+  it fails. Its texts are the function that gives its own texts for a run and
+  the list of the shared rules that it needs, or the mark that the step is
+  not built.
 - **A call of a stage names `start`, the step that the run is at, or a
   step that a transition of that step leads to**, and the program refuses
   any other call (owner, 2026-12-19). A call of a step that a transition
@@ -198,12 +222,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   step of a run, the templates, and under "Next" the command of each
   transition
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  Each value that the program fills in a command is quoted for a POSIX
+  shell, so that a session can copy the command as it stands.
 - **`start` is the command word that begins a run of a stage or picks it
   up** (owner, 2026-12-18). It computes the first step from the status of
   the unit, its files, its events and a review that waits.
 - **Every call whose step and options parse answers with a step or a
-  refusal** (owner, 2026-12-21). A refusal tells the session why the stage
-  says no to the call. A call that does not parse gets an error of the
+  refusal** (owner, 2026-12-21). A refusal tells the session why the call
+  gets no step. A call that does not parse gets an error of the
   call, as the bullet on the texts of a wrong call says. Where the stage
   cannot run for the unit, `start` answers with a refusal of the stage,
   whose text gives the reason and the stage that the unit waits for. A
@@ -369,6 +395,20 @@ this for review", as the bullet on parity says.
 - The calls that the run offers as a loop inside the text of a refusal.
   Rejected by the owner (owner, 2026-12-22): one function prints the
   commands below a step and below a refusal.
+- Every common rule in the shared part of the frame, which this record held
+  (owner, 2026-12-18). Rejected by the owner (owner, 2026-12-23): a session
+  reads the frame long before it needs the rule.
+- The shared rules as a skill. Rejected by the owner (owner, 2026-12-23): a
+  session can skip a skill, and the installed copy can be older than the
+  program.
+- A command that prints the shared rules. Rejected by the owner (owner,
+  2026-12-23): a session can leave the command out.
+- A normal answer, which moves the run, for a call that leads to a step that
+  is not built. Rejected by the owner (owner, 2026-12-23): the log would then
+  say that a session did a step that does not exist.
+- An error of a call without the commands of the run. Rejected by the owner
+  (owner, 2026-12-23): a session that lost track would get no command to
+  copy.
 - A stage's definition as data, such as a TOML file per stage. Rejected by
   the session that wrote this record: the templates of a step are chosen by conditions, which are code, and the
   types of the run state and of the repository state would be lost.
@@ -586,14 +626,16 @@ The templates, the files and the statuses:
   between its calls and pick an unfinished run up land. Until then a
   `start` always begins a new run, and no command refuses a call of a step
   that the run's step does not offer, although the step engine has the rule.
-- The errors of a call that does not parse, such as an unknown step or an
-  option that its target does not accept, are sentences that the code
-  writes until the work item that prints a step through its templates
-  lands.
+- A run whose steps ask several times prints the rules for asking each time.
+- No test finds a step that asks and does not list both sets of rules. The
+  review of each stage compares its definitions with the table of the stages
+  document.
+- A value in a printed command is not quoted for PowerShell or cmd, so a
+  session whose shell is one of them reads some values wrong.
 - The text of the refusal at `start` has no values until the pipeline
   lands, so until then it cannot name the stage that the unit waits for.
-- A refusal shows nothing to the session until the work item that prints a
-  step lands.
+- A step, a refusal and an error of a call show nothing to a session until
+  the command `katai step` lands.
 - A session reads two forms of error text: the template of a stage, and
   the line of a command that failed.
 - The value per work item is keyed by the slug of a work item. A stage that
