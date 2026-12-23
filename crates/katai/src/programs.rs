@@ -242,16 +242,21 @@ pub struct Invocation<'a> {
 }
 
 /// Reads `pipe` to its end on a thread of its own, and sends what it read.
-fn read_in_background(mut pipe: impl Read + Send + 'static) -> Receiver<io::Result<Vec<u8>>> {
+/// Fails where the system starts no thread.
+fn read_in_background(
+    mut pipe: impl Read + Send + 'static,
+) -> io::Result<Receiver<io::Result<Vec<u8>>>> {
     let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
+    // `thread::spawn` would panic where the system starts no thread, and the
+    // program that already runs would then go on without its limit.
+    thread::Builder::new().spawn(move || {
         let mut bytes = Vec::new();
         let read = pipe.read_to_end(&mut bytes).map(|_| bytes);
         // The send fails where nobody waits for the output any more, as
         // after a time-out, and the output is then of no use.
         let _ = sender.send(read);
-    });
-    receiver
+    })?;
+    Ok(receiver)
 }
 
 /// Waits for what `read_in_background` sends, at most until `deadline`.
@@ -289,8 +294,8 @@ fn wait_for_output(child: &mut Child, deadline: Instant) -> io::Result<Option<Ou
     // 1. start to read both pipes
     // `run_program` starts every program with both pipes, and only this
     // function takes them.
-    let stdout = read_in_background(child.stdout.take().expect("stdout is a pipe"));
-    let stderr = read_in_background(child.stderr.take().expect("stderr is a pipe"));
+    let stdout = read_in_background(child.stdout.take().expect("stdout is a pipe"))?;
+    let stderr = read_in_background(child.stderr.take().expect("stderr is a pipe"))?;
 
     // 2. wait for the end of both
     let Some(stdout) = receive_output(&stdout, deadline)? else {
