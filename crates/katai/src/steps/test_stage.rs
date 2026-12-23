@@ -82,6 +82,11 @@ const STATE_KEYS: &[&UntypedKey] = &[
 // `Preview` and `Show` add to their own, and `NoWorkItemTemplate` gives the
 // text of the stage's refusal.
 
+/// The test stage's own part of the frame.
+#[derive(Template)]
+#[template(path = "test/frame.md")]
+pub struct TestFrameTemplate;
+
 /// The text of `List`, with the work items in landing order.
 #[derive(Template)]
 #[template(path = "test/steps/list.md")]
@@ -602,6 +607,10 @@ impl Stage for TestStage {
                 Vec::new(),
             ),
         }
+    }
+
+    fn frame() -> String {
+        render_text(&TestFrameTemplate)
     }
 
     fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {

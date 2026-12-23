@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
 
-use super::format::{format_call_error, format_step};
+use super::format::{FrameValues, Ownership, format_call_error, format_step};
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
     NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
@@ -790,8 +790,9 @@ proptest! {
         // 3. We make a call that the run refuses, and check that the text
         //    names the stage, the run's step and the call.
         // 4. We collect the texts, with that of the unit without a work item,
-        //    that of a step that is not built, the shared rules and the
-        //    errors of a call, and check that no two are equal. Each template names its file by hand, and two
+        //    that of a step that is not built, the stage's part of the
+        //    frame, the shared rules and the errors of a call, and check that
+        //    no two are equal. Each template names its file by hand, and two
         //    templates that name one file by mistake give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
@@ -851,7 +852,7 @@ proptest! {
             .map(|s| texts_of(s)[0].clone())
             .collect();
         texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
-        texts.push(not_built_text("test", "inspect"));
+        texts.extend([not_built_text("test", "inspect"), TestStage::frame()]);
         texts.extend(with_asking_rules(Vec::new()));
         // The errors share their values, so only the words of their templates
         // tell the texts apart.
@@ -1184,7 +1185,56 @@ fn a_command_is_written_in_the_form_that_the_frame_explains() {
                 .into_iter()
                 .collect(),
         };
-        assert_eq!(format_step(&content, Some(41)), expected, "{name}");
+        assert_eq!(format_step(&content, Some(41), None), expected, "{name}");
+    }
+}
+
+proptest! {
+    #[test]
+    fn the_frame_stands_above_the_title_in_its_order(
+        s in built_step(),
+        work_unit_number in proptest::option::of(any::<u32>()),
+        ownership in proptest::sample::select(vec![Ownership::Own, Ownership::Shared]),
+        // No text of the stages has a word of this form.
+        checkout in "/zq[0-9]{6}",
+        repository_full_name in "zq[0-9]{6}/zq[0-9]{6}",
+    ) {
+        let repo = repo_state(&["a", "b"], None);
+        let state = state_at("a", "", "");
+        let handover: Capabilities = [Capability::Handover].into_iter().collect();
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover };
+        let content = content(s, &cx);
+        let frame = FrameValues {
+            checkout: &checkout,
+            repository_full_name: &repository_full_name,
+            ownership,
+        };
+        let framed = format_step(&content, work_unit_number, Some(&frame));
+        let bare = format_step(&content, work_unit_number, None);
+
+        // The text explains both words of the ownership, so it always holds
+        // them. Only the sentence on this repository has the word before a
+        // colon.
+        let ownership_part = match ownership {
+            Ownership::Own => "is `own`:",
+            Ownership::Shared => "is `shared`:",
+        };
+        let title = format!("# test: {}\n", content.title);
+        let mut parts = vec![
+            format!("`{checkout}`"),
+            format!("`{repository_full_name}`"),
+            ownership_part.to_owned(),
+        ];
+        parts.extend(work_unit_number.map(|n| format!("`--unit {n}`")));
+        parts.extend([TestStage::frame(), title.clone()]);
+        parts.extend(content.texts.iter().cloned());
+        prop_assert_eq!(first_out_of_order(&framed, &parts), None, "{}", framed);
+        // Only the part on the unit and the commands name `--unit`, and both
+        // do so only where there is a unit.
+        prop_assert_eq!(framed.contains("--unit"), work_unit_number.is_some());
+        // The frame changes nothing below it.
+        prop_assert!(bare.starts_with(&title), "{}", bare);
+        prop_assert!(framed.ends_with(&bare), "{}", framed);
     }
 }
 
@@ -1263,7 +1313,7 @@ proptest! {
         prop_assert_eq!(first_out_of_order(&text, &parts), None, "{}", text);
         // The section is the one that the step prints itself. Without a run,
         // and at a step without a command, both sides have none.
-        let printed = content.as_ref().map(|c| format_step(c, work_unit_number));
+        let printed = content.as_ref().map(|c| format_step(c, work_unit_number, None));
         prop_assert_eq!(next_section(&text), printed.as_deref().and_then(next_section));
     }
 }
@@ -1574,6 +1624,11 @@ impl Stage for BrokenStage {
             BrokenStep::Gated => broken_definition("gated", None, &[], Some(|_| false)),
             BrokenStep::Unlisted => broken_definition("unlisted", None, &[], None),
         }
+    }
+
+    // No test prints a step of this stage.
+    fn frame() -> String {
+        String::new()
     }
 
     fn initial(cx: &Context<Self>) -> Result<BrokenStep, Refusal<Self>> {

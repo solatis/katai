@@ -1,5 +1,6 @@
 //! The text of what the step engine answers, as a session reads it: a step
-//! with its commands, a refusal, and an error of a call. The functions return
+//! with its commands and the frame, a refusal, and an error of a call. The
+//! frame is the text that is printed once per run. The functions return
 //! the text, and the command that a session runs writes it out.
 
 use askama::Template;
@@ -56,9 +57,10 @@ struct WorkUnitFrameTemplate {
     work_unit_number: u32,
 }
 
-/// Returns the parts of the frame that every stage shares: the shared part,
-/// and the part on the unit where the run has one.
-fn format_shared_frame(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
+/// Returns the parts of the frame of a run of `S`, in the order in which a
+/// session reads them: the shared part, the part on the unit where the run
+/// has one, and the stage's own.
+fn format_frame<S: Stage>(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
     let shared = render_text(&SharedFrameTemplate {
         checkout: v.checkout,
         repository_full_name: v.repository_full_name,
@@ -69,7 +71,10 @@ fn format_shared_frame(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<St
             work_unit_number: n,
         })
     });
-    std::iter::once(shared).chain(unit).collect()
+    std::iter::once(shared)
+        .chain(unit)
+        .chain(std::iter::once(S::frame()))
+        .collect()
 }
 
 /// Returns option `o` as a command shows it. An option that the program
@@ -131,14 +136,25 @@ fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
     text
 }
 
-/// Returns the text of a step of `S`: its title below the name of the stage,
-/// its texts and its commands.
+/// Returns the text of a step of `S`: its title after the name of the stage,
+/// its texts and its commands, and above them the frame where `frame` gives
+/// its values.
+/// The caller passes the values for the first step of a run, for a repeated
+/// call of a step whose text held the frame (ADR-5), and for a `start` that
+/// picks a run up in a session that may not hold the frame (ADR-6).
 /// `work_unit_number` is `None` for a run without a unit, such as the
 /// codebase analysis (ADR-10).
-pub fn format_step<S: Stage>(content: &StepContent<S>, work_unit_number: Option<u32>) -> String {
+pub fn format_step<S: Stage>(
+    content: &StepContent<S>,
+    work_unit_number: Option<u32>,
+    frame: Option<&FrameValues>,
+) -> String {
+    let frame_parts = frame.map_or_else(Vec::new, |v| format_frame::<S>(v, work_unit_number));
     let title = format!("# {}: {}", S::NAME, content.title);
     join_parts(
-        std::iter::once(title)
+        frame_parts
+            .into_iter()
+            .chain(std::iter::once(title))
             .chain(content.texts.iter().cloned())
             .chain(format_next(&content.next, work_unit_number)),
     )
