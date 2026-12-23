@@ -5,10 +5,12 @@ The texts of the test stage, which stands for no real stage
 reads a stage's definition and answers a call of a step
 (`crates/katai/src/steps.rs`), and these texts give its tests a text of each
 form: one without a value, one with a value and one with a loop. Each file
-is the template that a type in `test_stage.rs` names by its path.
+is the template that a type in `test_stage.rs` names by its path. The step
+`Inspect` has no text here, because it is not built.
 
 | File                       | What it holds                                                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `frame.md`                 | The stage's own part of the frame, the text that is printed once per run. It has no value                                      |
 | `steps/list.md`            | The text of `List`, with a loop over the work items of the run                                                                 |
 | `steps/ask.md`             | The text of `Ask`, with the work item                                                                                          |
 | `steps/work.md`            | The text of `Work`, with the work item                                                                                         |
