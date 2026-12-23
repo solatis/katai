@@ -529,7 +529,13 @@ forgotten at a restart is in the server's memory alone.
   remote that is added, renamed or moved later, is one more event and
   leaves the folder where it is, so no unit loses its files, and the
   characters then no longer follow from the path. A folder that is no
-  repository is kept in the same way, by its own path.
+  repository is kept in the same way, by its own path. A linked worktree
+  names the repository of its main checkout. A repository without a main
+  checkout, such as a bare clone with linked worktrees, is refused with one
+  line (owner, 2026-12-23). So is a linked worktree of a repository whose
+  git folder was split off, because git does not know the main checkout
+  there. Where the split-off folder is named `.git`, git takes the folder
+  around it for the main checkout, and katai follows git.
 - **Each version of an artifact that stood at a step or at a post is kept
   as a file.** Before each step that writes an event, and before each post
   of a message of a stage, the server looks at every artifact of the unit.
@@ -905,8 +911,14 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - The word "assets" or "documents" for the files that the stages write.
   Rejected for "artifacts" (2026-12-22), because assets usually means files
   that a program ships with, and documents suggests text only.
+- The folder of a bare clone in place of the main checkout. Rejected by the
+  owner (2026-12-23), who wants support for such a repository later.
 
 ## Consequences
+
+- A user who works only in linked worktrees of a bare clone cannot use
+  katai. Issue #191 holds what has to be decided to support it.
+- The read of a checkout needs git 2.31 or newer.
 
 - The program lists units only below `work_units/` and knows no kind
   `thread_started`, so a data folder that holds `threads/` or such a line

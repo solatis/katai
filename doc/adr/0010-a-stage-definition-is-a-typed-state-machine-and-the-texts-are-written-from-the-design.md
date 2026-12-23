@@ -321,10 +321,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   2026-12-20). Its texts lie in
   `stages/codebase-analysis/`, a folder of its own beside those of the
   six stages.
-- **The stages share the code that reads.** One module reads the checkout,
-  git and GitHub, one reads a plan's header, and one decides where a work
-  item stands and whether its pull request may merge. Each stage's module
-  holds what is the stage's own: its definition and its conditions.
+- **The stages share the code that reads.** One module reads the checkout
+  through git, one reads GitHub, one reads a plan's header, and one decides
+  where a work item stands and whether its pull request may merge. Each
+  stage's module holds what is the stage's own: its definition and its
+  conditions.
 - **A stage hands its unit to the next stage by the one shared step
   `handover`.** The step has the session write a handover note for the
   next session, with what it learned that no file of the unit holds. It
