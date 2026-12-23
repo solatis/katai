@@ -1,6 +1,6 @@
 //! Reads through git which checkout a folder lies in: the checkout itself,
-//! the main checkout, by which katai knows the repository, and the linked
-//! worktrees (ADR-5).
+//! the main checkout, by which katai knows the repository, the linked
+//! worktrees and the origin (ADR-5).
 
 use std::error::Error;
 use std::fmt;
@@ -33,6 +33,9 @@ pub struct Checkout {
     pub main_checkout: MainCheckoutPath,
     /// The linked worktrees that a session can work in.
     pub linked_worktrees: Vec<ResolvedPath>,
+    /// The URL of the remote `origin` as git prints it, which can hold a
+    /// password, also one that a rule of the user's settings added.
+    pub remote: Option<String>,
 }
 
 /// Why katai cannot say which checkout a folder lies in.
@@ -276,6 +279,24 @@ fn resolve_linked_worktrees(linked: &[WorktreeEntry]) -> Vec<ResolvedPath> {
         .collect()
 }
 
+/// The exit status of `git remote` for a remote that does not exist.
+const NO_SUCH_REMOTE: i32 = 2;
+
+/// Reads the URL of the remote `origin`, or none where there is no such
+/// remote or it has no URL.
+fn read_origin(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError> {
+    match read_git(git, folder, &["remote", "get-url", "origin"]) {
+        // git prints the name of a remote that has no URL.
+        Ok(url) => Ok(Some(url).filter(|u| u != "origin")),
+        Err(CheckoutError::Git(ProgramError::Exited { status, .. }))
+            if status.code() == Some(NO_SUCH_REMOTE) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// Reads which checkout `folder` lies in, or none where it lies in no
 /// repository. Fails with `NoMainCheckout` where git names no main
 /// checkout, and with `InsideGitFolder` inside `.git`.
@@ -290,7 +311,7 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     //    from a linked worktree or from inside a git folder, because git's
     //    first entry is no checkout for a repository whose git folder lies
     //    apart.
-    // 4. We resolve the paths.
+    // 4. We resolve the paths and read the origin.
 
     // 1. ask where the folder lies
     let Some(location) = read_location(git, folder)? else {
@@ -320,11 +341,12 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
         }
     };
 
-    // 4. resolve the paths
+    // 4. resolve the paths, read the origin
     let resolve = |p: &str| resolve_folder(Path::new(p)).map_err(CheckoutError::Folders);
     Ok(Some(Checkout {
         path: resolve(&top)?,
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),
         linked_worktrees: resolve_linked_worktrees(&list.linked),
+        remote: read_origin(git, folder)?,
     }))
 }
