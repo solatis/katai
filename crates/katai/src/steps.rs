@@ -658,8 +658,8 @@ pub enum SharedRules {
     OwnerMessage,
 }
 
-/// The texts of a step, its own and those of the shared rules that it
-/// needs, or that katai does not have the step yet.
+/// Holds the texts of a step, its own and those of the shared rules that it
+/// needs, or says that katai does not have the step yet.
 pub enum StepTexts<S: Stage> {
     Built {
         /// Returns the step's own texts for a run, in the order in which a
