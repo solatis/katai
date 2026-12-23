@@ -294,6 +294,18 @@ proptest! {
 }
 
 #[test]
+fn every_control_character_is_escaped_and_no_other_character_changes() {
+    for c in '\0'..=char::MAX {
+        let expected = if c.is_control() {
+            c.escape_default().to_string()
+        } else {
+            c.to_string()
+        };
+        assert_eq!(escape_control_characters(&c.to_string()), expected);
+    }
+}
+
+#[test]
 fn a_late_run_ends_at_its_limit() {
     let git = Git::find().unwrap();
     // In both rows the sleep goes on after the run, and holds the output

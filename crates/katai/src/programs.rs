@@ -60,8 +60,9 @@ pub enum ProgramError {
     },
 }
 
-/// Escapes each control character of `s`, such as a line feed as `\n`, so
-/// that a message that shows `s` stays on one line.
+/// Escapes every control character of `s`, such as a line feed as `\n` and
+/// the start of a terminal's colour code as `\u{1b}`, so that a message that
+/// shows `s` stays on one line and changes nothing in the terminal.
 pub fn escape_control_characters(s: &str) -> String {
     s.chars().fold(String::new(), |mut line, c| {
         if c.is_control() {
