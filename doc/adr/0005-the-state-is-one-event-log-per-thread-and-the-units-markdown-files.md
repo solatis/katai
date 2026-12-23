@@ -166,9 +166,9 @@ forgotten at a restart is in the server's memory alone.
 
 - **One more log, the root log, holds what belongs to no unit**,
   `<data>/events.jsonl`:
-  a repository in which a command first started something, and a session
-  that the program first saw, that was cleared into another one, or that
-  ended. It holds
+  a repository, once a command starts something in it for the first time,
+  and a session that the program first saw, that was cleared into another
+  one, or that ended. It holds
   no event of a run, because every run has a unit from its `start`
   (owner, 2026-12-20).
   `<data>` is katai's own data folder, which `architecture.md` lists for
@@ -182,7 +182,7 @@ forgotten at a restart is in the server's memory alone.
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                               |
   | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
   | a unit, for work items | the owner set a status with `katai state set`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-  | the root log           | a repository was seen for the first time; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                           |
+  | the root log           | a command started something in a repository for the first time; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                     |
 
   The kinds that the program has are `repository_seen`,
   `work_unit_started`, `run_started`, `step_invoked` and `run_ended`
@@ -532,12 +532,13 @@ forgotten at a restart is in the server's memory alone.
   finds one repository. Only two repositories whose checkouts have folders
   of one name could share a folder, with a chance of one in sixteen
   million. The event of the repository keeps the folder's name. Two paths
-  that differ only in case are one repository, so the characters may not
-  follow from the path as a later call spells it. A request looks for the
+  that differ only in case are one repository. The six characters come from
+  the first spelling, and a later call may spell the path in another case.
+  A request looks for the
   repository before it records it. Two requests at one moment may write two
   events, and the first one counts (owner, 2026-12-24). A command that only
   reads records no repository. A folder that is no
-  repository is kept in the same way, by its own path. A linked worktree
+  repository gets a name of the same form, from its own path. A linked worktree
   names the repository of its main checkout. A repository without a main
   checkout, such as a bare clone with linked worktrees, is refused with one
   line (owner, 2026-12-23). `git init --separate-git-dir` can put the git
@@ -943,7 +944,8 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   sets `safe.bareRepository=explicit` sees git's own refusal in place of
   katai's line.
 - A repository whose git folder was split off to a folder named `.git` gets
-  two names, one from its main checkout and one from a linked worktree.
+  two names, one from its main checkout and one from a linked worktree. The
+  two count as two repositories, so neither shows the units of the other.
 - The read of a checkout needs git 2.31 or newer.
 - The program lists units only below `work_units/` and knows no kind
   `thread_started`, so a data folder that holds `threads/` or such a line
