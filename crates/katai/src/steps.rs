@@ -592,8 +592,8 @@ pub trait Stage: Sized + 'static {
     /// Returns the definition of step `s`.
     fn definition(s: Self::Step) -> StepDefinition<Self>;
 
-    /// Returns the stage's own part of the frame, which is printed once per
-    /// run below the part that every stage shares.
+    /// Returns the stage's own part of the frame, the introduction to a run.
+    /// It is printed below the part that every stage shares.
     fn frame() -> String;
 
     /// Returns the step that a run starts at, before the steps whose guard
