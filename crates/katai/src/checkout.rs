@@ -29,9 +29,13 @@ pub struct Checkout {
     /// The top folder of the checkout, which may be a linked worktree.
     pub path: ResolvedPath,
     /// The folder of the main checkout. It is the same folder as `path` in
-    /// the main checkout itself.
+    /// the main checkout itself. From a linked worktree of a repository whose
+    /// git folder was split off to a folder named `.git`, it is the folder
+    /// around that one, because git takes it for the main checkout (ADR-5).
     pub main_checkout: MainCheckoutPath,
-    /// The linked worktrees that a session can work in.
+    /// The linked worktrees that git lists, without each one whose folder is
+    /// gone. A folder that took the place of a worktree is still listed where
+    /// git does not see the change, as for a locked worktree.
     pub linked_worktrees: Vec<ResolvedPath>,
     /// The URL of the remote `origin` as git prints it, which can hold a
     /// password, also one that a rule of the user's settings added.
@@ -44,8 +48,8 @@ pub enum CheckoutError {
     Git(ProgramError),
     Folders(FoldersError),
     /// The repository has no main checkout, as a bare clone, or git does not
-    /// know it, as for a git folder that was split off. `folder` is the one
-    /// that katai asked about.
+    /// know it, as for a git folder that was split off to another name than
+    /// `.git`. `folder` is the one that katai asked about.
     NoMainCheckout {
         folder: PathBuf,
     },
@@ -201,7 +205,8 @@ fn read_location(git: &Git, folder: &Path) -> Result<Option<Location>, CheckoutE
 #[derive(Clone, Debug, PartialEq)]
 struct WorktreeEntry {
     path: String,
-    /// git found that the worktree's folder is gone or is another folder.
+    /// git found no worktree in the folder. It does not look at the folder of
+    /// a locked worktree, and takes another repository there for the worktree.
     prunable: bool,
 }
 
@@ -265,15 +270,15 @@ fn read_main_checkout(git: &Git, first: &WorktreeEntry) -> Result<Option<String>
     }
 }
 
-/// Resolves the linked worktrees, and leaves out each one that no session
-/// can work in.
+/// Resolves the linked worktrees, and leaves out each one whose folder is
+/// gone.
 fn resolve_linked_worktrees(linked: &[WorktreeEntry]) -> Vec<ResolvedPath> {
     linked
         .iter()
         // git names a deleted worktree until `git worktree prune`.
         .filter(|w| !w.prunable)
-        // A folder that katai cannot read is no place for a session, and it
-        // must not stop the read of this checkout.
+        // A path that does not resolve is no place for a session, and it must
+        // not stop the read of this checkout.
         .filter_map(|w| resolve_folder(Path::new(&w.path)).ok())
         .collect()
 }
@@ -285,7 +290,8 @@ const NO_SUCH_REMOTE: i32 = 2;
 /// remote or it has no URL.
 fn read_origin(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError> {
     match read_git(git, folder, &["remote", "get-url", "origin"]) {
-        // git prints the name of a remote that has no URL.
+        // git prints the name of a remote that has no URL. A remote whose URL
+        // is the relative path `origin` prints the same and reads as none too.
         Ok(url) => Ok(Some(url).filter(|u| u != "origin")),
         Err(CheckoutError::Git(ProgramError::Exited { status, .. }))
             if status.code() == Some(NO_SUCH_REMOTE) =>
@@ -298,7 +304,8 @@ fn read_origin(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError
 
 /// Reads which checkout `folder` lies in, or none where it lies in no
 /// repository. Fails with `NoMainCheckout` where git names no main
-/// checkout, and with `InsideGitFolder` inside `.git`.
+/// checkout, and with `InsideGitFolder` inside `.git`. Inside the git folder
+/// of a submodule it gives the submodule's checkout, as git does.
 pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, CheckoutError> {
     // We ask git where the folder lies, find the main checkout from there,
     // and read the rest.

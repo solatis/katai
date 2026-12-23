@@ -357,8 +357,9 @@ fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
 pub struct ResolvedPath(String);
 
 /// Resolves a checkout's path, through each link and to its full form.
-/// Fails with `CheckoutUnreadable` where the folder cannot be read, and with
-/// `PathNotUtf8` where its resolved path is not UTF-8.
+/// Fails with `CheckoutUnreadable` where the path does not resolve, as for a
+/// folder that is gone, and with `PathNotUtf8` where its resolved path is not
+/// UTF-8.
 pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
