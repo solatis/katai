@@ -681,17 +681,41 @@ pub struct StepTransition<S: Stage> {
     pub values: fn(&Context<S>) -> Option<RunState>,
 }
 
+/// A set of rules that stages share. A step lists the sets that it needs in
+/// its definition, and the step engine adds their texts below the step's
+/// own (ADR-10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedRules {
+    /// The rules for asking the owner. A step that asks also lists
+    /// `OwnerMessage`, because a question is a message to the owner.
+    Asking,
+    /// The rules for any message to the owner, such as a report.
+    OwnerMessage,
+}
+
+/// The texts of a step, its own and those of the shared rules that it
+/// needs.
+pub enum StepTexts<S: Stage> {
+    Built {
+        /// Returns the step's own texts for a run, in the order in which a
+        /// session reads them, with their values filled in.
+        own: fn(&Context<S>) -> Vec<String>,
+        /// The shared rules that the step needs, whose texts stand below its
+        /// own in this order. The list is empty where the step needs none, so
+        /// that whoever writes a step decides it.
+        shared_rules: &'static [SharedRules],
+    },
+}
+
 /// One step of a stage: its name as a command line and the log carry it,
-/// its title, the options that a call of it accepts, its texts for a run,
-/// its transitions, and its guard, which is `None` for a step that a run
-/// never skips (ADR-10).
-/// `texts` returns the texts that make up the step for a run, in the order
-/// in which a session reads them, with their values filled in.
+/// its title, the options that a call of it accepts, its texts, its
+/// transitions, and its guard, which is `None` for a step that a run never
+/// skips (ADR-10).
 pub struct StepDefinition<S: Stage> {
     pub name: &'static str,
     pub title: &'static str,
     pub params: &'static [Parameter],
-    pub texts: fn(&Context<S>) -> Vec<String>,
+    pub texts: StepTexts<S>,
     pub transitions: Vec<StepTransition<S>>,
     pub guard: Option<fn(&Context<S>) -> bool>,
 }
@@ -745,6 +769,26 @@ pub fn render_text(t: &impl Template) -> String {
     // string, which cannot fail.
     t.render()
         .unwrap_or_else(|e| panic!("`{}` does not render: {e}", std::any::type_name_of_val(t)))
+}
+
+/// The rules for asking the owner.
+#[derive(Template)]
+#[template(path = "shared/rules/asking.md")]
+struct AskingRulesTemplate;
+
+/// The rules for a message to the owner.
+#[derive(Template)]
+#[template(path = "shared/rules/owner-message.md")]
+struct OwnerMessageRulesTemplate;
+
+impl SharedRules {
+    /// Returns the text of the set.
+    fn text(self) -> String {
+        match self {
+            Self::Asking => render_text(&AskingRulesTemplate),
+            Self::OwnerMessage => render_text(&OwnerMessageRulesTemplate),
+        }
+    }
 }
 
 /// The reason why a stage says no to a call, which the call gets in place
@@ -1459,9 +1503,9 @@ impl<S: Stage> PartialEq for StepContent<S> {
     }
 }
 
-/// Returns the content of step `s` for the context: its title, the texts
-/// that its definition gives for the run state and the capabilities, and the
-/// command of each transition that the run offers.
+/// Returns the content of step `s` for the context: its title, its own texts
+/// and after them those of its shared rules, and the command of each
+/// transition that the run offers.
 /// Checks each transition that the run offers, in order, and panics with the
 /// first `StageDefect` that it finds. It then panics with
 /// `ConflictingTransitions` where two of the step's commands cannot be told
@@ -1479,9 +1523,12 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
         .filter_map(|t| next_command(t, cx))
         .collect();
     check_distinct(s, &next);
+    let StepTexts::Built { own, shared_rules } = definition.texts;
+    let mut texts = own(cx);
+    texts.extend(shared_rules.iter().map(|r| r.text()));
     StepContent {
         title: definition.title,
-        texts: (definition.texts)(cx),
+        texts,
         next,
     }
 }

@@ -14,12 +14,12 @@ use super::test_stage::{
     START_AT, ShowTemplate, TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
-    Answer, Arrival, CallError, CallNotOfferedTemplate, CommandOption, Context, CurrentStep,
-    Destination, Need, NextCommand, NextOption, OptionValue, Parameter, PerWorkItem,
-    RecordedValueError, Refusal, RunState, Scope, Slug, Source, Stage, StageDefect, StateKey,
-    StateValue, StepContent, StepDefinition, StepTransition, Target, Token, UntypedKey, ValueEnum,
-    answer_call, call_state, content, parse_call, parse_run_state, parse_target, render_text,
-    step_named,
+    Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommandOption,
+    Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
+    OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState,
+    Scope, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
+    StepTexts, StepTransition, Target, Token, UntypedKey, ValueEnum, answer_call, call_state,
+    content, parse_call, parse_run_state, parse_target, render_text, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::drawn_value_text;
@@ -414,12 +414,21 @@ fn reply_content(work_item: &str, next: Vec<NextCommand<TestStage>>) -> Response
     })
 }
 
-/// Returns the content titled `title` with `texts`, whose one command leads
-/// to `Reply` for work item `a`, as `Preview` and `Show` have it.
-fn shown_content(title: &'static str, texts: Vec<String>) -> Response {
+/// Returns `own`, the texts of a step that asks the owner, with the rules for
+/// asking and for writing to the owner below them.
+fn with_asking_rules(mut own: Vec<String>) -> Vec<String> {
+    own.push(render_text(&AskingRulesTemplate));
+    own.push(render_text(&OwnerMessageRulesTemplate));
+    own
+}
+
+/// Returns the content titled `title` with the step's own texts `own`, both
+/// sets of shared rules and one command, which leads to `Reply` for work
+/// item `a`, as `Preview` and `Show` have it.
+fn shown_content(title: &'static str, own: Vec<String>) -> Response {
     Response::Content(StepContent {
         title,
-        texts,
+        texts: with_asking_rules(own),
         next: vec![command(
             "the owner answered",
             Target::Step(TestStep::Reply),
@@ -620,14 +629,14 @@ fn the_step_engine_answers_each_shape() {
             ),
         ),
         (
-            "Ask requires the choice and lists the words of Choice, although Work takes it as optional",
+            "Ask has the rules for asking, requires the choice and lists the words of Choice, although Work takes it as optional",
             repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &none,
             Query::Content(TestStep::Ask),
             Response::Content(StepContent {
                 title: "Ask for a choice",
-                texts: vec![render_text(&AskTemplate { work_item: &a })],
+                texts: with_asking_rules(vec![render_text(&AskTemplate { work_item: &a })]),
                 next: vec![command(
                     "the owner answered",
                     Target::Step(TestStep::Work),
@@ -692,14 +701,17 @@ fn the_step_engine_answers_each_shape() {
             shown_content("Show the work", vec![show_text()]),
         ),
         (
-            "Report has a text without values and no command",
+            "Report has a text without values, the rules for writing and no command",
             repo_state(&["a", "b"], None),
             state_at("b", "", ""),
             &none,
             Query::Content(TestStep::Report),
             Response::Content(StepContent {
                 title: "Post the report",
-                texts: vec![render_text(&ReportTemplate)],
+                texts: vec![
+                    render_text(&ReportTemplate),
+                    render_text(&OwnerMessageRulesTemplate),
+                ],
                 next: Vec::new(),
             }),
         ),
@@ -802,6 +814,7 @@ proptest! {
             .map(|s| texts_of(*s)[0].clone())
             .collect();
         texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
+        texts.extend(with_asking_rules(Vec::new()));
         for (at, text) in texts.iter().enumerate() {
             prop_assert!(!texts[at + 1..].contains(text), "two templates give: {}", text);
         }
@@ -1239,7 +1252,10 @@ fn broken_definition(
         name,
         title: name,
         params: &[],
-        texts: |_| Vec::new(),
+        texts: StepTexts::Built {
+            own: |_| Vec::new(),
+            shared_rules: &[],
+        },
         transitions: to
             .map(|s| StepTransition {
                 label: "go",

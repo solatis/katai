@@ -14,9 +14,9 @@
 use askama::Template;
 
 use super::{
-    CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
-    Source, Stage, StateKey, StateValue, StepDefinition, StepTransition, Target, Token, UntypedKey,
-    ValueEnum, render_text, step_named,
+    CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
+    SharedRules, Slug, Source, Stage, StateKey, StateValue, StepDefinition, StepTexts,
+    StepTransition, Target, Token, UntypedKey, ValueEnum, render_text, step_named,
 };
 use crate::adapter::Capability;
 
@@ -357,19 +357,25 @@ fn texts_with_handover(text: String, cx: &Context<TestStage>) -> Vec<String> {
     texts
 }
 
-/// Returns the definition of a step that a run never skips.
+/// The shared rules of a step that asks the owner, or that shows something
+/// and waits for the owner's answer.
+const ASKING_RULES: &[SharedRules] = &[SharedRules::Asking, SharedRules::OwnerMessage];
+
+/// Returns the definition of a step that a run never skips. `own` returns
+/// the step's own texts.
 fn unguarded_definition(
     name: &'static str,
     title: &'static str,
     params: &'static [Parameter],
-    texts: fn(&Context<TestStage>) -> Vec<String>,
+    own: fn(&Context<TestStage>) -> Vec<String>,
+    shared_rules: &'static [SharedRules],
     transitions: Vec<StepTransition<TestStage>>,
 ) -> StepDefinition<TestStage> {
     StepDefinition {
         name,
         title,
         params,
-        texts,
+        texts: StepTexts::Built { own, shared_rules },
         transitions,
         guard: None,
     }
@@ -389,6 +395,7 @@ fn list_definition() -> StepDefinition<TestStage> {
                 work_items: &cx.repo.work_items,
             })]
         },
+        &[],
         vec![
             StepTransition {
                 label: "work on the first work item",
@@ -418,6 +425,7 @@ fn reply_definition() -> StepDefinition<TestStage> {
                 work_item: work_item(cx),
             })]
         },
+        &[],
         vec![
             StepTransition {
                 label: "the owner approved, and a work item follows",
@@ -488,10 +496,13 @@ impl Stage for TestStage {
                 name: "ask",
                 title: "Ask for a choice",
                 params: WORK_ITEM_AND_APPROVED,
-                texts: |cx| {
-                    vec![render_text(&AskTemplate {
-                        work_item: work_item(cx),
-                    })]
+                texts: StepTexts::Built {
+                    own: |cx| {
+                        vec![render_text(&AskTemplate {
+                            work_item: work_item(cx),
+                        })]
+                    },
+                    shared_rules: ASKING_RULES,
                 },
                 transitions: vec![StepTransition {
                     label: "the owner answered",
@@ -510,6 +521,7 @@ impl Stage for TestStage {
                         work_item: work_item(cx),
                     })]
                 },
+                &[],
                 vec![StepTransition {
                     label: "the work is done",
                     to: Destination::Fixed(TestStep::Show),
@@ -529,6 +541,7 @@ impl Stage for TestStage {
                     });
                     texts_with_handover(text, cx)
                 },
+                ASKING_RULES,
                 vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Reply),
@@ -546,6 +559,7 @@ impl Stage for TestStage {
                     });
                     texts_with_handover(text, cx)
                 },
+                ASKING_RULES,
                 vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Reply),
@@ -559,6 +573,7 @@ impl Stage for TestStage {
                 "Post the report",
                 WORK_ITEM_AND_APPROVED,
                 |_| vec![render_text(&ReportTemplate)],
+                &[SharedRules::OwnerMessage],
                 Vec::new(),
             ),
         }
