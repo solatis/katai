@@ -62,9 +62,8 @@ server.
 - Each run has a time limit, which the caller gives. At the limit katai ends
   git and does not wait for a process that git started.
 - A failed run keeps its reason. An exit keeps its status and its message.
-  Where a sandbox or the network refuses what git asks for, katai reports
-  such an exit too, because git exits with the same status for many other
-  faults.
+  katai does not tell a refusal by a sandbox or by the network apart from
+  other failures, because git exits with the same status for all of them.
 - git prints English messages, does not ask for a password on the terminal
   and takes no optional lock. It gets none of the variables that name
   another repository, such as `GIT_DIR`, which git sets for
@@ -90,8 +89,9 @@ server.
 - The search path alone, or a setting for the path of `git`. Rejected by the
   owner (2026-12-23), who picked the usual folders after the search path.
 - The end of every process that git started, through the crate
-  `process-wrap`. Rejected by the session: on Windows it waits for a daemon
-  that git leaves running. On the other systems it puts git into a process
+  `process-wrap`. Rejected by the session: on Windows it reports the end of
+  git only once every process that git started has ended, and git can leave
+  a daemon running on purpose. On the other systems it puts git into a process
   group of its own, where git misses the Ctrl-C that ends katai.
 - The crate `which` for the search. Rejected by the session: on Windows it
   takes any file with an ending as a program.
