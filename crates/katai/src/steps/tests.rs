@@ -1735,11 +1735,10 @@ fn refusal_of<S: Stage>(answer: Result<Answer<S>, Refusal<S>>) -> Result<String,
 #[test]
 fn a_step_that_is_not_built_is_refused() {
     let none = Capabilities::default();
-    let state = state_at("a", "", "");
     let call = RunState::default();
     let test_cx = Context::<TestStage> {
         repo: &repo_state(&["a"], None),
-        state: &state,
+        state: &call,
         capabilities: &none,
     };
     // The first step of the test stage is built, so the row of `start` runs

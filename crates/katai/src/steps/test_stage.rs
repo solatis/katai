@@ -367,6 +367,8 @@ fn texts_with_handover(text: String, cx: &Context<TestStage>) -> Vec<String> {
 /// and waits for the owner's answer.
 const ASKING_RULES: &[SharedRules] = &[SharedRules::Asking, SharedRules::OwnerMessage];
 
+const NO_SHARED_RULES: &[SharedRules] = &[];
+
 /// Returns the definition of a step that a run never skips. `own` returns
 /// the step's own texts.
 fn unguarded_definition(
@@ -401,7 +403,7 @@ fn list_definition() -> StepDefinition<TestStage> {
                 work_items: &cx.repo.work_items,
             })]
         },
-        &[],
+        NO_SHARED_RULES,
         vec![
             StepTransition {
                 label: "work on the first work item",
@@ -445,7 +447,7 @@ fn reply_definition() -> StepDefinition<TestStage> {
                 work_item: work_item(cx),
             })]
         },
-        &[],
+        NO_SHARED_RULES,
         // A session takes the first command whose label fits. An approval with
         // remarks also fits the labels of the plain approvals, so it stands
         // above them.
@@ -545,7 +547,7 @@ impl Stage for TestStage {
                         work_item: work_item(cx),
                     })]
                 },
-                &[],
+                NO_SHARED_RULES,
                 vec![
                     StepTransition {
                         label: "the work is done",
