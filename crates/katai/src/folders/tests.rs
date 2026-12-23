@@ -213,7 +213,7 @@ fn to_slash_refuses_a_path_not_utf8() {
 
 #[test]
 fn repository_folder_name_of_known_paths() {
-    // Each hash is the start of `printf '<path>' | shasum -a 256`.
+    // Each hash is the start of `printf '%s' '<path>' | shasum -a 256`.
     let mut rows = vec![
         ("a checkout", "/Users/a/feed", "feed-887c83"),
         ("the root", "/", "root-8a5eda"),
