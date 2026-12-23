@@ -1769,10 +1769,19 @@ fn a_step_that_is_not_built_is_refused() {
     for (name, actual, expected) in cases {
         assert_eq!(actual, Err((expected, true)), "{name}");
     }
+}
+
+#[test]
+fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
+    let cx = Context::<BrokenStage> {
+        repo: &BrokenStep::NotBuilt,
+        state: &RunState::default(),
+        capabilities: &Capabilities::default(),
+    };
     // The definition of this step has a transition, which its content leaves
     // out.
     assert_eq!(
-        content(BrokenStep::NotBuilt, &broken_cx),
+        content(BrokenStep::NotBuilt, &cx),
         StepContent {
             title: "not-built",
             texts: Vec::new(),
