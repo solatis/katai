@@ -587,7 +587,8 @@ The owner picked it: "A comment stays on the revision that you read"
 - A stage's text says how its message is written. A step that asks prints
   the shared rules for asking
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
-  These rules are rewritten for such messages when the stages ask on the web
+  These rules are written for a question in the session, and are rewritten
+  for a message on the web when the stages ask there
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The form of a section's braces is one that not every viewer of Markdown
   draws. Such a viewer shows the braces as text at the end of the heading.
