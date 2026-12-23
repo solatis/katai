@@ -2,16 +2,17 @@
 // as the functions that change a settings key, resolve a checkout, run a
 // program, read the calling session, collect the versions of a unit's
 // artifacts, which are the files that its stages write, or ask the step
-// engine, and the capabilities of a session. Each such module carries a pair
-// of attributes that allows its dead code. The module `running`, which holds
-// the event logs of a running server, is in use, and only some of its items
-// wait: the functions that append an event to the log of the data folder or
-// start a unit, and the write that follows a check of the state. Each of
-// them carries an attribute of its own that expects dead code outside the
-// tests, in `src/running.rs` and `src/running/messages.rs`. When a command
-// uses the last waiting item under an `expect`, the compiler warns that the
-// `expect` finds no dead code. Clippy's `-D warnings` then fails the build
-// until the attributes are removed.
+// engine, which decides the next step of a run, and the capabilities of a
+// session. Each such module carries a pair of attributes that allows its
+// dead code. The module `running`, which holds the event logs of a running
+// server, is in use, and only some of its items wait: the functions that
+// append an event to the log of the data folder or start a unit, and the
+// write that follows a check of the state. Each of them carries an attribute
+// of its own that expects dead code outside the tests, in `src/running.rs`
+// and `src/running/messages.rs`. When a command uses the last waiting item
+// under an `expect`, the compiler warns that the `expect` finds no dead
+// code. Clippy's `-D warnings` then fails the build until the attributes are
+// removed.
 #[cfg_attr(
     not(test),
     expect(
