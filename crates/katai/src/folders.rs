@@ -337,9 +337,9 @@ pub fn katai_paths(
 #[serde(transparent)]
 pub struct CheckoutPath(String);
 
-/// Spells a resolved path as a `CheckoutPath`: UTF-8, with forward slashes.
+/// Spells a resolved path as katai stores it: UTF-8, with forward slashes.
 /// Fails with `PathNotUtf8` where the path is not UTF-8.
-fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
+fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
     let s = resolved.to_str().ok_or_else(|| FoldersError::PathNotUtf8 {
         path: resolved.to_path_buf(),
     })?;
@@ -347,19 +347,17 @@ fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
     // The text that `repository_folder_name` hashes is spelled the same way,
     // so `C:\work\feed` becomes `C:/work/feed`. On Linux and macOS `\` is a
     // character of a name and stays.
-    let s = if cfg!(windows) {
+    Ok(if cfg!(windows) {
         s.replace('\\', "/")
     } else {
         s.to_owned()
-    };
-    Ok(CheckoutPath(s))
+    })
 }
 
 /// Resolves a main checkout's path, through each link and to its full form,
-/// and spells it as `checkout_path_from` does. The caller finds the main
-/// checkout first, because a linked worktree's path would give another
-/// folder name. Fails with
-/// `CheckoutUnreadable` where the folder cannot be read, and with
+/// and spells it as `to_slash` does. The caller finds the main checkout
+/// first, because a linked worktree's path would give another folder name.
+/// Fails with `CheckoutUnreadable` where the folder cannot be read, and with
 /// `PathNotUtf8` where its resolved path is not UTF-8.
 pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
@@ -370,7 +368,7 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
         path: p.to_path_buf(),
         source,
     })?;
-    checkout_path_from(&resolved)
+    to_slash(&resolved).map(CheckoutPath)
 }
 
 /// The path of a folder, resolved through every link to its full form, as

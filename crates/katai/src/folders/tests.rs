@@ -204,14 +204,11 @@ fn combine_prefers_each_option_over_its_variable_and_home_over_katai_config() {
 
 #[cfg(unix)]
 #[test]
-fn checkout_path_from_refuses_a_path_not_utf8() {
+fn to_slash_refuses_a_path_not_utf8() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
     let p = Path::new(OsStr::from_bytes(b"/a/\xff"));
-    assert!(matches!(
-        checkout_path_from(p),
-        Err(FoldersError::PathNotUtf8 { .. })
-    ));
+    assert!(matches!(to_slash(p), Err(FoldersError::PathNotUtf8 { .. })));
 }
 
 #[test]
@@ -227,18 +224,18 @@ fn repository_folder_name_of_known_paths() {
         rows.push(("a backslash in a name", r"/srv/a\b/feed", "feed-618f15"));
     }
     for (name, path, expected) in rows {
-        let c = checkout_path_from(Path::new(path)).unwrap();
+        let c = CheckoutPath(to_slash(Path::new(path)).unwrap());
         assert_eq!(repository_folder_name(&c), expected, "{name}");
     }
 }
 
 #[cfg(windows)]
 #[test]
-fn checkout_path_from_spells_a_windows_path_with_forward_slashes() {
-    let c = checkout_path_from(Path::new(r"C:\work\feed")).unwrap();
-    assert_eq!(c, CheckoutPath("C:/work/feed".to_owned()));
+fn to_slash_spells_a_windows_path_with_forward_slashes() {
+    let s = to_slash(Path::new(r"C:\work\feed")).unwrap();
+    assert_eq!(s, "C:/work/feed");
     // The start of `printf 'C:/work/feed' | shasum -a 256`.
-    assert_eq!(repository_folder_name(&c), "feed-15f489");
+    assert_eq!(repository_folder_name(&CheckoutPath(s)), "feed-15f489");
 }
 
 proptest::proptest! {
@@ -251,7 +248,7 @@ proptest::proptest! {
         )
     ) {
         let path = format!("/{}", components.join("/"));
-        let c = checkout_path_from(Path::new(&path)).unwrap();
+        let c = CheckoutPath(to_slash(Path::new(&path)).unwrap());
         let folder = repository_folder_name(&c);
         let (name, hash) = folder.rsplit_once('-').unwrap();
         proptest::prop_assert_eq!(name, components.last().unwrap().as_str());
