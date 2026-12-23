@@ -853,7 +853,12 @@ proptest! {
             .collect();
         texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
         texts.extend([not_built_text("test", "inspect"), TestStage::frame()]);
-        texts.extend(with_asking_rules(Vec::new()));
+        // The two sets of rules have no value, so only their headings show a
+        // template that names the file of the other set.
+        let rules = with_asking_rules(Vec::new());
+        prop_assert!(rules[0].starts_with("## Asking the owner\n"), "{}", rules[0]);
+        prop_assert!(rules[1].starts_with("## Writing to the owner\n"), "{}", rules[1]);
+        texts.extend(rules);
         // The errors share their values, so only the words of their templates
         // tell the texts apart.
         let (option, value) = ("x", || "y".to_owned());
@@ -1347,7 +1352,9 @@ fn drawn_call_error() -> impl Strategy<Value = (CallError, Vec<String>)> {
                 ("work-item", first.as_str()),
                 ("work-item", second.as_str()),
             ];
-            let parts = vec!["`--work-item`".to_owned(), format!("`{second}`")];
+            // The template of a value that does not fit has the same fields,
+            // and only this word shows that the text is the right one.
+            let parts = vec!["`--work-item` twice".to_owned(), format!("`{second}`")];
             (work_error(&options), parts)
         }),
         choice().prop_map(move |c| {
