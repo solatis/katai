@@ -53,7 +53,8 @@ struct SharedFrameTemplate<'a> {
 }
 
 /// The part of the frame on the unit, the numbered container of the work that
-/// a run is for. A run without a unit leaves the part out. It is a template of its own, because a template holds no condition.
+/// a run is for. A run without a unit leaves the part out. It is a template
+/// of its own, because a template holds no condition.
 #[derive(Template)]
 #[template(path = "shared/frame-unit.md")]
 struct WorkUnitFrameTemplate {
@@ -118,7 +119,8 @@ fn format_command<S: Stage>(c: &NextCommand<S>, work_unit_number: Option<u32>) -
 /// Returns the section "Next" with one entry per command of `next`, as
 /// "- the work is done: `katai step test show --unit 41 --work-item a`", or
 /// `None` where there is no command, so that no heading stands above an empty
-/// list.
+/// list. A value with a line feed makes its entry span lines, and one with a
+/// backtick ends the code mark early. The command itself stays right.
 fn format_next<S: Stage>(next: &[NextCommand<S>], work_unit_number: Option<u32>) -> Option<String> {
     if next.is_empty() {
         return None;
@@ -143,8 +145,9 @@ fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 /// its texts and its commands, and above them the frame where `frame` gives
 /// its values.
 /// The caller passes `frame` in three cases. The step is the first of its run,
-/// or the first of the codebase analysis, which keeps no run (ADR-10). A call is repeated, and its step was printed with the frame before (ADR-5).
-/// A `start` picks a run up, and its session may not hold the frame (ADR-6).
+/// or the first of the codebase analysis, which keeps no run (ADR-10). A call
+/// is repeated, and its step was printed with the frame before (ADR-5). A
+/// `start` picks a run up, and its session may not hold the frame (ADR-6).
 /// `work_unit_number` is `None` for a run without a unit, such as the
 /// codebase analysis (ADR-10).
 pub fn format_step<S: Stage>(
