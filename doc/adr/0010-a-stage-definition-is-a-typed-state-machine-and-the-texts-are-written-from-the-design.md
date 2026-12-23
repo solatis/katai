@@ -160,9 +160,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   answers it. So does a call that lacks an option that it requires, such
   as a later stage's `start` without `--unit`, whose error tells the
   session to pass the number that it was given (owner, 2026-12-22). Each
-  of them tells the session how to recover (owner, 2026-12-21). Every
-  refusal carries its finished text and the calls with which the session
-  can go on. The text for a call that the run does not offer names the step
+  of them tells the session how to recover (owner, 2026-12-21). A
+  refusal carries its finished text and, where the session can go on by a
+  call of the run, those calls. The text for a call that the run does not offer names the step
   that the run is at, and its calls are those that the run offers. The
   calls stand below the text and are printed as the commands of a step are
   (owner, 2026-12-22). They stand below an error of the call too, where a
@@ -173,8 +173,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   is recorded, so the log never says that a session did a step that does not
   exist (owner, 2026-12-23). A stage can name such a step before its texts
   are written, so that a transition can lead to it. The refusal is one line
-  and has no calls below it, because the run's own calls hold the one that
-  was just refused.
+  and has no calls below it. Where a run offered the refused call, its calls
+  would send the session to the same step again.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
   each step offers (owner, 2026-12-17). The step engine is the code that
