@@ -245,6 +245,8 @@ fn only_a_folder_of_no_repository_reads_as_none() {
         ("a link to a missing git folder", "link", false),
     ];
     for (name, folder, is_none) in rows {
+        // The check compares no text of git, so it fails with a git that
+        // words its message for a folder of no repository in another way.
         match read_checkout(&git, &at(folder)) {
             Ok(None) => assert!(is_none, "{name}: read as no repository"),
             Err(CheckoutError::Git(ProgramError::Exited { .. })) => {
