@@ -9,6 +9,69 @@ use super::{
     format_shell_option, render_text, target_name,
 };
 
+/// Whose the repository is, which the frame tells the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ownership {
+    /// It belongs to the owner.
+    Own,
+    /// It belongs to someone else, and other people keep its files.
+    Shared,
+}
+
+impl Ownership {
+    /// Returns the word that the frame uses and explains.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Shared => "shared",
+        }
+    }
+}
+
+/// The values of the shared part of the frame, which the caller read for the
+/// run.
+#[derive(Clone, Copy)]
+pub struct FrameValues<'a> {
+    pub checkout: &'a str,
+    /// The repository as GitHub names it, such as `octocat/hello-world`, and
+    /// not the name of its folder, which `WorkUnitKey.repository` holds.
+    pub repository_full_name: &'a str,
+    pub ownership: Ownership,
+}
+
+/// The part of the frame that every stage shares.
+#[derive(Template)]
+#[template(path = "shared/frame.md")]
+struct SharedFrameTemplate<'a> {
+    checkout: &'a str,
+    repository_full_name: &'a str,
+    ownership: &'a str,
+}
+
+/// The part of the frame on the unit, which a run without a unit leaves out.
+/// It is a template of its own, because a template holds no condition.
+#[derive(Template)]
+#[template(path = "shared/frame-unit.md")]
+struct WorkUnitFrameTemplate {
+    work_unit_number: u32,
+}
+
+/// Returns the parts of the frame that every stage shares: the shared part,
+/// and the part on the unit where the run has one.
+fn format_shared_frame(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
+    let shared = render_text(&SharedFrameTemplate {
+        checkout: v.checkout,
+        repository_full_name: v.repository_full_name,
+        ownership: v.ownership.word(),
+    });
+    let unit = work_unit_number.map(|n| {
+        render_text(&WorkUnitFrameTemplate {
+            work_unit_number: n,
+        })
+    });
+    std::iter::once(shared).chain(unit).collect()
+}
+
 /// Returns option `o` as a command shows it. An option that the program
 /// filled has its value, quoted for a shell. An option that the session fills
 /// shows its words, as `--choice <first|second|third>`, or its name, as
