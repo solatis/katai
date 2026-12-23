@@ -1,0 +1,295 @@
+//! The tests of the reader of a checkout, on scratch repositories that the
+//! real `git` makes.
+
+use super::*;
+use proptest::prelude::*;
+use std::fs;
+
+/// The settings of every git command that makes a scratch repository, so
+/// that it needs none of the user's. The last one lets git add a submodule
+/// from a folder.
+const SCRATCH_SETTINGS: &[&str] = &[
+    "-c",
+    "user.name=scratch",
+    "-c",
+    "user.email=scratch@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "protocol.file.allow=always",
+];
+
+/// Runs git in `folder` to build a scratch repository.
+fn run_git(git: &Git, folder: &Path, arguments: &[&str]) {
+    let all = [SCRATCH_SETTINGS, arguments].concat();
+    git.run(folder, &all, READ_TIMEOUT).unwrap();
+}
+
+/// Commits nothing, because git makes a linked worktree only of a commit.
+fn commit(git: &Git, repository: &Path) {
+    let arguments = ["commit", "-q", "--allow-empty", "-m", "first"];
+    run_git(git, repository, &arguments);
+}
+
+/// Makes a repository with one commit in the new folder `folder`.
+fn make_repository(git: &Git, folder: &Path) {
+    fs::create_dir(folder).unwrap();
+    run_git(git, folder, &["init", "-q"]);
+    commit(git, folder);
+}
+
+/// Adds the linked worktree `to`, a path from the folder `repository`.
+fn add_worktree(git: &Git, repository: &Path, to: &str) {
+    run_git(git, repository, &["worktree", "add", "-q", to]);
+}
+
+/// Makes a repository of each layout in the folder `root`.
+fn make_layouts(git: &Git, root: &Path) {
+    let main = root.join("main");
+    make_repository(git, &main);
+    fs::create_dir(main.join("sub")).unwrap();
+    add_worktree(git, &main, "../linked");
+
+    let parent = root.join("parent");
+    make_repository(git, &parent);
+    let url = main.to_str().unwrap();
+    run_git(
+        git,
+        &parent,
+        &["submodule", "--quiet", "add", url, "module"],
+    );
+    add_worktree(git, &parent.join("module"), "../../module-linked");
+
+    let split = root.join("split");
+    fs::create_dir(&split).unwrap();
+    let init = ["init", "-q", "--separate-git-dir", "../split-git"];
+    run_git(git, &split, &init);
+    commit(git, &split);
+    add_worktree(git, &split, "../split-linked");
+
+    run_git(git, root, &["clone", "-q", "--bare", "main", "bare"]);
+    add_worktree(git, &root.join("bare"), "../bare-linked");
+    run_git(git, root, &["clone", "-q", "--bare", "main", "dotted/.git"]);
+    add_worktree(git, &root.join("dotted"), "../dotted-linked");
+}
+
+/// What the read of a layout gives. The two paths start at the folder that
+/// holds the layouts.
+enum Expected {
+    Checkout {
+        path: &'static str,
+        main_checkout: &'static str,
+    },
+    NoMainCheckout,
+    InsideGitFolder,
+    #[cfg(unix)]
+    UnexpectedOutput,
+}
+
+#[test]
+fn each_layout_gives_its_checkout_or_its_refusal() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let at = |name: &str| tmp.path().join(name);
+    make_layouts(&git, tmp.path());
+
+    let checkout = |path, main_checkout| Expected::Checkout {
+        path,
+        main_checkout,
+    };
+    // A main checkout, a subfolder of it and a linked worktree, then the same
+    // for a submodule and for a git folder that was split off, and then the
+    // repositories without a main checkout.
+    #[cfg_attr(windows, expect(unused_mut))]
+    let mut rows = vec![
+        (at("main"), checkout("main", "main")),
+        (at("main/sub"), checkout("main", "main")),
+        (at("linked"), checkout("linked", "main")),
+        (
+            at("parent/module"),
+            checkout("parent/module", "parent/module"),
+        ),
+        (
+            at("module-linked"),
+            checkout("module-linked", "parent/module"),
+        ),
+        (at("split"), checkout("split", "split")),
+        (at("split-linked"), Expected::NoMainCheckout),
+        (at("bare"), Expected::NoMainCheckout),
+        (at("bare-linked"), Expected::NoMainCheckout),
+        (at("dotted-linked"), Expected::NoMainCheckout),
+        (at("main/.git"), Expected::InsideGitFolder),
+    ];
+    // Windows allows no line end in a name.
+    #[cfg(unix)]
+    {
+        let folder = at("line\nend");
+        make_repository(&git, &folder);
+        rows.push((folder, Expected::UnexpectedOutput));
+    }
+    // macOS and Windows allow only a name that is Unicode.
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        let folder = tmp.path().join(std::ffi::OsStr::from_bytes(b"bytes-\xff"));
+        make_repository(&git, &folder);
+        rows.push((folder, Expected::UnexpectedOutput));
+    }
+
+    for (folder, expected) in rows {
+        let got = read_checkout(&git, &folder);
+        if let Err(e) = &got {
+            let text = e.to_string();
+            let name = folder.file_name().unwrap().display().to_string();
+            assert_eq!(text.lines().count(), 1, "{folder:?}: {text}");
+            assert!(
+                text.contains(&name.replace('\n', r"\n")),
+                "{folder:?}: {text}"
+            );
+        }
+        match (got, expected) {
+            (
+                Ok(Some(c)),
+                Expected::Checkout {
+                    path,
+                    main_checkout,
+                },
+            ) => {
+                let resolve = |p| resolve_folder(&at(p)).unwrap();
+                assert_eq!(c.path, resolve(path), "{folder:?}");
+                let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
+                assert_eq!(c.main_checkout, main_checkout, "{folder:?}");
+            }
+            (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
+            | (Err(CheckoutError::InsideGitFolder { .. }), Expected::InsideGitFolder) => {}
+            #[cfg(unix)]
+            (Err(CheckoutError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {}
+            (got, _) => panic!("{folder:?}: got {got:?}"),
+        }
+    }
+}
+
+#[test]
+fn only_a_folder_of_no_repository_reads_as_none() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let at = |name: &str| tmp.path().join(name);
+
+    fs::create_dir_all(at("plain/sub")).unwrap();
+
+    make_repository(&git, &at("moved"));
+    add_worktree(&git, &at("moved"), "../linked");
+    fs::rename(at("moved"), at("moved-away")).unwrap();
+
+    make_repository(&git, &at("settings"));
+    fs::write(at("settings/.git/config"), "[broken").unwrap();
+
+    make_repository(&git, &at("format"));
+    let later_format = ["config", "core.repositoryFormatVersion", "99"];
+    run_git(&git, &at("format"), &later_format);
+
+    fs::create_dir(at("link")).unwrap();
+    fs::write(at("link/.git"), "gitdir: ../missing\n").unwrap();
+
+    let rows = [
+        ("a plain folder", "plain", true),
+        ("a subfolder of it", "plain/sub", true),
+        ("a worktree whose main checkout moved", "linked", false),
+        ("settings that git cannot parse", "settings", false),
+        ("a later format of a repository", "format", false),
+        ("a link to a missing git folder", "link", false),
+    ];
+    for (name, folder, is_none) in rows {
+        match read_checkout(&git, &at(folder)) {
+            Ok(None) => assert!(is_none, "{name}: read as no repository"),
+            Err(CheckoutError::Git(ProgramError::Exited { .. })) => {
+                assert!(!is_none, "{name}: read as an error");
+            }
+            got => panic!("{name}: got {got:?}"),
+        }
+    }
+}
+
+#[test]
+fn each_linked_worktree_is_listed_unless_no_session_can_work_in_it() {
+    /// Brings the linked worktree at the given path to the state of a row.
+    type Change = fn(&Git, &Path);
+
+    let delete: Change = |_, w| fs::remove_dir_all(w).unwrap();
+    let replace: Change = |_, w| {
+        fs::remove_dir_all(w).unwrap();
+        fs::create_dir(w).unwrap();
+    };
+    let lock_and_delete: Change = |git, w| {
+        run_git(git, w, &["worktree", "lock", "."]);
+        fs::remove_dir_all(w).unwrap();
+    };
+    #[cfg_attr(not(target_os = "linux"), expect(unused_mut))]
+    let mut rows = vec![
+        ("deleted", delete),
+        ("replaced by a plain folder", replace),
+        ("locked and deleted", lock_and_delete),
+    ];
+    // macOS and Windows allow only a name that is Unicode.
+    #[cfg(target_os = "linux")]
+    rows.push(("a name that is not UTF-8", |git, w| {
+        use std::os::unix::ffi::OsStrExt as _;
+        let renamed = w.with_file_name(std::ffi::OsStr::from_bytes(b"gone-\xff"));
+        fs::rename(w, &renamed).unwrap();
+        // git learns the new path of a worktree that was moved by hand.
+        run_git(git, &renamed, &["worktree", "repair"]);
+    }));
+
+    let git = Git::find().unwrap();
+    for (name, change) in rows {
+        let tmp = tempfile::tempdir().unwrap();
+        let [main, live, gone] = ["main", "live", "gone"].map(|f| tmp.path().join(f));
+        make_repository(&git, &main);
+        add_worktree(&git, &main, "../live");
+        add_worktree(&git, &main, "../gone");
+        let both = [&live, &gone].map(|w| resolve_folder(w).unwrap());
+        let before = read_checkout(&git, &main).unwrap().unwrap();
+        assert_eq!(before.linked_worktrees.len(), both.len(), "{name}");
+        for w in &both {
+            assert!(before.linked_worktrees.contains(w), "{name}: {w:?}");
+        }
+
+        change(&git, &gone);
+        for folder in [&main, &live] {
+            let after = read_checkout(&git, folder).unwrap().unwrap();
+            assert_eq!(after.linked_worktrees, both[..1], "{name}, from {folder:?}");
+        }
+    }
+}
+
+/// Draws an entry of the list, and the text in which git prints it.
+fn drawn_entry() -> impl Strategy<Value = (WorktreeEntry, String)> {
+    let states = [
+        "bare\n",
+        "HEAD e69de29b\nbranch refs/heads/feed\n",
+        "HEAD e69de29b\ndetached\n",
+    ];
+    (
+        "/[a-z\u{e9} '\"]{1,12}(/[a-z\u{e9} '\"]{1,12}){0,2}",
+        prop::sample::select(states.to_vec()),
+        prop::option::of("[a-z ]{1,12}"),
+    )
+        .prop_map(|(path, state, reason)| {
+            let prunable = reason.is_some();
+            let mark = reason.map_or(String::new(), |r| format!("prunable {r}\n"));
+            let text = format!("worktree {path}\n{state}{mark}\n");
+            (WorktreeEntry { path, prunable }, text)
+        })
+}
+
+proptest! {
+    #[test]
+    fn a_printed_worktree_list_reads_back(
+        (first, first_text) in drawn_entry(),
+        linked in prop::collection::vec(drawn_entry(), 0..4),
+    ) {
+        let (linked, texts): (Vec<_>, Vec<_>) = linked.into_iter().unzip();
+        let text = first_text + &texts.concat();
+        prop_assert_eq!(parse_worktree_list(&text), Some(WorktreeList { first, linked }));
+    }
+}

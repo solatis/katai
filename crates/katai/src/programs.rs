@@ -60,15 +60,10 @@ pub enum ProgramError {
     },
 }
 
-/// Writes a call of a program for a message, on one line, as
-/// `/usr/bin/git status in /repo`.
-fn describe_call(program: &Path, arguments: &[OsString], folder: &Path) -> String {
-    let mut words = vec![program.display().to_string()];
-    words.extend(arguments.iter().map(|a| a.display().to_string()));
-    let call = format!("{} in {}", words.join(" "), folder.display());
-    // An argument can hold a line feed, as `--format=%H\n%s` of `git log`,
-    // and the message shows it as `\n`.
-    call.chars().fold(String::new(), |mut line, c| {
+/// Escapes each control character of `s`, such as a line feed as `\n`, so
+/// that a message that shows `s` stays on one line.
+pub fn escape_control_characters(s: &str) -> String {
+    s.chars().fold(String::new(), |mut line, c| {
         if c.is_control() {
             line.extend(c.escape_default());
         } else {
@@ -76,6 +71,15 @@ fn describe_call(program: &Path, arguments: &[OsString], folder: &Path) -> Strin
         }
         line
     })
+}
+
+/// Writes a call of a program for a message, on one line, as
+/// `/usr/bin/git status in /repo`.
+fn describe_call(program: &Path, arguments: &[OsString], folder: &Path) -> String {
+    let mut words = vec![program.display().to_string()];
+    words.extend(arguments.iter().map(|a| a.display().to_string()));
+    // An argument can hold a line feed, as `--format=%H\n%s` of `git log`.
+    escape_control_characters(&format!("{} in {}", words.join(" "), folder.display()))
 }
 
 /// Finds the line of the error text `stderr` that says why a program

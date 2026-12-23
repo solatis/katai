@@ -1,5 +1,5 @@
 // Temporary: some modules below have items that no command uses yet, such
-// as the functions that change a settings key, resolve a checkout, run a
+// as the functions that change a settings key, read the checkout, run a
 // program, read the calling session, collect the versions of a unit's
 // artifacts, which are the files that its stages write, or ask the step
 // engine, which decides the next step of a run, and the capabilities of a
@@ -34,6 +34,12 @@ mod adapter;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod artifacts;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command reads its checkout yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod checkout;
 mod client;
 #[cfg_attr(
     not(test),
@@ -48,7 +54,7 @@ mod event;
     not(test),
     expect(
         dead_code,
-        reason = "no command changes a file under its lock, claims a unit or resolves a checkout yet"
+        reason = "no command changes a file under its lock or claims a unit yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
