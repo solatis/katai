@@ -51,6 +51,10 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
     }
 }
 
+/// The form of a drawn path of a folder: one to four names in lower case,
+/// without a digit.
+pub(crate) const FOLDER_PATH: &str = "/[a-z]{1,8}(/[a-z]{1,8}){0,3}";
+
 /// Returns the main checkout's path `text`. It reads the text as JSON,
 /// because `MainCheckoutPath::from_resolved` takes a path of
 /// `resolve_folder`, which needs a folder that exists.
@@ -60,13 +64,13 @@ pub(crate) fn checkout_path_of(text: &str) -> MainCheckoutPath {
 
 /// Draws a main checkout's path.
 pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
-    "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| checkout_path_of(&s))
+    FOLDER_PATH.prop_map(|s| checkout_path_of(&s))
 }
 
 /// Draws a resolved path by reading a drawn text as JSON, because
 /// `resolve_folder` needs a folder that exists.
 pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
-    "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
+    FOLDER_PATH.prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
 
 /// Draws a time from 1970 to the end of the year 9998.
