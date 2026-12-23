@@ -34,7 +34,6 @@ pub(crate) mod tests;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repository {
     pub checkout: MainCheckoutPath,
-    pub remote: Option<String>,
 }
 
 /// A run of a stage in a unit, as the events of the run built it.
@@ -230,13 +229,12 @@ impl Folds for RootLog {
     fn apply(mut s: Repositories, e: &RecordedEvent) -> Repositories {
         match &e.event {
             // A repository that is seen again replaces what the state held
-            // of it, so its latest path and remote count.
+            // of it, so its latest path counts.
             Event::RepositorySeen(r) => {
                 s.insert(
                     r.repository.clone(),
                     Repository {
                         checkout: r.checkout.clone(),
-                        remote: r.remote.clone(),
                     },
                 );
             }

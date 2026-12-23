@@ -119,7 +119,6 @@ pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
                 r.repository.clone(),
                 Repository {
                     checkout: r.checkout.clone(),
-                    remote: r.remote.clone(),
                 },
             )),
             Event::WorkUnitStarted(_)

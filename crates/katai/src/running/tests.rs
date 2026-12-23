@@ -82,7 +82,6 @@ fn latest_seen(events: &[RecordedEvent], name: &str) -> Option<Repository> {
     events.iter().rev().find_map(|r| match &r.event {
         Event::RepositorySeen(s) if s.repository == name => Some(Repository {
             checkout: s.checkout.clone(),
-            remote: s.remote.clone(),
         }),
         _ => None,
     })

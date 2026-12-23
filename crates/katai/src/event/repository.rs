@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RootLog};
 use crate::folders::MainCheckoutPath;
 
-/// The program saw a repository for the first time, or saw it again at
-/// another path or with another remote (ADR-5).
+/// The program saw a repository for the first time (ADR-5).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepositorySeen {
@@ -15,12 +14,9 @@ pub struct RepositorySeen {
     /// characters of a hash of the checkout's path when the repository
     /// was first seen. The name never changes after that.
     pub repository: String,
-    /// The resolved path of its main checkout.
+    /// The resolved path of its main checkout, which alone identifies the
+    /// repository.
     pub checkout: MainCheckoutPath,
-    /// Its remote, where one is known, as text whose form this type does
-    /// not check.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote: Option<String>,
 }
 
 impl KindVersion for RepositorySeen {
@@ -45,18 +41,14 @@ impl From<RepositorySeen> for Event {
     }
 }
 
-/// Draws a repository seen: a folder's name, a path and a remote or none.
+/// Draws a repository seen: a folder's name and a path.
 #[cfg(test)]
 pub fn drawn_repository_seen() -> impl proptest::strategy::Strategy<Value = RepositorySeen> {
     use proptest::strategy::Strategy;
-    (
-        "[a-z]{1,8}-[0-9a-f]{6}",
-        super::tests::a_checkout_path(),
-        proptest::option::of("[a-z:/@.]{1,24}"),
-    )
-        .prop_map(|(repository, checkout, remote)| RepositorySeen {
+    ("[a-z]{1,8}-[0-9a-f]{6}", super::tests::a_checkout_path()).prop_map(
+        |(repository, checkout)| RepositorySeen {
             repository,
             checkout,
-            remote,
-        })
+        },
+    )
 }
