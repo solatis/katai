@@ -377,6 +377,7 @@ pub struct CommandOption {
 
 /// Why the step engine refuses what a session's call sent. Each case
 /// carries the name that caused it, and the value where the call sent one.
+/// `format::format_call_error` gives the text that the session reads.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
     /// The call names a step that the stage does not have.
@@ -401,48 +402,6 @@ pub enum CallError {
         choices: Vec<&'static str>,
     },
 }
-
-impl fmt::Display for CallError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnknownStep { stage, name } => {
-                write!(f, "the stage `{stage}` has no step `{name}`")
-            }
-            Self::UnknownOption {
-                target,
-                option,
-                value,
-            } => write!(
-                f,
-                "a call of `{target}` takes no option `--{option}`, which the call gives as `{value}`"
-            ),
-            Self::DuplicateOption { option, value } => write!(
-                f,
-                "the call gives `--{option}` twice, the second time as `{value}`"
-            ),
-            Self::MissingOption { option } => write!(
-                f,
-                "the call leaves out `--{option}`, which the step requires"
-            ),
-            Self::InvalidValue {
-                option,
-                value,
-                choices,
-            } if choices.is_empty() => write!(f, "`--{option}` takes no value `{value}`"),
-            Self::InvalidValue {
-                option,
-                value,
-                choices,
-            } => write!(
-                f,
-                "`--{option}` takes no value `{value}`, and takes one of {}",
-                choices.join(", ")
-            ),
-        }
-    }
-}
-
-impl Error for CallError {}
 
 /// Why a recorded value cannot be read back for a stage. A log that an
 /// older build wrote can hold such a value, so the read returns an error
