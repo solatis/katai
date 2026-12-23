@@ -1517,6 +1517,15 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// recorded run state where the run is at `s`.
 pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
+    let StepTexts::Built { own, shared_rules } = definition.texts else {
+        // `answer_call` refuses each call that leads to a step that is not
+        // built, so no session reads this content.
+        return StepContent {
+            title: definition.title,
+            texts: Vec::new(),
+            next: Vec::new(),
+        };
+    };
     // A transition whose values leave it out gives no command.
     let next: Vec<_> = definition
         .transitions
@@ -1524,16 +1533,8 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
         .filter_map(|t| next_command(t, cx))
         .collect();
     check_distinct(s, &next);
-    let texts = match definition.texts {
-        StepTexts::Built { own, shared_rules } => {
-            let mut texts = own(cx);
-            texts.extend(shared_rules.iter().map(|r| r.text()));
-            texts
-        }
-        // `answer_call` refuses each call that leads to the step, so no
-        // session reads this content.
-        StepTexts::NotBuilt => Vec::new(),
-    };
+    let mut texts = own(cx);
+    texts.extend(shared_rules.iter().map(|r| r.text()));
     StepContent {
         title: definition.title,
         texts,

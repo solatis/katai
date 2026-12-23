@@ -1688,9 +1688,11 @@ impl Stage for BrokenStage {
                 params: WORD_PARAMS,
                 ..broken_definition("takes-word", None, &[], None)
             },
+            // The list of transitions of a step that is not built has to be
+            // empty, and this one is not.
             BrokenStep::NotBuilt => StepDefinition {
                 texts: StepTexts::NotBuilt,
-                ..broken_definition("not-built", None, &[], None)
+                ..broken_definition("not-built", Some(BrokenStep::Accepting), &[], None)
             },
             BrokenStep::Skipped => broken_definition("skipped", None, &[], Some(|_| false)),
             BrokenStep::NamedStart => broken_definition("start", None, &[], None),
@@ -1760,6 +1762,16 @@ fn a_step_that_is_not_built_is_refused() {
     for (name, actual, expected) in cases {
         assert_eq!(actual, Err((expected, true)), "{name}");
     }
+    // The definition of this step has a transition, which its content leaves
+    // out.
+    assert_eq!(
+        content(BrokenStep::NotBuilt, &broken_cx),
+        StepContent {
+            title: "not-built",
+            texts: Vec::new(),
+            next: Vec::new(),
+        }
+    );
 }
 
 proptest! {
