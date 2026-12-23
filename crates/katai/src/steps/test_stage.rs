@@ -82,7 +82,7 @@ const STATE_KEYS: &[&UntypedKey] = &[
 // `Preview` and `Show` add to their own, and `NoWorkItemTemplate` gives the
 // text of the stage's refusal.
 
-/// The test stage's own part of the frame.
+/// The test stage's own part of the frame, the introduction to a run.
 #[derive(Template)]
 #[template(path = "test/frame.md")]
 pub struct TestFrameTemplate;
