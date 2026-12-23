@@ -793,8 +793,9 @@ proptest! {
         // 4. We collect the texts, with that of the unit without a work item,
         //    that of a step that is not built, the stage's part of the
         //    introduction to a run, the shared rules and the errors of a
-        //    call, and check that no two are equal. Each template names its file by hand, and two
-        //    templates that name one file by mistake give one text.
+        //    call, and check that no two are equal. Each template names its
+        //    file by hand, and two templates that name one file by mistake
+        //    give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
         let mut state = RunState::default();
@@ -996,8 +997,8 @@ proptest! {
         // `Show`, is the one that the owner's changes lead back to. A drawn
         // handover adds a text above the commands of those two steps.
         //
-        // 1. We find one entry under "Next" for each label of the step, in
-        //    the order of its transitions, and nothing beside them.
+        // 1. We print the step and find one entry under "Next" for each
+        //    label, in the order of its transitions, and nothing beside them.
         // 2. We split each command as a shell does, fill its open options and
         //    answer the call. Each takes the transition of its label, since
         //    no two commands to one step match one call. The call to
@@ -1412,7 +1413,8 @@ proptest! {
 }
 
 // A stage whose definition has a defect in each step that leads somewhere,
-// except two steps whose transitions a value tells apart
+// except two steps whose transitions a value tells apart and one that is not
+// built
 
 /// The steps of `BrokenStage`. Each step whose name starts with `To` leads
 /// somewhere and holds one defect, except `ToToldApart` and
@@ -1444,7 +1446,8 @@ enum BrokenStep {
 
 /// A stage whose definition holds a defect in each step that leads
 /// somewhere, except `ToToldApart` and `ToToldApartReversed`, which pin that
-/// no defect is found. Its repository state is the initial step of a run.
+/// no defect is found, and `NotBuilt`, whose transition its content leaves
+/// out. Its repository state is the initial step of a run.
 /// Its list of keys names `word` twice.
 struct BrokenStage;
 
@@ -1709,7 +1712,7 @@ impl Stage for BrokenStage {
                 ..broken_definition("takes-word", None, &[], None)
             },
             // `StepTexts::NotBuilt` asks for an empty list of transitions, and
-            // this step has one. So the test on the content of a step that is
+            // this step has a transition all the same. So the test on the content of a step that is
             // not built sees that the content leaves the command out.
             BrokenStep::NotBuilt => StepDefinition {
                 texts: StepTexts::NotBuilt,
