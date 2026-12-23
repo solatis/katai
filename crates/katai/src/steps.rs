@@ -651,7 +651,8 @@ pub struct StepTransition<S: Stage> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedRules {
     /// The rules for asking the owner. A step that asks also lists
-    /// `OwnerMessage`, because a question is a message to the owner.
+    /// `OwnerMessage`, because a question is a message to the owner. The code
+    /// does not check that, so the review of the stage does (ADR-10).
     Asking,
     /// The rules for any message to the owner, such as a report.
     OwnerMessage,
@@ -1305,8 +1306,9 @@ fn refuse_not_built<S: Stage>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>
                 stage: S::NAME,
                 step: definition.name,
             }),
-            // The commands of the run hold the call that was just refused, so
-            // they would send the session here again.
+            // The text is one line with no command below it (ADR-10). Where
+            // the run offers the refused call, its commands would send the
+            // session here again.
             next: Vec::new(),
         }),
     }
@@ -1519,7 +1521,7 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
     let StepTexts::Built { own, shared_rules } = definition.texts else {
         // `answer_call` refuses each call that leads to a step that is not
-        // built, so no session reads this content.
+        // built, so no run is at one and only a test asks for this content.
         return StepContent {
             title: definition.title,
             texts: Vec::new(),
