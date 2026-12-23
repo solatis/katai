@@ -1,7 +1,8 @@
 //! The text of what the step engine answers, as a session reads it: a step
 //! with its commands and the frame, a refusal, and an error of a call. The
-//! frame is the text that is printed once per run. The functions return
-//! the text, and the command that a session runs writes it out.
+//! frame is the introduction to a run, which a session reads above the first
+//! step that it gets. `format_step` says which calls print it. The functions
+//! return the text, and the command that a session runs writes it out.
 
 use askama::Template;
 
