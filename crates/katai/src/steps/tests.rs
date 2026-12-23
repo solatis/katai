@@ -990,11 +990,11 @@ proptest! {
         has_handover in any::<bool>(),
     ) {
         // The test prints a drawn step, sends each printed command back as a
-        // call, and then calls `start` and a drawn step. The drawn choices
-        // decide whether the next work item skips `Ask`, and the drawn shown
-        // steps decide whether the changes lead to `Preview` or `Show`, so
-        // the commands that the run offers vary. A drawn handover adds a text
-        // above the commands of `Preview` and `Show`.
+        // call, and then calls `start` and a drawn step. The drawn values
+        // vary the commands that the run offers. A next work item that has a
+        // choice skips `Ask`. The step that the run showed last, `Preview` or
+        // `Show`, is the one that the owner's changes lead back to. A drawn
+        // handover adds a text above the commands of those two steps.
         //
         // 1. We find one entry under "Next" for each label of the step, in
         //    the order of its transitions, and nothing beside them.
