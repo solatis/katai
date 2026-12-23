@@ -142,8 +142,8 @@ fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 /// Returns the text of a step of `S`: its title after the name of the stage,
 /// its texts and its commands, and above them the frame where `frame` gives
 /// its values.
-/// The caller passes `frame` in three cases. The step is the first of its run.
-/// A call is repeated, and its step was printed with the frame before (ADR-5).
+/// The caller passes `frame` in three cases. The step is the first of its run,
+/// or the first of the codebase analysis, which keeps no run (ADR-10). A call is repeated, and its step was printed with the frame before (ADR-5).
 /// A `start` picks a run up, and its session may not hold the frame (ADR-6).
 /// `work_unit_number` is `None` for a run without a unit, such as the
 /// codebase analysis (ADR-10).
