@@ -27,13 +27,16 @@ pub enum ProgramError {
         name: &'static str,
         folders: Vec<PathBuf>,
     },
-    /// The system did not start the program. It gives the same error for a
-    /// missing program and a missing folder, so the case names both.
+    /// The system did not start the program. On Linux and macOS it gives the
+    /// same error for a missing program and a missing folder, so the case
+    /// names both.
     NotStarted {
         program: PathBuf,
         folder: PathBuf,
         source: io::Error,
     },
+    /// At the limit the program still ran, or a process that it started
+    /// still held its output open.
     TimedOut {
         program: PathBuf,
         arguments: Vec<OsString>,
@@ -110,7 +113,7 @@ impl fmt::Display for ProgramError {
                 timeout,
             } => write!(
                 f,
-                "{} did not end within {timeout:?}",
+                "{} did not end and close its output within {timeout:?}",
                 describe_call(program, arguments, folder)
             ),
             Self::Exited {
@@ -206,15 +209,16 @@ fn is_executable(_: &Metadata) -> bool {
     true
 }
 
-/// Says whether `p` is a file that the system can start.
+/// Says whether `p` is a file that is executable for someone. It does not say
+/// whether the user who runs katai may execute it.
 fn is_program(p: &Path) -> bool {
     // A file that katai cannot examine is one that it cannot start, so an
     // error here only sends the search on to the next folder.
     p.metadata().is_ok_and(|m| m.is_file() && is_executable(&m))
 }
 
-/// Finds the program `name` in the first of `folders` that holds it as a
-/// file that can be started. Fails with `NotFound`, which lists `folders`.
+/// Finds the program `name` in the first of `folders` that holds it as an
+/// executable file. Fails with `NotFound`, which lists `folders`.
 fn find_program(name: &'static str, folders: &[PathBuf]) -> Result<PathBuf, ProgramError> {
     // A program's file ends with `.exe` on Windows and has no ending
     // elsewhere.
@@ -238,6 +242,8 @@ pub struct Invocation<'a> {
     /// What differs from katai's own environment. A name with a value is
     /// set, and a name without one is removed.
     pub variables: &'a [(&'a str, Option<&'a str>)],
+    /// How long the run may take. `run_program` panics where the system's
+    /// clock cannot hold the end of it, as with `Duration::MAX`.
     pub timeout: Duration,
 }
 
@@ -334,8 +340,10 @@ fn end_program(child: &mut Child) {
 
 /// Runs a program and returns the bytes that it printed. The program reads
 /// an empty input. A run lasts until the program ended and each process
-/// that it started has closed its output. Fails where the program cannot be
-/// started, runs out of time, or ends with a status other than success.
+/// that it started has closed its output, or until the time limit, where
+/// katai ends the program. Fails where the program cannot be started, runs
+/// out of time, or ends with a status other than success, and where its
+/// output cannot be read.
 pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
     let program = i.program.to_path_buf();
     let folder = i.folder.to_path_buf();
