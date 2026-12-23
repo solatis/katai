@@ -81,12 +81,17 @@ Each log of
 has a writer task and a projection task, and the projection task owns the
 log's state (owner, 2026-12-16: "Yes, this design").
 
-- **The writer takes append messages one at a time.** Before each write it
-  waits until the projection has folded to the synced offset. Where a
-  write is checked against the state, the writer asks the projection the
-  query of that check. It runs the write with the
-  answer in one blocking call, which writes and syncs, and then publishes
-  the synced offset.
+- **The writer takes append messages one at a time, and does only what
+  writing needs.** Before each write it waits until the projection has
+  folded to the synced offset, so that no write runs while the projection
+  reads the file. It writes and syncs in one blocking call, and then
+  publishes the synced offset. It holds no check and no other logic, and
+  asks the projection nothing. Every check is done before the message is
+  sent to the writer (owner, 2026-12-24: "All checks and whatnot need to be
+  done _before_ the message is sent to the writer"). The write that a
+  message carries is the log's own append, so no check hides in it. Two
+  requests can pass one check at the same moment. A command that this would
+  harm orders its checks before the writer.
 - **The projection reads after each publish.** It folds the new lines in
   one blocking call, and publishes its status: the offset that it folded
   to, and the error of its last read (owner, 2026-12-16).
@@ -167,6 +172,12 @@ that a request reads after its write shows the write. Each query lands with the 
   read on a second channel. Rejected by the owner (2026-12-16): each waiter
   would listen on two channels, and an offset and an error that change
   together could arrive one after the other.
+- A check that the writer makes between two writes, which this record held.
+  It ruled out that two requests pass one check. Rejected by the owner
+  (2026-12-23), because it puts the rules of the program into the task that
+  writes the file.
+- A task in front of each writer that checks one request at a time. Left
+  for the first command that needs it (owner, 2026-12-24).
 
 ## Consequences
 

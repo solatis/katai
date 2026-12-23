@@ -166,8 +166,9 @@ forgotten at a restart is in the server's memory alone.
 
 - **One more log, the root log, holds what belongs to no unit**,
   `<data>/events.jsonl`:
-  a repository that a command first ran in, and a session that the program
-  first saw, that was cleared into another one, or that ended. It holds
+  a repository in which a command first started something, and a session
+  that the program first saw, that was cleared into another one, or that
+  ended. It holds
   no event of a run, because every run has a unit from its `start`
   (owner, 2026-12-20).
   `<data>` is katai's own data folder, which `architecture.md` lists for
@@ -181,13 +182,13 @@ forgotten at a restart is in the server's memory alone.
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                               |
   | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
   | a unit, for work items | the owner set a status with `katai state set`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-  | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                       |
+  | the root log           | a repository was seen for the first time; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                           |
 
   The kinds that the program has are `repository_seen`,
   `work_unit_started`, `run_started`, `step_invoked` and `run_ended`
   (owner, 2026-12-12, for the first two). A repository seen carries the
-  name of the repository's folder, the path of its main checkout and its
-  remote where one is known. A unit started carries nothing under `data`,
+  name of the repository's folder and the path of its main checkout. A
+  unit started carries nothing under `data`,
   because its unit and who started it stand under `meta`. A run started
   carries its stage and its checkout. A step invoked carries the run, the
   stage, the step's name, the values that the run keeps after the step
@@ -302,9 +303,11 @@ forgotten at a restart is in the server's memory alone.
   ([0009](0009-pages-are-rendered-on-the-server.md)). Nothing changes the
   state in another way.
 - **An event is written when it is on the disk, and only then does the
-  server answer.** The server does this in order. The log's writer checks the command
-  through a query to the log's projection. Each file that the event names
-  is then put on the disk, with the folder that holds it, also a log's own
+  server answer.** The server does this in order. The request checks the command
+  through a query to the log's projection, before it sends the write to the
+  log's writer
+  ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). Each
+  file that the event names is then put on the disk, with the folder that holds it, also a log's own
   folder when the log is new. Then the writer appends the whole line with
   its line feed, goes on where the system wrote only a part, has the
   system write the log to the disk, and publishes how far the log is
@@ -517,20 +520,23 @@ forgotten at a restart is in the server's memory alone.
   (owner, 2026-12-11). A read that no write follows takes no lock and
   looks at none, because the file is replaced by a rename and is never
   half written (owner, 2026-12-11).
-- **A repository is known by its main checkout first, and by its remote
-  second.** The remote finds the repository again after its checkout was
-  moved. Its folder in the data folder is named once, at the first call, by
-  the name of the main checkout's folder and the first six characters of the
-  SHA-256 of that checkout's path, as `repos/feed-518cce/`. The owner picked
-  that form from another tool that he uses (owner, 2026-12-09). So the name
-  is readable, and two repositories do not share a folder, also where one
-  takes a remote name that another had. Only two repositories whose
-  checkouts have folders of one name could share it, with a chance of one in
-  sixteen million. A search for `518cce` finds one repository. The event of
-  the repository keeps the folder's name. A checkout that is moved, and a
-  remote that is added, renamed or moved later, is one more event and
-  leaves the folder where it is, so no unit loses its files, and the
-  characters then no longer follow from the path. A folder that is no
+- **A repository is known by the folder of its main checkout alone.** The
+  owner's words are "We use directories as identifiers, just like Claude
+  Code and Plannotator do" (owner, 2026-12-23). Two clones of one project
+  are two repositories, and the remote plays no part (owner, 2026-12-23).
+  Its folder in the data folder is named once, at the first call that
+  starts something in it, by the name of the main checkout's folder and the
+  first six characters of the SHA-256 of that checkout's path, as
+  `repos/feed-518cce/`. The owner picked that form from another tool
+  (owner, 2026-12-09). So the name is readable, and a search for `518cce`
+  finds one repository. Only two repositories whose checkouts have folders
+  of one name could share a folder, with a chance of one in sixteen
+  million. The event of the repository keeps the folder's name. Two paths
+  that differ only in case are one repository, so the characters may not
+  follow from the path as a later call spells it. A request looks for the
+  repository before it records it. Two requests at one moment may write two
+  events, and the first one counts (owner, 2026-12-24). A command that only
+  reads records no repository. A folder that is no
   repository is kept in the same way, by its own path. A linked worktree
   names the repository of its main checkout. A repository without a main
   checkout, such as a bare clone with linked worktrees, is refused with one
@@ -917,9 +923,21 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - The folder of a bare clone in place of the main checkout. Rejected by the
   owner (2026-12-23), who wants support for such a repository later. The
   repository's settings would lie among git's own files.
+- A repository that is found by its remote where its folder is not known,
+  which this record held. It kept the units of a checkout that was moved.
+  Rejected by the owner (2026-12-23): "Directories are the identifier,
+  don't complicate things". What the owner gives up: a moved folder starts
+  with no units.
 
 ## Consequences
 
+- A repository whose folder is moved, or renamed by more than the case of
+  its letters, starts with no units and counts from 1. Its old units stay
+  under the old name and come back when the folder is moved back. A command
+  that takes over the units of a moved folder can be added when someone
+  needs it.
+- Another project that is cloned to a known path takes over the units of
+  that path.
 - A user who works only in linked worktrees of a bare clone cannot use
   katai. Issue #191 holds what has to be decided to support it. A user who
   sets `safe.bareRepository=explicit` sees git's own refusal in place of
