@@ -105,35 +105,54 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
         path,
         main_checkout,
     };
-    // A main checkout, a subfolder of it and a linked worktree, then the same
-    // for a submodule and for a git folder that was split off, and then the
-    // repositories without a main checkout.
     #[cfg_attr(windows, expect(unused_mut))]
     let mut rows = vec![
-        (at("main"), checkout("main", "main")),
-        (at("main/sub"), checkout("main", "main")),
-        (at("linked"), checkout("linked", "main")),
+        ("a main checkout", at("main"), checkout("main", "main")),
+        ("a subfolder", at("main/sub"), checkout("main", "main")),
         (
+            "a linked worktree",
+            at("linked"),
+            checkout("linked", "main"),
+        ),
+        (
+            "a submodule",
             at("parent/module"),
             checkout("parent/module", "parent/module"),
         ),
         (
+            "a linked worktree of a submodule",
             at("module-linked"),
             checkout("module-linked", "parent/module"),
         ),
-        (at("split"), checkout("split", "split")),
-        (at("split-linked"), Expected::NoMainCheckout),
-        (at("bare"), Expected::NoMainCheckout),
-        (at("bare-linked"), Expected::NoMainCheckout),
-        (at("dotted-linked"), Expected::NoMainCheckout),
-        (at("main/.git"), Expected::InsideGitFolder),
+        (
+            "a main checkout whose git folder was split off",
+            at("split"),
+            checkout("split", "split"),
+        ),
+        (
+            "a linked worktree of a split off git folder",
+            at("split-linked"),
+            Expected::NoMainCheckout,
+        ),
+        ("a bare clone", at("bare"), Expected::NoMainCheckout),
+        (
+            "a linked worktree of a bare clone",
+            at("bare-linked"),
+            Expected::NoMainCheckout,
+        ),
+        (
+            "a linked worktree of a bare clone in a folder `.git`",
+            at("dotted-linked"),
+            Expected::NoMainCheckout,
+        ),
+        ("a git folder", at("main/.git"), Expected::InsideGitFolder),
     ];
     // Windows allows no line end in a name.
     #[cfg(unix)]
     {
         let folder = at("line\nend");
         make_repository(&git, &folder);
-        rows.push((folder, Expected::UnexpectedOutput));
+        rows.push(("a name with a line end", folder, Expected::UnexpectedOutput));
     }
     // macOS and Windows allow only a name that is Unicode.
     #[cfg(target_os = "linux")]
@@ -141,19 +160,20 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
         use std::os::unix::ffi::OsStrExt as _;
         let folder = tmp.path().join(std::ffi::OsStr::from_bytes(b"bytes-\xff"));
         make_repository(&git, &folder);
-        rows.push((folder, Expected::UnexpectedOutput));
+        rows.push((
+            "a name that is not UTF-8",
+            folder,
+            Expected::UnexpectedOutput,
+        ));
     }
 
-    for (folder, expected) in rows {
+    for (name, folder, expected) in rows {
         let got = read_checkout(&git, &folder);
         if let Err(e) = &got {
             let text = e.to_string();
-            let name = folder.file_name().unwrap().display().to_string();
-            assert_eq!(text.lines().count(), 1, "{folder:?}: {text}");
-            assert!(
-                text.contains(&name.replace('\n', r"\n")),
-                "{folder:?}: {text}"
-            );
+            let shown = folder.file_name().unwrap().display().to_string();
+            assert_eq!(text.lines().count(), 1, "{name}: {text}");
+            assert!(text.contains(&shown.replace('\n', r"\n")), "{name}: {text}");
         }
         match (got, expected) {
             (
@@ -164,15 +184,15 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
                 },
             ) => {
                 let resolve = |p| resolve_folder(&at(p)).unwrap();
-                assert_eq!(c.path, resolve(path), "{folder:?}");
+                assert_eq!(c.path, resolve(path), "{name}");
                 let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
-                assert_eq!(c.main_checkout, main_checkout, "{folder:?}");
+                assert_eq!(c.main_checkout, main_checkout, "{name}");
             }
             (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
             | (Err(CheckoutError::InsideGitFolder { .. }), Expected::InsideGitFolder) => {}
             #[cfg(unix)]
             (Err(CheckoutError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {}
-            (got, _) => panic!("{folder:?}: got {got:?}"),
+            (got, _) => panic!("{name}: got {got:?}"),
         }
     }
 }
@@ -194,6 +214,10 @@ fn only_a_folder_of_no_repository_reads_as_none() {
     make_repository(&git, &at("settings"));
     fs::write(at("settings/.git/config"), "[broken").unwrap();
 
+    // Only `git remote` fails on a key `url` without a value.
+    make_repository(&git, &at("origin"));
+    fs::write(at("origin/.git/config"), "[remote \"origin\"]\n\turl\n").unwrap();
+
     make_repository(&git, &at("format"));
     let later_format = ["config", "core.repositoryFormatVersion", "99"];
     run_git(&git, &at("format"), &later_format);
@@ -211,6 +235,7 @@ fn only_a_folder_of_no_repository_reads_as_none() {
         ),
         ("a worktree whose submodule is gone", "module-linked", false),
         ("settings that git cannot parse", "settings", false),
+        ("an origin whose URL has no value", "origin", false),
         ("a later format of a repository", "format", false),
         ("a link to a missing git folder", "link", false),
     ];
@@ -226,7 +251,7 @@ fn only_a_folder_of_no_repository_reads_as_none() {
 }
 
 #[test]
-fn each_linked_worktree_is_listed_unless_no_session_can_work_in_it() {
+fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read() {
     /// Brings the linked worktree at the given path to the state of a row.
     type Change = fn(&Git, &Path);
 
@@ -313,21 +338,6 @@ fn the_origin_is_the_url_that_git_uses_or_none() {
             assert_eq!(got.remote.as_deref(), expected, "{folder:?}");
         }
     }
-}
-
-#[test]
-fn an_origin_that_git_cannot_read_is_an_error() {
-    let git = Git::find().unwrap();
-    let tmp = tempfile::tempdir().unwrap();
-    let main = tmp.path().join("main");
-    make_repository(&git, &main);
-    // The key `url` has no value, which git reads only for a remote.
-    fs::write(main.join(".git/config"), "[remote \"origin\"]\n\turl\n").unwrap();
-    let got = read_checkout(&git, &main);
-    assert!(
-        matches!(got, Err(CheckoutError::Git(ProgramError::Exited { .. }))),
-        "{got:?}"
-    );
 }
 
 /// Draws an entry of the list, and the text in which git prints it.
