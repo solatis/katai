@@ -261,7 +261,7 @@ alone. The [stages document](stages.md) says when such a run ends.
    its state. A call of the step that the run is at writes no event, and a
    call of the codebase analysis keeps no version and writes no event.
 5. It puts the step's text together: the frame above the first step of a
-   run, the templates that the repository state, the run state and the
+   run and above the step that a `start` picks the run up at, the templates that the repository state, the run state and the
    session's capabilities call for, with the values filled in, the shared
    rules that the step needs, and the command of each transition.
 6. The command prints the text.
