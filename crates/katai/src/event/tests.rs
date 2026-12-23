@@ -51,9 +51,9 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
     }
 }
 
-/// Draws a main checkout's path by reading a drawn text as JSON, as the read of
-/// a line does, because the folders code builds one only from a folder on
-/// the disk.
+/// Draws a main checkout's path by reading a drawn text as JSON, because
+/// `resolve_folder`, whose result it is made from, needs a folder that
+/// exists.
 pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
