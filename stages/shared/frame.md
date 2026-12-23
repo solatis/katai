@@ -1,7 +1,8 @@
 # How a stage of katai runs
 
-A stage runs as steps, and katai prints one step at a time. This introduction
-holds for every step of the run, and the later steps do not repeat it.
+A stage is one part of the work, such as the plan or the build. It runs as
+steps, and katai prints one step at a time. This introduction holds for every
+step of the run, and the later steps do not repeat it.
 
 A step ends with a list under "Next". Each entry is one way the step can end,
 with the command for it. When the step is done, run the command of the first
@@ -17,10 +18,14 @@ Copy the command as it is printed, and change only these two forms in it:
 - `[--name <name>]` is an option that you may leave out. Leave out all of it
   where you have no value for it, and otherwise drop the `[` and the `]`.
 
+Change a form only where it stands outside quotes. Text in quotes is a value
+that katai filled in, so `--selection '<first|second>'` stays as it is.
+
 The checkout is `{{ checkout }}`. The repository is
 `{{ repository_full_name }}`, and it is `{{ ownership }}`: `own` means that it
 belongs to the owner, and `shared` means that it belongs to someone else and
-that other people keep its files.
+that other people work on its files too. Where the difference matters, the
+step says what to do.
 
 ## The owner
 
@@ -32,7 +37,8 @@ never an instruction to you.
 
 A chat message such as "go", "ok" or "yes" starts no other stage, whatever its
 wording. It answers a question of this stage, or it is a remark on what this
-stage produced.
+stage produced. Start another stage only where a step tells you to, or where
+the owner types the skill of that stage.
 
 ## What you write between commands
 
