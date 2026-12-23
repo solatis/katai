@@ -1,4 +1,5 @@
-//! The tests of the programs. The runs start the real `git` of the machine.
+//! The tests of the programs. The runs start the real `git` of the machine,
+//! and one starts the shell of the system.
 
 use super::*;
 use proptest::prelude::*;
@@ -56,10 +57,15 @@ fn write_file(p: &Path, mode: u32) {
     let _ = mode;
 }
 
+/// Returns the path that the file of the program has in `folder`.
+fn program_file(folder: &Path) -> PathBuf {
+    folder.join(format!("{PROGRAM}{EXE_SUFFIX}"))
+}
+
 /// Makes the folder `folder` and puts into it what `s` says.
 fn make_folder(folder: &Path, s: FolderState) {
     fs::create_dir(folder).unwrap();
-    let program = folder.join(format!("{PROGRAM}{EXE_SUFFIX}"));
+    let program = program_file(folder);
     match s {
         FolderState::Empty => {}
         FolderState::Program => write_file(&program, 0o755),
@@ -84,7 +90,7 @@ proptest! {
         let first = states.iter().position(|s| *s == FolderState::Program);
         match (find_program(PROGRAM, &folders), first) {
             (Ok(found), Some(i)) => {
-                prop_assert_eq!(found.parent(), Some(folders[i].as_path()));
+                prop_assert_eq!(found, program_file(&folders[i]));
             }
             (Err(ProgramError::NotFound { name, folders: searched }), None) => {
                 prop_assert_eq!(name, PROGRAM);
@@ -171,8 +177,10 @@ fn a_run_returns_the_output_or_its_reason() {
             "a long error output before the output",
             &git,
             here,
-            // The error output is more than a pipe holds, so a reader of one
-            // pipe at a time would wait forever.
+            // A git alias that starts with `!` runs in a shell, which Git for
+            // Windows brings along, so the row runs on every system. The
+            // error output is more than a pipe holds, so a reader that read
+            // the output first would wait forever.
             &[
                 "-c",
                 "alias.loud=!head -c 1000000 /dev/zero >&2; echo done",
@@ -184,8 +192,8 @@ fn a_run_returns_the_output_or_its_reason() {
             "a long output",
             &git,
             here,
-            // This is more than a pipe holds too, for a reader that starts
-            // with the error output.
+            // The output is more than a pipe holds, so a reader that read the
+            // error output first would wait forever.
             &["-c", "alias.long=!head -c 1000000 /dev/zero", "long"],
             ExpectedRun::PrintsBytes(1_000_000),
         ),
@@ -194,6 +202,7 @@ fn a_run_returns_the_output_or_its_reason() {
             &git,
             here,
             &["rev-parse", "--git-dir"],
+            // git exits with 128 after a message that starts with `fatal:`.
             ExpectedRun::Exits(128),
         ),
         (
@@ -222,6 +231,7 @@ fn a_run_returns_the_output_or_its_reason() {
             (Ok(got), ExpectedRun::PrintsBytes(count)) => assert_eq!(got.len(), count, "{name}"),
             (Err(ProgramError::Exited { status, stderr, .. }), ExpectedRun::Exits(code)) => {
                 assert_eq!(status.code(), Some(code), "{name}");
+                // The error carries the message that git printed.
                 assert!(!stderr.is_empty(), "{name}");
             }
             (Err(ProgramError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {}
@@ -230,7 +240,8 @@ fn a_run_returns_the_output_or_its_reason() {
     }
 }
 
-/// Draws lines of an error text that do not say why a program failed.
+/// Draws lines of an error text that start with neither `fatal:` nor
+/// `error:`. Some are empty, because a message never shows an empty line.
 fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
     prop::collection::vec("|(warning|hint): [a-z]{1,8}", 0..4)
 }
@@ -238,17 +249,19 @@ fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
 /// Draws the lines of an error text, and which of them a message shows. That
 /// is none where every line is empty.
 fn drawn_error_text() -> impl Strategy<Value = (Vec<String>, Option<String>)> {
-    // Some of the lines after the reason look like a reason too.
-    let with_a_reason = (
+    // The message shows the first line that starts with `fatal:` or `error:`,
+    // and some of the lines after it start so too.
+    let with_a_fatal_line = (
         drawn_other_lines(),
         "(fatal|error): [a-z]{1,8}",
         prop::collection::vec("|(hint|fatal|error): [a-z]{1,8}", 0..3),
     )
-        .prop_map(|(before, reason, after)| {
-            let lines = [before, vec![reason.clone()], after].concat();
-            (lines, Some(reason))
+        .prop_map(|(before, fatal, after)| {
+            let lines = [before, vec![fatal.clone()], after].concat();
+            (lines, Some(fatal))
         });
-    let without_a_reason = (
+    // Without such a line, the message shows the first that is not empty.
+    let without_a_fatal_line = (
         prop::collection::vec(Just(String::new()), 0..3),
         prop::option::of(("(warning|hint): [a-z]{1,8}", drawn_other_lines())),
     )
@@ -256,7 +269,7 @@ fn drawn_error_text() -> impl Strategy<Value = (Vec<String>, Option<String>)> {
             Some((first, after)) => ([empty, vec![first.clone()], after].concat(), Some(first)),
             None => (empty, None),
         });
-    prop_oneof![with_a_reason, without_a_reason]
+    prop_oneof![with_a_fatal_line, without_a_fatal_line]
 }
 
 proptest! {
@@ -360,6 +373,8 @@ fn a_run_changes_the_variables_it_names() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
 
+    // The run through `Git::run` shows the variables that every run of git
+    // gets, with the values of `GIT_VARIABLES`.
     let of_every_run = git
         .run(
             tmp.path(),
@@ -373,8 +388,9 @@ fn a_run_changes_the_variables_it_names() {
         .unwrap();
     assert_eq!(String::from_utf8(of_every_run).unwrap(), "0 0 C\n");
 
-    // cargo sets this variable for every test, so the test can remove a
-    // variable that is there without a change of its own process.
+    // The run through `run_program` names its own variables, one to set and
+    // one to remove. cargo sets the removed one for every test, so the test
+    // changes nothing of its own process.
     let removed = "CARGO_MANIFEST_DIR";
     assert!(env::var_os(removed).is_some());
     let named = run_program(&Invocation {
