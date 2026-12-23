@@ -10,7 +10,7 @@ is the template that a type in `test_stage.rs` names by its path. The step
 
 | File                       | What it holds                                                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `frame.md`                 | The stage's own part of the frame, the text that is printed once per run. It has no value                                      |
+| `frame.md`                 | The stage's own part of the frame, the introduction to a run. It has no value                                                  |
 | `steps/list.md`            | The text of `List`, with a loop over the work items of the run                                                                 |
 | `steps/ask.md`             | The text of `Ask`, with the work item                                                                                          |
 | `steps/work.md`            | The text of `Work`, with the work item                                                                                         |
