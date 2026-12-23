@@ -919,7 +919,6 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - A user who works only in linked worktrees of a bare clone cannot use
   katai. Issue #191 holds what has to be decided to support it.
 - The read of a checkout needs git 2.31 or newer.
-
 - The program lists units only below `work_units/` and knows no kind
   `thread_started`, so a data folder that holds `threads/` or such a line
   is not read. No release of katai wrote one, and nothing migrates it.
