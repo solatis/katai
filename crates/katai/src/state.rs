@@ -1,5 +1,6 @@
 //! The state says where everything stands, and the program builds it from
-//! the logs alone. Each log has a `LogCursor` and a state of its own: the
+//! the logs alone. Each log has a state of its own and a `LogCursor`, which
+//! holds the offset up to which the state has read the log. The
 //! root log folds into the repositories, each known by the path of its
 //! main checkout, and a unit's log into its unit, and no log reads the
 //! state of another (ADR-5). `catch_up` reads the lines after the cursor's
@@ -188,7 +189,7 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
 }
 
 /// The repositories that the root log names, in the order of their first
-/// lines.
+/// lines. No answer depends on that order.
 pub type Repositories = Vec<Repository>;
 
 /// Returns the repository whose main checkout is `c`, or `None` where the
@@ -252,8 +253,8 @@ impl Folds for RootLog {
             }
             // An event of a unit's kind cannot come here, because the read
             // of the root log refuses such a line and the compiler refuses
-            // such a write. The case leaves the state as it is, so that a
-            // new kind does not compile until it has a case.
+            // such a write. The kinds are listed by name, so that a new kind
+            // does not compile until it has a case.
             Event::WorkUnitStarted(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
