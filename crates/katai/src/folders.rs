@@ -493,7 +493,15 @@ pub fn canonical_or_given(p: &Path) -> PathBuf {
 /// typed in another case is no mistake and katai behaves the same on every
 /// system.
 pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    // A capital sigma at the end of a word becomes `\u{3c2}` in lower case,
+    // and anywhere else `\u{3c3}`. Both are forms of one letter, so the final
+    // form is brought into the other one.
+    let fold = |p: &Path| {
+        p.to_string_lossy()
+            .to_lowercase()
+            .replace('\u{3c2}', "\u{3c3}")
+    };
+    fold(a) == fold(b)
 }
 
 /// Returns the path of the log of the unit `u`, `events.jsonl` in the

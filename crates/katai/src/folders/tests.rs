@@ -324,6 +324,15 @@ proptest::proptest! {
     }
 }
 
+#[test]
+fn a_path_that_ends_in_a_sigma_names_one_folder_in_each_case() {
+    // An example, because sigma is the one letter whose lower case depends
+    // on its place in the word.
+    let [capital, middle, last] = ["/a\u{3a3}", "/a\u{3c3}", "/a\u{3c2}"].map(Path::new);
+    assert!(paths_eq_ignore_case(capital, middle));
+    assert!(paths_eq_ignore_case(capital, last));
+}
+
 proptest::proptest! {
     #[test]
     fn work_unit_folder_names_below_10000_sort_as_their_numbers(a in 0u32..10000, b in 0u32..10000) {
