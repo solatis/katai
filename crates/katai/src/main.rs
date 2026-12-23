@@ -1,9 +1,8 @@
-// Temporary: some modules below have items that no command uses yet, such
-// as the functions that change a settings key, read the checkout, run a
-// program, read the calling session, collect the versions of a unit's
-// artifacts, which are the files that its stages write, or ask the step
-// engine, which decides the next step of a run, and the capabilities of a
-// session. Each such module carries a pair of attributes that allows its
+// Temporary: some modules below have items that no command uses yet. They
+// change a settings key, read the checkout, run a program or read the calling
+// session. Others collect the versions of a unit's artifacts, which are the
+// files that its stages write, name the capabilities of a session, or ask the
+// step engine, which decides the next step of a run. Each such module carries a pair of attributes that allows its
 // dead code. The module `running`, which holds the event logs of a running
 // server, is in use, and only some of its items wait: the functions that
 // append an event to the log of the data folder or start a unit, and the
