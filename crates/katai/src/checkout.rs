@@ -265,7 +265,10 @@ fn read_main_checkout(git: &Git, first: &WorktreeEntry) -> Result<Option<String>
     match read_location(git, Path::new(&first.path))? {
         Some(Location::MainCheckout { top }) => Ok(Some(top)),
         // A bare clone has no main checkout, and git does not know the one of
-        // a git folder that was split off.
+        // a git folder that was split off. Both answer as a git folder. The
+        // other two answers do not happen, because the first entry is the
+        // shared git folder or the folder around it, and git looks there
+        // first. The match only has to cover them.
         Some(Location::GitFolder | Location::LinkedWorktree { .. }) | None => Ok(None),
     }
 }
