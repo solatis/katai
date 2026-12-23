@@ -2,8 +2,8 @@
 
 The texts that every stage shares. The layout in the root `AGENTS.md` lists
 what else belongs here, such as the step `handover`, and each of those files
-comes with the work item that prints it. The frame is the text that is
-printed once per run. A refusal is the answer that a call gets in place of a
+comes with the work item that prints it. The frame is the
+introduction to a run, which stands above its first step. A refusal is the answer that a call gets in place of a
 step, because the stage cannot run for the unit, because the run does not
 offer the call at its step, or because the step is not built. An error of a
 call is the answer to a call whose step or options do not parse.
