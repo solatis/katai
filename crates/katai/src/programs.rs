@@ -82,7 +82,7 @@ fn describe_call(program: &Path, arguments: &[OsString], folder: &Path) -> Strin
 /// failed. Returns none where the text has only empty lines.
 fn find_reason(stderr: &str) -> Option<&str> {
     // git can print other lines before the reason, such as a warning. Where
-    // it prints several lines with one of the two words, the first counts.
+    // several lines start with `fatal:` or `error:`, we take the first.
     stderr
         .lines()
         .find(|l| l.starts_with("fatal:") || l.starts_with("error:"))
@@ -423,7 +423,9 @@ const GIT_VARIABLES: &[(&str, Option<&str>)] = &[
     ("LC_ALL", Some("C")),
     // Each of these makes git use files of another repository than the
     // folder's. katai can inherit them from git, which sets `GIT_DIR` for
-    // `git rebase --exec` and `GIT_INDEX_FILE` for a hook of a commit.
+    // `git rebase --exec` and `GIT_INDEX_FILE` for a hook of a commit. The
+    // variables that pass settings, such as `GIT_CONFIG_COUNT`, stay, because
+    // a user can set them on purpose.
     ("GIT_DIR", None),
     ("GIT_WORK_TREE", None),
     ("GIT_COMMON_DIR", None),
