@@ -6,6 +6,11 @@ use std::fs;
 
 /// A limit that no run of these tests reaches unless it hangs.
 const AMPLE_TIMEOUT: Duration = Duration::from_mins(1);
+/// The limit of the late runs, which each sleep for 10 seconds.
+const SHORT_TIMEOUT: Duration = Duration::from_secs(1);
+/// A late run that took less than this did not wait for its sleep. The
+/// seconds after `SHORT_TIMEOUT` leave room for a slow machine.
+const BEFORE_THE_SLEEP_ENDS: Duration = Duration::from_secs(8);
 
 /// How many folders a drawn search has at most. It is small, so that a case
 /// that makes the folders on the disk stays fast.
@@ -132,6 +137,7 @@ proptest! {
 enum ExpectedRun {
     Prints(&'static str),
     PrintsFirst(&'static str),
+    PrintsBytes(usize),
     Exits(i32),
     DoesNotStart,
 }
@@ -175,6 +181,15 @@ fn a_run_returns_the_output_or_its_reason() {
             ExpectedRun::Prints("done\n"),
         ),
         (
+            "a long output",
+            &git,
+            here,
+            // This is more than a pipe holds too, for a reader that starts
+            // with the error output.
+            &["-c", "alias.long=!head -c 1000000 /dev/zero", "long"],
+            ExpectedRun::PrintsBytes(1_000_000),
+        ),
+        (
             "a folder of no repository",
             &git,
             here,
@@ -204,6 +219,7 @@ fn a_run_returns_the_output_or_its_reason() {
             (Ok(got), ExpectedRun::PrintsFirst(text)) => {
                 assert!(got.starts_with(text.as_bytes()), "{name}: got {got:?}");
             }
+            (Ok(got), ExpectedRun::PrintsBytes(count)) => assert_eq!(got.len(), count, "{name}"),
             (Err(ProgramError::Exited { status, stderr, .. }), ExpectedRun::Exits(code)) => {
                 assert_eq!(status.code(), Some(code), "{name}");
                 assert!(!stderr.is_empty(), "{name}");
@@ -219,9 +235,13 @@ fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
     prop::collection::vec("|(warning|hint): [a-z]{1,8}", 0..4)
 }
 
-/// Draws the line that says why a program failed, or none.
-fn drawn_reason() -> impl Strategy<Value = Option<String>> {
-    prop::option::of("(fatal|error): [a-z]{1,8}")
+/// Draws the line that says why a program failed and the lines after it,
+/// some of which look like a reason too, or none.
+fn drawn_reason() -> impl Strategy<Value = Option<(String, Vec<String>)>> {
+    prop::option::of((
+        "(fatal|error): [a-z]{1,8}",
+        prop::collection::vec("|(hint|fatal|error): [a-z]{1,8}", 0..3),
+    ))
 }
 
 proptest! {
@@ -233,7 +253,11 @@ proptest! {
         // The status of a success stands in for a failure's, because the
         // text shows any status the same way.
         let status = ExitStatus::default();
-        let lines: Vec<String> = before.iter().chain(&reason).cloned().collect();
+        let mut lines = before.clone();
+        if let Some((reason, after)) = &reason {
+            lines.push(reason.clone());
+            lines.extend(after.iter().cloned());
+        }
         let text = ProgramError::Exited {
             program: PathBuf::from("git"),
             // The line feed of an argument starts no new line in the text.
@@ -244,6 +268,7 @@ proptest! {
         }
         .to_string();
         let expected = reason
+            .map(|(reason, _)| reason)
             .or_else(|| before.into_iter().find(|l| !l.is_empty()))
             .unwrap_or_else(|| status.to_string());
         prop_assert!(text.contains(&expected), "{text:?} lacks {expected:?}");
@@ -254,24 +279,76 @@ proptest! {
 #[test]
 fn a_late_run_ends_at_its_limit() {
     let git = Git::find().unwrap();
-    let limit = Duration::from_secs(1);
-    // The shell that git starts goes on after git has ended, and holds the
-    // output open. Windows does not delete a folder that a process works in,
-    // so the run uses a folder that the test does not remove.
+    // In both rows the sleep goes on after the run, and holds the output
+    // open.
+    let rows = [
+        ("git waits for the sleep", "alias.late=!sleep 10"),
+        (
+            "git ends before the sleep",
+            "alias.late=!sleep 10 & echo done",
+        ),
+    ];
+    for (name, alias) in rows {
+        let start = Instant::now();
+        // Windows does not delete a folder that a process works in, so the
+        // run uses a folder that the test does not remove.
+        let got = git.run(&env::temp_dir(), &["-c", alias, "late"], SHORT_TIMEOUT);
+        let elapsed = start.elapsed();
+        match got {
+            Err(ProgramError::TimedOut { timeout, .. }) => {
+                assert_eq!(timeout, SHORT_TIMEOUT, "{name}");
+            }
+            got => panic!("{name}: got {got:?}"),
+        }
+        assert!(elapsed >= SHORT_TIMEOUT, "{name}: ended after {elapsed:?}");
+        // A run that waited for the output would last as long as the sleep.
+        assert!(
+            elapsed < BEFORE_THE_SLEEP_ENDS,
+            "{name}: ended after {elapsed:?}"
+        );
+    }
+}
+
+/// Runs `script` in the shell of the system, in `folder`.
+#[cfg(unix)]
+fn run_script(script: &str, folder: &Path, timeout: Duration) -> Result<Vec<u8>, ProgramError> {
+    run_program(&Invocation {
+        program: Path::new("/bin/sh"),
+        arguments: &["-c", script],
+        folder,
+        variables: &[],
+        timeout,
+    })
+}
+
+// The test runs on Unix alone, because a process of Git for Windows has two
+// ids, and its shell prints the one that Windows does not know.
+#[cfg(unix)]
+#[test]
+fn a_late_program_that_closed_its_output_is_ended() {
+    let tmp = tempfile::tempdir().unwrap();
+    // `exec sleep` keeps the id that the shell wrote, so the id is the one of
+    // the program that katai started.
     let start = Instant::now();
-    let got = git.run(
-        &env::temp_dir(),
-        &["-c", "alias.late=!sleep 10", "late"],
-        limit,
+    let got = run_script(
+        "echo $$ > id; exec >&- 2>&-; exec sleep 10",
+        tmp.path(),
+        SHORT_TIMEOUT,
     );
     let elapsed = start.elapsed();
-    match got {
-        Err(ProgramError::TimedOut { timeout, .. }) => assert_eq!(timeout, limit),
-        got => panic!("got {got:?}"),
-    }
-    assert!(elapsed >= limit, "ended after {elapsed:?}");
-    // A run that waited for the output would last as long as the sleep.
-    assert!(elapsed < Duration::from_secs(8), "ended after {elapsed:?}");
+    assert!(
+        matches!(got, Err(ProgramError::TimedOut { .. })),
+        "got {got:?}"
+    );
+    assert!(elapsed < BEFORE_THE_SLEEP_ENDS, "ended after {elapsed:?}");
+
+    // `kill -0` sends no signal, and fails where no process has the id.
+    let id = fs::read_to_string(tmp.path().join("id")).unwrap();
+    let alive = run_script(&format!("kill -0 {}", id.trim()), tmp.path(), AMPLE_TIMEOUT);
+    assert!(
+        matches!(alive, Err(ProgramError::Exited { .. })),
+        "got {alive:?}"
+    );
 }
 
 #[test]
