@@ -319,7 +319,9 @@ impl RunningLogs {
     /// Returns the repository whose main checkout is `c`, and records it
     /// first, with an event as `o` describes it, where katai does not know
     /// it. A command that starts something calls it. Fails with `Append`,
-    /// `Read` or `Stopped`, as `append_root` does.
+    /// `Read` or `Stopped`, as `append_root` does. After `Read` or
+    /// `Stopped` the event may be on the disk all the same, and a later call
+    /// then returns its repository.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no route or command records a repository yet")
