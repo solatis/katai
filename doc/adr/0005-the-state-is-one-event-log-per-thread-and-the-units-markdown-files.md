@@ -518,14 +518,16 @@ forgotten at a restart is in the server's memory alone.
   looks at none, because the file is replaced by a rename and is never
   half written (owner, 2026-12-11).
 - **A repository is known by its main checkout first, and by its remote
-  second.** Its folder in the data folder is named once, at the first
-  call, by the name of the main checkout's folder and the first six
-  characters of the SHA-256 of that checkout's path, as
-  `repos/feed-518cce/`. The owner picked that form from another tool that
-  he uses (owner, 2026-12-09). So the name is readable, two repositories
-  never share a folder, also where one takes a remote name that another
-  had, and a search for `518cce` finds one repository. The event of the
-  repository keeps the folder's name. A checkout that is moved, and a
+  second.** The remote finds the repository again after its checkout was
+  moved. Its folder in the data folder is named once, at the first call, by
+  the name of the main checkout's folder and the first six characters of the
+  SHA-256 of that checkout's path, as `repos/feed-518cce/`. The owner picked
+  that form from another tool that he uses (owner, 2026-12-09). So the name
+  is readable, and two repositories do not share a folder, also where one
+  takes a remote name that another had. Only two repositories whose
+  checkouts have folders of one name could share it, with a chance of one in
+  sixteen million. A search for `518cce` finds one repository. The event of
+  the repository keeps the folder's name. A checkout that is moved, and a
   remote that is added, renamed or moved later, is one more event and
   leaves the folder where it is, so no unit loses its files, and the
   characters then no longer follow from the path. A folder that is no
