@@ -58,8 +58,8 @@ pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
 
-/// Draws a resolved path by reading a drawn text as JSON, which is the
-/// only way that one is built.
+/// Draws a resolved path by reading a drawn text as JSON, because
+/// `resolve_folder` needs a folder that exists.
 pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
@@ -884,8 +884,8 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
                 model: Some("a-model".to_owned()),
                 effort: Some(Effort::XHigh),
             }),
-            // Only the read of JSON builds a `ResolvedPath`, as the read of
-            // a line does.
+            // The path is read from JSON, because `resolve_folder` needs a
+            // folder that exists.
             folder: Some(
                 serde_json::from_value(Value::String("/Users/a/feed".to_owned())).unwrap(),
             ),
@@ -1018,8 +1018,8 @@ fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
             "a run started",
             RunStarted {
                 stage: "build".to_owned(),
-                // Only the read of JSON builds a `ResolvedPath`, as the
-                // read of a line does.
+                // The path is read from JSON, because `resolve_folder`
+                // needs a folder that exists.
                 checkout: serde_json::from_value(Value::String("/Users/a/feed".to_owned()))
                     .unwrap(),
             }

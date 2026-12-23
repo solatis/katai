@@ -259,28 +259,28 @@ proptest::proptest! {
 }
 
 #[test]
-fn resolve_checkout_gives_one_path_for_two_spellings_on_disk() {
+fn resolve_folder_gives_one_path_for_two_spellings_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let feed = tmp.path().join("feed");
     fs::create_dir(&feed).unwrap();
     let other = tmp.path().join("feed").join("..").join("feed");
     assert_eq!(
-        resolve_checkout(&other).unwrap(),
-        resolve_checkout(&feed).unwrap()
+        resolve_folder(&other).unwrap(),
+        resolve_folder(&feed).unwrap()
     );
 }
 
 #[cfg(unix)]
 #[test]
-fn resolve_checkout_follows_a_link_on_disk() {
+fn resolve_folder_follows_a_link_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let feed = tmp.path().join("feed");
     fs::create_dir(&feed).unwrap();
     let alias = tmp.path().join("alias");
     std::os::unix::fs::symlink(&feed, &alias).unwrap();
     assert_eq!(
-        resolve_checkout(&alias).unwrap(),
-        resolve_checkout(&feed).unwrap()
+        resolve_folder(&alias).unwrap(),
+        resolve_folder(&feed).unwrap()
     );
 }
 

@@ -599,8 +599,8 @@ impl DrawnHistory {
         let run_started = || {
             Event::from(RunStarted {
                 stage: RUN_STAGES[0].to_owned(),
-                // Only the read of JSON builds a `ResolvedPath`, as the read
-                // of a line does.
+                // The path is read from JSON, because `resolve_folder` needs
+                // a folder that exists.
                 checkout: serde_json::from_value("/a".into()).unwrap(),
             })
         };

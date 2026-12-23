@@ -329,14 +329,6 @@ pub fn katai_paths(
     })
 }
 
-/// The path of a repository's main checkout, the folder that `git clone`
-/// made and not a linked worktree, resolved through every link to its full
-/// form, as UTF-8 with forward slashes. The read of a log takes any text
-/// as one and does not check its form, because only katai writes a log.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct MainCheckoutPath(String);
-
 /// Spells a resolved path as katai stores it: UTF-8, with forward slashes.
 /// Fails with `PathNotUtf8` where the path is not UTF-8.
 fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
@@ -354,12 +346,20 @@ fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
     })
 }
 
-/// Resolves a main checkout's path, through each link and to its full form,
-/// and spells it as `to_slash` does. The caller finds the main checkout
-/// first, because a linked worktree's path would give another folder name.
+/// The path of a folder, resolved through every link to its full form, as
+/// UTF-8 with forward slashes. An event holds the folder that a session
+/// worked in as a `ResolvedPath`, and that folder may be a linked worktree
+/// (ADR-5). `resolve_folder` builds one from a folder on the disk. The read
+/// of a log takes any text as one and does not check its form, because only
+/// katai writes a log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ResolvedPath(String);
+
+/// Resolves a checkout's path, through each link and to its full form.
 /// Fails with `CheckoutUnreadable` where the folder cannot be read, and with
 /// `PathNotUtf8` where its resolved path is not UTF-8.
-pub fn resolve_checkout(p: &Path) -> Result<MainCheckoutPath, FoldersError> {
+pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
     // the same text at every call, and the repository's folder name comes
@@ -368,19 +368,25 @@ pub fn resolve_checkout(p: &Path) -> Result<MainCheckoutPath, FoldersError> {
         path: p.to_path_buf(),
         source,
     })?;
-    to_slash(&resolved).map(MainCheckoutPath)
+    to_slash(&resolved).map(ResolvedPath)
 }
 
-/// The path of a folder, resolved through every link to its full form, as
-/// UTF-8 with forward slashes. An event holds the folder that a session
-/// worked in as a `ResolvedPath`, and that folder may be a linked worktree
-/// (ADR-5). Only the read of a log builds one. It takes any text and does
-/// not check its form, because only katai writes a log. No function
-/// resolves a folder on the disk into one, so no caller of the log passes
-/// a session's folder.
+/// The path of a repository's main checkout, the folder that `git clone`
+/// made and not a linked worktree, in the form of a `ResolvedPath`. The read
+/// of a log takes any text as one and does not check its form, because only
+/// katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct ResolvedPath(String);
+pub struct MainCheckoutPath(String);
+
+impl MainCheckoutPath {
+    /// Takes the resolved path of a main checkout. The caller has found the
+    /// main checkout, because a linked worktree's path would give the
+    /// repository another folder name.
+    pub fn from_resolved(r: ResolvedPath) -> Self {
+        Self(r.0)
+    }
+}
 
 /// Names a repository's folder by the checkout's folder name and the first
 /// six hex characters of the SHA-256 of its resolved path, as `feed-887c83`
@@ -532,7 +538,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
     let mut names = Vec::new();
     for entry in entries {
         // An entry counts as a folder where it is a folder or a link to
-        // one, because a link is followed here as `resolve_checkout` follows
+        // one, because a link is followed here as `resolve_folder` follows
         // it.
         let path = entry.path();
         let is_folder = match fs::metadata(&path) {
