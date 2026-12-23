@@ -158,9 +158,7 @@ async fn serve_append<L: Folds>(
     }
 
     // 3. write and sync, or truncate
-    // The open log's end is the synced offset, because the writer
-    // publishes each end that it reaches.
-    let (path, log, synced) = (path.to_path_buf(), log.clone(), open.end());
+    let (path, log) = (path.to_path_buf(), log.clone());
     let written = run_blocking(move || write_or_truncate(m.write, open, &path, log, synced)).await;
     let (open, recorded) = match written {
         Ok(done) => done,
