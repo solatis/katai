@@ -356,10 +356,11 @@ fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
 #[serde(transparent)]
 pub struct ResolvedPath(String);
 
-/// Resolves a checkout's path, through each link and to its full form.
+/// Resolves the path of a folder, through each link and to its full form.
 /// Fails with `CheckoutUnreadable` where the path does not resolve, as for a
 /// folder that is gone, and with `PathNotUtf8` where its resolved path is not
-/// UTF-8.
+/// UTF-8. The first error speaks of a checkout, because every caller passes
+/// one.
 pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
@@ -372,8 +373,8 @@ pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
     to_slash(&resolved).map(ResolvedPath)
 }
 
-/// The path of a repository's main checkout, the folder that `git clone`
-/// made and not a linked worktree, in the form of a `ResolvedPath`. The read
+/// The path of a repository's main checkout, as git names it, and not of a
+/// linked worktree, in the form of a `ResolvedPath`. The read
 /// of a log takes any text as one and does not check its form, because only
 /// katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -400,9 +401,9 @@ pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
             .filter(|n| !n.is_empty())
             .unwrap_or(ROOT_NAME);
     let d = Sha256::digest(c.0.as_bytes());
-    // The first three bytes give six hex characters, short enough to type
-    // into a search, which two repositories of one user share with a chance
-    // of one in sixteen million (ADR-5).
+    // The first three bytes give six hex characters. A person can type them
+    // into a search, and two repositories share them with a chance of one in
+    // sixteen million (ADR-5).
     format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
 }
 
