@@ -63,7 +63,8 @@ server.
   git and does not wait for a process that git started.
 - A failed run keeps its reason. An exit keeps its status and its message.
   katai does not tell a refusal by a sandbox or by the network apart from
-  other failures, because git exits with the same status for all of them.
+  other failures, because git exits with 128 for those and for many others,
+  and only the wording of its message differs.
 - git prints English messages, does not ask for a password on the terminal
   and takes no optional lock. It gets none of the variables that name
   another repository, such as `GIT_DIR`, which git sets for
@@ -94,7 +95,8 @@ server.
   a daemon running on purpose. On the other systems it puts git into a process
   group of its own, where git misses the Ctrl-C that ends katai.
 - The crate `which` for the search. Rejected by the session: on Windows it
-  takes any file with an ending as a program.
+  takes any file with an ending as a program, and it finds nothing where
+  `PATHEXT` is not set.
 - A second YAML crate that reads the settings into types, beside the crate
   that changes the file. Rejected by the owner (2026-12-11), because two
   parsers can disagree about one file.
@@ -117,6 +119,24 @@ server.
 - The versions of the crates are pinned and their licences and advisories
   are checked in CI, as
   [0013](0013-ci-builds-tests-and-releases-the-binary.md) says.
+- The list of the usual install folders has to be kept up to date. An
+  install of Git for Windows for one user, below `%LOCALAPPDATA%`, is found
+  only through the search path.
+- A user whose only git lies behind a relative entry of the search path gets
+  the error that lists the folders.
+- With a short search path, git does not find a helper that lies in its own
+  folder, such as `git-lfs`.
+- On macOS `/usr/bin/git` is there also without the developer tools. git
+  then counts as found, and each run fails with the text that names the
+  missing tools.
+- Two waits have no limit: the start of git in a folder of a drive that
+  hangs, and the end of a git that hangs on it.
+- A helper that git started, such as ssh, can go on for a while after the
+  limit, and on Windows so can the real git behind `cmd\git.exe`.
+- A user who points git at a repository by `GIT_DIR` alone cannot use katai
+  there.
+- The first caller that has to tell a refusal by a sandbox or by the network
+  apart adds a case to the error.
 - That pulldown-cmark gives the whole first line of a fence, and byte
   ranges for text of more than one byte per character, is read in its
   documentation and not run. The first work item that parses a document tests
