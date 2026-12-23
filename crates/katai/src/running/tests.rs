@@ -55,13 +55,12 @@ fn an_origin() -> Origin {
     }
 }
 
-/// Returns the path of the main checkout of the repository that `seen`
-/// gives for `name`.
+/// Returns the path of a main checkout whose folder is named `name`.
 fn path_of(name: &str) -> MainCheckoutPath {
     checkout_path_of(&format!("/src/{name}"))
 }
 
-/// Returns a repository seen of the repository `name`, whose main checkout
+/// Returns the event that records the repository `name`, whose main checkout
 /// is at `path_of(name)`.
 fn seen(name: &str) -> RepositorySeen {
     RepositorySeen {
@@ -88,10 +87,10 @@ fn line_count(path: &Path) -> usize {
         .count()
 }
 
-/// Checks what the projection of the root log, whose mailbox is `queries`,
-/// answers for the main checkout of each of `streams` after `events`, the
-/// events that the log holds: the repository that the stream's first event
-/// names, or none where the log does not hold that event yet.
+/// Asks the root log's projection, through its mailbox `queries`, for the
+/// repository of each of `streams`. The answer has to be the repository that
+/// the stream's first event names, or none where that event is not yet among
+/// `events`, the events that the log holds.
 fn check_root(
     rt: &Runtime,
     queries: &mpsc::UnboundedSender<QueryMessage<RootLog>>,
@@ -282,9 +281,10 @@ proptest! {
     }
 }
 
-/// How many main checkouts the property of the recorded repositories draws
-/// at most, and how many calls for each. The numbers are picked and not
-/// measured.
+/// How many main checkouts
+/// `a_checkout_is_one_repository_from_its_first_call_on_disk` draws at most,
+/// and how many calls of `find_or_record_repository` for each. The numbers
+/// are picked and not measured.
 const MAX_CHECKOUTS: usize = 3;
 const MAX_CALLS: usize = 4;
 
