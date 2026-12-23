@@ -1,8 +1,11 @@
-//! The tests of the programs.
+//! The tests of the programs. The runs start the real `git` of the machine.
 
 use super::*;
 use proptest::prelude::*;
 use std::fs;
+
+/// A limit that no run of these tests reaches unless it hangs.
+const AMPLE_TIMEOUT: Duration = Duration::from_mins(1);
 
 /// How many folders a drawn search has at most. It is small, so that a case
 /// that makes the folders on the disk stays fast.
@@ -123,4 +126,186 @@ proptest! {
         expected.extend(USUAL_FOLDERS.iter().map(PathBuf::from));
         prop_assert_eq!(program_folders(Some(&search_path)), expected);
     }
+}
+
+/// What a row of the table of runs expects.
+enum ExpectedRun {
+    Prints(&'static str),
+    PrintsFirst(&'static str),
+    Exits(i32),
+    DoesNotStart,
+}
+
+#[test]
+fn a_run_returns_the_output_or_its_reason() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let here = tmp.path();
+    let missing = here.join("missing");
+    let missing_git = Git {
+        program: missing.clone(),
+    };
+    let rows = [
+        (
+            "a version",
+            &git,
+            here,
+            &["--version"][..],
+            ExpectedRun::PrintsFirst("git version "),
+        ),
+        (
+            "an empty input",
+            &git,
+            here,
+            &["hash-object", "--stdin"],
+            // The id that git gives an empty file.
+            ExpectedRun::Prints("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n"),
+        ),
+        (
+            "a long error output before the output",
+            &git,
+            here,
+            // The error output is more than a pipe holds, so a reader of one
+            // pipe at a time would wait forever.
+            &[
+                "-c",
+                "alias.loud=!head -c 1000000 /dev/zero >&2; echo done",
+                "loud",
+            ],
+            ExpectedRun::Prints("done\n"),
+        ),
+        (
+            "a folder of no repository",
+            &git,
+            here,
+            &["rev-parse", "--git-dir"],
+            ExpectedRun::Exits(128),
+        ),
+        (
+            "a program that is not there",
+            &missing_git,
+            here,
+            &["--version"],
+            ExpectedRun::DoesNotStart,
+        ),
+        (
+            "a folder that is not there",
+            &git,
+            &missing,
+            &["--version"],
+            ExpectedRun::DoesNotStart,
+        ),
+    ];
+    for (name, git, folder, arguments, expected) in rows {
+        match (git.run(folder, arguments, AMPLE_TIMEOUT), expected) {
+            (Ok(got), ExpectedRun::Prints(text)) => {
+                assert_eq!(String::from_utf8(got).unwrap(), text, "{name}");
+            }
+            (Ok(got), ExpectedRun::PrintsFirst(text)) => {
+                assert!(got.starts_with(text.as_bytes()), "{name}: got {got:?}");
+            }
+            (Err(ProgramError::Exited { status, stderr, .. }), ExpectedRun::Exits(code)) => {
+                assert_eq!(status.code(), Some(code), "{name}");
+                assert!(!stderr.is_empty(), "{name}");
+            }
+            (Err(ProgramError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {}
+            (got, _) => panic!("{name}: got {got:?}"),
+        }
+    }
+}
+
+/// Draws lines of an error text that do not say why a program failed.
+fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
+    prop::collection::vec("|(warning|hint): [a-z]{1,8}", 0..4)
+}
+
+/// Draws the line that says why a program failed, or none.
+fn drawn_reason() -> impl Strategy<Value = Option<String>> {
+    prop::option::of("(fatal|error): [a-z]{1,8}")
+}
+
+proptest! {
+    #[test]
+    fn an_exit_shows_the_line_that_says_why(
+        before in drawn_other_lines(),
+        reason in drawn_reason(),
+    ) {
+        // The status of a success stands in for a failure's, because the
+        // text shows any status the same way.
+        let status = ExitStatus::default();
+        let lines: Vec<String> = before.iter().chain(&reason).cloned().collect();
+        let text = ProgramError::Exited {
+            program: PathBuf::from("git"),
+            arguments: vec![OsString::from("status")],
+            folder: PathBuf::from("repository"),
+            status,
+            stderr: lines.join("\n"),
+        }
+        .to_string();
+        let expected = reason
+            .or_else(|| before.into_iter().find(|l| !l.is_empty()))
+            .unwrap_or_else(|| status.to_string());
+        prop_assert!(text.contains(&expected), "{text:?} lacks {expected:?}");
+        prop_assert_eq!(text.lines().count(), 1);
+    }
+}
+
+#[test]
+fn a_late_run_ends_at_its_limit() {
+    let git = Git::find().unwrap();
+    let limit = Duration::from_secs(1);
+    // The shell that git starts goes on after git has ended, and holds the
+    // output open. Windows does not delete a folder that a process works in,
+    // so the run uses a folder that the test does not remove.
+    let start = Instant::now();
+    let got = git.run(
+        &env::temp_dir(),
+        &["-c", "alias.late=!sleep 10", "late"],
+        limit,
+    );
+    let elapsed = start.elapsed();
+    match got {
+        Err(ProgramError::TimedOut { timeout, .. }) => assert_eq!(timeout, limit),
+        got => panic!("got {got:?}"),
+    }
+    assert!(elapsed >= limit, "ended after {elapsed:?}");
+    // A run that waited for the output would last as long as the sleep.
+    assert!(elapsed < Duration::from_secs(8), "ended after {elapsed:?}");
+}
+
+#[test]
+fn a_run_changes_the_variables_it_names() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+
+    let of_every_run = git
+        .run(
+            tmp.path(),
+            &[
+                "-c",
+                "alias.variables=!echo $GIT_TERMINAL_PROMPT $GIT_OPTIONAL_LOCKS $LC_ALL",
+                "variables",
+            ],
+            AMPLE_TIMEOUT,
+        )
+        .unwrap();
+    assert_eq!(String::from_utf8(of_every_run).unwrap(), "0 0 C\n");
+
+    // cargo sets this variable for every test, so the test can remove a
+    // variable that is there without a change of its own process.
+    let removed = "CARGO_MANIFEST_DIR";
+    assert!(env::var_os(removed).is_some());
+    let named = run_program(&Invocation {
+        program: &git.program,
+        arguments: &[
+            "-c",
+            "alias.variables=!echo ${KATAI_TEST_SET-unset} ${CARGO_MANIFEST_DIR-unset}",
+            "variables",
+        ],
+        folder: tmp.path(),
+        variables: &[("KATAI_TEST_SET", Some("given")), (removed, None)],
+        timeout: AMPLE_TIMEOUT,
+    })
+    .unwrap();
+    assert_eq!(String::from_utf8(named).unwrap(), "given unset\n");
 }
