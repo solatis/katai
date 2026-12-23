@@ -236,7 +236,8 @@ alone. The [stages document](stages.md) says when such a run ends.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions
    leads to, and a call of the codebase analysis skips that check. For both, it
-   checks that each option has the type the step takes. Where the step earns a status, such as
+   checks that each option has the type the step takes, and refuses a call
+   that leads to a step that is not built. Where the step earns a status, such as
    `approved`, and the stages ask on the web, it checks what the status
    rests on, which is the owner's decision on the latest message that the
    step's definition names, posted for the unit's run of that stage. It
@@ -259,9 +260,10 @@ alone. The [stages document](stages.md) says when such a run ends.
    about them, all work items of the unit. The server applies the event to
    its state. A call of the step that the run is at writes no event, and a
    call of the codebase analysis keeps no version and writes no event.
-5. It puts the step's text together: the templates that the repository
-   state, the run state and the session's capabilities call for, with the
-   values filled in, and the command of each transition.
+5. It puts the step's text together: the frame above the first step of a
+   run, the templates that the repository state, the run state and the
+   session's capabilities call for, with the values filled in, the shared
+   rules that the step needs, and the command of each transition.
 6. The command prints the text.
 
 ## A message, from the post to the session's next turn

@@ -125,7 +125,10 @@ step needs, and they forbid nothing. A step refuses to go on where an
 artifact that it requires is missing (owner, 2026-12-22).
 
 The frame of a stage is printed once per run. It has two parts: one that
-every stage shares, written once, and one that only that stage has.
+every stage shares, written once, and one that only that stage has. The
+shared part says how to read a step and run its commands, which checkout,
+repository and unit the run is for, who the owner is, and what a session
+writes between commands.
 
 A transition is written as `label -> destination`. The program prints
 each transition of a step whose condition holds, in the order of the cell,
@@ -146,6 +149,26 @@ this for review", and the session takes the transition that fits his
 answer. Nothing below depends on the web, because `review` takes the
 owner's reply the same way whether it arrives on the web or in the
 session.
+
+### The shared rules
+
+The stages share two sets of rules, one for asking the owner and one for
+writing to the owner. The definition of a step lists the sets that the step
+needs, and the step prints them below its own texts
+([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+A step that asks the owner anything, or that shows something and waits for
+the owner's answer, has both sets. A step that only tells the owner
+something has the rules for writing, and any other step has none.
+
+| Stage         | Asking and writing                                   | Writing only                          | None                                                    |
+| ------------- | ---------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
+| setup         | `confirm`                                            | none                                  | `detect`                                                |
+| seed          | `intake`, `backlog`, `select`, `research`, `clarify` | none                                  | `triage`, `breakdown`, `brief`                          |
+| plan          | `clarify`, `review`                                  | `report`                              | `tickets`, `rules`, `draft`, `verify`, `revise`         |
+| build         | `queue`, `implement`, `verify`, `ci`, `review`       | `report`                              | `open-pr`, `revise`, `rule-change`                      |
+| retrospective | `select`                                             | `report`                              | `collect`, `draft`, `record`                            |
+| merge         | `backport`, `close-milestone`                        | `queue`, `complete`, `wait`, `report` | `land`, `trigger-ci`, `close-ticket`, `remove-worktree` |
+| every stage   | none                                                 | none                                  | `handover`                                              |
 
 ### setup
 
