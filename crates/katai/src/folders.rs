@@ -373,10 +373,10 @@ pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
     to_slash(&resolved).map(ResolvedPath)
 }
 
-/// The path of a repository's main checkout, as git names it, and not of a
-/// linked worktree, in the form of a `ResolvedPath`. The read
-/// of a log takes any text as one and does not check its form, because only
-/// katai writes a log.
+/// The path of the folder that git takes for a repository's main checkout. It
+/// has the form of a `ResolvedPath` and is never the path of a linked
+/// worktree. The read of a log takes any text as one and does not check its
+/// form, because only katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct MainCheckoutPath(String);
