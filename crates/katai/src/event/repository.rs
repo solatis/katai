@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RootLog};
-use crate::folders::CheckoutPath;
+use crate::folders::MainCheckoutPath;
 
 /// The program saw a repository for the first time, or saw it again at
 /// another path or with another remote (ADR-5).
@@ -16,7 +16,7 @@ pub struct RepositorySeen {
     /// was first seen. The name never changes after that.
     pub repository: String,
     /// The resolved path of its main checkout.
-    pub checkout: CheckoutPath,
+    pub checkout: MainCheckoutPath,
     /// Its remote, where one is known, as text whose form this type does
     /// not check.
     #[serde(default, skip_serializing_if = "Option::is_none")]

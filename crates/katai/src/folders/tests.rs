@@ -224,7 +224,7 @@ fn repository_folder_name_of_known_paths() {
         rows.push(("a backslash in a name", r"/srv/a\b/feed", "feed-618f15"));
     }
     for (name, path, expected) in rows {
-        let c = CheckoutPath(to_slash(Path::new(path)).unwrap());
+        let c = MainCheckoutPath(to_slash(Path::new(path)).unwrap());
         assert_eq!(repository_folder_name(&c), expected, "{name}");
     }
 }
@@ -235,7 +235,7 @@ fn to_slash_spells_a_windows_path_with_forward_slashes() {
     let s = to_slash(Path::new(r"C:\work\feed")).unwrap();
     assert_eq!(s, "C:/work/feed");
     // The start of `printf 'C:/work/feed' | shasum -a 256`.
-    assert_eq!(repository_folder_name(&CheckoutPath(s)), "feed-15f489");
+    assert_eq!(repository_folder_name(&MainCheckoutPath(s)), "feed-15f489");
 }
 
 proptest::proptest! {
@@ -248,7 +248,7 @@ proptest::proptest! {
         )
     ) {
         let path = format!("/{}", components.join("/"));
-        let c = CheckoutPath(to_slash(Path::new(&path)).unwrap());
+        let c = MainCheckoutPath(to_slash(Path::new(&path)).unwrap());
         let folder = repository_folder_name(&c);
         let (name, hash) = folder.rsplit_once('-').unwrap();
         proptest::prop_assert_eq!(name, components.last().unwrap().as_str());

@@ -335,7 +335,7 @@ pub fn katai_paths(
 /// as one and does not check its form, because only katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct CheckoutPath(String);
+pub struct MainCheckoutPath(String);
 
 /// Spells a resolved path as katai stores it: UTF-8, with forward slashes.
 /// Fails with `PathNotUtf8` where the path is not UTF-8.
@@ -359,7 +359,7 @@ fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
 /// first, because a linked worktree's path would give another folder name.
 /// Fails with `CheckoutUnreadable` where the folder cannot be read, and with
 /// `PathNotUtf8` where its resolved path is not UTF-8.
-pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
+pub fn resolve_checkout(p: &Path) -> Result<MainCheckoutPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
     // the same text at every call, and the repository's folder name comes
@@ -368,7 +368,7 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
         path: p.to_path_buf(),
         source,
     })?;
-    to_slash(&resolved).map(CheckoutPath)
+    to_slash(&resolved).map(MainCheckoutPath)
 }
 
 /// The path of a folder, resolved through every link to its full form, as
@@ -385,7 +385,7 @@ pub struct ResolvedPath(String);
 /// Names a repository's folder by the checkout's folder name and the first
 /// six hex characters of the SHA-256 of its resolved path, as `feed-887c83`
 /// for `/Users/a/feed`.
-pub fn repository_folder_name(c: &CheckoutPath) -> String {
+pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
     // `/` and `C:/` have no last component.
     let name =
         c.0.rsplit('/')

@@ -11,7 +11,7 @@ pub(crate) use super::work_item::{
 use super::work_item::{drawn_work_item, drawn_work_items};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
-use crate::folders::CheckoutPath;
+use crate::folders::MainCheckoutPath;
 use crate::slug::Slug;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
@@ -51,10 +51,10 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
     }
 }
 
-/// Draws a checkout's path by reading a drawn text as JSON, as the read of
+/// Draws a main checkout's path by reading a drawn text as JSON, as the read of
 /// a line does, because the folders code builds one only from a folder on
 /// the disk.
-pub(crate) fn a_checkout_path() -> impl Strategy<Value = CheckoutPath> {
+pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
 

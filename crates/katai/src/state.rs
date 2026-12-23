@@ -21,8 +21,8 @@ use crate::event::{
     RootLog, RunId, StepInvoked, WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
 };
 use crate::folders::{
-    CheckoutPath, FoldersError, ResolvedPath, WorkUnitKey, claim_work_unit_folder, list_work_units,
-    make_folder, root_log_path, work_unit_log_path, work_units_folder,
+    FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
+    list_work_units, make_folder, root_log_path, work_unit_log_path, work_units_folder,
 };
 use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
 use crate::slug::Slug;
@@ -33,7 +33,7 @@ pub(crate) mod tests;
 /// A repository as its latest event names it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repository {
-    pub checkout: CheckoutPath,
+    pub checkout: MainCheckoutPath,
     pub remote: Option<String>,
 }
 
