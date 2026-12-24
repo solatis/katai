@@ -165,8 +165,8 @@ fn print_warnings(warnings: &[String]) {
 /// the server `r`: its address, its katai version, `API_PREFIX` and its data
 /// folder. The fifth is the calling session in the server's answer `s`.
 fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
-    // The session's id comes from a variable whose text katai does not check,
-    // so it can hold a control character, such as a tab.
+    // A session's id can hold a control character that a header carries, such
+    // as a tab.
     let session = s.session.as_ref().map_or_else(
         || "none".to_owned(),
         |a| escape_control_characters(&format!("{} {}", a.name, a.session)),
