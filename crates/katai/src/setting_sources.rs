@@ -36,10 +36,10 @@ fn settings_of_a_repository() -> impl Iterator<Item = &'static UntypedKey<Settin
 }
 
 /// Parses the settings of a repository from the text of its settings file.
-/// Fails with the first error of three kinds, in this order: a text that is
-/// not one YAML document with keys at its top, an unknown key, and a wrong
-/// value. Of several wrong values, the first in the order of `ALL_SETTINGS` is
-/// reported.
+/// A text without keys gives no value. Fails with the first error of three
+/// kinds, in this order: a text whose form is wrong, such as a second document
+/// or a list at its top, an unknown key, and a wrong value. Of several wrong
+/// values, the first in the order of `ALL_SETTINGS` is reported.
 pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseError> {
     // The file knows the lines and the list of the settings knows the types,
     // so we go through the settings and look each one up in the file.
@@ -158,8 +158,9 @@ impl Error for SettingsLoadError {
 
 /// Reads the values of each scope for one lookup: the user's file, then the
 /// repository's, then the plan. The order only decides which error is reported
-/// where several files are wrong. Fails with the first file that the system
-/// does not read or whose content is wrong. It hands no values on then,
+/// where several files are wrong. A missing settings file gives no value, and a
+/// missing plan is an error. Fails with the first file that the system does
+/// not read or whose content is wrong. It hands no values on then,
 /// because a lookup would find the value of a wider scope, which the owner did
 /// not mean (ADR-19).
 pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
