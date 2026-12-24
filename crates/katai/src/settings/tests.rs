@@ -100,8 +100,9 @@ struct DrawnRole {
     effort: DrawnKey<&'static str>,
 }
 
-/// A settings file in block style, with a comment above and beside each
-/// value that it holds.
+/// A settings file in block style. It has comments above its keys, beside
+/// them and beside its hosts, and each comment names what it belongs to, so
+/// that a test can look for it after a change.
 #[derive(Debug, Clone)]
 struct DrawnFile {
     /// The number of comment lines at the top of the file.
@@ -200,7 +201,8 @@ impl DrawnServer {
         }
     }
 
-    /// The same values on one line in flow style, without comments.
+    /// Writes the same values on one line in flow style, without comments. A
+    /// key without a value is left out, which a read takes for the same.
     fn flow_line(&self) -> String {
         let hosts: Vec<String> = self.hosts.iter().map(DrawnHost::spelled).collect();
         let keys = [
@@ -261,7 +263,7 @@ impl DrawnRole {
         });
     }
 
-    /// The same role on one line in flow style, without comments.
+    /// Writes the same role on one line in flow style, without comments.
     fn flow_text(&self, role: &str) -> String {
         let effort = self
             .spelled_effort()
@@ -327,8 +329,9 @@ impl DrawnFile {
         self.join(&self.lines().lines)
     }
 
-    /// The same values with each section on one line in flow style, without
-    /// comments.
+    /// Writes the same values with each section on one line in flow style,
+    /// without comments. It names both agents, so that a read also meets an
+    /// agent without a role, as `codex: {}`.
     fn flow_text(&self) -> String {
         let server = self.server.as_ref().map_or_default(DrawnServer::flow_line);
         let agents: Vec<String> = AGENT_WORDS
@@ -513,6 +516,8 @@ fn drawn_server() -> impl Strategy<Value = DrawnServer> {
 fn drawn_file() -> impl Strategy<Value = DrawnFile> {
     (
         0usize..3,
+        // Most files have the section, because the tests of its keys and its
+        // hosts say nothing on a file without it.
         prop::option::weighted(0.85, drawn_server()),
         prop::collection::btree_map(drawn_role_words(), drawn_role(), 0..=4),
         any::<bool>(),
@@ -538,7 +543,8 @@ fn names_below(path: &str, names: &[&str]) -> Vec<String> {
 }
 
 /// The texts that are no single word, so a model and an effort refuse each.
-/// The list spans two lines.
+/// The last text is a list over two lines, which an error still shows in one
+/// line.
 const NO_SINGLE_WORD: [&str; 6] = [
     "two words",
     "[a]",
@@ -619,6 +625,7 @@ proptest! {
     fn an_unknown_key_is_refused_with_its_name_and_its_line(
         file in drawn_file(),
         name in "[a-z]{3,10}".prop_filter("a known name", |n| {
+            // The pattern has no `_`, so it never draws `public_url`.
             let known = ["server", "bind", "hosts", "models", "model", "effort"];
             !known.iter().chain(&AGENT_WORDS).chain(&ROLE_WORDS).any(|k| k == n)
         }),
@@ -717,8 +724,8 @@ fn read_settings_names_nothing_for_a_file_without_a_value() {
     }
 }
 
-/// The parse errors in the form of a file, which no drawn file has. The
-/// properties above cover a parse error in a value or a key.
+/// A file is refused with the error and the line of its row, in one line that
+/// names the file. The properties above draw none of these faults.
 #[test]
 fn read_settings_refuses_a_file_of_the_wrong_form() {
     let not_yaml_at = |line| ParseError::NotYaml {
@@ -769,7 +776,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             expected_mapping(Some("models.codex.judge"), 5, &judge_keys),
         ),
         (
-            "a key that spans two lines",
+            "a key whose text holds a line break",
             b"server:\n  \"a\\nb\": x\n",
             ParseError::UnknownKey {
                 key: "server.a\nb".to_owned(),
@@ -777,6 +784,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
                 known: SERVER_KEY_NAMES.map(str::to_owned).to_vec(),
             },
         ),
+        // The error names the line of the role's first key.
         (
             "an effort without a model",
             b"models:\n  codex:\n    judge:\n      effort: high\n",
@@ -906,7 +914,8 @@ fn role_model(value: &RoleValue) -> RoleModel {
 }
 
 impl DrawnChange {
-    /// Builds the change as a caller does that read `read` from the file.
+    /// Builds the change for a caller that found the settings `read` in the
+    /// file and expects them there.
     fn change(&self, file: &DrawnFile, read: &UserSettings) -> Change {
         let hosts = self.hosts.as_ref().map(|(fates, added)| {
             let edits_of_listed = file.hosts().iter().zip(fates).filter_map(|(h, f)| match f {
@@ -1100,8 +1109,9 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
 }
 
 /// Returns a value of a role that differs from `in_file`: `drawn`, or
-/// another one where the two are equal. Eight roles that `prop_assume` all
-/// had to find different would reject most draws.
+/// another one where the two are equal. A `prop_assume` would drop each draw
+/// in which one of the eight roles is equal, which is most of them, because
+/// a role is often absent on both sides.
 fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleModel> {
     if drawn.as_ref() != in_file {
         return drawn;
@@ -1155,6 +1165,8 @@ proptest! {
         for comment in drawn.comments_after(&file).iter().chain(&kept) {
             prop_assert!(new_text.contains(comment), "{} is gone from {:?}", comment, new_text);
         }
+        // ADR-7 says which comments go with a role and with its effort. It
+        // says nothing of a removed key of the server.
         for comment in &gone {
             prop_assert!(!new_text.contains(comment), "{} is still in {:?}", comment, new_text);
         }
@@ -1435,6 +1447,7 @@ fn the_first_model_makes_its_sections() {
             Some("models:\n  # codex:\n  #   judge:\n"),
             format!("{made}  # codex:\n  #   judge:\n"),
         ),
+        // A section in flow style takes the role in the same style.
         (
             "an agent with no role",
             Some("models:\n  claude-code: {}\n"),
