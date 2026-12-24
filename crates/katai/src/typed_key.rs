@@ -1,8 +1,8 @@
 //! The typed key of a value that is read from a text: a value of the run
-//! state, or a setting of the stages. A key is declared once with its name and the type of its value.
-//! A map such as the run state keeps values of different types, each under
-//! the name of its key, and a read through the key gives a value back in its
-//! type.
+//! state, or a setting of the stages. A key is declared once with its name
+//! and the type of its value. A map such as the run state keeps values of
+//! different types, each under the name of its key, and a read through the
+//! key gives a value back in its type.
 //! The module is no part of the step engine, `steps.rs`, because a key says
 //! nothing about steps.
 
@@ -14,15 +14,15 @@ use crate::slug::Slug;
 use crate::word_enum::WordEnum;
 
 /// A type whose values are read from a text and written as one, such as a
-/// value that a session reports as the text of an option. `parse` turns the
-/// text into the value, or into `None` where the text is no value of the
-/// type. The caller builds the error with the name of the key.
-/// `to_text` gives the text that `parse` turns back into the same value.
-/// `choices` lists the words that a text is picked from, and is empty for a
-/// type without listed words.
+/// value that a session reports as the text of an option.
 pub trait TextSerializable: Any + Clone + fmt::Debug + Send + Sync {
+    /// Turns `text` into the value, or returns `None` where `text` is no value
+    /// of the type. The caller builds the error with the name of the key.
     fn parse(text: &str) -> Option<Self>;
+    /// Returns the text that `parse` turns back into the same value.
     fn to_text(&self) -> String;
+    /// Returns the words that a text is picked from, and none for a type
+    /// without listed words.
     fn choices() -> Vec<&'static str> {
         Vec::new()
     }

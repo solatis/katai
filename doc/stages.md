@@ -397,9 +397,10 @@ finds it needs in the middle of a stage is asked at that step, with the
   work item.
 - A value of the wrong type, or at a scope that the setting may not have, is
   an error, and no wider scope is asked in its place.
-- The owner of any repository can answer a setting that is asked at `setup`,
-  with a value such as `none` or, in prose, "nobody" where the repository has
-  nothing, because `start` runs `setup` as long as the setting is missing.
+- Every repository has an answer to a setting that is asked at `setup`,
+  because `start` runs `setup` as long as the setting is missing. Where the
+  repository has nothing, the answer says so, as `none` or, in prose,
+  "nobody".
 - A skill that is named for a kind of step takes that step, whatever the word
   of the merge style, the CI or the ticket tracker says. The word `skill`
   says that the repository has no way of its own. A step that finds the word

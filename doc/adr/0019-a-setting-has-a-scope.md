@@ -76,13 +76,17 @@ which only the seed read, or it was asked again and kept nowhere:
   with the design (owner, 2026-12-18): it is a fact about the user.
 - **A setting that lists the release lines, which are further branches such
   as `3.14.x`.** Every work item would land on each of them, or a rule per
-  line would say which ones do. Rejected by the owner (owner, 2026-12-24): a cherry-pick
-  is outside the scope of katai for now. The owner gives up the decision of
-  2026-12-20 that katai also backports a pull request that was merged outside
-  the stages.
+  line would say which ones do. Rejected by the owner (owner, 2026-12-24): a
+  cherry-pick is outside the scope of katai for now. The owner gives up the
+  decision of 2026-12-20 that katai also backports a pull request that was
+  merged outside the stages.
 - **A wrong value that is passed over for a wider scope.** Rejected by the
   session that wrote this record: a stage would run on a value that the owner
   did not mean.
+- **A check of the value in the lookup.** Rejected by the session that wrote
+  this record: a wrong value would show only for the settings that a stage
+  happens to read, and the place that hands the value in still knows the file
+  and the line.
 
 ## Consequences
 

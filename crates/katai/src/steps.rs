@@ -17,9 +17,8 @@
 //! for the run state and the capabilities of the calling session. The module
 //! `format` writes such an answer as the text that a session reads.
 //! A run keeps each value under the name of its key, in a map of the same
-//! form, `RunState`, whatever its stage. A key is declared once with its name
-//! and its type, and a read through the key gives the value back as that
-//! type.
+//! form, `RunState`, whatever its stage. The module `typed_key` says what a
+//! key is.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

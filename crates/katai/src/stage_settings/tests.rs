@@ -44,8 +44,8 @@ const fn model(name: &'static str) -> DocumentedSetting {
         // effort.
         texts: &["session", "opus", "opus high", "session none"],
         listed: false,
-        // Blanks, a word that is no effort, a third word, and an effort after
-        // anything but one space.
+        // The pattern draws blanks, a second word that is no effort, a third
+        // word, or an effort after anything but one space.
         wrong_text: "[ \t\n]{0,3}|[a-z]{1,5} [A-Z]{1,5}|[a-z]{1,5} high [a-z]{1,5}|[a-z]{1,5}(  |\t|\n)high",
     }
 }
@@ -58,8 +58,8 @@ const fn listed(name: &'static str, words: &'static [&'static str]) -> Documente
         ask_policy: AskPolicy::UpFront,
         texts: words,
         listed: true,
-        // Blanks, a word in capitals, which no list has, and two words. The
-        // CI and the ticket tracker take each of the two alone, so there only
+        // The pattern draws blanks, a word in capitals, which no list has, or
+        // two words. The CI and the ticket tracker take each of the two alone, so there only
         // their number is wrong.
         wrong_text: "[ \t\n]{0,3}|[A-Z]{1,8}|(skill|none)[ \t\n](skill|none)",
     }
@@ -86,7 +86,7 @@ const fn skill(name: &'static str) -> DocumentedSetting {
         ask_policy: AskPolicy::UpFront,
         texts: &["none", "deploy"],
         listed: false,
-        // Blanks and two words.
+        // The pattern draws blanks or two words.
         wrong_text: "[ \t\n]{0,3}|[a-z]{1,5}[ \t\n][a-z]{1,5}",
     }
 }
@@ -108,7 +108,7 @@ const DOCUMENTED: &[DocumentedSetting] = &[
         ask_policy: AskPolicy::UpFront,
         texts: &["main", "release/3.x"],
         listed: false,
-        // Blanks, two words, and a word after `-`.
+        // The pattern draws blanks, two words, or a word after `-`.
         wrong_text: "[ \t\n]{0,3}|[a-z]{1,5}[ \t\n][a-z]{1,5}|-[a-z]{0,5}",
     },
     listed(
@@ -415,6 +415,13 @@ fn branch_at(i: usize) -> BranchName {
 proptest! {
     #[test]
     fn the_narrowest_scope_that_gives_a_value_wins(given in drawn_given()) {
+        // 1. We give both neighbours of the tested name a value at each
+        //    scope.
+        // 2. We put the drawn values into two sets.
+        // 3. We work out from the draw which value wins.
+        // 4. We merge the sets and look the setting up.
+
+        // 1. fill the neighbours
         let mut first = LayeredSettings::default();
         let mut second = LayeredSettings::default();
         for scope in EVERY_SCOPE {
@@ -422,6 +429,8 @@ proptest! {
                 first.insert(scope, s, FreeText("other".to_owned())).unwrap();
             }
         }
+
+        // 2. put the drawn values in
         for (i, g) in given.iter().enumerate() {
             let set = if g.in_second { &mut second } else { &mut first };
             let done = if g.as_text {
@@ -432,6 +441,7 @@ proptest! {
             prop_assert_eq!(done, Ok(()));
         }
 
+        // 3. work out the winner
         // `EVERY_SCOPE` lists the scopes from the narrowest to the widest, so
         // the first scope with a value is the one that wins. Within one scope
         // the second set wins, and within one set the value put in last.
@@ -444,6 +454,8 @@ proptest! {
             .into_iter()
             .find_map(|scope| last_at(scope, true).or_else(|| last_at(scope, false)))
             .map(branch_at);
+
+        // 4. merge and look up
         let merged = first.merge(second);
         prop_assert_eq!(merged.resolve(&TESTED), expected.as_ref());
     }

@@ -18,9 +18,8 @@ use crate::word_enum::WordEnum;
 mod tests;
 
 /// Where a setting holds, from the narrowest scope to the widest. The order
-/// of the cases is the order of the lookup. A repository has many work units,
-/// and a work unit is one piece of work, cut into work items that each merge
-/// on their own.
+/// of the cases is the order of the lookup. `doc/overview.md` says what a unit
+/// and its work items are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SettingScope {
     WorkItem,
@@ -83,9 +82,8 @@ impl TextSerializable for FreeText {
 /// The text of a setting that names no skill.
 const NO_SKILL: &str = "none";
 
-/// The name of a skill, which is one word. It is never `none`, which the
-/// `parse` of an optional skill, the one function that makes a name, reads as
-/// no skill.
+/// The name of a skill, which is one word. It is never `none`. Only the
+/// `parse` of an optional skill makes a name, and it reads `none` as no skill.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillName(String);
 
@@ -113,8 +111,7 @@ pub enum MergeStyle {
     FastForward,
     MergeCommit,
     /// None of the other styles fits the repository. The skill of
-    /// `MERGE_SKILL` lands the pull request, and where none is named, the step
-    /// asks for one.
+    /// `MERGE_SKILL` lands the pull request.
     Skill,
 }
 
@@ -143,8 +140,7 @@ pub enum CiProvider {
     /// The agent runs the checks itself, on this machine.
     LocalCommands,
     /// Neither GitHub nor the agent checks a pull request. The skill of
-    /// `CI_SKILL` takes the step, and where none is named, the step asks for
-    /// one.
+    /// `CI_SKILL` takes the step.
     Skill,
     None,
 }
@@ -167,8 +163,7 @@ impl WordEnum for CiProvider {
 pub enum TicketTracker {
     GitHub,
     /// The tickets are in a tracker that a skill works with. The skill of
-    /// `TICKET_TRACKER_SKILL` takes each step on a ticket, and where none is
-    /// named, the step asks for one.
+    /// `TICKET_TRACKER_SKILL` takes each step on a ticket.
     Skill,
     /// The tickets are in a tracker other than GitHub, and no step asks for a
     /// skill. Where `TICKET_TRACKER_SKILL` names none, the merge reports the
@@ -212,7 +207,9 @@ impl WordEnum for MilestoneClosePolicy {
 }
 
 impl TextSerializable for RoleModel {
-    /// Parses `opus`, or `opus high` for a model with an effort.
+    /// Parses `opus`, or `opus high` for a model with an effort. Returns
+    /// `None` where the model is not a single word, or where the rest after
+    /// the first space is no effort.
     fn parse(text: &str) -> Option<Self> {
         let (model, effort) = match text.split_once(' ') {
             Some((model, effort)) => (model, Some(Effort::from_word(effort)?)),
@@ -249,7 +246,8 @@ pub enum AskPolicy {
 /// What is declared about a setting beside its name and its type.
 #[derive(Clone, Copy, Debug)]
 pub struct SettingDefinition {
-    /// What a value is, for the error of a wrong one, as "a branch".
+    /// Says what a value is, such as "a merge style". The error of a wrong
+    /// value shows it.
     pub value_description: &'static str,
     /// The scopes that may give the setting.
     pub allowed_scopes: &'static [SettingScope],
@@ -297,8 +295,7 @@ const fn of_repository<T: TextSerializable>(
 /// ticket, on a pull request, on the CI or on the merge. A skill that is
 /// named takes the step, also where `MERGE_STYLE`, `CI_PROVIDER` or
 /// `TICKET_TRACKER` has another word than `skill`. That word only makes the
-/// step ask for a skill where none is named. No setting has that word for the
-/// steps on a pull request, which use GitHub where no skill is named.
+/// step ask for a skill where none is named.
 /// A unit may give the setting, because the owner may name a skill in the
 /// words that start the unit.
 const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
@@ -381,6 +378,8 @@ pub const PRE_COMMIT_CHECKS: SettingKey<FreeText> = of_repository(
     AskPolicy::UpFront,
 );
 pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> = step_skill("ticket_tracker_skill");
+/// The skill for the steps on a pull request. No other setting has the word
+/// `skill` for these steps.
 pub const PULL_REQUEST_SKILL: SettingKey<Option<SkillName>> = step_skill("pull_request_skill");
 pub const CI_SKILL: SettingKey<Option<SkillName>> = step_skill("ci_skill");
 pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill("merge_skill");
@@ -408,9 +407,8 @@ pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
 );
 
 /// Every setting that a stage may declare, each with a name of its own. Only
-/// the tests read the list so far. They find a role of a subagent whose model
-/// has no setting here, and no other setting that the list lacks, so a new
-/// setting goes into the list too.
+/// the tests read the list so far. Add a new setting here too. The tests
+/// notice a missing one only where it is the model of a subagent's role.
 pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     EXPLORE_MODEL.untyped_key(),
     TRACE_MODEL.untyped_key(),
@@ -461,7 +459,6 @@ impl fmt::Display for SettingValueError {
             Self::DisallowedScope { setting, scope } => {
                 write!(f, "the setting `{setting}` cannot be given for a {scope}")
             }
-            // A text of YAML may have several lines, and the message is one.
             Self::InvalidValue {
                 setting,
                 scope,
@@ -470,6 +467,8 @@ impl fmt::Display for SettingValueError {
             } => write!(
                 f,
                 "the setting `{setting}` of the {scope} is `{}`, and it takes {expected}",
+                // A text of YAML may have several lines, and the message has
+                // to stay on one line.
                 escape_control_characters(text)
             ),
         }
