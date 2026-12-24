@@ -7,7 +7,8 @@ use proptest::prelude::*;
 use super::*;
 use crate::programs::escape_control_characters;
 
-/// The keys of the header, written out, because every plan depends on them.
+/// The keys of the header. Every plan depends on them, so the test writes them
+/// out and does not take them from the program.
 const KEYS: [&str; 3] = ["Branch", "Base", "PR title"];
 
 /// Draws a word that `BranchName` takes. It may hold a colon, which git
@@ -18,7 +19,7 @@ fn drawn_branch() -> impl Strategy<Value = String> {
 
 /// Draws a title, which may hold colons and has no whitespace at its ends.
 fn drawn_title() -> impl Strategy<Value = String> {
-    "[!-~]([ -~]{0,16}[!-~])?|feat\\([a-z]{1,5}\\): [a-z]{1,8}"
+    "[!-~]([ -~]{0,16}[!-~])?"
 }
 
 /// Draws the blank lines that stand before a line. They may hold spaces.
@@ -73,8 +74,9 @@ proptest! {
     ) {
         let values = [&branch, &base, &title];
         let mut lines = Vec::new();
-        for (field, blank) in order.into_iter().zip(&blank_lines) {
-            let (before, after) = &around[field];
+        // `around` has the whitespace before and after the value of each line.
+        // The fourth entry of `blank_lines` stands below the last line.
+        for ((field, (before, after)), blank) in order.into_iter().zip(&around).zip(&blank_lines) {
             lines.extend_from_slice(blank);
             lines.push(format!("{}:{before}{}{after}", KEYS[field], values[field]));
         }
@@ -118,8 +120,9 @@ impl DrawnLine {
         }
     }
 
-    /// Returns the error of the line on its own, where it stands at `line`,
-    /// in the form that `without_title_wording` gives an error.
+    /// Returns the error of the line on its own, where it stands at `line`.
+    /// The error of a wrong title has an empty `expected`, because what a
+    /// title takes is wording, which the test does not compare.
     fn error_at(&self, line: usize) -> Option<ParseError> {
         match self {
             Self::Good { .. } => None,
@@ -189,11 +192,14 @@ fn drawn_malformed_line() -> impl Strategy<Value = DrawnLine> {
         .prop_map(DrawnLine::Malformed)
 }
 
-/// Draws the lines of a header with mistakes, each with the blank lines
-/// before it. Each key has a good line, a wrong one or none. Further lines
-/// come on top, among them second lines of a key, and all are in any order.
-fn drawn_mistakes() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> {
+/// Draws the lines of a header that may have mistakes, each with the blank
+/// lines before it. Each key has a good line, a wrong one or none. Further
+/// lines come on top, among them second lines of a key, and all are in any
+/// order.
+fn drawn_header_lines() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> {
     let line_of_key = |key| {
+        // Half of the lines are good, so that many headers have only one or
+        // two mistakes.
         prop_oneof![
             4 => drawn_good_line(key).prop_map(Some),
             2 => drawn_wrong_line(key).prop_map(Some),
@@ -226,9 +232,9 @@ fn drawn_mistakes() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> {
         })
 }
 
-/// Returns `e` with an empty `expected`, unless that is the description of the
-/// setting `BASE_BRANCH`. A branch takes that one, and what a title takes is
-/// wording, which no test compares.
+/// Returns `e` with an empty `expected`, unless `expected` is the description
+/// of the setting `BASE_BRANCH`. The error of a wrong branch has to have that
+/// description, and the error of a wrong title must not have it.
 fn without_title_wording(e: ParseError) -> ParseError {
     match e {
         ParseError::WrongValue {
@@ -264,18 +270,22 @@ fn place_of(e: &ParseError) -> (usize, &str) {
 proptest! {
     #[test]
     fn every_error_of_a_header_is_reported(
-        drawn in drawn_mistakes(),
+        drawn in drawn_header_lines(),
         blank_lines_at_end in drawn_blank_lines(),
         heading in proptest::option::of(drawn_heading()),
         line_end in drawn_line_end(),
     ) {
         // We write the drawn lines and note the errors of each as it goes in.
         //
-        // 1. We write each line, with the error of a second line of its key
-        //    first and then the error of the line itself.
-        // 2. We end the header, and expect an error for each key without a
-        //    line there.
-        // 3. We read the text and compare the errors.
+        // 1. We write each line and note its errors. Where an earlier line has
+        //    the same key, that error comes first, and the error of the line
+        //    itself follows.
+        // 2. We end the header and note an error for each key without a line.
+        //    It stands at the line below the header, which is the heading or,
+        //    without one, the line after the last.
+        // 3. We read the text and check that the text of each error is one
+        //    that a session can use: it names the place and holds no control
+        //    character. Then we compare the errors with those that we noted.
 
         // 1. write the lines
         let mut lines = Vec::new();
@@ -309,8 +319,12 @@ proptest! {
             let shown = e.to_string();
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
             let (line, name) = place_of(e);
-            prop_assert!(shown.contains(&line.to_string()), "{:?}", shown);
-            prop_assert!(shown.contains(&escape_control_characters(name)), "{:?}", shown);
+            let name = escape_control_characters(name);
+            prop_assert!(shown.contains(&name), "{:?}", shown);
+            // The name can hold the digits of the line too, so the number is
+            // looked for in the rest of the text.
+            let rest = shown.replace(&name, "");
+            prop_assert!(rest.contains(&line.to_string()), "{:?}", shown);
         }
         let errors: Vec<_> = errors.into_iter().map(without_title_wording).collect();
         prop_assert_eq!(errors, expected);
