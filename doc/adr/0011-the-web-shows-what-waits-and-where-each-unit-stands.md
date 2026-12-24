@@ -169,10 +169,6 @@ page can add finished HTML for each new event.
 
 ## Consequences
 
-- A unit that the owner assigns to a session of another
-  repository gets its replies there, and that session's commands for the
-  unit fault, because they look for the unit in their own repository. The
-  control says so before he assigns.
 - A message has the time of its post and a reply the time of its send,
   and a unit is drawn in the order of those times.
 - The unit is what groups, as the owner asked: "we still want to be

@@ -265,7 +265,10 @@ is.
   same conversation going on
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A reply on its way belongs to the unit and goes to whichever session
-  holds the unit when it is delivered. The unit's view names each
+  holds the unit when the server leases the reply to an adapter. A unit that
+  moves after that does not call the reply back, so the earlier holder can
+  still get it
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The unit's view names each
   session that held it, with when and by what: a post, the start of a
   stage, the owner's assignment or a clear, and when a session let go of
   it for another unit.

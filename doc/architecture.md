@@ -259,7 +259,8 @@ alone. The [stages document](stages.md) says when such a run ends.
    the run keeps after the step, the values that held for that call only,
    each status that the step earned and, where the step changed anything
    about them, all work items of the unit. The server applies the event to
-   its state. A call of the step that the run is at writes no event, and a
+   its state. A call of the step that the run is at writes no event, except
+   where it takes a transition of that step to itself, and a
    call of the codebase analysis keeps no version and writes no event.
 5. It puts the step's text together: the frame, the templates that the
    repository state, the run state and the session's capabilities call for,
@@ -347,7 +348,8 @@ The owner can assign it to another session of its repository on the web,
 no session touches a unit of another repository, and the binding
 follows a session over a clear. No command that views and no other step
 of a stage moves it. A reply on its way belongs to the unit and goes to the
-session that holds the unit when it is delivered. What is pushed is a
+session that holds the unit when the server leases the reply to an adapter,
+also where the unit moves after that. What is pushed is a
 short text that names the reply and the command that prints it, and the
 reply itself is at most 128,000 bytes. A reply is queued, then leased to
 one request of the adapter, then delivered, and then read when a command of

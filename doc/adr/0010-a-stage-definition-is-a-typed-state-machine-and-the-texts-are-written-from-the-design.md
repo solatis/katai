@@ -209,7 +209,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so a command whose answer was lost can be run again. The owner kept that
   call, because the stages are to stay somewhat dynamic (owner,
-  2026-12-20).
+  2026-12-20). A step can have a transition to itself, as a review that
+  leads to the next review. A call that matches that transition's command
+  takes the transition and writes an event. The same call run again repeats
+  the run's last call, so the program compares a call with the last one
+  first, and the repeat writes no event.
 - A transition has a label, the step it leads to, the options of its
   command and its values. A transition's `values` is the one function that
   says whether the run offers the transition and gives the values that

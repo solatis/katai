@@ -127,7 +127,7 @@ forgotten at a restart is in the server's memory alone.
 
   ```
   {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
-  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
+  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
   {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_delivered","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   ```
@@ -487,7 +487,8 @@ forgotten at a restart is in the server's memory alone.
   into `messages/` of the unit's folder, beside the document as he saw
   it. The event holds the typed reply that the program acts on. The file
   holds the same reply as text, for the retrospective's reader and for a
-  search across units. The file is derived: the server writes it after the
+  search across units. The file is derived, so the event does not name it
+  under `files`: the server writes it after the
   event, from the event and the message, with the same code that makes
   the text that is pushed to a session. At its start it writes the file
   of each reply again where the file is missing or differs.
@@ -1082,9 +1083,11 @@ start --unit 41`, with a number that it was given or that it found in
   called. The program cannot tell a late command of an earlier visit of
   a step from a command of the visit that runs, so two such sessions can
   cross, as two sessions of one stage did in the first katai.
-- A message that was posted and whose answer was lost on the way to the
-  command is posted a second time when the session runs the command
-  again, and the owner sees two.
+- A message that was posted outside a stage and whose answer was lost on
+  the way to the command is posted a second time when the session runs the
+  command again, and the owner sees two. A post of a stage that is run
+  again stays one message
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - The program checks the options of a step's call by their types. It still
   trusts the session on how a step ended, because the step that the next
   call names is the session's report.
