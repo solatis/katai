@@ -34,10 +34,10 @@ mod tests;
 /// which `katai status` also prints.
 pub const API_PREFIX: &str = API_V1_PREFIX;
 
-/// How long a command waits for each response, of the greeting and of the
-/// request after it. A server that responds later counts as one that does
-/// not respond (ADR-6). Three seconds cover a loaded machine and keep a
-/// refused command quick.
+/// How long a command waits for the head of each response, of the greeting
+/// and of the request after it, and once more for its body. A server that
+/// takes longer counts as one that does not respond (ADR-6). Three seconds
+/// cover a loaded machine and keep a refused command quick.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// How a request to the server failed, once it was built.
@@ -102,7 +102,7 @@ pub enum ClientError {
         server_version: Option<String>,
     },
     /// The id of the calling session holds a character that no header can
-    /// carry, so nothing was sent.
+    /// carry, so the request after the greeting was not sent.
     InvalidSessionId(Agent),
     /// The server at `asked` answered the greeting, and the request after it
     /// failed.
@@ -455,7 +455,8 @@ fn server_or_reason(
 }
 
 /// Finds the server of the data folder of `f`, greets it and returns where
-/// it responded and its response. Waits at most `t` for each response.
+/// it responded and its response. Waits `t` for each response as
+/// `http_client` says.
 /// Fails with the error that `server_or_reason` gives, with `Settings`,
 /// `Folders` or `NoClient` where a step cannot run, and with
 /// `RecordUnreadable` where the record is there and is no record.
@@ -507,7 +508,9 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 }
 
 /// Returns the headers with the name and the id of the session `c`. Fails
-/// with `InvalidSessionId` where the id cannot be a header.
+/// with `InvalidSessionId` where the id cannot be a header. HTTP drops a
+/// space or a tab at either end of an id, and the agents write theirs
+/// without one.
 fn session_headers(c: &Agent) -> Result<HeaderMap, ClientError> {
     // The name comes from an adapter, whose name is visible ASCII, so it is
     // always a header's value.
