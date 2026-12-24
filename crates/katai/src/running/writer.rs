@@ -126,17 +126,14 @@ async fn serve_append<L: Folds>(
     // Each reply's send drops its result: a closed oneshot means the caller
     // left, and the message has done its work all the same.
     //
-    // 1. Where the log is not open, we ensure that it is. A failure replies
-    //    its error and keeps the truncation pending.
+    // 1. Where the log is not open, we ensure that it is.
     // 2. We wait for the projection to fold what is synced. It reads to the
-    //    end of the file, so no write may run while it reads. A failure
-    //    replies and keeps the open log, and the message writes nothing.
+    //    end of the file, so no write may run while it reads.
     // 3. We write and sync in one blocking call, and where that fails,
     //    truncate the log to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
-    //    disk. A failure replies `Append` with the error of the write. The
-    //    truncation goes unreported, because it removes only what that
-    //    write left.
+    //    disk. The truncation goes unreported, because it removes only what
+    //    the failed write left, and the caller gets that write's error.
     // 4. We publish the new end, so that the projection reads the line,
     //    and reply the event and that end.
 
