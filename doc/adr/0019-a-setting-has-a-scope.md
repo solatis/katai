@@ -99,7 +99,9 @@ which only the seed read, or it was asked again and kept nowhere:
   asked 7 times and answered the same way each time.
 - **The settings of a repository in the data folder**, beside the local note
   in the folder that katai keeps there for each repository. Rejected by the
-  owner (owner, 2026-12-20), who picked the checkout.
+  owner (owner, 2026-12-20). A file in the checkout can be checked in, so
+  that everyone who clones the repository has its settings, and it is easy to
+  find and edit, because it lies beside the code that it is about.
 - **`.katai/settings.yaml`, or a file in JSON.** Rejected by the owner (owner,
   2026-12-24). The first would be a second name for a settings file of katai,
   and JSON holds no comments.
