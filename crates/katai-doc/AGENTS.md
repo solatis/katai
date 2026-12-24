@@ -1,7 +1,7 @@
 # crates/katai-doc/
 
-The model of katai's documents, the Markdown with marked parts that a session
-posts. The library is empty yet.
+The model of katai's documents, the Markdown that a session posts, with marked
+parts such as a question. The library is empty yet.
 
 | File         | What                                  | When to open                                |
 | ------------ | ------------------------------------- | ------------------------------------------- |
