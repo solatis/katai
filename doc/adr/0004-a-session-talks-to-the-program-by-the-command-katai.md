@@ -144,11 +144,11 @@ katai status                                     the server that it reached, wit
                                                  and where each unit of this repository stands
 ```
 
-The owner added the calling session to `katai status` (2026-12-23, "Add a
-line with the session").
+`katai status` prints the calling session too (owner, 2026-12-23, "Add a line
+with the session").
 
 - **The server answers with data, and the command writes the text.** The
-  owner: "I consider the server to be more like an API and the other
+  owner said: "I consider the server to be more like an API and the other
   commands like status to be clients, and we should have a proper versioned
   API for this" (2026-12-23). An answer is JSON on a route of the API's
   version. Where a route refuses a request that follows the greeting, the
@@ -330,9 +330,20 @@ line with the session").
   agent that planned this recommended it, because the server makes the text
   of a step. Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
   a newer server cannot show an older command anything new.
-- The calling session as a field of each request's body. Rejected: every
-  request would need the field, and a request that only reads would need a
-  body for it.
+- A `katai status` of four lines, where only the tests show that the session
+  arrives. Rejected by the owner (2026-12-23), who picked the line with the
+  session.
+- The calling session as a field of each request's body. Rejected by the agent
+  that planned this: every request would need the field, and a request that
+  only reads would need a body for it.
+- One header with both the agent and the id. Rejected by the same agent:
+  katai would invent a form that the server has to split.
+- A small type of the API for the calling session, with the agent's name and
+  the id alone. The same agent recommended it, because a change of the log
+  would then leave the API as it is. Rejected by the owner, who picked
+  "Shared" (2026-12-23).
+- The standard form of RFC 9457 for the body of a refusal. Rejected by the
+  same agent: it has five fields, and the command reads one.
 
 ## Consequences
 
@@ -358,6 +369,9 @@ line with the session").
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.
+- The API and the log share the type of a session. A field that the log's
+  session gains can therefore reach an answer, and a command of another
+  version refuses an answer with a field that it does not know.
 - The step engine, the part of the server that answers `katai step`, makes the
   text of a step
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
