@@ -1,0 +1,20 @@
+# The rules of the shared texts
+
+The types of these templates are in `crates/katai/src/steps.rs` and
+`crates/katai/src/steps/format.rs`. The frame is the introduction to a run,
+above its first step. A refusal is the answer that a call gets in place of a
+step, because the stage cannot run for the unit, the run does not offer the
+call at its step, or the step is not built. An error is the answer to a call
+whose step or options do not parse.
+
+- A text in `errors/` says what was wrong with the call and how the session
+  goes on. Do not write the run's commands into it. The program prints them
+  below the text where a run exists, so a session would read them twice.
+- Keep `errors/step-not-built.md` on one line. The program prints no command
+  below it, because the run's commands would send the session to the same
+  step again. Alternatives and costs:
+  [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
+- `doc/stages.md`, "The shared rules", says which step prints which file of
+  `rules/`.
+- What a template may hold and how a list is written is in
+  `stages/test/README.md`, and holds here too.
