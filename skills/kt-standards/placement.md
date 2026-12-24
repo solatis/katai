@@ -2,7 +2,8 @@
 
 Goal: every piece of knowledge lives once, at the most local place that still
 covers everything it is about, and a reader can find it without knowing it
-exists.
+exists. The one repetition is an instruction in a directory's README that
+rests on a decision record.
 
 ## The ladder
 
@@ -15,9 +16,12 @@ Place knowledge on the lowest rung that covers its subject. Lower wins.
 | the approach of one function, the step order  | the opening of that function's walkthrough, in its body |
 | what one function promises to callers         | the doc comment above that function                     |
 | one type, or one file as a whole              | the comment on the type, or the file header comment     |
-| several files in one directory                | that directory's `AGENTS.md` (Invariants, Why, How to)  |
+| several files in one directory                | that directory's `README.md`                            |
 | several components                            | the documentation folder, per its `AGENTS.md`           |
 | history, a plan, a review or the conversation | nowhere. Delete it; git keeps history                   |
+
+The `AGENTS.md` of a directory is no rung. It is the index by which a reader
+finds the rungs, as "The index and the README of a directory" says.
 
 A step spans several lines, so the lowest rung that covers it is its item in
 the walkthrough. The back-reference at the step holds no knowledge of its own
@@ -29,6 +33,69 @@ saying why.
 
 Where the stage printed `owner: shared`, a change writes only to some of these
 rungs. "Where a reason lands" in `SKILL.md` says which.
+
+## The index and the README of a directory
+
+Two files describe a directory below the root of the repository. `AGENTS.md`
+says which file to open for a task, and `README.md` says what a reader must
+know to change the directory and cannot see in its code. They are apart so
+that a reader pays for the short index on every task, and for the rules only
+on a task that needs them. Where the repository's "Documentation strategy"
+gives these files another form, the strategy decides. Two places are outside
+this section. At the root, `AGENTS.md` also holds the strategy and the code
+orientation, and `README.md` is for the users of the project. In the
+documentation folder, `AGENTS.md` also holds the rules for the documents there.
+
+`AGENTS.md` holds one sentence that says what the directory is, the Map, and
+the commands that are run for this directory alone. The Map is a table with a
+row for each file and each subdirectory, `README.md` included:
+
+| File        | What                             | When to open                                                    |
+| ----------- | -------------------------------- | --------------------------------------------------------------- |
+| `README.md` | The rules of the store           | Before you change how a record is checked or written            |
+| `writer.rs` | The task that writes the records | Changing how a record reaches the disk, debugging a lost record |
+| `schema/`   | Generated from `store.proto`     | Never edit it. `make schema` writes it                          |
+
+- "What" is a phrase that names what the file holds.
+- "When to open" names the tasks that need the file, each with a verb. Test
+  it with a task such as "refuse a record without a name": the column alone
+  has to lead to the right files. "Working with the store" fits every task,
+  so it leads nowhere.
+- A rule, a reason or an account of how the code works is misplaced here. It
+  goes to the README or, where it concerns one file, into that file.
+
+Give a directory an `AGENTS.md` when you create the directory or work in it,
+also where it holds a single file. This is encouraged and not required: a
+directory without one is no finding, and the Map above it then has the row
+that leads there. A Map that exists has to match its directory.
+
+`README.md` holds the instructions, the invariants, the reasons and the
+departures from a rule that concern the directory as a whole. It exists only
+where there is such knowledge. Cut each sentence that a reader could learn from
+the source files.
+
+An instruction in a README says three things: what to do, what goes wrong
+otherwise, and each exception that changes how to apply it. It is complete
+when a reader who opens no other document can tell a change that it permits
+from a similar change that it forbids. Where a decision record holds the
+decision, the README repeats only that much and links the record for the
+alternatives and the costs. The link's text has the record's number, because
+a record's file name can change and its number does not. When the decision
+changes, search the READMEs for the number, and hold each instruction that you
+find against the record and against the code.
+
+Correct: the README of `store/` says "Check a record before you send it to
+the writer (`writer.rs`), and keep such checks out of the writer. It writes
+one record at a time, so a slow check there delays every other write. The
+writer's own check, which refuses to replace an existing file, stays. Two
+requests can pass the same check at once, so a check that must hold for both
+needs a lock before the writer. Alternatives and costs:
+[record 12](../doc/adr/0012-one-writer-per-store.md)."
+
+Incorrect: the README says "The writer checks nothing. Why: record 12." A
+reader who follows it removes the check that protects existing files. Or: the
+Map row of `writer.rs` explains in ten sentences how the writer works, and
+every task in the directory pays for them.
 
 ## A document that changes
 
@@ -67,10 +134,13 @@ bullet: "what is the smallest piece of code this is about?"
   own rules (a routing table, an eviction rule, a budget). Typically sections
   describing a component's internals once that component has a directory, and
   decisions whose code home now exists.
-- `AGENTS.md` files: anything about a single file or function (algorithm
-  descriptions, field-by-field explanations, "function X does Y because Z",
-  edge-case lists). Map rows are fine; essays about a row's subject are not.
-- README-style files, commit-message-like notes, leftover plan or TODO files.
+- The `AGENTS.md` of a directory: whatever is no index, as "The index and the
+  README of a directory" says. Invariants and reasons go to the `README.md`
+  beside it. Map rows are fine; essays about a row's subject are not.
+- The `README.md` of a directory: anything about a single file or function
+  (algorithm descriptions, field-by-field explanations, "function X does Y
+  because Z", edge-case lists), and what the code already shows.
+- Commit-message-like notes, leftover plan or TODO files.
 - Any document: a passage that tells what the code, a rule or a decision was
   before, as "A document that changes" says.
 - File header comments that explain one function in that file.
@@ -79,7 +149,7 @@ bullet: "what is the smallest piece of code this is about?"
 
 Then walk the code bottom-up for the reverse problem, which is rarer:
 comments that state cross-file or cross-component facts (protocol rules,
-shared invariants, vocabulary definitions). Those move up to the `AGENTS.md`
+shared invariants, vocabulary definitions). Those move up to the `README.md`
 or documentation-folder rung, and the comment becomes a one-line pointer.
 
 Record every finding as one row of the placement plan before changing
@@ -107,7 +177,9 @@ anything:
    behavior the code does not have is not moved; it is reported under "Needs a
    human" with both versions quoted, because either could be the wrong one.
 3. Delete the source passage. If the source needs to keep the topic visible,
-   leave a pointer of one line at most: what, and which file.
+   leave a pointer of one line at most: what, and which file. An instruction
+   in a README that rests on a decision record repeats more than that, as
+   "The index and the README of a directory" says.
 4. Shape the result per `narrative.md`, within the sizes that rule 10 of
    `comments.md` gives. Text above the signature is
    for callers. Text on how a function works goes into the walkthrough inside
@@ -118,14 +190,14 @@ anything:
 
 ## Discoverability
 
-Knowledge in a comment is only useful if a reader who does not know it exists
-can get to it. After every move, check all three:
+Knowledge in a comment or a README is only useful if a reader who does not
+know it exists can get to it. After every move, check all three:
 
 1. Reachable by walking. Starting at the root `AGENTS.md` and following Map
-   tables down, the reader arrives at the file. Every directory on the way
-   has an `AGENTS.md`, every `AGENTS.md` is listed in its parent's Map, and
-   the file has a Map row.
-2. The Map row advertises it. The row's "when to read" cell names the topic
+   tables down, the reader arrives at the file. Each subdirectory has a row in
+   the nearest Map above it, and the file has a row in the Map of its
+   directory, or its directory has one where it has no `AGENTS.md`.
+2. The Map row advertises it. The row's "When to open" cell names the topic
    in the words a reader would use ("how failed uploads are retried", not
    "network helpers"). Update the cell when knowledge moves in. One short
    phrase per topic; the row is an index entry, not a summary.
@@ -134,9 +206,9 @@ can get to it. After every move, check all three:
    same way, so a text search for the term lands on it. If the code uses a
    different identifier than the vocabulary term, mention the term once.
 
-Also repair what you pass on the way: `AGENTS.md` files missing from their
-parent's Map, Map rows pointing at files that no longer exist, files with
-notable logic and no Map row.
+Also repair what you pass on the way: directories missing from the Map above
+them, Map rows pointing at files that no longer exist, files without a row in
+the Map of their directory.
 
 ## Budgets and checks
 

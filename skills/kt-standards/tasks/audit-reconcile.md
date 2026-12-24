@@ -9,8 +9,9 @@ the caller names a plan:
 1. Collect every promise the plan makes about prose: each claim in the
    sketches of its design section, and each row of its rationale table and
    each row of its table of pieces kept on an `owner:` ground, with the
-   landing place its knowledge section gives it (a decision record, an
-   `AGENTS.md` row, a code comment, or `plan only`).
+   landing place its knowledge section gives it (a decision record, the
+   `README.md` of a directory, a code comment, or `plan only`). Collect each
+   Map row of an `AGENTS.md` that the knowledge section lists as well.
 2. Skip the `plan only` rows. The plan drops them on purpose.
 3. Hold every other promise to the cut pass in `narrative.md` before
    looking for it. A promise that fails the cut pass is not written, even

@@ -19,6 +19,14 @@ take over or repeat, and that the table has no row for, is a deviation too.
 Ask the owner before the commit that would copy or bypass it, with the row
 you would add.
 
+Before the first change in a directory, open each `AGENTS.md` from the root
+down to it, and each file, such as a `README.md`, whose "When to open" cell
+fits the change. Open them yourself, because not every agent loads the
+`AGENTS.md` of a subdirectory. An instruction there that the plan contradicts
+is a question to the owner before the commit. A commit that adds, renames or
+removes a file updates its row in the `AGENTS.md` of its directory, where that
+file exists and the change may write to it.
+
 Every commit carries its comments and document rows as the plan's Design and
 Knowledge sections specify them: the executor composes the wording, in the
 shape the comment rules prescribe, and every claim the specification lists

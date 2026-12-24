@@ -7,9 +7,9 @@ With `focus: code` or `focus: tests` you read:
 2. For `code`: `{{standards}}/code.md` and
    `{{standards}}/names.md`. For `tests`:
    `{{standards}}/tests.md`.
-3. Each `AGENTS.md` from the root down to each path in scope, and the paths
-   after `also:`. A sentence there that departs from a rule decides, and a
-   line it covers gets no row.
+3. Each `AGENTS.md` and each `README.md` in the directories from the root down
+   to each path in scope, and the paths after `also:`. A sentence there that
+   departs from a rule decides, and a line it covers gets no row.
 4. The plan after `plan:`, where one is named: its Rationale, and for
    `tests` its Tests part.
 5. The scope. For a range, each changed function or test, whole, and you

@@ -14,7 +14,10 @@ under the rules works as follows:
 3. Apply each report row by row. Write a reason only from the evidence its
    row names, or from evidence you find yourself. Ask the owner for each
    reason that has no evidence, and write that comment after the answer
-   arrives. A row you do not apply is declined with its reason.
+   arrives. A row you do not apply is declined with its reason. Where the
+   directory has no `AGENTS.md`, write one, as "The index and the README of a
+   directory" in `placement.md` describes it, unless the "Documentation
+   strategy" says otherwise.
 4. Verify. After editing Markdown, run the repository's formatter for
    Markdown on the touched files, where it has one. Do not run a code
    formatter. Review `git diff` hunk by hunk: every changed line in a

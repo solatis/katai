@@ -37,5 +37,5 @@ file in scope.
   read each of them.
 - The scope leaves out generated code, vendored code, lock files and every
   file that git ignores. For a path in scope, you still read the `AGENTS.md`
-  chain from the root down to it, but you report only knowledge that
-  concerns that path.
+  and the `README.md` of each directory from the root down to it, but you
+  report only knowledge that concerns that path.

@@ -1,8 +1,9 @@
 # Load context
 
 The `AGENTS.md` hierarchy is the map. The root file says which document
-answers which question, and the `AGENTS.md` of a directory says what that
-directory is and how to change it. Where the repository has no `AGENTS.md`,
+answers which question, and the `AGENTS.md` of a directory says which of its
+files to open for which task. The `README.md` beside it holds the rules and
+the reasons of that directory. Where the repository has no `AGENTS.md`,
 the instruction files the agent loaded, the `README` and the layout of the
 top folders are the map. Follow that map rather than a list kept here.
 
@@ -17,8 +18,9 @@ Then read, in this order, after the tickets where the unit has any, and
 skipping what an earlier survey already covered:
 
 1. The documents the map routes the unit's subject to, whole.
-2. The `AGENTS.md` of every directory in the scoped set, and of each parent
-   directory on the way there.
+2. The `AGENTS.md` and the `README.md` of every directory in the scoped set,
+   and of each parent directory on the way there, where they exist. Open them
+   yourself, because not every agent loads the `AGENTS.md` of a subdirectory.
 3. The code in the scoped set and what it depends on, read directly. Find it
    by searching the file names and the text of the scoped set. Read the
    functions the unit will touch whole, top to bottom, with their callers,

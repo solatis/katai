@@ -24,7 +24,9 @@ where they exist.
 A rule file here is the default. A sentence in the repository's instruction
 files outranks a sentence in the owner's own configuration, and both outrank
 a rule file here. A departure is one sentence that names the rule it departs
-from, says what holds instead and why, and carries its date.
+from, says what holds instead and why, and carries its date. The tracked
+`README.md` of a directory below the root counts as an instruction file here,
+and a departure that concerns one directory stands there.
 
 What the code or the tests of a repository already do is never a rule,
 however often they do it. Where they do what a rule here forbids and no
@@ -73,8 +75,8 @@ A reason lands on the rung of the ladder in `placement.md` that covers its
 subject. The stage's `owner:` line decides where a change may write.
 
 - `owner: own`: every rung that the "Documentation strategy" lays out, such
-  as the code comments, the Why entries of a component `AGENTS.md` and the
-  decision records.
+  as the code comments, the `README.md` of a directory and the decision
+  records.
 - `owner: shared`: a comment on the lines the change adds or rewrites, or a
   file in the repository that the owner already keeps there, such as a
   decision record the owner wrote, changed in the change's pull request.
@@ -89,8 +91,8 @@ Where the repository has no "Documentation strategy":
 - In the owner's own repository, the first unit's plan proposes the base
   structure as a `docs` commit, and the owner approves it with the plan. The
   structure is a root `AGENTS.md` with a "Documentation strategy" section,
-  and the `AGENTS.md` files with their Map tables that the ladder of
-  `placement.md` assumes.
+  and for the directories the `AGENTS.md` and `README.md` files that
+  `placement.md` describes.
 - In a shared repository, a documentation structure is work of its own. The
   owner starts it as a unit, and it reaches the repository through a pull
   request that the others see. Until then a reason lands as `owner: shared`

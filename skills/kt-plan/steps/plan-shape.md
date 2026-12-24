@@ -131,8 +131,8 @@ it is never dropped.
    comment blocks the change touches. In a repository the owner shares with
    others, a block another author wrote is named with what the change does
    to it, and the build leaves its wording. Document rows, such as an
-   `AGENTS.md` bullet or a paragraph of a document, are sketched the same
-   way: a fenced block of bullets under the heading they will join.
+   instruction of a `README.md` or a paragraph of a document, are sketched
+   the same way: a fenced block of bullets under the heading they will join.
 
    The Design ends with a part under the heading "Tests", which "The tests"
    below describes. A plan whose work item adds or changes no test writes
@@ -149,14 +149,21 @@ it is never dropped.
    landing place here, which is one of five. A decision that shapes more
    than one component lands in a decision record in the repository's record
    folder.
-   One that shapes a component lands in that component's `AGENTS.md`. A
-   reason about a whole step of a function lands in that step's
+   One that shapes a single component lands in the `README.md` of that
+   component's directory. A reason about a whole step of a function lands in that step's
    walkthrough item. A reason that explains one line lands as a note at
    that line. A reason the code will not raise again, such as an owner's
    answer in the conversation or an alternative no reader would propose,
    is marked `plan only` and dies with the plan. A row settled by "owner,
    <date>" keeps that trace in a document or a record, and in a comment it
    reaches no mark of who decided or when.
+
+   Two rows accompany these. Where a decision record gives a directory an
+   instruction that its code does not show, the `README.md` there gets the
+   instruction as well, in the form that `placement.md` gives it. Each file
+   that a commit adds, renames or removes, and each new directory, has its
+   Map row listed here with that commit, where the directory has an
+   `AGENTS.md` or the plan gives it one.
 
    In a repository the owner shares with others, a reason lands as "Where a
    reason lands" in the guide of the standards says. In every repository, each fact of

@@ -13,7 +13,7 @@
    document in scope, and the rules of the documentation folder's `AGENTS.md`
    to each document in scope.
 5. The documents of the change: each `AGENTS.md` from the root down to each
-   path in scope, each decision record that the code in scope cites, and the
-   paths after `also:`.
+   path in scope, each `README.md` in those directories, each
+   decision record that the code in scope cites, and the paths after `also:`.
 6. Each changed function and each changed section of a document, whole, in
    every changed text file.
