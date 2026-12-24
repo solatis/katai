@@ -14,4 +14,5 @@
   The "Temporary:" note in `src/main.rs` explains the pair. Once a command
   uses the last waiting item, the compiler reports the `expect`, and you
   remove the attributes. This departs from rule 14 of `code.md` of the
-  standards, code that nothing reaches is deleted (owner, 2026-12-15).
+  standards, code that nothing reaches is deleted (owner, 2026-12-15, and
+  2026-12-24 for the two fields of a plan's header).
