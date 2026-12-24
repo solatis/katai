@@ -90,12 +90,6 @@ crate names the capabilities of a session.
   5 of `code.md` of the standards, a branch that no input reaches is
   deleted, because the YAML crate is young and a settings file that does
   not read would stop the server (owner, 2026-12-11).
-- A log's writer, `src/running/writer.rs`, stays simple. It holds only what
-  writing needs: the wait until the projection has read the last line, the
-  write, the sync and the truncation after a failure. No check of an
-  event against the state and no other logic goes into it, nor into the write
-  that a message carries, which is the log's own append. Every such check is
-  done before the message is sent to the writer (owner, 2026-12-24, ADR-17).
 - Code may land before its caller where a work item of the same milestone
   brings that caller. A "Temporary:" note in `src/main.rs` and dead-code
   attributes on its module or on the item itself mark it as waiting. This departs from rule 14 of

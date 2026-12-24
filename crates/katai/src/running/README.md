@@ -1,0 +1,25 @@
+# The rules of the running logs
+
+## Check an event before you send it to the writer
+
+- Do every check of an event in the code that sends the append message, as
+  `RunningLogs::work_unit` in `src/running.rs` does when it refuses a
+  damaged unit. Keep checks and other rules of the program out of the
+  writer (`writer.rs`), and out of the write that a message carries, which
+  is the append of `src/log.rs`. For example, code that must refuse an
+  empty event refuses it before it sends the message.
+- Otherwise the rules of the program end up in the task that writes the
+  file, and every other write to the log waits behind them, because the
+  writer takes one message at a time.
+- The writer keeps what writing needs: the wait until the projection, the
+  task that folds the log into its state, has read the last line, the
+  write, the sync, and the truncation after a failure.
+- Exception: the append refuses to write an event's file over one that
+  exists, and that check stays in it. It protects the file of an earlier
+  event.
+- Two requests can pass the same check at the same moment. A command that
+  this would harm runs its checks one at a time before the writer. No
+  command does so yet, and the first that needs it brings the way.
+
+Alternatives and costs:
+[0017](../../../../doc/adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md).
