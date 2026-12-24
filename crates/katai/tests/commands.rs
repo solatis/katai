@@ -119,8 +119,9 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
 
     // 1. status before a server
     let home = a_home();
-    // The settings name port 0 and no lock file is there yet, so the
-    // command finds no server and names `katai serve`.
+    // Nothing answers at port 0, which the settings name. The command asks
+    // the address of a server's record only where a lock file is there and
+    // held, and no server has made one yet. So it finds no server.
     let refused = katai(home.path(), &[], &["status"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
     assert!(refused.stdout.is_empty(), "{refused:?}");
