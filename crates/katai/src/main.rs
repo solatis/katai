@@ -161,11 +161,12 @@ fn print_warnings(warnings: &[String]) {
     }
 }
 
-/// Returns the lines that `katai status` prints: the address, the katai
-/// version, `API_PREFIX` and the data folder of the server `r`, and the
-/// session that the server read from the request, which its answer `s` holds,
-/// one per line.
+/// Returns the five lines that `katai status` prints. The first four describe
+/// the server `r`: its address, its katai version, `API_PREFIX` and its data
+/// folder. The fifth is the calling session in the server's answer `s`.
 fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
+    // The session's id comes from a variable whose text katai does not check,
+    // so it can hold a control character, such as a tab.
     let session = s.session.as_ref().map_or_else(
         || "none".to_owned(),
         |a| escape_control_characters(&format!("{} {}", a.name, a.session)),
@@ -181,6 +182,8 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
 /// search for the folders and for the server, the request, or the write of
 /// the lines.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+    // A command with the variables of two agents is refused here, before it
+    // asks any server.
     let caller = read_calling_session()?;
     let f = find_katai_paths(given)?;
     let r = discover_server(&f, REQUEST_TIMEOUT)?;
