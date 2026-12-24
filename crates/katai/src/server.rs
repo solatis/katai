@@ -112,9 +112,10 @@ pub(crate) struct ErrorResponse {
 /// the command prints.
 #[derive(Debug)]
 enum ApiError {
-    /// The header of this name is missing beside the other one, is empty or
-    /// is not UTF-8. `value` is what the request carried, or `None` where the
-    /// header is missing.
+    /// Of the two headers that name a session, `AGENT_HEADER` and
+    /// `SESSION_HEADER`, the one named `header` is empty, is not UTF-8, or is
+    /// missing while the other is there. `value` is what the request carried,
+    /// or `None` where the header is missing.
     InvalidSessionHeader {
         header: &'static str,
         value: Option<HeaderValue>,
@@ -178,7 +179,7 @@ fn session_header_text(
 /// Reads the calling session from the two headers in `h`. Returns none where
 /// neither is there. Fails with `InvalidSessionHeader` where one is missing
 /// beside the other, is empty or is not UTF-8. The agent's name is taken as
-/// text, and no adapter has to have it.
+/// text, also where katai supports no agent of that name.
 fn parse_calling_session(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
     let (name, session) = (h.get(AGENT_HEADER), h.get(SESSION_HEADER));
     // A call from a plain terminal has no session and is allowed (ADR-4).
