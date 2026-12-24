@@ -22,8 +22,9 @@ struct DocumentedSetting {
     texts: &'static [&'static str],
     /// Whether `texts` are the words of a list.
     listed: bool,
-    /// Texts that the setting refuses.
-    wrong_texts: &'static [&'static str],
+    /// A regular expression, from which a test draws texts that the setting
+    /// refuses.
+    wrong_text: &'static str,
 }
 
 const EVERY_SCOPE: [SettingScope; 4] = [
@@ -41,14 +42,9 @@ const fn model(name: &'static str) -> DocumentedSetting {
         ask_policy: AskPolicy::UpFront,
         texts: &["session", "opus", "opus high", "session none"],
         listed: false,
-        wrong_texts: &[
-            "",
-            " ",
-            "opus huge",
-            "opus high low",
-            "opus  high",
-            "opus\nhigh",
-        ],
+        // Blanks, a word that is no effort, a third word, and an effort after
+        // anything but one space.
+        wrong_text: "[ \t\n]{0,3}|[a-z]{1,5} [A-Z]{1,5}|[a-z]{1,5} high [a-z]{1,5}|[a-z]{1,5}(  |\t|\n)high",
     }
 }
 
@@ -60,7 +56,8 @@ const fn listed(name: &'static str, words: &'static [&'static str]) -> Documente
         ask_policy: AskPolicy::UpFront,
         texts: words,
         listed: true,
-        wrong_texts: &["", " ", "unlisted", "skill skill", "none\nnone", "-none"],
+        // Blanks, a word in capitals, which no list has, and two words.
+        wrong_text: "[ \t\n]{0,3}|[A-Z]{1,8}|(skill|none)[ \t\n](skill|none)",
     }
 }
 
@@ -72,7 +69,7 @@ const fn prose(name: &'static str, ask_policy: AskPolicy) -> DocumentedSetting {
         ask_policy,
         texts: &["nobody", "one line\n\nand another"],
         listed: false,
-        wrong_texts: &["", " ", "\n\t\n"],
+        wrong_text: "[ \t\n]{0,3}",
     }
 }
 
@@ -84,7 +81,8 @@ const fn skill(name: &'static str) -> DocumentedSetting {
         ask_policy: AskPolicy::UpFront,
         texts: &["none", "deploy"],
         listed: false,
-        wrong_texts: &["", " ", "two words", "two\nlines"],
+        // Blanks and two words.
+        wrong_text: "[ \t\n]{0,3}|[a-z]{1,5}[ \t\n][a-z]{1,5}",
     }
 }
 
@@ -105,7 +103,8 @@ const DOCUMENTED: &[DocumentedSetting] = &[
         ask_policy: AskPolicy::UpFront,
         texts: &["main", "release/3.x"],
         listed: false,
-        wrong_texts: &["", " ", "two words", "two\nlines", "-main"],
+        // Blanks, two words, and a word after `-`.
+        wrong_text: "[ \t\n]{0,3}|[a-z]{1,5}[ \t\n][a-z]{1,5}|-[a-z]{0,5}",
     },
     listed(
         "merge_style",
@@ -179,11 +178,16 @@ fn scope_word(scope: SettingScope) -> &'static str {
     }
 }
 
-/// Fails unless `e` is `DisallowedScope` of `setting` at `scope`, with a text
-/// that names both.
-fn assert_refused_scope(e: &SettingValueError, setting: &'static str, scope: SettingScope) {
-    assert_eq!(*e, SettingValueError::DisallowedScope { setting, scope });
-    let message = e.to_string();
+/// Fails unless `done` is the error `DisallowedScope` of `setting` at `scope`,
+/// with a text that names both.
+fn assert_refused_scope(
+    done: &Result<(), SettingValueError>,
+    setting: &'static str,
+    scope: SettingScope,
+) {
+    let refused = SettingValueError::DisallowedScope { setting, scope };
+    let message = refused.to_string();
+    assert_eq!(done, &Err(refused), "{setting} at the {scope}");
     assert!(message.contains(setting), "{message}");
     assert!(message.contains(scope_word(scope)), "{message}");
 }
@@ -203,7 +207,7 @@ fn a_setting_is_refused_at_a_scope_that_it_may_not_have() {
             if d.scopes.contains(&scope) {
                 assert_eq!(done, Ok(()), "{} at the {scope}", d.name);
             } else {
-                assert_refused_scope(&done.unwrap_err(), d.name, scope);
+                assert_refused_scope(&done, d.name, scope);
                 // A refused value leaves the values as they were.
                 assert_eq!(format!("{values:?}"), before);
             }
@@ -222,48 +226,53 @@ fn a_setting_is_refused_at_a_scope_that_it_may_not_have() {
             assert_eq!(done, Ok(()));
             assert_eq!(values.resolve(&JUDGE_MODEL), Some(&model));
         } else {
-            assert_refused_scope(&done.unwrap_err(), "judge_model", scope);
+            assert_refused_scope(&done, "judge_model", scope);
             assert_eq!(values.resolve(&JUDGE_MODEL), None);
         }
     }
 }
 
-#[test]
-fn a_value_of_the_wrong_type_is_refused() {
-    // The wrong texts are few, and each stands for one way to be wrong, so
-    // the test goes through all of them.
-    for (s, d) in documented_settings() {
-        for (&scope, &wrong) in d
-            .scopes
-            .iter()
-            .flat_map(|scope| d.wrong_texts.iter().map(move |wrong| (scope, wrong)))
-        {
+/// Draws, for each documented setting in its order, a scope that may give it
+/// and a text that it refuses.
+fn drawn_wrong_texts() -> impl Strategy<Value = Vec<(SettingScope, String)>> {
+    DOCUMENTED
+        .iter()
+        .map(|d| (proptest::sample::select(d.scopes), d.wrong_text))
+        .collect::<Vec<_>>()
+}
+
+proptest! {
+    #[test]
+    fn a_value_of_the_wrong_type_is_refused(drawn in drawn_wrong_texts()) {
+        // Each case tries every setting, so that a rule of one type, such as
+        // that of a branch, is tried as often as a rule of many settings.
+        for ((s, d), (scope, wrong)) in documented_settings().zip(drawn) {
             let mut values = LayeredSettings::default();
-            let e = values.parse_and_insert(scope, s, wrong).unwrap_err();
-            assert!(values.0.is_empty(), "{} keeps `{wrong}`", d.name);
+            let done = values.parse_and_insert(scope, s, &wrong);
+            let Err(e) = done else {
+                return Err(TestCaseError::fail(format!(
+                    "{} takes {wrong:?} at the {scope}",
+                    d.name
+                )));
+            };
+            prop_assert!(values.0.is_empty(), "{} keeps {:?}", d.name, wrong);
 
             let message = e.to_string();
-            assert_eq!(message.lines().count(), 1, "{message}");
-            assert!(message.contains(d.name), "{message}");
-            assert!(message.contains(scope_word(scope)), "{message}");
-            // The user picks one of the listed words, so the message has
-            // each. The rest of what it expects is wording, which no test
-            // compares.
+            prop_assert_eq!(message.lines().count(), 1, "{}", &message);
+            prop_assert!(message.contains(d.name), "{}", &message);
+            prop_assert!(message.contains(scope_word(scope)), "{}", &message);
+            // The user picks one of the listed words, so the error has each.
+            // The rest of what it expects is wording, which no test compares.
+            let expected = describe_expected_value(s);
             if d.listed {
                 for word in d.texts {
-                    assert!(message.contains(&format!("`{word}`")), "{message}");
+                    prop_assert!(expected.contains(word), "{}", &expected);
                 }
             }
-            let SettingValueError::InvalidValue {
-                setting,
-                scope: at,
-                text,
-                expected: _,
-            } = e
-            else {
-                panic!("expected `InvalidValue`: {message}");
-            };
-            assert_eq!((setting, at, text.as_str()), (d.name, scope, wrong));
+            prop_assert_eq!(
+                e,
+                SettingValueError::InvalidValue { setting: d.name, scope, text: wrong, expected }
+            );
         }
     }
 }
