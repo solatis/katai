@@ -7,8 +7,8 @@
 //! and `change_settings` in a temporary folder.
 //!
 //! The tests of the server use the generators of an address, a host name and
-//! a list of hosts too. The tests of the other modules that read a file use
-//! the drawn key, the quotes and the join of the lines.
+//! a list of hosts too. Those of `plan_header` use `join_lines`, and those of
+//! `setting_sources` use it, the drawn key, the quotes and `agent_named`.
 
 use super::*;
 use proptest::prelude::*;
@@ -790,7 +790,8 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
                 known_keys: SERVER_KEY_NAMES.map(str::to_owned).to_vec(),
             },
         ),
-        // The error names the line of the role's first key.
+        // The error names the line where the role's section starts: that of
+        // its first key, or of the bracket in flow style.
         (
             "an effort without a model",
             b"models:\n  codex:\n    judge:\n      effort: high\n",
