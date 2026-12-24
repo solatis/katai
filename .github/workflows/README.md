@@ -1,8 +1,9 @@
 # The rules of the workflows
 
 - Each job writes out every step it runs, with the action's pin and the
-  runner's label in every copy. When you change one, edit every copy. The
-  notes of `ci.yml` at each copy name the others.
+  runner's label in every copy. When you change one, edit every copy, or a
+  job goes on with the old version. The notes of `ci.yml` at each copy name
+  the others.
 - The ruleset `default` on GitHub lists the branch `master` and the names of
   the required checks by hand. Change it with a change of a job's name or of
   a runner's label. A required check that no job reports blocks every pull
