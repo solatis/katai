@@ -21,10 +21,10 @@ names.
   departs from rule 3 of `code.md`, a function gets what it uses as a
   parameter, because no result of the program depends on those bits (owner,
   2026-12-12 for the id of an event, 2026-12-22 for the id of a copy).
-- **A path or a repository's name in a line of a log is read as text,
-  without a check of its form.** This holds for a checkout's path, the
-  folder that a session worked in and the name of a repository's folder. It
-  departs from rule 8 of `code.md`, a value is checked where it enters the
+- **Three values in a line of a log are read as text, without a check of
+  their form**: a checkout's path, the folder that a session worked in and
+  the name of a repository's folder. The path of a file that an event names
+  is checked. This departs from rule 8 of `code.md`, a value is checked where it enters the
   program, because a log is taken as the program wrote it (owner,
   2026-12-12).
 - **The new text of the settings is read back before it is written**,
@@ -32,8 +32,8 @@ names.
   rule 5 of `code.md`, a branch that no input reaches is deleted, because
   the YAML crate is young and a settings file that does not read would stop
   the server (owner, 2026-12-11).
-- **A refused `Host` or `Origin` whose bytes are no text carries no value in
-  its refusal.** This departs from rule 6 of `code.md`, an error carries the
+- **A refused `Host` or `Origin` whose bytes are no visible ASCII text
+  carries no value in its refusal.** This departs from rule 6 of `code.md`, an error carries the
   value that caused it, because katai assumes clients that behave, and no
   check of security depends on the value (owner, 2026-12-15).
 - **The server takes the agent's name in a request's header as text** and
