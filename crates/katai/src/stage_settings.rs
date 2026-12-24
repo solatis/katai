@@ -110,8 +110,8 @@ pub enum MergeStyle {
     Squash,
     FastForward,
     MergeCommit,
-    /// The repository has no way of its own, and the skill of `MERGE_SKILL`
-    /// lands the pull request.
+    /// The repository has no way of its own. The skill of `MERGE_SKILL` lands
+    /// the pull request, and where none is named, the step asks for one.
     Skill,
 }
 
@@ -139,8 +139,8 @@ pub enum CiProvider {
     GitHub,
     /// The agent runs the checks itself, on this machine.
     LocalCommands,
-    /// The repository has no way of its own, and the skill of `CI_SKILL` takes
-    /// the step.
+    /// The repository has no way of its own. The skill of `CI_SKILL` takes the
+    /// step, and where none is named, the step asks for one.
     Skill,
     None,
 }
@@ -162,8 +162,9 @@ impl WordEnum for CiProvider {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TicketTracker {
     GitHub,
-    /// The repository has no way of its own, and the skill of
-    /// `TICKET_TRACKER_SKILL` takes each step on a ticket.
+    /// The repository has no way of its own. The skill of
+    /// `TICKET_TRACKER_SKILL` takes each step on a ticket, and where none is
+    /// named, the step asks for one.
     Skill,
     /// Another tracker than GitHub has the tickets.
     Other,
@@ -230,9 +231,10 @@ impl TextSerializable for RoleModel {
 /// When the owner is asked for a setting that no scope gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AskPolicy {
-    /// In the stage `setup`, before the stage that reads the setting. Such a
-    /// setting has a value that fits every repository, such as `none`,
-    /// because `setup` runs again as long as the setting is missing.
+    /// In the stage `setup`, before the stage that reads the setting. The
+    /// owner of any repository can answer such a setting, with a value such as
+    /// `none` where the repository has nothing, because `setup` runs again as
+    /// long as the setting is missing.
     UpFront,
     /// At the step that finds that it needs the setting.
     OnDemand,
@@ -388,7 +390,8 @@ pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
     AskPolicy::OnDemand,
 );
 
-/// Every setting that a stage may declare.
+/// Every setting that a stage may declare, each with a name of its own. No
+/// check finds a setting that the list lacks, so a new one goes into it too.
 pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     EXPLORE_MODEL.untyped_key(),
     TRACE_MODEL.untyped_key(),

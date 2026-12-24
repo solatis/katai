@@ -462,8 +462,9 @@ pub trait Stage: Sized + 'static {
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
 
     /// The settings that the stage reads, also those that a step of it asks
-    /// for. A step looks up no other setting, because `start` checks only
-    /// these (ADR-19).
+    /// for. A step looks up no other setting, because the check of `start`
+    /// for a missing setting is to cover only these (ADR-19). `start` has no
+    /// such check yet.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// Returns the definition of step `s`.
