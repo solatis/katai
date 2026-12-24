@@ -98,6 +98,11 @@ fn not_found() -> String {
     raw_response("404 Not Found", "")
 }
 
+/// Returns the response of a server that failed and gives no reason.
+fn server_error() -> String {
+    raw_response("500 Internal Server Error", "")
+}
+
 /// Starts a listener of the test that answers one request with the bytes of
 /// `response`, and returns its address and the thread that answers. A real
 /// server gives none of the answers of these tests on demand, such as one
@@ -300,6 +305,16 @@ fn rows_at_the_settings() -> Vec<Row> {
                 }
             },
         ),
+        // Only a 404 says that a server lacks the greeting. Another error
+        // status means that no katai server answers there (ADR-6).
+        ("the settings name a listener that answers 500", |f| {
+            let (address, answers) = answering_listener(server_error());
+            write_bind_setting(f, address);
+            Prepared {
+                kept: vec![Box::new(answers)],
+                ..Prepared::expecting(Outcome::NoServer(address))
+            }
+        }),
     ]
 }
 
@@ -638,8 +653,7 @@ fn a_request_that_fails_says_why_in_one_line() {
     let (endless, _endless_answers) =
         answering_listener("HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\n".to_owned());
     let (unreadable, _unreadable_answers) = answering_listener(raw_response("200 OK", "no JSON"));
-    let (broken, _broken_answers) =
-        answering_listener(raw_response("500 Internal Server Error", ""));
+    let (broken, _broken_answers) = answering_listener(server_error());
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
     let rows = [
@@ -648,21 +662,22 @@ fn a_request_that_fails_says_why_in_one_line() {
             address: silent_address,
             caller: None,
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
-            named: vec![silent_address.to_string()],
+            named: vec![silent_address.to_string(), "timed out".to_owned()],
         },
         FailingRow {
             name: "a head and then no body",
             address: endless,
             caller: None,
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
-            named: vec![endless.to_string()],
+            named: vec![endless.to_string(), "timed out".to_owned()],
         },
         FailingRow {
             name: "a body that is no JSON",
             address: unreadable,
             caller: None,
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_decode()),
-            named: vec![unreadable.to_string()],
+            // The parser of JSON names the place in the body.
+            named: vec![unreadable.to_string(), "line 1 column".to_owned()],
         },
         FailingRow {
             name: "an error status without a reason",
@@ -707,6 +722,18 @@ fn a_request_that_fails_says_why_in_one_line() {
         assert_eq!(line.lines().count(), 1, "{name}: {line}");
         for v in r.named {
             assert!(line.contains(&v), "{name}: {line} does not name {v}");
+        }
+        // The reason that a server gives is the whole line.
+        if let ClientError::RequestFailed {
+            error:
+                RequestError::Refused {
+                    reason: Some(reason),
+                    ..
+                },
+            ..
+        } = &e
+        {
+            assert_eq!(&line, reason, "{name}");
         }
     }
     serving.stop_cleanly();

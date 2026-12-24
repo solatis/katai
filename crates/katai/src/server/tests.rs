@@ -928,47 +928,52 @@ fn katai_answers_only_at_its_allowed_hosts() {
 fn a_request_names_its_session_by_both_headers() {
     // Each row sends one raw request for the status, so that it can carry
     // bytes that an HTTP client refuses. The first row writes the names of
-    // the headers out, so a changed name fails it.
-    let rows: [(&str, &[u8], u16, Option<serde_json::Value>); 8] = [
+    // the headers out, so a changed name fails it. A row expects the session
+    // of the answer, or the header that the reason of the refusal is about.
+    type Expected = Result<serde_json::Value, &'static str>;
+    let rows: [(&str, &[u8], Expected); 8] = [
         (
             "both headers",
             b"Katai-Agent: claude-code\r\nKatai-Session: 32a20500\r\n",
-            200,
-            Some(serde_json::json!({"name": "claude-code", "session": "32a20500"})),
+            Ok(serde_json::json!({"name": "claude-code", "session": "32a20500"})),
         ),
-        ("neither header", b"", 200, None),
-        ("the agent alone", b"katai-agent: codex\r\n", 400, None),
-        ("the session alone", b"katai-session: 1\r\n", 400, None),
+        ("neither header", b"", Ok(serde_json::Value::Null)),
+        (
+            "the agent alone",
+            b"katai-agent: codex\r\n",
+            Err(SESSION_HEADER),
+        ),
+        (
+            "the session alone",
+            b"katai-session: 1\r\n",
+            Err(AGENT_HEADER),
+        ),
         (
             "an empty agent",
             b"katai-agent: \r\nkatai-session: 1\r\n",
-            400,
-            None,
+            Err(AGENT_HEADER),
         ),
         (
             "an empty session",
             b"katai-agent: codex\r\nkatai-session: \r\n",
-            400,
-            None,
+            Err(SESSION_HEADER),
         ),
         (
             "an agent that is not UTF-8",
             b"katai-agent: \x80\r\nkatai-session: 1\r\n",
-            400,
-            None,
+            Err(AGENT_HEADER),
         ),
         (
             "a session that is not UTF-8",
             b"katai-agent: codex\r\nkatai-session: \x80\r\n",
-            400,
-            None,
+            Err(SESSION_HEADER),
         ),
     ];
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let s = start(&f).unwrap();
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
-    for (name, headers, expected_status, expected_session) in rows {
+    for (name, headers, expected) in rows {
         let request = [
             format!("GET {API_V1_PREFIX}{STATUS_ROUTE} HTTP/1.1\r\nHost: {bound}\r\n").as_bytes(),
             headers,
@@ -978,18 +983,23 @@ fn a_request_names_its_session_by_both_headers() {
         ]
         .concat();
         let (status, body) = send_raw(bound, &request);
-        assert_eq!(status, expected_status, "{name}: {body}");
         let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
-        if status == 200 {
-            assert_eq!(
-                answer,
-                serde_json::json!({ "session": expected_session }),
-                "{name}"
-            );
-        } else {
-            // The reason is checked to be one line, and not for its words.
-            let reason = answer["reason"].as_str().unwrap();
-            assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
+        match expected {
+            Ok(session) => {
+                assert_eq!(status, 200, "{name}: {body}");
+                assert_eq!(answer, serde_json::json!({ "session": session }), "{name}");
+            }
+            Err(header) => {
+                assert_eq!(status, 400, "{name}: {body}");
+                let reason = answer["reason"].as_str().unwrap();
+                assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
+                // The reason of a missing header names both headers, and only
+                // the missing one follows the word `header`.
+                assert!(
+                    reason.contains(&format!("header {header}")),
+                    "{name}: {reason}"
+                );
+            }
         }
     }
     serving.stop_cleanly();
