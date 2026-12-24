@@ -318,20 +318,20 @@ pub enum ParseError {
     SeveralDocuments { line: usize },
     /// Something other than keys stands where keys belong: a list, a single
     /// value, as in `server: 5`, or an alias or a tag of YAML. `section` is
-    /// the path of the section, or `None` for the whole file. `known` lists
+    /// the path of the section, or `None` for the whole file. `known_keys` lists
     /// the keys that the program knows at that place, each with its section.
     ExpectedMapping {
         section: Option<String>,
         line: usize,
-        known: Vec<String>,
+        known_keys: Vec<String>,
     },
     /// `key` is the key's name with its section, as `server.bnid`, or alone
-    /// where it stands at the top of the file. `known` lists the keys that
+    /// where it stands at the top of the file. `known_keys` lists the keys that
     /// the program knows at that place, spelled in the same way.
     UnknownKey {
         key: String,
         line: usize,
-        known: Vec<String>,
+        known_keys: Vec<String>,
     },
     /// `key` is the key's name with its section. `found` is the value's text
     /// as the file has it, as `yes` for `bind: yes`, and `expected` says what
@@ -378,28 +378,32 @@ impl fmt::Display for ParseError {
             Self::ExpectedMapping {
                 section: None,
                 line,
-                known,
+                known_keys,
             } => write!(
                 f,
                 "line {line}: the file holds a list or a single value, and katai expects keys in it: {}",
-                list_keys(known)
+                list_keys(known_keys)
             ),
             Self::ExpectedMapping {
                 section: Some(section),
                 line,
-                known,
+                known_keys,
             } => write!(
                 f,
                 "line {line}: `{section}` holds something other than keys, and katai expects its keys below it: {}",
-                list_keys(known)
+                list_keys(known_keys)
             ),
-            Self::UnknownKey { key, line, known } => write!(
+            Self::UnknownKey {
+                key,
+                line,
+                known_keys,
+            } => write!(
                 f,
                 "line {line}: katai does not know the key `{}`, and it knows {}",
                 // A key or a value of the file can span several lines, and
                 // the error is one line.
                 escape_control_characters(key),
-                list_keys(known)
+                list_keys(known_keys)
             ),
             Self::WrongValue {
                 key,
@@ -570,22 +574,22 @@ fn spell_keys(section: Option<&str>, names: &[&str]) -> Vec<String> {
     names.iter().map(|n| spell_key(section, n)).collect()
 }
 
-/// Fails with `UnknownKey` for the first key of `m` that is not in `known`.
-/// `section` is the path of `m` where `m` is a section.
+/// Fails with `UnknownKey` for the first key of `m` that is not in
+/// `known_keys`. `section` is the path of `m` where `m` is a section.
 fn refuse_unknown_keys(
     text: &str,
     m: &Mapping,
     section: Option<&str>,
-    known: &[&str],
+    known_keys: &[&str],
 ) -> Result<(), ParseError> {
     for k in m.keys() {
         // A key that is no scalar, such as a list, is named by its text.
         let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
-        if !known.contains(&name.as_str()) {
+        if !known_keys.contains(&name.as_str()) {
             return Err(ParseError::UnknownKey {
                 key: spell_key(section, &name),
                 line: line_of(text, k.byte_range()),
-                known: spell_keys(section, known),
+                known_keys: spell_keys(section, known_keys),
             });
         }
     }
@@ -594,11 +598,11 @@ fn refuse_unknown_keys(
 
 /// Returns the keys at the top of the file, or `None` for a file that holds
 /// none. Fails with `ExpectedMapping`, or with `UnknownKey` for a key that is
-/// not in `known`.
+/// not in `known_keys`.
 fn parse_root_mapping(
     text: &str,
     f: &YamlFile,
-    known: &[&str],
+    known_keys: &[&str],
 ) -> Result<Option<Mapping>, ParseError> {
     // A file that is empty or holds only comments has no document.
     let Some(d) = f.document() else {
@@ -618,11 +622,11 @@ fn parse_root_mapping(
                 // The document's own range starts at the comments above
                 // its content.
                 line: line_of(text, n.byte_range()),
-                known: spell_keys(None, known),
+                known_keys: spell_keys(None, known_keys),
             })
         });
     };
-    refuse_unknown_keys(text, &root, None, known)?;
+    refuse_unknown_keys(text, &root, None, known_keys)?;
     Ok(Some(root))
 }
 
@@ -636,13 +640,13 @@ fn value_of(m: &Mapping, name: &str) -> Option<YamlNode> {
 /// Returns the section `name` of `parent`, or `None` where it is absent or
 /// has no value. An error names the section by `path`, which is its name with
 /// the sections above it. Fails with `ExpectedMapping`, or with `UnknownKey`
-/// for a key that is not in `known`.
+/// for a key that is not in `known_keys`.
 fn parse_section(
     text: &str,
     parent: &Mapping,
     name: &str,
     path: &str,
-    known: &[&str],
+    known_keys: &[&str],
 ) -> Result<Option<Mapping>, ParseError> {
     // A section with every line under it commented out has no value, which
     // is how a user's template starts.
@@ -653,10 +657,10 @@ fn parse_section(
         return Err(ParseError::ExpectedMapping {
             section: Some(path.to_owned()),
             line: line_of(text, n.byte_range()),
-            known: spell_keys(Some(path), known),
+            known_keys: spell_keys(Some(path), known_keys),
         });
     };
-    refuse_unknown_keys(text, section, Some(path), known)?;
+    refuse_unknown_keys(text, section, Some(path), known_keys)?;
     Ok(Some(section.clone()))
 }
 

@@ -652,7 +652,7 @@ proptest! {
             (r.line, "      ", format!("{}.", r.path), names_below(&r.path, &["model", "effort"]))
         }))
         .collect();
-        let (at, indent, path, known) = place.get(&places).clone();
+        let (at, indent, path, known_keys) = place.get(&places).clone();
         let key = format!("{path}{name}");
         lines.insert(at, format!("{indent}{name}: x"));
 
@@ -660,7 +660,7 @@ proptest! {
 
         prop_assert!(error.to_string().contains(&key));
         // The key went on the line below line `at`.
-        prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known });
+        prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known_keys });
     }
 
     /// A host name that is listed a second time is refused with the line of
@@ -737,7 +737,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
         |section: Option<&str>, line, known: &[&str]| ParseError::ExpectedMapping {
             section: section.map(str::to_owned),
             line,
-            known: known.iter().map(|&k| k.to_owned()).collect(),
+            known_keys: known.iter().map(|&k| k.to_owned()).collect(),
         };
     let judge_keys = ["models.codex.judge.model", "models.codex.judge.effort"];
     let rows: [(&str, &[u8], ParseError); 16] = [
@@ -782,7 +782,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             ParseError::UnknownKey {
                 key: "server.a\nb".to_owned(),
                 line: 2,
-                known: SERVER_KEY_NAMES.map(str::to_owned).to_vec(),
+                known_keys: SERVER_KEY_NAMES.map(str::to_owned).to_vec(),
             },
         ),
         // The error names the line of the role's first key.
