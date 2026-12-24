@@ -160,9 +160,12 @@ with the session").
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of each request that a command sends after its greeting,
   so no request needs a field of its own for it. A request without both has no session, and
-  a request with only one of them is refused. The answer to `katai status`
-  gives the session in the form that an event of the log has for it, because
-  it is the same thing (owner, 2026-12-23). The commands of the adapter, such
+  a request with only one of them is refused. The server and
+  the answer to `katai status` name it `agent`, with the agent's name and the
+  id of its session, in the form that an event of the log has for it, because
+  it is the same thing (owner, 2026-12-23). The name `session` alone could be
+  taken for a unit, which is also a session of a kind (owner, 2026-12-24).
+  The commands of the adapter, such
   as `katai session next`, send no such headers, because the path of their
   route names the session
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
