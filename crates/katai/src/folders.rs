@@ -399,7 +399,9 @@ impl MainCheckoutPath {
 
 /// Returns the path of the settings file of the repository with the main
 /// checkout `c`, `.katai/config.yaml` in it. A linked worktree has the same
-/// one, because a repository has one set of settings (ADR-19).
+/// one, because a repository has one set of settings (ADR-19). The exception
+/// is a repository whose git folder was split off to a folder named `.git`,
+/// where git names another main checkout from a linked worktree (ADR-23).
 pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
     c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
 }
