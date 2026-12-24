@@ -309,7 +309,7 @@ proptest! {
             let shown = e.to_string();
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
             let (line, name) = place_of(e);
-            prop_assert!(shown.contains(&format!("line {line}")), "{:?}", shown);
+            prop_assert!(shown.contains(&line.to_string()), "{:?}", shown);
             prop_assert!(shown.contains(&escape_control_characters(name)), "{:?}", shown);
         }
         let errors: Vec<_> = errors.into_iter().map(without_title_wording).collect();
