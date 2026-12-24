@@ -13,6 +13,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
+use crate::folders::FoldersError;
 use crate::programs::Git;
 use crate::settings::tests::{DrawnKey, Quotes, agent_named, drawn_key, join_lines, quoted};
 use crate::stage_settings::MERGE_STYLE;
@@ -402,7 +403,7 @@ type WrongRow = (
     Vec<ParseError>,
 );
 
-fn wrong_rows() -> [WrongRow; 8] {
+fn wrong_rows() -> [WrongRow; 10] {
     let repository_keys: Vec<&str> = documented(true).iter().map(|d| d.name).collect();
     let unknown_key = |key: &str, line, known_keys: &[&str]| ParseError::UnknownKey {
         key: key.to_owned(),
@@ -439,6 +440,18 @@ fn wrong_rows() -> [WrongRow; 8] {
             WrongFile::Repository,
             Some(b"base_branch: main\n---\nbase_branch: next\n"),
             vec![ParseError::SeveralDocuments { line: 2 }],
+        ),
+        (
+            "an unknown key below a wrong value",
+            WrongFile::Repository,
+            Some(b"base_branch: two words\nport: 1\n"),
+            vec![unknown_key("port", 2, &repository_keys)],
+        ),
+        (
+            "two wrong values in another order than `ALL_SETTINGS`",
+            WrongFile::Repository,
+            Some(b"merge_style: rebase\nbase_branch: two words\n"),
+            vec![wrong_branch("base_branch", 2, "two words")],
         ),
         (
             "an unknown key of the user's file",
@@ -504,4 +517,44 @@ fn a_file_that_cannot_be_read_is_named() {
         }
         assert_eq!(faults_of(error), (file.clone(), expected), "{name}");
     }
+}
+
+#[test]
+fn the_files_are_read_from_the_widest_scope_to_the_narrowest() {
+    let scratch = Scratch::new();
+    let files = [
+        &scratch.user_file,
+        &scratch.repository_file,
+        &scratch.plan_file,
+    ];
+    for file in files {
+        fs::write(file, "unknown: 1\n").unwrap();
+    }
+    for file in files {
+        let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+        assert_eq!(&faults_of(error).0, file);
+        // An empty settings file is a good one, so the next file is reached.
+        fs::write(file, "").unwrap();
+    }
+}
+
+#[test]
+fn a_plan_that_the_system_does_not_read_is_no_missing_plan() {
+    let scratch = Scratch::new();
+    // A folder cannot be read as a file on any system.
+    fs::create_dir(&scratch.plan_file).unwrap();
+
+    let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+    let shown = error.to_string();
+    assert!(
+        shown.contains(&scratch.plan_file.display().to_string()),
+        "{shown}"
+    );
+    assert!(
+        matches!(
+            error,
+            SettingsLoadError::Plan(PlanReadError::Unreadable(FoldersError::Unreadable { .. }))
+        ),
+        "{shown}"
+    );
 }
