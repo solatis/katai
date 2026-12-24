@@ -20,7 +20,8 @@ a session reaches it by one command
 user starts a server
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)), and each agent
 needs what lets katai know and reach its sessions
-([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+([0006](0006-katai-identifies-each-session-and-reaches-it.md),
+[0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 
 Both agents have plugins with marketplaces. A plugin of Claude Code can
 hold skills, hooks and programs for the session's `PATH`. A plugin of Codex
@@ -45,7 +46,7 @@ What an install writes:
 | The skill on posting a message   | `~/.claude/skills/katai-message/SKILL.md`: the form of a document and the commands of messages and units, which a model may load                                                                                                                                                                                          | `~/.agents/skills/katai-message/`, which a model may load                                                                                                                      |
 | The standards as a skill         | the rule files, which a step names by their paths                                                                                                                                                                                                                                                                         | the same                                                                                                                                                                       |
 | The subagents                    | `~/.claude/agents/katai-<name>.md`                                                                                                                                                                                                                                                                                        | `~/.codex/agents/katai-<name>.toml`                                                                                                                                            |
-| What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript and one hook ([0006](0006-katai-identifies-each-session-and-reaches-it.md))                                                                                                                                                                       | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue`                                                            |
+| What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript and one hook ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md))                                                                                                                                                           | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue`                                                            |
 | The approval of `katai`          | one rule, `Bash(katai:*)`, in `permissions.allow`                                                                                                                                                                                                                                                                         | none: a command in the sandbox needs no approval (read)                                                                                                                        |
 | The settings katai needs         | the data folder as an additional directory                                                                                                                                                                                                                                                                                | the sandbox's network access, the data folder as a writable root, and the feature `multi_agent_v2`, without which the start of a subagent takes no model                       |
 | The handover                     | the check of the handover plugin, and the offer to install it                                                                                                                                                                                                                                                             | none                                                                                                                                                                           |
@@ -139,7 +140,8 @@ decided it:
   that a terminal started on the machine of the install. A session where
   the plugin is turned off, where an organisation's policy keeps it out,
   or that runs on another machine does not load it (read), and gets no
-  wake ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  wake
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - An install writes what the binary holds for the agents it names. A
   binary of an early milestone holds fewer files than a later one, and
   the manifest lets the later install add the rest and remove nothing of

@@ -41,12 +41,12 @@ the capability. A session without it gets the base text, so katai goes
 without the capability there, and no text is chosen by an agent's name
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 
-| Capability         | What a step uses it for                                             | Claude Code                                                                                                  | Codex                                                         |
-| ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| wake               | the session ends its turn, and the owner's reply starts the next    | where the plugin's module runs in the session ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149    |
-| handover           | the stage replaces the conversation before it starts the next stage | where the handover plugin is installed                                                                       | no: the stage goes on in the same session                     |
-| background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                          | no: the session reads the running command again until it ends |
-| subagent model     | the session passes a model when it starts a subagent                | yes                                                                                                          | where the user turned the feature on                          |
+| Capability         | What a step uses it for                                             | Claude Code                                                                                                              | Codex                                                         |
+| ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| wake               | the session ends its turn, and the owner's reply starts the next    | where the plugin's module runs in the session ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149    |
+| handover           | the stage replaces the conversation before it starts the next stage | where the handover plugin is installed                                                                                   | no: the stage goes on in the same session                     |
+| background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                                      | no: the session reads the running command again until it ends |
+| subagent model     | the session passes a model when it starts a subagent                | yes                                                                                                                      | where the user turned the feature on                          |
 
 The program knows the first capability per session, from the module's
 calls. It knows the other three per install: that a plugin is installed
@@ -88,7 +88,7 @@ it: a reply that arrives while a turn runs in Codex, a session that was
 interrupted or closed, a reply into a session that was resumed or that
 `codex exec` started, the whole loop of the plugin's module, a reply of
 many kilobytes, and a handover
-([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 The milestone on reaching the agents runs each.
 
 The handover in Claude Code is the plugin

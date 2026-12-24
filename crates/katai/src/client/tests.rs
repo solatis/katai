@@ -305,7 +305,7 @@ fn rows_at_the_settings() -> Vec<Row> {
             },
         ),
         // Only a 404 says that a server lacks the greeting. Another error
-        // status means that no katai server answers there (ADR-6).
+        // status means that no katai server answers there (ADR-29).
         ("the settings name a listener that answers 500", |f| {
             let (address, answers) = answering_listener(server_error());
             write_bind_setting(f, address);

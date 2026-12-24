@@ -75,7 +75,7 @@ One server per user serves every repository, unit and session of that user
   where the server does not serve the command's API version, the line
   says that. It is the same for every session, in a sandbox or outside one.
   What an adapter runs stays silent
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - **One server per data folder.** A lock in the data folder keeps a second
   `katai serve` from the folder: it says that a server runs there, and
   exits. The lock is one file that is never replaced or removed. The

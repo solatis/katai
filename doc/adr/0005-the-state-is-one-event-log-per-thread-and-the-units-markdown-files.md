@@ -225,7 +225,7 @@ how a file is written.
     known and has done nothing.
   - A reply that a command prints for the session that holds the unit
     is read by an event after the print
-    ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
+    ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). A
     command that is killed between the two leaves the reply as it was.
 - **The state of a unit follows from its own log.** What happens to a
   unit is an event of that unit, also where another thing caused it, such as
@@ -305,7 +305,8 @@ how a file is written.
   an order:
   it reads and checks each log, builds the state, writes the events that
   a cleared session still owes and applies the files of the adapters
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md),
+  [0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)), and
   only then leases a reply to an adapter. A second start on the same files
   writes no new event.
 - **What the state holds** is where each unit and work item stands, the runs,
@@ -315,7 +316,7 @@ how a file is written.
   that was leased to an adapter and not yet reported, that a session whose
   agent refused a reply has run a command again, which lets the reply be
   leased to it again
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), the open
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)), the open
   streams of pages and the waiting requests. After a restart every session
   is `unknown`, every leased reply is queued, and a refused reply waits again
   for its session.

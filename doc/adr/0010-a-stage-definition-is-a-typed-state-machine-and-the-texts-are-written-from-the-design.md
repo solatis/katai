@@ -119,7 +119,7 @@ names in record
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
   A `start` that picks a run up prints the frame too, where the program
   cannot tell that the session still holds it
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
   Each value that the program fills in a command is quoted for a POSIX
   shell, so that a session can copy the command as it stands.
 - **`start` is the command word that begins a run of a stage or picks it
@@ -337,7 +337,7 @@ names in record
   session begins again, as in the first katai (owner, 2026-12-20).
   Answers that the owner gave on the web stay as replies of the unit,
   and the `start` that picks the seed up prints those that wait
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - A call of the codebase analysis that names a wrong step is not refused,
   because no run says which step is current.
 - The keys of one stage must have different names, because the run keeps

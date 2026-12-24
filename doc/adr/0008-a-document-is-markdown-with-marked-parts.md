@@ -322,7 +322,7 @@ the commit or the checkout is gone
   longer one: "let's be strict until we have a reason not to" (owner,
   2026-12-08). The bound is 128,000 bytes of the reply as a command
   prints it
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - The reply is typed. The server builds it from the fields of the form and
   checks it against the document:
 
@@ -352,7 +352,7 @@ the commit or the checkout is gone
 - **A session reads a reply as Markdown, by a command.** What is pushed
   into the session is a short text that names the reply and that
   command, `katai message view` with the id of the message
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). The
   command prints the reply under its first line:
 
   ```markdown
@@ -387,7 +387,7 @@ the commit or the checkout is gone
   line and the command that prints the reply. In a unit with a stage it
   ends with one more line, the command that resumes the unit where it
   stands then: `katai step <stage> start --unit <number>`
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). It
   prints the step that the run is at, so that a session that was compacted
   or cleared can go on. A session that nothing was pushed to reads a
   reply by the same commands.
@@ -504,7 +504,7 @@ The owner picked it: "A comment stays on the revision that you read"
   version (2026-12-08). Each comes back with a reply where he misses it.
 - A reply above 128 kilobytes. Every reply is now read by a command, so
   no command line holds the bound any more
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). It
   stays as the owner set it, and he lifts it with the first reply that
   it refuses.
 

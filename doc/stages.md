@@ -133,7 +133,8 @@ artifact that it requires is missing (owner, 2026-12-22).
 The frame of a stage is the introduction to a run, and stands above its first
 step. A repeated call of that step prints it again. So does a `start` that
 picks the run up, where the program cannot tell that the session still holds
-the frame ([0006](adr/0006-katai-identifies-each-session-and-reaches-it.md)).
+the frame
+([0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 The frame has two parts: one that every stage shares, written once, and one
 that only that stage has. The shared part says how to read a step and run
 its commands, which checkout, repository and unit the run is for, who the

@@ -84,7 +84,7 @@ Every command that a session runs returns at once. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request that waits is the
 adapter's own, with which it asks for a session's next message, and no
 session runs it
-([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 
 Every command names a thing first and what is done to it second, as `gh`
 does (owner, 2026-12-08, who picked "Thing first"). The commands of a
@@ -192,8 +192,8 @@ with the session").
   at once with the message's id. When the owner replies, the program
   pushes a short text into the session, which names the reply and the
   command that prints it, `katai message view` with the message's id
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), as
-  the owner picked it (2026-12-09).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)),
+  as the owner picked it (2026-12-09).
 - **Manual.** The other commands let a session explore what is there: the
   units, the messages of a unit, and one message with its replies. A
   session uses them where nothing was pushed to it: a new session that the
@@ -203,7 +203,7 @@ with the session").
   text of a reply reaches a session, pushed to or not: for the session
   that holds the unit it prints each reply that waits as new, and
   after the print it tells the server that those replies are read
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - A message is one Markdown file. What it holds decides what the owner can
   do on it: read, answer a question, accept or overrule a proposal,
   comment, and give a decision such as "Looks good"

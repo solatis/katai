@@ -81,7 +81,8 @@ The web has these in its first version:
   it again. A reply that waits until its session's work is done says
   so, and has a button "Send now" where the session's agent can take a
   text into a turn that runs
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
+  A
   revision of a message shows the comments of the message before it in
   the margin where their part is unchanged, and the others in a list of
   earlier comments

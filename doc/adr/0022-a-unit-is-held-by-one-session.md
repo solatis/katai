@@ -67,7 +67,8 @@ A session is the pair of an agent and the agent's own id
   neither does any other step of a stage. No command exists only to take a
   unit or to hand one on.
 - **The holder changes at once**, also while a reply of the unit is on its
-  way. Record [0006](0006-katai-identifies-each-session-and-reaches-it.md)
+  way. Record
+  [0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)
   says which session then gets that reply.
 
 ### The limit of a repository

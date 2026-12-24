@@ -37,7 +37,7 @@ pub const API_PREFIX: &str = API_V1_PREFIX;
 
 /// How long a command waits for the head of each response, of the greeting
 /// and of the request after it, and once more for its body. A server that
-/// takes longer counts as one that does not respond (ADR-6). Three seconds
+/// takes longer counts as one that does not respond (ADR-29). Three seconds
 /// cover a loaded machine and keep a refused command quick.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -313,7 +313,7 @@ fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
         }) => HelloOutcome::NotServed,
         // A refused connection, a timeout, another error status and a body
         // that is no response to the greeting all mean that no katai server
-        // answers there (ADR-6).
+        // answers there (ADR-29).
         Err(_) => HelloOutcome::NoValidResponse,
     }
 }

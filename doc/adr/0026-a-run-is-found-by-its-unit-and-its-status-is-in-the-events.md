@@ -93,7 +93,7 @@ builds where everything stands from them
   `katai step seed start --unit 41`**, and no `start` names it to a session
   (owner, 2026-12-22). That command binds the unit to the session that calls
   and prints the replies that wait in it
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - **A `start` of a stage that names the unit of `setup` typed alone is
   refused.**
 - **A seed's `start` that names an archived seed unit without a brief begins

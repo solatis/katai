@@ -147,7 +147,7 @@ fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 /// The caller passes `frame` in three cases. The step is the first of its run,
 /// or the first of the codebase analysis, which keeps no run (ADR-10). A call
 /// is repeated, and its step was printed with the frame before (ADR-26). A
-/// `start` picks a run up, and its session may not hold the frame (ADR-6).
+/// `start` picks a run up, and its session may not hold the frame (ADR-29).
 /// `work_unit_number` is `None` for a run without a unit, such as the
 /// codebase analysis (ADR-10).
 pub fn format_step<S: Stage>(

@@ -136,7 +136,8 @@ The files below `<data>` are laid out the same on each system.
 - **An adapter** per agent knows how a session of that agent is told apart
   and reached, and what the installer writes for it
   ([0003](adr/0003-katai-serves-two-agents-and-adapts-to-each.md),
-  [0006](adr/0006-katai-identifies-each-session-and-reaches-it.md)).
+  [0006](adr/0006-katai-identifies-each-session-and-reaches-it.md),
+  [0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 
 ## The commands
 
@@ -268,7 +269,7 @@ alone. The [stages document](stages.md) says when such a run ends.
    command of each transition. The frame stands above the first step of a
    run. It also stands above the step at which a `start` picks a run up,
    where the program cannot tell that the session still holds the frame
-   ([0006](adr/0006-katai-identifies-each-session-and-reaches-it.md)).
+   ([0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 6. The command prints the text.
 
 ## A message, from the post to the session's next turn
@@ -381,8 +382,9 @@ a command sends after its greeting, it gives the reason in JSON too. Such a
 request names the calling session in two headers, except on the routes of the
 adapter, whose path names it
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-Record [0006](adr/0006-katai-identifies-each-session-and-reaches-it.md) says
-what an adapter uses those routes for.
+Record
+[0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)
+says what an adapter uses those routes for.
 
 The server has no login yet. It answers a request of either group only where
 the request's `Host` is one that katai allows, which are the server's own
