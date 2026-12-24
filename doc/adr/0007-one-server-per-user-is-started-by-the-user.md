@@ -58,6 +58,10 @@ process reads the config file half-written". On who may read the file: "a
 settings file should only be read and write allowed by its owner where
 possible / reasonable / canonical".
 
+When the models of the subagents came into the file, the owner asked for a
+role that no stage starts yet: "we're planning to add a developer subagent
+in the future, better add this role already" (owner, 2026-12-24).
+
 ## Decision
 
 One server per user serves every repository, unit and session of that user
@@ -154,7 +158,8 @@ One server per user serves every repository, unit and session of that user
     pass without effect (owner, 2026-12-11).
   - `models` holds, per coding agent and role of a subagent, a model and an
     optional effort. A role without an effort runs at the session's effort
-    (owner, 2026-12-24).
+    (owner, 2026-12-24). The effort is there because a study of 2026-12-22
+    found that it matters as much as the model.
   - The roles are `explore`, which finds and reads files, `trace`, which
     follows code across files, `judge`, which judges a plan or a change, and
     `developer`, which writes code. No stage starts a developer yet, and the
@@ -283,7 +288,8 @@ One server per user serves every repository, unit and session of that user
   back (2026-12-11): a misspelled `bnid` would be kept and have no
   effect.
 - A model alone per role. Rejected by the owner (2026-12-24), who picked the
-  model with an optional effort.
+  model with an optional effort: an effort that came later would need a new
+  form of the key.
 - `judge: sonnet` as a short form of a role with a model alone. Rejected by
   the session: a change would have to turn one form into the other.
 - A link that the write replaces by a plain file. Rejected by the owner
@@ -387,11 +393,11 @@ One server per user serves every repository, unit and session of that user
   as if the key were absent and is no mistake, and so does `server:` with
   no value. A user's template starts that way, with every line under a
   key commented out.
-- A mistake below `models` stops the server at its start, as any parse error
-  of the file does.
+- A mistake below `models` stops the server at its start and each command
+  that looks for the server, because they read the same file.
 - A misspelled model shows only when a subagent starts.
-- The removal of a role takes the comments inside it along, and the removal
-  of its effort the comment beside the effort.
+- The removal of a role takes the comments inside it along. The removal of
+  its effort takes the comment beside the effort along.
 - A file with several YAML documents is refused.
 - `bind` takes an address and no name such as `localhost`, because a name
   can resolve to several addresses. A file whose `bind` holds a name is
