@@ -10,8 +10,8 @@ test checks that a call of a step without a text is refused.
   list or another derived value. A test
   (`crates/katai/src/steps/tests/stage_templates.rs`) fails for a block other
   than a loop. It does not find a filter, a call or a loop with a condition
-  in its tag, so look for these in review. The test also reads this file, so
-  quote no other block here. Alternatives and costs:
+  in its tag, so look for these in review. The test reads every file below
+  `stages/`, so quote no other block in a README or an `AGENTS.md` there. Alternatives and costs:
   [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
 - Write a list in the form of `steps/list.md`: `{% for i in items %}` on the
   line below its lead-in, and `{%- endfor %}` on the line after the entry.
