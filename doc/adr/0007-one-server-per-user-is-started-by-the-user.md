@@ -391,7 +391,10 @@ One server per user serves every repository, unit and session of that user
   commands work with it where it serves their API version, so what is new
   in the server, such as a page, is not there until the restart. The user
   learns of it only where the old server refuses a command, from that
-  command's line. Where
+  command's line. Where the old server does not know a command's request,
+  that line says only that it answered 404. No case handles this for now,
+  because the server and the command are taken to be of one version (owner,
+  2026-12-23). Where
   it does not serve their API version, every
   command of a session stops with the line that names the command's
   version, and the server's where its record names that address, which

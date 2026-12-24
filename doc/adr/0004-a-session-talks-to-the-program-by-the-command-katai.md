@@ -79,7 +79,7 @@ does the reads of git and GitHub in the session's checkout, sends its
 request to the server at the address that the settings name, which is the
 loopback address where they name none
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)),
-prints the answer and ends.
+writes the text of the answer and ends.
 Every command that a session runs returns at once. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request that waits is the
 adapter's own, with which it asks for a session's next message, and no
@@ -140,9 +140,28 @@ katai step <stage> <step> [--unit <unit>] [--<option> <value>]...
                                                  print that step, as the command of a transition names it
 katai status                                     the server that it reached, with its address,
                                                  katai version, API version and data folder,
+                                                 the calling session as the server received it,
                                                  and where each unit of this repository stands
 ```
 
+The owner added the calling session to `katai status` (2026-12-23, "Add a
+line with the session").
+
+- **The server answers with data, and the command writes the text.** The
+  owner: "I consider the server to be more like an API and the other
+  commands like status to be clients, and we should have a proper versioned
+  API for this" (2026-12-23). An answer is JSON on a route of the API's
+  version. A refusal has an HTTP error status, and its JSON body holds the
+  reason as one line. The refusal of a step is a template and not one line,
+  and the work item that builds `katai step` settles how it travels.
+- **The calling session travels in two headers**, `Katai-Agent` and
+  `Katai-Session`, of each request that a command sends after its greeting,
+  so no request declares it again. A request without both has no session, and
+  a request with only one of them is refused. The answer to `katai status`
+  gives the session in the form that an event of the log has for it, because
+  it is the same thing (owner, 2026-12-23). The routes of the adapter name
+  the session themselves
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **Realtime.** `katai message post` puts a message on the web and returns
   at once with the message's id. When the owner replies, the program
   pushes a short text into the session, which names the reply and the
@@ -198,7 +217,9 @@ katai status                                     the server that it reached, wit
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   or a line `katai: <reason>` that the code writes. A mistake on the command line,
   such as an unknown command, gets the parser's own lines with the usage
-  text, and exits 2 too (owner, 2026-12-15). A call whose answer is lost on
+  text, and exits 2 too (owner, 2026-12-15). A request that gets no whole
+  answer in time, or one that the command cannot read, exits 2 with one line
+  as well. A call whose answer is lost on
   the way back may have done its work
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - A later stage's `start` without `--unit` is an error of the call, which
@@ -301,6 +322,13 @@ katai status                                     the server that it reached, wit
   session after a crash. Rejected by the owner (2026-12-22), who tells the
   session in words instead. What he gives up: a crash recovery that needs
   no words.
+- Finished text that the server writes and the command prints as it is,
+  which the session recommended because the server makes the text of a step.
+  Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
+  a newer server cannot show an older command anything new.
+- The calling session as a field of each request's body. Rejected: every
+  request would declare it again, and a request that only reads would need a
+  body.
 
 ## Consequences
 
@@ -326,6 +354,9 @@ katai status                                     the server that it reached, wit
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.
+- The step engine makes the text of a step on the server, so that text is a
+  value in the data of the answer. The work item that builds `katai step`
+  settles its form.
 - In Codex the command runs inside the sandbox, so it needs the sandbox's
   network access to reach the server and GitHub. A user who turns that off
   gets no katai in Codex, as in the first katai. Network access alone does
