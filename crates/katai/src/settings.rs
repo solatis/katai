@@ -4,8 +4,9 @@
 //! comments. Only a removal takes comments along: the one beside the removed
 //! key or host name, and those inside a removed role. A comment on the line
 //! above stays.
-//! The settings file of a repository goes through the strict read of this
-//! module too, with a parse of its own in the module `setting_sources`.
+//! The settings file of a repository is read by this module too, with a parse
+//! of its own in the module `setting_sources`. Both files are read strictly:
+//! a key that is unknown or given twice, for example, is an error.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -895,8 +896,9 @@ pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
 /// Returns the bytes of a settings file or a plan as text. Fails with
 /// `NotUtf8`.
 pub(crate) fn text_of(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
-    // A missing settings file reads as an empty one, because a server without
-    // one is the simple case (ADR-7).
+    // A missing settings file, which is `None`, reads as an empty one. A
+    // server without one is the simple case (ADR-7), and a repository without
+    // one gives no value (ADR-19).
     let bytes = bytes.unwrap_or_default();
     str::from_utf8(bytes).map_err(|e| ParseError::NotUtf8 {
         // The bytes before the first bad one end in the line that holds it.
