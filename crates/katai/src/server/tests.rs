@@ -924,6 +924,77 @@ fn katai_answers_only_at_its_allowed_hosts() {
     }
 }
 
+#[test]
+fn a_request_names_its_session_by_both_headers() {
+    // Each row sends one raw request for the status, so that it can carry
+    // bytes that an HTTP client refuses. The first row writes the names of
+    // the headers out, so a changed name fails it.
+    let rows: [(&str, &[u8], u16, Option<serde_json::Value>); 8] = [
+        (
+            "both headers",
+            b"Katai-Agent: claude-code\r\nKatai-Session: 32a20500\r\n",
+            200,
+            Some(serde_json::json!({"name": "claude-code", "session": "32a20500"})),
+        ),
+        ("neither header", b"", 200, None),
+        ("the agent alone", b"katai-agent: codex\r\n", 400, None),
+        ("the session alone", b"katai-session: 1\r\n", 400, None),
+        (
+            "an empty agent",
+            b"katai-agent: \r\nkatai-session: 1\r\n",
+            400,
+            None,
+        ),
+        (
+            "an empty session",
+            b"katai-agent: codex\r\nkatai-session: \r\n",
+            400,
+            None,
+        ),
+        (
+            "an agent that is not UTF-8",
+            b"katai-agent: \x80\r\nkatai-session: 1\r\n",
+            400,
+            None,
+        ),
+        (
+            "a session that is not UTF-8",
+            b"katai-agent: codex\r\nkatai-session: \x80\r\n",
+            400,
+            None,
+        ),
+    ];
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let s = start(&f).unwrap();
+    let bound = s.listener.local_addr().unwrap();
+    let serving = serve_in_background(s);
+    for (name, headers, expected_status, expected_session) in rows {
+        let request = [
+            format!("GET {API_V1_PREFIX}{STATUS_ROUTE} HTTP/1.1\r\nHost: {bound}\r\n").as_bytes(),
+            headers,
+            // The server closes the connection after its answer, so
+            // `send_raw` can read to the end.
+            b"Connection: close\r\n\r\n",
+        ]
+        .concat();
+        let (status, body) = send_raw(bound, &request);
+        assert_eq!(status, expected_status, "{name}: {body}");
+        let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if status == 200 {
+            assert_eq!(
+                answer,
+                serde_json::json!({ "session": expected_session }),
+                "{name}"
+            );
+        } else {
+            // The reason is checked to be one line, and not for its words.
+            let reason = answer["reason"].as_str().unwrap();
+            assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
+        }
+    }
+    serving.stop_cleanly();
+}
+
 /// Writes a public URL of `host`, with `https` or `http` and the port
 /// where there is one.
 fn public_url_of(host: &str, https: bool, port: Option<u16>) -> String {

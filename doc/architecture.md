@@ -370,23 +370,29 @@ The `<n>` of a route is the version of the API, and a server keeps serving
 each version that it ever served. A newer server therefore answers an
 older command, and an older server answers the greeting of a newer
 command, its first request, with 404
-([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)). This version
-has no login. It answers a request of either group only under a name that
+([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
+
+A route below `/api/v<n>/` answers with JSON, and gives the reason of its own
+refusal in JSON too. A request that a command sends after its greeting names
+the calling session in two headers
+([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+
+The server has no login yet. It answers a request of either group only under a name that
 it is set up with, and it refuses a browser's request that changes
 something and comes from a page of another name
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 
-| Route                                                                                                                                                                         | What it serves                                                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `/`                                                                                                                                                                           | The list of what waits for the owner, and of the units in flight                                        |
-| `/units/<id>`                                                                                                                                                                 | A unit: its messages and replies, its work items and its artifacts                                      |
-| `/messages/<id>`                                                                                                                                                              | One message in its layout, with the form of its reply                                                   |
-| `POST /messages/<id>/draft`, `/reply`, `POST /units/<id>/draft`, `/reply`                                                                                                     | The draft of a reply and the reply, to a message and of the owner's own words in a unit                 |
-| `POST /units/<id>/archive`, `/restore`                                                                                                                                        | The owner's archiving of a unit that he gave up, and taking back a unit that he or the program archived |
-| `POST /units/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                         | The owner's assignment of a unit to another session, and his queueing of a reply again                  |
-| `/settings`, `POST /settings`                                                                                                                                                 | The settings of the server, and a change of them                                                        |
-| `/events`                                                                                                                                                                     | The stream of a page, on which the server sends the HTML of each region that changed                    |
-| `/api/v1/agent/hello`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/units`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/now`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                                           |
+| Route                                                                                                                                                                                                 | What it serves                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `/`                                                                                                                                                                                                   | The list of what waits for the owner, and of the units in flight                                        |
+| `/units/<id>`                                                                                                                                                                                         | A unit: its messages and replies, its work items and its artifacts                                      |
+| `/messages/<id>`                                                                                                                                                                                      | One message in its layout, with the form of its reply                                                   |
+| `POST /messages/<id>/draft`, `/reply`, `POST /units/<id>/draft`, `/reply`                                                                                                                             | The draft of a reply and the reply, to a message and of the owner's own words in a unit                 |
+| `POST /units/<id>/archive`, `/restore`                                                                                                                                                                | The owner's archiving of a unit that he gave up, and taking back a unit that he or the program archived |
+| `POST /units/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                                                 | The owner's assignment of a unit to another session, and his queueing of a reply again                  |
+| `/settings`, `POST /settings`                                                                                                                                                                         | The settings of the server, and a change of them                                                        |
+| `/events`                                                                                                                                                                                             | The stream of a page, on which the server sends the HTML of each region that changed                    |
+| `/api/v1/agent/hello`, `/api/v1/agent/status`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/units`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/now`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                                           |
 
 Everything on the web is HTML from a template. A part that shows state
 names the address of its own HTML. Three scripts in plain JavaScript follow

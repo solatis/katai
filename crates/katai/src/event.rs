@@ -130,10 +130,10 @@ pub enum Effort {
     Max,
 }
 
-/// The coding agent's session that caused an event. Only the name and the
-/// session's id are always known. An event without a version, a model or
-/// an effort says nothing new of them, so what the last event of the same
-/// session said of each still holds.
+/// The coding agent's session that caused an event, or that calls a command.
+/// Only the name and the session's id are always known. An event without a
+/// version, a model or an effort says nothing new of them, so what the last
+/// event of the same session said of each still holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Agent {

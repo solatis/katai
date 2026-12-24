@@ -15,15 +15,16 @@ use std::sync::Arc;
 
 use axum::extract::{Request, State};
 use axum::http::uri::Authority;
-use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 use url::{Host, Url};
 
+use crate::event::Agent;
 use crate::folders::{
     FoldersError, HeldLock, KataiPaths, WorkUnitKey, folder_of, server_record_path, try_lock,
     work_unit_folder, write_atomic,
@@ -90,10 +91,134 @@ pub(crate) const API_V1_PREFIX: &str = "/api/v1";
 /// The route of the greeting below the prefix of each version.
 pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
 
+/// The route of the status below the prefix of its version.
+pub(crate) const STATUS_ROUTE: &str = "/agent/status";
+
+/// The header that names the coding agent of the calling session, as
+/// `claude-code`.
+pub(crate) const AGENT_HEADER: &str = "katai-agent";
+
+/// The header with the id of the calling session in that agent.
+pub(crate) const SESSION_HEADER: &str = "katai-session";
+
+/// The body of a refusal: the reason, which is one line for the command to
+/// print after `katai: ` (ADR-4).
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct ErrorResponse {
+    pub(crate) reason: String,
+}
+
+/// Why a route of the API refuses a request. Its text is the reason that
+/// the command prints.
+#[derive(Debug)]
+enum ApiError {
+    /// The header of this name is missing beside the other one, is empty or
+    /// is not UTF-8. `value` is what the request carried, or `None` where the
+    /// header is missing.
+    InvalidSessionHeader {
+        header: &'static str,
+        value: Option<HeaderValue>,
+    },
+}
+
+impl fmt::Display for ApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidSessionHeader {
+                header,
+                value: None,
+            } => write!(
+                f,
+                "the request has no header {header}; a calling session is named by both \
+                 {AGENT_HEADER} and {SESSION_HEADER}"
+            ),
+            // The debug form of a header's value escapes each byte that is
+            // no visible ASCII, so the reason stays one line.
+            Self::InvalidSessionHeader {
+                header,
+                value: Some(v),
+            } => write!(
+                f,
+                "the request's header {header} is {v:?}, which is empty or not UTF-8"
+            ),
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::InvalidSessionHeader { .. } => StatusCode::BAD_REQUEST,
+        };
+        let body = ErrorResponse {
+            reason: self.to_string(),
+        };
+        (status, Json(body)).into_response()
+    }
+}
+
+/// Returns the text of `value`, what the request carried under `header`.
+/// Fails with `InvalidSessionHeader` where it is missing, empty or not
+/// UTF-8.
+fn session_header_text(
+    header: &'static str,
+    value: Option<&HeaderValue>,
+) -> Result<String, ApiError> {
+    value
+        // `HeaderValue::to_str` refuses UTF-8 beyond ASCII, so the bytes are
+        // read as UTF-8.
+        .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| ApiError::InvalidSessionHeader {
+            header,
+            value: value.cloned(),
+        })
+}
+
+/// Reads the calling session from the two headers in `h`. Returns none where
+/// neither is there. Fails with `InvalidSessionHeader` where one is missing
+/// beside the other, is empty or is not UTF-8. The agent's name is taken as
+/// text, and no adapter has to have it.
+fn parse_calling_session(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
+    let (name, session) = (h.get(AGENT_HEADER), h.get(SESSION_HEADER));
+    // A call from a plain terminal has no session and is allowed (ADR-4).
+    if name.is_none() && session.is_none() {
+        return Ok(None);
+    }
+    // One header alone is refused. Taken for no session, the call would be
+    // recorded without the session that made it.
+    Ok(Some(Agent {
+        name: session_header_text(AGENT_HEADER, name)?,
+        session: session_header_text(SESSION_HEADER, session)?,
+        version: None,
+        model: None,
+        effort: None,
+    }))
+}
+
+/// The answer to the request of `katai status`.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct StatusResponse {
+    /// The session that the server read from the request, which shows the
+    /// user that it arrived.
+    pub(crate) session: Option<Agent>,
+}
+
+/// Answers the status with the calling session, which it reads from the
+/// request's headers `h`. Fails as `parse_calling_session` does.
+async fn status(h: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
+    Ok(Json(StatusResponse {
+        session: parse_calling_session(&h)?,
+    }))
+}
+
 /// Returns the routes of version 1 of the API, which `router` mounts under
 /// `API_V1_PREFIX`.
 fn v1_routes() -> Router<Arc<RunningLogs>> {
-    Router::new().route(HELLO_ROUTE, post(hello))
+    Router::new()
+        .route(HELLO_ROUTE, post(hello))
+        .route(STATUS_ROUTE, get(status))
 }
 
 /// One host that katai allows: a host in the form of `HostName` and a
