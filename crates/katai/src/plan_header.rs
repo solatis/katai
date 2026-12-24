@@ -33,8 +33,7 @@ impl WordEnum for PlanHeaderField {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanHeader {
     pub branch: BranchName,
-    /// The branch that the pull request targets, which is the branch of
-    /// another work item where this one is stacked on it.
+    /// The work item's value of the setting `BASE_BRANCH`.
     pub base: BranchName,
     pub pr_title: FreeText,
 }
@@ -94,12 +93,12 @@ fn describe_expected_field(f: PlanHeaderField) -> String {
 /// Splits a line of the header into its key and its value, without the
 /// whitespace around the value. The key is all that stands before the colon,
 /// so `Branch : x` has the unknown key `Branch ` with a space. Returns `None`
-/// where the line has no colon or no word in front of it, because an error
-/// of an unknown key would then name no key.
+/// where the line has no colon or no word in front of it.
 fn split_line(line: &str) -> Option<(&str, &str)> {
     // The first colon ends the key, because a title such as
     // `feat(plans): read the header` has a colon of its own.
     let (key, value) = line.split_once(':')?;
+    // An unknown-key error for a blank key would name no key.
     (!key.trim().is_empty()).then(|| (key, value.trim()))
 }
 
@@ -121,8 +120,8 @@ pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
     // 3. We add an error for each field that no line has. A line whose value
     //    is wrong has the field, so it gets no second error here.
     // 4. We build the header where there is no error. Every field has a value
-    //    then, because step 3 reports each field without a line and step 2
-    //    each line without a value.
+    //    then, because step 3 reports each field without a line, and step 2
+    //    reports each line whose value is wrong.
 
     // 1. split at the heading
     let lines: Vec<&str> = text.lines().collect();
