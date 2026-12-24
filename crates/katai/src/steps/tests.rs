@@ -19,7 +19,7 @@ use super::{
     Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState,
     Scope, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
-    StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, UntypedKey, ValueEnum,
+    StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, UntypedKey, WordEnum,
     answer_call, call_state, content, parse_call, parse_run_state, parse_target, render_text,
     step_named,
 };

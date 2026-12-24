@@ -16,7 +16,7 @@ use askama::Template;
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
     SharedRules, Slug, Source, Stage, StateKey, StateValue, StepDefinition, StepTexts,
-    StepTransition, Target, Token, UntypedKey, ValueEnum, render_text, step_named,
+    StepTransition, Target, Token, UntypedKey, WordEnum, render_text, step_named,
 };
 use crate::adapter::Capability;
 
@@ -29,7 +29,7 @@ pub enum Choice {
     Third,
 }
 
-impl ValueEnum for Choice {
+impl WordEnum for Choice {
     const ALL: &'static [Self] = &[Self::First, Self::Second, Self::Third];
 
     fn word(self) -> &'static str {

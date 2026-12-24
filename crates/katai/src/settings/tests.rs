@@ -189,7 +189,7 @@ impl DrawnFile {
 /// URL's text and the host names.
 type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>);
 
-fn plain_settings_of(s: &Settings) -> PlainSettings {
+fn plain_settings_of(s: &UserSettings) -> PlainSettings {
     (
         s.bind.map(BindAddress::socket_addr),
         s.public_url.as_ref().map(|u| u.as_str().to_owned()),
@@ -288,10 +288,10 @@ proptest! {
     /// name with capitals or a dot at its end, and a key without a value as
     /// no value.
     #[test]
-    fn settings_of_text_reads_what_the_file_names(file in drawn_file(), flow in any::<bool>()) {
+    fn parse_user_settings_reads_what_the_file_names(file in drawn_file(), flow in any::<bool>()) {
         let text = if flow { file.flow_text() } else { file.text() };
 
-        let s = settings_of_text(&text).unwrap();
+        let s = parse_user_settings(&text).unwrap();
 
         let expected = (file.bind.named(), file.public_url.named(), file.host_names());
         prop_assert_eq!(plain_settings_of(&s), expected);
@@ -311,11 +311,11 @@ proptest! {
         let Layout { mut lines, bind, public_url, hosts, .. } = file.lines();
         // Each line that holds a value, with its key, its indentation up to
         // the value and the texts that the key refuses.
-        let host_lines = hosts.iter().map(|&l| (SettingsKey::Hosts, l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
+        let host_lines = hosts.iter().map(|&l| (UserSettingsKey::Hosts, l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
         let targets: Vec<_> = [
-            bind.map(|l| (SettingsKey::Bind, l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
+            bind.map(|l| (UserSettingsKey::Bind, l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
             // `http://./` is a URL whose host names no host.
-            public_url.map(|l| (SettingsKey::PublicUrl, l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
+            public_url.map(|l| (UserSettingsKey::PublicUrl, l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
         ]
         .into_iter()
         .flatten()
@@ -326,7 +326,7 @@ proptest! {
         let found = *wrong.get(wrongs);
         lines[line - 1] = format!("{indent}{found}");
 
-        let error = settings_of_text(&file.join(&lines)).unwrap_err();
+        let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
         prop_assert!(error.to_string().contains(&key.name_with_section()));
         prop_assert_eq!(error, ParseError::WrongValue { key, line, found: found.to_owned() });
@@ -338,7 +338,7 @@ proptest! {
     fn an_unknown_key_is_refused_with_its_name_and_its_line(
         file in drawn_file(),
         name in "[a-z]{3,10}".prop_filter("a known name", |n| {
-            n != SERVER_SECTION && !SettingsKey::ALL.map(SettingsKey::name).contains(&n.as_str())
+            n != SERVER_SECTION && !UserSettingsKey::ALL.map(UserSettingsKey::name).contains(&n.as_str())
         }),
         in_section in any::<bool>(),
     ) {
@@ -351,7 +351,7 @@ proptest! {
         };
         lines.insert(at, entry);
 
-        let error = settings_of_text(&file.join(&lines)).unwrap_err();
+        let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
         prop_assert!(error.to_string().contains(&key));
         // The lines of `Layout` count from 0, and the line of an error
@@ -369,7 +369,7 @@ proptest! {
         let last = hosts[hosts.len() - 1];
         lines.insert(last, format!("    - {}", name.to_uppercase()));
 
-        let error = settings_of_text(&file.join(&lines)).unwrap_err();
+        let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
         let expected = ParseError::HostListedTwice { name: host(name), line: last + 1 };
         prop_assert_eq!(error, expected);
@@ -410,7 +410,11 @@ fn read_settings_names_nothing_for_a_file_without_a_value() {
     ];
     for (name, bytes) in rows {
         let (_tmp, file) = settings_file(bytes);
-        assert_eq!(read_settings(&file).unwrap(), Settings::default(), "{name}");
+        assert_eq!(
+            read_settings(&file).unwrap(),
+            UserSettings::default(),
+            "{name}"
+        );
     }
 }
 
@@ -539,7 +543,7 @@ struct DrawnChange {
 
 impl DrawnChange {
     /// Builds the change as a caller does that read `read` from the file.
-    fn change(&self, file: &DrawnFile, read: &Settings) -> Change {
+    fn change(&self, file: &DrawnFile, read: &UserSettings) -> Change {
         let hosts = self.hosts.as_ref().map(|(roles, added)| {
             let edits_of_listed = file.hosts.iter().zip(roles).filter_map(|(h, r)| match r {
                 Role::Stays => None,
@@ -673,7 +677,7 @@ proptest! {
         flow in any::<bool>(),
     ) {
         let text = if flow { file.flow_text() } else { file.text() };
-        let read = settings_of_text(&text).unwrap();
+        let read = parse_user_settings(&text).unwrap();
 
         let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
 
@@ -685,7 +689,7 @@ proptest! {
             TextChange::Conflict(conflict) => panic!("conflict: {conflict:?}"),
         };
         prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
-        prop_assert_eq!(settings_of_text(&new_text).unwrap(), settings);
+        prop_assert_eq!(parse_user_settings(&new_text).unwrap(), settings);
     }
 
     /// A change keeps every comment of the file, except the comment beside
@@ -693,7 +697,7 @@ proptest! {
     #[test]
     fn a_change_keeps_the_comments_and_the_line_ends((file, drawn) in drawn_file_and_change()) {
         let text = file.text();
-        let read = settings_of_text(&text).unwrap();
+        let read = parse_user_settings(&text).unwrap();
 
         let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
 
@@ -725,8 +729,8 @@ proptest! {
         stale in any::<[bool; 3]>(),
     ) {
         let text = file.text();
-        let in_file = settings_of_text(&text).unwrap();
-        let read_stale = settings_of_text(&other.text()).unwrap();
+        let in_file = parse_user_settings(&text).unwrap();
+        let read_stale = parse_user_settings(&other.text()).unwrap();
         // A stale read differs from the text in every key.
         prop_assume!(read_stale.bind != in_file.bind);
         prop_assume!(read_stale.public_url != in_file.public_url);
@@ -753,7 +757,7 @@ proptest! {
 
         let outcome = changed_text(&text, &c).unwrap();
 
-        let keys: Vec<SettingsKey> = SettingsKey::ALL
+        let keys: Vec<UserSettingsKey> = UserSettingsKey::ALL
             .into_iter()
             .enumerate()
             .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
@@ -806,7 +810,7 @@ proptest! {
         // The edits apply one by one, and each is checked on the list that
         // it met.
         for e in edits {
-            let before = settings_of_text(&text).unwrap().hosts;
+            let before = parse_user_settings(&text).unwrap().hosts;
             let c = Change {
                 hosts: Some(HostsChange { expected: before.clone(), edits: vec![e.clone()] }),
                 ..Change::default()
@@ -818,7 +822,7 @@ proptest! {
 
             // The read of the new text refuses a name twice, so the list
             // holds each name once.
-            let after = settings_of_text(&text).unwrap().hosts;
+            let after = parse_user_settings(&text).unwrap().hosts;
             let (before, after) = (before.as_slice(), after.as_slice());
             match &e {
                 HostEdit::Add(n) => prop_assert!(after.contains(n)),
@@ -917,7 +921,7 @@ fn a_change_that_is_not_made_leaves_the_file_as_it_was() {
 
         match got {
             Ok(ChangeOutcome::Conflict(conflict)) if conflicts => {
-                assert_eq!(conflict.keys, [SettingsKey::Bind], "{name}");
+                assert_eq!(conflict.keys, [UserSettingsKey::Bind], "{name}");
             }
             Err(SettingsError::Parse { .. }) if !conflicts => {}
             got => panic!("{name}: got {got:?}"),

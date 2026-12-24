@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::fmt;
 
 use crate::adapter::{ADAPTERS, Adapter};
-use crate::event::Agent;
+use crate::event::AgentSession;
 
 #[cfg(test)]
 mod tests;
@@ -44,7 +44,7 @@ impl Error for SessionError {}
 /// one that is set. Fails with `AmbiguousSession` where more than one is set.
 fn calling_session(
     variables: Vec<(&'static dyn Adapter, Option<OsString>)>,
-) -> Result<Option<Agent>, SessionError> {
+) -> Result<Option<AgentSession>, SessionError> {
     let mut set: Vec<(&dyn Adapter, String)> = variables
         .into_iter()
         .filter_map(|(a, v)| {
@@ -67,13 +67,15 @@ fn calling_session(
         });
     }
     // The guard above leaves at most one entry, which `pop` takes.
-    Ok(set.pop().map(|(a, id)| Agent::new(a.name().to_owned(), id)))
+    Ok(set
+        .pop()
+        .map(|(a, id)| AgentSession::new(a.name().to_owned(), id)))
 }
 
 /// Reads which session calls this command from the environment: the agent
 /// and its main session's id, or none in a plain terminal. Fails where the
 /// variables of more than one agent are set.
-pub fn read_calling_session() -> Result<Option<Agent>, SessionError> {
+pub fn read_calling_session() -> Result<Option<AgentSession>, SessionError> {
     calling_session(
         ADAPTERS
             .into_iter()

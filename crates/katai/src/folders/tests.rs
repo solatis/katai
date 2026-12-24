@@ -39,7 +39,7 @@ fn assert_katai_paths(name: &str, got: Result<KataiPaths, FoldersError>, expecte
     match (got, expected) {
         (Ok(f), Expected::Paths(data, settings)) => {
             assert_eq!(f.data_folder(), &PathBuf::from(data), "{name}");
-            assert_eq!(f.settings_file(), &PathBuf::from(settings), "{name}");
+            assert_eq!(f.user_settings_file(), &PathBuf::from(settings), "{name}");
         }
         (Err(FoldersError::NoUserHomeFolder), Expected::NoUserHomeFolder)
         | (Err(FoldersError::SettingsInsideData { .. }), Expected::SettingsInsideData) => {}
@@ -47,17 +47,17 @@ fn assert_katai_paths(name: &str, got: Result<KataiPaths, FoldersError>, expecte
     }
 }
 
-fn overrides(home: Option<&str>, settings_file: Option<&str>) -> Overrides {
+fn overrides(home: Option<&str>, user_settings_file: Option<&str>) -> Overrides {
     Overrides {
         home: home.map(PathBuf::from),
-        settings_file: settings_file.map(PathBuf::from),
+        user_settings_file: user_settings_file.map(PathBuf::from),
     }
 }
 
-fn given_paths(home: Option<&str>, settings_file: Option<&str>) -> GivenPaths {
+fn given_paths(home: Option<&str>, user_settings_file: Option<&str>) -> GivenPaths {
     GivenPaths {
         home: home.map(PathBuf::from),
-        settings_file: settings_file.map(PathBuf::from),
+        user_settings_file: user_settings_file.map(PathBuf::from),
     }
 }
 
@@ -195,8 +195,8 @@ fn combine_prefers_each_option_over_its_variable_and_home_over_katai_config() {
     for (name, options, variables, expected) in rows {
         let got = combine(options, variables);
         assert_eq!(
-            (got.home, got.settings_file),
-            (expected.home, expected.settings_file),
+            (got.home, got.user_settings_file),
+            (expected.home, expected.user_settings_file),
             "{name}"
         );
     }

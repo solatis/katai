@@ -44,7 +44,7 @@ pub enum FoldersError {
     /// folder can be found.
     NoUserHomeFolder,
     SettingsInsideData {
-        settings_file: PathBuf,
+        user_settings_file: PathBuf,
         data_folder: PathBuf,
     },
     CurrentFolderUnreadable {
@@ -98,12 +98,12 @@ impl fmt::Display for FoldersError {
                 "the system names no home folder, so katai cannot find its folders; give --home or KATAI_HOME"
             ),
             Self::SettingsInsideData {
-                settings_file,
+                user_settings_file,
                 data_folder,
             } => write!(
                 f,
                 "the settings file {} lies inside the data folder {}, which sessions may write",
-                settings_file.display(),
+                user_settings_file.display(),
                 data_folder.display()
             ),
             Self::CurrentFolderUnreadable { given, source } => write!(
@@ -168,7 +168,7 @@ impl Error for FoldersError {
 #[derive(Debug)]
 pub struct GivenPaths {
     pub home: Option<PathBuf>,
-    pub settings_file: Option<PathBuf>,
+    pub user_settings_file: Option<PathBuf>,
 }
 
 /// The folders that a user, or a build from a clone, moved katai to, each
@@ -177,10 +177,10 @@ pub struct GivenPaths {
 #[derive(Debug)]
 pub struct Overrides {
     /// The data moves below this folder into `data/`, and the settings file
-    /// to `config.yaml` beside it unless `settings_file` names one.
+    /// to `config.yaml` beside it unless `user_settings_file` names one.
     home: Option<PathBuf>,
     /// The settings file, wherever the data lies.
-    settings_file: Option<PathBuf>,
+    user_settings_file: Option<PathBuf>,
 }
 
 /// Drops an empty value, which is how a shell unsets a variable for one
@@ -189,7 +189,7 @@ fn without_empty(g: GivenPaths) -> GivenPaths {
     let set = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
     GivenPaths {
         home: set(g.home),
-        settings_file: set(g.settings_file),
+        user_settings_file: set(g.user_settings_file),
     }
 }
 
@@ -206,11 +206,11 @@ fn combine(options: GivenPaths, variables: GivenPaths) -> GivenPaths {
     let settings_variable = if o.home.is_some() {
         None
     } else {
-        v.settings_file
+        v.user_settings_file
     };
     GivenPaths {
         home: o.home.or(v.home),
-        settings_file: o.settings_file.or(settings_variable),
+        user_settings_file: o.user_settings_file.or(settings_variable),
     }
 }
 
@@ -229,14 +229,14 @@ fn make_absolute(p: PathBuf) -> Result<PathBuf, FoldersError> {
 pub fn read_overrides(options: GivenPaths) -> Result<Overrides, FoldersError> {
     let variables = GivenPaths {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
-        settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
+        user_settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
     };
     let g = combine(options, variables);
     // A path that was not given stays unset, and a given one fails the call
     // where it cannot be made absolute.
     Ok(Overrides {
         home: g.home.map(make_absolute).transpose()?,
-        settings_file: g.settings_file.map(make_absolute).transpose()?,
+        user_settings_file: g.user_settings_file.map(make_absolute).transpose()?,
     })
 }
 
@@ -266,11 +266,11 @@ pub fn find_system_folders() -> Option<SystemFolders> {
 /// katai's data folder and its settings file, which lies outside the data
 /// folder.
 /// Only `katai_paths` builds one, and `data_folder()` and
-/// `settings_file()` read it.
+/// `user_settings_file()` read it.
 #[derive(Debug)]
 pub struct KataiPaths {
     data_folder: PathBuf,
-    settings_file: PathBuf,
+    user_settings_file: PathBuf,
 }
 
 impl KataiPaths {
@@ -278,8 +278,8 @@ impl KataiPaths {
         &self.data_folder
     }
 
-    pub fn settings_file(&self) -> &PathBuf {
-        &self.settings_file
+    pub fn user_settings_file(&self) -> &PathBuf {
+        &self.user_settings_file
     }
 }
 
@@ -302,7 +302,7 @@ pub fn katai_paths(
     };
     // A named settings file wins over the one of the home and the one of
     // the system.
-    let settings_file = match (&o.settings_file, &o.home) {
+    let user_settings_file = match (&o.user_settings_file, &o.home) {
         (Some(f), _) => f.clone(),
         (None, Some(h)) => h.join(SETTINGS_FILE),
         (None, None) => system()?
@@ -317,15 +317,15 @@ pub fn katai_paths(
     // folder, and on Linux and macOS a `..`, which `read_overrides` keeps.
     // Only the user who names the path can cause that, and the user starts
     // the server that reads the settings (ADR-7).
-    if settings_file.starts_with(&data_folder) {
+    if user_settings_file.starts_with(&data_folder) {
         return Err(FoldersError::SettingsInsideData {
-            settings_file,
+            user_settings_file,
             data_folder,
         });
     }
     Ok(KataiPaths {
         data_folder,
-        settings_file,
+        user_settings_file,
     })
 }
 

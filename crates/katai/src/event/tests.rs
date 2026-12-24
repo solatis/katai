@@ -130,7 +130,7 @@ fn an_effort() -> impl Strategy<Value = Effort> {
     ])
 }
 
-pub(crate) fn an_agent() -> impl Strategy<Value = Agent> {
+pub(crate) fn an_agent() -> impl Strategy<Value = AgentSession> {
     (
         "[a-z-]{1,12}",
         "[a-z0-9-]{1,36}",
@@ -138,7 +138,7 @@ pub(crate) fn an_agent() -> impl Strategy<Value = Agent> {
         prop::option::of("[a-z0-9-]{1,16}"),
         prop::option::of(an_effort()),
     )
-        .prop_map(|(name, session, version, model, effort)| Agent {
+        .prop_map(|(name, session, version, model, effort)| AgentSession {
             name,
             session,
             version,
@@ -892,7 +892,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
                 repository: "feed-518cce".to_owned(),
                 number: 41,
             }),
-            agent: Some(Agent {
+            agent: Some(AgentSession {
                 name: "claude-code".to_owned(),
                 session: "32a20500".to_owned(),
                 version: Some("2.1.345".to_owned()),

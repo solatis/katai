@@ -357,7 +357,7 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
 /// builds one from the tuple and keeps the tuple to compare.
 type DrawnOrigin = (
     Timestamp,
-    Option<Agent>,
+    Option<AgentSession>,
     Option<ResolvedPath>,
     Option<Cause>,
 );

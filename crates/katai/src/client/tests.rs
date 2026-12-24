@@ -19,7 +19,11 @@ const TEST_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Writes settings into the home of `f` that bind `address`.
 fn write_bind_setting(f: &KataiPaths, address: SocketAddr) {
-    fs::write(f.settings_file(), format!("server:\n  bind: {address}\n")).unwrap();
+    fs::write(
+        f.user_settings_file(),
+        format!("server:\n  bind: {address}\n"),
+    )
+    .unwrap();
 }
 
 /// Returns the address that the record of the server in the data folder of
@@ -65,7 +69,9 @@ fn serve_on(f: &KataiPaths) -> (Serving, SocketAddr) {
 /// home of `BIND_ANY_PORT` it is `127.0.0.1:0`, which the command asks as
 /// it is, and where no connection succeeds.
 fn settings_address(f: &KataiPaths) -> SocketAddr {
-    read_settings(f.settings_file()).unwrap().bind_or_default()
+    read_settings(f.user_settings_file())
+        .unwrap()
+        .bind_or_default()
 }
 
 /// What a row expects of `discover_server`: the address where it discovers
@@ -324,10 +330,10 @@ fn folders_through_link(f: &KataiPaths) -> (tempfile::TempDir, KataiPaths) {
     use crate::folders::{GivenPaths, katai_paths, read_overrides};
     let links = tempfile::TempDir::new().unwrap();
     let link = links.path().join("home");
-    std::os::unix::fs::symlink(f.settings_file().parent().unwrap(), &link).unwrap();
+    std::os::unix::fs::symlink(f.user_settings_file().parent().unwrap(), &link).unwrap();
     let given = GivenPaths {
         home: Some(link),
-        settings_file: None,
+        user_settings_file: None,
     };
     // `None` stands for the system's folders, which a given home does not
     // need.
@@ -592,9 +598,11 @@ fn discovered_at(address: SocketAddr) -> DiscoveredServer {
 /// Draws no session, or one of a drawn agent whose id is a text without a
 /// control character and without a space at either end. HTTP drops a space
 /// at an end of a header's value.
-fn drawn_calling_session() -> impl Strategy<Value = Option<Agent>> {
+fn drawn_calling_session() -> impl Strategy<Value = Option<AgentSession>> {
     let id = r"[^\p{Cc} ]([^\p{Cc}]{0,20}[^\p{Cc} ])?";
-    prop::option::of(("[a-z-]{1,12}", id).prop_map(|(name, session)| Agent::new(name, session)))
+    prop::option::of(
+        ("[a-z-]{1,12}", id).prop_map(|(name, session)| AgentSession::new(name, session)),
+    )
 }
 
 /// How many sessions the property of the status draws. It is lower than the
@@ -627,7 +635,7 @@ proptest! {
     fn an_id_that_no_header_takes_is_refused_in_one_line(
         id in drawn_id_with_a_control_character(),
     ) {
-        let caller = Agent::new("codex".to_owned(), id);
+        let caller = AgentSession::new("codex".to_owned(), id);
         let e = session_headers(&caller).unwrap_err();
         prop_assert!(matches!(&e, ClientError::InvalidSessionId(a) if *a == caller), "{:?}", e);
         let line = e.to_string();
@@ -641,7 +649,7 @@ proptest! {
 struct FailingRow {
     name: &'static str,
     address: SocketAddr,
-    caller: Option<Agent>,
+    caller: Option<AgentSession>,
     is_expected: fn(&RequestError) -> bool,
     named: Vec<String>,
 }
@@ -698,7 +706,7 @@ fn a_request_that_fails_says_why_in_one_line() {
         FailingRow {
             name: "a real server that refuses an empty id",
             address: bound,
-            caller: Some(Agent::new("codex".to_owned(), String::new())),
+            caller: Some(AgentSession::new("codex".to_owned(), String::new())),
             is_expected: |e| {
                 matches!(
                     e,

@@ -240,7 +240,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let given = GivenPaths {
         home: cli.home,
-        settings_file: cli.config,
+        user_settings_file: cli.config,
     };
     let done = match cli.command {
         Command::Serve => serve(given),

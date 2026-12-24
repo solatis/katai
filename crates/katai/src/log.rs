@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent, RootLog,
-    RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
+    AgentSession, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent,
+    RootLog, RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
 };
 #[cfg(unix)]
 use crate::folders::sync_folder;
@@ -205,7 +205,7 @@ pub enum EventFile {
 #[derive(Debug)]
 pub struct Origin {
     pub at: Timestamp,
-    pub agent: Option<Agent>,
+    pub agent: Option<AgentSession>,
     pub folder: Option<ResolvedPath>,
     pub cause: Option<Cause>,
 }

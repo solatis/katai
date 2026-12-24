@@ -15,7 +15,7 @@ use reqwest::blocking::{Client, Response};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::de::DeserializeOwned;
 
-use crate::event::Agent;
+use crate::event::AgentSession;
 use crate::folders::{
     FROM_THE_START, FoldersError, KataiPaths, canonical_or_given, lock_file_of,
     paths_eq_ignore_case, read_from, server_record_path, try_lock,
@@ -104,7 +104,7 @@ pub enum ClientError {
     },
     /// The id of the calling session holds a character that no header can
     /// carry, so the request after the greeting was not sent.
-    InvalidSessionId(Agent),
+    InvalidSessionId(AgentSession),
     /// The server at `asked` answered the greeting, and the request after it
     /// failed.
     RequestFailed {
@@ -479,7 +479,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     //    some of what answered at the settings' address.
 
     // 1. greet the address of the settings
-    let settings = read_settings(f.settings_file()).map_err(ClientError::Settings)?;
+    let settings = read_settings(f.user_settings_file()).map_err(ClientError::Settings)?;
     let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());
     let asked = address_to_ask(settings.bind_or_default());
@@ -512,7 +512,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 /// with `InvalidSessionId` where the id cannot be a header. HTTP drops a
 /// space or a tab at either end of an id, and the agents write theirs
 /// without one.
-fn session_headers(c: &Agent) -> Result<HeaderMap, ClientError> {
+fn session_headers(c: &AgentSession) -> Result<HeaderMap, ClientError> {
     // A command gets `c` from `read_calling_session`, which takes the name
     // from an adapter. Each adapter's name is a literal of visible ASCII, so
     // it is always a header's value.
@@ -532,7 +532,7 @@ fn session_headers(c: &Agent) -> Result<HeaderMap, ClientError> {
 /// `InvalidSessionId` or `RequestFailed`.
 pub fn request_status(
     s: &DiscoveredServer,
-    caller: Option<&Agent>,
+    caller: Option<&AgentSession>,
     t: Duration,
 ) -> Result<StatusResponse, ClientError> {
     let headers = caller.map(session_headers).transpose()?.unwrap_or_default();

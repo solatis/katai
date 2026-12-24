@@ -57,18 +57,16 @@ pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
 /// An enum whose values the agent picks by listed words, such as the test
 /// stage's choice, whose words are `first`, `second` and `third`. `ALL`
 /// lists every value, and `word` names each value in a `match`.
-/// The step engine parses a call's options itself, so this trait is its own
-/// and is not clap's trait of the same name. The enum of the settings file's
-/// keys, `settings::SettingsKey`, has the same form with its own `ALL` and
-/// `name`, and does not implement this trait. An enum that implements it is
-/// a value of the run state through the impl below. `SettingsKey` needs no
-/// such impl, because no option of a call holds a settings key.
-pub trait ValueEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
+/// An enum that implements it is a value of the run state through the impl
+/// below. The enum of the settings file's keys, `settings::UserSettingsKey`,
+/// has the same form with its own `ALL` and `name`. It does not implement
+/// this trait, because no option of a call holds a settings key.
+pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
 }
 
-impl<T: ValueEnum> StateValue for T {
+impl<T: WordEnum> StateValue for T {
     fn parse(text: &str) -> Option<Self> {
         T::ALL.iter().copied().find(|v| v.word() == text)
     }

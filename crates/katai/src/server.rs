@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 use url::{Host, Url};
 
-use crate::event::Agent;
+use crate::event::AgentSession;
 use crate::folders::{
     FoldersError, HeldLock, KataiPaths, WorkUnitKey, folder_of, server_record_path, try_lock,
     work_unit_folder, write_atomic,
@@ -37,7 +37,8 @@ use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
 use crate::settings::{
-    HostName, Settings, SettingsError, SettingsKey, address_of_url, parse_host_name, read_settings,
+    HostName, SettingsError, UserSettings, UserSettingsKey, address_of_url, parse_host_name,
+    read_settings,
 };
 use crate::state::{
     LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, WorkUnitStatus, load_logs,
@@ -180,13 +181,13 @@ fn agent_header_text(
         })
 }
 
-/// Reads the calling agent, its name and the id of its session, from the two
+/// Reads the calling session, its agent's name and its id, from the two
 /// headers in `h`. Returns none where neither is there. Fails with
 /// `InvalidAgentHeader` where one is missing beside the other, is empty or is
 /// not UTF-8. The agent's name is not checked against the agents that katai
 /// supports, because an event takes it as text too and whoever reaches the
 /// server is trusted (ADR-15).
-fn parse_calling_agent(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
+fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError> {
     let (name, session) = (h.get(AGENT_HEADER), h.get(SESSION_HEADER));
     // A call from a plain terminal has no agent and is allowed (ADR-4).
     if name.is_none() && session.is_none() {
@@ -194,7 +195,7 @@ fn parse_calling_agent(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
     }
     // One header alone is refused. Taken for no agent, the call would be
     // recorded without the agent that made it.
-    Ok(Some(Agent::new(
+    Ok(Some(AgentSession::new(
         agent_header_text(AGENT_HEADER, name)?,
         agent_header_text(SESSION_HEADER, session)?,
     )))
@@ -205,14 +206,14 @@ fn parse_calling_agent(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
 pub(crate) struct StatusResponse {
     /// The calling agent that the server read from the request, which shows
     /// the user that it arrived. The event log uses the same name for it.
-    pub(crate) agent: Option<Agent>,
+    pub(crate) agent: Option<AgentSession>,
 }
 
 /// Answers the status with the calling agent, which it reads from the
-/// request's headers `h`. Fails as `parse_calling_agent` does.
+/// request's headers `h`. Fails as `parse_calling_session` does.
 async fn status(h: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
     Ok(Json(StatusResponse {
-        agent: parse_calling_agent(&h)?,
+        agent: parse_calling_session(&h)?,
     }))
 }
 
@@ -254,7 +255,7 @@ fn host_name_of_ip(ip: IpAddr) -> HostName {
 /// settings `s` after it bound `bound`: `localhost`, `127.0.0.1`, `[::1]`,
 /// the bound IP and each name of `hosts`, each on the bound port, and the
 /// host and port of `public_url` (ADR-15).
-fn allowed_hosts(s: &Settings, bound: SocketAddr) -> AllowedHosts {
+fn allowed_hosts(s: &UserSettings, bound: SocketAddr) -> AllowedHosts {
     // The text is a host name in lower case, so the parse cannot fail.
     let localhost = parse_host_name("localhost").expect("`localhost` is a host name");
     // The loopback addresses are those of the standard library, which the
@@ -346,8 +347,8 @@ enum HostRejection {
 impl fmt::Display for HostRejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (hosts, public_url) = (
-            SettingsKey::Hosts.name_with_section(),
-            SettingsKey::PublicUrl.name_with_section(),
+            UserSettingsKey::Hosts.name_with_section(),
+            UserSettingsKey::PublicUrl.name_with_section(),
         );
         match self {
             Self::NoHost => write!(
@@ -546,7 +547,7 @@ fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<Strin
 /// Returns the URL that the server advertises for the user to open:
 /// `public_url` where the settings set it, and else `http://` and the
 /// address the listener bound.
-fn advertised_url(s: &Settings, bound: SocketAddr) -> String {
+fn advertised_url(s: &UserSettings, bound: SocketAddr) -> String {
     match &s.public_url {
         Some(u) => u.as_str().to_owned(),
         None => format!("http://{bound}"),
@@ -601,7 +602,7 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     //    which differs from the settings where they name port 0.
 
     // 1. read the settings
-    let s = read_settings(f.settings_file()).map_err(StartError::Settings)?;
+    let s = read_settings(f.user_settings_file()).map_err(StartError::Settings)?;
 
     // 2. take the lock
     let data_folder = f.data_folder();

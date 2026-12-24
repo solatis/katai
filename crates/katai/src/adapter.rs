@@ -38,7 +38,7 @@ pub enum Capability {
     /// A command runs beside the work, and its end wakes the session.
     BackgroundCommand,
     /// The session passes a model when it starts a subagent.
-    SubagentModel,
+    SubagentModelOverride,
 }
 
 /// The capabilities of the session that calls a command.

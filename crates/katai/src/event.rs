@@ -136,7 +136,7 @@ pub enum Effort {
 /// event of the same session said of each still holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Agent {
+pub struct AgentSession {
     /// The agent's name, as `claude-code`.
     pub name: String,
     /// The id of the session in that agent.
@@ -149,7 +149,7 @@ pub struct Agent {
     pub effort: Option<Effort>,
 }
 
-impl Agent {
+impl AgentSession {
     /// Returns the session `session` of the agent `name`, with no version,
     /// model or effort. A command reads a session from an environment
     /// variable and the server reads it from two headers, and neither place
@@ -186,7 +186,7 @@ pub struct Meta {
     /// The session that caused the event, where one did. The owner's
     /// reply on the web has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent: Option<Agent>,
+    pub agent: Option<AgentSession>,
     /// The folder that the session worked in, where one is known, which
     /// tells a worktree from the main checkout.
     #[serde(default, skip_serializing_if = "Option::is_none")]

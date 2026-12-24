@@ -35,19 +35,19 @@ fn with_section(section: &str, name: &str) -> String {
 
 /// A key of the settings file that the program knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsKey {
+pub enum UserSettingsKey {
     Bind,
     PublicUrl,
     Hosts,
 }
 
-impl SettingsKey {
+impl UserSettingsKey {
     // `UnknownKey` lists the keys in this order, and a conflict names its
     // keys in the same order.
-    const ALL: [SettingsKey; 3] = [
-        SettingsKey::Bind,
-        SettingsKey::PublicUrl,
-        SettingsKey::Hosts,
+    const ALL: [UserSettingsKey; 3] = [
+        UserSettingsKey::Bind,
+        UserSettingsKey::PublicUrl,
+        UserSettingsKey::Hosts,
     ];
 
     /// Returns the key's name inside the `server` section.
@@ -169,13 +169,13 @@ impl HostNames {
 /// The settings as the file names them. A `bind` of `None` says that the
 /// file names no address.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Settings {
+pub struct UserSettings {
     pub bind: Option<BindAddress>,
     pub public_url: Option<PublicUrl>,
     pub hosts: HostNames,
 }
 
-impl Settings {
+impl UserSettings {
     /// Returns the address that the file names, or the default.
     pub fn bind_or_default(&self) -> SocketAddr {
         self.bind.map_or(DEFAULT_BIND, BindAddress::socket_addr)
@@ -205,7 +205,7 @@ pub enum ParseError {
     /// `found` is the value's text as the file has it, as `yes` for
     /// `bind: yes`.
     WrongValue {
-        key: SettingsKey,
+        key: UserSettingsKey,
         line: usize,
         found: String,
     },
@@ -214,14 +214,14 @@ pub enum ParseError {
 }
 
 /// Says what the file may hold as the value of key `k`.
-fn expected_value(k: SettingsKey) -> String {
+fn expected_value(k: UserSettingsKey) -> String {
     match k {
-        SettingsKey::Bind => format!("a socket address such as `{DEFAULT_BIND}`"),
-        SettingsKey::PublicUrl => {
+        UserSettingsKey::Bind => format!("a socket address such as `{DEFAULT_BIND}`"),
+        UserSettingsKey::PublicUrl => {
             let [first, second] = PUBLIC_URL_SCHEMES;
             format!("an address that starts with `{first}://` or `{second}://`")
         }
-        SettingsKey::Hosts => {
+        UserSettingsKey::Hosts => {
             "a list of host names, each without a scheme, a port or a path".to_owned()
         }
     }
@@ -257,7 +257,7 @@ impl fmt::Display for ParseError {
             Self::UnknownKey { key, line } => write!(
                 f,
                 "line {line}: katai does not know the key `{key}`, and it knows {}",
-                SettingsKey::ALL
+                UserSettingsKey::ALL
                     .map(|k| format!("`{}`", k.name_with_section()))
                     .join(", ")
             ),
@@ -270,7 +270,7 @@ impl fmt::Display for ParseError {
             Self::HostListedTwice { name, line } => write!(
                 f,
                 "line {line}: `{}` lists `{}` twice",
-                SettingsKey::Hosts.name_with_section(),
+                UserSettingsKey::Hosts.name_with_section(),
                 name.as_str()
             ),
         }
@@ -473,21 +473,21 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, ParseErro
         text,
         section,
         Some(SERVER_SECTION),
-        &SettingsKey::ALL.map(SettingsKey::name),
+        &UserSettingsKey::ALL.map(UserSettingsKey::name),
     )?;
     Ok(Some(section.clone()))
 }
 
 /// Returns the value of key `k`, or `None` where the key is absent or has
 /// no value, as `bind:` with nothing after it.
-fn value_of(server: &Mapping, k: SettingsKey) -> Option<YamlNode> {
+fn value_of(server: &Mapping, k: UserSettingsKey) -> Option<YamlNode> {
     server
         .get(k.name())
         .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
 }
 
 /// Builds the parse error of value `n` of key `k`.
-fn wrong_value(text: &str, k: SettingsKey, n: &YamlNode) -> ParseError {
+fn wrong_value(text: &str, k: UserSettingsKey, n: &YamlNode) -> ParseError {
     ParseError::WrongValue {
         key: k,
         line: line_of(text, n.byte_range()),
@@ -499,7 +499,7 @@ fn wrong_value(text: &str, k: SettingsKey, n: &YamlNode) -> ParseError {
 /// `n` is no scalar or `parse` refuses its text.
 fn parse_scalar<T>(
     text: &str,
-    k: SettingsKey,
+    k: UserSettingsKey,
     n: &YamlNode,
     parse: impl Fn(&str) -> Option<T>,
 ) -> Result<T, ParseError> {
@@ -509,29 +509,29 @@ fn parse_scalar<T>(
 }
 
 fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, ParseError> {
-    value_of(server, SettingsKey::Bind)
-        .map(|n| parse_scalar(text, SettingsKey::Bind, &n, parse_bind_address))
+    value_of(server, UserSettingsKey::Bind)
+        .map(|n| parse_scalar(text, UserSettingsKey::Bind, &n, parse_bind_address))
         .transpose()
 }
 
 fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, ParseError> {
-    value_of(server, SettingsKey::PublicUrl)
-        .map(|n| parse_scalar(text, SettingsKey::PublicUrl, &n, parse_public_url))
+    value_of(server, UserSettingsKey::PublicUrl)
+        .map(|n| parse_scalar(text, UserSettingsKey::PublicUrl, &n, parse_public_url))
         .transpose()
 }
 
 /// Fails with `WrongValue` where the value is no list or an entry is no
 /// host name, and with `HostListedTwice`.
 fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError> {
-    let Some(n) = value_of(server, SettingsKey::Hosts) else {
+    let Some(n) = value_of(server, UserSettingsKey::Hosts) else {
         return Ok(HostNames::default());
     };
     let list = n
         .as_sequence()
-        .ok_or_else(|| wrong_value(text, SettingsKey::Hosts, &n))?;
+        .ok_or_else(|| wrong_value(text, UserSettingsKey::Hosts, &n))?;
     let mut names = Vec::new();
     for entry in list.values() {
-        let name = parse_scalar(text, SettingsKey::Hosts, &entry, parse_host_name)?;
+        let name = parse_scalar(text, UserSettingsKey::Hosts, &entry, parse_host_name)?;
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
@@ -547,11 +547,11 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError
 
 /// Parses the settings from a parsed file. Fails with the first parse
 /// error.
-fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, ParseError> {
+fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
     let Some(server) = server_section(text, f)? else {
-        return Ok(Settings::default());
+        return Ok(UserSettings::default());
     };
-    Ok(Settings {
+    Ok(UserSettings {
         bind: parse_bind_key(text, &server)?,
         public_url: parse_public_url_key(text, &server)?,
         hosts: parse_hosts_key(text, &server)?,
@@ -560,7 +560,7 @@ fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, ParseError> {
 
 /// Reads the settings from the text of a settings file. Fails with the
 /// first parse error of the text.
-pub fn settings_of_text(text: &str) -> Result<Settings, ParseError> {
+pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
     parse_settings(text, &parse_strict_yaml(text)?)
 }
 
@@ -623,7 +623,7 @@ fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
 /// Reads the settings from the file at `file`. A missing file gives the
 /// settings that name nothing. Fails with `Parse`, `PathUnresolved` or
 /// `Folders`.
-pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
+pub fn read_settings(file: &Path) -> Result<UserSettings, SettingsError> {
     // Without this, a link that points at nothing would read as a missing
     // file and give the defaults.
     let path = canonicalize_existing_prefix(file)?;
@@ -631,7 +631,7 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     let bytes =
         folders::read_from(&path, folders::FROM_THE_START).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
-        .and_then(settings_of_text)
+        .and_then(parse_user_settings)
         .map_err(|error| SettingsError::Parse {
             file: file.to_path_buf(),
             error,
@@ -681,24 +681,27 @@ pub struct Change {
 /// file.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Conflict {
-    pub keys: Vec<SettingsKey>,
-    pub current: Settings,
+    pub keys: Vec<UserSettingsKey>,
+    pub current: UserSettings,
 }
 
 /// What a change did. Each case carries the settings of the file.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChangeOutcome {
-    Written(Settings),
+    Written(UserSettings),
     /// The change asked for what the file already holds.
-    Unchanged(Settings),
+    Unchanged(UserSettings),
     Conflict(Conflict),
 }
 
 /// What a change does to the text of a file.
 #[derive(Debug, PartialEq, Eq)]
 enum TextChange {
-    Changed { text: String, settings: Settings },
-    Unchanged(Settings),
+    Changed {
+        text: String,
+        settings: UserSettings,
+    },
+    Unchanged(UserSettings),
     Conflict(Conflict),
 }
 
@@ -715,24 +718,24 @@ enum ChangeFault {
 
 /// Finds each key that `c` names whose value in `in_file` differs from the
 /// value that the caller expected.
-fn find_conflicting_keys(c: &Change, in_file: &Settings) -> Vec<SettingsKey> {
+fn find_conflicting_keys(c: &Change, in_file: &UserSettings) -> Vec<UserSettingsKey> {
     // Typed values are compared, so other quotes in the file, or capitals
     // in a host name, are no change.
     let differs_by_key = [
         (
-            SettingsKey::Bind,
+            UserSettingsKey::Bind,
             c.bind
                 .as_ref()
                 .is_some_and(|change| change.expected != in_file.bind),
         ),
         (
-            SettingsKey::PublicUrl,
+            UserSettingsKey::PublicUrl,
             c.public_url
                 .as_ref()
                 .is_some_and(|change| change.expected != in_file.public_url),
         ),
         (
-            SettingsKey::Hosts,
+            UserSettingsKey::Hosts,
             c.hosts
                 .as_ref()
                 .is_some_and(|h| h.expected != in_file.hosts),
@@ -797,7 +800,7 @@ fn adds_a_name(e: &HostEdit) -> bool {
 /// Applies the edits to the `hosts` key of the `server` section.
 fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     // The clone is a second handle of the list in the file's tree.
-    let existing = value_of(server, SettingsKey::Hosts).and_then(|n| n.as_sequence().cloned());
+    let existing = value_of(server, UserSettingsKey::Hosts).and_then(|n| n.as_sequence().cloned());
     // katai writes no `hosts` that names nothing.
     if existing.is_none() && !edits.iter().any(adds_a_name) {
         return;
@@ -805,8 +808,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     let made = || {
         // A list in block style holds one name per line, as a user writes
         // it.
-        server.set(SettingsKey::Hosts.name(), Sequence::new_pending_block());
-        server.get_sequence(SettingsKey::Hosts.name())
+        server.set(UserSettingsKey::Hosts.name(), Sequence::new_pending_block());
+        server.get_sequence(UserSettingsKey::Hosts.name())
     };
     // The key holds a list here, because `made` set one where the file had
     // none.
@@ -846,7 +849,7 @@ fn make_section(f: &YamlFile) -> Option<Mapping> {
 
 /// Sets key `k` of the `server` section to `new`, or removes the key for
 /// `None`.
-fn set_or_remove(server: &Mapping, k: SettingsKey, new: Option<String>) {
+fn set_or_remove(server: &Mapping, k: UserSettingsKey, new: Option<String>) {
     match new {
         Some(value) => server.set(k.name(), value),
         // The file names only what the user set, so a default is never
@@ -861,7 +864,7 @@ fn set_or_remove(server: &Mapping, k: SettingsKey, new: Option<String>) {
 /// `as_text` gives the text of a value.
 fn apply_key_change<T: PartialEq>(
     server: &Mapping,
-    k: SettingsKey,
+    k: UserSettingsKey,
     change: Option<&KeyChange<Option<T>>>,
     in_file: Option<&T>,
     as_text: impl Fn(&T) -> String,
@@ -875,7 +878,7 @@ fn apply_key_change<T: PartialEq>(
 
 /// Applies each key that `c` names to the tree of the file, which reads as
 /// `in_file`.
-fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
+fn apply_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
     let existing = f
         .document()
         .and_then(|d| d.as_mapping())
@@ -887,14 +890,14 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
     };
     apply_key_change(
         &server,
-        SettingsKey::Bind,
+        UserSettingsKey::Bind,
         c.bind.as_ref(),
         in_file.bind.as_ref(),
         |b| b.socket_addr().to_string(),
     );
     apply_key_change(
         &server,
-        SettingsKey::PublicUrl,
+        UserSettingsKey::PublicUrl,
         c.public_url.as_ref(),
         in_file.public_url.as_ref(),
         |u| u.as_str().to_owned(),
@@ -941,7 +944,7 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     }
 
     // 4. read the result back
-    match settings_of_text(&new_text) {
+    match parse_user_settings(&new_text) {
         Ok(settings) => Ok(TextChange::Changed {
             text: new_text,
             settings,
