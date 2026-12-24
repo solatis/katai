@@ -2,7 +2,7 @@
 
 - Code may land before its caller where a work item of the same milestone
   brings that caller. The branch and the title of a plan's header may also
-  wait for the build, which a later milestone brings, because one reader
+  wait for the stage `build`, which a later milestone brings, because one reader
   reads the whole header. Mark waiting code, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
