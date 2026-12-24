@@ -11,9 +11,9 @@
 - Otherwise the rules of the program end up in the task that writes the
   file, and every other write to the log waits behind them, because the
   writer takes one message at a time.
-- The writer keeps what writing needs: the wait until the projection, the
-  task that folds the log into its state, has read the last line, the
-  write, the sync, and the truncation after a failure.
+- The projection is the task that folds the log into its state. The writer
+  keeps what writing needs: the wait until the projection has read the last
+  line, the write, the sync, and the truncation after a failure.
 - Exception: the append refuses to write an event's file over one that
   exists, and that check stays in it. It protects the file of an earlier
   event.
