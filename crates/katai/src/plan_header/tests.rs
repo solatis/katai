@@ -233,8 +233,9 @@ fn drawn_header_lines() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> 
 }
 
 /// Returns `e` with an empty `expected`, unless `expected` is the description
-/// of the setting `BASE_BRANCH`. The error of a wrong branch has to have that
-/// description, and the error of a wrong title must not have it.
+/// of the setting `BASE_BRANCH`. `DrawnLine::error_at` has that description
+/// for a wrong branch and an empty text for a wrong title. So a title that
+/// gets the description of a branch keeps it here, and the comparison fails.
 fn without_title_wording(e: ParseError) -> ParseError {
     match e {
         ParseError::WrongValue {
@@ -277,9 +278,9 @@ proptest! {
     ) {
         // We write the drawn lines and note the errors of each as it goes in.
         //
-        // 1. We write each line and note its errors. Where an earlier line has
-        //    the same key, that error comes first, and the error of the line
-        //    itself follows.
+        // 1. We write each line and note its errors. A second line of a key
+        //    can have two: that the key is there twice, and then that its
+        //    value is wrong.
         // 2. We end the header and note an error for each key without a line.
         //    It stands at the line below the header, which is the heading or,
         //    without one, the line after the last.
