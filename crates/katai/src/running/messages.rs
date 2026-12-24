@@ -113,8 +113,8 @@ pub struct QueryMessage<L: Folds> {
 
 /// The write of an open log. The caller builds it from the event's kind,
 /// and it calls the log's own append and does nothing else. A check of the
-/// event against the state has no place in it, because the writer runs the
-/// write, and the writer only writes (ADR-17).
+/// event against the state has no place in it, because the writer's task runs
+/// it, and such a check is done before the message is sent (ADR-17).
 pub type WriteFn<L> =
     Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
