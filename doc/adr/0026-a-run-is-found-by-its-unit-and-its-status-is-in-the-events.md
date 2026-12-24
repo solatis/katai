@@ -138,9 +138,11 @@ builds where everything stands from them
   the unit's events and not in the header.
 - **A plan's header ends at the first heading**, a line that starts with
   `#`, and a blank line in it means nothing.
-- **A line of a plan's header with an unknown key, a key given twice, an
-  empty value or no key is an error.** The reader reports every error with
-  its line, so that a session can mend them in one pass.
+- **A plan's header is refused where one of its lines is wrong.** A line is
+  wrong where it has no key or an unknown one, where an earlier line has the
+  same key, and where its value is empty or no value of its key. The reader
+  reports every error with its line, so that a session can mend them in one
+  pass.
 
 ## Rejected alternatives
 
