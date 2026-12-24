@@ -9,8 +9,9 @@ names. The root `AGENTS.md` says what the standards are, and `code.md` is
 their file on code.
 
 - **A part keeps its logic and its input and output in one file.**
-  `settings.rs`, `log.rs` and `state.rs` hold both, and `event.rs` uses two
-  types of `folders.rs`. Keep the dependencies in one direction: the state
+  `settings.rs`, `log.rs`, `state.rs`, `plan_header.rs` and
+  `setting_sources.rs` hold both, and `event.rs` uses two types of
+  `folders.rs`. Keep the dependencies in one direction: the state
   uses the log, the log uses the events, each of them and the settings use
   `folders.rs`, and `folders.rs` uses none of them. The settings also use
   `adapter.rs`, `event.rs` for the effort, `programs.rs` for the escape of
