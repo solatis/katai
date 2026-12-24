@@ -10,7 +10,7 @@ use crate::word_enum::WordEnum;
 mod tests;
 
 /// A field of the header, by the word that the plan writes before the colon.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlanHeaderField {
     Branch,
     Base,
