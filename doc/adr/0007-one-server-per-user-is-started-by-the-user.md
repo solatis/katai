@@ -220,7 +220,7 @@ One server per user serves every repository, unit and session of that user
     whose logs it could not read.
   - The new server reads the events of older versions as the newest and
     writes no log again
-    ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+    ([0005](0005-the-state-is-one-event-log-per-unit.md)).
     A message that waited before the restart waits after it.
 - **Work on katai itself.** A build from a clone uses a data folder, a
   settings file and an address of its own, through `--home <folder>` or

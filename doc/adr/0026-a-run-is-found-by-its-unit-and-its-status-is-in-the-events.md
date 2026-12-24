@@ -13,7 +13,7 @@ had its own copy of the code that reads a plan's header.
 
 The new katai keeps what happened as events in the log of its unit, and
 builds where everything stands from them
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+([0005](0005-the-state-is-one-event-log-per-unit.md)).
 
 ## Decision
 

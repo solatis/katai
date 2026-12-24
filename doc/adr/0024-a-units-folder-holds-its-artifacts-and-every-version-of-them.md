@@ -13,7 +13,7 @@ just create a directory and derive the next number from that" (owner,
 2026-12-09). He picked the folders by repository and the number: "let's go
 for the number" (owner, 2026-12-09). The log of a unit, `events.jsonl`,
 lies in the same folder
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+([0005](0005-the-state-is-one-event-log-per-unit.md)).
 
 ## Decision
 

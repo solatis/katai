@@ -68,7 +68,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   permission directories and should provide another event to track in the
   thread that the reply was actually read" (owner, 2026-12-09). What is
   pushed follows from an event of the unit's log
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)),
   and is due from the moment that event is written: a reply to a message,
   the owner's own words in a unit, or the notice of an assignment. Its
   first line names the reply, the message that it answers where it answers

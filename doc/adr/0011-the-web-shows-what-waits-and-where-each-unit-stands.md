@@ -19,7 +19,7 @@ The research found three possible sources of a trail:
 
 - **What the program does itself.** It prints every step, takes every
   message, receives every reply and pushes it
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)).
 - **The hooks of the agents.** Both agents run a command of the user's at
   the start and the end of a session, at a prompt, before and after a
   tool call and at the end of a turn, with the session's id. Both document
@@ -114,7 +114,7 @@ Each of them follows the events
 session takes shows on the view of its unit without a reload.
 
 The trail of a unit is the unit's log
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+([0005](0005-the-state-is-one-event-log-per-unit.md)),
 in order, one line per event: a step with its title, a message with its
 title, a reply with its decision and whether it arrived in its session, a
 unit that passed to another session, also by a clear. That the session

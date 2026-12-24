@@ -21,7 +21,7 @@ of HTML, which this record does not pick, and it lacked the editor of TOML
 files. Without the SDK the binary is about 2 MB smaller. The bundled
 SQLite, the code highlighter and the final link dominate both numbers.
 The probe held SQLite, which this record no longer picks
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+([0005](0005-the-state-is-one-event-log-per-unit.md)),
 so the program is smaller than the probe by that much.
 
 ## Decision
@@ -34,7 +34,7 @@ assets, and the texts of the stages.
 | ----------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Web framework           | axum on tokio                                                                          | It is the smallest of the maintained frameworks (66 crates for a minimal server), serves event streams, and a test calls a router with no socket. How the server uses tokio's tasks and threads is [0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md) |
 | Templates               | askama                                                                                 | A template is checked when the program is compiled, and one block of a template renders alone, which gives a page its parts. The step texts of the stages are templates of the same engine ([0027](0027-a-stage-text-is-a-template-without-conditions.md))         |
-| Storage                 | files: one log of JSON lines per unit, through serde_json                              | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md). No database                                                                                                                                                                    |
+| Storage                 | files: one log of JSON lines per unit, through serde_json                              | [0005](0005-the-state-is-one-event-log-per-unit.md). No database                                                                                                                                                                                                   |
 | Markdown                | pulldown-cmark                                                                         | It gives the place in the source of every part, and it reads an id after a heading and the first line of a fence, which the documents use                                                                                                                          |
 | Diff inside a line      | similar                                                                                | It has no dependency                                                                                                                                                                                                                                               |
 | Reading git             | the command `git`, run by the `katai` command                                          | The part "Running git" below says why and how                                                                                                                                                                                                                      |

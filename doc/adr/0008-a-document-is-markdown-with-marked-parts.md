@@ -24,7 +24,7 @@ thread, and the owner replies (owner, 2026-12-08, "Thread, message,
 reply")
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 He later renamed the thread to unit (owner, 2026-12-22,
-[0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+[0005](0005-the-state-is-one-event-log-per-unit.md)),
 so this record says unit.
 
 A study of five weeks of his answers gave the requirements:
@@ -249,7 +249,7 @@ the commit or the checkout is gone
   id of the request:
   `katai message post <file> --for-review <id>`. The id is the
   one of the step's own event
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)).
   From it the server knows the unit, the run, the work item and the review
   that the post serves, so the command names no stage and no unit. The
   server keeps the posted message under its request, and a post for a

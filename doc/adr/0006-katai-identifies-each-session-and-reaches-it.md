@@ -101,7 +101,7 @@ report has, are in
   say. Between two processes the time of the report decides.
 - A change is a fact: the id before, the id after and its time. It is
   one event of the root log
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)).
   Applying it writes one event into the log of the unit that the
   earlier id held at that time and still holds, which binds the unit to
   the session that the change names. A session holds one unit at a

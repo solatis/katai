@@ -18,7 +18,7 @@ made its guided reviews hard to comprehend
 He named, as a direction and no pick, the way of an earlier program of his:
 a projection on the server, and differences sent to the browser. That
 program was studied
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+([0005](0005-the-state-is-one-event-log-per-unit.md)).
 Its browser held the whole state a second time, in types written by hand.
 
 What the research adds about a stream of server-sent events: a browser
@@ -62,7 +62,7 @@ page.
   each change that a region is about, it sends that region's HTML again,
   on the same stream, and the page puts it in place by its id. A change
   is an event of a log
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)),
   or a change of what is in memory alone, such as a session that stops
   being idle and a reply that was leased to an adapter.
   - A stream is in order, so a newer HTML never arrives before an older

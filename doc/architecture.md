@@ -124,7 +124,7 @@ The files below `<data>` are laid out the same on each system.
   tasks
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per unit, which lies in the folder of the
   unit beside its artifacts. There is no database
-  ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0005](adr/0005-the-state-is-one-event-log-per-unit.md)).
 - **The step engine** answers each call of a step from the definition that
   the stage declares, with the texts of the stage
   ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).

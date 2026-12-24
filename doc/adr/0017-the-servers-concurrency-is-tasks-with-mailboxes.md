@@ -7,7 +7,7 @@ Date: 2026-12-16
 The server runs on axum and tokio
 ([0002](0002-the-program-is-written-in-rust.md)). While it runs, requests
 write events and pages read the state
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
+([0005](0005-the-state-is-one-event-log-per-unit.md),
 [0009](0009-pages-are-rendered-on-the-server.md)), and one server holds the
 data folder's lock
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)). Before this
@@ -77,7 +77,7 @@ And of 2026-12-16:
 ### The logs
 
 Each log of
-[0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)
+[0005](0005-the-state-is-one-event-log-per-unit.md)
 has a writer task and a projection task, and the projection task owns the
 log's state (owner, 2026-12-16: "Yes, this design").
 

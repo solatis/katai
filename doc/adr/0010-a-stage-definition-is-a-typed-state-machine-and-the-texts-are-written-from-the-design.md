@@ -204,7 +204,7 @@ names in record
   checks and reviews, and the command that records the model of a
   subagent's role, which is `katai models set` and writes a key of the
   settings file
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)).
   The command that prepares a check also saves the exact text that the
   check reads, beside the check's task, because a session can change a plan
   between two checks of one step (owner, 2026-12-22). The work item that
@@ -359,6 +359,6 @@ names in record
   in the stages document ([stages.md](../stages.md)), and the owner five
   (owner, 2026-12-20). Each of the five stands in the Decision of this
   record or of record
-  [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
+  [0005](0005-the-state-is-one-event-log-per-unit.md),
   [0020](0020-a-pull-request-gets-one-review.md) or
   [0028](0028-the-names-of-the-first-katai-and-what-replaced-them.md).

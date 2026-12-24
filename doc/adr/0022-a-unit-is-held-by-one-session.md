@@ -23,7 +23,7 @@ and a single agent can hold only a single thread" (owner, 2026-12-09, who
 picked it as the "Simplest design").
 
 He spoke of threads then, and later renamed the thread to unit
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+([0005](0005-the-state-is-one-event-log-per-unit.md)).
 A session is the pair of an agent and the agent's own id
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 

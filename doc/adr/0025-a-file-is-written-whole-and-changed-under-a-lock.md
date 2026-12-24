@@ -20,7 +20,7 @@ can imagine this to be come our standard way to apply edits to files"
   writes a file beside its target path and renames it, so no reader meets
   half a reply.
 - **A log is the one file that it appends to**
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)).
 - **A file that is read, changed and written back is changed under a lock.**
   The change takes the operating system's lock on a lock file beside the
   file, which is named after the file with `.lock` added and is never
