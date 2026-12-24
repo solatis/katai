@@ -31,7 +31,8 @@ names.
   although no known input makes that fail. Keep the branch. It departs from
   rule 5 of `code.md`, a branch that no input reaches is deleted, because
   the YAML crate is young and a settings file that does not read would stop
-  the server (owner, 2026-12-11).
+  the server (owner, 2026-12-11). Alternatives and costs:
+  [0002](../../../doc/adr/0002-the-program-is-written-in-rust.md).
 - **A refused `Host` or `Origin` whose bytes are no visible ASCII text
   carries no value in its refusal.** This departs from rule 6 of `code.md`, an error carries the
   value that caused it, because katai assumes clients that behave, and no
