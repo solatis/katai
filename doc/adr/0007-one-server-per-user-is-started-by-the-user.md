@@ -268,8 +268,8 @@ One server per user serves every repository, unit and session of that user
 - A read of the server's own keys on each request, so that an edit in a
   terminal holds at once. Rejected by the owner (2026-12-15): it adds a
   read per request and a rule for a file with a parse error, and the page,
-  which is the only way to change the settings while the server runs,
-  gives the server the new addresses itself.
+  which is the only way to change these keys for a server that runs, gives
+  the server the new addresses itself.
 - A server that the first command starts in the background, which the
   owner pictured first and this record held until the audit: "For now,
   just the first command" (owner, 2026-12-08). He gave it up
