@@ -198,8 +198,8 @@ fn drawn_malformed_line() -> impl Strategy<Value = DrawnLine> {
 /// order.
 fn drawn_header_lines() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> {
     let line_of_key = |key| {
-        // Half of the lines are good, so that many headers have only one or
-        // two mistakes.
+        // Each key gets a good line in half of the draws, so that many
+        // headers have only one or two mistakes.
         prop_oneof![
             4 => drawn_good_line(key).prop_map(Some),
             2 => drawn_wrong_line(key).prop_map(Some),
@@ -279,14 +279,13 @@ proptest! {
         // We write the drawn lines and note the errors of each as it goes in.
         //
         // 1. We write each line and note its errors. A second line of a key
-        //    can have two: that the key is there twice, and then that its
-        //    value is wrong.
+        //    can have two errors, a `DuplicateKey` and then a `WrongValue`.
         // 2. We end the header and note an error for each key without a line.
         //    It stands at the line below the header, which is the heading or,
         //    without one, the line after the last.
-        // 3. We read the text and check that the text of each error is one
-        //    that a session can use: it names the place and holds no control
-        //    character. Then we compare the errors with those that we noted.
+        // 3. We read the text and check that each error names its place and
+        //    prints no control character. Then we compare the errors with
+        //    those that we noted.
 
         // 1. write the lines
         let mut lines = Vec::new();
