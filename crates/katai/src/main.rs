@@ -176,9 +176,10 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
     )
 }
 
-/// Runs `katai status` with the folders that `given` names. Fails where the
-/// variables of two agents are set, where the folders cannot be found, and
-/// where the server cannot be reached or refuses the request.
+/// Runs `katai status` with the folders that `given` names. Fails with the
+/// error of the first step that fails: the read of the calling session, the
+/// search for the folders and for the server, the request, or the write of
+/// the lines.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     let caller = read_calling_session()?;
     let f = find_katai_paths(given)?;
