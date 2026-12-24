@@ -926,9 +926,9 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
 }
 
-/// The words of a stored effort are those of ADR-5. They are written out
-/// here, because a round trip of drawn values would pass with any other
-/// words.
+/// Each effort is read from its word of ADR-5 and written as that word. The
+/// words are written out here, because a round trip of drawn values would
+/// pass with any other words.
 #[test]
 fn an_effort_keeps_its_stored_word() {
     let rows = [
@@ -947,6 +947,7 @@ fn an_effort_keeps_its_stored_word() {
             &format!(r#""effort":"{word}""#),
         );
 
+        // `WORK_UNIT_LINE` is a line of the log of unit 41.
         let r = read_line(line.as_bytes(), &work_unit(41)).unwrap();
 
         let read = r.meta.agent.as_ref().and_then(|a| a.effort);
