@@ -83,9 +83,6 @@ not exist yet.
   what concerns one function is in the comments of that function. What
   concerns a file that can hold no comment, such as a `.jsonl` file, is in
   the README of its folder.
-- Temporary: an `AGENTS.md` below the root that does not have the form of
-  an index yet is read as it is, and the rules in it hold, until they stand
-  in a `README.md` beside it.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
 - Which stages there are and what each step does, reads, writes and asks
