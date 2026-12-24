@@ -114,8 +114,8 @@ fn answering_listener(response: String) -> (SocketAddr, thread::JoinHandle<TcpSt
     let answers = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut request = BufReader::new(&stream);
-        // The request is read whole before the response, so that the command
-        // has sent all of it when the response comes.
+        // The request is read whole before the response, as katai's server
+        // reads the body of a greeting before it answers.
         let mut body_length = 0;
         loop {
             let mut line = String::new();
@@ -603,9 +603,9 @@ const STATUS_CASES: u32 = 64;
 
 #[test]
 fn the_status_gives_back_the_session_that_called() {
-    // One server serves every case, because a status changes nothing. It
-    // answers every request, so the test never waits out a limit and takes the
-    // command's own.
+    // One server serves every case, because a status changes nothing. The test
+    // uses the command's own time limit. The short `TEST_TIMEOUT` is for the
+    // rows whose listener never answers, and this server always does.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
     let server = discovered_at(bound);
