@@ -67,7 +67,7 @@ impl<T: WordEnum> StateValue for T {
     }
 
     fn choices() -> Vec<&'static str> {
-        T::ALL.iter().map(|v| v.word()).collect()
+        T::words()
     }
 }
 

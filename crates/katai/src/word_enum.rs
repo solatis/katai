@@ -12,6 +12,11 @@ pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
 
+    /// Returns the word of each value, in the order of `ALL`.
+    fn words() -> Vec<&'static str> {
+        Self::ALL.iter().map(|v| v.word()).collect()
+    }
+
     /// Returns the value that `text` names, or `None` where no value has
     /// that word.
     fn from_word(text: &str) -> Option<Self> {

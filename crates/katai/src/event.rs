@@ -124,12 +124,11 @@ pub struct NotAnEffort {
 
 impl fmt::Display for NotAnEffort {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let words: Vec<_> = Effort::ALL.iter().map(|e| e.word()).collect();
         write!(
             f,
             "`{}` is no effort, which is one of {}",
             self.given,
-            words.join(", ")
+            Effort::words().join(", ")
         )
     }
 }

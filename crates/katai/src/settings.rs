@@ -127,6 +127,12 @@ pub struct RoleModel {
     pub effort: Option<Effort>,
 }
 
+/// Returns the path of the section that holds the roles of `coding_agent`, as
+/// `models.claude-code`.
+fn agent_section(coding_agent: CodingAgent) -> String {
+    with_section(MODELS_SECTION, coding_agent.as_str())
+}
+
 /// A key of the user's settings file that the program knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserSettingsKey {
@@ -161,9 +167,7 @@ impl UserSettingsKey {
     fn section(self) -> String {
         match self {
             Self::Bind | Self::PublicUrl | Self::Hosts => SERVER_SECTION.to_owned(),
-            Self::RoleModel { coding_agent, .. } => {
-                with_section(MODELS_SECTION, coding_agent.as_str())
-            }
+            Self::RoleModel { coding_agent, .. } => agent_section(coding_agent),
         }
     }
 
@@ -748,8 +752,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
         .map(|n| parse_scalar(text, &model_path, &n, &model_expected, parse_subagent_model))
         .transpose()?;
     let effort_path = with_section(path, EFFORT_KEY);
-    let efforts: Vec<&str> = Effort::ALL.iter().map(|e| e.word()).collect();
-    let effort_expected = format!("one of {}", efforts.join(", "));
+    let effort_expected = format!("one of {}", Effort::words().join(", "));
     let effort = value_of(m, EFFORT_KEY)
         .map(|n| parse_scalar(text, &effort_path, &n, &effort_expected, Effort::from_word))
         .transpose()?;
@@ -777,22 +780,22 @@ fn parse_role_models(
     else {
         return Ok(role_models);
     };
-    let role_names: Vec<&str> = SubagentRole::ALL.iter().map(|r| r.word()).collect();
+    let role_names = SubagentRole::words();
     for coding_agent in CodingAgent::all() {
-        let agent_path = with_section(MODELS_SECTION, coding_agent.as_str());
         let Some(roles) = parse_section(
             text,
             &models,
             coding_agent.as_str(),
-            &agent_path,
+            &agent_section(coding_agent),
             &role_names,
         )?
         else {
             continue;
         };
         for &role in SubagentRole::ALL {
-            let path = with_section(&agent_path, role.word());
-            let keys = parse_section(text, &roles, role.word(), &path, &[MODEL_KEY, EFFORT_KEY])?;
+            let key = UserSettingsKey::RoleModel { coding_agent, role };
+            let path = key.name_with_section();
+            let keys = parse_section(text, &roles, key.name(), &path, &[MODEL_KEY, EFFORT_KEY])?;
             let role_model = keys
                 .map(|m| parse_role_model(text, &m, &path))
                 .transpose()?;
