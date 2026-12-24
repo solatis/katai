@@ -1,7 +1,8 @@
-//! Where the values of each scope come from: the plan of the work item, the
-//! settings file of the repository and the settings file of the user (ADR-19).
-//! The values of the unit are handed in. Nothing here keeps a value, so an
-//! edit of a file holds at the next lookup (ADR-7).
+//! Where the values of each scope come from. A scope is where a setting holds,
+//! as `SettingScope` lists them. The values of a work item come from its plan,
+//! those of a repository and of the user from a settings file each (ADR-19),
+//! and those of a unit are handed in. Nothing here keeps a value, so an edit
+//! of a file holds at the next lookup (ADR-7).
 
 use std::error::Error;
 use std::fmt;
@@ -35,8 +36,10 @@ fn settings_of_a_repository() -> impl Iterator<Item = &'static UntypedKey<Settin
 }
 
 /// Parses the settings of a repository from the text of its settings file.
-/// Fails with the error of the form of the file, then with the first unknown
-/// key, and then with the first wrong value in the order of `ALL_SETTINGS`.
+/// Fails with the first error of three kinds, in this order: a text that is
+/// not one YAML document with keys at its top, an unknown key, and a wrong
+/// value. Of several wrong values, the first in the order of `ALL_SETTINGS` is
+/// reported.
 pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseError> {
     // The file knows the lines and the list of the settings knows the types,
     // so we go through the settings and look each one up in the file.
@@ -57,6 +60,7 @@ pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseErr
     // 2. parse each value
     for s in settings_of_a_repository() {
         let expected = describe_expected_value(s);
+        // The key stands in no section, so its path is its name.
         parse_key(text, &root, s.name, s.name, &expected, |value| {
             // Only `InvalidValue` can be dropped here, because each of these
             // settings may be given by a repository. `parse_key` turns it into
@@ -116,6 +120,8 @@ pub struct SettingSources<'a> {
     /// The agent of the calling session, whose models the user's scope gives.
     pub coding_agent: CodingAgent,
     pub user_settings_file: &'a Path,
+    /// The main checkout of the session's folder. A linked worktree has no
+    /// settings of its own, because a repository has one set (ADR-19).
     pub main_checkout: &'a MainCheckoutPath,
     /// The unit's values, which the caller hands in.
     pub work_unit_settings: LayeredSettings,
@@ -151,8 +157,10 @@ impl Error for SettingsLoadError {
 }
 
 /// Reads the values of each scope for one lookup: the user's file, then the
-/// repository's, then the plan. Fails with the first file that cannot be read,
-/// and hands no values on then.
+/// repository's, then the plan. The order only decides which error is reported
+/// where several files are wrong. Fails with the first file that cannot be
+/// read, and hands no values on then, because a lookup would find the value of
+/// a wider scope, which the owner did not mean (ADR-19).
 pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
     let user = read_settings_file(s.user_settings_file, parse_user_settings)
         .map_err(SettingsLoadError::Settings)?;
@@ -164,6 +172,8 @@ pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadE
         .transpose()
         .map_err(SettingsLoadError::Plan)?
         .map_or_default(work_item_scope_settings);
+    // Each of the four sets fills a scope of its own, so the order of the
+    // merges decides nothing. The lookup picks the narrowest scope.
     Ok(user_scope_settings(&user, s.coding_agent)
         .merge(repository)
         .merge(s.work_unit_settings)
