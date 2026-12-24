@@ -129,8 +129,7 @@ impl fmt::Display for ApiError {
                 value: None,
             } => write!(
                 f,
-                "the request has no header {header}; a calling session is named by both \
-                 {AGENT_HEADER} and {SESSION_HEADER}"
+                "the request names its calling session by one header alone, and {header} is missing"
             ),
             // The debug form of a header's value escapes each byte that is
             // no visible ASCII, so the reason stays one line.

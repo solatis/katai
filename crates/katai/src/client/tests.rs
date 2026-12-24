@@ -662,22 +662,21 @@ fn a_request_that_fails_says_why_in_one_line() {
             address: silent_address,
             caller: None,
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
-            named: vec![silent_address.to_string(), "timed out".to_owned()],
+            named: vec![silent_address.to_string()],
         },
         FailingRow {
             name: "a head and then no body",
             address: endless,
             caller: None,
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
-            named: vec![endless.to_string(), "timed out".to_owned()],
+            named: vec![endless.to_string()],
         },
         FailingRow {
             name: "a body that is no JSON",
             address: unreadable,
             caller: None,
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_decode()),
-            // The parser of JSON names the place in the body.
-            named: vec![unreadable.to_string(), "line 1 column".to_owned()],
+            named: vec![unreadable.to_string()],
         },
         FailingRow {
             name: "an error status without a reason",
@@ -723,17 +722,21 @@ fn a_request_that_fails_says_why_in_one_line() {
         for v in r.named {
             assert!(line.contains(&v), "{name}: {line} does not name {v}");
         }
-        // The reason that a server gives is the whole line.
-        if let ClientError::RequestFailed {
-            error:
-                RequestError::Refused {
-                    reason: Some(reason),
-                    ..
-                },
-            ..
-        } = &e
-        {
-            assert_eq!(&line, reason, "{name}");
+        // The reason that a server gives is the whole line. The line of a
+        // response that is not valid ends with the text of its cause, which
+        // is the library's own and so is not written out here.
+        if let ClientError::RequestFailed { error, .. } = &e {
+            match error {
+                RequestError::Refused { reason, .. } => {
+                    assert!(reason.as_ref().is_none_or(|r| *r == line), "{name}: {line}");
+                }
+                RequestError::NoValidResponse(e) => {
+                    assert!(
+                        line.ends_with(&last_source(e).to_string()),
+                        "{name}: {line}"
+                    );
+                }
+            }
         }
     }
     serving.stop_cleanly();

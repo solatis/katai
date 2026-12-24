@@ -993,10 +993,11 @@ fn a_request_names_its_session_by_both_headers() {
                 assert_eq!(status, 400, "{name}: {body}");
                 let reason = answer["reason"].as_str().unwrap();
                 assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
-                // The reason of a missing header names both headers, and only
-                // the missing one follows the word `header`.
-                assert!(
-                    reason.contains(&format!("header {header}")),
+                // The reason names the header that is wrong and not the other.
+                let named = [AGENT_HEADER, SESSION_HEADER].map(|h| reason.contains(h));
+                assert_eq!(
+                    named,
+                    [header == AGENT_HEADER, header == SESSION_HEADER],
                     "{name}: {reason}"
                 );
             }
