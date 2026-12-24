@@ -21,10 +21,10 @@ names.
   departs from rule 3 of `code.md`, a function gets what it uses as a
   parameter, because no result of the program depends on those bits (owner,
   2026-12-12 for the id of an event, 2026-12-22 for the id of a copy).
-- **Three values in a line of a log are read as text, without a check of
-  their form**: a checkout's path, the folder that a session worked in and
-  the name of a repository's folder. The path of a file that an event names
-  is checked. This departs from rule 8 of `code.md`, a value is checked where it enters the
+- **A checkout's path, the folder that a session worked in and the name of a
+  repository's folder are read from a line of a log as text**, without a
+  check of their form. The path of a file that an event names is checked.
+  This departs from rule 8 of `code.md`, a value is checked where it enters the
   program, because a log is taken as the program wrote it (owner,
   2026-12-12).
 - **The new text of the settings is read back before it is written**,
@@ -39,9 +39,9 @@ names.
 - **The server takes the agent's name in a request's header as text** and
   does not check it against the adapters. This departs from rule 8 of
   `code.md`, a value is checked where it enters the program, because no
-  route picks an adapter by that name yet. The first route that does, to
-  deliver something to the session, has to refuse a name that no adapter has
-  (owner, 2026-12-24).
+  route picks an adapter by that name yet. A route that delivers something
+  to the session will need the adapter, and the first such route has to
+  refuse a name that no adapter has (owner, 2026-12-24).
 - **`checkout.rs` tells two failures of git apart by git's message**: a
   folder of no repository, and a folder inside a git folder. This departs
   from rule 6 of `code.md`, a caller tells errors apart by their type or
