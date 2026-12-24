@@ -67,6 +67,7 @@ for each system.
       messages/m-<id>-figure-1.png       a figure of it, as it was posted
       messages/r-<id>.md                 each reply to it, as text
       versions/brief.md/<id>.md          every version of one artifact, in the order of their ids
+      repository-state/<id>.json         what a call of a run read from git and GitHub, one file per read
     worktrees/unit-0041/                 where the build works
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
 <settings file>                          the settings of the user: the address the server binds, the public address that links are printed with, the host names that the server accepts, and what the stages read at the user's scope

@@ -132,14 +132,14 @@ this for review", as the bullet on parity in record
 [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
 says.
 
-| Text                                  | What it says                                                                                     | Record                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| A question and a review               | Each is a message, posted by `katai message post`                                                | [0008](0008-a-document-is-markdown-with-marked-parts.md)                   |
-| A status                              | The program writes the state when the step is called, and no text tells the session to write one | [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md) |
-| Which reply approves                  | The decision of the owner's reply says it                                                        | [0008](0008-a-document-is-markdown-with-marked-parts.md)                   |
-| Each command under "Next"             | `katai step <stage> <step>`                                                                      | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)        |
-| A review that waits                   | The program reads the message's state and prints the step that fits                              | [0005](0005-the-state-is-one-event-log-per-unit.md)                        |
-| The names of the skills and subagents | `katai-<name>`                                                                                   | [0014](0014-the-new-katai-is-built-beside-the-old-one.md)                  |
+| Text                                  | What it says                                                                                      | Record                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A question and a review               | Each is a message, posted by `katai message post`                                                 | [0008](0008-a-document-is-markdown-with-marked-parts.md)                   |
+| A status                              | The program writes the status when the step is called, and no text tells the session to write one | [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md) |
+| Which reply approves                  | The decision of the owner's reply says it                                                         | [0008](0008-a-document-is-markdown-with-marked-parts.md)                   |
+| Each command under "Next"             | `katai step <stage> <step>`                                                                       | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)        |
+| A review that waits                   | The program reads the message's state and prints the step that fits                               | [0005](0005-the-state-is-one-event-log-per-unit.md)                        |
+| The names of the skills and subagents | `katai-<name>`                                                                                    | [0014](0014-the-new-katai-is-built-beside-the-old-one.md)                  |
 
 ## Rejected alternatives
 

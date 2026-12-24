@@ -141,7 +141,7 @@ The templates, the files and the statuses:
   - "reader" for a subagent and for a script
   - `Invoked:`
   - "owner", "user" and "person" for one human
-- "Scope" names two things until the step engine's enum of that name is
-  renamed: the level at which a setting holds
-  ([0019](0019-a-setting-has-a-scope.md)), and how long a value of the run
-  state holds.
+- "Scope" names two things: where a setting holds
+  ([0019](0019-a-setting-has-a-scope.md)), and, as an enum of the step
+  engine, how long a value of the run state holds. The enum is the one to
+  rename.

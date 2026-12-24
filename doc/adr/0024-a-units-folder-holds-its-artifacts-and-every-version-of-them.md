@@ -43,11 +43,11 @@ lies in the same folder
   works for good. The tools that the owner compared keep it the same way:
   each names what it stores by an id, and keeps the name as data inside.
 - **Every unit's folder has the same layout**: `events.jsonl`, `messages/`
-  with the documents and the replies, `drafts/`, `artifacts/` and
-  `versions/`. Only a stage writes artifacts, so a unit in which no stage
-  ran has no folder `artifacts/` and no folder `versions/`. The file with
-  the repository state of a run, which is described below, is no artifact,
-  because katai writes it, and it lies outside `artifacts/`.
+  with the documents and the replies, `drafts/`, `artifacts/`, `versions/`
+  and `repository-state/`. Only a stage writes artifacts and reads a
+  repository state, so a unit in which no stage ran has none of the last
+  three. The repository state of a run, which is described below, is no
+  artifact, because katai writes it, so it lies outside `artifacts/`.
 
 ### The artifacts
 
@@ -166,6 +166,10 @@ lies in the same folder
   run**, kept as a file of the run from its first call, which the step's
   event names, and read again at the steps that judge a pull request. It is
   derived, and the page that shows it says when it was read.
+- **Each read is a file of its own**, `repository-state/<id>.json`, where the
+  id is a UUID version 7 of a type of its own. No event replaces the file of
+  another, so a later read brings a new file, and a file that a crash left
+  never blocks a retry.
 - **A read that failed is kept as failed with its reason**, such as a fetch
   that the sandbox or the network refused, and no step takes it for an empty
   answer.
@@ -220,6 +224,9 @@ lies in the same folder
   `versions/<number>-<stage>-<step>/`, which record 0005 held. Rejected by
   the owner (2026-12-22), because it spreads the history of one artifact
   over many folders.
+- **One file per run for the repository state, written over at each read.**
+  Rejected by the session: the events of the earlier steps name that file
+  with a digest, which would no longer fit.
 - **The artifacts directly in the unit's folder**, which record 0005 held.
   Rejected by the owner (2026-12-22), because katai would keep a list of its
   own files to pass over, which the owner called fragile.
