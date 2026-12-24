@@ -131,8 +131,11 @@ the units of every repository and posts only into those of its own.
   owner's replies as text, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.
-- A settings file, `config.yaml`. `architecture.md` lists where the data
-  folder and the settings file lie on each system.
+- The user's settings file, `config.yaml`. `architecture.md` lists where the
+  data folder and this file lie on each system.
+- In the main checkout of a repository, the settings file of the repository,
+  `.katai/config.yaml`. It holds what the stages read for that repository,
+  such as the base branch and the merge style.
 - In each coding agent: the skills that the owner types, a skill that says
   how a message is written, katai's subagents, and for Claude Code a small
   plugin through which a reply starts a session's next turn.
@@ -180,9 +183,10 @@ own port. A proxy or a tunnel on another port or under another name that
 passes the browser's `Host` on works through `public_url`. One that
 replaces the `Host` has to send a `Host` that names one of katai's
 addresses, such as the loopback name with katai's port. A `Host` without a
-port names its host on port 80 and on port 443. The settings lie in one file, and a page of
-the web changes them too. Whatever stands in front
-of the server has to pass a stream of events without buffering it.
+port names its host on port 80 and on port 443. These settings of the server
+lie in the user's settings file, and a page of the web changes them too.
+Whatever stands in front of the server has to pass a stream of events without
+buffering it.
 
 ## What katai is not
 

@@ -361,12 +361,12 @@ the same answer is not asked.
 A setting has a scope. Where two scopes give a value, the narrower one
 wins: the work item, then the unit, then the repository, then the user.
 
-| Scope      | Kept in                                      |
-| ---------- | -------------------------------------------- |
-| user       | the user's settings file                     |
-| repository | the repository's settings and the local note |
-| unit       | `brief.md`                                   |
-| work item  | the header of its plan                       |
+| Scope      | Kept in                                   |
+| ---------- | ----------------------------------------- |
+| user       | the user's settings file                  |
+| repository | `.katai/config.yaml` of its main checkout |
+| unit       | `brief.md`                                |
+| work item  | the header of its plan                    |
 
 Each stage declares the typed settings that it reads. `start` checks
 those that the table gives as asked at `setup`, and runs `setup` first

@@ -41,8 +41,9 @@ same commands, and explores with `katai unit list` and
 `katai unit view`.
 
 **What lies on disk.** `<data>` is katai's data folder, and
-`<settings file>` is its settings file. The table after the tree lists both
-for each system.
+`<settings file>` is the user's settings file. The table after the tree lists
+both for each system. `<main checkout>` is the folder of a repository's main
+checkout.
 
 ```
 <data>/
@@ -70,6 +71,7 @@ for each system.
     worktrees/unit-0041/                 where the build works
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
 <settings file>                          the settings of the user: the address the server binds, the public address that links are printed with, the host names that the server accepts, and what the stages read at the user's scope
+<main checkout>/.katai/config.yaml       the settings of the repository, which a person may edit and check in
 ```
 
 | Where                             | `<data>`                                                  | `<settings file>`                                                              |

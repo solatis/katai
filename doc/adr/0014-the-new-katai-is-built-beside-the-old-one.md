@@ -122,9 +122,10 @@ switch at parity (owner, 2026-12-15).
   own local note of a repository, the facts of the repository's workflow
   that `setup` writes. The first katai keeps it in `.katai/AGENTS.md` of
   the main checkout, and the new one keeps it in its data folder. The new
-  katai starts
-  with no note and never reads the first one's: "no (forced) backwards
-  compatibility" (owner, 2026-12-10).
+  katai starts with no note and never reads the first one's: "no (forced)
+  backwards compatibility" (owner, 2026-12-10). The new katai keeps the
+  settings of the repository in the same folder, in `.katai/config.yaml`
+  ([0019](0019-a-setting-has-a-scope.md)), which the first one does not read.
 
 - **The owner keeps the branches of the two apart.** Two units in flight
   in one repository, one in each katai, must not use one branch name, and

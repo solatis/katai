@@ -139,9 +139,12 @@ One server per user serves every repository, unit and session of that user
   the server writes nothing and the page shows both values.
   - A change of `public_url` or of `hosts` through the page holds at
     once, because the page gives the server the new addresses when it
-    writes the file. An edit of the file in a terminal holds from the next
-    start of the server, which reads the file only at its start (owner,
-    2026-12-15).
+    writes the file. An edit of a key of the server in a terminal holds
+    from the next start of the server, which reads these keys only at its
+    start (owner, 2026-12-15).
+  - What the stages read, such as the models, is read again at each lookup
+    of a setting, so an edit in a terminal holds at once (owner,
+    2026-12-24).
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
     changed it.
@@ -262,7 +265,7 @@ One server per user serves every repository, unit and session of that user
 
 ## Rejected alternatives
 
-- A read of the settings file on each request, so that an edit in a
+- A read of the server's own keys on each request, so that an edit in a
   terminal holds at once. Rejected by the owner (2026-12-15): it adds a
   read per request and a rule for a file with a parse error, and the page,
   which is the only way to change the settings while the server runs,

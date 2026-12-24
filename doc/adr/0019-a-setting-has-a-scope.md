@@ -33,8 +33,33 @@ which only the seed read, or it was asked again and kept nowhere:
 - **Each scope has its place.** The user's settings are in the user's
   settings file
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)), the
-  repository's in the repository's settings and the local note, the unit's
-  in `brief.md`, and the work item's in the header of its plan.
+  repository's in `.katai/config.yaml` of its main checkout, the unit's in
+  `brief.md`, and the work item's in the header of its plan.
+- **The settings file of a repository is YAML** (owner, 2026-12-20 for the
+  folder and the checkout, 2026-12-24 for the name and the form):
+
+  ```yaml
+  # .katai/config.yaml in the main checkout
+  base_branch: main
+  merge_style: squash
+  pull_request_reviewer: octocat
+  ```
+
+  - It holds every setting of the repository, also those that are free text,
+    such as the reviewer. The keys are those of the table in the stages
+    document and stand at the top of the file.
+  - A linked worktree reads the file of the main checkout, whatever branch
+    that checkout is on, because a repository has one set of settings.
+  - The file follows the rules that record
+    [0007](0007-one-server-per-user-is-started-by-the-user.md) gives for the
+    user's file. An unknown key (owner, 2026-12-24) or a wrong value refuses
+    the whole file, with an error that names the file and the line. A missing
+    file, or a key without a value, gives no value.
+  - The local note is prose for the agent, and the program looks nothing up
+    in it.
+
+- **A file is read again at each lookup**, so an edit by hand holds at once
+  (owner, 2026-12-24).
 - **Each stage declares the typed settings that it reads.** A typed
   setting has a type for its value, such as a branch or one of a list of
   words, which the table of the stages document gives. `start` checks
@@ -72,6 +97,12 @@ which only the seed read, or it was asked again and kept nowhere:
   seed only, with the plans carrying its facts to the later stages.
   Rejected by the owner with the design (owner, 2026-12-18): the base was
   asked 7 times and answered the same way each time.
+- **The settings of a repository in its folder of the data folder**, where
+  the local note lies. Rejected by the owner (owner, 2026-12-20), who picked
+  the checkout.
+- **`.katai/settings.yaml`, or a file in JSON.** Rejected by the owner (owner,
+  2026-12-24). The first would be a second name for a settings file of katai,
+  and JSON holds no comments.
 - **The model of a role asked by the first seed.** Rejected by the owner
   with the design (owner, 2026-12-18): it is a fact about the user.
 - **A setting that lists the release lines, which are further branches such
@@ -90,11 +121,17 @@ which only the seed read, or it was asked again and kept nowhere:
 
 ## Consequences
 
-- Where the repository's typed settings lie is not decided (owner,
-  2026-12-19). The candidates are a file in the checkout, and the
-  repository's folder of the data folder, where the local note lies and
-  the server writes. The place is decided with the command for settings,
-  which is not designed.
+- No command sets a setting of the repository yet, so a person or an agent
+  edits the file.
+- An edit of the file on a branch holds once the main checkout has it.
+- An editor that writes a settings file in place, and not by a rename, can be
+  read half-way. That lookup misses values or fails, and the next one reads
+  the whole file.
+- An older katai refuses a file that has a key of a newer one.
+- A linked worktree of a repository whose git folder was split off to a
+  folder named `.git` finds no settings of the repository, because git names
+  another main checkout there
+  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)).
 - The local note stays where record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.
