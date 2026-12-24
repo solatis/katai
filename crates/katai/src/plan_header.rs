@@ -39,8 +39,9 @@ pub struct PlanHeader {
     pub pr_title: FreeText,
 }
 
-/// The values of the lines read so far. A field is `None` where no line has
-/// given it a value that parses.
+/// The values of the lines read so far. A field has the value of its last
+/// line, and is `None` where it has no line or where that value does not
+/// parse.
 #[derive(Default)]
 struct PartialHeader {
     branch: Option<BranchName>,
@@ -98,19 +99,21 @@ fn split_line(line: &str) -> Option<(&str, &str)> {
     (!key.trim().is_empty()).then(|| (key, value.trim()))
 }
 
-/// Reads the header at the top of the text of a plan. Fails with every error
-/// of the header, in the order of the lines, and the missing keys last. The
-/// line of a missing key is that of the first heading, above which the key
-/// can go, or the one after the last line where the text has no heading.
+/// Reads the header at the top of the text of a plan, which ends at the first
+/// heading. Any line with `#` at its start is a heading, also `#12`. Fails
+/// with every error of the header, in the order of the lines, and the missing
+/// keys last. The line of a missing key is that of the first heading, above
+/// which the key can go, or the one after the last line where the text has no
+/// heading.
 pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
     // We read each line on its own and gather every error, so that a session
     // can mend the header in one pass.
     //
     // 1. We split the text at the first heading and leave out the blank lines
     //    above it.
-    // 2. We parse each line and keep its value under its field. A line with
-    //    an error keeps none. The value of an unknown key is not parsed,
-    //    because nothing says what it has to be.
+    // 2. We parse each line and keep its value under its field. The value of
+    //    an unknown key is not parsed, because nothing says what it has to
+    //    be.
     // 3. We add an error for each field that no line has. A line whose value
     //    is wrong has the field, so it gets no second error here.
     // 4. We build the header where there is no error. Every field has a value
