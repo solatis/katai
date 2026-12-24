@@ -373,9 +373,9 @@ older command, and an older server answers the greeting of a newer
 command, its first request, with 404
 ([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
 
-A route below `/api/v<n>/` answers with JSON, and gives the reason of its own
-refusal in JSON too. A request that a command sends after its greeting names
-the calling session in two headers
+A route below `/api/v<n>/` answers with JSON. Where it refuses a request that
+a command sends after its greeting, it gives the reason in JSON too. Such a
+request names the calling session in two headers
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 
 The server has no login yet. It answers a request of either group only under a name that
