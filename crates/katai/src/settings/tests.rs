@@ -257,10 +257,15 @@ impl DrawnRole {
         format!("{role}: {{model: {}{effort}}}", self.spelled_model())
     }
 
+    fn value(&self) -> RoleValue {
+        (self.model.clone(), self.effort.map(|(e, _)| e))
+    }
+
     /// Returns the model, which is `None` for the session's, and the effort
     /// that a read must find.
     fn plain(&self) -> PlainRole {
-        plain_role(&self.model, self.effort.map(|(e, _)| e))
+        let (model, effort) = self.value();
+        plain_role(&model, effort)
     }
 }
 
@@ -857,6 +862,34 @@ struct DrawnChange {
     /// One role per host of the file, in the file's order, and the names
     /// that the change adds. `None` leaves `hosts` out of the change.
     hosts: Option<(Vec<Role>, Vec<String>)>,
+    /// The new value of each role of a subagent.
+    roles: BTreeMap<RoleWords, NewValue<RoleValue>>,
+}
+
+/// The words of a role's model and of its effort.
+type RoleValue = (String, Option<&'static str>);
+
+/// Returns every pair of an agent and a role, in the order in which a
+/// conflict names them.
+fn every_role() -> impl Iterator<Item = RoleWords> {
+    AGENT_WORDS
+        .into_iter()
+        .flat_map(|agent| ROLE_WORDS.into_iter().map(move |role| (agent, role)))
+}
+
+/// Returns the agent and the role of the program that `words` name.
+fn agent_and_role(words: RoleWords) -> (CodingAgent, SubagentRole) {
+    let (agent, role) = words;
+    let agent = CodingAgent::all().into_iter().find(|a| a.as_str() == agent);
+    (agent.unwrap(), SubagentRole::from_word(role).unwrap())
+}
+
+fn role_model(value: &RoleValue) -> RoleModel {
+    let (model, effort) = value;
+    RoleModel {
+        model: parse_subagent_model(model).unwrap(),
+        effort: effort.map(|e| Effort::from_word(e).unwrap()),
+    }
 }
 
 impl DrawnChange {
@@ -877,12 +910,18 @@ impl DrawnChange {
                 edits: edits_of_listed.chain(adds).collect(),
             }
         });
+        let role_changes = self.roles.iter().filter_map(|(words, new)| {
+            let key = agent_and_role(*words);
+            let expected = read.role_models.get(&key).cloned();
+            Some((key, new.key_change(expected, role_model)?))
+        });
         Change {
             bind: self.bind.key_change(read.bind, |a| bind(&a.to_string())),
             public_url: self
                 .public_url
                 .key_change(read.public_url.clone(), |u| parse_public_url(u).unwrap()),
             hosts,
+            role_models: role_changes.collect(),
         }
     }
 
@@ -901,17 +940,51 @@ impl DrawnChange {
                 listed.chain(added.iter().cloned()).collect()
             }
         };
+        let roles = self.roles.iter().filter_map(|(words, new)| {
+            let before = file.roles.get(words).map(DrawnRole::value);
+            let (model, effort) = new.after(before)?;
+            Some((*words, plain_role(&model, effort)))
+        });
         (
             self.bind.after(file.bind()),
             self.public_url.after(file.public_url()),
             hosts,
-            file.plain_roles(),
+            roles.collect(),
         )
     }
 
-    /// Returns the comments that the file must still hold after the
-    /// change: every comment on a line of its own, and the comment beside
-    /// each value that the change does not remove.
+    /// Returns the comments on the roles of the file: those that it must
+    /// still hold after the change, and those that go. A removed role takes
+    /// the comments beside it and inside it along, and a removed effort the
+    /// comment beside the effort.
+    fn role_comments_after(&self, file: &DrawnFile) -> (Vec<String>, Vec<String>) {
+        let comments = file.roles.iter().flat_map(|(words, role)| {
+            let (agent, name) = words;
+            let new = &self.roles[words];
+            let role_stays = !matches!(new, NewValue::Removed);
+            let effort_stays = new
+                .after(Some(role.value()))
+                .is_some_and(|(_, effort)| effort.is_some());
+            let effort = role
+                .effort
+                .map(|_| (format!("# effort of {agent} {name}"), effort_stays));
+            [
+                (format!("# above {agent} {name}"), true),
+                (format!("# beside {agent} {name}"), role_stays),
+                (format!("# inside {agent} {name}"), role_stays),
+                (format!("# model of {agent} {name}"), role_stays),
+            ]
+            .into_iter()
+            .chain(effort)
+        });
+        let (kept, gone): (Vec<_>, Vec<_>) = comments.partition(|(_, stays)| *stays);
+        let texts = |v: Vec<(String, bool)>| v.into_iter().map(|(text, _)| text).collect();
+        (texts(kept), texts(gone))
+    }
+
+    /// Returns the comments outside the roles that the file must still hold
+    /// after the change: every comment on a line of its own, and the comment
+    /// beside each value that the change does not remove.
     fn comments_after(&self, file: &DrawnFile) -> Vec<String> {
         let mut kept: Vec<String> = (0..file.top_comments)
             .map(|i| format!("# top {i}"))
@@ -958,6 +1031,17 @@ fn drawn_new_value<T: Clone + std::fmt::Debug>(
     ]
 }
 
+fn drawn_role_value() -> impl Strategy<Value = RoleValue> {
+    (drawn_model(), drawn_effort())
+}
+
+/// Draws the new value of every role.
+fn drawn_new_roles() -> impl Strategy<Value = BTreeMap<RoleWords, NewValue<RoleValue>>> {
+    let count = every_role().count();
+    prop::collection::vec(drawn_new_value(drawn_role_value()), count)
+        .prop_map(|values| every_role().zip(values).collect())
+}
+
 /// Draws a file and a change of it. An added name is none that the file
 /// lists.
 fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
@@ -971,11 +1055,13 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
                 drawn_new_value(drawn_socket_addr()),
                 drawn_new_value(drawn_public_url()),
                 prop::option::of((roles, added)),
+                drawn_new_roles(),
             )
-                .prop_map(|(bind, public_url, hosts)| DrawnChange {
+                .prop_map(|(bind, public_url, hosts, roles)| DrawnChange {
                     bind,
                     public_url,
                     hosts,
+                    roles,
                 });
             (Just(file), change)
         })
@@ -986,6 +1072,19 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
                 .iter()
                 .all(|(_, added)| added.iter().all(|n| !listed.contains(n)))
         })
+}
+
+/// Returns a value of a role that differs from `in_file`: `drawn`, or
+/// another one where the two are equal. Eight roles that `prop_assume` all
+/// had to find different would reject most draws.
+fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleModel> {
+    if drawn.as_ref() != in_file {
+        return drawn;
+    }
+    match in_file {
+        Some(_) => None,
+        None => Some(role_model(&("session".to_owned(), None))),
+    }
 }
 
 proptest! {
@@ -1014,7 +1113,8 @@ proptest! {
     }
 
     /// A change keeps every comment of the file, except the comment beside
-    /// a value that it removes, and it keeps the file's line ends.
+    /// a value that it removes and the comments inside a role that it
+    /// removes, and it keeps the file's line ends.
     #[test]
     fn a_change_keeps_the_comments_and_the_line_ends((file, drawn) in drawn_file_and_change()) {
         let text = file.text();
@@ -1026,8 +1126,12 @@ proptest! {
             TextChange::Changed { text, .. } => text,
             _ => text,
         };
-        for comment in drawn.comments_after(&file) {
-            prop_assert!(new_text.contains(&comment), "{} is gone from {:?}", comment, new_text);
+        let (kept, gone) = drawn.role_comments_after(&file);
+        for comment in drawn.comments_after(&file).iter().chain(&kept) {
+            prop_assert!(new_text.contains(comment), "{} is gone from {:?}", comment, new_text);
+        }
+        for comment in &gone {
+            prop_assert!(!new_text.contains(comment), "{} is still in {:?}", comment, new_text);
         }
         if file.crlf {
             prop_assert!(!new_text.replace("\r\n", "").contains('\n'), "{:?}", new_text);
@@ -1048,11 +1152,16 @@ proptest! {
         // names the key, and whether the caller's read of it is stale.
         named in any::<[bool; 3]>(),
         stale in any::<[bool; 3]>(),
+        // The same two per role, and what a stale read of the role gives.
+        roles in prop::collection::vec(
+            (any::<bool>(), any::<bool>(), prop::option::of(drawn_role_value())),
+            every_role().count(),
+        ),
     ) {
         let text = file.text();
         let in_file = parse_user_settings(&text).unwrap();
         let read_stale = parse_user_settings(&other.text()).unwrap();
-        // A stale read differs from the text in every key.
+        // A stale read differs from the text in every key of the server.
         prop_assume!(read_stale.bind != in_file.bind);
         prop_assume!(read_stale.public_url != in_file.public_url);
         prop_assume!(read_stale.hosts != in_file.hosts);
@@ -1061,6 +1170,22 @@ proptest! {
         // of `hosts` change no list: they remove a name that is not listed
         // and rename it to itself.
         let unlisted = host("not-listed.lan");
+        // Each named role with whether its read is stale, and with its
+        // change.
+        let role_changes: Vec<_> = every_role()
+            .zip(&roles)
+            .filter(|(_, (named, ..))| *named)
+            .map(|(words, (_, stale, other))| {
+                let key = agent_and_role(words);
+                let value = in_file.role_models.get(&key).cloned();
+                let read = if *stale {
+                    unlike(value.as_ref(), other.as_ref().map(role_model))
+                } else {
+                    value
+                };
+                (key, *stale, KeyChange { expected: read.clone(), new: read })
+            })
+            .collect();
         let c = Change {
             bind: named[0].then(|| KeyChange { expected: read(0).bind, new: read(0).bind }),
             public_url: named[1].then(|| KeyChange {
@@ -1074,14 +1199,19 @@ proptest! {
                     HostEdit::Rename { from: unlisted.clone(), to: unlisted },
                 ],
             }),
+            role_models: role_changes.iter().map(|(key, _, change)| (*key, change.clone())).collect(),
         };
 
         let outcome = changed_text(&text, &c).unwrap();
 
+        let stale_roles = role_changes.iter().filter(|(_, stale, _)| *stale).map(
+            |&((coding_agent, role), ..)| UserSettingsKey::RoleModel { coding_agent, role },
+        );
         let keys: Vec<UserSettingsKey> = UserSettingsKey::SERVER_KEYS
             .into_iter()
             .enumerate()
             .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
+            .chain(stale_roles)
             .collect();
         if keys.is_empty() {
             prop_assert_eq!(outcome, TextChange::Unchanged(in_file));
@@ -1170,8 +1300,24 @@ fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> Change {
     }
 }
 
-/// The test that the milestone of the settings asks for: a change of one
-/// key leaves every comment where it was.
+/// Builds the change of the role of `words` from `expected` to `new`.
+fn change_of_role(
+    words: RoleWords,
+    expected: Option<&RoleValue>,
+    new: Option<&RoleValue>,
+) -> Change {
+    let change = KeyChange {
+        expected: expected.map(role_model),
+        new: new.map(role_model),
+    };
+    Change {
+        role_models: BTreeMap::from([(agent_and_role(words), change)]),
+        ..Change::default()
+    }
+}
+
+/// A change of one key leaves every other key and every comment of a user's
+/// file where it was.
 #[test]
 fn a_change_of_one_key_keeps_each_comment() {
     let before = "\
@@ -1184,16 +1330,105 @@ server:
     - katai.lan # the laptop
     # the desk
     - desk.lan # the desktop
+# which model each subagent runs on
+models: # per agent
+  # the agent at work
+  claude-code: # two roles
+    # reads a lot
+    explore: # cheap
+      # small and fast
+      model: haiku # the smallest
+    # reads with care
+    judge: # expensive
+      # the best one
+      model: opus # the largest
+      # as hard as it goes
+      effort: max # slow
+  # the agent at home
+  codex: # one role
+    # reads with care too
+    judge: # the default
+      # whatever runs
+      model: session # inherited
 # the end
 ";
-    let (_tmp, file) = settings_file(Some(before.as_bytes()));
-    let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
+    let opus = ("opus".to_owned(), Some("max"));
+    let sonnet = ("sonnet".to_owned(), Some("high"));
+    // Each row has the change, and the lines that it replaces with the lines
+    // that it writes.
+    let rows = [
+        (
+            "bind",
+            change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000")),
+            vec![("bind: 127.0.0.1:5282 #", "bind: 0.0.0.0:9000 #")],
+        ),
+        (
+            "one role",
+            change_of_role(("claude-code", "judge"), Some(&opus), Some(&sonnet)),
+            vec![
+                ("model: opus #", "model: sonnet #"),
+                ("effort: max #", "effort: high #"),
+            ],
+        ),
+    ];
+    for (name, change, replaced) in rows {
+        let (_tmp, file) = settings_file(Some(before.as_bytes()));
 
-    let outcome = change_settings(&file, &change).unwrap();
+        let outcome = change_settings(&file, &change).unwrap();
 
-    assert!(matches!(outcome, ChangeOutcome::Written(_)), "{outcome:?}");
-    let after = before.replace("bind: 127.0.0.1:5282 #", "bind: 0.0.0.0:9000 #");
-    assert_eq!(fs::read_to_string(&file).unwrap(), after);
+        assert!(
+            matches!(outcome, ChangeOutcome::Written(_)),
+            "{name}: {outcome:?}"
+        );
+        let after = replaced
+            .into_iter()
+            .fold(before.to_owned(), |text, (old, new)| text.replace(old, new));
+        assert_eq!(fs::read_to_string(&file).unwrap(), after, "{name}");
+    }
+}
+
+/// The first role that is set makes the sections that it needs, in a file
+/// that lacks some or all of them.
+#[test]
+fn the_first_model_makes_its_sections() {
+    let made = "models:\n  claude-code:\n    judge:\n      model: opus\n      effort: max\n";
+    let rows = [
+        ("a missing file", None, made.to_owned()),
+        ("an empty file", Some(""), made.to_owned()),
+        (
+            "only the start of a document",
+            Some("---\n"),
+            format!("---\n{made}"),
+        ),
+        (
+            "server alone",
+            Some("server:\n  bind: 127.0.0.1:5282 # loopback\n"),
+            format!("server:\n  bind: 127.0.0.1:5282 # loopback\n{made}"),
+        ),
+        (
+            "models with only commented-out keys",
+            Some("models:\n  # codex:\n  #   judge:\n"),
+            format!("{made}  # codex:\n  #   judge:\n"),
+        ),
+        (
+            "an agent with no role",
+            Some("models:\n  claude-code: {}\n"),
+            "models:\n  claude-code: {judge: {model: opus, effort: max}}\n".to_owned(),
+        ),
+    ];
+    for (name, before, after) in rows {
+        let (_tmp, file) = settings_file(before.map(str::as_bytes));
+        let opus = ("opus".to_owned(), Some("max"));
+        let change = change_of_role(("claude-code", "judge"), None, Some(&opus));
+
+        let outcome = change_settings(&file, &change).unwrap();
+
+        assert!(
+            matches!(outcome, ChangeOutcome::Written(_)),
+            "{name}: {outcome:?}"
+        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), after, "{name}");
+    }
 }
 
 #[test]

@@ -108,6 +108,17 @@ pub fn parse_subagent_model(text: &str) -> Option<SubagentModel> {
     })
 }
 
+impl SubagentModel {
+    /// Returns the text that `parse_subagent_model` turns back into the same
+    /// model.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Inherit => SESSION_MODEL,
+            Self::Named(ModelName(name)) => name,
+        }
+    }
+}
+
 /// The model of a role and the effort it runs at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoleModel {
@@ -122,6 +133,11 @@ pub enum UserSettingsKey {
     Bind,
     PublicUrl,
     Hosts,
+    /// The keys of one role, as `models.claude-code.judge`.
+    RoleModel {
+        coding_agent: CodingAgent,
+        role: SubagentRole,
+    },
 }
 
 impl UserSettingsKey {
@@ -130,18 +146,31 @@ impl UserSettingsKey {
     // order.
     const SERVER_KEYS: [UserSettingsKey; 3] = [Self::Bind, Self::PublicUrl, Self::Hosts];
 
-    /// Returns the key's name inside the `server` section.
+    /// Returns the key's name inside its section, as `bind` or `judge`.
     fn name(self) -> &'static str {
         match self {
             Self::Bind => "bind",
             Self::PublicUrl => "public_url",
             Self::Hosts => "hosts",
+            Self::RoleModel { role, .. } => role.word(),
         }
     }
 
-    /// Returns the key's name with its section in front, as `server.bind`.
+    /// Returns the path of the key's section, as `server` or
+    /// `models.claude-code`.
+    fn section(self) -> String {
+        match self {
+            Self::Bind | Self::PublicUrl | Self::Hosts => SERVER_SECTION.to_owned(),
+            Self::RoleModel { coding_agent, .. } => {
+                with_section(MODELS_SECTION, coding_agent.as_str())
+            }
+        }
+    }
+
+    /// Returns the key's name with its section in front, as `server.bind` or
+    /// `models.claude-code.judge`.
     pub(crate) fn name_with_section(self) -> String {
-        with_section(SERVER_SECTION, self.name())
+        with_section(&self.section(), self.name())
     }
 }
 
@@ -909,13 +938,17 @@ pub struct HostsChange {
     pub edits: Vec<HostEdit>,
 }
 
-/// The keys that a caller changes. A key that is `None` is not changed. A
-/// new value of `None` removes `bind` or `public_url` from the file.
+/// The keys that a caller changes. A key that is `None`, or a role that is
+/// not in `role_models`, is not changed. A new value of `None` removes
+/// `bind`, `public_url` or the role from the file.
+/// A role changes as a whole, because its model and its effort are one
+/// choice: a new model with the old effort is a pair that nobody chose.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     pub bind: Option<KeyChange<Option<BindAddress>>>,
     pub public_url: Option<KeyChange<Option<PublicUrl>>>,
     pub hosts: Option<HostsChange>,
+    pub role_models: BTreeMap<(CodingAgent, SubagentRole), KeyChange<Option<RoleModel>>>,
 }
 
 /// The conflict of a change: the keys whose value in the file differs from
@@ -983,8 +1016,15 @@ fn find_conflicting_keys(c: &Change, in_file: &UserSettings) -> Vec<UserSettings
                 .is_some_and(|h| h.expected != in_file.hosts),
         ),
     ];
+    let role_differs = c.role_models.iter().map(|(&(coding_agent, role), change)| {
+        (
+            UserSettingsKey::RoleModel { coding_agent, role },
+            change.expected.as_ref() != in_file.role_models.get(&(coding_agent, role)),
+        )
+    });
     differs_by_key
         .into_iter()
+        .chain(role_differs)
         .filter_map(|(k, differs)| differs.then_some(k))
         .collect()
 }
@@ -1066,8 +1106,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     }
 }
 
-/// Says whether change `c` puts a value into the file.
-fn sets_a_key(c: &Change) -> bool {
+/// Says whether change `c` puts a value into the section `server`.
+fn sets_a_server_key(c: &Change) -> bool {
     c.bind.as_ref().is_some_and(|k| k.new.is_some())
         || c.public_url.as_ref().is_some_and(|k| k.new.is_some())
         || c.hosts
@@ -1075,78 +1115,143 @@ fn sets_a_key(c: &Change) -> bool {
             .is_some_and(|h| h.edits.iter().any(adds_a_name))
 }
 
-/// Makes the `server` section in the tree of a file that names none, and
-/// returns it.
-fn make_section(f: &YamlFile) -> Option<Mapping> {
+/// Returns the mapping at the top of the file's tree, or `None` where the
+/// file holds none.
+fn root_mapping(f: &YamlFile) -> Option<Mapping> {
+    f.document().and_then(|d| d.as_mapping())
+}
+
+/// Returns the mapping at the top of the file's tree, and makes it, with an
+/// empty section `first`, where the file holds none.
+fn ensure_root_mapping(f: &YamlFile, first: &str) -> Option<Mapping> {
     let d = f.ensure_document();
     // A file that is only `---` has a document with no mapping in it, and
-    // setting the key on the document makes the mapping.
+    // setting a key on the document makes the mapping.
     if d.as_mapping().is_none() {
-        d.set(SERVER_SECTION, Mapping::new());
+        d.set(first, Mapping::new());
     }
     // The document holds a mapping here, because the read of the file
     // refused every other content.
     d.as_mapping()
-        .map(|root| root.entry(SERVER_SECTION).or_insert_mapping())
 }
 
-/// Sets key `k` of the `server` section to `new`, or removes the key for
-/// `None`.
-fn set_or_remove(server: &Mapping, k: UserSettingsKey, new: Option<String>) {
+/// Returns the section `name` of `parent`, and makes it where the file has
+/// none.
+fn ensure_section(parent: &Mapping, name: &str) -> Mapping {
+    parent.entry(name).or_insert_mapping()
+}
+
+/// Sets the key `name` of `m` to `new`, or removes the key for `None`.
+fn set_or_remove(m: &Mapping, name: &str, new: Option<String>) {
     match new {
-        Some(value) => server.set(k.name(), value),
+        Some(value) => m.set(name, value),
         // The file names only what the user set, so a default is never
         // written.
         None => {
-            server.remove(k.name());
+            m.remove(name);
         }
     }
 }
 
-/// Applies the change of key `k`, whose value the file reads as `in_file`.
-/// `as_text` gives the text of a value.
+/// Says whether `c` asks for another value than the file has, which reads as
+/// `in_file`.
+fn is_change<T: PartialEq>(c: &KeyChange<Option<T>>, in_file: Option<&T>) -> bool {
+    c.new.as_ref() != in_file
+}
+
+/// Applies the change of the key `name` of `m`, whose value the file reads
+/// as `in_file`. `as_text` gives the text of a value.
 fn apply_key_change<T: PartialEq>(
-    server: &Mapping,
-    k: UserSettingsKey,
+    m: &Mapping,
+    name: &str,
     change: Option<&KeyChange<Option<T>>>,
     in_file: Option<&T>,
     as_text: impl Fn(&T) -> String,
 ) {
     // A key that already reads as the new value keeps the user's spelling
     // of it, such as quotes, and a key without a value keeps its line.
-    if let Some(c) = change.filter(|c| c.new.as_ref() != in_file) {
-        set_or_remove(server, k, c.new.as_ref().map(as_text));
+    if let Some(c) = change.filter(|c| is_change(c, in_file)) {
+        set_or_remove(m, name, c.new.as_ref().map(as_text));
     }
 }
 
-/// Applies each key that `c` names to the tree of the file, which reads as
-/// `in_file`.
-fn apply_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
-    let existing = f
-        .document()
-        .and_then(|d| d.as_mapping())
-        .and_then(|root| root.get_mapping(SERVER_SECTION));
+/// Applies the keys of the server that `c` names to the tree of the file,
+/// which reads as `in_file`.
+fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
+    let existing = root_mapping(f).and_then(|root| root.get_mapping(SERVER_SECTION));
     // A change that sets nothing adds no empty `server` to the file.
-    let made = || sets_a_key(c).then(|| make_section(f)).flatten();
+    let made = || {
+        sets_a_server_key(c)
+            .then(|| ensure_root_mapping(f, SERVER_SECTION))
+            .flatten()
+            .map(|root| ensure_section(&root, SERVER_SECTION))
+    };
     let Some(server) = existing.or_else(made) else {
         return;
     };
     apply_key_change(
         &server,
-        UserSettingsKey::Bind,
+        UserSettingsKey::Bind.name(),
         c.bind.as_ref(),
         in_file.bind.as_ref(),
         |b| b.socket_addr().to_string(),
     );
     apply_key_change(
         &server,
-        UserSettingsKey::PublicUrl,
+        UserSettingsKey::PublicUrl.name(),
         c.public_url.as_ref(),
         in_file.public_url.as_ref(),
         |u| u.as_str().to_owned(),
     );
     if let Some(h) = &c.hosts {
         apply_host_edits(&server, &h.edits);
+    }
+}
+
+/// Applies the change of the role `role` of `coding_agent`, whose value the
+/// file reads as `in_file`.
+fn apply_role_change(
+    f: &YamlFile,
+    coding_agent: CodingAgent,
+    role: SubagentRole,
+    change: &KeyChange<Option<RoleModel>>,
+    in_file: Option<&RoleModel>,
+) {
+    // A role that already reads as the new value keeps the user's spelling of
+    // it, such as quotes.
+    if !is_change(change, in_file) {
+        return;
+    }
+    let Some(new) = &change.new else {
+        // The role goes with the comments inside it, and its agent's section
+        // stays, also where no role is left in it.
+        let roles = root_mapping(f)
+            .and_then(|root| root.get_mapping(MODELS_SECTION))
+            .and_then(|models| models.get_mapping(coding_agent.as_str()));
+        if let Some(roles) = roles {
+            roles.remove(role.word());
+        }
+        return;
+    };
+    let Some(root) = ensure_root_mapping(f, MODELS_SECTION) else {
+        return;
+    };
+    let models = ensure_section(&root, MODELS_SECTION);
+    let roles = ensure_section(&models, coding_agent.as_str());
+    let keys = ensure_section(&roles, role.word());
+    // Each key is set in place, so the comment beside it stays. An effort of
+    // `None` removes its line, and the comment beside it goes along.
+    set_or_remove(&keys, MODEL_KEY, Some(new.model.as_str().to_owned()));
+    set_or_remove(&keys, EFFORT_KEY, new.effort.map(|e| e.word().to_owned()));
+}
+
+/// Applies each key that `c` names to the tree of the file, which reads as
+/// `in_file`.
+fn apply_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
+    apply_server_change(f, c, in_file);
+    for (&(coding_agent, role), change) in &c.role_models {
+        let role_in_file = in_file.role_models.get(&(coding_agent, role));
+        apply_role_change(f, coding_agent, role, change, role_in_file);
     }
 }
 
