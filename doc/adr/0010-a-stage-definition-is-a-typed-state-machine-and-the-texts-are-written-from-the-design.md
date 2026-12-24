@@ -125,14 +125,14 @@ names in record
 - **`start` is the command word that begins a run of a stage or picks it
   up** (owner, 2026-12-18). It computes the first step from the status of
   the unit, its files, its events and a review that waits.
-- **Every call whose step and options parse answers with a step or a
-  refusal** (owner, 2026-12-21). A refusal tells the session why the call
-  gets no step. A call that does not parse gets an error of the
-  call, as the bullet on the texts of a wrong call says. Where the stage
-  cannot run for the unit, `start` answers with a refusal of the stage,
-  whose text gives the reason and the stage that the unit waits for. A
-  `start` for a unit that waits for another stage is refused, also the
-  retrospective's (owner, 2026-12-20). A refusal is no step.
+- **Every call whose step and options parse, and that has each option it
+  requires, answers with a step or a refusal** (owner, 2026-12-21). A
+  refusal tells the session why the call gets no step. Any other call gets
+  an error of the call, as the bullet on the texts of a wrong call says.
+  Where the stage cannot run for the unit, `start` answers with a refusal of
+  the stage, whose text gives the reason and the stage that the unit waits
+  for. A `start` for a unit that waits for another stage is refused, also
+  the retrospective's (owner, 2026-12-20). A refusal is no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
   run up and begins no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run

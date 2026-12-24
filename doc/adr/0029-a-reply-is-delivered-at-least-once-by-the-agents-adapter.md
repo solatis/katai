@@ -173,9 +173,12 @@ second delivery of one reply from a new reply. The third is in record 0006.
   doing other work, and we wouldn't want to disrupt that process (too
   much). The user has an additional button to override, 'send now',
   after it has submitted its reply" (owner, 2026-12-09).
-  - The server leases a pushed text to an adapter only for a session that
-    is idle ([0006](0006-katai-identifies-each-session-and-reaches-it.md)),
-    and the web says that the reply waits for the session's work.
+  - In Claude Code the server leases a pushed text to the adapter only for a
+    session that is idle
+    ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and the
+    web says that the reply waits for the session's work. In Codex, whose
+    sessions are never known to be idle, the server pushes the text as soon
+    as the reply is due, and Codex itself keeps it until the turn ends.
   - A reply that waits this way has a button "Send now", where the
     session's adapter can put a text into a turn that runs. The server
     then leases the text to the adapter's next request, marked as sent
@@ -488,9 +491,10 @@ second delivery of one reply from a new reply. The third is in record 0006.
 - **A command that views a unit counting as the delivery of what it
   prints**, which an earlier form of record 0006 had. Rejected after the
   third attack: a session that looks up an old decision in the middle of
-  a turn would swallow a new reply without acting on it.
-  It stays for a session that the program cannot push to, where it is the
-  only way.
+  a turn would swallow a new reply without acting on it. What a view
+  prints to the session that holds the unit counts as the read instead, and
+  the line above the reply says that it is new, so the session sees that it
+  has not acted on it.
 - **A reply that stays with the session it was queued for when the unit
   passes to another.** Rejected after the same attack: both sessions would
   act on one approval.

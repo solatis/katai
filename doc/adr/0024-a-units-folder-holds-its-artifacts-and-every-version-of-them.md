@@ -19,10 +19,12 @@ lies in the same folder
 
 ### The number and the folder
 
-- **A unit's number comes from what is on the disk.** The server is the only writer of a data folder. A unit's number is the
-  next free folder below `work_units/`, from the number after the highest
-  unit that the state knows, and making that folder gives the number. Making
-  a folder that exists fails, so no two units share one.
+- **A unit's number comes from what is on the disk.** Only the server makes
+  the folder of a unit, and an agent writes to no folder in it but
+  `artifacts/`. A unit's number is the next free folder below `work_units/`,
+  from the number after the highest unit that the state knows, and making
+  that folder gives the number. Making a folder that exists fails, so no two
+  units share one.
 - **A message and a reply each have an id**, a UUID version 7 in its usual
   text form, as an event has. The server makes it when it takes the post or
   the reply, so it keeps no count and finds none at a start (owner,

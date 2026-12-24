@@ -63,7 +63,7 @@ switch at parity (owner, 2026-12-15).
   - The web view: the document model, units and messages, the web view,
     the sessions of the two agents, and the stages on the web, which
     turns each stage's asking and reviews into messages
-    ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+    ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 - **What the owner sees or answers in the first katai stays, unless a
   decision record drops it** (owner, 2026-12-18). The table says where
   each kept behaviour is:
