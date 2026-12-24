@@ -55,8 +55,8 @@ pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
     }
 }
 
-/// An enum of listed words is a value of the run state, such as the test
-/// stage's choice, whose words are `first`, `second` and `third`.
+/// Any enum of listed words can be a value of the run state, such as the
+/// test stage's choice, whose words are `first`, `second` and `third`.
 impl<T: WordEnum> StateValue for T {
     fn parse(text: &str) -> Option<Self> {
         T::from_word(text)
