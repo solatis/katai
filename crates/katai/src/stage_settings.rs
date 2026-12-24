@@ -255,7 +255,8 @@ pub struct SettingDefinition {
 }
 
 /// The key of a setting whose value has type `T`. Its name is the key of the
-/// setting in a file.
+/// setting in the settings file of a repository. The user's settings file and
+/// the header of a plan have words of their own for a setting.
 pub type SettingKey<T> = TypedKey<T, SettingDefinition>;
 
 // The settings, in the order of the stages document
