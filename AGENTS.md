@@ -69,17 +69,21 @@ not exist yet.
 - Every folder is encouraged to have an `AGENTS.md`, also one with a single
   file, and none is required to. Where a subfolder has none, the nearest
   index above it, below the root, lists the subfolder's files by their
-  path. A work item that adds, renames or removes a file updates its row,
-  or the layout above where the file lies at the root. The work item that
+  path. A file with no index above it, such as one at the root or
+  `stages/.gitattributes`, has its row in the layout above. A work item
+  that adds, renames or removes a file updates its row. The work item that
   makes a folder of the layout turns its row from planned to here, or adds
   the row.
 - The root, `doc/` and the folders below `doc/` have no such split. Their
   `AGENTS.md` also holds rules, and the root `README.md` is for users
   ([0021](doc/adr/0021-a-folder-has-an-index-and-a-readme.md)).
 - What concerns one file is in its header comment, except a departure, and
-  what concerns one function is in the comments of that function.
-- Temporary: an `AGENTS.md` below the root that still has rules in it
-  holds, until those rules stand in a `README.md` beside it.
+  what concerns one function is in the comments of that function. What
+  concerns a file that can hold no comment, such as a `.jsonl` file, is in
+  the README of its folder.
+- Temporary: an `AGENTS.md` below the root that does not have the form of
+  an index yet is read as it is, and the rules in it hold, until they stand
+  in a `README.md` beside it.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
 - Which stages there are and what each step does, reads, writes and asks
@@ -99,16 +103,17 @@ repository could use it unchanged.
 
 - No company, no person, no private repository. katai's author and its
   repositories are named only where a file needs them: the copyright line
-  of `LICENSE`, the install lines of `README.md`, and a plugin of a coding
-  agent that the installer offers.
+  of `LICENSE`, the install lines of the root `README.md`, and a plugin of
+  a coding agent that the installer offers.
 - No tracker product other than GitHub, and no id of a real ticket.
 - No product for asking the user or showing a review. katai asks and shows
   on its own pages. Where a record has to speak of the tool that the first
   katai left, it says "the outside tool".
 - No coding agent by name in a stage text, a rule file or a subagent's
   text. A coding agent is named in the adapter of that agent, in `doc/` and
-  in `README.md`. A stage text speaks of what every agent has, and a template
-  of a step is printed only for a session that has the capability it needs
+  in the root `README.md`. A stage text speaks of what every agent has, and
+  a template of a step is printed only for a session that has the
+  capability it needs
   (`doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md`).
 - No outside skill by name.
 - The owner's own words may be quoted in a record, as "owner, <date>".
