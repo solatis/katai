@@ -53,10 +53,13 @@ not exist yet.
   stands in it.
 - What the code of a folder does not show is in the `README.md` beside the
   index: the instructions, the invariants, the reasons and the departures
-  from the standards that concern the folder. It exists only where there is
-  such knowledge, and the index has a row for it. It counts as an
-  instruction file, so a departure that stands there holds, also one that
-  concerns a single file.
+  that concern the folder. A departure says where the folder's code does
+  not follow the standards, which are the stages' rule files on code,
+  comments, documents and tests. The README exists only where there is such
+  knowledge, and the index has a row for it. The standards let only an
+  instruction file, such as this one, depart from them. A README of a
+  folder below the root counts as one, so a departure in it holds, also one
+  that concerns a single file.
 - An instruction in a README says what to do, what goes wrong otherwise and
   each exception that changes how to apply it. A reader who opens no other
   document can tell a change that it permits from a similar one that it
@@ -67,9 +70,9 @@ not exist yet.
   no other document has to tell a permitted change from a forbidden one
   (owner, 2026-12-24).
 - Every folder is encouraged to have an `AGENTS.md`, also one with a single
-  file, and none is required to. Where a subfolder has none, the nearest
-  index above it, below the root, lists the subfolder's files by their
-  path. A file with no index above it, such as one at the root or
+  file, and none is required to. The files of a subfolder without one are
+  listed by their path in the nearest folder above it that has an index. A
+  file with no index above it, such as one at the root or
   `stages/.gitattributes`, has its row in the layout above. A work item
   that adds, renames or removes a file updates its row. The work item that
   makes a folder of the layout turns its row from planned to here, or adds
