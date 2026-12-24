@@ -1,5 +1,5 @@
-//! The typed key of a value that is read from a text, such as a value of the
-//! run state. A key is declared once with its name and the type of its value.
+//! The typed key of a value that is read from a text: a value of the run
+//! state, or a setting of the stages. A key is declared once with its name and the type of its value.
 //! The values of all keys lie in one map under their names, and a read
 //! through the key gives a value back in its type.
 //! The module is no part of the step engine, `steps.rs`, because a key says
@@ -88,7 +88,7 @@ impl<T: TextSerializable> DynValue for T {
 pub struct UntypedKey<A> {
     pub name: &'static str,
     /// What the use of the key adds to it: the scope of a value of the run
-    /// state.
+    /// state, or the definition of a setting.
     pub attributes: A,
     pub(crate) parse: fn(&str) -> Option<Box<dyn DynValue>>,
     pub(crate) choices: fn() -> Vec<&'static str>,

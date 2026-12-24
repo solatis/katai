@@ -75,6 +75,12 @@ mod settings;
 mod slug;
 #[cfg_attr(
     not(test),
+    expect(dead_code, reason = "no stage looks a setting up yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod stage_settings;
+#[cfg_attr(
+    not(test),
     expect(
         dead_code,
         reason = "no command claims a unit or appends an event to a log yet"

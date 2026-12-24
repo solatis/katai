@@ -4,6 +4,10 @@
 //! transitions to one step that a value of their commands tells apart, a
 //! text that a capability adds, and `Inspect`, a step that is not built. It
 //! also refuses a run for a unit that has no work item.
+//! It declares three settings of different kinds: the base branch, which
+//! three scopes may give, the model of the role `judge`, which only the user
+//! gives, and the order of the milestones, which a step asks for. No step
+//! looks one up yet.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
@@ -19,6 +23,7 @@ use super::{
     StepTransition, Target, Token, render_text, step_named,
 };
 use crate::adapter::Capability;
+use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, MILESTONE_ORDER, SettingDefinition};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
@@ -516,6 +521,12 @@ impl Stage for TestStage {
     const START_PARAMS: &'static [Parameter] = START_PARAMS;
 
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = STATE_KEYS;
+
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[
+        BASE_BRANCH.untyped_key(),
+        JUDGE_MODEL.untyped_key(),
+        MILESTONE_ORDER.untyped_key(),
+    ];
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {

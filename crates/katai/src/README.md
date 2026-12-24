@@ -15,10 +15,17 @@ their file on code.
   `folders.rs`, and `folders.rs` uses none of them. The settings also use
   `adapter.rs`, `event.rs` for the effort, `programs.rs` for the escape of
   control characters, and `word_enum.rs`, and none of these four uses the
-  settings. This departs from rule 12 of `code.md`, a module of logic does
+  settings. The step engine, `steps.rs`, uses the stages' settings,
+  `stage_settings.rs`, and those use `settings.rs` for the type of a role's
+  model. Neither is used the other way. This departs from rule 12 of `code.md`, a module of logic does
   not depend on a module of input and output, because the crate keeps each
   part in one file (owner, 2026-12-11 for the settings, 2026-12-12 for the
   log, the events and the state).
+- **`StateKey` and `SettingKey` are type aliases of `TypedKey`.** Declare a
+  value of the run state with the first and a setting with the second, and
+  add no alias for another type. This departs from rule 15 of `code.md`, no
+  alias stays, because each of the two fixes what its use adds to a key and
+  reads in the word of that use (owner, 2026-12-24).
 - **The ids take their random bits from the system**, through the `uuid`
   crate: the id of an event and the id of a kept copy of an artifact. This
   departs from rule 3 of `code.md`, a function gets what it uses as a

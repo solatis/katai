@@ -29,6 +29,7 @@ use askama::Template;
 
 use crate::adapter::Capabilities;
 use crate::slug::Slug;
+use crate::stage_settings::SettingDefinition;
 use crate::typed_key::{DynValue, TextSerializable, TypedKey, UntypedKey};
 
 pub mod format;
@@ -429,8 +430,9 @@ impl fmt::Display for StageDefect {
 
 /// The definition of one stage: its steps in the order that a run passes
 /// them, the definition of each step, the options of `start`, the step that
-/// a run starts at or its refusal, every key of its run state, and the
-/// values of the run state that the stage's code derives (ADR-10).
+/// a run starts at or its refusal, every key of its run state, the settings
+/// that it reads, and the values of the run state that the stage's code
+/// derives (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
 /// engine requires no unit, no work item and no repository.
@@ -458,6 +460,11 @@ pub trait Stage: Sized + 'static {
     /// list lacks cannot be read back. Two keys of one name are a defect,
     /// with which `parse_run_state` panics.
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
+
+    /// The settings that the stage reads, also those that a step of it asks
+    /// for. A step looks up no other setting, because `start` checks only
+    /// these (ADR-19).
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// Returns the definition of step `s`.
     fn definition(s: Self::Step) -> StepDefinition<Self>;

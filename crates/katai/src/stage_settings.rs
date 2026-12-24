@@ -1,0 +1,408 @@
+//! The settings that the stages read, each as a typed key with the scopes that
+//! may give it (ADR-19). A stage lists the settings that it reads in
+//! `Stage::SETTINGS`. No function here reads a file.
+
+use std::fmt;
+
+use crate::event::Effort;
+use crate::settings::{RoleModel, is_single_word, parse_subagent_model};
+use crate::typed_key::{TextSerializable, TypedKey, UntypedKey};
+use crate::word_enum::WordEnum;
+
+#[cfg(test)]
+mod tests;
+
+/// Where a setting holds, from the narrowest scope to the widest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SettingScope {
+    WorkItem,
+    WorkUnit,
+    Repository,
+    User,
+}
+
+impl fmt::Display for SettingScope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::WorkItem => "work item",
+            Self::WorkUnit => "work unit",
+            Self::Repository => "repository",
+            Self::User => "user",
+        })
+    }
+}
+
+// The types of the values
+
+/// The name of a branch. git decides whether a repository can have it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchName(String);
+
+impl TextSerializable for BranchName {
+    /// Parses `text`, or returns `None` where it is no single word or starts
+    /// with `-`.
+    fn parse(text: &str) -> Option<Self> {
+        // A command that a step prints would take a name that starts with `-`
+        // for an option.
+        (is_single_word(text) && !text.starts_with('-')).then(|| Self(text.to_owned()))
+    }
+
+    fn to_text(&self) -> String {
+        self.0.clone()
+    }
+}
+
+/// Text for the agent to read, which the program does not interpret. It is
+/// not empty and has no whitespace at its ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreeText(String);
+
+impl TextSerializable for FreeText {
+    /// Returns `text` without the whitespace at its ends, or `None` where
+    /// nothing is left.
+    fn parse(text: &str) -> Option<Self> {
+        // A text that YAML folds over several lines ends in a line end, which
+        // is no part of what the user wrote.
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| Self(trimmed.to_owned()))
+    }
+
+    fn to_text(&self) -> String {
+        self.0.clone()
+    }
+}
+
+/// The text of a setting that names no skill.
+const NO_SKILL: &str = "none";
+
+/// The name of a skill, which is one word. It is never `none`, which the
+/// `parse` of an optional skill, the one function that makes a name, reads as
+/// no skill.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillName(String);
+
+/// The skill that takes a kind of step, or no skill, which the text `none`
+/// says.
+impl TextSerializable for Option<SkillName> {
+    /// Parses `text`, or returns `None` where it is no single word. The word
+    /// `none` gives `Some(None)`.
+    fn parse(text: &str) -> Option<Self> {
+        is_single_word(text).then(|| (text != NO_SKILL).then(|| SkillName(text.to_owned())))
+    }
+
+    fn to_text(&self) -> String {
+        match self {
+            Some(SkillName(name)) => name.clone(),
+            None => NO_SKILL.to_owned(),
+        }
+    }
+}
+
+/// How a pull request lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MergeStyle {
+    Squash,
+    FastForward,
+    MergeCommit,
+    /// The repository has no way of its own, and the skill of `MERGE_SKILL`
+    /// lands the pull request.
+    Skill,
+}
+
+impl WordEnum for MergeStyle {
+    const ALL: &'static [Self] = &[
+        Self::Squash,
+        Self::FastForward,
+        Self::MergeCommit,
+        Self::Skill,
+    ];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Squash => "squash",
+            Self::FastForward => "fast-forward",
+            Self::MergeCommit => "merge-commit",
+            Self::Skill => "skill",
+        }
+    }
+}
+
+/// Who checks a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CiProvider {
+    GitHub,
+    /// The agent runs the checks itself, on this machine.
+    LocalCommands,
+    /// The repository has no way of its own, and the skill of `CI_SKILL` takes
+    /// the step.
+    Skill,
+    None,
+}
+
+impl WordEnum for CiProvider {
+    const ALL: &'static [Self] = &[Self::GitHub, Self::LocalCommands, Self::Skill, Self::None];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::GitHub => "github",
+            Self::LocalCommands => "local",
+            Self::Skill => "skill",
+            Self::None => "none",
+        }
+    }
+}
+
+/// Where the tickets are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TicketTracker {
+    GitHub,
+    /// The repository has no way of its own, and the skill of
+    /// `TICKET_TRACKER_SKILL` takes each step on a ticket.
+    Skill,
+    /// Another tracker than GitHub has the tickets.
+    Other,
+    None,
+}
+
+impl WordEnum for TicketTracker {
+    const ALL: &'static [Self] = &[Self::GitHub, Self::Skill, Self::Other, Self::None];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::GitHub => "github",
+            Self::Skill => "skill",
+            Self::Other => "other",
+            Self::None => "none",
+        }
+    }
+}
+
+/// Whether a milestone whose goals are met is closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MilestoneClosePolicy {
+    Always,
+    /// The step that meets such a milestone asks the owner.
+    Ask,
+    Never,
+}
+
+impl WordEnum for MilestoneClosePolicy {
+    const ALL: &'static [Self] = &[Self::Always, Self::Ask, Self::Never];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Always => "always",
+            Self::Ask => "ask",
+            Self::Never => "never",
+        }
+    }
+}
+
+impl TextSerializable for RoleModel {
+    /// Parses `opus`, or `opus high` for a model with an effort.
+    fn parse(text: &str) -> Option<Self> {
+        let (model, effort) = match text.split_once(' ') {
+            Some((model, effort)) => (model, Some(Effort::from_word(effort)?)),
+            None => (text, None),
+        };
+        Some(Self {
+            model: parse_subagent_model(model)?,
+            effort,
+        })
+    }
+
+    fn to_text(&self) -> String {
+        match self.effort {
+            Some(e) => format!("{} {}", self.model.as_str(), e.word()),
+            None => self.model.as_str().to_owned(),
+        }
+    }
+}
+
+// The definition of a setting
+
+/// When the owner is asked for a setting that no scope gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskPolicy {
+    /// In the stage `setup`, before the stage that reads the setting. Such a
+    /// setting has a value that fits every repository, such as `none`,
+    /// because `setup` runs again as long as the setting is missing.
+    UpFront,
+    /// At the step that finds that it needs the setting.
+    OnDemand,
+}
+
+/// What is declared about a setting beside its name and its type.
+#[derive(Clone, Copy, Debug)]
+pub struct SettingDefinition {
+    /// What a value is, for the error of a wrong one, as "a branch".
+    pub value_description: &'static str,
+    /// The scopes that may give the setting.
+    pub allowed_scopes: &'static [SettingScope],
+    pub ask_policy: AskPolicy,
+}
+
+/// The key of a setting whose value has type `T`. Its name is the key of the
+/// setting in a file.
+pub type SettingKey<T> = TypedKey<T, SettingDefinition>;
+
+// The settings, in the order of the stages document
+
+/// Returns the key of the model of a role, which only the user gives. The
+/// user's settings file names a model per coding agent, and the value here is
+/// the one of the agent whose session calls.
+const fn role_model(name: &'static str) -> SettingKey<RoleModel> {
+    SettingKey::new(
+        name,
+        SettingDefinition {
+            value_description: "a model, or a model and an effort as in `opus high`",
+            allowed_scopes: &[SettingScope::User],
+            ask_policy: AskPolicy::UpFront,
+        },
+    )
+}
+
+/// Returns the key of a setting that only the repository gives.
+const fn of_repository<T: TextSerializable>(
+    name: &'static str,
+    value_description: &'static str,
+    ask_policy: AskPolicy,
+) -> SettingKey<T> {
+    SettingKey::new(
+        name,
+        SettingDefinition {
+            value_description,
+            allowed_scopes: &[SettingScope::Repository],
+            ask_policy,
+        },
+    )
+}
+
+/// Returns the key of the skill that takes one kind of step. A skill that is
+/// named takes the step whatever the word of the merge style, the CI or the
+/// ticket tracker says.
+const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
+    SettingKey::new(
+        name,
+        SettingDefinition {
+            value_description: "the name of a skill, or `none`",
+            allowed_scopes: &[SettingScope::WorkUnit, SettingScope::Repository],
+            ask_policy: AskPolicy::UpFront,
+        },
+    )
+}
+
+pub const EXPLORE_MODEL: SettingKey<RoleModel> = role_model("explore_model");
+pub const TRACE_MODEL: SettingKey<RoleModel> = role_model("trace_model");
+pub const JUDGE_MODEL: SettingKey<RoleModel> = role_model("judge_model");
+/// The model of the role `developer`. No stage declares it before a stage
+/// starts such a subagent, so nobody is asked for it.
+pub const DEVELOPER_MODEL: SettingKey<RoleModel> = role_model("developer_model");
+
+/// The base branch. For a work item it is the branch that its pull request
+/// targets, and for a unit or a repository the branch that a unit ends in.
+pub const BASE_BRANCH: SettingKey<BranchName> = SettingKey::new(
+    "base_branch",
+    SettingDefinition {
+        value_description: "a branch, which is one word that does not start with `-`",
+        allowed_scopes: &[
+            SettingScope::WorkItem,
+            SettingScope::WorkUnit,
+            SettingScope::Repository,
+        ],
+        ask_policy: AskPolicy::UpFront,
+    },
+);
+pub const MERGE_STYLE: SettingKey<MergeStyle> =
+    of_repository("merge_style", "a merge style", AskPolicy::UpFront);
+pub const CI_PROVIDER: SettingKey<CiProvider> = of_repository(
+    "ci_provider",
+    "who checks a pull request",
+    AskPolicy::UpFront,
+);
+/// How the CI is started. A repository without a CI has no answer, so only
+/// the step that has to start it asks.
+pub const CI_TRIGGER_INSTRUCTIONS: SettingKey<FreeText> = of_repository(
+    "ci_trigger_instructions",
+    "a text that says how the CI is started",
+    AskPolicy::OnDemand,
+);
+pub const TICKET_TRACKER: SettingKey<TicketTracker> = of_repository(
+    "ticket_tracker",
+    "where the tickets are",
+    AskPolicy::UpFront,
+);
+pub const MILESTONE_CLOSE_POLICY: SettingKey<MilestoneClosePolicy> = of_repository(
+    "milestone_close_policy",
+    "whether a met milestone is closed",
+    AskPolicy::UpFront,
+);
+pub const PULL_REQUEST_REVIEWER: SettingKey<FreeText> = of_repository(
+    "pull_request_reviewer",
+    "a text that says who reviews a pull request",
+    AskPolicy::UpFront,
+);
+/// The form of the names in git, such as those of a branch and a commit.
+pub const GIT_NAMING_CONVENTION: SettingKey<FreeText> = of_repository(
+    "git_naming_convention",
+    "a text that says how a branch and a commit are named",
+    AskPolicy::UpFront,
+);
+pub const PULL_REQUEST_BODY_FORMAT: SettingKey<FreeText> = of_repository(
+    "pull_request_body_format",
+    "a text that says what the body of a pull request holds",
+    AskPolicy::UpFront,
+);
+pub const PRE_COMMIT_CHECKS: SettingKey<FreeText> = of_repository(
+    "pre_commit_checks",
+    "a text that says what is checked before a commit",
+    AskPolicy::UpFront,
+);
+pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> = step_skill("ticket_tracker_skill");
+pub const PULL_REQUEST_SKILL: SettingKey<Option<SkillName>> = step_skill("pull_request_skill");
+pub const CI_SKILL: SettingKey<Option<SkillName>> = step_skill("ci_skill");
+pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill("merge_skill");
+pub const MILESTONE_ORDER: SettingKey<FreeText> = of_repository(
+    "milestone_order",
+    "a text that says in which order the milestones are worked on",
+    AskPolicy::OnDemand,
+);
+/// Which rule wins where the repository's rules and katai's disagree, with one
+/// paragraph per conflict.
+pub const RULE_CONFLICT_RESOLUTIONS: SettingKey<FreeText> = of_repository(
+    "rule_conflict_resolutions",
+    "a text that says which rule wins in each conflict",
+    AskPolicy::OnDemand,
+);
+/// Who outside the repository uses a public piece of the code, with one
+/// paragraph per piece.
+pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
+    "public_api_consumers",
+    "a text that says who uses each public piece of the code",
+    AskPolicy::OnDemand,
+);
+
+/// Every setting that a stage may declare.
+pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
+    EXPLORE_MODEL.untyped_key(),
+    TRACE_MODEL.untyped_key(),
+    JUDGE_MODEL.untyped_key(),
+    DEVELOPER_MODEL.untyped_key(),
+    BASE_BRANCH.untyped_key(),
+    MERGE_STYLE.untyped_key(),
+    CI_PROVIDER.untyped_key(),
+    CI_TRIGGER_INSTRUCTIONS.untyped_key(),
+    TICKET_TRACKER.untyped_key(),
+    MILESTONE_CLOSE_POLICY.untyped_key(),
+    PULL_REQUEST_REVIEWER.untyped_key(),
+    GIT_NAMING_CONVENTION.untyped_key(),
+    PULL_REQUEST_BODY_FORMAT.untyped_key(),
+    PRE_COMMIT_CHECKS.untyped_key(),
+    TICKET_TRACKER_SKILL.untyped_key(),
+    PULL_REQUEST_SKILL.untyped_key(),
+    CI_SKILL.untyped_key(),
+    MERGE_SKILL.untyped_key(),
+    MILESTONE_ORDER.untyped_key(),
+    RULE_CONFLICT_RESOLUTIONS.untyped_key(),
+    PUBLIC_API_CONSUMERS.untyped_key(),
+];

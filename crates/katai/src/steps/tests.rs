@@ -25,6 +25,7 @@ use super::{
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::drawn_value_text;
 use crate::slug::drawn_slug;
+use crate::stage_settings::SettingDefinition;
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
@@ -1677,6 +1678,8 @@ impl Stage for BrokenStage {
     const START_PARAMS: &'static [Parameter] = &[];
 
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = BROKEN_STATE_KEYS;
+
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
 
     fn definition(s: BrokenStep) -> StepDefinition<Self> {
         match s {
