@@ -46,8 +46,8 @@ which only the seed read, or it was asked again and kept nowhere:
   ```
 
   - It holds every setting of the repository, also those that are free text,
-    such as the reviewer. The keys are those of the table in the stages
-    document and stand at the top of the file.
+    such as the reviewer. The table in the stages document lists the keys.
+    They stand in no section, because the file holds one kind of thing.
   - A linked worktree reads the file of the main checkout, whatever branch
     that checkout is on, because a repository has one set of settings.
   - The file follows the rules that record
@@ -97,9 +97,9 @@ which only the seed read, or it was asked again and kept nowhere:
   seed only, with the plans carrying its facts to the later stages.
   Rejected by the owner with the design (owner, 2026-12-18): the base was
   asked 7 times and answered the same way each time.
-- **The settings of a repository in its folder of the data folder**, where
-  the local note lies. Rejected by the owner (owner, 2026-12-20), who picked
-  the checkout.
+- **The settings of a repository in the data folder**, beside the local note
+  in the folder that katai keeps there for each repository. Rejected by the
+  owner (owner, 2026-12-20), who picked the checkout.
 - **`.katai/settings.yaml`, or a file in JSON.** Rejected by the owner (owner,
   2026-12-24). The first would be a second name for a settings file of katai,
   and JSON holds no comments.
@@ -128,10 +128,11 @@ which only the seed read, or it was asked again and kept nowhere:
   read half-way. That lookup misses values or fails, and the next one reads
   the whole file.
 - An older katai refuses a file that has a key of a newer one.
-- A linked worktree of a repository whose git folder was split off to a
-  folder named `.git` finds no settings of the repository, because git names
-  another main checkout there
-  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)).
+- `git init --separate-git-dir` can put the git folder apart from the main
+  checkout, as at `/store/.git`. Asked from a linked worktree, git then takes
+  `/store` for the main checkout
+  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)),
+  so a session in that worktree finds no settings of the repository.
 - The local note stays where record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.
