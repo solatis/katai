@@ -75,11 +75,11 @@ active units etc which the LLM can use to gather more information" (owner,
 A session talks to the program by one shell command, `katai`, which is on
 the `PATH` (owner, 2026-12-08: "A shell command is fine"). The command
 reads which session calls from the environment that the agent gives it,
-does the reads of git and GitHub in the session's checkout, sends its
-request to the server at the address that the settings name, which is the
-loopback address where they name none
-([0007](0007-one-server-per-user-is-started-by-the-user.md)),
-writes the text of the answer and ends.
+does the reads of git and GitHub in the session's checkout, and finds the
+server at the address that the settings name, which is the loopback address
+where they name none, or at the address that the server recorded
+([0007](0007-one-server-per-user-is-started-by-the-user.md)). It sends the
+server its request, writes what the answer says as text and ends.
 Every command that a session runs returns at once. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request that waits is the
 adapter's own, with which it asks for a session's next message, and no
@@ -151,12 +151,15 @@ line with the session").
   owner: "I consider the server to be more like an API and the other
   commands like status to be clients, and we should have a proper versioned
   API for this" (2026-12-23). An answer is JSON on a route of the API's
-  version. A refusal has an HTTP error status, and its JSON body holds the
-  reason as one line. The refusal of a step is a template and not one line,
+  version. Where a route refuses a request that follows the greeting, the
+  answer has an HTTP error status, and its JSON body holds the reason as one
+  line. The check of the `Host` and the `Origin`, which stands before every
+  route, refuses in plain text, because it also answers the browser
+  ([0015](0015-whoever-reaches-the-server-is-trusted.md)). The refusal of a step is a template and not one line,
   and the work item that builds `katai step` settles how it travels.
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of each request that a command sends after its greeting,
-  so no request declares it again. A request without both has no session, and
+  so no request needs a field of its own for it. A request without both has no session, and
   a request with only one of them is refused. The answer to `katai status`
   gives the session in the form that an event of the log has for it, because
   it is the same thing (owner, 2026-12-23). The routes of the adapter name
@@ -217,9 +220,9 @@ line with the session").
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   or a line `katai: <reason>` that the code writes. A mistake on the command line,
   such as an unknown command, gets the parser's own lines with the usage
-  text, and exits 2 too (owner, 2026-12-15). A request that gets no whole
-  answer in time, or one that the command cannot read, exits 2 with one line
-  as well. A call whose answer is lost on
+  text, and exits 2 too (owner, 2026-12-15). A command also exits 2
+  with one line where no whole answer comes in time, and where it cannot read
+  the answer. A call whose answer is lost on
   the way back may have done its work
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - A later stage's `start` without `--unit` is an error of the call, which
@@ -323,12 +326,13 @@ line with the session").
   session in words instead. What he gives up: a crash recovery that needs
   no words.
 - Finished text that the server writes and the command prints as it is,
-  which the session recommended because the server makes the text of a step.
+  which the agent that planned this recommended, because the server makes the
+  text of a step.
   Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
   a newer server cannot show an older command anything new.
 - The calling session as a field of each request's body. Rejected: every
-  request would declare it again, and a request that only reads would need a
-  body.
+  request would need the field, and a request that only reads would need a
+  body for it.
 
 ## Consequences
 
@@ -354,8 +358,10 @@ line with the session").
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.
-- The step engine makes the text of a step on the server, so that text is a
-  value in the data of the answer. The work item that builds `katai step`
+- The step engine, the part of the server that answers `katai step`, makes the
+  text of a step
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  so that text is a value in the data of the answer. The work item that builds `katai step`
   settles its form.
 - In Codex the command runs inside the sandbox, so it needs the sandbox's
   network access to reach the server and GitHub. A user who turns that off
