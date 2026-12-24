@@ -1042,6 +1042,8 @@ proptest! {
         let public_url = public_host
             .as_ref()
             .map_or_else(String::new, |h| format!("  public_url: {}\n", public_url_of(h, https, public_port)));
+        // The file may spell a name with capitals or with a dot at its end,
+        // and the allowed host is `name`, which has neither.
         let host_lines: String = hosts.iter().flat_map(|h| ["    - ".to_owned(), h.spelled(), "\n".to_owned()]).collect();
         let hosts_key = if hosts.is_empty() { String::new() } else { format!("  hosts:\n{host_lines}") };
         // The bound address is quoted, because YAML reads an IPv6 address in
