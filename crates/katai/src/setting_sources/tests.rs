@@ -1,7 +1,8 @@
-//! The tests of the sources of the settings. What the settings file of a
-//! repository may hold is a property over drawn texts, which touches no disk.
-//! Where each value comes from is an example with a repository of the real
-//! `git` and real files.
+//! The tests of the sources of the settings. Two properties over drawn texts,
+//! which touch no disk, show that a good settings file of a repository is read
+//! and that a wrong line in it is refused. The other tests are examples with a
+//! repository of the real `git` and real files. They show where each value
+//! comes from and how the error names a file that is wrong.
 
 use std::fs;
 use std::path::PathBuf;
@@ -128,8 +129,7 @@ enum WrongLine {
     Key(String),
 }
 
-/// Draws a wrong line. A list and a mapping are no value of any setting. A
-/// model is a setting that only the user gives.
+/// Draws a wrong line. A list and a mapping are no value of any setting.
 fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
     let value = select(repository_documented()).prop_flat_map(|d| {
         prop_oneof![
@@ -143,7 +143,10 @@ fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
         })
     });
     let key = prop_oneof![
+        // These are the models, which only the user gives.
         select(other_documented()).prop_map(|d| d.name.to_owned()),
+        // The reader takes a key as text, so a word such as `null` is an
+        // unknown key like any other.
         "[a-z]{1,8}".prop_filter("the key is a setting", |k| {
             DOCUMENTED.iter().all(|d| d.name != k)
         }),
@@ -171,6 +174,7 @@ proptest! {
                 ParseError::WrongValue {
                     key: name.to_owned(),
                     line,
+                    // The error shows the value as the file spells it.
                     found: spelled,
                     expected: describe_expected_value(setting_named(name)),
                 },
@@ -193,8 +197,8 @@ proptest! {
 
 // A repository on the disk
 
-/// A repository with one commit, and the paths of the files that a lookup
-/// reads, of which none exists at first.
+/// A repository with one commit, and the paths of the files that
+/// `load_settings` reads, of which none exists at first.
 struct Scratch {
     /// The temporary folder, which holds everything below.
     tmp: TempDir,
@@ -211,6 +215,8 @@ impl Scratch {
         let git = Git::find().unwrap();
         let main = tmp.path().join("main");
         make_repository(&git, &main);
+        // This is the resolved path, which differs from `main` where the
+        // temporary folder lies below a link, as on macOS.
         let main_checkout = main_checkout_of(&git, &main);
         let katai_folder = main_checkout.as_path().join(".katai");
         fs::create_dir(&katai_folder).unwrap();
@@ -225,7 +231,7 @@ impl Scratch {
     }
 
     /// Returns the sources of a lookup for a session of Claude Code, with no
-    /// value of the unit and no plan.
+    /// value at the scope of the work unit and no plan.
     fn sources(&self) -> SettingSources<'_> {
         SettingSources {
             coding_agent: agent_named("claude-code"),
@@ -272,6 +278,7 @@ fn base_branch_from(s: SettingSources) -> Option<String> {
 #[test]
 fn each_scope_gives_its_value_from_its_file() {
     let scratch = Scratch::new();
+    // The unit is the one scope without a file: its values are handed in.
     let unit_values = || {
         let mut settings = LayeredSettings::default();
         let unit = SettingScope::WorkUnit;
@@ -281,8 +288,8 @@ fn each_scope_gives_its_value_from_its_file() {
         settings
     };
 
-    // Each place is added to those before it, from the widest scope to the
-    // narrowest, and wins over them.
+    // Each place is added to those before it and wins over them: the
+    // repository, the unit and the work item. The user gives no base branch.
     assert_eq!(base_branch_from(scratch.sources()), None);
 
     fs::write(&scratch.repository_file, "base_branch: of-the-repository\n").unwrap();
@@ -320,6 +327,8 @@ models:
 
     let rows = [
         (
+            // `b low` is how `RoleModel::to_text` writes the model `b` with
+            // the effort `low`.
             "claude-code",
             [Some("a"), Some("b low"), Some("c"), Some("d")],
         ),
@@ -397,7 +406,7 @@ fn faults_of(e: SettingsLoadError) -> (PathBuf, Vec<ParseError>) {
     }
 }
 
-/// The file of a row that is wrong.
+/// Says which of the three files is wrong in a row.
 #[derive(Clone, Copy)]
 enum WrongFile {
     Repository,
@@ -480,6 +489,7 @@ fn wrong_rows() -> [WrongRow; 10] {
             Some(b"Branch: feature\nBase: two words\n\n# Outcome\n"),
             vec![
                 wrong_branch("Base", 2, "two words"),
+                // The line is that of the heading, above which the key can go.
                 ParseError::MissingKey {
                     key: "PR title".to_owned(),
                     line: 4,
@@ -513,6 +523,7 @@ fn a_file_that_cannot_be_read_is_named() {
 
         let error = load_settings(scratch.sources_with_plan()).unwrap_err();
         let shown = error.to_string();
+        // A command that refuses says so in one line (ADR-4).
         assert_eq!(shown.lines().count(), 1, "{name}: {shown}");
         assert!(
             shown.contains(&file.display().to_string()),
@@ -544,7 +555,8 @@ fn the_files_are_read_from_the_widest_scope_to_the_narrowest() {
     for file in files {
         let error = load_settings(scratch.sources_with_plan()).unwrap_err();
         assert_eq!(&faults_of(error).0, file);
-        // An empty settings file is a good one, so the next file is reached.
+        // An empty settings file is a good one, so the next round reaches the
+        // next file. The plan is the last file, and no round follows it.
         fs::write(file, "").unwrap();
     }
 }
