@@ -17,9 +17,11 @@
 - Exception: the append refuses to write an event's file over one that
   exists, and that check stays in it. It protects the file of an earlier
   event.
-- Two requests can pass the same check at the same moment. A command that
-  this would harm runs its checks one at a time before the writer. No
-  command does so yet, and the first that needs it brings the way.
+- Two requests can pass the same check at the same moment, and both events
+  are then written, also where the first one should have made the check
+  refuse the second. A command that this would harm runs its checks one at a
+  time before the writer. No command needs that yet, so no code for it
+  exists, and the first command that does adds it.
 
 The comments of `src/running.rs`, `writer.rs` and `messages.rs` describe
 what each does under this rule, so a change of the rule changes them too.
