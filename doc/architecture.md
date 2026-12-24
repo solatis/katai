@@ -95,7 +95,7 @@ The files below `<data>` are laid out the same on each system.
    v                                              v        one event stream
  katai message post, katai step ...            +----------------------+
    |  reads the checkout with git and gh        |  katai serve         |
-   |  POST /api/v1/agent/...                    |   web view, layouts  |
+   |  /api/v1/agent/...                         |   web view, layouts  |
    +------------------------------------------->|   steps of the stages|
                                                 |   document model     |
  what katai installed in the agent              |   adapters           |
@@ -105,8 +105,9 @@ The files below `<data>` are laid out the same on each system.
 ```
 
 - **The command** is the binary run in a session or a terminal. It reads
-  which session calls from its environment, reads the checkout, sends one
-  request and prints the answer
+  which session calls from its environment, reads the checkout and greets the
+  server. Then it sends one request, which names the calling session, and
+  writes the text of the answer
   ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **The server** is the same binary run as `katai serve`, one per user. The
   user starts it, a command that finds none says so, and it listens where the
@@ -152,7 +153,7 @@ Every command names a thing first and what is done to it second (owner,
 | `katai unit view --unit <unit>`                                     | any session             | Prints the messages and replies of the unit that `--unit` names, in order, whether it holds work items or not                                                                                                                                                                                                                                                                                                                                                              |
 | `katai step <stage> start [--unit <unit>] [--<option> <value>]...`  | a session in a stage    | Reads the repository, begins the run or picks it up, and prints the step that it computes from the unit's status, its files and its events. Where a setting that is asked at `setup` is missing, it prints the first step of `setup`. Without `--unit` only the seed's `start` and the `start` of `setup` typed alone are a call, and each makes a unit. A later stage's `start` without `--unit` is an error of the call. Where the stage cannot run, the call is refused |
 | `katai step <stage> <step> [--unit <unit>] [--<option> <value>]...` | a session in a stage    | Records how the last step ended and what the session reported, prints the step. A call of a stage's step names its unit with `--unit`. Only a call of `katai step codebase-analysis <step>` names none: it records nothing and prints the step                                                                                                                                                                                                                             |
-| `katai status`                                                      | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands                                                                                                                                                                                                                                                                                                                              |
+| `katai status`                                                      | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, the calling session as the server received it, and where each unit of the repository stands                                                                                                                                                                                                                                                                               |
 | `katai models set <agent> <role>=<model>`                           | a session, or the owner | Records the model of a subagent's role, which is a setting of the user                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `katai session next`, `now`, `ack`, `nack`, `changed`               | an adapter              | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                                                                                                                              |
 | `katai state set ...`                                               | the owner               | Sets the state of a unit or a work item that is wrong, in a terminal                                                                                                                                                                                                                                                                                                                                                                                                       |

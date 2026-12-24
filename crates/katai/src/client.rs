@@ -1,6 +1,7 @@
-//! How a command reaches the server: it finds the server of its data
+//! How a command reaches the server. It finds the server of its data
 //! folder and greets it at `/api/v1/agent/hello`, the greeting of its API
-//! version (ADR-7).
+//! version (ADR-7). Then it sends its request, which names the calling
+//! session in two headers (ADR-4).
 
 use std::error::Error;
 use std::fmt;
@@ -10,13 +11,20 @@ use std::time::Duration;
 
 use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use serde::de::DeserializeOwned;
 
+use crate::event::Agent;
 use crate::folders::{
     FROM_THE_START, FoldersError, KataiPaths, canonical_or_given, lock_file_of,
     paths_eq_ignore_case, read_from, server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
-use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloRequest, HelloResponse, ServerRecord};
+use crate::programs::escape_control_characters;
+use crate::server::{
+    AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
+    SESSION_HEADER, STATUS_ROUTE, ServerRecord, StatusResponse,
+};
 use crate::settings::{SettingsError, read_settings};
 
 #[cfg(test)]
@@ -26,10 +34,25 @@ mod tests;
 /// which `katai status` also prints.
 pub const API_PREFIX: &str = API_V1_PREFIX;
 
-/// How long a command waits for each response to a greeting. A server that
-/// responds later counts as one that does not respond (ADR-6). Three
-/// seconds cover a loaded machine and keep a refused command quick.
-pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a command waits for each response, of the greeting and of the
+/// request after it. A server that responds later counts as one that does
+/// not respond (ADR-6). Three seconds cover a loaded machine and keep a
+/// refused command quick.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How a request to the server failed, once it was built.
+#[derive(Debug)]
+pub enum RequestError {
+    /// No connection was made, no whole response came in time, or its body
+    /// is not the answer.
+    NoValidResponse(reqwest::Error),
+    /// The server answered with the error status `status`, and with a reason
+    /// where it is katai's own refusal of the request.
+    Refused {
+        status: StatusCode,
+        reason: Option<String>,
+    },
+}
 
 /// Why a command could not reach the server.
 #[derive(Debug)]
@@ -78,6 +101,25 @@ pub enum ClientError {
         asked: SocketAddr,
         server_version: Option<String>,
     },
+    /// The id of the calling session holds a character that no header can
+    /// carry, so nothing was sent.
+    InvalidSessionId(Agent),
+    /// The server at `asked` answered the greeting, and the request after it
+    /// failed.
+    RequestFailed {
+        asked: SocketAddr,
+        error: RequestError,
+    },
+}
+
+/// Returns the last error in the chain of sources of `e`. reqwest's own text
+/// says which request failed, and the last source says why.
+fn last_source(e: &reqwest::Error) -> &dyn Error {
+    let mut last: &dyn Error = e;
+    while let Some(source) = last.source() {
+        last = source;
+    }
+    last
 }
 
 impl fmt::Display for ClientError {
@@ -126,6 +168,42 @@ impl fmt::Display for ClientError {
                      it is another program, give this home another address"
                 )
             }
+            Self::InvalidSessionId(a) => write!(
+                f,
+                "the id of the calling {} session holds a control character, which no request \
+                 can carry: {}",
+                a.name,
+                escape_control_characters(&a.session)
+            ),
+            // The reason of katai's own refusal is the whole line. Every
+            // other line names the address and what is known of the cause.
+            Self::RequestFailed {
+                error:
+                    RequestError::Refused {
+                        reason: Some(reason),
+                        ..
+                    },
+                ..
+            } => write!(f, "{reason}"),
+            Self::RequestFailed {
+                asked,
+                error:
+                    RequestError::Refused {
+                        status,
+                        reason: None,
+                    },
+            } => write!(
+                f,
+                "the katai server at {asked} answered {status} and gave no reason"
+            ),
+            Self::RequestFailed {
+                asked,
+                error: RequestError::NoValidResponse(e),
+            } => write!(
+                f,
+                "the katai server at {asked} gave no valid response to the request: {}",
+                last_source(e)
+            ),
         }
     }
 }
@@ -136,11 +214,20 @@ impl Error for ClientError {
             Self::Settings(e) => Some(e),
             Self::Folders(e) => Some(e),
             Self::RecordUnreadable { source, .. } => Some(source),
-            Self::NoClient(e) => Some(e),
+            Self::NoClient(e)
+            | Self::RequestFailed {
+                error: RequestError::NoValidResponse(e),
+                ..
+            } => Some(e),
             Self::NoServer { .. }
             | Self::WrongDataFolder { .. }
             | Self::ServerSilent { .. }
-            | Self::UnsupportedApiVersion { .. } => None,
+            | Self::UnsupportedApiVersion { .. }
+            | Self::InvalidSessionId(_)
+            | Self::RequestFailed {
+                error: RequestError::Refused { .. },
+                ..
+            } => None,
         }
     }
 }
@@ -166,9 +253,10 @@ fn address_to_ask(a: SocketAddr) -> SocketAddr {
     SocketAddr::new(loopback, a.port())
 }
 
-/// Builds the HTTP client of a command: no proxy, and the timeout `t` for
-/// the whole request. Fails where reqwest cannot build its client.
-fn hello_client(t: Duration) -> Result<Client, ClientError> {
+/// Builds the HTTP client of a command: no proxy, and the timeout `t` for the
+/// head of a response and once more for its body. Fails where reqwest cannot
+/// build its client.
+fn http_client(t: Duration) -> Result<Client, ClientError> {
     Client::builder()
         // A proxy that the environment names must not carry a request to
         // the server's address, which is local to this machine.
@@ -176,6 +264,20 @@ fn hello_client(t: Duration) -> Result<Client, ClientError> {
         .timeout(t)
         .build()
         .map_err(ClientError::NoClient)
+}
+
+/// Reads the answer of type `T` from what came of a sent request. Fails with
+/// `NoValidResponse` or `Refused`.
+fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result<T, RequestError> {
+    let r = sent.map_err(RequestError::NoValidResponse)?;
+    let status = r.status();
+    if status.is_client_error() || status.is_server_error() {
+        // An error status whose body has no reason in JSON is a refusal all
+        // the same, and its line names the status.
+        let reason = r.json::<ErrorResponse>().ok().map(|e| e.reason);
+        return Err(RequestError::Refused { status, reason });
+    }
+    r.json().map_err(RequestError::NoValidResponse)
 }
 
 /// What came of the greeting at one address: a response with the data
@@ -194,16 +296,7 @@ fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
     let request = HelloRequest {
         version: KATAI_VERSION.to_owned(),
     };
-    let sent = c.post(url).json(&request).send();
-    // The server there serves no greeting of this API version, which is an
-    // outcome of its own.
-    if matches!(&sent, Ok(r) if r.status() == StatusCode::NOT_FOUND) {
-        return HelloOutcome::NotServed;
-    }
-    let response = sent
-        .and_then(Response::error_for_status)
-        .and_then(Response::json::<HelloResponse>);
-    match response {
+    match read_response::<HelloResponse>(c.post(url).json(&request).send()) {
         Ok(r) => {
             // The response's data folder is resolved here, where the command
             // reads the disk, so that `classify_hello` only compares the
@@ -211,6 +304,12 @@ fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
             let d = canonical_or_given(Path::new(&r.data_folder));
             HelloOutcome::Response(r, d)
         }
+        // The server there serves no greeting of this API version, which is
+        // an outcome of its own.
+        Err(RequestError::Refused {
+            status: StatusCode::NOT_FOUND,
+            ..
+        }) => HelloOutcome::NotServed,
         // A refused connection, a timeout, another error status and a body
         // that is no response to the greeting all mean that no katai server
         // answers there (ADR-6).
@@ -379,7 +478,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 
     // 1. greet the address of the settings
     let settings = read_settings(f.settings_file()).map_err(ClientError::Settings)?;
-    let c = hello_client(t)?;
+    let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());
     let asked = address_to_ask(settings.bind_or_default());
     let at_settings = classify_hello(send_hello(&c, asked), asked, &ours);
@@ -405,4 +504,37 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 
     // 3. decide
     server_or_reason(at_settings, asked, lock, f.data_folder())
+}
+
+/// Returns the headers with the name and the id of the session `c`. Fails
+/// with `InvalidSessionId` where the id cannot be a header.
+fn session_headers(c: &Agent) -> Result<HeaderMap, ClientError> {
+    // The name comes from an adapter, whose name is visible ASCII, so it is
+    // always a header's value.
+    let name = HeaderValue::from_str(&c.name).expect("an adapter's name is visible ASCII");
+    // The id goes by its bytes, because the conversion from a text refuses
+    // every letter beyond ASCII. The server reads the value as UTF-8.
+    let session = HeaderValue::from_bytes(c.session.as_bytes())
+        .map_err(|_| ClientError::InvalidSessionId(c.clone()))?;
+    Ok(HeaderMap::from_iter([
+        (HeaderName::from_static(AGENT_HEADER), name),
+        (HeaderName::from_static(SESSION_HEADER), session),
+    ]))
+}
+
+/// Asks the server `s` for its status for the calling session `caller`, and
+/// waits `t` as `http_client` says. Fails with `NoClient`,
+/// `InvalidSessionId` or `RequestFailed`.
+pub fn request_status(
+    s: &DiscoveredServer,
+    caller: Option<&Agent>,
+    t: Duration,
+) -> Result<StatusResponse, ClientError> {
+    let headers = caller.map(session_headers).transpose()?.unwrap_or_default();
+    let url = format!("http://{}{API_PREFIX}{STATUS_ROUTE}", s.address);
+    let sent = http_client(t)?.get(url).headers(headers).send();
+    read_response(sent).map_err(|error| ClientError::RequestFailed {
+        asked: s.address,
+        error,
+    })
 }

@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use std::any::Any;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::thread;
 
@@ -83,10 +83,27 @@ enum Outcome {
     UnsupportedApiVersion(SocketAddr, Option<String>),
 }
 
-/// Starts a listener of the test that answers one request with 404, as a
-/// server older than the command does, and returns its address and the
-/// thread that answers.
-fn not_found_listener() -> (SocketAddr, thread::JoinHandle<()>) {
+/// Returns the whole HTTP response with the status `status`, as
+/// `404 Not Found`, and the body `body`.
+fn raw_response(status: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// Returns the response with which a server older than the command answers a
+/// route that it does not know.
+fn not_found() -> String {
+    raw_response("404 Not Found", "")
+}
+
+/// Starts a listener of the test that answers one request with the bytes of
+/// `response`, and returns its address and the thread that answers. A real
+/// server gives none of the answers of these tests on demand, such as one
+/// that never ends. The connection stays open while the thread's handle
+/// lives, because the thread returns its stream.
+fn answering_listener(response: String) -> (SocketAddr, thread::JoinHandle<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let answers = thread::spawn(move || {
@@ -110,9 +127,8 @@ fn not_found_listener() -> (SocketAddr, thread::JoinHandle<()>) {
         }
         let mut body = vec![0; body_length];
         request.read_exact(&mut body).unwrap();
-        (&stream)
-            .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
-            .unwrap();
+        (&stream).write_all(response.as_bytes()).unwrap();
+        stream
     });
     (address, answers)
 }
@@ -171,7 +187,8 @@ fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
             server_version.clone(),
         )),
         // `Settings`, `Folders` and `NoClient` are failures of a step that
-        // no row prepares, and a row that gets one fails.
+        // no row prepares, and `discover_server` gives no case of the
+        // request after the greeting. A row that gets one of them fails.
         Err(_) => None,
     }
 }
@@ -262,7 +279,20 @@ fn rows_at_the_settings() -> Vec<Row> {
         (
             "the settings name a server that does not serve this API version",
             |f| {
-                let (address, answers) = not_found_listener();
+                let (address, answers) = answering_listener(not_found());
+                write_bind_setting(f, address);
+                Prepared {
+                    kept: vec![Box::new(answers)],
+                    ..Prepared::expecting(Outcome::UnsupportedApiVersion(address, None))
+                }
+            },
+        ),
+        // A 404 with a reason says the same of the greeting as one without.
+        (
+            "the settings name a server that answers 404 with a reason",
+            |f| {
+                let (address, answers) =
+                    answering_listener(raw_response("404 Not Found", r#"{"reason":"no route"}"#));
                 write_bind_setting(f, address);
                 Prepared {
                     kept: vec![Box::new(answers)],
@@ -356,7 +386,7 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
             "the lock is held without a record and the settings name a listener answering 404",
             |f| {
                 let held = hold_lock(f);
-                let (address, answers) = not_found_listener();
+                let (address, answers) = answering_listener(not_found());
                 write_bind_setting(f, address);
                 Prepared {
                     kept: vec![held, Box::new(answers)],
@@ -435,7 +465,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
             "the lock is held and the record names a listener answering 404",
             |f| {
                 let held = hold_lock(f);
-                let (address, answers) = not_found_listener();
+                let (address, answers) = answering_listener(not_found());
                 write_record(f, address, "0.0.1");
                 Prepared {
                     kept: vec![held, Box::new(answers)],
@@ -530,6 +560,168 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
         // link that a server serves through, stay until its servers stop.
         drop(p.kept);
     }
+}
+
+/// Returns the session `session` of the agent `name`, as a command reads it
+/// from its environment.
+fn a_session(name: &str, session: &str) -> Agent {
+    Agent {
+        name: name.to_owned(),
+        session: session.to_owned(),
+        version: None,
+        model: None,
+        effort: None,
+    }
+}
+
+/// Returns a server at `address` as `discover_server` returns it after the
+/// greeting.
+fn discovered_at(address: SocketAddr) -> DiscoveredServer {
+    DiscoveredServer {
+        address,
+        response: HelloResponse {
+            data_folder: "/data".to_owned(),
+            version: KATAI_VERSION.to_owned(),
+        },
+    }
+}
+
+/// Draws no session, or one of a drawn agent whose id is a text without a
+/// control character and without a space at either end. HTTP drops a space
+/// at an end of a header's value.
+fn drawn_calling_session() -> impl Strategy<Value = Option<Agent>> {
+    let id = r"[^\p{Cc} ]([^\p{Cc}]{0,20}[^\p{Cc} ])?";
+    prop::option::of(("[a-z-]{1,12}", id).prop_map(|(n, s)| a_session(&n, &s)))
+}
+
+/// How many sessions the property of the status draws. It is lower than the
+/// default of proptest, because each opens a connection.
+const STATUS_CASES: u32 = 64;
+
+#[test]
+fn the_status_gives_back_the_session_that_called() {
+    // One server serves every case, because a status changes nothing.
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let (serving, bound) = serve_on(&f);
+    let server = discovered_at(bound);
+    proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
+        let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT).unwrap();
+        prop_assert_eq!(s.session, caller);
+    });
+    serving.stop_cleanly();
+}
+
+/// Draws a text with one control character of ASCII other than a tab, which
+/// is the one that a header can carry.
+fn drawn_id_with_a_control_character() -> impl Strategy<Value = String> {
+    r"[^\p{Cc}]{0,8}[\x00-\x08\x0a-\x1f\x7f][^\p{Cc}]{0,8}"
+}
+
+proptest! {
+    #[test]
+    fn an_id_that_no_header_takes_is_refused_in_one_line(
+        id in drawn_id_with_a_control_character(),
+    ) {
+        let caller = a_session("codex", &id);
+        let e = session_headers(&caller).unwrap_err();
+        prop_assert!(matches!(&e, ClientError::InvalidSessionId(a) if *a == caller), "{:?}", e);
+        let line = e.to_string();
+        prop_assert!(!line.chars().any(char::is_control), "{:?}", line);
+    }
+}
+
+/// A row of the table of failed requests: the address that the command
+/// asks, the session that calls, whether the error is the one that the row
+/// expects, and what its line holds.
+struct FailingRow {
+    name: &'static str,
+    address: SocketAddr,
+    caller: Option<Agent>,
+    is_expected: fn(&RequestError) -> bool,
+    named: Vec<String>,
+}
+
+#[test]
+fn a_request_that_fails_says_why_in_one_line() {
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let silent_address = silent.local_addr().unwrap();
+    // The handles keep the connections open, so the body of `endless` never
+    // comes and never ends either.
+    let (endless, _endless_answers) =
+        answering_listener("HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\n".to_owned());
+    let (unreadable, _unreadable_answers) = answering_listener(raw_response("200 OK", "no JSON"));
+    let (broken, _broken_answers) =
+        answering_listener(raw_response("500 Internal Server Error", ""));
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let (serving, bound) = serve_on(&f);
+    let rows = [
+        FailingRow {
+            name: "a listener that never answers",
+            address: silent_address,
+            caller: None,
+            is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
+            named: vec![silent_address.to_string()],
+        },
+        FailingRow {
+            name: "a head and then no body",
+            address: endless,
+            caller: None,
+            is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
+            named: vec![endless.to_string()],
+        },
+        FailingRow {
+            name: "a body that is no JSON",
+            address: unreadable,
+            caller: None,
+            is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_decode()),
+            named: vec![unreadable.to_string()],
+        },
+        FailingRow {
+            name: "an error status without a reason",
+            address: broken,
+            caller: None,
+            is_expected: |e| {
+                matches!(
+                    e,
+                    RequestError::Refused {
+                        status: StatusCode::INTERNAL_SERVER_ERROR,
+                        reason: None,
+                    }
+                )
+            },
+            named: vec![broken.to_string(), "500".to_owned()],
+        },
+        FailingRow {
+            name: "a real server that refuses an empty id",
+            address: bound,
+            caller: Some(a_session("codex", "")),
+            is_expected: |e| {
+                matches!(
+                    e,
+                    RequestError::Refused {
+                        status: StatusCode::BAD_REQUEST,
+                        reason: Some(_),
+                    }
+                )
+            },
+            named: vec![SESSION_HEADER.to_owned()],
+        },
+    ];
+    for r in rows {
+        let name = r.name;
+        let e =
+            request_status(&discovered_at(r.address), r.caller.as_ref(), TEST_TIMEOUT).unwrap_err();
+        assert!(
+            matches!(&e, ClientError::RequestFailed { error, .. } if (r.is_expected)(error)),
+            "{name}: {e:?}"
+        );
+        let line = e.to_string();
+        assert_eq!(line.lines().count(), 1, "{name}: {line}");
+        for v in r.named {
+            assert!(line.contains(&v), "{name}: {line} does not name {v}");
+        }
+    }
+    serving.stop_cleanly();
 }
 
 proptest! {

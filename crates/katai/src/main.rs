@@ -12,7 +12,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "only the read of the calling session asks the adapters, no command calls that read yet, and no command passes the capabilities of a session to the step engine yet"
+        reason = "no command passes the capabilities of a session to the step engine yet"
     )
 )]
 // In the test build the tests may call every item of a module, so an
@@ -65,11 +65,6 @@ mod log;
 mod programs;
 mod running;
 mod server;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command reads its calling session yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod session;
 #[cfg_attr(
     not(test),
@@ -102,11 +97,15 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use tokio::runtime::Runtime;
 
-use crate::client::{API_PREFIX, DiscoveredServer, HELLO_TIMEOUT, discover_server};
+use crate::client::{
+    API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_status,
+};
 use crate::folders::{
     FoldersError, GivenPaths, KataiPaths, find_system_folders, katai_paths, read_overrides,
 };
-use crate::server::{RunError, run, start};
+use crate::programs::escape_control_characters;
+use crate::server::{RunError, StatusResponse, run, start};
+use crate::session::read_calling_session;
 
 /// The command line of katai.
 #[derive(Parser)]
@@ -133,7 +132,8 @@ enum Command {
     Serve,
     /// Prints the server that this katai reaches: the address where it
     /// reached it, its katai version, the API prefix that the command spoke
-    /// and its data folder.
+    /// and its data folder. One more line names the coding agent's session
+    /// that ran the command, as the server received it, or `none`.
     Status,
 }
 
@@ -161,25 +161,30 @@ fn print_warnings(warnings: &[String]) {
     }
 }
 
-/// Returns the lines that `katai status` prints for the server `r`: its
-/// address, its katai version, `API_PREFIX`, the prefix of the API version
-/// that this command speaks, and its data folder, one per line.
-fn status_lines(r: &DiscoveredServer) -> String {
+/// Returns the lines that `katai status` prints: the address, the katai
+/// version, `API_PREFIX` and the data folder of the server `r`, and the
+/// session that the server read from the request, which its answer `s` holds,
+/// one per line.
+fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
+    let session = s.session.as_ref().map_or_else(
+        || "none".to_owned(),
+        |a| escape_control_characters(&format!("{} {}", a.name, a.session)),
+    );
     format!(
-        "address: {}\nversion: {}\napi: {API_PREFIX}\ndata folder: {}\n",
+        "address: {}\nversion: {}\napi: {API_PREFIX}\ndata folder: {}\nsession: {session}\n",
         r.address, r.response.version, r.response.data_folder
     )
 }
 
-/// Runs `katai status` with the folders that `given` names: finds and
-/// greets the server at the address of the settings and, where needed, at
-/// the address of its record, waiting `HELLO_TIMEOUT` for each response,
-/// and prints its lines. Fails where the folders cannot be found or the
-/// server cannot be reached.
+/// Runs `katai status` with the folders that `given` names. Fails where the
+/// variables of two agents are set, where the folders cannot be found, and
+/// where the server cannot be reached or refuses the request.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+    let caller = read_calling_session()?;
     let f = find_katai_paths(given)?;
-    let r = discover_server(&f, HELLO_TIMEOUT)?;
-    write_out(&status_lines(&r))?;
+    let r = discover_server(&f, REQUEST_TIMEOUT)?;
+    let s = request_status(&r, caller.as_ref(), REQUEST_TIMEOUT)?;
+    write_out(&status_lines(&r, &s))?;
     Ok(())
 }
 
