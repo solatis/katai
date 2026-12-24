@@ -1,0 +1,49 @@
+# The rules of the source
+
+- Before you change the append of `log.rs`, read `running/README.md`. The
+  log's writer runs the append, and that file says where a check of an
+  event goes.
+
+Each entry below departs from a rule of the standards, for the code that it
+names.
+
+- **A part keeps its logic and its input and output in one file.**
+  `settings.rs`, `log.rs` and `state.rs` hold both, and `event.rs` uses two
+  types of `folders.rs`. Keep the dependencies in one direction: the state
+  uses the log, the log uses the events, each of them and the settings use
+  `folders.rs`, and `folders.rs` uses none of them. This departs from rule
+  12 of `code.md`, a module of logic does not depend on a module of input
+  and output, because the crate keeps each part in one file (owner,
+  2026-12-11 for the settings, 2026-12-12 for the log, the events and the
+  state).
+- **The ids take their random bits from the system**, through the `uuid`
+  crate: the id of an event and the id of a kept copy of an artifact. This
+  departs from rule 3 of `code.md`, a function gets what it uses as a
+  parameter, because no result of the program depends on those bits (owner,
+  2026-12-12 for the id of an event, 2026-12-22 for the id of a copy).
+- **A path or a repository's name in a line of a log is read as text,
+  without a check of its form.** This holds for a checkout's path, the
+  folder that a session worked in and the name of a repository's folder. It
+  departs from rule 8 of `code.md`, a value is checked where it enters the
+  program, because a log is taken as the program wrote it (owner,
+  2026-12-12).
+- **The new text of the settings is read back before it is written**,
+  although no known input makes that fail. Keep the branch. It departs from
+  rule 5 of `code.md`, a branch that no input reaches is deleted, because
+  the YAML crate is young and a settings file that does not read would stop
+  the server (owner, 2026-12-11).
+- **A refused `Host` or `Origin` whose bytes are no text carries no value in
+  its refusal.** This departs from rule 6 of `code.md`, an error carries the
+  value that caused it, because katai assumes clients that behave, and no
+  check of security depends on the value (owner, 2026-12-15).
+- **The server takes the agent's name in a request's header as text** and
+  does not check it against the adapters. This departs from rule 8 of
+  `code.md`, a value is checked where it enters the program, because no
+  route picks an adapter by that name yet. The first route that does, to
+  deliver something to the session, has to refuse a name that no adapter has
+  (owner, 2026-12-24).
+- **`checkout.rs` tells two failures of git apart by git's message**: a
+  folder of no repository, and a folder inside a git folder. This departs
+  from rule 6 of `code.md`, a caller tells errors apart by their type or
+  their code, because git exits with 128 for each failure (owner,
+  2026-12-23).

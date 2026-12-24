@@ -61,58 +61,6 @@ crate names the capabilities of a session.
 | `src/state/tests.rs`                 | The tests of `src/state.rs`. Properties over drawn events on values, among them the times of the statuses in a drawn history of a unit, and properties and tables on real files for what a start makes of each log. Its helpers of drawn events, of drawn runs, of the logs on the disk and of the permissions of a folder or a file serve the running tests and the tests of the artifacts too                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `src/settings/tests.rs`              | The tests of `src/settings.rs`, in a file of their own because they are as long as the module. Properties over drawn settings files, and examples on real files for what only the disk shows. Its generators of a socket address, a host name and a list of hosts serve the tests of the server too                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
-- `src/settings.rs` holds the decisions on a file's text and also the two
-  functions that read and write the disk through `src/folders.rs`.
-  `src/log.rs` holds the decisions on a log's bytes and also the functions
-  that read and write the disk, and `src/event.rs` uses the types of a
-  resolved path and of a unit's key from `src/folders.rs`.
-  `src/state.rs` holds the function that applies an event and also the
-  functions that read every log from the disk and make a unit's folder.
-  This departs from rule 12 of `code.md` of the standards, a module of
-  logic does not depend on a module of input and output, because the
-  crate keeps each part in one file, and the dependencies point one way
-  (owner, 2026-12-11 for the settings, and 2026-12-12 for the log, the
-  events and the state). The state uses the log, the log uses the events,
-  and each of them and the settings use `src/folders.rs`, which uses none
-  of them.
-- The id of an event and the id of a kept copy of an artifact take their
-  random bits from the system, through the `uuid` crate. This departs from
-  rule 3 of `code.md` of the standards, a function gets what it uses as a
-  parameter, because no result of the program depends on those bits (owner,
-  2026-12-12 for the id of an event, and 2026-12-22 for the id of a copy).
-- A checkout's path, the folder that a session worked in and the name of a
-  repository's folder are read from a line of a log as text, without a
-  check of their form. This departs from rule 8 of `code.md` of the
-  standards, a value is checked where it enters the program, because a
-  log is taken as the program wrote it (owner, 2026-12-12).
-- Before a change of the settings is written, the new text is read back as
-  settings, although no known input makes that fail. This departs from rule
-  5 of `code.md` of the standards, a branch that no input reaches is
-  deleted, because the YAML crate is young and a settings file that does
-  not read would stop the server (owner, 2026-12-11).
-- Code may land before its caller where a work item of the same milestone
-  brings that caller. A "Temporary:" note in `src/main.rs` and dead-code
-  attributes on its module or on the item itself mark it as waiting. This departs from rule 14 of
-  `code.md` of the standards, code that nothing reaches is deleted
-  (owner, 2026-12-15).
-- A refused `Host` or `Origin` whose bytes are no text carries no value in
-  its refusal. This departs from rule 6 of `code.md` of the standards, an
-  error carries the value that caused it, because katai assumes clients
-  that behave, and no check of security depends on that value (owner,
-  2026-12-15).
-- The agent's name in the header of a request is taken as text, and the
-  server does not check it against its adapters. This departs from rule 8 of
-  `code.md` of the standards, a value is checked where it enters the program,
-  because no route picks an adapter by that name yet. The first route that
-  does, to deliver something to the session, has to refuse a name that no
-  adapter has (owner, 2026-12-24).
-- `src/checkout.rs` tells a folder of no repository, and a folder inside a
-  git folder, from the other failures of git by the text of git's message.
-  This departs from rule 6 of
-  `code.md` of the standards, a caller tells errors apart by their type or
-  their code, because git exits with 128 for each of them (owner,
-  2026-12-23).
-
 Run its tests with `cargo test -p katai --locked`, which runs the
 end-to-end tests too. `cargo test -p katai --locked --bins` runs only the
 tests inside the crate.
