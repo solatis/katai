@@ -2,7 +2,8 @@
 //! model of each role of a subagent. A role is what a stage starts a subagent
 //! for, such as to judge a plan. A change of single keys keeps the user's
 //! comments. Only a removal takes comments along: the one beside the removed
-//! key, and those inside a removed role. A comment on the line above stays.
+//! key or host name, and those inside a removed role. A comment on the line
+//! above stays.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -36,11 +37,11 @@ const SERVER_SECTION: &str = "server";
 /// The section of the file that holds the models, with a section per coding
 /// agent in it, and in that a section per role (ADR-7).
 const MODELS_SECTION: &str = "models";
-/// The key of a role's model.
+/// The key of a role's model (ADR-7).
 const MODEL_KEY: &str = "model";
-/// The key of a role's effort.
+/// The key of a role's effort (ADR-7).
 const EFFORT_KEY: &str = "effort";
-/// The word that the file has for the model of the session.
+/// The word that the file has for the model of the session (ADR-7).
 const SESSION_MODEL: &str = "session";
 /// The schemes of a public URL, which are those a browser opens as a page.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
@@ -100,7 +101,8 @@ pub enum SubagentModel {
 pub struct ModelName(String);
 
 /// Parses `text` as the model of a role, or returns `None` where it is no
-/// single word.
+/// single word. A model with a line break in it would break a line that
+/// prints the model.
 pub fn parse_subagent_model(text: &str) -> Option<SubagentModel> {
     is_single_word(text).then(|| {
         if text == SESSION_MODEL {
@@ -725,8 +727,9 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
     )
 }
 
-/// Fails with `WrongValue` where the value is no list or an entry is no
-/// host name, and with `HostListedTwice`.
+/// Parses the key `hosts`. Returns no names where the key is absent or has no
+/// value. Fails with `WrongValue` where the value is no list or an entry is
+/// no host name, and with `HostListedTwice`.
 fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError> {
     let key = UserSettingsKey::Hosts;
     let path = key.name_with_section();
@@ -788,9 +791,11 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
     }
 }
 
-/// Parses the section `models`. Fails with `UnknownKey` for an unknown agent
-/// before it reads any role. It then goes agent by agent, and refuses an
-/// unknown role of an agent before it reads the agent's roles.
+/// Parses the section `models`, and returns the model of each role that the
+/// file names. Fails with `UnknownKey` for an unknown agent before it reads
+/// any role. It then goes agent by agent, and refuses an unknown role of an
+/// agent before it reads the agent's roles. It also fails with
+/// `ExpectedMapping`, `WrongValue` or `MissingKey`.
 fn parse_role_models(
     text: &str,
     root: &Mapping,
@@ -820,6 +825,8 @@ fn parse_role_models(
             let role_model = keys
                 .map(|m| parse_role_model(text, &m, &path))
                 .transpose()?;
+            // A role is absent where its section has no value, and also where
+            // the section names neither a model nor an effort.
             if let Some(role_model) = role_model.flatten() {
                 role_models.insert((coding_agent, role), role_model);
             }
@@ -1349,6 +1356,9 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
 /// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`,
 /// `RoundTripFailed`, `PathUnresolved` or `Folders`.
 pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, SettingsError> {
+    // We change the text of the file under its lock, and write the file only
+    // where the text changed.
+    //
     // 1. We resolve a link first, so that the lock, the read and the write
     //    name the file that it points to. The write replaces a file by a
     //    rename, which would put a plain file where the link was.
