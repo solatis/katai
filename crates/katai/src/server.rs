@@ -178,8 +178,9 @@ fn session_header_text(
 
 /// Reads the calling session from the two headers in `h`. Returns none where
 /// neither is there. Fails with `InvalidSessionHeader` where one is missing
-/// beside the other, is empty or is not UTF-8. The agent's name is taken as
-/// text, also where katai supports no agent of that name.
+/// beside the other, is empty or is not UTF-8. The agent's name is not
+/// checked against the agents that katai supports, because an event takes it
+/// as text too and whoever reaches the server is trusted (ADR-15).
 fn parse_calling_session(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
     let (name, session) = (h.get(AGENT_HEADER), h.get(SESSION_HEADER));
     // A call from a plain terminal has no session and is allowed (ADR-4).
