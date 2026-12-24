@@ -6,9 +6,9 @@ use std::fmt;
 /// session, whose words go from `none` to `max`. `word` names each value in a
 /// `match`. `ALL` lists every value, and no check finds a value that it
 /// lacks, so a new value goes into both.
-/// The trait has a module of its own, because the events and the settings
-/// have such enums too, and neither may depend on `steps.rs`, which runs the
-/// steps of a stage.
+/// The trait has a module of its own, because three parts have such enums:
+/// the stages, whose steps `steps.rs` runs, the events and the settings. The
+/// last two may not depend on `steps.rs`.
 pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
