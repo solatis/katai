@@ -20,8 +20,9 @@
 - Two requests can pass the same check at the same moment, and both events
   are then written, also where the first one should have made the check
   refuse the second. A command that this would harm runs its checks one at a
-  time before the writer. No command needs that yet, so no code for it
-  exists, and the first command that does adds it.
+  time before the writer. No check of an event needs that yet, and the first
+  command that does adds the code for it. Only the starts of units are
+  served one at a time so far, by the unit starter in `src/running.rs`.
 
 The comments of `src/running.rs`, `writer.rs` and `messages.rs` describe
 what each does under this rule, so a change of the rule changes them too.
