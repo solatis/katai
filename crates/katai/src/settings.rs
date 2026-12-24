@@ -303,8 +303,9 @@ impl UserSettings {
     }
 }
 
-/// What is wrong in the text of a settings file. A line and a column count
-/// from 1.
+/// What is wrong in the text of a file that a person or a session writes: a
+/// settings file, or the header of a plan, whose keys stand in no section. A
+/// line and a column count from 1.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
     /// `line` holds the first byte that is no UTF-8.
@@ -342,10 +343,16 @@ pub enum ParseError {
         found: String,
         expected: String,
     },
-    /// A section has keys and lacks `key`, which it needs. `line` is the line
-    /// of the section's first key, or of its `{` in flow style. `key` is the
-    /// key's name with its section.
+    /// A section or the header of a plan lacks `key`, which it needs. For a
+    /// section, `line` is the line of its first key, or of its `{` in flow
+    /// style, and `key` is the key's name with its section. For a header,
+    /// `line` is the line below it.
     MissingKey { key: String, line: usize },
+    /// A line of a plan's header has no colon, or nothing in front of it.
+    MalformedLine { line: usize, text: String },
+    /// An earlier line of a plan's header has `key` too. A settings file gives
+    /// `NotYaml` for this, because the YAML library finds it.
+    DuplicateKey { key: String, line: usize },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
 }
@@ -415,9 +422,20 @@ impl fmt::Display for ParseError {
                 "line {line}: `{key}` holds `{}`, and katai expects {expected}",
                 escape_control_characters(found)
             ),
-            Self::MissingKey { key, line } => write!(
+            // The line is the start of a section or the end of a header, so
+            // the text fits both.
+            Self::MissingKey { key, line } => {
+                write!(f, "line {line}: the key `{key}` is missing here")
+            }
+            Self::MalformedLine { line, text } => write!(
                 f,
-                "line {line}: the section that starts here needs the key `{key}`"
+                "line {line}: katai expects a key, a colon and a value, and the line is `{}`",
+                escape_control_characters(text)
+            ),
+            Self::DuplicateKey { key, line } => write!(
+                f,
+                "line {line}: an earlier line has the key `{}` too",
+                escape_control_characters(key)
             ),
             Self::HostListedTwice { name, line } => write!(
                 f,

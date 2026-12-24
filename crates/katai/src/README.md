@@ -20,7 +20,10 @@ their file on code.
   that a subagent's role runs on. `settings.rs` uses neither of the two, and
   `stage_settings.rs` does not use the step engine. `steps.rs` and
   `stage_settings.rs` build their keys on `typed_key.rs`, which uses no
-  settings and no step engine. This departs from rule 12 of
+  settings and no step engine. The reader of a plan's header,
+  `plan_header.rs`, uses `settings.rs` for the error, `stage_settings.rs` for
+  the types of the values, `typed_key.rs` and `word_enum.rs`, and none of
+  them uses it. This departs from rule 12 of
   `code.md`, a module of logic does not depend on a module of input and
   output, because the crate keeps each part in one file (owner, 2026-12-11
   for the settings, 2026-12-12 for the log, the events and the state).

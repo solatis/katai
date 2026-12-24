@@ -60,6 +60,9 @@ mod folders;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod log;
+#[cfg_attr(not(test), expect(dead_code, reason = "no stage reads a plan yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod plan_header;
 #[cfg_attr(not(test), expect(dead_code, reason = "no command runs git yet"))]
 #[cfg_attr(test, allow(dead_code))]
 mod programs;

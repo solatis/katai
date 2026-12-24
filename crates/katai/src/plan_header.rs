@@ -1,0 +1,184 @@
+//! The reader of a plan's header, the lines at the top of a plan that hold
+//! what the plan stage decided for one work item (ADR-26).
+
+use crate::settings::ParseError;
+use crate::stage_settings::{BASE_BRANCH, BranchName, FreeText, describe_expected_value};
+use crate::typed_key::TextSerializable;
+use crate::word_enum::WordEnum;
+
+#[cfg(test)]
+mod tests;
+
+/// A field of the header, by the word that the plan writes before the colon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PlanHeaderField {
+    Branch,
+    Base,
+    PrTitle,
+}
+
+impl WordEnum for PlanHeaderField {
+    const ALL: &'static [Self] = &[Self::Branch, Self::Base, Self::PrTitle];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Branch => "Branch",
+            Self::Base => "Base",
+            Self::PrTitle => "PR title",
+        }
+    }
+}
+
+/// What the header of a plan says of its work item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlanHeader {
+    pub branch: BranchName,
+    /// The branch that the pull request targets, which is the branch of
+    /// another work item where this one is stacked on it.
+    pub base: BranchName,
+    pub pr_title: FreeText,
+}
+
+/// The values of the lines read so far. A field is `None` where no line has
+/// given it a value that parses.
+#[derive(Default)]
+struct PartialHeader {
+    branch: Option<BranchName>,
+    base: Option<BranchName>,
+    pr_title: Option<FreeText>,
+}
+
+impl PartialHeader {
+    /// Parses `value` as the value of the field `f` and keeps it. Returns
+    /// whether it is a value of the field.
+    fn parse_and_set(&mut self, f: PlanHeaderField, value: &str) -> bool {
+        match f {
+            PlanHeaderField::Branch => {
+                self.branch = BranchName::parse(value);
+                self.branch.is_some()
+            }
+            PlanHeaderField::Base => {
+                self.base = BranchName::parse(value);
+                self.base.is_some()
+            }
+            PlanHeaderField::PrTitle => {
+                self.pr_title = FreeText::parse(value);
+                self.pr_title.is_some()
+            }
+        }
+    }
+
+    /// Returns the header, or `None` where a field has no value.
+    fn complete(self) -> Option<PlanHeader> {
+        Some(PlanHeader {
+            branch: self.branch?,
+            base: self.base?,
+            pr_title: self.pr_title?,
+        })
+    }
+}
+
+/// Says what the value of the field `f` is, for the error of a wrong one.
+fn describe_expected_field(f: PlanHeaderField) -> String {
+    match f {
+        PlanHeaderField::Branch | PlanHeaderField::Base => {
+            describe_expected_value(BASE_BRANCH.untyped_key())
+        }
+        PlanHeaderField::PrTitle => "a title, which is not empty".to_owned(),
+    }
+}
+
+/// Splits a line of the header into its key and its value, without the
+/// whitespace around the value. Returns `None` where the line has no colon or
+/// nothing in front of it.
+fn split_line(line: &str) -> Option<(&str, &str)> {
+    // The first colon ends the key, because a title such as
+    // `feat(plans): read the header` has a colon of its own.
+    let (key, value) = line.split_once(':')?;
+    (!key.trim().is_empty()).then(|| (key, value.trim()))
+}
+
+/// Reads the header at the top of the text of a plan. Fails with every error
+/// of the header, in the order of the lines, and the missing keys last. The
+/// line of a missing key is that of the first heading, above which the key
+/// can go, or the one after the last line where the text has no heading.
+pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
+    // We read each line on its own and gather every error, so that a session
+    // can mend the header in one pass.
+    //
+    // 1. We split the text at the first heading and leave out the blank lines
+    //    above it.
+    // 2. We parse each line and keep its value under its field. A line with
+    //    an error keeps none. The value of an unknown key is not parsed,
+    //    because nothing says what it has to be.
+    // 3. We add an error for each field that no line has. A line whose value
+    //    is wrong has the field, so it gets no second error here.
+    // 4. We build the header where there is no error. Every field has a value
+    //    then, because step 3 reports each field without a line and step 2
+    //    each line without a value.
+
+    // 1. split at the heading
+    let lines: Vec<&str> = text.lines().collect();
+    let heading = lines
+        .iter()
+        .position(|l| l.starts_with('#'))
+        .unwrap_or(lines.len());
+    let header_lines = (1..)
+        .zip(&lines[..heading])
+        .filter(|(_, l)| !l.trim().is_empty());
+
+    // 2. parse each line
+    let mut partial = PartialHeader::default();
+    let mut seen = Vec::new();
+    let mut errors = Vec::new();
+    for (line, &text) in header_lines {
+        let Some((key, value)) = split_line(text) else {
+            errors.push(ParseError::MalformedLine {
+                line,
+                text: text.to_owned(),
+            });
+            continue;
+        };
+        let Some(field) = PlanHeaderField::from_word(key) else {
+            errors.push(ParseError::UnknownKey {
+                key: key.to_owned(),
+                line,
+                known_keys: PlanHeaderField::words()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+            });
+            continue;
+        };
+        if seen.contains(&field) {
+            errors.push(ParseError::DuplicateKey {
+                key: key.to_owned(),
+                line,
+            });
+        }
+        // The field counts as seen before its value is parsed, so that a wrong
+        // value hides no second line of the same field.
+        seen.push(field);
+        if !partial.parse_and_set(field, value) {
+            errors.push(ParseError::WrongValue {
+                key: key.to_owned(),
+                line,
+                found: value.to_owned(),
+                expected: describe_expected_field(field),
+            });
+        }
+    }
+
+    // 3. find the missing fields
+    let missing = PlanHeaderField::ALL.iter().filter(|f| !seen.contains(f));
+    errors.extend(missing.map(|f| ParseError::MissingKey {
+        key: f.word().to_owned(),
+        line: heading + 1,
+    }));
+
+    // 4. build the header
+    match partial.complete() {
+        Some(header) if errors.is_empty() => Ok(header),
+        _ => Err(errors),
+    }
+}
