@@ -130,7 +130,7 @@ builds where everything stands from them
   retrospective's step `record`.
 - **A plan's header stays in the plan.** Its lines are what the plan stage
   decided, and the session writes them. One reader in the program checks
-  them, where five scripts each read their own set of keys.
+  them. In the first katai, five scripts each read their own set of keys.
 - **A plan's header has the lines `Branch:`, `Base:` and `PR title:`, and
   every plan needs each.** The header holds only what belongs to one work
   item. The base is the one setting among its lines
