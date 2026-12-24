@@ -45,9 +45,7 @@ lies in the same folder
 - **Every unit's folder has the same layout**: `events.jsonl`, `messages/`
   with the documents and the replies, `drafts/`, `artifacts/` and
   `versions/`. Only a stage writes artifacts, so a unit in which no stage
-  ran has no folder `artifacts/` and no folder `versions/`. The file with
-  the repository state of a run, which is described below, is no artifact,
-  because katai writes it, and it lies outside `artifacts/`.
+  ran has no folder `artifacts/` and no folder `versions/`.
 
 ### The artifacts
 
@@ -163,9 +161,13 @@ lies in the same folder
 ### What a run reads from git and GitHub
 
 - **What a command reads from git and GitHub is the repository state of a
-  run**, kept as a file of the run from its first call, which the step's
-  event names, and read again at the steps that judge a pull request. It is
-  derived, and the page that shows it says when it was read.
+  run, and it stands in the event of the step that it was read for** (owner,
+  2026-12-24). It has no file and no id of its own. It is kept from the first
+  call of a run, and read again at the steps that judge a pull request, whose
+  events hold the new read. It is derived, and the page that shows it says
+  when it was read.
+- **The event holds only the values that the steps use**, and not the whole
+  answers of git and GitHub, because every start reads every event.
 - **A read that failed is kept as failed with its reason**, such as a fetch
   that the sandbox or the network refused, and no step takes it for an empty
   answer.
@@ -244,6 +246,10 @@ lies in the same folder
   (2026-12-22), because each is more code than its case is worth.
 - **A list of the artifacts as a field of the step's event.** Rejected by
   the owner (2026-12-22), because an event has one list of files.
+- **The repository state of a run as a file that the step's event names**,
+  which this record held. Rejected by the owner (2026-12-24): each read would
+  need a file with an id of its own, so that a later read does not replace
+  an earlier one, and that is "painful to keep track of" and "not simple".
 - **A watch of the folder `artifacts/`**, which would also keep a text that
   is written over between two calls. Rejected because it would keep
   half-written texts, and because it needs a process that never misses an
@@ -294,6 +300,6 @@ lies in the same folder
   command again, and the owner sees two. A post of a stage that is run again
   stays one message
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
-- Where the file with the repository state of a run lies is open. The owner
-  decides it with a review of the whole layout of a unit's folder (owner,
-  2026-12-24).
+- The repository state makes the event of a step longer, and a start reads
+  all of these events. If one read turns out to be large, that read can move
+  into a file that the event names.

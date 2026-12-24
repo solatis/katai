@@ -258,9 +258,9 @@ alone. The [stages document](stages.md) says when such a run ends.
    appends one event to the log of the run's unit, which names these
    versions, with the values that
    the run keeps after the step, the values that held for that call only,
-   each status that the step earned and, where the step changed anything
-   about them, all work items of the unit. The server applies the event to
-   its state. A call of the step that the run is at writes no event, except
+   the repository state where the command read it, each status that the step
+   earned and, where the step changed anything about them, all work items of
+   the unit. The server applies the event to its state. A call of the step that the run is at writes no event, except
    where it takes a transition of that step to itself, and a
    call of the codebase analysis keeps no version and writes no event.
 5. It puts the step's text together: the frame, the templates that the
