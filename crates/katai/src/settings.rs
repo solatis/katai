@@ -832,7 +832,8 @@ fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> 
         return Ok(UserSettings::default());
     };
     let server_keys = UserSettingsKey::SERVER_KEYS.map(UserSettingsKey::name);
-    let server = match parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)? {
+    let section = parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)?;
+    let server_settings = match section {
         Some(server) => UserSettings {
             bind: parse_bind_key(text, &server)?,
             public_url: parse_public_url_key(text, &server)?,
@@ -843,7 +844,7 @@ fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> 
     };
     Ok(UserSettings {
         role_models: parse_role_models(text, &root)?,
-        ..server
+        ..server_settings
     })
 }
 
@@ -1191,15 +1192,13 @@ fn apply_key_change<T: PartialEq>(
 /// Applies the keys of the server that `c` names to the tree of the file,
 /// which reads as `in_file`.
 fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
-    let existing = root_mapping(f).and_then(|root| root.get_mapping(SERVER_SECTION));
     // A change that sets nothing adds no empty `server` to the file.
-    let made = || {
-        sets_a_server_key(c)
-            .then(|| ensure_root_mapping(f, SERVER_SECTION))
-            .flatten()
-            .map(|root| ensure_section(&root, SERVER_SECTION))
+    let server = if sets_a_server_key(c) {
+        ensure_root_mapping(f, SERVER_SECTION).map(|root| ensure_section(&root, SERVER_SECTION))
+    } else {
+        root_mapping(f).and_then(|root| root.get_mapping(SERVER_SECTION))
     };
-    let Some(server) = existing.or_else(made) else {
+    let Some(server) = server else {
         return;
     };
     if let Some(change) = &c.bind {

@@ -87,6 +87,10 @@ const MODELS_THAT_NEED_QUOTES: [&str; 5] = ["null", "~", "12", "yes", "opus[1m]"
 /// A coding agent and a role, by their words.
 type RoleWords = (&'static str, &'static str);
 
+/// The model of a role by the word that the file has, which is `session` for
+/// the session's model, and the word of its effort.
+type RoleValue = (String, Option<&'static str>);
+
 /// What a drawn file holds for one role.
 #[derive(Debug, Clone)]
 struct DrawnRole {
@@ -816,7 +820,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
 
 /// What a drawn change does with a host name that the file lists.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Role {
+enum HostFate {
     Stays,
     Removed,
     /// The name is changed into `renamed(name)`.
@@ -871,15 +875,12 @@ impl<T: Clone> NewValue<T> {
 struct DrawnChange {
     bind: NewValue<SocketAddr>,
     public_url: NewValue<String>,
-    /// One role per host of the file, in the file's order, and the names
+    /// One fate per host of the file, in the file's order, and the names
     /// that the change adds. `None` leaves `hosts` out of the change.
-    hosts: Option<(Vec<Role>, Vec<String>)>,
+    hosts: Option<(Vec<HostFate>, Vec<String>)>,
     /// The new value of each role of a subagent.
     roles: BTreeMap<RoleWords, NewValue<RoleValue>>,
 }
-
-/// The words of a role's model and of its effort.
-type RoleValue = (String, Option<&'static str>);
 
 /// Returns every pair of an agent and a role, in the order in which a
 /// conflict names them.
@@ -907,11 +908,11 @@ fn role_model(value: &RoleValue) -> RoleModel {
 impl DrawnChange {
     /// Builds the change as a caller does that read `read` from the file.
     fn change(&self, file: &DrawnFile, read: &UserSettings) -> Change {
-        let hosts = self.hosts.as_ref().map(|(roles, added)| {
-            let edits_of_listed = file.hosts().iter().zip(roles).filter_map(|(h, r)| match r {
-                Role::Stays => None,
-                Role::Removed => Some(HostEdit::Remove(host(&h.name))),
-                Role::Renamed => Some(HostEdit::Rename {
+        let hosts = self.hosts.as_ref().map(|(fates, added)| {
+            let edits_of_listed = file.hosts().iter().zip(fates).filter_map(|(h, f)| match f {
+                HostFate::Stays => None,
+                HostFate::Removed => Some(HostEdit::Remove(host(&h.name))),
+                HostFate::Renamed => Some(HostEdit::Rename {
                     from: host(&h.name),
                     to: host(&renamed(&h.name)),
                 }),
@@ -943,11 +944,11 @@ impl DrawnChange {
     fn values_after(&self, file: &DrawnFile) -> PlainSettings {
         let hosts = match &self.hosts {
             None => file.host_names(),
-            Some((roles, added)) => {
-                let listed = file.hosts().iter().zip(roles).filter_map(|(h, r)| match r {
-                    Role::Stays => Some(h.name.clone()),
-                    Role::Removed => None,
-                    Role::Renamed => Some(renamed(&h.name)),
+            Some((fates, added)) => {
+                let listed = file.hosts().iter().zip(fates).filter_map(|(h, f)| match f {
+                    HostFate::Stays => Some(h.name.clone()),
+                    HostFate::Removed => None,
+                    HostFate::Renamed => Some(renamed(&h.name)),
                 });
                 listed.chain(added.iter().cloned()).collect()
             }
@@ -976,13 +977,13 @@ impl DrawnChange {
             let role_stays = !matches!(new, NewValue::Removed);
             let after = new.after(Some(role.value()));
             let effort_stays = match role.effort {
+                DrawnKey::Absent => None,
                 // A key without a value is absent for the change, so only the
                 // removal of its role takes its line.
-                DrawnKey::Absent | DrawnKey::Bare => role_stays,
-                DrawnKey::Named(..) => after.is_some_and(|(_, effort)| effort.is_some()),
+                DrawnKey::Bare => Some(role_stays),
+                DrawnKey::Named(..) => Some(after.is_some_and(|(_, effort)| effort.is_some())),
             };
-            let effort = (!matches!(role.effort, DrawnKey::Absent))
-                .then(|| (format!("# effort of {agent} {name}"), effort_stays));
+            let effort = effort_stays.map(|stays| (format!("# effort of {agent} {name}"), stays));
             [
                 (format!("# above {agent} {name}"), true),
                 (format!("# beside {agent} {name}"), role_stays),
@@ -1033,11 +1034,11 @@ impl DrawnChange {
             }
         }
         for (i, h) in file.hosts().iter().enumerate() {
-            let role = self
+            let fate = self
                 .hosts
                 .as_ref()
-                .map_or(Role::Stays, |(roles, _)| roles[i]);
-            if role != Role::Removed {
+                .map_or(HostFate::Stays, |(fates, _)| fates[i]);
+            if fate != HostFate::Removed {
                 kept.push(format!("# beside {}", h.name));
             }
         }
@@ -1069,16 +1070,16 @@ fn drawn_new_roles() -> impl Strategy<Value = BTreeMap<RoleWords, NewValue<RoleV
 /// Draws a file and a change of it. An added name is none that the file
 /// lists.
 fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
-    let role = prop::sample::select(vec![Role::Stays, Role::Removed, Role::Renamed]);
+    let fate = prop::sample::select(vec![HostFate::Stays, HostFate::Removed, HostFate::Renamed]);
     drawn_file()
         .prop_flat_map(move |file| {
-            let roles = prop::collection::vec(role.clone(), file.hosts().len());
+            let fates = prop::collection::vec(fate.clone(), file.hosts().len());
             let added = prop::collection::btree_set(drawn_host_name(), 0..=2)
                 .prop_map(|s| s.into_iter().collect::<Vec<_>>());
             let change = (
                 drawn_new_value(drawn_socket_addr()),
                 drawn_new_value(drawn_public_url()),
-                prop::option::of((roles, added)),
+                prop::option::of((fates, added)),
                 drawn_new_roles(),
             )
                 .prop_map(|(bind, public_url, hosts, roles)| DrawnChange {
@@ -1199,15 +1200,15 @@ proptest! {
         let role_changes: Vec<_> = every_role()
             .zip(&roles)
             .filter(|(_, (named, ..))| *named)
-            .map(|(words, (_, stale, other))| {
+            .map(|(words, (_, is_stale, drawn))| {
                 let key = agent_and_role(words);
                 let value = in_file.role_models.get(&key).cloned();
-                let read = if *stale {
-                    unlike(value.as_ref(), other.as_ref().map(role_model))
+                let read = if *is_stale {
+                    unlike(value.as_ref(), drawn.as_ref().map(role_model))
                 } else {
                     value
                 };
-                (key, *stale, KeyChange { expected: read.clone(), new: read })
+                (key, *is_stale, KeyChange { expected: read.clone(), new: read })
             })
             .collect();
         let c = Change {
@@ -1228,7 +1229,7 @@ proptest! {
 
         let outcome = changed_text(&text, &c).unwrap();
 
-        let stale_roles = role_changes.iter().filter(|(_, stale, _)| *stale).map(
+        let stale_roles = role_changes.iter().filter(|(_, is_stale, _)| *is_stale).map(
             |&((coding_agent, role), ..)| UserSettingsKey::RoleModel { coding_agent, role },
         );
         let keys: Vec<UserSettingsKey> = UserSettingsKey::SERVER_KEYS
