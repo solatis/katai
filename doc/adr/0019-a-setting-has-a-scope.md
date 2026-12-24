@@ -74,8 +74,9 @@ which only the seed read, or it was asked again and kept nowhere:
   asked 7 times and answered the same way each time.
 - **The model of a role asked by the first seed.** Rejected by the owner
   with the design (owner, 2026-12-18): it is a fact about the user.
-- **A list of release lines, further branches such as `3.14.x` that every
-  work item lands on, or a list with a rule per line.** Rejected by the owner (owner, 2026-12-24): a cherry-pick
+- **A setting that lists the release lines, which are further branches such
+  as `3.14.x`.** Every work item would land on each of them, or a rule per
+  line would say which ones do. Rejected by the owner (owner, 2026-12-24): a cherry-pick
   is outside the scope of katai for now. The owner gives up the decision of
   2026-12-20 that katai also backports a pull request that was merged outside
   the stages.

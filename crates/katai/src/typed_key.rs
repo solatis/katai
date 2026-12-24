@@ -66,9 +66,9 @@ impl TextSerializable for Slug {
     }
 }
 
-/// A value of any `TextSerializable` type, without the type in its own type,
-/// so that one map can hold values of different types. `TypedKey::downcast`
-/// gives the value its type back.
+/// What every value under a key can do, whatever its type is. A map of
+/// `Box<dyn DynValue>` can hold values of different types, and
+/// `TypedKey::downcast` gives a value its type back.
 pub trait DynValue: Any + fmt::Debug + Send + Sync {
     fn to_text(&self) -> String;
     /// Returns a copy of the value. The clone of a whole run state copies its

@@ -59,7 +59,8 @@ const fn listed(name: &'static str, words: &'static [&'static str]) -> Documente
         texts: words,
         listed: true,
         // Blanks, a word in capitals, which no list has, and two words. The
-        // two are words of most lists, so that only their number is wrong.
+        // CI and the ticket tracker take each of the two alone, so there only
+        // their number is wrong.
         wrong_text: "[ \t\n]{0,3}|[A-Z]{1,8}|(skill|none)[ \t\n](skill|none)",
     }
 }
@@ -358,8 +359,9 @@ proptest! {
 
 // The lookup
 
-/// Returns the key of a setting of the test that every scope may give. No
-/// setting of a stage may have all four scopes.
+/// Returns the key of a setting that only the test has and that every scope
+/// may give. Among the settings of the stages, none has all four scopes
+/// today.
 const fn at_every_scope<T: TextSerializable>(name: &'static str) -> SettingKey<T> {
     SettingKey::new(
         name,

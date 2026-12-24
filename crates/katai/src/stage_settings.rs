@@ -297,7 +297,8 @@ const fn of_repository<T: TextSerializable>(
 /// ticket, on a pull request, on the CI or on the merge. A skill that is
 /// named takes the step, also where `MERGE_STYLE`, `CI_PROVIDER` or
 /// `TICKET_TRACKER` has another word than `skill`. That word only makes the
-/// step ask for a skill where none is named.
+/// step ask for a skill where none is named. No setting has that word for the
+/// steps on a pull request, which use GitHub where no skill is named.
 /// A unit may give the setting, because the owner may name a skill in the
 /// words that start the unit.
 const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
@@ -383,8 +384,9 @@ pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> = step_skill("tick
 pub const PULL_REQUEST_SKILL: SettingKey<Option<SkillName>> = step_skill("pull_request_skill");
 pub const CI_SKILL: SettingKey<Option<SkillName>> = step_skill("ci_skill");
 pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill("merge_skill");
-/// The order of the milestones. Only a seed that takes its work from the
-/// backlog needs it, so the step that reads the backlog asks.
+/// The order of the milestones. Only the stage `seed` needs it, and only where
+/// it takes the work of a new unit from the backlog, so the step that reads
+/// the backlog asks.
 pub const MILESTONE_ORDER: SettingKey<FreeText> = of_repository(
     "milestone_order",
     "a text that says in which order the milestones are worked on",
@@ -405,10 +407,10 @@ pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
     AskPolicy::OnDemand,
 );
 
-/// Every setting that a stage may declare, each with a name of its own. The
-/// list says which keys a file of settings may have, and only the tests read
-/// it so far. No check finds a setting that the list lacks, so a new one goes
-/// into it too.
+/// Every setting that a stage may declare, each with a name of its own. Only
+/// the tests read the list so far. They find a role of a subagent whose model
+/// has no setting here, and no other setting that the list lacks, so a new
+/// setting goes into the list too.
 pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     EXPLORE_MODEL.untyped_key(),
     TRACE_MODEL.untyped_key(),
