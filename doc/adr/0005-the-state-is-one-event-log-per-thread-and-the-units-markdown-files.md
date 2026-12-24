@@ -532,9 +532,9 @@ forgotten at a restart is in the server's memory alone.
   finds one repository. Only two repositories whose checkouts have folders
   of one name could share a folder, with a chance of one in sixteen
   million. The event of the repository keeps the folder's name. Two paths
-  that differ only in case are one repository. The six characters come from
-  the first spelling, and a later call may spell the path in another case.
-  A request looks for the
+  that differ only in case are one repository. The folder keeps the
+  name that the first spelling gave it, also where a later call spells the
+  path in another case. A request looks for the
   repository before it records it. Two requests at one moment may write two
   events, and the first one counts (owner, 2026-12-24). A command that only
   reads records no repository. A folder that is no
