@@ -679,37 +679,45 @@ fn parse_scalar<T>(
         .ok_or_else(|| wrong_value(text, path, n, expected))
 }
 
+/// Parses the value of the key `name` of `m`, whose path is `path`, as
+/// `parse_scalar` does. Returns `None` where the key is absent or has no
+/// value.
+fn parse_key<T>(
+    text: &str,
+    m: &Mapping,
+    name: &str,
+    path: &str,
+    expected: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Result<Option<T>, ParseError> {
+    value_of(m, name)
+        .map(|n| parse_scalar(text, path, &n, expected, parse))
+        .transpose()
+}
+
 fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, ParseError> {
     let key = UserSettingsKey::Bind;
-    let expected = format!("a socket address such as `{DEFAULT_BIND}`");
-    value_of(server, key.name())
-        .map(|n| {
-            parse_scalar(
-                text,
-                &key.name_with_section(),
-                &n,
-                &expected,
-                parse_bind_address,
-            )
-        })
-        .transpose()
+    parse_key(
+        text,
+        server,
+        key.name(),
+        &key.name_with_section(),
+        &format!("a socket address such as `{DEFAULT_BIND}`"),
+        parse_bind_address,
+    )
 }
 
 fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, ParseError> {
     let key = UserSettingsKey::PublicUrl;
     let [first, second] = PUBLIC_URL_SCHEMES;
-    let expected = format!("an address that starts with `{first}://` or `{second}://`");
-    value_of(server, key.name())
-        .map(|n| {
-            parse_scalar(
-                text,
-                &key.name_with_section(),
-                &n,
-                &expected,
-                parse_public_url,
-            )
-        })
-        .transpose()
+    parse_key(
+        text,
+        server,
+        key.name(),
+        &key.name_with_section(),
+        &format!("an address that starts with `{first}://` or `{second}://`"),
+        parse_public_url,
+    )
 }
 
 /// Fails with `WrongValue` where the value is no list or an entry is no
@@ -745,17 +753,24 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError
 /// `WrongValue`, or with `MissingKey` for an effort without a model.
 fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleModel>, ParseError> {
     let model_path = with_section(path, MODEL_KEY);
-    let model_expected = format!(
-        "one word, which is the name of a model or `{SESSION_MODEL}` for the session's own model"
-    );
-    let model = value_of(m, MODEL_KEY)
-        .map(|n| parse_scalar(text, &model_path, &n, &model_expected, parse_subagent_model))
-        .transpose()?;
-    let effort_path = with_section(path, EFFORT_KEY);
-    let effort_expected = format!("one of {}", Effort::words().join(", "));
-    let effort = value_of(m, EFFORT_KEY)
-        .map(|n| parse_scalar(text, &effort_path, &n, &effort_expected, Effort::from_word))
-        .transpose()?;
+    let model = parse_key(
+        text,
+        m,
+        MODEL_KEY,
+        &model_path,
+        &format!(
+            "one word, which is the name of a model or `{SESSION_MODEL}` for the session's own model"
+        ),
+        parse_subagent_model,
+    )?;
+    let effort = parse_key(
+        text,
+        m,
+        EFFORT_KEY,
+        &with_section(path, EFFORT_KEY),
+        &format!("one of {}", Effort::words().join(", ")),
+        Effort::from_word,
+    )?;
     match (model, effort) {
         (Some(model), effort) => Ok(Some(RoleModel { model, effort })),
         (None, None) => Ok(None),
@@ -1157,25 +1172,19 @@ fn set_or_remove(m: &Mapping, name: &str, new: Option<String>) {
     }
 }
 
-/// Says whether `c` asks for another value than the file has, which reads as
-/// `in_file`.
-fn is_change<T: PartialEq>(c: &KeyChange<Option<T>>, in_file: Option<&T>) -> bool {
-    c.new.as_ref() != in_file
-}
-
-/// Applies the change of the key `name` of `m`, whose value the file reads
-/// as `in_file`. `as_text` gives the text of a value.
+/// Changes the key `name` of `m`, whose value the file reads as `in_file`,
+/// to `new`, or removes it for `None`. `as_text` gives the text of a value.
 fn apply_key_change<T: PartialEq>(
     m: &Mapping,
     name: &str,
-    change: Option<&KeyChange<Option<T>>>,
+    new: Option<&T>,
     in_file: Option<&T>,
     as_text: impl Fn(&T) -> String,
 ) {
     // A key that already reads as the new value keeps the user's spelling
     // of it, such as quotes, and a key without a value keeps its line.
-    if let Some(c) = change.filter(|c| is_change(c, in_file)) {
-        set_or_remove(m, name, c.new.as_ref().map(as_text));
+    if new != in_file {
+        set_or_remove(m, name, new.map(as_text));
     }
 }
 
@@ -1193,20 +1202,24 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
     let Some(server) = existing.or_else(made) else {
         return;
     };
-    apply_key_change(
-        &server,
-        UserSettingsKey::Bind.name(),
-        c.bind.as_ref(),
-        in_file.bind.as_ref(),
-        |b| b.socket_addr().to_string(),
-    );
-    apply_key_change(
-        &server,
-        UserSettingsKey::PublicUrl.name(),
-        c.public_url.as_ref(),
-        in_file.public_url.as_ref(),
-        |u| u.as_str().to_owned(),
-    );
+    if let Some(change) = &c.bind {
+        apply_key_change(
+            &server,
+            UserSettingsKey::Bind.name(),
+            change.new.as_ref(),
+            in_file.bind.as_ref(),
+            |b| b.socket_addr().to_string(),
+        );
+    }
+    if let Some(change) = &c.public_url {
+        apply_key_change(
+            &server,
+            UserSettingsKey::PublicUrl.name(),
+            change.new.as_ref(),
+            in_file.public_url.as_ref(),
+            |u| u.as_str().to_owned(),
+        );
+    }
     if let Some(h) = &c.hosts {
         apply_host_edits(&server, &h.edits);
     }
@@ -1221,14 +1234,15 @@ fn apply_role_change(
     change: &KeyChange<Option<RoleModel>>,
     in_file: Option<&RoleModel>,
 ) {
-    // A role that already reads as the new value keeps the user's spelling of
-    // it, such as quotes.
-    if !is_change(change, in_file) {
+    // A role that already reads as absent keeps its line and what the user
+    // left below it, such as a commented-out model.
+    if change.new.as_ref() == in_file {
         return;
     }
     let Some(new) = &change.new else {
         // The role goes with the comments inside it, and its agent's section
-        // stays, also where no role is left in it.
+        // stays, also where no role is left in it. No section is made for a
+        // removal.
         let roles = root_mapping(f)
             .and_then(|root| root.get_mapping(MODELS_SECTION))
             .and_then(|models| models.get_mapping(coding_agent.as_str()));
@@ -1237,22 +1251,29 @@ fn apply_role_change(
         }
         return;
     };
+    // The root is always there, as `ensure_root_mapping` says.
     let Some(root) = ensure_root_mapping(f, MODELS_SECTION) else {
         return;
     };
     let models = ensure_section(&root, MODELS_SECTION);
     let roles = ensure_section(&models, coding_agent.as_str());
     let keys = ensure_section(&roles, role.word());
-    // Each key that changes is set in place, so the comment beside it stays.
-    // An effort that goes takes its line and the comment beside it along. A
-    // key that keeps its value is left alone, also an `effort:` with nothing
-    // after it, which the user may have left with a comment.
-    if in_file.map(|m| &m.model) != Some(&new.model) {
-        set_or_remove(&keys, MODEL_KEY, Some(new.model.as_str().to_owned()));
-    }
-    if in_file.and_then(|m| m.effort) != new.effort {
-        set_or_remove(&keys, EFFORT_KEY, new.effort.map(|e| e.word().to_owned()));
-    }
+    // Each key is set in place, so the comment beside it stays. An effort
+    // that goes takes its line and the comment beside it along.
+    apply_key_change(
+        &keys,
+        MODEL_KEY,
+        Some(&new.model),
+        in_file.map(|m| &m.model),
+        |m| m.as_str().to_owned(),
+    );
+    apply_key_change(
+        &keys,
+        EFFORT_KEY,
+        new.effort.as_ref(),
+        in_file.and_then(|m| m.effort.as_ref()),
+        |e| e.word().to_owned(),
+    );
 }
 
 /// Applies each key that `c` names to the tree of the file, which reads as

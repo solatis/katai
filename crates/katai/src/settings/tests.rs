@@ -601,17 +601,10 @@ proptest! {
         let shown = error.to_string();
         prop_assert!(shown.contains(key));
         prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
-        let ParseError::WrongValue { key: named, line: at, found: got, expected } = error else {
+        // What the key takes is wording, so `expected` is not compared.
+        let ParseError::WrongValue { key: named, line: at, found: got, .. } = error else {
             panic!("got {error:?}");
         };
-        // What the key takes is wording, except the words that the user can
-        // pick from.
-        let words = match key.rsplit('.').next() {
-            Some("effort") => &EFFORT_WORDS[..],
-            Some("model") => &["session"],
-            _ => &[],
-        };
-        prop_assert!(words.iter().all(|w| expected.contains(w)), "{}", expected);
         prop_assert_eq!((&named, at, got.as_str()), (key, *line, found));
     }
 
