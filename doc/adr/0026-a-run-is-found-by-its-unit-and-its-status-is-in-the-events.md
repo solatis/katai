@@ -128,11 +128,19 @@ builds where everything stands from them
   header when the lessons start to wait, and writes the header again when
   they are recorded. The session writes the body below the header, at the
   retrospective's step `record`.
-- **A plan's header stays in the plan.** Its lines, such as `Branch:` and
-  `Base:`, are what the plan stage decided, and the session writes them. The
-  header holds the settings of the work item
-  ([0019](0019-a-setting-has-a-scope.md)). One reader in the program checks
+- **A plan's header stays in the plan.** Its lines are what the plan stage
+  decided, and the session writes them. One reader in the program checks
   them, where five scripts each read their own set of keys.
+- **A plan's header has the lines `Branch:`, `Base:` and `PR title:`, and
+  every plan needs each.** The header holds only what belongs to one work
+  item. The base is the one setting among its lines
+  ([0019](0019-a-setting-has-a-scope.md)). The ticket of a work item is in
+  the unit's events and not in the header.
+- **A plan's header ends at the first heading**, a line that starts with
+  `#`, and a blank line in it means nothing.
+- **A line of a plan's header with an unknown key, a key given twice, an
+  empty value or no key is an error.** The reader reports every error with
+  its line, so that a session can mend them in one pass.
 
 ## Rejected alternatives
 
@@ -163,6 +171,12 @@ builds where everything stands from them
 - **A time beside each status in the list.** Rejected by the session,
   because the log already has the time of each event, and the two could
   differ.
+- **The other lines of the first katai's header, such as the merge style and
+  the reviewer.** Rejected by the session: they are settings of the
+  repository, and a copy in each plan goes stale when the setting changes.
+- **A line `Ticket:` in a plan's header.** Rejected by the session: the
+  unit's events have the ticket, and where the two differ, nothing says
+  which one holds.
 
 ## Consequences
 
@@ -198,3 +212,5 @@ builds where everything stands from them
 - A step that changes one work item repeats all the others in its event. A
   work item that a later list leaves out is gone from the state, and only
   the log still shows it.
+- A misspelled key in a plan's header gives two errors, the unknown key and
+  the missing one.
