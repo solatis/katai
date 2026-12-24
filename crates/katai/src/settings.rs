@@ -1,6 +1,7 @@
-//! The user's settings file: the keys of the server and the model of each
-//! role of a subagent, as typed values, and the change of single keys that
-//! keeps the user's comments.
+//! The user's settings file, as typed values: the keys of the server, and the
+//! model of each role of a subagent. A role is what a stage starts a subagent
+//! for, such as to judge a plan. A change of single keys keeps every comment
+//! except those on what it removes.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -58,7 +59,8 @@ pub enum SubagentRole {
     Trace,
     /// Judges a plan or a change critically.
     Judge,
-    /// Writes code. No stage starts this role yet.
+    /// Writes code. No stage starts this role yet. The file takes it all the
+    /// same, so that its keys stay as they are when a stage does.
     Developer,
 }
 
@@ -139,7 +141,8 @@ pub enum UserSettingsKey {
     Bind,
     PublicUrl,
     Hosts,
-    /// The keys of one role, as `models.claude-code.judge`.
+    /// A role, as `models.claude-code.judge`. The keys `model` and `effort`
+    /// below it count as one key here, because they are one choice.
     RoleModel {
         coding_agent: CodingAgent,
         role: SubagentRole,
@@ -336,8 +339,9 @@ pub enum ParseError {
         found: String,
         expected: String,
     },
-    /// The section that starts at `line` has keys and lacks `key`, which it
-    /// needs. `key` is the key's name with its section.
+    /// A section has keys and lacks `key`, which it needs. `line` is the line
+    /// of the section's first key, and `key` is the key's name with its
+    /// section.
     MissingKey { key: String, line: usize },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
@@ -626,10 +630,10 @@ fn value_of(m: &Mapping, name: &str) -> Option<YamlNode> {
         .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
 }
 
-/// Returns the section `name` of `parent`, whose name with the sections
-/// above it is `path`, or `None` where it is absent or has no value. Fails
-/// with `ExpectedMapping`, or with `UnknownKey` for a key that is not in
-/// `known`.
+/// Returns the section `name` of `parent`, or `None` where it is absent or
+/// has no value. An error names the section by `path`, which is its name with
+/// the sections above it. Fails with `ExpectedMapping`, or with `UnknownKey`
+/// for a key that is not in `known`.
 fn parse_section(
     text: &str,
     parent: &Mapping,
@@ -774,8 +778,8 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
     match (model, effort) {
         (Some(model), effort) => Ok(Some(RoleModel { model, effort })),
         (None, None) => Ok(None),
-        // Running the effort on the session's model would pick a model that
-        // the user did not name, and `model: session` says that.
+        // An effort alone names no model to run at it. A user who means the
+        // session's model writes `model: session`.
         (None, Some(_)) => Err(ParseError::MissingKey {
             key: model_path,
             line: line_of(text, m.byte_range()),
@@ -826,8 +830,8 @@ fn parse_role_models(
 /// Parses the settings from a parsed file. Fails with the first parse
 /// error, in the order that `parse_user_settings` gives.
 fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
-    // A `bind` outside its section is unknown at the top of the file, so it
-    // does not pass without effect.
+    // Only the sections may stand at the top of the file. A `bind` there is
+    // refused as an unknown key, because it would have no effect.
     let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
         return Ok(UserSettings::default());
     };
@@ -1104,7 +1108,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     let key = UserSettingsKey::Hosts.name();
     // The clone is a second handle of the list in the file's tree.
     let existing = value_of(server, key).and_then(|n| n.as_sequence().cloned());
-    // katai writes no `hosts` that names nothing.
+    // katai adds no `hosts` that names nothing. A list that the file has
+    // stays, also where the edits take its last name.
     if existing.is_none() && !edits.iter().any(adds_a_name) {
         return;
     }
@@ -1114,8 +1119,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
         server.set(key, Sequence::new_pending_block());
         server.get_sequence(key)
     };
-    // The key holds a list here, because `made` set one where the file had
-    // none.
+    // The key always holds a list here, because `made` set one where the file
+    // had none, so the edits are never dropped.
     let Some(list) = existing.or_else(made) else {
         return;
     };
@@ -1141,8 +1146,9 @@ fn root_mapping(f: &YamlFile) -> Option<Mapping> {
     f.document().and_then(|d| d.as_mapping())
 }
 
-/// Returns the mapping at the top of the file's tree, and makes it, with an
-/// empty section `first`, where the file holds none.
+/// Returns the mapping at the top of the file's tree. Makes it where the file
+/// holds none, with the empty section `first`, which is the one that the
+/// caller changes next.
 fn ensure_root_mapping(f: &YamlFile, first: &str) -> Option<Mapping> {
     let d = f.ensure_document();
     // A file that is only `---` has a document with no mapping in it, and
@@ -1151,12 +1157,12 @@ fn ensure_root_mapping(f: &YamlFile, first: &str) -> Option<Mapping> {
         d.set(first, Mapping::new());
     }
     // The document holds a mapping here, because the read of the file
-    // refused every other content.
+    // refused every other content, so no caller gets `None`.
     d.as_mapping()
 }
 
-/// Returns the section `name` of `parent`, and makes it where the file has
-/// none.
+/// Returns the section `name` of `parent`, and makes it where the key is
+/// absent or has no value.
 fn ensure_section(parent: &Mapping, name: &str) -> Mapping {
     parent.entry(name).or_insert_mapping()
 }
@@ -1165,8 +1171,8 @@ fn ensure_section(parent: &Mapping, name: &str) -> Mapping {
 fn set_or_remove(m: &Mapping, name: &str, new: Option<String>) {
     match new {
         Some(value) => m.set(name, value),
-        // The file names only what the user set, so a default is never
-        // written.
+        // The file names only what the user set, so a key that goes back to
+        // its default is taken out and not written with the default.
         None => {
             m.remove(name);
         }
@@ -1182,8 +1188,9 @@ fn apply_key_change<T: PartialEq>(
     in_file: Option<&T>,
     as_text: impl Fn(&T) -> String,
 ) {
-    // A key that already reads as the new value keeps the user's spelling
-    // of it, such as quotes, and a key without a value keeps its line.
+    // Where the file already has the new value, its line stays as the user
+    // wrote it, with its quotes. The removal of a key without a value, such
+    // as `bind:`, leaves its line too.
     if new != in_file {
         set_or_remove(m, name, new.map(as_text));
     }
@@ -1224,8 +1231,9 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
     }
 }
 
-/// Applies the change of the role `role` of `coding_agent`, whose value the
-/// file reads as `in_file`.
+/// Sets the role `role` of `coding_agent` to the new value of `change`, or
+/// takes the role out of the file for `None`. The file reads the role as
+/// `in_file`.
 fn apply_role_change(
     f: &YamlFile,
     coding_agent: CodingAgent,
@@ -1233,15 +1241,16 @@ fn apply_role_change(
     change: &KeyChange<Option<RoleModel>>,
     in_file: Option<&RoleModel>,
 ) {
-    // A role that already reads as absent keeps its line and what the user
-    // left below it, such as a commented-out model.
+    // The whole role is compared first, because the removal below would also
+    // take a role that reads as absent, such as `judge:` with a commented-out
+    // model below it.
     if change.new.as_ref() == in_file {
         return;
     }
     let Some(new) = &change.new else {
-        // The role goes with the comments inside it, and its agent's section
-        // stays, also where no role is left in it. No section is made for a
-        // removal.
+        // The role goes with the comments inside it. Its agent's section may
+        // be left empty, which reads as an agent without a role. No section
+        // is made for a removal.
         let roles = root_mapping(f)
             .and_then(|root| root.get_mapping(MODELS_SECTION))
             .and_then(|models| models.get_mapping(coding_agent.as_str()));
