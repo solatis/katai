@@ -1,7 +1,8 @@
 //! The user's settings file, as typed values: the keys of the server, and the
 //! model of each role of a subagent. A role is what a stage starts a subagent
-//! for, such as to judge a plan. A change of single keys keeps every comment
-//! except those on what it removes.
+//! for, such as to judge a plan. A change of single keys keeps the user's
+//! comments. Only a removal takes comments along: the one beside the removed
+//! key, and those inside a removed role. A comment on the line above stays.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -340,8 +341,8 @@ pub enum ParseError {
         expected: String,
     },
     /// A section has keys and lacks `key`, which it needs. `line` is the line
-    /// of the section's first key, and `key` is the key's name with its
-    /// section.
+    /// of the section's first key, or of its `{` in flow style. `key` is the
+    /// key's name with its section.
     MissingKey { key: String, line: usize },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
@@ -778,8 +779,8 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
     match (model, effort) {
         (Some(model), effort) => Ok(Some(RoleModel { model, effort })),
         (None, None) => Ok(None),
-        // An effort alone names no model to run at it. A user who means the
-        // session's model writes `model: session`.
+        // The file has an effort and does not say for which model. A user who
+        // means the session's model writes `model: session`.
         (None, Some(_)) => Err(ParseError::MissingKey {
             key: model_path,
             line: line_of(text, m.byte_range()),
