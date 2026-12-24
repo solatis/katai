@@ -96,8 +96,8 @@ fn start_server(home: &Path) -> (RunningServer, String) {
 
 #[test]
 fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
-    // One home sees a status with no server, a server, a second server and
-    // statuses that reach the first.
+    // One home sees a status before any server, a server, a second server that
+    // is refused, statuses with and without a session, and a mistyped command.
     //
     // 1. We run `katai status` before any server ran, and it fails with its
     //    one line (ADR-7).
