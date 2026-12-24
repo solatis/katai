@@ -945,10 +945,11 @@ pub fn read_settings(file: &Path) -> Result<UserSettings, SettingsError> {
         })
 }
 
-/// A compare-and-set of one key: the value that the caller expects the
-/// file to hold, and the new value.
+/// Sets the value of one key, and only where the file still holds the value
+/// that the caller expects. Where it holds another value, the whole change
+/// is a conflict and nothing is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeyChange<T> {
+pub struct CompareAndSet<T> {
     pub expected: T,
     pub new: T,
 }
@@ -981,10 +982,10 @@ pub struct HostsChange {
 /// choice: a new model with the old effort is a pair that nobody chose.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
-    pub bind: Option<KeyChange<Option<BindAddress>>>,
-    pub public_url: Option<KeyChange<Option<PublicUrl>>>,
+    pub bind: Option<CompareAndSet<Option<BindAddress>>>,
+    pub public_url: Option<CompareAndSet<Option<PublicUrl>>>,
     pub hosts: Option<HostsChange>,
-    pub role_models: BTreeMap<(CodingAgent, SubagentRole), KeyChange<Option<RoleModel>>>,
+    pub role_models: BTreeMap<(CodingAgent, SubagentRole), CompareAndSet<Option<RoleModel>>>,
 }
 
 /// The conflict of a change: the keys whose value in the file differs from
@@ -1193,7 +1194,7 @@ fn set_or_remove(m: &Mapping, name: &str, new: Option<String>) {
 
 /// Changes the key `name` of `m`, whose value the file reads as `in_file`,
 /// to `new`, or removes it for `None`. `as_text` gives the text of a value.
-fn apply_key_change<T: PartialEq>(
+fn apply_new_value<T: PartialEq>(
     m: &Mapping,
     name: &str,
     new: Option<&T>,
@@ -1221,7 +1222,7 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
         return;
     };
     if let Some(change) = &c.bind {
-        apply_key_change(
+        apply_new_value(
             &server,
             UserSettingsKey::Bind.name(),
             change.new.as_ref(),
@@ -1230,7 +1231,7 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
         );
     }
     if let Some(change) = &c.public_url {
-        apply_key_change(
+        apply_new_value(
             &server,
             UserSettingsKey::PublicUrl.name(),
             change.new.as_ref(),
@@ -1250,7 +1251,7 @@ fn apply_role_change(
     f: &YamlFile,
     coding_agent: CodingAgent,
     role: SubagentRole,
-    change: &KeyChange<Option<RoleModel>>,
+    change: &CompareAndSet<Option<RoleModel>>,
     in_file: Option<&RoleModel>,
 ) {
     // The whole role is compared first, because the removal below would also
@@ -1280,14 +1281,14 @@ fn apply_role_change(
     let keys = ensure_section(&roles, role.word());
     // Each key is set in place, so the comment beside it stays. An effort
     // that goes takes its line and the comment beside it along.
-    apply_key_change(
+    apply_new_value(
         &keys,
         MODEL_KEY,
         Some(&new.model),
         in_file.map(|m| &m.model),
         |m| m.as_str().to_owned(),
     );
-    apply_key_change(
+    apply_new_value(
         &keys,
         EFFORT_KEY,
         new.effort.as_ref(),

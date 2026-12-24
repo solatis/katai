@@ -876,17 +876,17 @@ impl<T: Clone> NewValue<T> {
 
     /// Builds the change of the key as a caller does that expects
     /// `expected`.
-    fn key_change<V>(
+    fn compare_and_set<V>(
         &self,
         expected: Option<V>,
         typed: impl Fn(&T) -> V,
-    ) -> Option<KeyChange<Option<V>>> {
+    ) -> Option<CompareAndSet<Option<V>>> {
         let new = match self {
             Self::NotNamed => return None,
             Self::Removed => None,
             Self::Set(value) => Some(typed(value)),
         };
-        Some(KeyChange { expected, new })
+        Some(CompareAndSet { expected, new })
     }
 }
 
@@ -947,13 +947,15 @@ impl DrawnChange {
         let role_changes = self.roles.iter().filter_map(|(words, new)| {
             let key = agent_and_role(*words);
             let expected = read.role_models.get(&key).cloned();
-            Some((key, new.key_change(expected, role_model)?))
+            Some((key, new.compare_and_set(expected, role_model)?))
         });
         Change {
-            bind: self.bind.key_change(read.bind, |a| bind(&a.to_string())),
+            bind: self
+                .bind
+                .compare_and_set(read.bind, |a| bind(&a.to_string())),
             public_url: self
                 .public_url
-                .key_change(read.public_url.clone(), |u| parse_public_url(u).unwrap()),
+                .compare_and_set(read.public_url.clone(), |u| parse_public_url(u).unwrap()),
             hosts,
             role_models: role_changes.collect(),
         }
@@ -1217,12 +1219,12 @@ proptest! {
                 } else {
                     value
                 };
-                (key, *is_stale, KeyChange { expected: read_value.clone(), new: read_value })
+                (key, *is_stale, CompareAndSet { expected: read_value.clone(), new: read_value })
             })
             .collect();
         let c = Change {
-            bind: named[0].then(|| KeyChange { expected: read(0).bind, new: read(0).bind }),
-            public_url: named[1].then(|| KeyChange {
+            bind: named[0].then(|| CompareAndSet { expected: read(0).bind, new: read(0).bind }),
+            public_url: named[1].then(|| CompareAndSet {
                 expected: read(1).public_url.clone(),
                 new: read(1).public_url.clone(),
             }),
@@ -1326,7 +1328,7 @@ proptest! {
 
 fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> Change {
     Change {
-        bind: Some(KeyChange {
+        bind: Some(CompareAndSet {
             expected: expected.map(bind),
             new: new.map(bind),
         }),
@@ -1340,7 +1342,7 @@ fn change_of_role(
     expected: Option<&RoleValue>,
     new: Option<&RoleValue>,
 ) -> Change {
-    let change = KeyChange {
+    let change = CompareAndSet {
         expected: expected.map(role_model),
         new: new.map(role_model),
     };
@@ -1537,7 +1539,7 @@ fn two_writers_of_different_keys_lose_no_change() {
             for p in ports.clone() {
                 let new = Some(bind(&format!("127.0.0.1:{p}")));
                 let c = Change {
-                    bind: Some(KeyChange { expected, new }),
+                    bind: Some(CompareAndSet { expected, new }),
                     ..Change::default()
                 };
                 let ChangeOutcome::Written(settings) = change_settings(&file, &c).unwrap() else {
