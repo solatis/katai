@@ -34,6 +34,9 @@ Date: 2026-12-24
   logic simple" (owner, 2026-12-24).
 - **Where a subfolder has no index, the nearest index above it lists its
   files.**
+- **A subfolder that holds only the tests of a listed file gets no row
+  where it has an index of its own** (owner, 2026-12-24). Its name is that
+  of the file.
 - **The root `AGENTS.md` tells a session to open the nearest index and the
   README that it names.** Codex loads no `AGENTS.md` of a subfolder by
   itself, and no run showed that an agent loads a README.
