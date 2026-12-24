@@ -17,8 +17,8 @@ use super::test_stage::{
 use super::{
     Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommandOption,
     Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
-    OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState,
-    Scope, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
+    OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
+    Source, Stage, StageDefect, StateKey, StateScope, StateValue, StepContent, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, UntypedKey, answer_call,
     call_state, content, parse_call, parse_run_state, parse_target, render_text, step_named,
 };
@@ -2209,17 +2209,21 @@ fn recorded(texts: Vec<(&str, Option<String>)>) -> BTreeMap<String, String> {
 
 /// Draws one key of the test stage with the text of a value of it: the
 /// key's name, the key's scope and the text.
-fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, Scope, String)> {
+fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, StateScope, String)> {
     // The scope beside each name is written out here and not read from the
     // key, so that a test which uses it does not compute it from the key.
     prop_oneof![
-        drawn_slug().prop_map(|v| ("work-item", Scope::Run, v.to_text())),
-        drawn_slug().prop_map(|v| ("start-at", Scope::Run, v.to_text())),
-        drawn_value_text().prop_map(|v| ("selection", Scope::Run, v)),
-        choice().prop_map(|v| ("choice", Scope::Step, v.to_text())),
-        drawn_per_work_item(choice()).prop_map(|v| ("choices", Scope::Run, v.to_text())),
-        drawn_per_work_item(shown_step()).prop_map(|v| ("last-shown", Scope::Run, v.to_text())),
-        drawn_slug().prop_map(|v| ("approved", Scope::Step, v.to_text())),
+        drawn_slug().prop_map(|v| ("work-item", StateScope::Run, v.to_text())),
+        drawn_slug().prop_map(|v| ("start-at", StateScope::Run, v.to_text())),
+        drawn_value_text().prop_map(|v| ("selection", StateScope::Run, v)),
+        choice().prop_map(|v| ("choice", StateScope::Step, v.to_text())),
+        drawn_per_work_item(choice()).prop_map(|v| ("choices", StateScope::Run, v.to_text())),
+        drawn_per_work_item(shown_step()).prop_map(|v| (
+            "last-shown",
+            StateScope::Run,
+            v.to_text()
+        )),
+        drawn_slug().prop_map(|v| ("approved", StateScope::Step, v.to_text())),
     ]
 }
 
@@ -2262,8 +2266,8 @@ proptest! {
             ("choice", v.choice.as_ref().map(StateValue::to_text)),
             ("approved", v.approved.as_ref().map(StateValue::to_text)),
         ]);
-        prop_assert_eq!(&state.to_texts(Scope::Run), &run_values);
-        prop_assert_eq!(&state.to_texts(Scope::Step), &step_values);
+        prop_assert_eq!(&state.to_texts(StateScope::Run), &run_values);
+        prop_assert_eq!(&state.to_texts(StateScope::Step), &step_values);
 
         let read = parse_run_state::<TestStage>(&run_values, &step_values).unwrap();
         // Each value comes back under the typed key that the test inserted
@@ -2276,12 +2280,12 @@ proptest! {
         prop_assert_eq!(read.get(&LAST_SHOWN), v.last_shown.as_ref());
         prop_assert_eq!(read.get(&APPROVED), v.approved.as_ref());
         // A read that gave a value the other scope fails here.
-        prop_assert_eq!(&read.to_texts(Scope::Run), &run_values);
-        prop_assert_eq!(&read.to_texts(Scope::Step), &step_values);
+        prop_assert_eq!(&read.to_texts(StateScope::Run), &run_values);
+        prop_assert_eq!(&read.to_texts(StateScope::Step), &step_values);
         // The values of run scope are what the run keeps after a step.
         let kept = read.after_step();
-        prop_assert_eq!(&kept.to_texts(Scope::Run), &run_values);
-        prop_assert!(kept.to_texts(Scope::Step).is_empty());
+        prop_assert_eq!(&kept.to_texts(StateScope::Run), &run_values);
+        prop_assert!(kept.to_texts(StateScope::Step).is_empty());
     }
 
     #[test]
@@ -2314,13 +2318,13 @@ proptest! {
         // have, and the error names the scope of that map.
         let (name, scope, text) = misplaced;
         let (failed, other) = match scope {
-            Scope::Run => (
+            StateScope::Run => (
                 parse_run_state::<TestStage>(&none, &one(name, &text)),
-                Scope::Step,
+                StateScope::Step,
             ),
-            Scope::Step => (
+            StateScope::Step => (
                 parse_run_state::<TestStage>(&one(name, &text), &none),
-                Scope::Run,
+                StateScope::Run,
             ),
         };
         prop_assert_eq!(

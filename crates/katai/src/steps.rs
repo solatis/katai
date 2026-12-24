@@ -176,7 +176,7 @@ impl<T: StateValue> AnyStateValue for T {
 /// The scope of a value of the run state, which says how long a run keeps
 /// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scope {
+pub enum StateScope {
     /// The run keeps the value for the rest of the run, until a later call
     /// reports a new one.
     Run,
@@ -191,7 +191,7 @@ pub enum Scope {
 /// hold keys of different types.
 pub struct UntypedKey {
     pub name: &'static str,
-    pub scope: Scope,
+    pub scope: StateScope,
     parse: fn(&str) -> Option<Box<dyn AnyStateValue>>,
     choices: fn() -> Vec<&'static str>,
 }
@@ -213,7 +213,7 @@ pub struct StateKey<T> {
 }
 
 impl<T: StateValue> StateKey<T> {
-    const fn new(name: &'static str, scope: Scope) -> Self {
+    const fn new(name: &'static str, scope: StateScope) -> Self {
         Self {
             untyped_key: UntypedKey {
                 name,
@@ -228,12 +228,12 @@ impl<T: StateValue> StateKey<T> {
     /// Returns the key of a value named `name` that the run keeps after the
     /// step.
     pub const fn for_run(name: &'static str) -> Self {
-        Self::new(name, Scope::Run)
+        Self::new(name, StateScope::Run)
     }
 
     /// Returns the key of a value named `name` that holds for one step.
     pub const fn for_step(name: &'static str) -> Self {
-        Self::new(name, Scope::Step)
+        Self::new(name, StateScope::Step)
     }
 
     /// Returns the untyped part of the key, which a list of options holds.
@@ -250,7 +250,7 @@ impl<T: StateValue> StateKey<T> {
 /// state. The options of a call of `start` begin the state of a new run, and
 /// the stage adds to them what it derives.
 #[derive(Debug, Default)]
-pub struct RunState(BTreeMap<&'static str, (Scope, Box<dyn AnyStateValue>)>);
+pub struct RunState(BTreeMap<&'static str, (StateScope, Box<dyn AnyStateValue>)>);
 
 impl Clone for RunState {
     fn clone(&self) -> Self {
@@ -304,14 +304,14 @@ impl RunState {
     /// run scope, and no value of step scope.
     #[must_use]
     pub fn after_step(mut self) -> RunState {
-        self.0.retain(|_, (scope, _)| *scope == Scope::Run);
+        self.0.retain(|_, (scope, _)| *scope == StateScope::Run);
         self
     }
 
     /// Returns the text of each value of scope `scope`, by the name of its
     /// key, as an event records them. `parse_run_state` reads the texts
     /// back.
-    pub fn to_texts(&self, scope: Scope) -> BTreeMap<String, String> {
+    pub fn to_texts(&self, scope: StateScope) -> BTreeMap<String, String> {
         self.0
             .iter()
             .filter(|(_, (s, _))| *s == scope)
@@ -418,7 +418,7 @@ pub enum RecordedValueError {
         stage: &'static str,
         name: &'static str,
         /// The scope of the map that held the value.
-        scope: Scope,
+        scope: StateScope,
         text: String,
     },
 }
@@ -441,8 +441,8 @@ impl fmt::Display for RecordedValueError {
                 text,
             } => {
                 let scope = match scope {
-                    Scope::Run => "the run keeps",
-                    Scope::Step => "hold for one step",
+                    StateScope::Run => "the run keeps",
+                    StateScope::Step => "hold for one step",
                 };
                 write!(
                     f,
@@ -945,7 +945,10 @@ pub fn parse_run_state<S: Stage>(
     // key with the first key's type.
     check_key_names::<S>();
     let mut state = RunState::default();
-    for (scope, texts) in [(Scope::Run, run_values), (Scope::Step, step_values)] {
+    for (scope, texts) in [
+        (StateScope::Run, run_values),
+        (StateScope::Step, step_values),
+    ] {
         for (name, text) in texts {
             let key = S::STATE_KEYS
                 .iter()
