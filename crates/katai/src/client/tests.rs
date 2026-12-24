@@ -114,9 +114,8 @@ fn answering_listener(response: String) -> (SocketAddr, thread::JoinHandle<TcpSt
     let answers = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut request = BufReader::new(&stream);
-        // The request is read whole before the response, because a socket
-        // that closes with unread bytes resets the connection, and the
-        // command would then see no response.
+        // The request is read whole before the response, so that the command
+        // has sent all of it when the response comes.
         let mut body_length = 0;
         loop {
             let mut line = String::new();
@@ -578,7 +577,8 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
 }
 
 /// Returns a server at `address` as `discover_server` returns it after the
-/// greeting.
+/// greeting. Its data folder is made up, because `request_status` uses the
+/// address alone.
 fn discovered_at(address: SocketAddr) -> DiscoveredServer {
     DiscoveredServer {
         address,
@@ -603,7 +603,9 @@ const STATUS_CASES: u32 = 64;
 
 #[test]
 fn the_status_gives_back_the_session_that_called() {
-    // One server serves every case, because a status changes nothing.
+    // One server serves every case, because a status changes nothing. It
+    // answers every request, so the test never waits out a limit and takes the
+    // command's own.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
     let server = discovered_at(bound);
@@ -614,8 +616,8 @@ fn the_status_gives_back_the_session_that_called() {
     serving.stop_cleanly();
 }
 
-/// Draws a text with one control character of ASCII other than a tab, which
-/// is the one that a header can carry.
+/// Draws a text with one control character of ASCII at a drawn place. The
+/// character is never a tab, because a header can carry a tab.
 fn drawn_id_with_a_control_character() -> impl Strategy<Value = String> {
     r"[^\p{Cc}]{0,8}[\x00-\x08\x0a-\x1f\x7f][^\p{Cc}]{0,8}"
 }
