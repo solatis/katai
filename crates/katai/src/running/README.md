@@ -21,5 +21,8 @@
   this would harm runs its checks one at a time before the writer. No
   command does so yet, and the first that needs it brings the way.
 
+The comments of `src/running.rs`, `writer.rs` and `messages.rs` describe
+what each does under this rule, so a change of the rule changes them too.
+
 Alternatives and costs:
 [0017](../../../../doc/adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md).
