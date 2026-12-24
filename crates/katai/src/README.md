@@ -11,8 +11,10 @@ names.
   `settings.rs`, `log.rs` and `state.rs` hold both, and `event.rs` uses two
   types of `folders.rs`. Keep the dependencies in one direction: the state
   uses the log, the log uses the events, each of them and the settings use
-  `folders.rs`, and `folders.rs` uses none of them. This departs from rule
-  12 of `code.md`, a module of logic does not depend on a module of input
+  `folders.rs`, and `folders.rs` uses none of them. The settings also use
+  `adapter.rs`, `event.rs` for the effort, `programs.rs` for the escape of
+  control characters, and `word_enum.rs`, and none of these four uses the
+  settings. This departs from rule 12 of `code.md`, a module of logic does not depend on a module of input
   and output, because the crate keeps each part in one file (owner,
   2026-12-11 for the settings, 2026-12-12 for the log, the events and the
   state).

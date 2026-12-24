@@ -25,6 +25,21 @@ pub trait Adapter {
 /// names them in this order.
 pub const ADAPTERS: [&dyn Adapter; 2] = [&claude_code::ClaudeCode, &codex::Codex];
 
+/// A coding agent that has an adapter, by its name, as `claude-code`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CodingAgent(&'static str);
+
+impl CodingAgent {
+    /// Returns every agent that has an adapter, in the order of `ADAPTERS`.
+    pub fn all() -> [CodingAgent; ADAPTERS.len()] {
+        ADAPTERS.map(|a| Self(a.name()))
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
 /// What a coding-agent session can do beyond running a command. katai
 /// prints a stage's step as a text made of templates. A template may ask for
 /// a capability, and katai prints that template only to a session that has it

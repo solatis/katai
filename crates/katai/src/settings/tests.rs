@@ -71,27 +71,73 @@ impl DrawnHost {
     }
 }
 
+/// The words that the file has for the agents, the roles and the efforts.
+/// They are written out here and not taken from the program, so that a
+/// changed word fails a test.
+const AGENT_WORDS: [&str; 2] = ["claude-code", "codex"];
+const ROLE_WORDS: [&str; 4] = ["explore", "trace", "judge", "developer"];
+const EFFORT_WORDS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// The names of models that YAML would read as null, a number or a boolean
+/// where they stand without quotes.
+const MODELS_THAT_NEED_QUOTES: [&str; 4] = ["null", "~", "12", "yes"];
+
+/// A coding agent and a role, by their words.
+type RoleWords = (&'static str, &'static str);
+
+/// What a drawn file holds for one role.
+#[derive(Debug, Clone)]
+struct DrawnRole {
+    /// The name of a model, or `session`.
+    model: String,
+    model_quotes: Quotes,
+    effort: Option<(&'static str, Quotes)>,
+}
+
 /// A settings file in block style, with a comment above and beside each
 /// value that it holds.
 #[derive(Debug, Clone)]
 struct DrawnFile {
-    /// The number of comment lines above `server:`.
+    /// The number of comment lines at the top of the file.
     top_comments: usize,
-    bind: DrawnKey<SocketAddr>,
-    /// The URL in the spelling of `PublicUrl::as_str`.
-    public_url: DrawnKey<String>,
-    hosts: Vec<DrawnHost>,
+    /// The section `server`, or `None` for a file without it.
+    server: Option<DrawnServer>,
+    /// The file has no section `models` where this is empty.
+    roles: BTreeMap<RoleWords, DrawnRole>,
     /// Whether the lines end in CRLF.
     crlf: bool,
 }
 
-/// The lines of a drawn file, with the line of each value, counted from 1.
+/// What a drawn file holds in its section `server`.
+#[derive(Debug, Clone)]
+struct DrawnServer {
+    bind: DrawnKey<SocketAddr>,
+    /// The URL in the spelling of `PublicUrl::as_str`.
+    public_url: DrawnKey<String>,
+    hosts: Vec<DrawnHost>,
+}
+
+/// The lines of a drawn file, with the line of each section and of each
+/// value, counted from 1.
+#[derive(Default)]
 struct Layout {
     lines: Vec<String>,
-    server: usize,
+    server: Option<usize>,
     bind: Option<usize>,
     public_url: Option<usize>,
     hosts: Vec<usize>,
+    models: Option<usize>,
+    agents: Vec<(&'static str, usize)>,
+    roles: Vec<RoleLayout>,
+}
+
+/// The lines of one role.
+struct RoleLayout {
+    /// The role's name with its sections, as `models.codex.judge`.
+    path: String,
+    line: usize,
+    model: usize,
+    effort: Option<usize>,
 }
 
 fn quoted(text: &str, q: Quotes) -> String {
@@ -120,14 +166,12 @@ fn push_key<T>(
     Some(lines.len())
 }
 
-impl DrawnFile {
-    fn lines(&self) -> Layout {
-        let mut lines: Vec<String> = (0..self.top_comments)
-            .map(|i| format!("# top {i}"))
-            .collect();
-        lines.push("server:".to_owned());
-        let server = lines.len();
-        let bind = push_key(&mut lines, "bind", &self.bind, |a, q| {
+impl DrawnServer {
+    /// Appends the lines of the section to `l`.
+    fn push_lines(&self, l: &mut Layout) {
+        l.lines.push("server:".to_owned());
+        l.server = Some(l.lines.len());
+        l.bind = push_key(&mut l.lines, "bind", &self.bind, |a, q| {
             // An IPv6 address starts with `[`, which opens a list in YAML
             // unless the value is quoted.
             let q = match q {
@@ -136,26 +180,124 @@ impl DrawnFile {
             };
             quoted(&a.to_string(), q)
         });
-        let public_url = push_key(&mut lines, "public_url", &self.public_url, |u, q| {
+        l.public_url = push_key(&mut l.lines, "public_url", &self.public_url, |u, q| {
             quoted(u, q)
         });
-        let mut hosts = Vec::new();
         if !self.hosts.is_empty() {
-            lines.push("  # above hosts".to_owned());
-            lines.push("  hosts:".to_owned());
+            l.lines.push("  # above hosts".to_owned());
+            l.lines.push("  hosts:".to_owned());
             for h in &self.hosts {
-                lines.push(format!("    - {} # beside {}", h.spelled(), h.name));
-                hosts.push(lines.len());
+                l.lines
+                    .push(format!("    - {} # beside {}", h.spelled(), h.name));
+                l.hosts.push(l.lines.len());
             }
         }
-        lines.push("# end".to_owned());
-        Layout {
-            lines,
-            server,
-            bind,
-            public_url,
-            hosts,
+    }
+
+    /// The same values on one line in flow style, without comments.
+    fn flow_line(&self) -> String {
+        let hosts: Vec<String> = self.hosts.iter().map(DrawnHost::spelled).collect();
+        let keys = [
+            self.bind.named().map(|b| format!("bind: \"{b}\"")),
+            self.public_url.named().map(|u| format!("public_url: {u}")),
+            (!hosts.is_empty()).then(|| format!("hosts: [{}]", hosts.join(", "))),
+        ];
+        let keys: Vec<String> = keys.into_iter().flatten().collect();
+        format!("server: {{{}}}\n", keys.join(", "))
+    }
+}
+
+impl DrawnRole {
+    fn spelled_model(&self) -> String {
+        let q = match self.model_quotes {
+            Quotes::None if MODELS_THAT_NEED_QUOTES.contains(&self.model.as_str()) => {
+                Quotes::Double
+            }
+            q => q,
+        };
+        quoted(&self.model, q)
+    }
+
+    fn spelled_effort(&self) -> Option<String> {
+        self.effort.map(|(e, q)| quoted(e, q))
+    }
+
+    /// Appends the lines of the role of `words` to `l`: a comment above it,
+    /// beside it and on a line of its own inside it, and one beside each of
+    /// its keys.
+    fn push_lines(&self, l: &mut Layout, words: RoleWords) {
+        let (agent, role) = words;
+        l.lines.push(format!("    # above {agent} {role}"));
+        l.lines.push(format!("    {role}: # beside {agent} {role}"));
+        let line = l.lines.len();
+        l.lines.push(format!("      # inside {agent} {role}"));
+        l.lines.push(format!(
+            "      model: {} # model of {agent} {role}",
+            self.spelled_model()
+        ));
+        let model = l.lines.len();
+        let effort = self.spelled_effort().map(|e| {
+            l.lines
+                .push(format!("      effort: {e} # effort of {agent} {role}"));
+            l.lines.len()
+        });
+        l.roles.push(RoleLayout {
+            path: format!("models.{agent}.{role}"),
+            line,
+            model,
+            effort,
+        });
+    }
+
+    /// The same role on one line in flow style, without comments.
+    fn flow_text(&self, role: &str) -> String {
+        let effort = self
+            .spelled_effort()
+            .map_or_default(|e| format!(", effort: {e}"));
+        format!("{role}: {{model: {}{effort}}}", self.spelled_model())
+    }
+
+    /// Returns the model, which is `None` for the session's, and the effort
+    /// that a read must find.
+    fn plain(&self) -> PlainRole {
+        plain_role(&self.model, self.effort.map(|(e, _)| e))
+    }
+}
+
+impl DrawnFile {
+    /// Returns the roles of the agent `agent` that the file names.
+    fn roles_of(&self, agent: &'static str) -> impl Iterator<Item = (&'static str, &DrawnRole)> {
+        self.roles
+            .iter()
+            .filter(move |((a, _), _)| *a == agent)
+            .map(|((_, role), drawn)| (*role, drawn))
+    }
+
+    fn lines(&self) -> Layout {
+        let mut l = Layout {
+            lines: (0..self.top_comments)
+                .map(|i| format!("# top {i}"))
+                .collect(),
+            ..Layout::default()
+        };
+        if let Some(server) = &self.server {
+            server.push_lines(&mut l);
         }
+        if !self.roles.is_empty() {
+            l.lines.push("models:".to_owned());
+            l.models = Some(l.lines.len());
+        }
+        for agent in AGENT_WORDS {
+            if self.roles_of(agent).next().is_some() {
+                l.lines.push(format!("  {agent}:"));
+                l.agents.push((agent, l.lines.len()));
+            }
+            for (role, drawn) in self.roles_of(agent) {
+                drawn.push_lines(&mut l, (agent, role));
+            }
+        }
+        l.lines.push("# end".to_owned());
+        l
     }
 
     /// Joins lines with the line end of this file.
@@ -168,28 +310,68 @@ impl DrawnFile {
         self.join(&self.lines().lines)
     }
 
-    /// The same values on one line in flow style, without comments.
+    /// The same values with each section on one line in flow style, without
+    /// comments.
     fn flow_text(&self) -> String {
-        let hosts: Vec<String> = self.hosts.iter().map(DrawnHost::spelled).collect();
-        let keys = [
-            self.bind.named().map(|b| format!("bind: \"{b}\"")),
-            self.public_url.named().map(|u| format!("public_url: {u}")),
-            (!hosts.is_empty()).then(|| format!("hosts: [{}]", hosts.join(", "))),
-        ];
-        let keys: Vec<String> = keys.into_iter().flatten().collect();
-        format!("server: {{{}}}\n", keys.join(", "))
+        let server = self.server.as_ref().map_or_default(DrawnServer::flow_line);
+        let agents: Vec<String> = AGENT_WORDS
+            .into_iter()
+            .map(|agent| {
+                let roles: Vec<String> = self
+                    .roles_of(agent)
+                    .map(|(role, drawn)| drawn.flow_text(role))
+                    .collect();
+                format!("{agent}: {{{}}}", roles.join(", "))
+            })
+            .collect();
+        format!("{server}models: {{{}}}\n", agents.join(", "))
+    }
+
+    fn bind(&self) -> Option<SocketAddr> {
+        self.server.as_ref().and_then(|s| s.bind.named())
+    }
+
+    fn public_url(&self) -> Option<String> {
+        self.server.as_ref().and_then(|s| s.public_url.named())
+    }
+
+    fn hosts(&self) -> &[DrawnHost] {
+        self.server.as_ref().map_or(&[], |s| &s.hosts)
     }
 
     fn host_names(&self) -> Vec<String> {
-        self.hosts.iter().map(|h| h.name.clone()).collect()
+        self.hosts().iter().map(|h| h.name.clone()).collect()
+    }
+
+    fn plain_roles(&self) -> PlainRoles {
+        self.roles.iter().map(|(w, r)| (*w, r.plain())).collect()
     }
 }
 
-/// The three values of settings in the types of a drawn file: an address, a
-/// URL's text and the host names.
-type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>);
+/// A role in the types of a drawn file: the name of its model, which is
+/// `None` for the session's model, and the word of its effort. A read that
+/// took `session` for a name would give `Some`.
+type PlainRole = (Option<String>, Option<&'static str>);
+type PlainRoles = BTreeMap<RoleWords, PlainRole>;
+
+/// Builds the plain role of the file's word `model` and of `effort`.
+fn plain_role(model: &str, effort: Option<&'static str>) -> PlainRole {
+    ((model != "session").then(|| model.to_owned()), effort)
+}
+
+/// The values of settings in the types of a drawn file: an address, a URL's
+/// text, the host names and the roles.
+type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>, PlainRoles);
 
 fn plain_settings_of(s: &UserSettings) -> PlainSettings {
+    let role_models = s.role_models.iter().map(|((agent, role), m)| {
+        let model = match &m.model {
+            SubagentModel::Inherit => None,
+            SubagentModel::Named(ModelName(name)) => Some(name.clone()),
+        };
+        let words = (agent.as_str(), role.word());
+        (words, (model, m.effort.map(Effort::word)))
+    });
     (
         s.bind.map(BindAddress::socket_addr),
         s.public_url.as_ref().map(|u| u.as_str().to_owned()),
@@ -198,6 +380,7 @@ fn plain_settings_of(s: &UserSettings) -> PlainSettings {
             .iter()
             .map(|h| h.as_str().to_owned())
             .collect(),
+        role_models.collect(),
     )
 }
 
@@ -237,15 +420,54 @@ fn drawn_public_url() -> impl Strategy<Value = String> {
         })
 }
 
+fn drawn_quotes() -> impl Strategy<Value = Quotes> {
+    prop::sample::select(vec![Quotes::None, Quotes::Single, Quotes::Double])
+}
+
 fn drawn_key<T: Clone + std::fmt::Debug>(
     value: impl Strategy<Value = T>,
 ) -> impl Strategy<Value = DrawnKey<T>> {
-    let quotes = prop::sample::select(vec![Quotes::None, Quotes::Single, Quotes::Double]);
     prop_oneof![
         1 => Just(DrawnKey::Absent),
         1 => Just(DrawnKey::Bare),
-        3 => (value, quotes).prop_map(|(v, q)| DrawnKey::Named(v, q)),
+        3 => (value, drawn_quotes()).prop_map(|(v, q)| DrawnKey::Named(v, q)),
     ]
+}
+
+/// Draws the word of a role's model: a name, `session`, or a name that needs
+/// quotes. A name of the pattern ends in a digit, so it is no word of YAML.
+fn drawn_model() -> impl Strategy<Value = String> {
+    prop_oneof![
+        3 => "[a-z][a-z.-]{0,10}[0-9]",
+        1 => Just("session".to_owned()),
+        1 => prop::sample::select(&MODELS_THAT_NEED_QUOTES[..]).prop_map(str::to_owned),
+    ]
+}
+
+fn drawn_effort() -> impl Strategy<Value = Option<&'static str>> {
+    prop::option::of(prop::sample::select(&EFFORT_WORDS[..]))
+}
+
+fn drawn_role() -> impl Strategy<Value = DrawnRole> {
+    (
+        drawn_model(),
+        drawn_quotes(),
+        drawn_effort(),
+        drawn_quotes(),
+    )
+        .prop_map(|(model, model_quotes, effort, effort_quotes)| DrawnRole {
+            model,
+            model_quotes,
+            effort: effort.map(|e| (e, effort_quotes)),
+        })
+}
+
+/// Draws an agent and a role by their words.
+fn drawn_role_words() -> impl Strategy<Value = RoleWords> {
+    (
+        prop::sample::select(&AGENT_WORDS[..]),
+        prop::sample::select(&ROLE_WORDS[..]),
+    )
 }
 
 /// Draws up to four hosts with distinct names.
@@ -263,19 +485,30 @@ pub(crate) fn drawn_hosts() -> impl Strategy<Value = Vec<DrawnHost>> {
         .prop_shuffle()
 }
 
-fn drawn_file() -> impl Strategy<Value = DrawnFile> {
+fn drawn_server() -> impl Strategy<Value = DrawnServer> {
     (
-        0usize..3,
         drawn_key(drawn_socket_addr()),
         drawn_key(drawn_public_url()),
         drawn_hosts(),
-        any::<bool>(),
     )
-        .prop_map(|(top_comments, bind, public_url, hosts, crlf)| DrawnFile {
-            top_comments,
+        .prop_map(|(bind, public_url, hosts)| DrawnServer {
             bind,
             public_url,
             hosts,
+        })
+}
+
+fn drawn_file() -> impl Strategy<Value = DrawnFile> {
+    (
+        0usize..3,
+        prop::option::weighted(0.85, drawn_server()),
+        prop::collection::btree_map(drawn_role_words(), drawn_role(), 0..=4),
+        any::<bool>(),
+    )
+        .prop_map(|(top_comments, server, roles, crlf)| DrawnFile {
+            top_comments,
+            server,
+            roles,
             crlf,
         })
 }
@@ -284,6 +517,24 @@ fn drawn_file() -> impl Strategy<Value = DrawnFile> {
 
 /// The keys of the section `server` as an error lists them.
 const SERVER_KEY_NAMES: [&str; 3] = ["server.bind", "server.public_url", "server.hosts"];
+/// The keys of the section `models` as an error lists them.
+const AGENT_KEY_NAMES: [&str; 2] = ["models.claude-code", "models.codex"];
+
+/// Returns `names` as an error lists them below the section `path`.
+fn names_below(path: &str, names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| format!("{path}.{n}")).collect()
+}
+
+/// The texts that are no single word, so a model and an effort refuse each.
+/// The list spans two lines.
+const NO_SINGLE_WORD: [&str; 6] = [
+    "two words",
+    "[a]",
+    "''",
+    r#""a\tb""#,
+    r#""a\nb""#,
+    "[a,\n        b]",
+];
 
 proptest! {
     /// A read finds the values that the file names, however the file
@@ -296,68 +547,94 @@ proptest! {
 
         let s = parse_user_settings(&text).unwrap();
 
-        let expected = (file.bind.named(), file.public_url.named(), file.host_names());
+        let expected = (file.bind(), file.public_url(), file.host_names(), file.plain_roles());
         prop_assert_eq!(plain_settings_of(&s), expected);
         // A file that names no address binds the default of ADR-7.
         let default = SocketAddr::from(([127, 0, 0, 1], 5282));
-        prop_assert_eq!(s.bind_or_default(), file.bind.named().unwrap_or(default));
+        prop_assert_eq!(s.bind_or_default(), file.bind().unwrap_or(default));
     }
 
     /// A value that is none of its key's kind is refused with the key, the
-    /// line of the value and the value's text.
+    /// line of the value and the value's text, and the error is one line.
     #[test]
     fn a_wrong_value_is_refused_with_its_key_and_its_line(
         file in drawn_file(),
         target in any::<Index>(),
         wrong in any::<Index>(),
     ) {
-        let Layout { mut lines, bind, public_url, hosts, .. } = file.lines();
+        let Layout { mut lines, bind, public_url, hosts, roles, .. } = file.lines();
         // Each line that holds a value, with its key, its indentation up to
         // the value and the texts that the key refuses.
-        let host_lines = hosts.iter().map(|&l| ("server.hosts", l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
-        let targets: Vec<_> = [
-            bind.map(|l| ("server.bind", l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
+        let server_lines = [
+            bind.map(|l| ("server.bind".to_owned(), l, "  bind: ", vec!["yes", "localhost:5282", "127.0.0.1"])),
             // `http://./` is a URL whose host names no host.
-            public_url.map(|l| ("server.public_url", l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
-        ]
-        .into_iter()
-        .flatten()
-        .chain(host_lines)
-        .collect();
+            public_url.map(|l| ("server.public_url".to_owned(), l, "  public_url: ", vec!["12", "ftp://x.example", "x.example", "http://./"])),
+        ];
+        let host_lines = hosts.iter().map(|&l| ("server.hosts".to_owned(), l, "    - ", vec!["katai.lan:8080", "a/b", "a b"]));
+        let model_lines = roles.iter().map(|r| (format!("{}.model", r.path), r.model, "      model: ", NO_SINGLE_WORD.to_vec()));
+        let effort_lines = roles.iter().filter_map(|r| {
+            let wrongs = [&["hgih"], &NO_SINGLE_WORD[..]].concat();
+            r.effort.map(|l| (format!("{}.effort", r.path), l, "      effort: ", wrongs))
+        });
+        let targets: Vec<_> = server_lines
+            .into_iter()
+            .flatten()
+            .chain(host_lines)
+            .chain(model_lines)
+            .chain(effort_lines)
+            .collect();
         prop_assume!(!targets.is_empty());
-        let (key, line, indent, wrongs) = *target.get(&targets);
+        let (key, line, indent, wrongs) = target.get(&targets);
         let found = *wrong.get(wrongs);
         lines[line - 1] = format!("{indent}{found}");
 
         let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
-        prop_assert!(error.to_string().contains(key));
+        let shown = error.to_string();
+        prop_assert!(shown.contains(key));
+        prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
         // What the key takes is wording, so `expected` is not compared.
-        let ParseError::WrongValue { key: named, line: at, found: shown, .. } = error else {
+        let ParseError::WrongValue { key: named, line: at, found: got, .. } = error else {
             panic!("got {error:?}");
         };
-        prop_assert_eq!((named.as_str(), at, shown.as_str()), (key, line, found));
+        prop_assert_eq!((&named, at, got.as_str()), (key, *line, found));
     }
 
     /// A key that the program does not know is refused with its name, its line
-    /// and the keys that belong there, at the top of the file and inside
-    /// `server`.
+    /// and the keys that belong there, at the top of the file and inside each
+    /// section.
     #[test]
     fn an_unknown_key_is_refused_with_its_name_and_its_line(
         file in drawn_file(),
         name in "[a-z]{3,10}".prop_filter("a known name", |n| {
-            !["server", "bind", "hosts"].contains(&n.as_str())
+            let known = ["server", "bind", "hosts", "models", "model", "effort"];
+            !known.iter().chain(&AGENT_WORDS).chain(&ROLE_WORDS).any(|k| k == n)
         }),
-        in_section in any::<bool>(),
+        place in any::<Index>(),
     ) {
-        let Layout { mut lines, server, .. } = file.lines();
-        // The key goes directly below `server:` or directly above it.
-        let (at, entry, key, known) = if in_section {
-            (server, format!("  {name}: x"), format!("server.{name}"), SERVER_KEY_NAMES.map(str::to_owned).to_vec())
-        } else {
-            (server - 1, format!("{name}: x"), name.clone(), vec!["server".to_owned()])
-        };
-        lines.insert(at, entry);
+        let Layout { mut lines, server, models, agents, roles, .. } = file.lines();
+        // Each place that a key can go to: the line that it goes below, its
+        // indentation, its path up to its name, and the keys that the error
+        // lists.
+        let top = (file.top_comments, "", String::new(), vec!["server".to_owned(), "models".to_owned()]);
+        let places: Vec<_> = [
+            Some(top),
+            server.map(|l| (l, "  ", "server.".to_owned(), SERVER_KEY_NAMES.map(str::to_owned).to_vec())),
+            models.map(|l| (l, "  ", "models.".to_owned(), AGENT_KEY_NAMES.map(str::to_owned).to_vec())),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(agents.iter().map(|(agent, l)| {
+            let path = format!("models.{agent}");
+            (*l, "    ", format!("{path}."), names_below(&path, &ROLE_WORDS))
+        }))
+        .chain(roles.iter().map(|r| {
+            (r.line, "      ", format!("{}.", r.path), names_below(&r.path, &["model", "effort"]))
+        }))
+        .collect();
+        let (at, indent, path, known) = place.get(&places).clone();
+        let key = format!("{path}{name}");
+        lines.insert(at, format!("{indent}{name}: x"));
 
         let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
@@ -371,9 +648,9 @@ proptest! {
     /// the second entry, also where the two entries differ in case.
     #[test]
     fn a_host_name_listed_twice_is_refused(file in drawn_file(), twice in any::<Index>()) {
-        prop_assume!(!file.hosts.is_empty());
+        prop_assume!(!file.hosts().is_empty());
         let Layout { mut lines, hosts, .. } = file.lines();
-        let name = &twice.get(&file.hosts).name;
+        let name = &twice.get(file.hosts()).name;
         let last = hosts[hosts.len() - 1];
         lines.insert(last, format!("    - {}", name.to_uppercase()));
 
@@ -405,7 +682,7 @@ fn settings_file(bytes: Option<&[u8]>) -> (TempDir, PathBuf) {
 
 #[test]
 fn read_settings_names_nothing_for_a_file_without_a_value() {
-    let rows: [(&str, Option<&[u8]>); 6] = [
+    let rows: [(&str, Option<&[u8]>); 9] = [
         ("a missing file", None),
         ("a file with no content", Some(b"")),
         ("only comments", Some(b"# katai\n# server:\n")),
@@ -415,6 +692,9 @@ fn read_settings_names_nothing_for_a_file_without_a_value() {
             "server with only commented-out keys",
             Some(b"server:\n  # bind: 127.0.0.1:5282\n"),
         ),
+        ("models alone", Some(b"models:\n")),
+        ("an agent alone", Some(b"models:\n  codex:\n")),
+        ("a role alone", Some(b"models:\n  codex:\n    judge:\n")),
     ];
     for (name, bytes) in rows {
         let (_tmp, file) = settings_file(bytes);
@@ -440,7 +720,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             line,
             known: known.iter().map(|&k| k.to_owned()).collect(),
         };
-    let rows: [(&str, &[u8], ParseError); 8] = [
+    let rows: [(&str, &[u8], ParseError); 12] = [
         ("bytes that are no UTF-8", b"server:\n  bind: \xff\n", ParseError::NotUtf8 { line: 2 }),
         // The parser misses the bracket where the text ends, on line 3.
         ("an unclosed bracket", b"server:\n  hosts: [katai.lan\n", not_yaml_at(3)),
@@ -453,9 +733,33 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             not_yaml_at(3),
         ),
         ("two documents", b"server:\n---\nserver:\n", ParseError::SeveralDocuments { line: 2 }),
-        ("a root that is a list", b"# katai\n- server\n", expected_mapping(None, 2, &["server"])),
-        ("a root that is a single value", b"# katai\nserver\n", expected_mapping(None, 2, &["server"])),
+        ("a root that is a list", b"# katai\n- server\n", expected_mapping(None, 2, &["server", "models"])),
+        ("a root that is a single value", b"# katai\nserver\n", expected_mapping(None, 2, &["server", "models"])),
         ("a server that is a number", b"server: 5\n", expected_mapping(Some("server"), 1, &SERVER_KEY_NAMES)),
+        ("models that are a list", b"models:\n  - codex\n", expected_mapping(Some("models"), 2, &AGENT_KEY_NAMES)),
+        (
+            "an agent that is a single value",
+            b"models:\n  codex: opus\n",
+            expected_mapping(
+                Some("models.codex"),
+                2,
+                &["models.codex.explore", "models.codex.trace", "models.codex.judge", "models.codex.developer"],
+            ),
+        ),
+        (
+            "a role that is a single word",
+            b"models:\n  codex:\n    judge: opus\n",
+            expected_mapping(
+                Some("models.codex.judge"),
+                3,
+                &["models.codex.judge.model", "models.codex.judge.effort"],
+            ),
+        ),
+        (
+            "an effort without a model",
+            b"models:\n  codex:\n    judge:\n      effort: high\n",
+            ParseError::MissingKey { key: "models.codex.judge.model".to_owned(), line: 4 },
+        ),
     ];
     for (name, bytes, expected) in rows {
         let (_tmp, file) = settings_file(Some(bytes));
@@ -559,7 +863,7 @@ impl DrawnChange {
     /// Builds the change as a caller does that read `read` from the file.
     fn change(&self, file: &DrawnFile, read: &UserSettings) -> Change {
         let hosts = self.hosts.as_ref().map(|(roles, added)| {
-            let edits_of_listed = file.hosts.iter().zip(roles).filter_map(|(h, r)| match r {
+            let edits_of_listed = file.hosts().iter().zip(roles).filter_map(|(h, r)| match r {
                 Role::Stays => None,
                 Role::Removed => Some(HostEdit::Remove(host(&h.name))),
                 Role::Renamed => Some(HostEdit::Rename {
@@ -589,7 +893,7 @@ impl DrawnChange {
         let hosts = match &self.hosts {
             None => file.host_names(),
             Some((roles, added)) => {
-                let listed = file.hosts.iter().zip(roles).filter_map(|(h, r)| match r {
+                let listed = file.hosts().iter().zip(roles).filter_map(|(h, r)| match r {
                     Role::Stays => Some(h.name.clone()),
                     Role::Removed => None,
                     Role::Renamed => Some(renamed(&h.name)),
@@ -598,9 +902,10 @@ impl DrawnChange {
             }
         };
         (
-            self.bind.after(file.bind.named()),
-            self.public_url.after(file.public_url.named()),
+            self.bind.after(file.bind()),
+            self.public_url.after(file.public_url()),
             hosts,
+            file.plain_roles(),
         )
     }
 
@@ -612,23 +917,25 @@ impl DrawnChange {
             .map(|i| format!("# top {i}"))
             .collect();
         kept.push("# end".to_owned());
-        // A key without a value is absent for the change, so a removal
-        // leaves its line.
-        let bind_goes = matches!(
-            (&file.bind, &self.bind),
-            (DrawnKey::Named(..), NewValue::Removed)
-        );
-        if !matches!(file.bind, DrawnKey::Absent) && !bind_goes {
-            kept.push("# beside bind".to_owned());
+        if let Some(server) = &file.server {
+            // A key without a value is absent for the change, so a removal
+            // leaves its line.
+            let bind_goes = matches!(
+                (&server.bind, &self.bind),
+                (DrawnKey::Named(..), NewValue::Removed)
+            );
+            if !matches!(server.bind, DrawnKey::Absent) && !bind_goes {
+                kept.push("# beside bind".to_owned());
+            }
+            let url_goes = matches!(
+                (&server.public_url, &self.public_url),
+                (DrawnKey::Named(..), NewValue::Removed)
+            );
+            if !matches!(server.public_url, DrawnKey::Absent) && !url_goes {
+                kept.push("# beside public_url".to_owned());
+            }
         }
-        let url_goes = matches!(
-            (&file.public_url, &self.public_url),
-            (DrawnKey::Named(..), NewValue::Removed)
-        );
-        if !matches!(file.public_url, DrawnKey::Absent) && !url_goes {
-            kept.push("# beside public_url".to_owned());
-        }
-        for (i, h) in file.hosts.iter().enumerate() {
+        for (i, h) in file.hosts().iter().enumerate() {
             let role = self
                 .hosts
                 .as_ref()
@@ -657,7 +964,7 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
     let role = prop::sample::select(vec![Role::Stays, Role::Removed, Role::Renamed]);
     drawn_file()
         .prop_flat_map(move |file| {
-            let roles = prop::collection::vec(role.clone(), file.hosts.len());
+            let roles = prop::collection::vec(role.clone(), file.hosts().len());
             let added = prop::collection::btree_set(drawn_host_name(), 0..=2)
                 .prop_map(|s| s.into_iter().collect::<Vec<_>>());
             let change = (
@@ -985,7 +1292,7 @@ fn two_writers_of_different_keys_lose_no_change() {
         });
     });
 
-    let (bound, _, listed) = plain_settings_of(&read_settings(&file).unwrap());
+    let (bound, _, listed, _) = plain_settings_of(&read_settings(&file).unwrap());
     assert_eq!(bound, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
     assert_eq!(listed, hosts);
 }

@@ -1,6 +1,8 @@
-//! katai's settings file: the three keys of the server as typed values, and
-//! the change of single keys that keeps the user's comments.
+//! The user's settings file: the keys of the server and the model of each
+//! role of a subagent, as typed values, and the change of single keys that
+//! keeps the user's comments.
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::fs;
@@ -16,7 +18,11 @@ use yaml_edit::{
     byte_offset_to_line_column,
 };
 
+use crate::adapter::CodingAgent;
+use crate::event::Effort;
 use crate::folders::{self, FoldersError};
+use crate::programs::escape_control_characters;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -25,6 +31,15 @@ pub(crate) mod tests;
 const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5282);
 /// The section of the file that holds the keys of the server (ADR-7).
 const SERVER_SECTION: &str = "server";
+/// The section of the file that holds the models, with a section per coding
+/// agent in it, and in that a section per role (ADR-7).
+const MODELS_SECTION: &str = "models";
+/// The key of a role's model.
+const MODEL_KEY: &str = "model";
+/// The key of a role's effort.
+const EFFORT_KEY: &str = "effort";
+/// The word that the file has for the model of the session.
+const SESSION_MODEL: &str = "session";
 /// The schemes of a public URL, which are those a browser opens as a page.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
@@ -33,7 +48,75 @@ fn with_section(section: &str, name: &str) -> String {
     format!("{section}.{name}")
 }
 
-/// A key of the settings file that the program knows.
+/// What a subagent is started for. A stage starts each subagent for one of
+/// these roles, and the user picks the model of a role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SubagentRole {
+    /// Finds and reads files.
+    Explore,
+    /// Follows code across files.
+    Trace,
+    /// Judges a plan or a change critically.
+    Judge,
+    /// Writes code. No stage starts this role yet.
+    Developer,
+}
+
+impl WordEnum for SubagentRole {
+    const ALL: &'static [Self] = &[Self::Explore, Self::Trace, Self::Judge, Self::Developer];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Explore => "explore",
+            Self::Trace => "trace",
+            Self::Judge => "judge",
+            Self::Developer => "developer",
+        }
+    }
+}
+
+/// Says whether `text` is one word: it is not empty and holds no whitespace.
+pub(crate) fn is_single_word(text: &str) -> bool {
+    !text.is_empty() && !text.contains(char::is_whitespace)
+}
+
+/// The model that a subagent runs on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubagentModel {
+    /// The model of the session that starts the subagent, which the file
+    /// writes as `session`.
+    Inherit,
+    Named(ModelName),
+}
+
+/// The word that a coding agent takes for a model when it starts a subagent.
+/// katai checks it against no list, because it knows no agent's models. It is
+/// never `session`: only `parse_subagent_model` makes a name, and it reads
+/// that word as the session's model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelName(String);
+
+/// Parses `text` as the model of a role, or returns `None` where it is no
+/// single word.
+pub fn parse_subagent_model(text: &str) -> Option<SubagentModel> {
+    is_single_word(text).then(|| {
+        if text == SESSION_MODEL {
+            SubagentModel::Inherit
+        } else {
+            SubagentModel::Named(ModelName(text.to_owned()))
+        }
+    })
+}
+
+/// The model of a role and the effort it runs at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoleModel {
+    pub model: SubagentModel,
+    /// `None` runs the subagent at the session's effort.
+    pub effort: Option<Effort>,
+}
+
+/// A key of the user's settings file that the program knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserSettingsKey {
     Bind,
@@ -163,13 +246,15 @@ impl HostNames {
     }
 }
 
-/// The settings as the file names them. A `bind` of `None` says that the
-/// file names no address.
+/// The user's settings as the file names them. A `bind` of `None` says that
+/// the file names no address.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UserSettings {
     pub bind: Option<BindAddress>,
     pub public_url: Option<PublicUrl>,
     pub hosts: HostNames,
+    /// The model of each role that the file names, per coding agent.
+    pub role_models: BTreeMap<(CodingAgent, SubagentRole), RoleModel>,
 }
 
 impl UserSettings {
@@ -218,6 +303,9 @@ pub enum ParseError {
         found: String,
         expected: String,
     },
+    /// The section that starts at `line` has keys and lacks `key`, which it
+    /// needs. `key` is the key's name with its section.
+    MissingKey { key: String, line: usize },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
 }
@@ -267,7 +355,10 @@ impl fmt::Display for ParseError {
             ),
             Self::UnknownKey { key, line, known } => write!(
                 f,
-                "line {line}: katai does not know the key `{key}`, and it knows {}",
+                "line {line}: katai does not know the key `{}`, and it knows {}",
+                // A key or a value of the file can span several lines, and
+                // the error is one line.
+                escape_control_characters(key),
                 list_keys(known)
             ),
             Self::WrongValue {
@@ -277,7 +368,12 @@ impl fmt::Display for ParseError {
                 expected,
             } => write!(
                 f,
-                "line {line}: `{key}` holds `{found}`, and katai expects {expected}"
+                "line {line}: `{key}` holds `{}`, and katai expects {expected}",
+                escape_control_characters(found)
+            ),
+            Self::MissingKey { key, line } => write!(
+                f,
+                "line {line}: the section that starts here needs the key `{key}`"
             ),
             Self::HostListedTwice { name, line } => write!(
                 f,
@@ -611,28 +707,101 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError
     Ok(HostNames(names))
 }
 
+/// Parses one role, whose keys are `m` and whose path is `path`. Returns
+/// `None` where it names neither a model nor an effort. Fails with
+/// `WrongValue`, or with `MissingKey` for an effort without a model.
+fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleModel>, ParseError> {
+    let model_path = with_section(path, MODEL_KEY);
+    let model_expected = format!(
+        "one word, which is the name of a model or `{SESSION_MODEL}` for the session's own model"
+    );
+    let model = value_of(m, MODEL_KEY)
+        .map(|n| parse_scalar(text, &model_path, &n, &model_expected, parse_subagent_model))
+        .transpose()?;
+    let effort_path = with_section(path, EFFORT_KEY);
+    let efforts: Vec<&str> = Effort::ALL.iter().map(|e| e.word()).collect();
+    let effort_expected = format!("one of {}", efforts.join(", "));
+    let effort = value_of(m, EFFORT_KEY)
+        .map(|n| parse_scalar(text, &effort_path, &n, &effort_expected, Effort::from_word))
+        .transpose()?;
+    match (model, effort) {
+        (Some(model), effort) => Ok(Some(RoleModel { model, effort })),
+        (None, None) => Ok(None),
+        // Running the effort on the session's model would pick a model that
+        // the user did not name, and `model: session` says that.
+        (None, Some(_)) => Err(ParseError::MissingKey {
+            key: model_path,
+            line: line_of(text, m.byte_range()),
+        }),
+    }
+}
+
+/// Parses the section `models`. Fails with the first parse error in the
+/// order of the agents and the roles.
+fn parse_role_models(
+    text: &str,
+    root: &Mapping,
+) -> Result<BTreeMap<(CodingAgent, SubagentRole), RoleModel>, ParseError> {
+    let mut role_models = BTreeMap::new();
+    let agent_names = CodingAgent::all().map(CodingAgent::as_str);
+    let Some(models) = parse_section(text, root, MODELS_SECTION, MODELS_SECTION, &agent_names)?
+    else {
+        return Ok(role_models);
+    };
+    let role_names: Vec<&str> = SubagentRole::ALL.iter().map(|r| r.word()).collect();
+    for coding_agent in CodingAgent::all() {
+        let agent_path = with_section(MODELS_SECTION, coding_agent.as_str());
+        let Some(roles) = parse_section(
+            text,
+            &models,
+            coding_agent.as_str(),
+            &agent_path,
+            &role_names,
+        )?
+        else {
+            continue;
+        };
+        for &role in SubagentRole::ALL {
+            let path = with_section(&agent_path, role.word());
+            let keys = parse_section(text, &roles, role.word(), &path, &[MODEL_KEY, EFFORT_KEY])?;
+            let role_model = keys
+                .map(|m| parse_role_model(text, &m, &path))
+                .transpose()?;
+            if let Some(role_model) = role_model.flatten() {
+                role_models.insert((coding_agent, role), role_model);
+            }
+        }
+    }
+    Ok(role_models)
+}
+
 /// Parses the settings from a parsed file. Fails with the first parse
-/// error.
+/// error, in the order that `parse_user_settings` gives.
 fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
     // A `bind` outside its section is unknown at the top of the file, so it
     // does not pass without effect.
-    let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION])? else {
+    let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
         return Ok(UserSettings::default());
     };
     let server_keys = UserSettingsKey::SERVER_KEYS.map(UserSettingsKey::name);
-    let Some(server) = parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)?
-    else {
-        return Ok(UserSettings::default());
+    let server = match parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)? {
+        Some(server) => UserSettings {
+            bind: parse_bind_key(text, &server)?,
+            public_url: parse_public_url_key(text, &server)?,
+            hosts: parse_hosts_key(text, &server)?,
+            ..UserSettings::default()
+        },
+        None => UserSettings::default(),
     };
     Ok(UserSettings {
-        bind: parse_bind_key(text, &server)?,
-        public_url: parse_public_url_key(text, &server)?,
-        hosts: parse_hosts_key(text, &server)?,
+        role_models: parse_role_models(text, &root)?,
+        ..server
     })
 }
 
-/// Reads the settings from the text of a settings file. Fails with the
-/// first parse error of the text.
+/// Parses the text of the user's settings file. Fails with the first parse
+/// error of the text: one in the form of the file, then one in the keys of
+/// the server, then one in the models of the roles.
 pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
     parse_settings(text, &parse_strict_yaml(text)?)
 }
