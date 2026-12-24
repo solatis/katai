@@ -667,7 +667,15 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     // log, so that each new read of the projection fails. Only the rights
     // make a read fail on demand. The writer keeps its file open, so its
     // writes still go through.
+    //
+    // 1. It appends `a`, which the projection folds.
+    // 2. It takes the rights and appends `b`, whose line lands and whose
+    //    read fails, and then `c`, which writes nothing.
+    // 3. It gives the rights back and appends `d`. The projection reads
+    //    again and folds `b` and `d`.
     use crate::state::tests::without_permissions;
+
+    // 1. append a line that is read
     let tmp = TempDir::new().unwrap();
     let data = tmp.path().join("data");
     let rt = Runtime::new().unwrap();
@@ -679,6 +687,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         rt.block_on(query(&root_queries, RootQuery::RepositoryAt(path_of(name))))
             .unwrap()
     };
+
+    // 2. append while no read succeeds
     let mut ran = false;
     without_permissions(&data, || {
         ran = true;
@@ -698,6 +708,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     if !ran {
         return;
     }
+
+    // 3. append with the rights back
     rt.block_on(logs.append_root(seen("d"), an_origin()))
         .unwrap();
     assert!(answer("a").is_some() && answer("b").is_some() && answer("d").is_some());
