@@ -46,15 +46,15 @@ pub enum RequestError {
     /// No connection was made, no whole response came in time, or its body
     /// is not the answer.
     NoValidResponse(reqwest::Error),
-    /// The server answered with the error status `status`, and with a reason
-    /// where it is katai's own refusal of the request.
+    /// The server answered with the error status `status`. `reason` is there
+    /// where the body is an `ErrorResponse`, as a route of the API sends it.
     Refused {
         status: StatusCode,
         reason: Option<String>,
     },
 }
 
-/// Why a command could not reach the server.
+/// Why a command got no answer to its request from the server.
 #[derive(Debug)]
 pub enum ClientError {
     Settings(SettingsError),
