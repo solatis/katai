@@ -169,8 +169,6 @@ names in record
 - There is no status `landed`. A pull request that is merged while its
   work item is not yet `merged` is read from GitHub and from the unit's
   events.
-- **A pull request that was merged outside the stages is still backported**
-  (owner, 2026-12-20).
 - **The codebase analysis is ported** (owner, 2026-12-15). It is the
   skill `katai-codebase-analysis`, which runs when the owner types it or
   asks for it, also outside a stage, with its steps as

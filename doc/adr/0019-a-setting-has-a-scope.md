@@ -47,6 +47,9 @@ which only the seed read, or it was asked again and kept nowhere:
   repository.** No step asks for one of them per work item.
 - **The base is a setting of the repository** that a unit or a work item
   may give a value of its own, and every stage that needs it reads it.
+- **A unit merges into one branch, its base** (owner, 2026-12-24). A
+  cherry-pick to another branch is an instruction of the user to the agent,
+  which katai neither keeps nor checks.
 - **The model of each role of a subagent, with its optional effort, is a
   setting of the user**, asked by the install or by `setup`.
 - **Which rule wins where the repository's rules and katai's disagree, and
@@ -68,6 +71,11 @@ which only the seed read, or it was asked again and kept nowhere:
   asked 7 times and answered the same way each time.
 - **The model of a role asked by the first seed.** Rejected by the owner
   with the design (owner, 2026-12-18): it is a fact about the user.
+- **A list of release lines that every work item lands on, or a list with a
+  rule per line.** Rejected by the owner (owner, 2026-12-24): a cherry-pick
+  is outside the scope of katai for now. The owner gives up the decision of
+  2026-12-20 that katai also backports a pull request that was merged outside
+  the stages.
 
 ## Consequences
 
@@ -83,3 +91,5 @@ which only the seed read, or it was asked again and kept nowhere:
   ones that a step of it asks. A setting that is not asked at `setup` is
   asked at the step that needs it, so the owner meets such a question in
   the middle of a stage.
+- Release lines may come back as a feature of their own: "This could be
+  considered in the future" (owner, 2026-12-24).
