@@ -72,9 +72,9 @@ impl DrawnHost {
     }
 }
 
-/// The words that the file has for the agents, the roles and the efforts.
-/// They are written out here and not taken from the program, so that a
-/// changed word fails a test.
+// The words that the file has for the agents, the roles and the efforts.
+// They are written out here and not taken from the program, so that a changed
+// word fails a test.
 const AGENT_WORDS: [&str; 2] = ["claude-code", "codex"];
 const ROLE_WORDS: [&str; 4] = ["explore", "trace", "judge", "developer"];
 const EFFORT_WORDS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -581,8 +581,9 @@ proptest! {
         wrong in any::<Index>(),
     ) {
         let Layout { mut lines, bind, public_url, hosts, roles, .. } = file.lines();
-        // Each line that holds a value, with its key, its indentation up to
-        // the value and the texts that the key refuses.
+        // Each entry is a line that holds a value. It holds the key, the
+        // line, the text of the line up to the value, and the values that
+        // the key refuses.
         let server_lines = [
             bind.map(|l| ("server.bind".to_owned(), l, "  bind: ", vec!["yes", "localhost:5282", "127.0.0.1"])),
             // `http://./` is a URL whose host names no host.
@@ -632,9 +633,9 @@ proptest! {
         place in any::<Index>(),
     ) {
         let Layout { mut lines, server, models, agents, roles, .. } = file.lines();
-        // Each place that a key can go to: the line that it goes below, its
-        // indentation, its path up to its name, and the keys that the error
-        // lists.
+        // Each entry is a place that a key can go to. It holds the line that
+        // the key goes below, its indentation, its path up to its name, and
+        // the keys that the error lists.
         let top = (file.top_comments, "", String::new(), vec!["server".to_owned(), "models".to_owned()]);
         let places: Vec<_> = [
             Some(top),
@@ -739,7 +740,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             known: known.iter().map(|&k| k.to_owned()).collect(),
         };
     let judge_keys = ["models.codex.judge.model", "models.codex.judge.effort"];
-    let rows: [(&str, &[u8], ParseError); 14] = [
+    let rows: [(&str, &[u8], ParseError); 16] = [
         ("bytes that are no UTF-8", b"server:\n  bind: \xff\n", ParseError::NotUtf8 { line: 2 }),
         // The parser misses the bracket where the text ends, on line 3.
         ("an unclosed bracket", b"server:\n  hosts: [katai.lan\n", not_yaml_at(3)),
@@ -789,6 +790,16 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             "an effort without a model",
             b"models:\n  codex:\n    judge:\n      effort: high\n",
             ParseError::MissingKey { key: "models.codex.judge.model".to_owned(), line: 4 },
+        ),
+        (
+            "an effort without a model in flow style, below its bracket",
+            b"models:\n  codex:\n    judge: {\n      effort: high}\n",
+            ParseError::MissingKey { key: "models.codex.judge.model".to_owned(), line: 3 },
+        ),
+        (
+            "a role with a tag",
+            b"models:\n  codex:\n    judge: !!map {model: opus}\n",
+            expected_mapping(Some("models.codex.judge"), 3, &judge_keys),
         ),
     ];
     for (name, bytes, expected) in rows {
@@ -976,11 +987,10 @@ impl DrawnChange {
         )
     }
 
-    /// Returns the comments on the roles of the file: those that it must
-    /// still hold after the change, and those that go. A removed role takes
-    /// the comments beside it and inside it along, and a removed effort the
-    /// comment beside the effort.
-    fn role_comments_after(&self, file: &DrawnFile) -> (Vec<String>, Vec<String>) {
+    /// Returns each comment on a role of the file, with whether it stays. A
+    /// removed role takes the comments beside it and inside it along. A
+    /// removed effort takes the comment beside it along.
+    fn role_comments(&self, file: &DrawnFile) -> Vec<(String, bool)> {
         let comments = file.roles.iter().flat_map(|(words, role)| {
             let (agent, name) = words;
             let new = &self.roles[words];
@@ -1003,19 +1013,16 @@ impl DrawnChange {
             .into_iter()
             .chain(effort)
         });
-        let (kept, gone): (Vec<_>, Vec<_>) = comments.partition(|(_, stays)| *stays);
-        let texts = |v: Vec<(String, bool)>| v.into_iter().map(|(text, _)| text).collect();
-        (texts(kept), texts(gone))
+        comments.collect()
     }
 
-    /// Returns the comments outside the roles that the file must still hold
-    /// after the change: every comment on a line of its own, and the comment
-    /// beside each value that the change does not remove.
-    fn comments_after(&self, file: &DrawnFile) -> Vec<String> {
-        let mut kept: Vec<String> = (0..file.top_comments)
-            .map(|i| format!("# top {i}"))
+    /// Returns each comment outside the roles, with whether it stays. Only a
+    /// removed value takes a comment along, the one beside it.
+    fn other_comments(&self, file: &DrawnFile) -> Vec<(String, bool)> {
+        let mut comments: Vec<(String, bool)> = (0..file.top_comments)
+            .map(|i| (format!("# top {i}"), true))
             .collect();
-        kept.push("# end".to_owned());
+        comments.push(("# end".to_owned(), true));
         if let Some(server) = &file.server {
             // A key without a value is absent for the change, so a removal
             // leaves its line.
@@ -1024,23 +1031,19 @@ impl DrawnChange {
                 (DrawnKey::Named(..), NewValue::Removed)
             );
             if !matches!(server.bind, DrawnKey::Absent) {
-                kept.push("# above bind".to_owned());
-                if !bind_goes {
-                    kept.push("# beside bind".to_owned());
-                }
+                comments.push(("# above bind".to_owned(), true));
+                comments.push(("# beside bind".to_owned(), !bind_goes));
             }
             let url_goes = matches!(
                 (&server.public_url, &self.public_url),
                 (DrawnKey::Named(..), NewValue::Removed)
             );
             if !matches!(server.public_url, DrawnKey::Absent) {
-                kept.push("# above public_url".to_owned());
-                if !url_goes {
-                    kept.push("# beside public_url".to_owned());
-                }
+                comments.push(("# above public_url".to_owned(), true));
+                comments.push(("# beside public_url".to_owned(), !url_goes));
             }
             if !server.hosts.is_empty() {
-                kept.push("# above hosts".to_owned());
+                comments.push(("# above hosts".to_owned(), true));
             }
         }
         for (i, h) in file.hosts().iter().enumerate() {
@@ -1048,11 +1051,9 @@ impl DrawnChange {
                 .hosts
                 .as_ref()
                 .map_or(HostFate::Stays, |(fates, _)| fates[i]);
-            if fate != HostFate::Removed {
-                kept.push(format!("# beside {}", h.name));
-            }
+            comments.push((format!("# beside {}", h.name), fate != HostFate::Removed));
         }
-        kept
+        comments
     }
 }
 
@@ -1162,14 +1163,8 @@ proptest! {
             TextChange::Changed { text, .. } => text,
             _ => text,
         };
-        let (kept, gone) = drawn.role_comments_after(&file);
-        for comment in drawn.comments_after(&file).iter().chain(&kept) {
-            prop_assert!(new_text.contains(comment), "{} is gone from {:?}", comment, new_text);
-        }
-        // ADR-7 says which comments go with a role and with its effort. It
-        // says nothing of a removed key of the server.
-        for comment in &gone {
-            prop_assert!(!new_text.contains(comment), "{} is still in {:?}", comment, new_text);
+        for (comment, stays) in drawn.other_comments(&file).iter().chain(&drawn.role_comments(&file)) {
+            prop_assert_eq!(new_text.contains(comment), *stays, "{} in {:?}", comment, new_text);
         }
         if file.crlf {
             prop_assert!(!new_text.replace("\r\n", "").contains('\n'), "{:?}", new_text);
@@ -1190,7 +1185,8 @@ proptest! {
         // names the key, and whether the caller's read of it is stale.
         named in any::<[bool; 3]>(),
         stale in any::<[bool; 3]>(),
-        // The same two per role, and what a stale read of the role gives.
+        // Each entry says the same two things of a role, and holds what a
+        // stale read of the role gives.
         roles in prop::collection::vec(
             (any::<bool>(), any::<bool>(), prop::option::of(drawn_role_value())),
             every_role().count(),
@@ -1208,7 +1204,7 @@ proptest! {
         // of `hosts` change no list: they remove a name that is not listed
         // and rename it to itself.
         let unlisted = host("not-listed.lan");
-        // Each named role with whether its read is stale, and with its
+        // Each entry holds a named role, whether its read is stale, and its
         // change.
         let role_changes: Vec<_> = every_role()
             .zip(&roles)
