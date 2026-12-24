@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use uuid::{NoContext, Uuid};
 
 use crate::folders::{ResolvedPath, WorkUnitKey};
+use crate::word_enum::WordEnum;
 
 mod repository;
 mod run;
@@ -115,11 +116,29 @@ impl ArtifactVersionId {
     }
 }
 
+/// Why a text is no effort.
+#[derive(Debug)]
+pub struct NotAnEffort {
+    pub given: String,
+}
+
+impl fmt::Display for NotAnEffort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let words: Vec<_> = Effort::ALL.iter().map(|e| e.word()).collect();
+        write!(
+            f,
+            "`{}` is no effort, which is one of {}",
+            self.given,
+            words.join(", ")
+        )
+    }
+}
+
 /// How hard an agent was asked to reason, on katai's own scale. The code
 /// that speaks to one coding agent turns that agent's own value into a
 /// step of the scale (ADR-5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum Effort {
     None,
     Minimal,
@@ -128,6 +147,44 @@ pub enum Effort {
     High,
     XHigh,
     Max,
+}
+
+impl WordEnum for Effort {
+    const ALL: &'static [Self] = &[
+        Self::None,
+        Self::Minimal,
+        Self::Low,
+        Self::Medium,
+        Self::High,
+        Self::XHigh,
+        Self::Max,
+    ];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::XHigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+}
+
+impl TryFrom<String> for Effort {
+    type Error = NotAnEffort;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Self::from_word(&s).ok_or(NotAnEffort { given: s })
+    }
+}
+
+impl From<Effort> for String {
+    fn from(e: Effort) -> Self {
+        e.word().to_owned()
+    }
 }
 
 /// The coding agent's session that caused an event, or that calls a command.

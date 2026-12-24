@@ -16,9 +16,10 @@ use askama::Template;
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
     SharedRules, Slug, Source, Stage, StateKey, StateValue, StepDefinition, StepTexts,
-    StepTransition, Target, Token, UntypedKey, WordEnum, render_text, step_named,
+    StepTransition, Target, Token, UntypedKey, render_text, step_named,
 };
 use crate::adapter::Capability;
+use crate::word_enum::WordEnum;
 
 /// The owner's answer to `Ask`, given once per work item: one of three
 /// listed words.

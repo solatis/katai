@@ -88,6 +88,7 @@ mod state;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;
+mod word_enum;
 
 use std::error::Error;
 use std::io::{self, Write as _};

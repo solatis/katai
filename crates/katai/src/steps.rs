@@ -31,6 +31,7 @@ use askama::Template;
 
 use crate::adapter::Capabilities;
 use crate::slug::Slug;
+use crate::word_enum::WordEnum;
 
 pub mod format;
 pub mod test_stage;
@@ -54,21 +55,11 @@ pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
     }
 }
 
-/// An enum whose values the agent picks by listed words, such as the test
-/// stage's choice, whose words are `first`, `second` and `third`. `ALL`
-/// lists every value, and `word` names each value in a `match`.
-/// An enum that implements it is a value of the run state through the impl
-/// below. The enum of the settings file's keys, `settings::UserSettingsKey`,
-/// has the same form with its own `ALL` and `name`. It does not implement
-/// this trait, because no option of a call holds a settings key.
-pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
-    const ALL: &'static [Self];
-    fn word(self) -> &'static str;
-}
-
+/// An enum of listed words is a value of the run state, such as the test
+/// stage's choice, whose words are `first`, `second` and `third`.
 impl<T: WordEnum> StateValue for T {
     fn parse(text: &str) -> Option<Self> {
-        T::ALL.iter().copied().find(|v| v.word() == text)
+        T::from_word(text)
     }
 
     fn to_text(&self) -> String {

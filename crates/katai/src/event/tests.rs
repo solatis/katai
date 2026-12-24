@@ -119,15 +119,7 @@ pub(crate) fn copy_fixture(name: &str, path: &Path) -> Vec<u8> {
 }
 
 fn an_effort() -> impl Strategy<Value = Effort> {
-    prop::sample::select(vec![
-        Effort::None,
-        Effort::Minimal,
-        Effort::Low,
-        Effort::Medium,
-        Effort::High,
-        Effort::XHigh,
-        Effort::Max,
-    ])
+    prop::sample::select(Effort::ALL)
 }
 
 pub(crate) fn an_agent() -> impl Strategy<Value = AgentSession> {
@@ -932,6 +924,36 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         "\n",
     );
     assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
+}
+
+/// The words of a stored effort are those of ADR-5. They are written out
+/// here, because a round trip of drawn values would pass with any other
+/// words.
+#[test]
+fn an_effort_keeps_its_stored_word() {
+    let rows = [
+        ("none", Effort::None),
+        ("minimal", Effort::Minimal),
+        ("low", Effort::Low),
+        ("medium", Effort::Medium),
+        ("high", Effort::High),
+        ("xhigh", Effort::XHigh),
+        ("max", Effort::Max),
+    ];
+    for (word, effort) in rows {
+        let line = changed(
+            WORK_UNIT_LINE,
+            r#""effort":"medium""#,
+            &format!(r#""effort":"{word}""#),
+        );
+
+        let r = read_line(line.as_bytes(), &work_unit(41)).unwrap();
+
+        let read = r.meta.agent.as_ref().and_then(|a| a.effort);
+        assert_eq!(read, Some(effort), "{word}");
+        let written = String::from_utf8(r.to_line().unwrap()).unwrap();
+        assert_eq!(written, format!("{line}\n"), "{word}");
+    }
 }
 
 /// A row of the table of written lines: its name, the event, and two parts
