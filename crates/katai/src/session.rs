@@ -38,19 +38,6 @@ impl fmt::Display for SessionError {
 
 impl Error for SessionError {}
 
-/// Returns the session with the id `id` in the agent that adapter `a`
-/// stands for. Its version, model and effort stay unknown, because a
-/// variable carries only the id.
-fn session_of(a: &dyn Adapter, id: String) -> Agent {
-    Agent {
-        name: a.name().to_owned(),
-        session: id,
-        version: None,
-        model: None,
-        effort: None,
-    }
-}
-
 /// Decides which session calls a command from `variables`, each adapter with
 /// the raw value of its variable. A value that is empty or not UTF-8 counts
 /// as not set. Returns no session where none is set and the session of the
@@ -80,7 +67,7 @@ fn calling_session(
         });
     }
     // The guard above leaves at most one entry, which `pop` takes.
-    Ok(set.pop().map(|(a, id)| session_of(a, id)))
+    Ok(set.pop().map(|(a, id)| Agent::new(a.name().to_owned(), id)))
 }
 
 /// Reads which session calls this command from the environment: the agent

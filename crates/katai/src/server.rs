@@ -188,13 +188,10 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
     }
     // One header alone is refused. Taken for no session, the call would be
     // recorded without the session that made it.
-    Ok(Some(Agent {
-        name: session_header_text(AGENT_HEADER, name)?,
-        session: session_header_text(SESSION_HEADER, session)?,
-        version: None,
-        model: None,
-        effort: None,
-    }))
+    Ok(Some(Agent::new(
+        session_header_text(AGENT_HEADER, name)?,
+        session_header_text(SESSION_HEADER, session)?,
+    )))
 }
 
 /// The answer to the request of `katai status`.

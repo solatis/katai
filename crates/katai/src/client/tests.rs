@@ -562,18 +562,6 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
     }
 }
 
-/// Returns the session `session` of the agent `name`, as a command reads it
-/// from its environment.
-fn a_session(name: &str, session: &str) -> Agent {
-    Agent {
-        name: name.to_owned(),
-        session: session.to_owned(),
-        version: None,
-        model: None,
-        effort: None,
-    }
-}
-
 /// Returns a server at `address` as `discover_server` returns it after the
 /// greeting.
 fn discovered_at(address: SocketAddr) -> DiscoveredServer {
@@ -591,7 +579,7 @@ fn discovered_at(address: SocketAddr) -> DiscoveredServer {
 /// at an end of a header's value.
 fn drawn_calling_session() -> impl Strategy<Value = Option<Agent>> {
     let id = r"[^\p{Cc} ]([^\p{Cc}]{0,20}[^\p{Cc} ])?";
-    prop::option::of(("[a-z-]{1,12}", id).prop_map(|(n, s)| a_session(&n, &s)))
+    prop::option::of(("[a-z-]{1,12}", id).prop_map(|(name, session)| Agent::new(name, session)))
 }
 
 /// How many sessions the property of the status draws. It is lower than the
@@ -622,7 +610,7 @@ proptest! {
     fn an_id_that_no_header_takes_is_refused_in_one_line(
         id in drawn_id_with_a_control_character(),
     ) {
-        let caller = a_session("codex", &id);
+        let caller = Agent::new("codex".to_owned(), id);
         let e = session_headers(&caller).unwrap_err();
         prop_assert!(matches!(&e, ClientError::InvalidSessionId(a) if *a == caller), "{:?}", e);
         let line = e.to_string();
@@ -694,7 +682,7 @@ fn a_request_that_fails_says_why_in_one_line() {
         FailingRow {
             name: "a real server that refuses an empty id",
             address: bound,
-            caller: Some(a_session("codex", "")),
+            caller: Some(Agent::new("codex".to_owned(), String::new())),
             is_expected: |e| {
                 matches!(
                     e,

@@ -149,6 +149,20 @@ pub struct Agent {
     pub effort: Option<Effort>,
 }
 
+impl Agent {
+    /// Returns the session `session` of the agent `name`, with no version,
+    /// model or effort. A variable or a header carries none of the three.
+    pub fn new(name: String, session: String) -> Self {
+        Self {
+            name,
+            session,
+            version: None,
+            model: None,
+            effort: None,
+        }
+    }
+}
+
 /// The cause of an event: the event that it is a direct answer to, and
 /// the first event of that chain (ADR-5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

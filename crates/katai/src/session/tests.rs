@@ -59,7 +59,7 @@ fn adapters_with_values(
 
 /// Builds the expected session of the agent named `name` with the id `id`,
 /// with no version, model or effort. The test writes it out, so that the
-/// expected value does not come from `session_of`, which the test checks.
+/// expected value does not come from `Agent::new`, which the test checks.
 fn expected_session(name: &str, id: &str) -> Agent {
     Agent {
         name: name.to_owned(),
