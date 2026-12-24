@@ -94,7 +94,8 @@ fn describe_expected_field(f: PlanHeaderField) -> String {
 /// Splits a line of the header into its key and its value, without the
 /// whitespace around the value. The key is all that stands before the colon,
 /// so `Branch : x` has the unknown key `Branch ` with a space. Returns `None`
-/// where the line has no colon or nothing in front of it.
+/// where the line has no colon or no word in front of it, because an error
+/// of an unknown key would then name no key.
 fn split_line(line: &str) -> Option<(&str, &str)> {
     // The first colon ends the key, because a title such as
     // `feat(plans): read the header` has a colon of its own.
