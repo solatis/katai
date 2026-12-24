@@ -347,10 +347,10 @@ pub enum ParseError {
     /// A section or the header of a plan lacks `key`, which it needs. For a
     /// section, `line` is the line of its first key, or of its `{` in flow
     /// style, and `key` is the key's name with its section. For a header,
-    /// `line` is the line of the plan's first heading, or the one after the
-    /// last line where the plan has no heading.
+    /// `parse_plan_header` says which line it is.
     MissingKey { key: String, line: usize },
-    /// A line of a plan's header has no colon, or nothing in front of it.
+    /// A line of a plan's header has no colon, or only whitespace in front of
+    /// it.
     MalformedLine { line: usize, text: String },
     /// The header of a plan has a second line with the known key `key`, and
     /// `line` is that second line. A settings file gives `NotYaml` for this,
