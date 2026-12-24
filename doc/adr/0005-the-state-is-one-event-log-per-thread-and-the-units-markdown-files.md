@@ -240,10 +240,11 @@ forgotten at a restart is in the server's memory alone.
   not at all, so no reply exists without its answers, and nothing has to
   be written in two places at once. A command writes a second event only
   where each stands by itself:
-  - The first that the program sees of a session or of a repository, and a
-    change of how a session is reached, is an event of the root log,
-    written before the event of the unit. A crash between the
-    two leaves a session that is known and has done nothing.
+  - The first that the program sees of a session, the first time that a
+    command starts something in a repository, and a change of how a session
+    is reached are events of the root log, written before the event of the
+    unit. A crash between the two leaves a session or a repository that is
+    known and has done nothing.
   - A reply that a command prints for the session that holds the unit
     is read by an event after the print
     ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
@@ -536,8 +537,9 @@ forgotten at a restart is in the server's memory alone.
   name that the first spelling gave it, also where a later call spells the
   path in another case. A request looks for the
   repository before it records it. Two requests at one moment may write two
-  events, and the first one counts (owner, 2026-12-24). A command that only
-  reads records no repository. A folder that is no
+  events, and the first one counts (owner, 2026-12-24). A request that is
+  tried again after a failed read can also write a second event. A command
+  that only reads records no repository. A folder that is no
   repository gets a name of the same form, from its own path. A linked worktree
   names the repository of its main checkout. A repository without a main
   checkout, such as a bare clone with linked worktrees, is refused with one
