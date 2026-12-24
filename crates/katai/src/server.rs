@@ -204,9 +204,9 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
 /// The answer to the request of `katai status`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusResponse {
-    /// The calling agent that the server read from the request, which shows
-    /// the user that it arrived. An event of the log calls this field `agent`
-    /// too.
+    /// The calling agent as the server read it from the request. It shows the
+    /// user that the agent's name and session reached the server. An event of
+    /// the log calls this field `agent` too.
     pub(crate) agent: Option<AgentSession>,
 }
 
