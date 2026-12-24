@@ -133,10 +133,10 @@ impl fmt::Display for NotAnEffort {
     }
 }
 
-/// How hard an agent was asked to reason, on katai's own scale. The code
-/// that speaks to one coding agent turns that agent's own value into a
-/// step of the scale (ADR-5). An event and the user's settings file name a
-/// step by the same word.
+/// How hard an agent was asked to reason, on katai's own scale (ADR-5). An
+/// event and the user's settings file name a step of the scale by the same
+/// word. An agent's own value, where it differs, is turned into a step by the
+/// code that speaks to that agent, and no such code exists yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum Effort {
