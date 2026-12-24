@@ -22,12 +22,23 @@ use crate::typed_key::TextSerializable;
 
 // Drawn files
 
-/// Returns the documented settings that a repository may give, or those that
-/// it may not give.
-fn documented(for_repository: bool) -> Vec<&'static DocumentedSetting> {
+fn may_be_of_repository(d: &DocumentedSetting) -> bool {
+    d.scopes.contains(&SettingScope::Repository)
+}
+
+/// Returns the documented settings that a repository may give.
+fn repository_documented() -> Vec<&'static DocumentedSetting> {
     DOCUMENTED
         .iter()
-        .filter(|d| d.scopes.contains(&SettingScope::Repository) == for_repository)
+        .filter(|d| may_be_of_repository(d))
+        .collect()
+}
+
+/// Returns the documented settings that no repository may give.
+fn other_documented() -> Vec<&'static DocumentedSetting> {
+    DOCUMENTED
+        .iter()
+        .filter(|d| !may_be_of_repository(d))
         .collect()
 }
 
@@ -62,7 +73,7 @@ type DrawnSetting = (&'static str, DrawnKey<&'static str>);
 /// Draws what a file holds for each setting that a repository may give, in any
 /// order.
 fn drawn_repository_file() -> impl Strategy<Value = Vec<DrawnSetting>> {
-    documented(true)
+    repository_documented()
         .into_iter()
         .map(|d| (Just(d.name), drawn_key(select(d.texts))))
         .collect::<Vec<_>>()
@@ -120,7 +131,7 @@ enum WrongLine {
 /// Draws a wrong line. A list and a mapping are no value of any setting. A
 /// model is a setting that only the user gives.
 fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
-    let value = select(documented(true)).prop_flat_map(|d| {
+    let value = select(repository_documented()).prop_flat_map(|d| {
         prop_oneof![
             2 => d.wrong_text.prop_map(|text| in_double_quotes(&text)),
             1 => Just("[a, b]".to_owned()),
@@ -132,7 +143,7 @@ fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
         })
     });
     let key = prop_oneof![
-        select(documented(false)).prop_map(|d| d.name.to_owned()),
+        select(other_documented()).prop_map(|d| d.name.to_owned()),
         "[a-z]{1,8}".prop_filter("the key is a setting", |k| {
             DOCUMENTED.iter().all(|d| d.name != k)
         }),
@@ -169,7 +180,7 @@ proptest! {
                 ParseError::UnknownKey {
                     key,
                     line,
-                    known_keys: documented(true).iter().map(|d| d.name.to_owned()).collect(),
+                    known_keys: repository_documented().iter().map(|d| d.name.to_owned()).collect(),
                 },
             ),
         };
@@ -404,7 +415,7 @@ type WrongRow = (
 );
 
 fn wrong_rows() -> [WrongRow; 10] {
-    let repository_keys: Vec<&str> = documented(true).iter().map(|d| d.name).collect();
+    let repository_keys: Vec<&str> = repository_documented().iter().map(|d| d.name).collect();
     let unknown_key = |key: &str, line, known_keys: &[&str]| ParseError::UnknownKey {
         key: key.to_owned(),
         line,
