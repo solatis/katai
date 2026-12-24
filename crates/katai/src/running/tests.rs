@@ -88,7 +88,8 @@ fn line_count(path: &Path) -> usize {
 }
 
 /// Asks the root log's projection, through its mailbox `queries`, for the
-/// repository of each of `streams`. The answer has to be the repository that
+/// repository of each of `streams`, the drawn events of one main checkout
+/// each. The answer has to be the repository that
 /// the stream's first event names, or none where that event is not yet among
 /// `events`, the events that the log holds.
 fn check_root(
