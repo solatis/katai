@@ -16,7 +16,7 @@ use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
 use crate::folders::FoldersError;
 use crate::programs::Git;
-use crate::settings::tests::{DrawnKey, Quotes, agent_named, drawn_key, join_lines, quoted};
+use crate::settings::tests::{DrawnKey, Quotes, drawn_key, find_agent_by_name, join_lines, quoted};
 use crate::stage_settings::MERGE_STYLE;
 use crate::stage_settings::tests::{DOCUMENTED, DocumentedSetting};
 use crate::typed_key::TextSerializable;
@@ -234,7 +234,7 @@ impl Scratch {
     /// value at the scope of the work unit and no plan.
     fn sources(&self) -> SettingSources<'_> {
         SettingSources {
-            coding_agent: agent_named("claude-code"),
+            coding_agent: find_agent_by_name("claude-code"),
             user_settings_file: &self.user_file,
             main_checkout: &self.main_checkout,
             work_unit_settings: LayeredSettings::default(),
@@ -336,7 +336,7 @@ models:
     ];
     for (name, expected) in rows {
         let settings = load_settings(SettingSources {
-            coding_agent: agent_named(name),
+            coding_agent: find_agent_by_name(name),
             ..scratch.sources()
         })
         .unwrap();
