@@ -1,7 +1,8 @@
 //! The tests of the stages' settings. No command reads a setting of a stage
 //! yet, and the functions touch nothing outside the process, so the tests are
-//! unit tests of these functions. The tests of `setting_sources` draw the
-//! values of a file from the table `DOCUMENTED` too.
+//! unit tests of these functions. The table `DOCUMENTED` writes each setting
+//! out as the stages document has it, with texts that it takes. The tests of
+//! `setting_sources` draw the values of a file from it too.
 
 use std::collections::BTreeSet;
 
