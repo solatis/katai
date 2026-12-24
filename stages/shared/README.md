@@ -17,4 +17,5 @@ whose step or options do not parse.
 - `doc/stages.md`, "The shared rules", says which step prints which file of
   `rules/`.
 - What a template may hold and how a list is written is in
-  `stages/test/README.md`, and holds here too.
+  `stages/test/README.md`, and holds here too. That a file quotes no block
+  other than a loop holds for this README as well.
