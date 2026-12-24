@@ -162,8 +162,9 @@ line with the session").
   so no request needs a field of its own for it. A request without both has no session, and
   a request with only one of them is refused. The answer to `katai status`
   gives the session in the form that an event of the log has for it, because
-  it is the same thing (owner, 2026-12-23). The routes of the adapter name
-  the session themselves
+  it is the same thing (owner, 2026-12-23). The commands of the adapter, such
+  as `katai session next`, send no such headers, because the path of their
+  route names the session
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **Realtime.** `katai message post` puts a message on the web and returns
   at once with the message's id. When the owner replies, the program
@@ -325,10 +326,9 @@ line with the session").
   session after a crash. Rejected by the owner (2026-12-22), who tells the
   session in words instead. What he gives up: a crash recovery that needs
   no words.
-- Finished text that the server writes and the command prints as it is,
-  which the agent that planned this recommended, because the server makes the
-  text of a step.
-  Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
+- An answer that is finished text, which the command prints as it is. The
+  agent that planned this recommended it, because the server makes the text
+  of a step. Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
   a newer server cannot show an older command anything new.
 - The calling session as a field of each request's body. Rejected: every
   request would need the field, and a request that only reads would need a
