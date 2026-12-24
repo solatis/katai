@@ -278,7 +278,7 @@ fn base_branch_from(s: SettingSources) -> Option<String> {
 #[test]
 fn each_scope_gives_its_value_from_its_file() {
     let scratch = Scratch::new();
-    // The unit is the one scope without a file: its values are handed in.
+    // The unit's values come from no file. The caller hands them in.
     let unit_values = || {
         let mut settings = LayeredSettings::default();
         let unit = SettingScope::WorkUnit;
@@ -529,7 +529,8 @@ fn a_file_that_cannot_be_read_is_named() {
             shown.contains(&file.display().to_string()),
             "{name}: {shown}"
         );
-        // The user can correct an unknown key only with the keys of the file.
+        // The error lists the keys that the file takes, so that the user can
+        // correct an unknown one.
         for e in &expected {
             if let ParseError::UnknownKey { known_keys, .. } = e {
                 for k in known_keys {
