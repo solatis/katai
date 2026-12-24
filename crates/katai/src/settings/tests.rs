@@ -7,7 +7,8 @@
 //! and `change_settings` in a temporary folder.
 //!
 //! The tests of the server use the generators of an address, a host name and
-//! a list of hosts too.
+//! a list of hosts too. The tests of the other modules that read a file use
+//! the drawn key, the quotes and the join of the lines.
 
 use super::*;
 use proptest::prelude::*;
@@ -25,16 +26,16 @@ use tempfile::TempDir;
 
 /// The quotes around a value in the file.
 #[derive(Debug, Clone, Copy)]
-enum Quotes {
+pub(crate) enum Quotes {
     None,
     Single,
     Double,
 }
 
-/// What a drawn file holds for `bind`, for `public_url` or for the effort of
-/// a role.
+/// What a drawn file holds for one key, such as `bind` or the effort of a
+/// role.
 #[derive(Debug, Clone)]
-enum DrawnKey<T> {
+pub(crate) enum DrawnKey<T> {
     /// The file has no line for the key.
     Absent,
     /// The file has the key with no value, as `bind:`.
@@ -147,12 +148,17 @@ struct RoleLayout {
     effort: Option<usize>,
 }
 
-fn quoted(text: &str, q: Quotes) -> String {
+pub(crate) fn quoted(text: &str, q: Quotes) -> String {
     match q {
         Quotes::None => text.to_owned(),
         Quotes::Single => format!("'{text}'"),
         Quotes::Double => format!("\"{text}\""),
     }
+}
+
+/// Joins `lines` into a text in which each line has the end `line_end`.
+pub(crate) fn join_lines(lines: &[String], line_end: &str) -> String {
+    lines.iter().flat_map(|l| [l.as_str(), line_end]).collect()
 }
 
 /// Appends the two lines of a key, its comment and its value, and returns
@@ -321,8 +327,7 @@ impl DrawnFile {
 
     /// Joins lines with the line end of this file.
     fn join(&self, lines: &[String]) -> String {
-        let end = if self.crlf { "\r\n" } else { "\n" };
-        lines.iter().flat_map(|l| [l.as_str(), end]).collect()
+        join_lines(lines, if self.crlf { "\r\n" } else { "\n" })
     }
 
     fn text(&self) -> String {
@@ -444,7 +449,7 @@ fn drawn_quotes() -> impl Strategy<Value = Quotes> {
     prop::sample::select(vec![Quotes::None, Quotes::Single, Quotes::Double])
 }
 
-fn drawn_key<T: Clone + std::fmt::Debug>(
+pub(crate) fn drawn_key<T: Clone + std::fmt::Debug>(
     value: impl Strategy<Value = T>,
 ) -> impl Strategy<Value = DrawnKey<T>> {
     prop_oneof![
@@ -910,11 +915,16 @@ fn every_role() -> impl Iterator<Item = RoleWords> {
         .flat_map(|agent| ROLE_WORDS.into_iter().map(move |role| (agent, role)))
 }
 
+/// Returns the coding agent with the name `name`.
+pub(crate) fn agent_named(name: &str) -> CodingAgent {
+    let found = CodingAgent::all().into_iter().find(|a| a.as_str() == name);
+    found.expect("the agent has an adapter")
+}
+
 /// Returns the agent and the role of the program that `words` name.
 fn agent_and_role(words: RoleWords) -> (CodingAgent, SubagentRole) {
     let (agent, role) = words;
-    let agent = CodingAgent::all().into_iter().find(|a| a.as_str() == agent);
-    (agent.unwrap(), SubagentRole::from_word(role).unwrap())
+    (agent_named(agent), SubagentRole::from_word(role).unwrap())
 }
 
 fn role_model(value: &RoleValue) -> RoleModel {

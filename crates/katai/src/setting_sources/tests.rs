@@ -14,6 +14,7 @@ use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
 use crate::programs::Git;
+use crate::settings::tests::{DrawnKey, Quotes, agent_named, drawn_key, join_lines, quoted};
 use crate::stage_settings::MERGE_STYLE;
 use crate::stage_settings::tests::{DOCUMENTED, DocumentedSetting};
 use crate::typed_key::TextSerializable;
@@ -45,46 +46,24 @@ fn in_double_quotes(text: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-/// Returns the ways to spell `text`, a text that a setting takes, on one line
-/// of a file.
-fn spellings_of(text: &str) -> Vec<String> {
-    let double = in_double_quotes(text);
-    if text.contains('\n') {
-        vec![double]
-    } else {
-        vec![text.to_owned(), format!("'{text}'"), double]
+/// Spells `text`, a text that a setting takes, on one line of a file.
+fn spelled(text: &str, q: Quotes) -> String {
+    match q {
+        Quotes::None | Quotes::Single if !text.contains('\n') => quoted(text, q),
+        // Only double quotes can hold a line end on one line.
+        _ => in_double_quotes(text),
     }
 }
 
-/// What a drawn file holds for one setting.
-#[derive(Clone, Debug)]
-enum DrawnKey {
-    /// The file has no line for the setting.
-    Absent,
-    /// The file has the key with no value, as `base_branch:`.
-    Bare,
-    /// The file writes the value `text` as `spelled`.
-    Named { text: &'static str, spelled: String },
-}
-
-fn drawn_key(d: &'static DocumentedSetting) -> impl Strategy<Value = (&'static str, DrawnKey)> {
-    let named = select(d.texts).prop_flat_map(|text| {
-        select(spellings_of(text)).prop_map(move |spelled| DrawnKey::Named { text, spelled })
-    });
-    let key = prop_oneof![
-        1 => Just(DrawnKey::Absent),
-        1 => Just(DrawnKey::Bare),
-        3 => named,
-    ];
-    (Just(d.name), key)
-}
+/// A setting by its name, and what a drawn file holds for it.
+type DrawnSetting = (&'static str, DrawnKey<&'static str>);
 
 /// Draws what a file holds for each setting that a repository may give, in any
 /// order.
-fn drawn_repository_file() -> impl Strategy<Value = Vec<(&'static str, DrawnKey)>> {
+fn drawn_repository_file() -> impl Strategy<Value = Vec<DrawnSetting>> {
     documented(true)
         .into_iter()
-        .map(drawn_key)
+        .map(|d| (Just(d.name), drawn_key(select(d.texts))))
         .collect::<Vec<_>>()
         .prop_shuffle()
 }
@@ -95,20 +74,15 @@ fn line_of_key(name: &str, spelled: &str) -> String {
 }
 
 /// Writes the lines of a file that holds `keys`, with a comment at its top.
-fn lines_of(keys: &[(&'static str, DrawnKey)]) -> Vec<String> {
+fn lines_of(keys: &[DrawnSetting]) -> Vec<String> {
     let lines = keys.iter().filter_map(|(name, key)| match key {
         DrawnKey::Absent => None,
         DrawnKey::Bare => Some(line_of_key(name, "")),
-        DrawnKey::Named { spelled, .. } => Some(line_of_key(name, spelled)),
+        DrawnKey::Named(text, q) => Some(line_of_key(name, &spelled(text, *q))),
     });
     std::iter::once("# the settings".to_owned())
         .chain(lines)
         .collect()
-}
-
-/// Joins `lines` into the text of a file.
-fn text_of_lines(lines: &[String]) -> String {
-    lines.iter().flat_map(|l| [l.as_str(), "\n"]).collect()
 }
 
 proptest! {
@@ -116,14 +90,14 @@ proptest! {
     fn a_repositorys_settings_read_as_the_file_names_them(file in drawn_repository_file()) {
         let mut expected = LayeredSettings::default();
         for (name, key) in &file {
-            if let DrawnKey::Named { text, .. } = key {
+            if let DrawnKey::Named(text, _) = key {
                 expected
                     .parse_and_insert(SettingScope::Repository, setting_named(name), text)
                     .expect("a documented text is a value of its setting");
             }
         }
 
-        let read = parse_repository_settings(&text_of_lines(&lines_of(&file)));
+        let read = parse_repository_settings(&join_lines(&lines_of(&file), "\n"));
         // The values have no `==`, because their types are not known. The
         // debug text shows each value with its name and scope, and nothing for
         // a setting that is missing.
@@ -200,18 +174,12 @@ proptest! {
         };
         lines.insert(position, wrong_line);
 
-        let error = parse_repository_settings(&text_of_lines(&lines)).err();
+        let error = parse_repository_settings(&join_lines(&lines, "\n")).err();
         prop_assert_eq!(error, Some(expected));
     }
 }
 
 // A repository on the disk
-
-/// Returns the coding agent with the name `name`.
-fn agent_named(name: &str) -> CodingAgent {
-    let found = CodingAgent::all().into_iter().find(|a| a.as_str() == name);
-    found.expect("the agent has an adapter")
-}
 
 /// A repository with one commit, and the paths of the files that a lookup
 /// reads, of which none exists at first.

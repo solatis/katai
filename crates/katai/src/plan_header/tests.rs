@@ -6,6 +6,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::programs::escape_control_characters;
+use crate::settings::tests::join_lines;
 
 /// The keys of the header. Every plan depends on them, so the test writes them
 /// out and does not take them from the program.
@@ -36,11 +37,6 @@ fn drawn_heading() -> impl Strategy<Value = String> {
 /// Draws the end of a line.
 fn drawn_line_end() -> impl Strategy<Value = &'static str> {
     proptest::sample::select(&["\n", "\r\n"])
-}
-
-/// Joins `lines` into a text in which each line has the end `line_end`.
-fn text_of(lines: &[String], line_end: &str) -> String {
-    lines.iter().flat_map(|l| [l.as_str(), line_end]).collect()
 }
 
 // A good header
@@ -88,7 +84,7 @@ proptest! {
             base: BranchName::parse(&base).expect("a drawn base is a branch"),
             pr_title: FreeText::parse(&title).expect("a drawn title is a text"),
         };
-        prop_assert_eq!(parse_plan_header(&text_of(&lines, line_end)), Ok(expected));
+        prop_assert_eq!(parse_plan_header(&join_lines(&lines, line_end)), Ok(expected));
     }
 }
 
@@ -314,7 +310,7 @@ proptest! {
 
         // 3. read the text
         // A draw without a mistake reads, and then no error is expected.
-        let errors = parse_plan_header(&text_of(&lines, line_end)).err().unwrap_or_default();
+        let errors = parse_plan_header(&join_lines(&lines, line_end)).err().unwrap_or_default();
         for e in &errors {
             let shown = e.to_string();
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
