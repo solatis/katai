@@ -9,8 +9,9 @@ Date: 2026-12-24
   and reasons. That of `crates/katai/` had grown to 76 KB on
   2026-12-24. Each task in the crate paid for all of it, and no row said
   when to open a file.
-- The owner asked for an index "with clear trigger clauses" and for a
-  README with what concerns the folder (owner, 2026-12-24).
+- The owner asked for an index "with clear trigger clauses", which say for
+  which task to open a file, and for a README with what concerns the folder
+  (owner, 2026-12-24).
 - Each agent was run once in a scratch repository on 2026-12-24. An agent
   loads a file when its program puts the text before the model without a
   request, and it opens a file when the model asks for it. Claude Code
@@ -74,5 +75,6 @@ Date: 2026-12-24
   record has to search for its number, and no check fails where they do
   not.
 - No check compares an index with its folder. A review that finds a row for
-  a missing file is the evidence that such a check is needed.
+  a missing file, or a file without a row, is the evidence that such a
+  check is needed.
 - A reader opens one more file to reach a rule.
