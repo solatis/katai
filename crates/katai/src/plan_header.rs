@@ -82,6 +82,8 @@ impl PartialHeader {
 /// Says what the value of the field `f` is, for the error of a wrong one.
 fn describe_expected_field(f: PlanHeaderField) -> String {
     match f {
+        // Both values are a `BranchName`, and the setting's description says
+        // which texts are one.
         PlanHeaderField::Branch | PlanHeaderField::Base => {
             describe_expected_value(BASE_BRANCH.untyped_key())
         }
@@ -90,8 +92,9 @@ fn describe_expected_field(f: PlanHeaderField) -> String {
 }
 
 /// Splits a line of the header into its key and its value, without the
-/// whitespace around the value. Returns `None` where the line has no colon or
-/// nothing in front of it.
+/// whitespace around the value. The key is all that stands before the colon,
+/// so `Branch : x` has the unknown key `Branch ` with a space. Returns `None`
+/// where the line has no colon or nothing in front of it.
 fn split_line(line: &str) -> Option<(&str, &str)> {
     // The first colon ends the key, because a title such as
     // `feat(plans): read the header` has a colon of its own.
@@ -134,11 +137,11 @@ pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
     let mut partial = PartialHeader::default();
     let mut seen = Vec::new();
     let mut errors = Vec::new();
-    for (line, &text) in header_lines {
-        let Some((key, value)) = split_line(text) else {
+    for (line, &line_text) in header_lines {
+        let Some((key, value)) = split_line(line_text) else {
             errors.push(ParseError::MalformedLine {
                 line,
-                text: text.to_owned(),
+                text: line_text.to_owned(),
             });
             continue;
         };
@@ -162,6 +165,8 @@ pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
         // The field counts as seen before its value is parsed, so that a wrong
         // value hides no second line of the same field.
         seen.push(field);
+        // The value of a second line is parsed too, so that a wrong one is
+        // reported in the same pass.
         if !partial.parse_and_set(field, value) {
             errors.push(ParseError::WrongValue {
                 key: key.to_owned(),
