@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use proptest::prelude::*;
 
 use super::*;
-use crate::settings::SubagentModel;
+use crate::settings::{SubagentModel, SubagentRole};
 
 // The settings of the stages document
 
@@ -150,6 +150,11 @@ fn the_settings_are_those_of_the_stages_document() {
     assert_eq!(names, documented);
     // Two settings of one name in both lists would pass the comparison above.
     assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
+    // Each role of a subagent has a setting for its model.
+    for role in SubagentRole::ALL {
+        let name = format!("{}_model", role.word());
+        assert!(names.contains(&name.as_str()), "{name}");
+    }
 
     for (s, d) in documented_settings() {
         assert_eq!(s.attributes.ask_policy, d.ask_policy, "{}", d.name);
@@ -163,13 +168,24 @@ fn the_settings_are_those_of_the_stages_document() {
     }
 }
 
+/// Returns the word by which a message names `scope`. It is written out here,
+/// so that a message that names another scope fails a test.
+fn scope_word(scope: SettingScope) -> &'static str {
+    match scope {
+        SettingScope::WorkItem => "work item",
+        SettingScope::WorkUnit => "work unit",
+        SettingScope::Repository => "repository",
+        SettingScope::User => "user",
+    }
+}
+
 /// Fails unless `e` is `DisallowedScope` of `setting` at `scope`, with a text
 /// that names both.
 fn assert_refused_scope(e: &SettingValueError, setting: &'static str, scope: SettingScope) {
     assert_eq!(*e, SettingValueError::DisallowedScope { setting, scope });
     let message = e.to_string();
     assert!(message.contains(setting), "{message}");
-    assert!(message.contains(&scope.to_string()), "{message}");
+    assert!(message.contains(scope_word(scope)), "{message}");
 }
 
 #[test]
@@ -212,39 +228,42 @@ fn a_setting_is_refused_at_a_scope_that_it_may_not_have() {
     }
 }
 
-/// Draws the name of a setting, a scope that may give it and a text that it
-/// refuses.
-fn drawn_wrong_text() -> impl Strategy<Value = (&'static str, SettingScope, &'static str)> {
-    (0..DOCUMENTED.len()).prop_flat_map(|i| {
-        let d = &DOCUMENTED[i];
-        (
-            Just(d.name),
-            proptest::sample::select(d.scopes),
-            proptest::sample::select(d.wrong_texts),
-        )
-    })
-}
-
-proptest! {
-    #[test]
-    fn a_value_of_the_wrong_type_is_refused((name, scope, wrong) in drawn_wrong_text()) {
-        let s = ALL_SETTINGS
+#[test]
+fn a_value_of_the_wrong_type_is_refused() {
+    // The wrong texts are few, and each stands for one way to be wrong, so
+    // the test goes through all of them.
+    for (s, d) in documented_settings() {
+        for (&scope, &wrong) in d
+            .scopes
             .iter()
-            .find(|s| s.name == name)
-            .expect("each documented setting is in the list");
-        let mut values = LayeredSettings::default();
-        let e = values.parse_and_insert(scope, s, wrong).unwrap_err();
-        let message = e.to_string();
-        prop_assert_eq!(message.lines().count(), 1, "{}", &message);
-        prop_assert!(message.contains(s.name), "{}", &message);
-        prop_assert!(message.contains(&scope.to_string()), "{}", &message);
-        prop_assert!(values.0.is_empty());
-        match e {
-            // What `expected` says is wording, which no test compares.
-            SettingValueError::InvalidValue { setting, scope: at, text, expected: _ } => {
-                prop_assert_eq!((setting, at, text.as_str()), (s.name, scope, wrong));
+            .flat_map(|scope| d.wrong_texts.iter().map(move |wrong| (scope, wrong)))
+        {
+            let mut values = LayeredSettings::default();
+            let e = values.parse_and_insert(scope, s, wrong).unwrap_err();
+            assert!(values.0.is_empty(), "{} keeps `{wrong}`", d.name);
+
+            let message = e.to_string();
+            assert_eq!(message.lines().count(), 1, "{message}");
+            assert!(message.contains(d.name), "{message}");
+            assert!(message.contains(scope_word(scope)), "{message}");
+            // The user picks one of the listed words, so the message has
+            // each. The rest of what it expects is wording, which no test
+            // compares.
+            if d.listed {
+                for word in d.texts {
+                    assert!(message.contains(&format!("`{word}`")), "{message}");
+                }
             }
-            SettingValueError::DisallowedScope { .. } => prop_assert!(false, "{message}"),
+            let SettingValueError::InvalidValue {
+                setting,
+                scope: at,
+                text,
+                expected: _,
+            } = e
+            else {
+                panic!("expected `InvalidValue`: {message}");
+            };
+            assert_eq!((setting, at, text.as_str()), (d.name, scope, wrong));
         }
     }
 }
@@ -345,24 +364,29 @@ struct Given {
     scope: SettingScope,
     /// Whether the value goes into the second set, which `merge` adds.
     in_second: bool,
+    /// Whether the value goes in as a text, through `parse_and_insert`.
+    as_text: bool,
 }
 
-impl Given {
-    /// Returns a branch that no other scope and no other set has.
-    fn branch(self) -> BranchName {
-        let set = if self.in_second { "second" } else { "first" };
-        BranchName(format!("{set}-{:?}", self.scope))
-    }
-}
-
-/// Draws which scopes give a value in which of the two sets, in the order in
-/// which they are put in.
+/// Draws the values that are put in, in their order. A scope may give several
+/// in one set.
 fn drawn_given() -> impl Strategy<Value = Vec<Given>> {
-    let every: Vec<_> = EVERY_SCOPE
-        .into_iter()
-        .flat_map(|scope| [false, true].map(|in_second| Given { scope, in_second }))
-        .collect();
-    proptest::sample::subsequence(every, 0..=8).prop_shuffle()
+    let given = (
+        proptest::sample::select(&EVERY_SCOPE),
+        any::<bool>(),
+        any::<bool>(),
+    )
+        .prop_map(|(scope, in_second, as_text)| Given {
+            scope,
+            in_second,
+            as_text,
+        });
+    proptest::collection::vec(given, 0..=10)
+}
+
+/// Returns the branch of the value at position `i`, which no other value has.
+fn branch_at(i: usize) -> BranchName {
+    BranchName(format!("branch-{i}"))
 }
 
 proptest! {
@@ -375,20 +399,27 @@ proptest! {
                 first.insert(scope, s, FreeText("other".to_owned())).unwrap();
             }
         }
-        for g in &given {
+        for (i, g) in given.iter().enumerate() {
             let set = if g.in_second { &mut second } else { &mut first };
-            set.insert(g.scope, &TESTED, g.branch()).unwrap();
+            let done = if g.as_text {
+                set.parse_and_insert(g.scope, TESTED.untyped_key(), &format!("branch-{i}"))
+            } else {
+                set.insert(g.scope, &TESTED, branch_at(i))
+            };
+            prop_assert_eq!(done, Ok(()));
         }
 
         // `EVERY_SCOPE` writes the order of the scopes out. Within one scope
-        // the value of the second set wins.
-        let expected = EVERY_SCOPE.into_iter().find_map(|scope| {
-            let at_scope = || given.iter().filter(|g| g.scope == scope);
-            at_scope()
-                .find(|g| g.in_second)
-                .or_else(|| at_scope().next())
-                .map(|g| g.branch())
-        });
+        // the second set wins, and within one set the value put in last.
+        let last_at = |scope, in_second| {
+            given
+                .iter()
+                .rposition(|g| g.scope == scope && g.in_second == in_second)
+        };
+        let expected = EVERY_SCOPE
+            .into_iter()
+            .find_map(|scope| last_at(scope, true).or_else(|| last_at(scope, false)))
+            .map(branch_at);
         let merged = first.merge(second);
         prop_assert_eq!(merged.resolve(&TESTED), expected.as_ref());
     }
