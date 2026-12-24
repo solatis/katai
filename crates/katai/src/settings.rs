@@ -768,8 +768,9 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
     }
 }
 
-/// Parses the section `models`. Fails with the first parse error in the
-/// order of the agents and the roles.
+/// Parses the section `models`. Fails with `UnknownKey` for an unknown agent
+/// before it reads any role. It then goes agent by agent, and refuses an
+/// unknown role of an agent before it reads the agent's roles.
 fn parse_role_models(
     text: &str,
     root: &Mapping,
