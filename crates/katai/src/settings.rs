@@ -304,8 +304,9 @@ impl UserSettings {
 }
 
 /// What is wrong in the text of a file that a person or a session writes: a
-/// settings file, or the header of a plan, whose keys stand in no section. A
-/// line and a column count from 1.
+/// settings file, or the header of a plan, whose keys stand in no section.
+/// Both can have an unknown key, a wrong value and a missing key, so they
+/// share one type. A line and a column count from 1.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
     /// `line` holds the first byte that is no UTF-8.
@@ -351,9 +352,9 @@ pub enum ParseError {
     MissingKey { key: String, line: usize },
     /// A line of a plan's header has no colon, or nothing in front of it.
     MalformedLine { line: usize, text: String },
-    /// An earlier line of a plan's header has `key` too, which is one of the
-    /// keys of a header. A settings file gives `NotYaml` for this, because the
-    /// YAML library finds it.
+    /// The header of a plan has a second line with the known key `key`, and
+    /// `line` is that second line. A settings file gives `NotYaml` for this,
+    /// because the YAML library finds it.
     DuplicateKey { key: String, line: usize },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
