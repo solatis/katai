@@ -134,8 +134,9 @@ async fn serve_append<L: Folds>(
     // 3. We write and sync in one blocking call, and where that fails,
     //    truncate the log to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
-    //    disk. A failure replies `Append`, which already tells the caller,
-    //    so what the truncation removed goes unreported.
+    //    disk. A failure replies `Append` with the error of the write. The
+    //    truncation goes unreported, because it removes only what that
+    //    write left.
     // 4. We publish the new end, so that the projection reads the line,
     //    and reply the event and that end.
 
