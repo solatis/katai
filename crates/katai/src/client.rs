@@ -512,8 +512,9 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 /// space or a tab at either end of an id, and the agents write theirs
 /// without one.
 fn session_headers(c: &Agent) -> Result<HeaderMap, ClientError> {
-    // The name comes from an adapter, whose name is visible ASCII, so it is
-    // always a header's value.
+    // A command gets `c` from `read_calling_session`, which takes the name
+    // from an adapter. Each adapter's name is a literal of visible ASCII, so
+    // it is always a header's value.
     let name = HeaderValue::from_str(&c.name).expect("an adapter's name is visible ASCII");
     // The id goes by its bytes, because the conversion from a text refuses
     // every letter beyond ASCII. The server reads the value as UTF-8.
@@ -535,6 +536,8 @@ pub fn request_status(
 ) -> Result<StatusResponse, ClientError> {
     let headers = caller.map(session_headers).transpose()?.unwrap_or_default();
     let url = format!("http://{}{API_PREFIX}{STATUS_ROUTE}", s.address);
+    // `DiscoveredServer` carries no HTTP client, so the request builds its
+    // own.
     let sent = http_client(t)?.get(url).headers(headers).send();
     read_response(sent).map_err(|error| ClientError::RequestFailed {
         asked: s.address,
