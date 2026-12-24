@@ -5,7 +5,8 @@
   event goes.
 
 Each entry below departs from a rule of the standards, for the code that it
-names.
+names. The root `AGENTS.md` says what the standards are, and `code.md` is
+their file on code.
 
 - **A part keeps its logic and its input and output in one file.**
   `settings.rs`, `log.rs` and `state.rs` hold both, and `event.rs` uses two
@@ -14,10 +15,10 @@ names.
   `folders.rs`, and `folders.rs` uses none of them. The settings also use
   `adapter.rs`, `event.rs` for the effort, `programs.rs` for the escape of
   control characters, and `word_enum.rs`, and none of these four uses the
-  settings. This departs from rule 12 of `code.md`, a module of logic does not depend on a module of input
-  and output, because the crate keeps each part in one file (owner,
-  2026-12-11 for the settings, 2026-12-12 for the log, the events and the
-  state).
+  settings. This departs from rule 12 of `code.md`, a module of logic does
+  not depend on a module of input and output, because the crate keeps each
+  part in one file (owner, 2026-12-11 for the settings, 2026-12-12 for the
+  log, the events and the state).
 - **The ids take their random bits from the system**, through the `uuid`
   crate: the id of an event and the id of a kept copy of an artifact. This
   departs from rule 3 of `code.md`, a function gets what it uses as a
