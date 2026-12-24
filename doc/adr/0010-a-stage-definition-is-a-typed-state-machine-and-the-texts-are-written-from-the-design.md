@@ -307,18 +307,10 @@ names in record
   returns.
 - The first katai's record that says that no stage shares anything with
   another does not hold on this branch, for the code or for the texts.
-- The code differs from this record until the work items that keep a run
-  between its calls and pick an unfinished run up land. Until then a
-  `start` always begins a new run, and no command refuses a call of a step
-  that the run's step does not offer, although the step engine has the rule.
 - A session that has another way to go on after the refusal of a step that
   is not built finds it only in the step that it already read.
 - A value in a printed command is not quoted for PowerShell or cmd, so a
   session whose shell is one of them reads some values wrong.
-- The text of the refusal at `start` has no values until the pipeline
-  lands, so until then it cannot name the stage that the unit waits for.
-- A step, a refusal and an error of a call show nothing to a session until
-  the command `katai step` lands.
 - The value per work item is keyed by the slug of a work item. A stage that
   needs another key for such values changes the type.
 - The program still trusts the session on how a step ended.

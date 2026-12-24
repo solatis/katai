@@ -294,3 +294,6 @@ lies in the same folder
   command again, and the owner sees two. A post of a stage that is run again
   stays one message
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+- Where the file with the repository state of a run lies is open. The owner
+  decides it with a review of the whole layout of a unit's folder (owner,
+  2026-12-24).

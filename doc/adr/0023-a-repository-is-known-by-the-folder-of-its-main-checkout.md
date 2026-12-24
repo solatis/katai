@@ -68,9 +68,10 @@ do" (owner, 2026-12-23).
 - Another project that is cloned to a known path takes over the units of
   that path.
 - A user who works only in linked worktrees of a bare clone cannot use
-  katai. Issue #191 holds what has to be decided to support it. A user who
-  sets `safe.bareRepository=explicit` sees git's own refusal in place of
-  katai's line.
+  katai. To support that layout, it has to be decided which path names such
+  a repository, because it has no main checkout. A user who sets
+  `safe.bareRepository=explicit` sees git's own refusal in place of katai's
+  line.
 - A repository whose git folder was split off to a folder named `.git` gets
   two names, one from its main checkout and one from a linked worktree. The
   two count as two repositories, so neither shows the units of the other.
