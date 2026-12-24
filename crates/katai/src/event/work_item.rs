@@ -15,7 +15,7 @@ use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
 
-/// How far a work item has come (ADR-5).
+/// How far a work item has come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkItemStatus {
@@ -29,7 +29,7 @@ pub enum WorkItemStatus {
     Merged,
 }
 
-/// How far the brief of a unit has come (ADR-5).
+/// How far the brief of a unit has come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BriefStatus {
@@ -39,7 +39,7 @@ pub enum BriefStatus {
     Planned,
 }
 
-/// How far the lessons of a unit have come (ADR-5).
+/// How far the lessons of a unit have come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LessonsStatus {

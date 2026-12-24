@@ -1,6 +1,6 @@
 //! Reads through git which checkout a folder lies in: the checkout itself,
 //! the main checkout, by which katai knows the repository, the linked
-//! worktrees and the origin (ADR-5).
+//! worktrees and the origin (ADR-23).
 
 use std::error::Error;
 use std::fmt;
@@ -31,7 +31,7 @@ pub struct Checkout {
     /// the main checkout itself. `git init --separate-git-dir` can put the git
     /// folder at `/store/.git`, apart from the main checkout. git then takes
     /// `/store` for the main checkout when it is asked from a linked worktree,
-    /// and so does this field (ADR-5).
+    /// and so does this field (ADR-23).
     pub main_checkout: MainCheckoutPath,
     /// The linked worktrees that git lists and whose folder katai can resolve.
     /// One whose folder is gone, or whose path is not UTF-8, is left out. One

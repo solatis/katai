@@ -64,7 +64,7 @@ impl From<RunStarted> for Event {
 /// A session invoked a step of a run, and the run is at that step from
 /// this event on. The server writes the event before it puts the step's
 /// text together. The event says that the text was given, and not that a
-/// session read it (ADR-5).
+/// session read it (ADR-26).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
 /// name of its key. `step` and `run_values` are enough to restore the run
@@ -93,7 +93,7 @@ pub struct StepInvoked {
     /// Whether the server puts the frame, the text that a run prints once,
     /// into the text of this call. A repeated call of the step
     /// writes no event, and prints the frame again where this is true
-    /// (ADR-5).
+    /// (ADR-26).
     pub with_frame: bool,
     /// Every work item of the unit in landing order, where the step changed
     /// anything about them, or `None` where it changed nothing. A work item

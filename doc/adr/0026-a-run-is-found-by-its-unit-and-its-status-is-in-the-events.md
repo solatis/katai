@@ -1,0 +1,200 @@
+# 0026. A run is found by its unit, and its status is in the events
+
+Date: 2026-12-08
+
+## Context
+
+In the first katai the stage of a unit was read from `Status:` lines at the
+top of its files, which the owner chose over reading it from which files
+exist (owner, 2026-12-07: "Status lines"). A session wrote most status lines
+by hand, and a script wrote the others. Each stage kept a run file per
+checkout, which a second session of the same stage overwrote. Every stage
+had its own copy of the code that reads a plan's header.
+
+The new katai keeps what happened as events in the log of its unit, and
+builds where everything stands from them
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+
+## Decision
+
+### The status of a work item
+
+- **The status of a work item is in the event of the step that earns it, and
+  no line of its plan holds it.** A work item is the piece of a unit that
+  gets one plan, one branch and one pull request, and its ticket is its
+  entry in the tracker (owner, 2026-12-17). A work item is `draft`,
+  `approved`, `reviewed` or `merged`, a brief `seeded` or `planned`, and the
+  lessons `waiting` or `recorded`, each at the step that the stages document
+  names ([stages.md](../stages.md)). A work item has no status before the
+  plan stage reaches the step that writes its plan.
+- **The program writes the status in the event of the step that earns it.**
+  Once the stages ask on the web
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  it writes `approved` and `reviewed` only where, for the unit's run of that
+  stage, the latest message of the review that the step asked for holds the
+  owner's approval
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+- **No session edits a status.** Where a status is wrong, the owner sets it
+  in a terminal with `katai state set`, which is an event too. That command
+  refuses to run where its environment names a session of an agent, which
+  keeps a session from using it by mistake.
+- **A step invoked also carries what the step changed about the unit.** It
+  carries the whole list of the unit's work items, in landing order, where
+  it changed anything about them, and no list where it changed nothing
+  (owner, 2026-12-22). An empty list says that the unit has no work item.
+- **A work item that the latest list leaves out is no longer part of the
+  unit** (owner, 2026-12-22).
+- **A list names each slug once**, because the state finds a work item by
+  its slug. A line whose list names a slug twice cannot be read.
+- **A ticket is text**, because a tracker other than GitHub has other keys,
+  such as `ABC-12`.
+- **The status of the brief and the status of the lessons are fields beside
+  the list.** The event has each field only where the step earned that
+  status.
+- **The log holds no time of a status beside the time of its event.** The
+  state keeps each status that a work item, the brief and the lessons went
+  through, with the time of the event that changed it to that status,
+  because katai writes the header of the lessons, with lines such as
+  `Seeded:` and `Plans approved:`, from the state. A list that leaves a work
+  item out, or names it without a status, clears its earlier statuses.
+
+### A run
+
+- **A run is found by its unit and its stage.** A call that names a unit
+  with `--unit` reaches the run of that unit's stage. A unit is named by its
+  number, which it has from its first command. The session names it, and
+  katai picks none
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+- **Every command that a step prints names the unit by its number**,
+  `--unit 41`, so a session that worked on two seeds reaches each, and so
+  does a session that follows another after a clear.
+- **The seed's `start` without `--unit` is what `katai-start` runs.** It
+  starts a run and makes the unit at once, with a number and no title, and
+  the session titles it at the step where the work is understood
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+- **A seed whose run ends without a brief keeps its unit and its number**,
+  and the program archives the unit when the run ends (owner, 2026-12-20).
+  The unit then stands only among the archived units, until the owner takes
+  it back.
+- **`setup` typed alone makes a unit in the same way, and the program
+  archives it when its run ends** (owner, 2026-12-20). `setup` typed alone
+  means that the owner typed the skill of `setup` and no other stage led to
+  it. That unit holds no work item. A post and a view name it by its number
+  with `--unit`, and a `start` that names it is refused, as below.
+- **A seed run without a brief, and a run of `setup` typed alone, also end
+  before their last step when their session starts or picks up another
+  run**, as a session does after it was cleared, and the program archives
+  their unit (owner, 2026-12-20). Neither run ends when the session posts
+  into another unit or when the owner gives the session another unit.
+- **A seed whose run ended without a brief is no work in flight and no
+  unfinished seed.** An unfinished seed is a seed run without a brief that
+  has not ended.
+- **A session takes up an unfinished seed only by
+  `katai step seed start --unit 41`**, and no `start` names it to a session
+  (owner, 2026-12-22). That command binds the unit to the session that calls
+  and prints the replies that wait in it
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+- **A `start` of a stage that names the unit of `setup` typed alone is
+  refused.**
+- **A seed's `start` that names an archived seed unit without a brief begins
+  a new seed run there** and takes the unit back from the archived units.
+- **A `setup` that the `start` of another stage led to runs in that stage's
+  unit.**
+- **The codebase analysis makes no unit and keeps no state** (owner,
+  2026-12-20).
+- **A later stage's `start` without `--unit` is an error of the call**
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  and katai looks for no unit that waits for that stage (owner, 2026-12-22).
+- **A `start` that names a unit whose run of the stage is not finished picks
+  that run up** and writes no event that starts a run
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+- **A number reaches its unit for good.** Where the stage cannot run for the
+  unit, `start` answers with a refusal, a template that gives the reason and
+  names the stage that the unit waits for, as record 0010 says.
+- **A call that names the step that the run is already at, with the same
+  options, prints what the first call printed**, with the frame where that
+  held it, and writes no event. So a command whose answer was lost can be
+  run again. The event of a step says that its text was given, and not that
+  a session read it.
+
+### The headers
+
+- **The lessons keep their header for an analysis across units.** The
+  program writes the lines `Unit:`, `Repository:`, `Work items:`, `Seeded:`,
+  `Plans approved:`, `Reviewed:` and `Recorded:` from its state when
+  `lessons.md` is written, and the line `Messages:` with the file of each
+  message of the unit, where the first katai's lessons named the
+  conversations of a review channel. The program writes the file with its
+  header when the lessons start to wait, and writes the header again when
+  they are recorded. The session writes the body below the header, at the
+  retrospective's step `record`.
+- **A plan's header stays in the plan.** Its lines, such as `Branch:` and
+  `Base:`, are what the plan stage decided, and the session writes them. The
+  header holds the settings of the work item
+  ([0019](0019-a-setting-has-a-scope.md)). One reader in the program checks
+  them, where five scripts each read their own set of keys.
+
+## Rejected alternatives
+
+- **A seed's `start` that searches the checkout for an unfinished seed and
+  names it to the session.** Rejected by the owner (2026-12-22). What he
+  gives up: a cleared session no longer learns of the seed that it left,
+  unless the owner tells it in words.
+- **"Issue" for the piece of a unit that gets one plan and one pull request,
+  and "item" for its entry in the tracker.** Rejected by the owner on
+  2026-12-17: "i don't think that's particularly the right term, because
+  other systems may call it ticket".
+- **"Pull request", "change" and "changeset" for the piece.** Rejected by
+  the owner on 2026-12-17: a change would be smaller than a changeset, and a
+  changeset "conflicts with commit". The owner gave no reason against "pull
+  request".
+- **"Topic", "increment" and "slice".** Rejected by the owner on 2026-12-17
+  as not the right words, with no further reason.
+- **"Work package", "task" and "plan".** Rejected by the owner on
+  2026-12-17: the first "feels weird", a task "is too ambiguous", and a plan
+  "is only a certain phase".
+- **An event of its own for a work item that joins the unit**, which record
+  0005 held. Rejected by the owner (2026-12-22), who picked "The whole list,
+  inside the step's event". A crash between the event of the step and the
+  event of the work item leaves the first without the second.
+- **A list of only what changed about the work items.** Rejected by the
+  owner with the same pick. Dropping a work item and changing the order
+  would each need a field.
+- **A time beside each status in the list.** Rejected by the session,
+  because the log already has the time of each event, and the two could
+  differ.
+
+## Consequences
+
+- The record of the first katai on status lines ends, and so does the
+  sentence of each frame that tells a session to edit a status. The owner
+  decided status lines one day before this record, against reading the stage
+  from which files exist, and approved the exact header lines of the
+  lessons. This record moves the states out of the files and renames one of
+  those lines, `Review channel:`, to `Messages:`. Asked, he picked the
+  program as the home of the state (owner, 2026-12-08).
+- Two seeds in one checkout each have a unit and a run of their own, where
+  the first katai's second seed overwrote the first one's run file.
+- A Codex session that was cleared in the middle of a seed has a new id that
+  the program cannot tie to the old one. Its `start` without `--unit` makes
+  a new seed unit, and katai names no unfinished seed to it (owner,
+  2026-12-22). The session takes the old seed up only by
+  `katai step seed start --unit 41`, with a number that it was given or that
+  it found in `katai unit list` from the owner's words. Taking it up ends
+  the new seed run, and the program archives that run's unit. Without the
+  number the old seed stays, with its replies waiting, until a session takes
+  it up or the owner archives it. A `setup` typed alone that such a session
+  left stays until the owner archives its unit.
+- A session can still write a state on purpose, with `katai state set` in an
+  environment that it emptied.
+- A run no longer belongs to a checkout's path alone. Two sessions that call
+  steps of one unit write one run, and each event names the session that
+  called. The program cannot tell a late command of an earlier visit of a
+  step from a command of the visit that runs, so two such sessions can
+  cross, as two sessions of one stage did in the first katai.
+- The program checks the options of a step's call by their types. It still
+  trusts the session on how a step ended, because the step that the next
+  call names is the session's report.
+- A step that changes one work item repeats all the others in its event. A
+  work item that a later list leaves out is gone from the state, and only
+  the log still shows it.

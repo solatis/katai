@@ -179,7 +179,7 @@ update is the package's update and `katai install` again.
 - Every pull request has to pass on three systems, so a test of the data
   folder meets what differs between them at once: how a file is renamed
   and locked, and where a user's folders lie
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
+  ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md),
   [0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - **Windows is tested by CI alone**: "the only way we can/will run
   windows is through CI. Linux we could theoretically test through local

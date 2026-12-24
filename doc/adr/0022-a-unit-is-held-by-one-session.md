@@ -144,7 +144,7 @@ A session is the pair of an agent and the agent's own id
   which the last line of each pushed text of a unit asks for.
 - Typing `katai-start` in a session that waits on another unit leaves that
   unit's replies waiting until a session takes it up. Record
-  [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)
+  [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)
   says which runs end when their session starts another.
 - A session that passes `--stage` and `--unit` by its own choice posts into
   that unit, and holds it from then on.

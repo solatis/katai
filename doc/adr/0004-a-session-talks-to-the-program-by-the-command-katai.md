@@ -138,7 +138,7 @@ or for `katai unit view` the one that `--repo <path>` names (owner,
 
 - The path is that of a folder, because a repository is known by the folder
   of its main checkout alone
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)).
   katai finds the repository from it as from the folder that a command runs
   in, so the path of a linked worktree names the repository of its main
   checkout.
@@ -247,7 +247,7 @@ with the session").
   with one line where no whole answer comes in time, and where it cannot read
   the answer. A call whose answer is lost on
   the way back may have done its work
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - A later stage's `start` without `--unit` is an error of the call, which
   exits 2 and changes nothing
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
@@ -411,7 +411,7 @@ with the session").
   keeps git's own folder from being written, refuses the fetch that a
   stage's first read does (both read). The command then says which of the
   two failed, and the repository state keeps the read as failed
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
   One profile was run: a command in it reached a server on the loopback
   address. A server that is bound to another address was not run from
   the sandbox.

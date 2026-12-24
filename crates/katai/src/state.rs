@@ -111,7 +111,7 @@ impl WorkUnit {
         // The search runs from the end. Where several runs of the stage
         // have not ended, the one that started last is the run. The fold
         // keeps every run that the log starts. The `start` of a stage
-        // picks an unfinished run up and starts no second one (ADR-5).
+        // picks an unfinished run up and starts no second one (ADR-26).
         self.runs
             .iter()
             .rev()

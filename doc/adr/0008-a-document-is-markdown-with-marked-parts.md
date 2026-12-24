@@ -169,7 +169,7 @@ is.
 - **A unit has a number and a title, and nothing else names it.** The
   number is its own for life. It is what a command names and what the
   unit's folder is called
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
   The title, as "Paging for the feed", is for the owner on the web and
   for whoever reads a list of units.
 - **A unit starts with its number alone, and the session gives it a
@@ -218,7 +218,7 @@ address, and returns
 server keeps the document as it was posted, with the text of each embed and
 the bytes of each figure, so a message shows what it showed when the file,
 the commit or the checkout is gone
-([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
 
 - A message is open while it holds an item that the owner has neither
   answered nor skipped in any reply, or asks for a decision that no reply
@@ -236,7 +236,7 @@ the commit or the checkout is gone
   is `replaced`, whether it was still open or the owner had answered all
   of it. The form of the new message shows the draft of the replaced one, which
   is not moved
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)),
   with each pick kept where the new message offers a choice whose whole
   line is the same, and each comment of the draft offered beside the
   form, on the words that it was made on. A choice that kept its label and changed
@@ -261,7 +261,7 @@ the commit or the checkout is gone
 - **A message of a stage keeps what the owner saw.** Its event names the
   commits of its embeds, and the kept copy of each of the unit's artifacts
   at the moment of the post
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
   The step that follows an approval prints each thing that changed since:
   a plan that was edited after the review was posted, and a pull request
   whose head is no longer the commit of the review's diffs. The step's
@@ -344,7 +344,7 @@ the commit or the checkout is gone
 - The program acts on the typed reply. A step that follows an approval is
   refused unless a reply to the latest message of the review that it
   asked for gave the decision `approve`
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)),
   so no session judges from words whether a reply approves, and a reply to
   a message that was revised since approves nothing. The session still
   reads the comments to choose among the transitions that the decision
@@ -393,7 +393,7 @@ the commit or the checkout is gone
   reply by the same commands.
 
 - **Each reply is a file of its own**, beside the message
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)),
   also a second reply to one message and the owner's own words.
 
 ### A comment's place

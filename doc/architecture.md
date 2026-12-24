@@ -216,7 +216,7 @@ names the unit with `--unit 41`, and so does each command that a step
 prints. The seed's `start` without `--unit` is what `katai-start` runs. It
 begins its run, makes its unit at once and binds that unit to
 the calling session
-([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 A later stage's `start` without `--unit` is an error of the call, and
 katai looks for no unit that waits
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
@@ -249,7 +249,7 @@ alone. The [stages document](stages.md) says when such a run ends.
    stage posts no message. The server then neither checks a decision nor
    compares, and the session reports the approval by the transition that
    it takes
-   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+   ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 4. For a stage, it collects a version of every artifact of the unit, which
    is a new copy where the artifact changed. It compares with the last event
    that named the unit's artifacts, which a step or a post of a stage

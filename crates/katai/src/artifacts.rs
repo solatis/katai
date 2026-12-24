@@ -2,7 +2,7 @@
 //! module finds which of them changed since the unit's last step, and gives
 //! the files that the event of the next step names for them. It writes
 //! nothing. The append of the event writes the new copies before the
-//! event's line (ADR-5).
+//! event's line (ADR-24).
 
 use std::error::Error;
 use std::fmt;

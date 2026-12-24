@@ -29,8 +29,10 @@ document adds these words:
 The decision records hold the reasons:
 [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
 for the names, the texts and the step engine,
-[0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)
-for the unit's folder and the statuses,
+[0024](adr/0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)
+for the unit's folder,
+[0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)
+for the statuses,
 [0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md) for
 the checks, [0019](adr/0019-a-setting-has-a-scope.md) for the settings and
 [0020](adr/0020-a-pull-request-gets-one-review.md) for the one review of a

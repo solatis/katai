@@ -119,7 +119,7 @@ One server per user serves every repository, unit and session of that user
   them. A change is a compare-and-set: the page sends the keys that the
   owner changed and, for each of them, the expected value, the one that it
   showed. The server reads the file again under the file's lock
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)),
   changes those keys and keeps the rest with its comments, and writes the
   file atomically. A test pins that the comments stay
   ([0002](0002-the-program-is-written-in-rust.md)).
@@ -180,8 +180,8 @@ One server per user serves every repository, unit and session of that user
   logs of the data folder at its start, the open streams of pages and the
   waiting requests of sessions. Whatever has to outlive the server is a
   file of the data folder: an event in a log, or one of the files that
-  the record of the state names
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  the record of a unit's folder names
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
 - **It runs until the user stops it, or until a task that owns state
   panics**, such as a task of one of its logs, which stops it as Ctrl-C
   does and names the panic. A panic in a request ends that request alone
@@ -377,7 +377,7 @@ One server per user serves every repository, unit and session of that user
   a rename.
 - An editor that saves the settings file while katai changes it can lose
   its edit, because it takes no lock
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)).
 - The user starts `katai serve` once per login, in a terminal or under a
   program of their own, before the first command of a session. The
   overview and the README say so where they say how katai is installed.

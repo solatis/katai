@@ -408,7 +408,7 @@ pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
     let d = Sha256::digest(c.0.as_bytes());
     // The first three bytes give six hex characters. A person can type them
     // into a search, and two repositories share them with a chance of one in
-    // sixteen million (ADR-5).
+    // sixteen million (ADR-23).
     format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
 }
 
@@ -438,7 +438,7 @@ impl fmt::Display for WorkUnitKey {
     }
 }
 
-/// The name of the folder of all repositories in the data folder (ADR-5).
+/// The name of the folder of all repositories in the data folder (ADR-23).
 const REPOSITORIES_FOLDER: &str = "repos";
 /// The folder of the work units of one repository, `work_units/` in its folder.
 const WORK_UNITS_FOLDER: &str = "work_units";
@@ -633,7 +633,7 @@ fn collect_file_paths(
         let path = entry.path();
         // This type does not follow a link, so a link is neither a file nor
         // a folder here. It is passed over without an error, because its
-        // case is not worth the code of one (ADR-5).
+        // case is not worth the code of one (ADR-24).
         let entry_type = entry.file_type().map_err(unreadable(&path))?;
         if !entry_type.is_file() && !entry_type.is_dir() {
             continue;
@@ -735,7 +735,7 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 /// Takes the first free unit number from `from` on, by making its folder
 /// below `work_units`, which it makes first where it is missing, and returns
 /// the number and the folder. A caller passes the number after the highest
-/// it knows (ADR-5). A folder can still exist from that number on, where an
+/// it knows (ADR-24). A folder can still exist from that number on, where an
 /// earlier claim made it and the caller did not learn of it, as after a
 /// crash, so the claim steps past each folder that exists.
 ///
@@ -809,7 +809,7 @@ fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// and then the new bytes lie at `path` but may not survive a crash.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     // We write the bytes into a temporary file beside the target path and
-    // rename it onto that path (ADR-5).
+    // rename it onto that path (ADR-25).
     //
     // 1. We create the temporary file in the folder of the path, because a
     //    rename moves a file only within one filesystem.
@@ -847,7 +847,7 @@ pub const FROM_THE_START: u64 = 0;
 pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader of a file that katai wrote sees the old file or the new one
-    // (ADR-5).
+    // (ADR-25).
     let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
