@@ -13,7 +13,7 @@ approve the plans, review each pull request, and pick which lessons to keep.
 | `kt-start <task>`      | Read the repository, shape the work, ask what is unclear.                                       |
 | `kt-start-next`        | Pick the next ticket from the tracker and start it.                                             |
 | `kt-plan`              | Write one plan per work item, each of which becomes one pull request, and show them for review. |
-| `kt-build`             | Implement, run the checks, open pull requests, show how each works, then show it for review.    |
+| `kt-build`             | Implement, run the checks, open pull requests, show how each works and its diff in one review.  |
 | `kt-postmortem`        | Turn your review remarks into a lessons record.                                                 |
 | `kt-merge`             | Merge each approved pull request once the base branch allows.                                   |
 | `kt-codebase-analysis` | Map a codebase or part of it. Works outside the stages too.                                     |

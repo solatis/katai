@@ -70,14 +70,11 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 FRAMELESS = ("stop",)
 # The steps that only `open` reaches, so that no call may name them.
 INTERNAL_STEPS = ("stop", "work-items")
-# The two reviews of a pull request: the step `how-it-works` follows one input
-# through its code, and then the step `review` walks its diff.
-REVIEW_STEPS = ("how-it-works", "review")
 # The steps that judge a pull request, and so read the owner's pull requests
-# again before they print. The two reviews and the message show the owner the
+# again before they print. The review and the message show the owner the
 # checks and the review state of each pull request, which may have changed
 # since the stage opened.
-FRESH_STEPS = REVIEW_STEPS + ("message",)
+FRESH_STEPS = ("review", "message")
 # The folder of a unit's worktree in katai's folder of worktrees is the unit's
 # slug after this prefix. The release picks of the github skill name theirs
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
@@ -85,8 +82,7 @@ WORKTREE_PREFIX = "unit-"
 # Where the build of a work item starts. BRANCH and CI name the step that the
 # work item's build starts at, and the question for the merge style comes
 # before `branch` where the plan names no style. REVIEW is the start of a work
-# item whose pull request waits for its reviews, and its first step is
-# `how-it-works`, which comes before the step `review`. HALTED, MERGED and PAST
+# item whose pull request waits for its review. HALTED, MERGED and PAST
 # say why the run builds nothing of the work item. PAST is the start of a work
 # item whose plan reads `reviewed` and whose head is not red.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
@@ -399,7 +395,7 @@ def starts_of(repo_state, run_state):
     started, as `open` recorded it, or as the repository state gives it before
     `open` records it. A work item whose CI this run reached counts at REVIEW,
     because nothing of it is left to build, and its pull request waits for its
-    reviews."""
+    review."""
     # The starts are recorded at `open`, because a review writes the pull
     # requests of a fresh read into the run file, and a work item that this run
     # pushed would then start at its review or stop on a head that no check
@@ -454,36 +450,22 @@ def to_build(at, name_among):
     return name_work_item
 
 
-def last_review_key(work_item):
-    """Return the key of the run state that holds the review the run showed
-    last for the work item."""
-    return "last_review_" + work_item
+def shown_key(work_item):
+    """Return the key of the run state that says the run showed the review of
+    the work item's pull request."""
+    return "shown_" + work_item
 
 
 def review_after_ci(repo_state, run_state):
     """Return the work item whose head the step `ci` goes on to show for review:
     none while a work item is left to build, the current one where the run
-    showed it a review already, as after a redirect, and else the first to
+    showed its review already, as after a redirect, and else the first to
     review."""
     if after_current(BRANCH, CI)(repo_state, run_state):
         return None
-    if run_state.get(last_review_key(run_state["work_item"])):
+    if run_state.get(shown_key(run_state["work_item"])):
         return run_state["work_item"]
     return first_at(*REVIEWED)(repo_state, run_state)
-
-
-def back_to(review, name_work_item):
-    """Return a function that names the work item that name_work_item names,
-    where the review the run showed that work item last is the step that
-    review names."""
-    def name_if_shown(repo_state, run_state):
-        work_item = name_work_item(repo_state, run_state)
-        # A work item that the run has shown no review gets "How it works"
-        # first, because its guided review goes out only after the owner
-        # approved "How it works".
-        shown = run_state.get(last_review_key(work_item or ""), "how-it-works")
-        return work_item if work_item and shown == review else None
-    return name_if_shown
 
 
 def when_none(blocker, name_work_item):
@@ -891,8 +873,7 @@ STEPS = {
            to_build(BRANCH, first_at)),
         to("ci", "the first work item to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, first_at)),
-        to("how-it-works", "no work item is to build, and an open pull request waits for its "
-                           "review",
+        to("review", "no work item is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
         to("message", "every work item of the run is past the build or merged",
            first_past_work_item_when_all_past_or_merged),
@@ -923,44 +904,27 @@ STEPS = {
            to_build(BRANCH, after_current)),
         to("ci", "the next work item to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, after_current)),
-        to("how-it-works", "no work item is left to build, and a pull request waits for How it "
-                           "works", back_to("how-it-works", review_after_ci)),
-        to("review", "no work item is left to build, and a pull request waits for its guided "
-                     "review", back_to("review", review_after_ci)),
+        to("review", "no work item is left to build, and a pull request waits for its review",
+           review_after_ci),
     ), None),
-    # "How it works" and the owner's answer to it come before the step
-    # `review`, because the guided review goes out only after the owner
-    # approved "How it works".
-    "how-it-works": StepDefinition("show how the pull request works",
-                                   fixed_templates("where", "how-it-works"), work_item_values, (
-        # The session may also read the owner's answer back from the review
-        # channel, where an earlier session showed "How it works".
-        to("how-it-works-answer", "the owner answered How it works, now or in an earlier "
-                                  "session"),
-    ), None),
-    "how-it-works-answer": StepDefinition("the owner's answer to How it works",
-                                          fixed_templates("where", "how-it-works-answer"),
-                                          work_item_values, (
-        to("review", "approved"),
-        to("how-it-works", "the owner asked for changes to the text of How it works"),
-        to("redirect", "the owner asked for changes to the code"),
-        to("rule-change", "the owner wrote that a rule changes now"),
-    ), None),
-    "review": StepDefinition("show the head for review", fixed_templates("where", "review"),
+    # One review with one approval: "How it works", which follows one input
+    # through the code, goes along with the walk through the diff.
+    "review": StepDefinition("show the head for review",
+                             fixed_templates("where", "review", "how-it-works", "review-message"),
                              work_item_values, (
-        to("answer", "the owner answered the review"),
+        # The session may also read the owner's answer back from the review
+        # channel, where an earlier session showed the review.
+        to("answer", "the owner answered the review, now or in an earlier session"),
     ), None),
     "answer": StepDefinition("the owner's answer", fixed_templates("where", "answer"),
                              work_item_values, (
-        # The next pull request opens its reviews with "How it works", also
-        # where the run showed it a review before, because the remarks of an
-        # approval may change the branch it stacks on, and its branch is then
-        # rebased onto that new head.
-        to("how-it-works", "approved, and the next pull request waits for its review",
+        to("review", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED), options=(WORK_ITEM, REVIEWED_WORK_ITEM)),
         to("message", "approved, and no pull request waits for its review",
            when_none(after_current(*REVIEWED), current), options=(WORK_ITEM, REVIEWED_WORK_ITEM)),
-        to("redirect", "the owner asked for changes"),
+        # A change to the text alone moves no head, so no CI runs for it.
+        to("review", "the owner asked for changes to the text of How it works alone"),
+        to("redirect", "the owner asked for any other changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
     "redirect": StepDefinition("fold a redirect in", fixed_templates("where", "redirect"),
@@ -971,13 +935,7 @@ STEPS = {
                                   fixed_templates("where", "rule-change", "facts"),
                                   work_item_values, (
         to("ci", "the rule landed as a commit of this branch"),
-        # A rule outside the repository is no code that an input passes, so
-        # it gets no "How it works" of its own, and the work item goes back to
-        # the review that the owner's answer came from.
-        to("how-it-works", "the rule is a file outside the repository, and How it works waits "
-                         "for its approval", back_to("how-it-works", current)),
-        to("review", "the rule is a file outside the repository, shown in a chapter of its "
-                     "own", back_to("review", current)),
+        to("review", "the rule is a file outside the repository, shown in a chapter of its own"),
     ), None),
     # The message leads on only where the unit is ready for its postmortem
     # and its merge, and else it ends the turn.
@@ -1395,9 +1353,9 @@ def with_call_run_state(run_state, call_run_state):
 
 def run_state_to_record(name, run_state):
     """Return the run state that the run file keeps after a call printed the
-    step name. After either review, the run records the step's name under the
-    work item's `last_review_<work_item>`, so that a later `ci` or `rule-change`
-    leads back to that review, as after a redirect. After the step `ci`, it
+    step name. After the step `review`, it records `shown_<work_item>`, so that
+    a later `ci` leads back to the review of that work item, as after a
+    redirect. After the step `ci`, it
     records `built_<work_item>`, which `starts_of` reads, so that no later
     transition builds the work item again. The run does not keep the call's
     `--reviewed`, because the call has written that status, and a later review
@@ -1405,7 +1363,7 @@ def run_state_to_record(name, run_state):
     kept = {k: v for k, v in run_state.items() if k != "reviewed"}
     # Both values stay for the rest of the run, and `open` starts the next run
     # without them.
-    shown = {last_review_key(run_state["work_item"]): name} if name in REVIEW_STEPS else {}
+    shown = {shown_key(run_state["work_item"]): "yes"} if name == "review" else {}
     built = {built_key(run_state["work_item"]): "yes"} if name == "ci" else {}
     return {**kept, **shown, **built}
 
@@ -1413,8 +1371,8 @@ def run_state_to_record(name, run_state):
 def status_change(target, plan, run_state):
     """Return the status that a call of target sets on the plan, or None:
     `reviewed` for the plan that the call's `--reviewed` names while it reads
-    `approved`, and `approved` for the plan whose "How it works" or guided
-    review the step shows while the plan reads `reviewed`."""
+    `approved`, and `approved` for the plan whose review the step shows while
+    the plan reads `reviewed`."""
     slug = slug_of(plan)
     if slug == run_state.get("reviewed"):
         # A plan that reads another status, such as one without a `Status:`
@@ -1423,7 +1381,7 @@ def status_change(target, plan, run_state):
         return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
-    if target in REVIEW_STEPS and slug == run_state.get("work_item") and \
+    if target == "review" and slug == run_state.get("work_item") and \
             plan.get("Status") == REVIEWED_STATUS:
         return APPROVED_STATUS
     return None

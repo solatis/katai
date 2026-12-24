@@ -75,15 +75,15 @@ This file is for agents that change katai itself.
   those whose plans lie in the unit's folder, `units/<number>-<unit>/` of
   katai's state folder, where the number is the one the seed gave the unit.
   The worktree is `unit-<slug>` in `worktrees/` of katai's state folder,
-  unless a checkout already holds a branch of the unit. Before
-  the guided review of each pull request, the build's step `how-it-works`
-  shows "How it works", which follows one input through the new code. The
-  cold reader reads it first, through the kind of task `read-explanation` of
-  `reader_task.py`. The build writes How it works into the unit's folder,
-  and the reader's task and answer into the unit's `checks/` folder (records
-  0026 and 0028). The
+  unless a checkout already holds a branch of the unit. The build's step
+  `review` shows one review per pull request: "How it works", which follows
+  one input through the new code, together with a walk through the diff. The
+  cold reader reads How it works first, through the kind of task
+  `read-explanation` of `reader_task.py`. The build writes How it works into
+  the unit's folder, and the reader's task and answer into the unit's
+  `checks/` folder (records 0026 and 0028). The
   script marks a plan `Status: reviewed` when the session runs the command of
-  the owner's approval of its guided review, which carries
+  the owner's approval of that review, which carries
   `--reviewed <work-item>`. The build-stage message is the build's report to the
   owner on each pull request of the run. Its step `message` writes the unit's
   record, `postmortem.md`, with `Status: waiting` into the unit's folder,

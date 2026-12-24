@@ -221,17 +221,15 @@ class StatusTest(unittest.TestCase):
         # changes.
         # Plan b reads approved in every row.
         cases = {
-            "the approval of a": ("how-it-works", {"work_item": "b", "reviewed": "a"}, "approved",
+            "the approval of a": ("review", {"work_item": "b", "reviewed": "a"}, "approved",
                                   {"a": "reviewed"}),
             "the approval of the last work item": ("message", {"work_item": "a", "reviewed": "a"},
                                                "approved", {"a": "reviewed"}),
             "a review of a reviewed plan": ("review", {"work_item": "a"}, "reviewed",
                                             {"a": "approved"}),
-            "How it works of a reviewed plan": ("how-it-works", {"work_item": "a"}, "reviewed",
-                                                {"a": "approved"}),
             "a review of an approved plan": ("review", {"work_item": "a"}, "approved", {}),
             "the approval of a plan that is not approved": (
-                "how-it-works", {"work_item": "b", "reviewed": "a"}, "draft", {}),
+                "review", {"work_item": "b", "reviewed": "a"}, "draft", {}),
             # A redirect of b leads to b's review, which leaves a reviewed.
             "a review of another work item beside a reviewed plan": (
                 "review", {"work_item": "b"}, "reviewed", {}),
@@ -559,37 +557,21 @@ class FirstEnabledTest(unittest.TestCase):
         self.assertEqual(step.first_enabled("merge-style", named, run_state), "branch")
 
 
-class BackToTest(unittest.TestCase):
-    def test_each_work_item_goes_back_to_the_review_it_showed_last(self):
-        # Each row holds the run state for work item a, which starts at its
-        # reviews, and the step whose transition names a. A work item that the
-        # run showed no review goes to How it works first, and a value of the
-        # run state for another work item does not count for a.
-        rows = {"no review shown": ({}, "how-it-works"),
-                "How it works shown last": ({"last_review_a": "how-it-works"}, "how-it-works"),
-                "the guide shown last": ({"last_review_a": "review"}, "review"),
-                "the guide of another work item shown last": ({"last_review_b": "review"},
-                                                          "how-it-works")}
-        repo_state = a_repo_state(plans=[plan("a")])
-        # review_after_ci names the work item for the transitions of the step
-        # `ci`, and current for those of the step `rule-change`. Both go back
-        # to the review that the work item showed last.
-        for name_work_item in (step.review_after_ci, step.current):
-            for name, (shown, expected) in rows.items():
-                with self.subTest(name_work_item=name_work_item.__name__, row=name):
-                    run_state = {"work_item": "a", "starts": "a:review", **shown}
-                    named = {review: step.back_to(review, name_work_item)(repo_state, run_state)
-                             for review in ("how-it-works", "review")}
-                    self.assertEqual({k: v for k, v in named.items() if v}, {expected: "a"})
-
-    def test_the_ci_of_a_redirected_work_item_goes_back_to_that_work_item(self):
-        # a and b wait for their reviews, b stacked on a. The run showed both
-        # their guides, and the owner asked for changes to b's guide. The CI
-        # of b names b, though a is the first work item to review.
-        run_state = {"work_item": "b", "starts": "a:review,b:review",
-                     "last_review_a": "review", "last_review_b": "review"}
+class ReviewAfterCiTest(unittest.TestCase):
+    def test_the_ci_of_b_names_the_work_item_to_review(self):
+        # a and b wait for their reviews, b stacked on a. Each row holds what
+        # the run showed, and the work item that the CI of b names: b only
+        # where the run showed b's review already, as after a redirect, and
+        # else a, the first to review.
+        rows = {"no review shown": ({}, "a"),
+                "the review of a shown": ({step.shown_key("a"): "yes"}, "a"),
+                "both reviews shown": ({step.shown_key("a"): "yes", step.shown_key("b"): "yes"},
+                                       "b")}
         repo_state = a_repo_state(plans=[plan("a"), plan("b", base="a")])
-        self.assertEqual(step.review_after_ci(repo_state, run_state), "b")
+        for name, (shown, expected) in rows.items():
+            with self.subTest(name):
+                run_state = {"work_item": "b", "starts": "a:review,b:review", **shown}
+                self.assertEqual(step.review_after_ci(repo_state, run_state), expected)
 
 
 class MainTest(unittest.TestCase):
@@ -661,20 +643,17 @@ class MainTest(unittest.TestCase):
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Work items a and b, b stacked on a, go through their commits, checks,
-        # push and CI. Then each pull request shows How it works and its
-        # guide, each approved, in landing order, and the last step is the
-        # message.
+        # push and CI. Then each pull request shows its one review, which the
+        # owner approves, in landing order, and the last step is the message.
         path = ["the first work item to build starts at the commits", "the branch is cut",
                 "the plan's last commit landed", "every check ran and each finding is closed",
                 "the pull request is open", "the next work item to build starts at the commits",
                 "the branch is cut", "the plan's last commit landed",
                 "every check ran and each finding is closed", "the pull request is open",
-                "no work item is left to build, and a pull request waits for How it works",
-                "the owner answered How it works, now or in an earlier session", "approved",
-                "the owner answered the review",
+                "no work item is left to build, and a pull request waits for its review",
+                "the owner answered the review, now or in an earlier session",
                 "approved, and the next pull request waits for its review",
-                "the owner answered How it works, now or in an earlier session", "approved",
-                "the owner answered the review",
+                "the owner answered the review, now or in an earlier session",
                 "approved, and no pull request waits for its review"]
         status, out, _ = self.call("open")
         for label in path:
@@ -690,12 +669,10 @@ class MainTest(unittest.TestCase):
         # printed command of each approval in landing order and reads the
         # plans' files after each.
         #
-        # 1. The owner approves How it works of a, which marks nothing.
-        # 2. The owner approves a's guide, which marks a reviewed.
-        # 3. The owner approves both reviews of b. The approval of b's guide
-        #    marks b and prints the message, which writes the unit's waiting
-        #    record.
-        # 4. The message leads to the step `handover`, and the call of that
+        # 1. The owner approves the review of a, which marks a reviewed.
+        # 2. The owner approves the review of b, which marks b and prints the
+        #    message, which writes the unit's waiting record.
+        # 3. The message leads to the step `handover`, and the call of that
         #    step prints it.
         self.repo_state = self.on_disk(a_repo_state(plans=[plan("a"), plan("b", "a")],
                                                     branches=[branch("a", "open", 1),
@@ -703,32 +680,26 @@ class MainTest(unittest.TestCase):
                                                     pulls=[pull(1, "a"), pull(2, "b")]))
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
         _, out, _ = self.call("open")
-        # 1. How it works of a
+        # 1. the review of a
         out = self.follow(out, "no work item is to build, and an open pull request waits for its "
                                "review",
-                          "the owner answered How it works, now or in an earlier session",
-                          "approved")
-        self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
-                         ("approved", "approved"))
-        # 2. the guide of a
-        out = self.follow(out, "the owner answered the review",
+                          "the owner answered the review, now or in an earlier session",
                           "approved, and the next pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "approved"))
-        # 3. both reviews of b
-        out = self.follow(out, "the owner answered How it works, now or in an earlier session",
-                          "approved", "the owner answered the review",
+        # 2. the review of b
+        out = self.follow(out, "the owner answered the review, now or in an earlier session",
                           "approved, and no pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "reviewed"))
         self.assertEqual(self.record_on_disk(),
                          "Status: waiting\nUnit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
-        # 4. the handover
+        # 3. the handover
         out = self.follow(out, "the message is written, and the unit is ready for its postmortem")
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
 
     def test_the_build_keeps_the_plan_before_it_writes_its_status(self):
-        # The approval of a's guide writes `reviewed` into a's plan. Had the
+        # The approval of a's review writes `reviewed` into a's plan. Had the
         # call kept the versions after that write, its version folder would
         # hold the plan as `reviewed`, so the newest copy shows the order.
         self.repo_state = self.on_disk(a_repo_state(plans=[plan("a"), plan("b", "a")],
@@ -738,8 +709,7 @@ class MainTest(unittest.TestCase):
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
         _, out, _ = self.call("open")
         self.follow(out, "no work item is to build, and an open pull request waits for its review",
-                    "the owner answered How it works, now or in an earlier session",
-                    "approved", "the owner answered the review",
+                    "the owner answered the review, now or in an earlier session",
                     "approved, and the next pull request waits for its review")
         self.assertEqual(self.status_on_disk("a"), "reviewed")
         versions = os.path.join(self.plans, "versions")
@@ -756,12 +726,11 @@ class MainTest(unittest.TestCase):
             self.assertEqual(status, 0, err)
         return out
 
-    def test_a_reviewed_plan_whose_head_ended_red_goes_back_to_how_it_works(self):
+    def test_a_reviewed_plan_whose_head_ended_red_goes_back_to_its_review(self):
         # Plan a reads reviewed, and its head ended red after the approval.
-        # `open` reads the red head and starts a at its CI. The new run has
-        # shown a no review, so its CI leads to How it works, which reads the
-        # pull requests again, after the fix went green, and sets a back to
-        # approved on disk.
+        # `open` reads the red head and starts a at its CI. The CI leads to
+        # the review, which reads the pull requests again, after the fix went
+        # green, and sets a back to approved on disk.
         red = [pull(1, "a", "FAILURE")]
         self.repo_state = self.on_disk(a_repo_state(plans=[plan("a", status="reviewed")],
                                                     branches=[branch("a", "open", 1)],
@@ -770,22 +739,20 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("open")
         out = self.follow(out, "the first work item to build has an open pull request whose runs "
                                "are going or ended red",
-                          "no work item is left to build, and a pull request waits for How it "
-                          "works")
+                          "no work item is left to build, and a pull request waits for its review")
         self.assertEqual(self.status_on_disk("a"), "approved")
-        # The checks that How it works shows are those of the fresh read, and
+        # The checks that the review shows are those of the fresh read, and
         # not the red ones that `open` read.
         self.assertIn("SUCCESS", out)
         self.assertNotIn("FAILURE", out)
 
     def test_a_review_shown_again_after_an_approval_sets_the_plan_back(self):
-        # The command of a's approval shows How it works of b and marks a
+        # The command of a's approval shows the review of b and marks a
         # reviewed, and the run file does not keep that option. A later
         # review of a in the same run, as after its head ended red, sets a
         # back to approved.
         self.call("open")
-        status, _, err = self.call("how-it-works", "--work-item", "b", "--reviewed", "a",
-                                   "--unit", "u")
+        status, _, err = self.call("review", "--work-item", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(status, 0, err)
         self.assertEqual(self.status_on_disk("a"), "reviewed")
         status, _, err = self.call("review", "--work-item", "a", "--unit", "u")
@@ -802,7 +769,7 @@ class MainTest(unittest.TestCase):
         # stays as it was.
         shutil.rmtree(self.plans)
         open(self.plans, "w").close()
-        status, out, err = self.call("how-it-works", "--work-item", "b", "--reviewed", "a",
+        status, out, err = self.call("review", "--work-item", "b", "--reviewed", "a",
                                      "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
@@ -824,39 +791,30 @@ class MainTest(unittest.TestCase):
         _, run_state = step.read_run(step.run_path(self.root, "u", self.home))
         self.assertEqual(run_state[step.merge_style_key("a")], "squash")
 
-    def test_a_redirect_of_one_guide_does_not_show_the_guide_of_the_next_work_item(self):
-        # Work item a waits for its reviews and b, stacked on a, is still at its
+    def test_a_redirect_of_one_review_does_not_show_the_review_of_the_next_work_item(self):
+        # Work item a waits for its review and b, stacked on a, is still at its
         # CI, whose runs are going. The test checks that b's CI goes back to
-        # a's guide, because b has shown no review and b's guide goes out
-        # only after b's How it works.
+        # a's review, because the owner has not approved a yet.
         #
-        # 1. The run shows How it works of a, and the owner approves it.
-        # 2. The run shows a's guide, and the owner asks for changes.
-        # 3. The redirect leads through a's CI to b's CI.
-        # 4. The transitions of b's CI name a's guide and no How it works.
+        # 1. The run shows a's review, and the owner asks for changes.
+        # 2. The redirect leads through a's CI to b's CI.
+        # 3. The transition of b's CI names a's review.
         self.repo_state = a_repo_state(plans=[plan("a"), plan("b", "a")],
                                        branches=[branch("a", "open", 1), branch("b", "open", 2)],
                                        pulls=[pull(1, "a"), pull(2, "b", "PENDING")])
         self.fresh = (self.repo_state.pulls, None)
         _, out, _ = self.call("open")
-        # 1. How it works of a
-        self.call("how-it-works", "--work-item", "a", "--unit", "u")
-        _, out, _ = self.call("how-it-works-answer", "--work-item", "a", "--unit", "u")
-        # Each label is the label of a transition of the step that the call
-        # before printed, and "approved" is the approval of How it works.
-        out = self.follow(out, "approved")
-        # 2. the guide of a
-        out = self.follow(out, "the owner answered the review", "the owner asked for changes")
-        # 3. the CI of a and of b
+        # 1. the review of a
+        _, out, _ = self.call("review", "--work-item", "a", "--unit", "u")
+        out = self.follow(out, "the owner answered the review, now or in an earlier session",
+                          "the owner asked for any other changes")
+        # 2. the CI of a and of b
         out = self.follow(out, "the changes are pushed",
                           "the next work item to build has an open pull request whose runs are "
                           "going or ended red")
-        # 4. the transitions of b's CI
-        commands = next_commands(out)
-        self.assertNotIn("no work item is left to build, and a pull request waits for How it "
-                         "works", commands)
-        command = commands["no work item is left to build, and a pull request waits for its "
-                           "guided review"]
+        # 3. the transition of b's CI
+        command = next_commands(out)["no work item is left to build, and a pull request waits "
+                                     "for its review"]
         self.assertEqual(argv_of(command)[:3], ["review", "--work-item", "a"])
 
     def test_a_redirect_after_the_run_built_every_work_item_goes_back_to_its_review(self):
@@ -865,9 +823,8 @@ class MainTest(unittest.TestCase):
         # cut yet.
         #
         # 1. The run builds a and b, and reaches the CI of each.
-        # 2. The owner approves How it works of a and asks for changes to
-        #    a's guide.
-        # 3. The redirect leads to a's CI, whose transitions name a's guide and
+        # 2. The owner asks for changes on a's review.
+        # 3. The redirect leads to a's CI, whose transitions name a's review and
         #    no step that builds b again.
         _, out, _ = self.call("open")
         # 1. build a and b
@@ -877,23 +834,24 @@ class MainTest(unittest.TestCase):
                           "the next work item to build starts at the commits", "the branch is cut",
                           "the plan's last commit landed",
                           "every check ran and each finding is closed", "the pull request is open")
-        # 2. approve How it works of a, redirect its guide
-        out = self.follow(out, "no work item is left to build, and a pull request waits for How "
-                               "it works",
-                          "the owner answered How it works, now or in an earlier session",
-                          "approved", "the owner answered the review", "the owner asked for changes")
+        # 2. redirect the review of a
+        out = self.follow(out, "no work item is left to build, and a pull request waits for its "
+                               "review",
+                          "the owner answered the review, now or in an earlier session",
+                          "the owner asked for any other changes")
         # 3. the CI of a
         out = self.follow(out, "the changes are pushed")
         commands = next_commands(out)
         self.assertEqual(list(commands), ["no work item is left to build, and a pull request "
-                                          "waits for its guided review"])
+                                          "waits for its review"])
         self.assertEqual(argv_of(commands[list(commands)[0]])[:3], ["review", "--work-item", "a"])
 
-    def test_a_reply_on_the_text_of_how_it_works_shows_it_again(self):
+    def test_a_reply_on_the_text_of_how_it_works_shows_the_review_again(self):
         self.call("open")
-        _, out, _ = self.call("how-it-works-answer", "--work-item", "b", "--unit", "u")
-        command = next_commands(out)["the owner asked for changes to the text of How it works"]
-        self.assertEqual(argv_of(command)[:3], ["how-it-works", "--work-item", "b"])
+        _, out, _ = self.call("answer", "--work-item", "b", "--unit", "u")
+        command = next_commands(out)["the owner asked for changes to the text of How it works "
+                                     "alone"]
+        self.assertEqual(argv_of(command)[:3], ["review", "--work-item", "b"])
 
     def test_every_work_item_at_its_ci_gets_its_ci_step(self):
         self.repo_state = a_repo_state(plans=[plan("x"), plan("y")],
@@ -1064,11 +1022,10 @@ class MainTest(unittest.TestCase):
 
     def test_a_refused_entry_leaves_the_plans(self):
         # Every step of a work item enters the unit's worktree before it writes
-        # a status, How it works too.
+        # a status, the review too.
         self.call("open")
         self.refusal = "the worktree holds changes"
-        status, _, _ = self.call("how-it-works", "--work-item", "b", "--reviewed", "a",
-                                 "--unit", "u")
+        status, _, _ = self.call("review", "--work-item", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(self.status_on_disk("a"), "approved")
 

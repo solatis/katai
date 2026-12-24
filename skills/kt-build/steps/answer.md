@@ -1,7 +1,8 @@
 The owner's answer on the review of {{work_item}} is one of these.
 
-- An approval, also one that carries remarks. Apply each remark in further
-  small commits, run the step check of `{{standards}}/checks.md`, step 1,
+- An approval, also one that carries remarks. Apply each remark on the text of
+  "How it works" in `{{unit_folder}}/{{work_item}}-how-it-works.md`, which
+  needs no commit. Apply each other remark in further small commits, run the step check of `{{standards}}/checks.md`, step 1,
   until it reports 0 findings, push, start CI for the head and restack. The
   approval covers the reviewed head and the commits that apply its remarks,
   and the build-stage message lists those commits with
@@ -12,19 +13,23 @@ The owner's answer on the review of {{work_item}} is one of these.
   commit pushed after that command therefore lands without a second review,
   which katai accepts. Do not edit the plan's `Status:` line yourself, because
   the step script writes it. Go on to the next pull request.
-- A reply that does not approve: the owner's change requests.
+- A reply that asks for changes to the text of "How it works" alone: the step
+  `review` rewrites the places that the reply reaches and shows the review
+  again, with no commit and no CI.
+- Any other reply that does not approve: the owner's change requests.
 - The owner writes that a rule changes now.
 
-In an approval and in the owner's change requests, a line of the guide that
+In an approval and in the owner's change requests, a line of the review that
 the owner approved on its own, as "Asking and reviews" in the frame says,
 becomes the owner's:
 
-- A line under "Proposed by the build:" settles its proposal. Its row in the
+- A line under "Proposed by the build:", or a line of "How it works" that
+  tells a proposal of the plan, settles its proposal. Its row in the
   plan's Rationale reads `owner, <date>` in its "settled by" cell, its "why"
-  quotes the line, and the next guide shows it under "You decided:".
+  quotes the line, and the next review shows it under "You decided:".
 - A line of "Not acted on" settles its declined finding. The line of the
   check's file reads `declined: <reason> | owner, <date>`, and the next
-  guide shows it as the owner's there.
+  review shows it as the owner's there.
 
 The review of a work item is over once the owner approved it and the pushed
 head holds the reviewed head and, after it, only the commits that apply the
@@ -38,14 +43,14 @@ head that ends red after its approval takes its work item back to its CI and
 its review the next time `kt-build` runs for the unit.
 
 Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
-stacked on expiry, two CI watches running. You show how expiry works, and the
-owner approves it. You show the expiry review, and the owner replies with two
-remarks. You fix them in two commits, push, start CI, rebase metrics onto the
-expiry head, push it with lease, start its CI, and show the expiry head again.
-The owner approves it with one remark. You apply the remark in one commit,
-push, restack, show how metrics works and then the metrics review, and the
-owner approves both. Both heads go green. The message names their runs, the
-remark's commit with its diff command, and the two superseded heads.
+stacked on expiry, two CI watches running. You show the expiry review, how
+expiry works together with its diff, and the owner replies with two remarks.
+You fix them in two commits, push, start CI, rebase metrics onto the
+expiry head, push it with lease, start its CI, bring "How it works" to the new
+head and show the expiry review again. The owner approves it with one remark.
+You apply the remark in one commit, push, restack and show the metrics review,
+and the owner approves it. Both heads go green. The message names their runs,
+the remark's commit with its diff command, and the two superseded heads.
 
 Incorrect: a chapter overview stacks six decisions in one paragraph, each
 with its defense, so the owner cannot tell which ones they made and asks
