@@ -106,8 +106,8 @@ The files below `<data>` are laid out the same on each system.
 
 - **The command** is the binary run in a session or a terminal. It reads
   which session calls from its environment, reads the checkout and greets the
-  server. Then it sends one request, which names the calling session, and
-  writes the text of the answer
+  server. Then it sends its request, which names the calling session, and
+  turns the data of the answer into the text that it prints
   ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **The server** is the same binary run as `katai serve`, one per user. The
   user starts it, a command that finds none says so, and it listens where the
@@ -375,12 +375,16 @@ command, its first request, with 404
 
 A route below `/api/v<n>/` answers with JSON. Where it refuses a request that
 a command sends after its greeting, it gives the reason in JSON too. Such a
-request names the calling session in two headers
+request names the calling session in two headers, except on the routes of the
+adapter, whose path names it
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+What the adapter asks and reports on them is in
+[0006](adr/0006-katai-identifies-each-session-and-reaches-it.md).
 
-The server has no login yet. It answers a request of either group only under a name that
-it is set up with, and it refuses a browser's request that changes
-something and comes from a page of another name
+The server has no login yet. It answers a request of either group only where
+the request's `Host` is one that katai allows, which are the server's own
+address and the hosts of its settings. It refuses a browser's request that
+changes something and comes from a page of another host
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 
 | Route                                                                                                                                                                                                 | What it serves                                                                                          |
