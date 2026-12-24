@@ -73,13 +73,12 @@ not exist yet.
   file, and none is required to. The files of a subfolder without one are
   listed by their path in the nearest folder above it that has an index.
   The layout above lists the files that no index covers, such as those at
-  the root and `stages/.gitattributes`. A work item
-  that adds, renames or removes a file updates its row. The work item that
-  makes a folder of the layout turns its row from planned to here, or adds
-  the row.
-- The root, `doc/` and the folders below `doc/` have no such split. Their
-  `AGENTS.md` also holds rules, and the root `README.md` is for users
-  ([0021](doc/adr/0021-a-folder-has-an-index-and-a-readme.md)).
+  the root and `stages/.gitattributes`. A work item that adds, renames or
+  removes a file updates its row. The work item that makes a folder of the
+  layout turns its row from planned to here, or adds the row.
+- In the root, in `doc/` and in the folders below `doc/`, the `AGENTS.md` is
+  not only an index. It also holds rules, and the root `README.md` is for
+  users ([0021](doc/adr/0021-a-folder-has-an-index-and-a-readme.md)).
 - What concerns one file is in its header comment, except a departure, and
   what concerns one function is in the comments of that function. What
   concerns a file that can hold no comment, such as a `.jsonl` file, is in
