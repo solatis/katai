@@ -226,5 +226,6 @@ builds where everything stands from them
   the missing one.
 - An older katai refuses a plan whose header has a line that only a newer one
   knows.
-- The reader of a plan's header compares no two lines, so a base that is the
-  plan's own branch passes. GitHub refuses such a pull request.
+- The reader of a plan's header does not compare the base with the branch, so
+  a base that is the plan's own branch passes. GitHub refuses such a pull
+  request.
