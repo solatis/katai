@@ -1,9 +1,10 @@
 # crates/katai/
 
 This crate builds the binary `katai`. Its entry point parses the command
-line and runs `katai serve`, the server, and `katai status`. Every client
-command first greets the server, to learn whether it is the right one, and
-`katai status` is the first that sends a request after that. The crate holds the step engine and the
+line and runs `katai serve`, the server, or `katai status`, a client of the
+server. A client first greets the server, to learn whether it is the right
+one. `katai status` is the first command that sends a request after that. The
+crate holds the step engine and the
 types by which a stage declares its definition, which every stage's
 definition uses. Each stage's own definition comes with the work item that
 ports the stage from the first katai. The other commands, the web pages and
