@@ -3,8 +3,9 @@
 //! listener until the user stops it or a task of a log panics. One server
 //! serves one data folder (ADR-7, ADR-17). This file also has the router:
 //! the check of the allowed hosts before any route, the routes of each API
-//! version, and the types of the requests, the responses and the record,
-//! which `src/client.rs` uses too.
+//! version, and the types of the requests, the responses and
+//! `ServerRecord`, the content of `server.json`, which `src/client.rs` uses
+//! too.
 
 use std::error::Error;
 use std::fmt;
