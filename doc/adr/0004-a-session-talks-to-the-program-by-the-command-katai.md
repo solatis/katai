@@ -104,8 +104,9 @@ katai message post <file.md> --for-review <id>
 katai message view <message>                      manual: one message and each reply to it
 katai unit list [--all] [--ended]                 manual: the active units of this repository, or of all,
                                                   with title, stage and step; --ended adds the units whose runs ended
-katai unit view --unit <unit>
-                                                  manual: a unit's messages and replies, in order
+katai unit view --unit <unit> [--repo <path>]
+                                                  manual: a unit's messages and replies, in order;
+                                                  --repo reads the unit of another repository
 ```
 
 The owner picked the four commands by their names. The options were added
@@ -130,6 +131,25 @@ unit from its post into it, and from its `start` of
 a stage of that unit. No command exists only to take one or to
 hand one on: the owner assigns a unit on the web
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+
+Each repository counts its units from 1, so a number names a unit of one
+repository. That is the repository of the folder that the command runs in,
+or for `katai unit view` the one that `--repo <path>` names (owner,
+2026-12-24):
+
+- The path is that of a folder, because a repository is known by the folder
+  of its main checkout alone
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  katai finds the repository from it as from the folder that a command runs
+  in, so the path of a linked worktree names the repository of its main
+  checkout.
+- Where the folder is gone, katai compares the path with the paths of the
+  repositories that it has recorded, so the units of a checkout that was
+  moved or deleted can still be read.
+- `katai unit list --all` prints the path of each repository.
+- No other command takes `--repo`. A session posts into, and runs the steps
+  of, the units of its own repository only
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 
 Steps, which only the stages use:
 
@@ -347,6 +367,14 @@ with the session").
   "Shared" (2026-12-23).
 - The standard form of RFC 9457 for the body of a refusal. Rejected by the
   same agent: it has five fields, and the command reads one.
+- `--repo` with the name of the repository's folder in the data folder, as
+  `feed-518cce`. The session that wrote this rule proposed it first and
+  dropped it when the owner pointed out that a repository is identified by
+  its path (2026-12-24).
+- No option, so that a session changes into the other checkout to read its
+  units. Rejected by the session that wrote this rule: it fails where the
+  folder is gone, and katai would take the session to work in that folder,
+  because each command sends the folder that it runs in.
 
 ## Consequences
 

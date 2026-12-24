@@ -243,7 +243,7 @@ is.
   never take over a thread of an agent in the rest api repo" (owner,
   2026-12-09). A session posts into, starts a stage in and holds only the
   units of the repository that its command runs in, also where it names
-  a unit by its number, and a command that names a unit of another
+  a unit by its number, and a post or a step for a unit of another
   repository is a fault that says so. The owner's control offers no session of
   another repository. A worktree of a repository is that repository. A
   unit of a folder that is no repository belongs to that folder in the
@@ -251,6 +251,8 @@ is.
   every repository, which an analysis across several of them
   needs
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  `katai unit view` names the other repository with `--repo <path>`
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **A session that starts a stage of a unit takes the unit.**
   `katai step <stage> start` binds the unit to the session that calls,
   as a post does. The owner picked "Open takes the thread": "A thread and
