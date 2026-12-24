@@ -5,11 +5,13 @@
 use proptest::prelude::*;
 
 use super::*;
+use crate::programs::escape_control_characters;
 
 /// The keys of the header, written out, because every plan depends on them.
 const KEYS: [&str; 3] = ["Branch", "Base", "PR title"];
 
-/// Draws a word that a branch can have. A colon in it is no end of a key.
+/// Draws a word that `BranchName` takes. It may hold a colon, which git
+/// refuses in a branch, to show that a colon in a value ends no key.
 fn drawn_branch() -> impl Strategy<Value = String> {
     "[a-z0-9#:][a-z0-9:/._-]{0,8}"
 }
@@ -22,6 +24,12 @@ fn drawn_title() -> impl Strategy<Value = String> {
 /// Draws the blank lines that stand before a line. They may hold spaces.
 fn drawn_blank_lines() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::vec("[ \t]{0,2}", 0..=2)
+}
+
+/// Draws a line that ends the header, which is any line with `#` at its
+/// start.
+fn drawn_heading() -> impl Strategy<Value = String> {
+    "#{1,3} [A-Z][a-z]{0,8}|#[ -~]{0,8}"
 }
 
 /// Draws the end of a line.
@@ -44,11 +52,13 @@ fn drawn_body() -> impl Strategy<Value = Vec<String>> {
         Just("Reviewer: someone".to_owned()),
         "[ -~]{0,12}",
     ];
-    let below_heading = proptest::collection::vec(line, 0..=3).prop_map(|mut lines| {
-        lines.insert(0, "# Outcome".to_owned());
-        lines
-    });
-    prop_oneof![1 => Just(Vec::new()), 4 => below_heading]
+    let with_heading = (drawn_heading(), proptest::collection::vec(line, 0..=3)).prop_map(
+        |(heading, mut lines)| {
+            lines.insert(0, heading);
+            lines
+        },
+    );
+    prop_oneof![1 => Just(Vec::new()), 4 => with_heading]
 }
 
 proptest! {
@@ -108,8 +118,8 @@ impl DrawnLine {
         }
     }
 
-    /// Returns the error of the line on its own, where it stands at `line`.
-    /// What a key takes is wording, so `expected` is empty.
+    /// Returns the error of the line on its own, where it stands at `line`,
+    /// in the form that `without_title_wording` gives an error.
     fn error_at(&self, line: usize) -> Option<ParseError> {
         match self {
             Self::Good { .. } => None,
@@ -117,7 +127,11 @@ impl DrawnLine {
                 key: (*key).to_owned(),
                 line,
                 found: value.clone(),
-                expected: String::new(),
+                expected: if *key == "PR title" {
+                    String::new()
+                } else {
+                    describe_expected_value(BASE_BRANCH.untyped_key())
+                },
             }),
             Self::Unknown { key, .. } => Some(ParseError::UnknownKey {
                 key: key.clone(),
@@ -168,9 +182,11 @@ fn drawn_unknown_line() -> impl Strategy<Value = DrawnLine> {
     (key, "[ -~]{0,8}").prop_map(|(key, value)| DrawnLine::Unknown { key, value })
 }
 
-/// Draws a line without a colon, or with nothing but blanks in front of it.
+/// Draws a line without a colon, or with nothing but blanks in front of it. A
+/// `#` after a blank starts no heading.
 fn drawn_malformed_line() -> impl Strategy<Value = DrawnLine> {
-    "[a-z][a-z \u{1b}]{0,12}|[ \t]{0,2}:[ -~]{0,8}".prop_map(DrawnLine::Malformed)
+    "[a-z][a-z \u{1b}]{0,12}|[ \t]{1,2}# [a-z]{0,8}|[ \t]{0,2}:[ -~]{0,8}"
+        .prop_map(DrawnLine::Malformed)
 }
 
 /// Draws the lines of a header with mistakes, each with the blank lines
@@ -210,18 +226,38 @@ fn drawn_mistakes() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> {
         })
 }
 
-/// Returns `e` without the wording of what a key takes.
-fn without_wording(e: ParseError) -> ParseError {
+/// Returns `e` with an empty `expected`, unless that is the description of the
+/// setting `BASE_BRANCH`. A branch takes that one, and what a title takes is
+/// wording, which no test compares.
+fn without_title_wording(e: ParseError) -> ParseError {
     match e {
         ParseError::WrongValue {
-            key, line, found, ..
-        } => ParseError::WrongValue {
             key,
             line,
             found,
-            expected: String::new(),
-        },
+            expected,
+        } if expected != describe_expected_value(BASE_BRANCH.untyped_key()) => {
+            ParseError::WrongValue {
+                key,
+                line,
+                found,
+                expected: String::new(),
+            }
+        }
         other => other,
+    }
+}
+
+/// Returns what the text of `e` has to name for the session to find the
+/// mistake: the line, and the key or the text that is there.
+fn place_of(e: &ParseError) -> (usize, &str) {
+    match e {
+        ParseError::MalformedLine { line, text } => (*line, text),
+        ParseError::UnknownKey { key, line, .. }
+        | ParseError::DuplicateKey { key, line }
+        | ParseError::WrongValue { key, line, .. }
+        | ParseError::MissingKey { key, line } => (*line, key),
+        other => panic!("a header has no such error: {other:?}"),
     }
 }
 
@@ -230,7 +266,7 @@ proptest! {
     fn every_error_of_a_header_is_reported(
         drawn in drawn_mistakes(),
         blank_lines_at_end in drawn_blank_lines(),
-        has_heading in any::<bool>(),
+        heading in proptest::option::of(drawn_heading()),
         line_end in drawn_line_end(),
     ) {
         // We write the drawn lines and note the errors of each as it goes in.
@@ -264,9 +300,7 @@ proptest! {
         for key in KEYS.into_iter().filter(|k| !keys.contains(k)) {
             expected.push(ParseError::MissingKey { key: key.to_owned(), line });
         }
-        if has_heading {
-            lines.push("# Outcome".to_owned());
-        }
+        lines.extend(heading);
 
         // 3. read the text
         // A draw without a mistake reads, and then no error is expected.
@@ -274,8 +308,11 @@ proptest! {
         for e in &errors {
             let shown = e.to_string();
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
+            let (line, name) = place_of(e);
+            prop_assert!(shown.contains(&format!("line {line}")), "{:?}", shown);
+            prop_assert!(shown.contains(&escape_control_characters(name)), "{:?}", shown);
         }
-        let errors: Vec<_> = errors.into_iter().map(without_wording).collect();
+        let errors: Vec<_> = errors.into_iter().map(without_title_wording).collect();
         prop_assert_eq!(errors, expected);
     }
 }
