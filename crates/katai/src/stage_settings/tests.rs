@@ -4,92 +4,392 @@
 
 use std::collections::BTreeSet;
 
-use super::*;
+use proptest::prelude::*;
 
-/// What the table "Settings" of doc/stages.md says of one setting.
+use super::*;
+use crate::settings::SubagentModel;
+
+// The settings of the stages document
+
+/// What the table "Settings" of doc/stages.md says of one setting, with texts
+/// to try.
 struct DocumentedSetting {
     name: &'static str,
+    scopes: &'static [SettingScope],
     ask_policy: AskPolicy,
     /// Texts that the setting takes. For a list of words these are all its
     /// words.
     texts: &'static [&'static str],
     /// Whether `texts` are the words of a list.
     listed: bool,
+    /// Texts that the setting refuses.
+    wrong_texts: &'static [&'static str],
 }
 
-/// Returns a documented setting without listed words.
-const fn open(
-    name: &'static str,
-    ask_policy: AskPolicy,
-    texts: &'static [&'static str],
-) -> DocumentedSetting {
+const EVERY_SCOPE: [SettingScope; 4] = [
+    SettingScope::WorkItem,
+    SettingScope::WorkUnit,
+    SettingScope::Repository,
+    SettingScope::User,
+];
+
+/// Returns the documented setting of a role's model.
+const fn model(name: &'static str) -> DocumentedSetting {
     DocumentedSetting {
         name,
-        ask_policy,
-        texts,
+        scopes: &[SettingScope::User],
+        ask_policy: AskPolicy::UpFront,
+        texts: &["session", "opus", "opus high", "session none"],
         listed: false,
+        wrong_texts: &[
+            "",
+            " ",
+            "opus huge",
+            "opus high low",
+            "opus  high",
+            "opus\nhigh",
+        ],
     }
 }
 
-/// Returns a documented setting whose values are `words`, asked at `setup`.
+/// Returns a documented setting whose values are `words`.
 const fn listed(name: &'static str, words: &'static [&'static str]) -> DocumentedSetting {
     DocumentedSetting {
         name,
+        scopes: &[SettingScope::Repository],
         ask_policy: AskPolicy::UpFront,
         texts: words,
         listed: true,
+        wrong_texts: &["", " ", "unlisted", "skill skill", "none\nnone", "-none"],
     }
 }
 
-const MODELS: &[&str] = &["session", "opus", "opus high", "session none"];
-const SKILLS: &[&str] = &["none", "deploy"];
-const PROSE: &[&str] = &["nobody", "one line\n\nand another"];
+/// Returns a documented setting in prose.
+const fn prose(name: &'static str, ask_policy: AskPolicy) -> DocumentedSetting {
+    DocumentedSetting {
+        name,
+        scopes: &[SettingScope::Repository],
+        ask_policy,
+        texts: &["nobody", "one line\n\nand another"],
+        listed: false,
+        wrong_texts: &["", " ", "\n\t\n"],
+    }
+}
+
+/// Returns the documented setting of the skill that takes a kind of step.
+const fn skill(name: &'static str) -> DocumentedSetting {
+    DocumentedSetting {
+        name,
+        scopes: &[SettingScope::WorkUnit, SettingScope::Repository],
+        ask_policy: AskPolicy::UpFront,
+        texts: &["none", "deploy"],
+        listed: false,
+        wrong_texts: &["", " ", "two words", "two\nlines"],
+    }
+}
 
 /// The table of the document, written out. A user's file depends on each name
 /// and each word, so a change of one has to fail here.
 const DOCUMENTED: &[DocumentedSetting] = &[
-    open("explore_model", AskPolicy::UpFront, MODELS),
-    open("trace_model", AskPolicy::UpFront, MODELS),
-    open("judge_model", AskPolicy::UpFront, MODELS),
-    open("developer_model", AskPolicy::UpFront, MODELS),
-    open("base_branch", AskPolicy::UpFront, &["main", "release/3.x"]),
+    model("explore_model"),
+    model("trace_model"),
+    model("judge_model"),
+    model("developer_model"),
+    DocumentedSetting {
+        name: "base_branch",
+        scopes: &[
+            SettingScope::WorkItem,
+            SettingScope::WorkUnit,
+            SettingScope::Repository,
+        ],
+        ask_policy: AskPolicy::UpFront,
+        texts: &["main", "release/3.x"],
+        listed: false,
+        wrong_texts: &["", " ", "two words", "two\nlines", "-main"],
+    },
     listed(
         "merge_style",
         &["squash", "fast-forward", "merge-commit", "skill"],
     ),
     listed("ci_provider", &["github", "local", "skill", "none"]),
-    open("ci_trigger_instructions", AskPolicy::OnDemand, PROSE),
+    prose("ci_trigger_instructions", AskPolicy::OnDemand),
     listed("ticket_tracker", &["github", "skill", "other", "none"]),
     listed("milestone_close_policy", &["always", "ask", "never"]),
-    open("pull_request_reviewer", AskPolicy::UpFront, PROSE),
-    open("git_naming_convention", AskPolicy::UpFront, PROSE),
-    open("pull_request_body_format", AskPolicy::UpFront, PROSE),
-    open("pre_commit_checks", AskPolicy::UpFront, PROSE),
-    open("ticket_tracker_skill", AskPolicy::UpFront, SKILLS),
-    open("pull_request_skill", AskPolicy::UpFront, SKILLS),
-    open("ci_skill", AskPolicy::UpFront, SKILLS),
-    open("merge_skill", AskPolicy::UpFront, SKILLS),
-    open("milestone_order", AskPolicy::OnDemand, PROSE),
-    open("rule_conflict_resolutions", AskPolicy::OnDemand, PROSE),
-    open("public_api_consumers", AskPolicy::OnDemand, PROSE),
+    prose("pull_request_reviewer", AskPolicy::UpFront),
+    prose("git_naming_convention", AskPolicy::UpFront),
+    prose("pull_request_body_format", AskPolicy::UpFront),
+    prose("pre_commit_checks", AskPolicy::UpFront),
+    skill("ticket_tracker_skill"),
+    skill("pull_request_skill"),
+    skill("ci_skill"),
+    skill("merge_skill"),
+    prose("milestone_order", AskPolicy::OnDemand),
+    prose("rule_conflict_resolutions", AskPolicy::OnDemand),
+    prose("public_api_consumers", AskPolicy::OnDemand),
 ];
+
+/// Returns each setting with what the document says of it.
+/// `the_settings_are_those_of_the_stages_document` holds the two lists against
+/// each other.
+fn documented_settings() -> impl Iterator<
+    Item = (
+        &'static UntypedKey<SettingDefinition>,
+        &'static DocumentedSetting,
+    ),
+> {
+    ALL_SETTINGS.iter().copied().zip(DOCUMENTED)
+}
 
 #[test]
 fn the_settings_are_those_of_the_stages_document() {
     // The set of settings is small and fixed, so the test goes through all of
-    // it and draws nothing.
+    // it and draws nothing. The scopes are left to
+    // `a_setting_is_refused_at_a_scope_that_it_may_not_have`.
     let names: Vec<_> = ALL_SETTINGS.iter().map(|s| s.name).collect();
     let documented: Vec<_> = DOCUMENTED.iter().map(|d| d.name).collect();
     assert_eq!(names, documented);
     // Two settings of one name in both lists would pass the comparison above.
     assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
 
-    for (s, d) in ALL_SETTINGS.iter().zip(DOCUMENTED) {
+    for (s, d) in documented_settings() {
         assert_eq!(s.attributes.ask_policy, d.ask_policy, "{}", d.name);
         for text in d.texts {
-            assert!((s.parse)(text).is_some(), "{} takes `{text}`", d.name);
+            LayeredSettings::default()
+                .parse_and_insert(d.scopes[0], s, text)
+                .unwrap_or_else(|e| panic!("{} takes `{text}`: {e}", d.name));
         }
         let words = if d.listed { d.texts } else { &[] };
         assert_eq!((s.choices)(), words, "{}", d.name);
+    }
+}
+
+/// Fails unless `e` is `DisallowedScope` of `setting` at `scope`, with a text
+/// that names both.
+fn assert_refused_scope(e: &SettingValueError, setting: &'static str, scope: SettingScope) {
+    assert_eq!(*e, SettingValueError::DisallowedScope { setting, scope });
+    let message = e.to_string();
+    assert!(message.contains(setting), "{message}");
+    assert!(message.contains(&scope.to_string()), "{message}");
+}
+
+#[test]
+fn a_setting_is_refused_at_a_scope_that_it_may_not_have() {
+    // The settings and the scopes are few, so the test goes through each
+    // pair.
+    for (s, d) in documented_settings() {
+        for scope in EVERY_SCOPE {
+            let mut values = LayeredSettings::default();
+            values
+                .parse_and_insert(d.scopes[0], s, d.texts[0])
+                .expect("the first documented scope may give the setting");
+            let before = format!("{values:?}");
+            let done = values.parse_and_insert(scope, s, d.texts[1]);
+            if d.scopes.contains(&scope) {
+                assert_eq!(done, Ok(()), "{} at the {scope}", d.name);
+            } else {
+                assert_refused_scope(&done.unwrap_err(), d.name, scope);
+                // A refused value leaves the values as they were.
+                assert_eq!(format!("{values:?}"), before);
+            }
+        }
+    }
+
+    // `insert` takes a value that is typed already, and checks the scope too.
+    for scope in EVERY_SCOPE {
+        let mut values = LayeredSettings::default();
+        let model = RoleModel {
+            model: SubagentModel::Inherit,
+            effort: None,
+        };
+        let done = values.insert(scope, &JUDGE_MODEL, model.clone());
+        if scope == SettingScope::User {
+            assert_eq!(done, Ok(()));
+            assert_eq!(values.resolve(&JUDGE_MODEL), Some(&model));
+        } else {
+            assert_refused_scope(&done.unwrap_err(), "judge_model", scope);
+            assert_eq!(values.resolve(&JUDGE_MODEL), None);
+        }
+    }
+}
+
+/// Draws the name of a setting, a scope that may give it and a text that it
+/// refuses.
+fn drawn_wrong_text() -> impl Strategy<Value = (&'static str, SettingScope, &'static str)> {
+    (0..DOCUMENTED.len()).prop_flat_map(|i| {
+        let d = &DOCUMENTED[i];
+        (
+            Just(d.name),
+            proptest::sample::select(d.scopes),
+            proptest::sample::select(d.wrong_texts),
+        )
+    })
+}
+
+proptest! {
+    #[test]
+    fn a_value_of_the_wrong_type_is_refused((name, scope, wrong) in drawn_wrong_text()) {
+        let s = ALL_SETTINGS
+            .iter()
+            .find(|s| s.name == name)
+            .expect("each documented setting is in the list");
+        let mut values = LayeredSettings::default();
+        let e = values.parse_and_insert(scope, s, wrong).unwrap_err();
+        let message = e.to_string();
+        prop_assert_eq!(message.lines().count(), 1, "{}", &message);
+        prop_assert!(message.contains(s.name), "{}", &message);
+        prop_assert!(message.contains(&scope.to_string()), "{}", &message);
+        prop_assert!(values.0.is_empty());
+        match e {
+            // What `expected` says is wording, which no test compares.
+            SettingValueError::InvalidValue { setting, scope: at, text, expected: _ } => {
+                prop_assert_eq!((setting, at, text.as_str()), (s.name, scope, wrong));
+            }
+            SettingValueError::DisallowedScope { .. } => prop_assert!(false, "{message}"),
+        }
+    }
+}
+
+// The texts of the values
+
+/// Draws a word that a branch, a skill or a model can have.
+fn drawn_word() -> impl Strategy<Value = String> {
+    "[a-z0-9][a-z0-9/._-]{0,8}"
+}
+
+/// Draws whitespace, which may be empty.
+fn drawn_whitespace() -> impl Strategy<Value = String> {
+    "[ \t\n]{0,3}"
+}
+
+/// Fails unless the text of `v`, with `before` and `after` around it, reads
+/// back as `v` through the setting `s` at `scope`.
+fn check_reads_back<T: TextSerializable + PartialEq>(
+    scope: SettingScope,
+    s: &SettingKey<T>,
+    v: &T,
+    (before, after): (&str, &str),
+) -> Result<(), TestCaseError> {
+    let text = format!("{before}{}{after}", v.to_text());
+    let mut values = LayeredSettings::default();
+    prop_assert_eq!(
+        values.parse_and_insert(scope, s.untyped_key(), &text),
+        Ok(())
+    );
+    prop_assert_eq!(values.resolve(s), Some(v));
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn each_type_reads_what_it_writes(
+        branch in drawn_word(),
+        // `none` as a skill's name would read as no skill.
+        skill in proptest::option::of(
+            drawn_word().prop_filter("no skill's name is `none`", |w| w != "none"),
+        ),
+        model in drawn_word(),
+        effort in proptest::option::of(proptest::sample::select(Effort::ALL)),
+        prose in "[a-z][a-z \n]{0,12}[a-z]",
+        around in (drawn_whitespace(), drawn_whitespace()),
+        merge_style in proptest::sample::select(MergeStyle::ALL),
+        ci_provider in proptest::sample::select(CiProvider::ALL),
+        ticket_tracker in proptest::sample::select(TicketTracker::ALL),
+        close_policy in proptest::sample::select(MilestoneClosePolicy::ALL),
+    ) {
+        let repository = SettingScope::Repository;
+        let bare = ("", "");
+        check_reads_back(repository, &BASE_BRANCH, &BranchName(branch), bare)?;
+        check_reads_back(repository, &MERGE_SKILL, &skill.map(SkillName), bare)?;
+        // A drawn `session` is the session's model, as the settings file
+        // reads it.
+        let model = RoleModel {
+            model: parse_subagent_model(&model).expect("a drawn word is a model"),
+            effort,
+        };
+        check_reads_back(SettingScope::User, &TRACE_MODEL, &model, bare)?;
+        // Only free text may have whitespace around it, which is no part of
+        // the value.
+        let around = (around.0.as_str(), around.1.as_str());
+        check_reads_back(repository, &MILESTONE_ORDER, &FreeText(prose), around)?;
+        check_reads_back(repository, &MERGE_STYLE, &merge_style, bare)?;
+        check_reads_back(repository, &CI_PROVIDER, &ci_provider, bare)?;
+        check_reads_back(repository, &TICKET_TRACKER, &ticket_tracker, bare)?;
+        check_reads_back(repository, &MILESTONE_CLOSE_POLICY, &close_policy, bare)?;
+    }
+}
+
+// The lookup
+
+/// Returns the key of a setting that every scope may give, which no setting of
+/// a stage is.
+const fn at_every_scope<T: TextSerializable>(name: &'static str) -> SettingKey<T> {
+    SettingKey::new(
+        name,
+        SettingDefinition {
+            value_description: "a value of the test",
+            allowed_scopes: &EVERY_SCOPE,
+            ask_policy: AskPolicy::UpFront,
+        },
+    )
+}
+
+const TESTED: SettingKey<BranchName> = at_every_scope("m");
+// Two settings whose names sort before and after that of `TESTED`. Their type
+// is another one, so a lookup that strays to them panics.
+const BEFORE: SettingKey<FreeText> = at_every_scope("l");
+const AFTER: SettingKey<FreeText> = at_every_scope("n");
+
+/// One value of `TESTED` that a test puts in.
+#[derive(Clone, Copy, Debug)]
+struct Given {
+    scope: SettingScope,
+    /// Whether the value goes into the second set, which `merge` adds.
+    in_second: bool,
+}
+
+impl Given {
+    /// Returns a branch that no other scope and no other set has.
+    fn branch(self) -> BranchName {
+        let set = if self.in_second { "second" } else { "first" };
+        BranchName(format!("{set}-{:?}", self.scope))
+    }
+}
+
+/// Draws which scopes give a value in which of the two sets, in the order in
+/// which they are put in.
+fn drawn_given() -> impl Strategy<Value = Vec<Given>> {
+    let every: Vec<_> = EVERY_SCOPE
+        .into_iter()
+        .flat_map(|scope| [false, true].map(|in_second| Given { scope, in_second }))
+        .collect();
+    proptest::sample::subsequence(every, 0..=8).prop_shuffle()
+}
+
+proptest! {
+    #[test]
+    fn the_narrowest_scope_that_gives_a_value_wins(given in drawn_given()) {
+        let mut first = LayeredSettings::default();
+        let mut second = LayeredSettings::default();
+        for scope in EVERY_SCOPE {
+            for s in [&BEFORE, &AFTER] {
+                first.insert(scope, s, FreeText("other".to_owned())).unwrap();
+            }
+        }
+        for g in &given {
+            let set = if g.in_second { &mut second } else { &mut first };
+            set.insert(g.scope, &TESTED, g.branch()).unwrap();
+        }
+
+        // `EVERY_SCOPE` writes the order of the scopes out. Within one scope
+        // the value of the second set wins.
+        let expected = EVERY_SCOPE.into_iter().find_map(|scope| {
+            let at_scope = || given.iter().filter(|g| g.scope == scope);
+            at_scope()
+                .find(|g| g.in_second)
+                .or_else(|| at_scope().next())
+                .map(|g| g.branch())
+        });
+        let merged = first.merge(second);
+        prop_assert_eq!(merged.resolve(&TESTED), expected.as_ref());
     }
 }

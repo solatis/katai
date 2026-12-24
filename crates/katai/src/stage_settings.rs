@@ -1,18 +1,24 @@
 //! The settings that the stages read, each as a typed key with the scopes that
 //! may give it (ADR-19). A stage lists the settings that it reads in
-//! `Stage::SETTINGS`. No function here reads a file.
+//! `Stage::SETTINGS`. `LayeredSettings` holds the values that the scopes give
+//! and looks a setting up, and the narrowest scope that gives a value wins.
+//! No function here reads a file.
 
+use std::collections::BTreeMap;
+use std::error::Error;
 use std::fmt;
 
 use crate::event::Effort;
+use crate::programs::escape_control_characters;
 use crate::settings::{RoleModel, is_single_word, parse_subagent_model};
-use crate::typed_key::{TextSerializable, TypedKey, UntypedKey};
+use crate::typed_key::{DynValue, TextSerializable, TypedKey, UntypedKey};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
 
-/// Where a setting holds, from the narrowest scope to the widest.
+/// Where a setting holds, from the narrowest scope to the widest. The order
+/// of the cases is the order of the lookup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SettingScope {
     WorkItem,
@@ -406,3 +412,142 @@ pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     RULE_CONFLICT_RESOLUTIONS.untyped_key(),
     PUBLIC_API_CONSUMERS.untyped_key(),
 ];
+
+// The values and the lookup
+
+/// Why a value cannot be the value of a setting at a scope.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SettingValueError {
+    /// `scope` may not give the setting.
+    DisallowedScope {
+        setting: &'static str,
+        scope: SettingScope,
+    },
+    /// `text` is no value of the setting's type. `expected` says what the
+    /// setting takes, as `describe_expected_value` gives it.
+    InvalidValue {
+        setting: &'static str,
+        scope: SettingScope,
+        text: String,
+        expected: String,
+    },
+}
+
+impl fmt::Display for SettingValueError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DisallowedScope { setting, scope } => {
+                write!(f, "the setting `{setting}` cannot be given for a {scope}")
+            }
+            // A text of YAML may have several lines, and the message is one.
+            Self::InvalidValue {
+                setting,
+                scope,
+                text,
+                expected,
+            } => write!(
+                f,
+                "the setting `{setting}` of the {scope} is `{}`, and it takes {expected}",
+                escape_control_characters(text)
+            ),
+        }
+    }
+}
+
+impl Error for SettingValueError {}
+
+/// Says what a value of `s` is, with the listed words of its type where it
+/// has some.
+pub fn describe_expected_value(s: &UntypedKey<SettingDefinition>) -> String {
+    let description = s.attributes.value_description;
+    let words = (s.choices)();
+    if words.is_empty() {
+        description.to_owned()
+    } else {
+        format!("{description}, one of `{}`", words.join("`, `"))
+    }
+}
+
+/// Fails with `DisallowedScope` where `scope` may not give `s`.
+fn check_scope(
+    scope: SettingScope,
+    s: &UntypedKey<SettingDefinition>,
+) -> Result<(), SettingValueError> {
+    if s.attributes.allowed_scopes.contains(&scope) {
+        Ok(())
+    } else {
+        Err(SettingValueError::DisallowedScope {
+            setting: s.name,
+            scope,
+        })
+    }
+}
+
+/// The values of settings, each at the scope that gives it. Each value has the
+/// type of its setting, and its setting may be given at its scope, because
+/// both are checked when a value enters.
+#[derive(Debug, Default)]
+pub struct LayeredSettings(BTreeMap<(&'static str, SettingScope), Box<dyn DynValue>>);
+
+impl LayeredSettings {
+    /// Sets the value of `s` at `scope` to `v`. Fails with `DisallowedScope`.
+    pub fn insert<T: TextSerializable>(
+        &mut self,
+        scope: SettingScope,
+        s: &SettingKey<T>,
+        v: T,
+    ) -> Result<(), SettingValueError> {
+        let s = s.untyped_key();
+        check_scope(scope, s)?;
+        self.0.insert((s.name, scope), Box::new(v));
+        Ok(())
+    }
+
+    /// Parses `text` as the value of `s` and sets it at `scope`. Fails with
+    /// `DisallowedScope` or `InvalidValue`. The caller hands no values on
+    /// after an error, because a lookup would then find the value of a wider
+    /// scope, which the owner did not mean (ADR-19).
+    pub fn parse_and_insert(
+        &mut self,
+        scope: SettingScope,
+        s: &UntypedKey<SettingDefinition>,
+        text: &str,
+    ) -> Result<(), SettingValueError> {
+        check_scope(scope, s)?;
+        let v = (s.parse)(text).ok_or_else(|| SettingValueError::InvalidValue {
+            setting: s.name,
+            scope,
+            text: text.to_owned(),
+            expected: describe_expected_value(s),
+        })?;
+        self.0.insert((s.name, scope), v);
+        Ok(())
+    }
+
+    /// Returns these values with those of `other` added. Where both have a
+    /// value for one setting at one scope, that of `other` stays.
+    #[must_use]
+    pub fn merge(mut self, other: LayeredSettings) -> Self {
+        self.0.extend(other.0);
+        self
+    }
+
+    /// Returns the value of `s` at the narrowest scope that gives one, or
+    /// `None` where the setting is missing at every scope.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the value under the name of `s` has another type, which
+    /// only two settings of one name cause.
+    pub fn resolve<T: TextSerializable>(&self, s: &SettingKey<T>) -> Option<&T> {
+        let name = s.untyped_key().name;
+        // The map sorts the values of one name by their scope, and
+        // `SettingScope` lists the narrowest scope first, so the first value
+        // of the range is the one that wins. Without its upper end the range
+        // would go on to the next name.
+        self.0
+            .range((name, SettingScope::WorkItem)..=(name, SettingScope::User))
+            .next()
+            .map(|(_, v)| s.downcast(&**v))
+    }
+}

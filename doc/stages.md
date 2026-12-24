@@ -395,6 +395,8 @@ finds it needs in the middle of a stage is asked at that step, with the
   branch of the unit, else of the repository.
 - The merge style is a setting of the repository. No step asks for it per
   work item.
+- A value of the wrong type, or at a scope that the setting may not have, is
+  an error, and no wider scope is asked in its place.
 - A setting that is asked at `setup` has a value that fits every repository,
   such as `none` or, in prose, "nobody", because `start` runs `setup` as long
   as the setting is missing.

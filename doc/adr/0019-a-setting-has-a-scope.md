@@ -27,6 +27,9 @@ which only the seed read, or it was asked again and kept nowhere:
 - **A setting has a scope, and where two scopes give a value the narrower
   one wins**: the work item, then the unit, then the repository, then the
   user (owner, 2026-12-18).
+- **A value of the wrong type, or at a scope that the setting may not have,
+  is an error that names the setting and the scope.** The value is checked
+  before any lookup, and no wider scope is asked in its place.
 - **Each scope has its place.** The user's settings are in the user's
   settings file
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)), the
@@ -76,6 +79,9 @@ which only the seed read, or it was asked again and kept nowhere:
   is outside the scope of katai for now. The owner gives up the decision of
   2026-12-20 that katai also backports a pull request that was merged outside
   the stages.
+- **A wrong value that is passed over for a wider scope.** Rejected by the
+  session that wrote this record: a stage would run on a value that the owner
+  did not mean.
 
 ## Consequences
 
