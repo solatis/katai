@@ -205,7 +205,8 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusResponse {
     /// The calling agent that the server read from the request, which shows
-    /// the user that it arrived. The event log uses the same name for it.
+    /// the user that it arrived. An event of the log calls this field `agent`
+    /// too.
     pub(crate) agent: Option<AgentSession>,
 }
 
