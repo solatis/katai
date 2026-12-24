@@ -4,16 +4,19 @@ Date: 2026-12-24
 
 ## Context
 
-- The `AGENTS.md` of a part held the table of all files of the part and
-  its rules and reasons. That of `crates/katai/` had grown to 76 KB on
+- The `AGENTS.md` of a part, which is a folder that the layout in the root
+  `AGENTS.md` lists, held the table of all files of the part and its rules
+  and reasons. That of `crates/katai/` had grown to 76 KB on
   2026-12-24. Each task in the crate paid for all of it, and no row said
   when to open a file.
 - The owner asked for an index "with clear trigger clauses" and for a
   README with what concerns the folder (owner, 2026-12-24).
-- Each agent was run once in a scratch repository on 2026-12-24. Claude
-  Code 2.1.357 loaded the `AGENTS.md` of a subfolder when it read a file
-  there. Codex 0.178.0 did not. Given a task in that subfolder, both opened
-  the `AGENTS.md` and the README that it names.
+- Each agent was run once in a scratch repository on 2026-12-24. An agent
+  loads a file when its program puts the text before the model without a
+  request, and it opens a file when the model asks for it. Claude Code
+  2.1.357 loaded the `AGENTS.md` of a subfolder when it read a file there.
+  Codex 0.178.0 did not. Given a task in that subfolder, both opened the
+  `AGENTS.md` and the README that it names.
 
 ## Decision
 
@@ -58,8 +61,8 @@ Date: 2026-12-24
   the root and of `doc/` needs the rules there.
 - **Relying on the agent to load the files.** Rejected: Codex does not.
 - **Departures that stay in `AGENTS.md` or go into a comment.** Rejected:
-  the first makes the index hold rules, and an audit does not read the
-  second as a departure.
+  the first makes the index hold rules, and the audit, the stages' check of
+  a change against the standards, takes no departure from a comment.
 - **A fixed sentence on the README below each table.** Rejected: it cannot
   say for which tasks the rules matter.
 - **A row for a subfolder without an index, and none for its files.**
@@ -70,6 +73,6 @@ Date: 2026-12-24
 - An instruction with a record stands in two places. Whoever changes the
   record has to search for its number, and no check fails where they do
   not.
-- No check compares an index with its folder. A row that names a missing
-  file, found in a review, would bring one back.
+- No check compares an index with its folder. A review that finds a row for
+  a missing file is the evidence that such a check is needed.
 - A reader opens one more file to reach a rule.
