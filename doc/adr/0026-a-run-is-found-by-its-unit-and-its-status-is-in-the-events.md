@@ -130,7 +130,7 @@ builds where everything stands from them
   retrospective's step `record`.
 - **A plan's header stays in the plan.** Its lines are what the plan stage
   decided, and the session writes them. One reader in the program checks
-  them. In the first katai, five scripts each read their own set of keys.
+  them.
 - **A plan's header has the lines `Branch:`, `Base:` and `PR title:`, and
   every plan needs each.** The header holds only what belongs to one work
   item. The base is the one setting among its lines
@@ -179,6 +179,14 @@ builds where everything stands from them
 - **A line `Ticket:` in a plan's header.** Rejected by the session: the
   unit's events have the ticket, and where the two differ, nothing says
   which one holds.
+- **An end of a plan's header at the first blank line.** Rejected by the
+  session: a line `Base: old` below a blank one would have no effect, and
+  nothing would say so.
+- **A block of YAML between `---` lines as a plan's header.** Rejected by the
+  session: it is a second form for three lines of text.
+- **Passing over an unknown key of a plan's header**, as the first katai did.
+  Rejected by the session: a line such as `Reviewer:` would have no effect,
+  and nothing would say so.
 
 ## Consequences
 
@@ -216,3 +224,7 @@ builds where everything stands from them
   the log still shows it.
 - A misspelled key in a plan's header gives two errors, the unknown key and
   the missing one.
+- An older katai refuses a plan whose header has a line that only a newer one
+  knows.
+- The reader of a plan's header compares no two lines, so a base that is the
+  plan's own branch passes. GitHub refuses such a pull request.
