@@ -10,12 +10,13 @@ whose step or options do not parse.
 - A text in `errors/` says what was wrong with the call and how the session
   goes on. Do not write the run's commands into it. The program prints them
   below the text where a run exists, so a session would read them twice.
-- Keep `errors/step-not-built.md` on one line. The program prints no command
-  below it, because the run's commands would send the session to the same
-  step again. Alternatives and costs:
+- Keep `errors/step-not-built.md` on one line, because the design makes this
+  refusal one line and a wrapped text would print as two. The program prints
+  no command below it, because the run's commands would send the session to
+  the same step again. Alternatives and costs:
   [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
 - `doc/stages.md`, "The shared rules", says which step prints which file of
   `rules/`.
 - What a template may hold and how a list is written is in
-  `stages/test/README.md`, and holds here too. That a file quotes no block
-  other than a loop holds for this README as well.
+  `stages/test/README.md`, and holds here too. A test reads this README as
+  well, so quote no block in it other than a loop.
