@@ -88,6 +88,12 @@ mod state;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command asks the step engine yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod typed_key;
 mod word_enum;
 
 use std::error::Error;

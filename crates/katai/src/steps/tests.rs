@@ -18,13 +18,14 @@ use super::{
     Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommandOption,
     Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
-    Source, Stage, StageDefect, StateKey, StateScope, StateValue, StepContent, StepDefinition,
-    StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, UntypedKey, answer_call,
-    call_state, content, parse_call, parse_run_state, parse_target, render_text, step_named,
+    Source, Stage, StageDefect, StateKey, StateScope, StepContent, StepDefinition,
+    StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
+    content, parse_call, parse_run_state, parse_target, render_text, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::drawn_value_text;
 use crate::slug::drawn_slug;
+use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
 mod stage_templates;
@@ -92,7 +93,7 @@ fn per_work_item<T: Token>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkI
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Assignment(String);
 
-impl StateValue for Assignment {
+impl TextSerializable for Assignment {
     fn parse(text: &str) -> Option<Self> {
         (text.contains('=') && !text.contains(',')).then(|| Self(text.to_owned()))
     }
@@ -1457,7 +1458,8 @@ const WORD: StateKey<String> = StateKey::for_run("word");
 // `check_key_names` compares only the names.
 const WORD_AS_SLUG: StateKey<Slug> = StateKey::for_run("word");
 
-const BROKEN_STATE_KEYS: &[&UntypedKey] = &[WORD.untyped_key(), WORD_AS_SLUG.untyped_key()];
+const BROKEN_STATE_KEYS: &[&UntypedKey<StateScope>] =
+    &[WORD.untyped_key(), WORD_AS_SLUG.untyped_key()];
 
 const WORD_OPTIONS: &[CommandOption] = &[CommandOption {
     key: WORD.untyped_key(),
@@ -1674,7 +1676,7 @@ impl Stage for BrokenStage {
 
     const START_PARAMS: &'static [Parameter] = &[];
 
-    const STATE_KEYS: &'static [&'static UntypedKey] = BROKEN_STATE_KEYS;
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = BROKEN_STATE_KEYS;
 
     fn definition(s: BrokenStep) -> StepDefinition<Self> {
         match s {
@@ -2256,15 +2258,15 @@ proptest! {
         // `approved` for step scope, so the split is not computed from the
         // keys' own scope.
         let run_values = recorded(vec![
-            ("work-item", v.work_item.as_ref().map(StateValue::to_text)),
-            ("start-at", v.start_at.as_ref().map(StateValue::to_text)),
+            ("work-item", v.work_item.as_ref().map(TextSerializable::to_text)),
+            ("start-at", v.start_at.as_ref().map(TextSerializable::to_text)),
             ("selection", v.selection.clone()),
-            ("choices", v.choices.as_ref().map(StateValue::to_text)),
-            ("last-shown", v.last_shown.as_ref().map(StateValue::to_text)),
+            ("choices", v.choices.as_ref().map(TextSerializable::to_text)),
+            ("last-shown", v.last_shown.as_ref().map(TextSerializable::to_text)),
         ]);
         let step_values = recorded(vec![
-            ("choice", v.choice.as_ref().map(StateValue::to_text)),
-            ("approved", v.approved.as_ref().map(StateValue::to_text)),
+            ("choice", v.choice.as_ref().map(TextSerializable::to_text)),
+            ("approved", v.approved.as_ref().map(TextSerializable::to_text)),
         ]);
         prop_assert_eq!(&state.to_texts(StateScope::Run), &run_values);
         prop_assert_eq!(&state.to_texts(StateScope::Step), &step_values);

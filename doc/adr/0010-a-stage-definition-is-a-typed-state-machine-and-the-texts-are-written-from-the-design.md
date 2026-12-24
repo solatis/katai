@@ -166,6 +166,10 @@ names in record
   (owner, 2026-12-16). A stage also lists every key of its run state, so
   that a recorded value is read back through the key of its name. No step
   searches a text for a value of the run state.
+- **A value of the run state and a setting have one kind of typed key.** The
+  key holds the name, the type of the value, and what its use adds: the
+  scope of a value of the run state, or the definition of a setting
+  ([0019](0019-a-setting-has-a-scope.md)).
 - There is no status `landed`. A pull request that is merged while its
   work item is not yet `merged` is read from GitHub and from the unit's
   events.

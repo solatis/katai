@@ -1,0 +1,149 @@
+//! The typed key of a value that is read from a text, such as a value of the
+//! run state. A key is declared once with its name and the type of its value.
+//! The values of all keys lie in one map under their names, and a read
+//! through the key gives a value back in its type.
+//! The module is no part of the step engine, `steps.rs`, because a key says
+//! nothing about steps.
+
+use std::any::Any;
+use std::fmt;
+use std::marker::PhantomData;
+
+use crate::slug::Slug;
+use crate::word_enum::WordEnum;
+
+/// A type whose values are read from a text and written as one, such as a
+/// value that a session reports as the text of an option. `parse` turns the
+/// text into the value, or into `None` where the text is no value of the
+/// type. The caller builds the error with the name of the key.
+/// `to_text` gives the text that `parse` turns back into the same value.
+/// `choices` lists the words that a text is picked from, and is empty for a
+/// type without listed words.
+pub trait TextSerializable: Any + Clone + fmt::Debug + Send + Sync {
+    fn parse(text: &str) -> Option<Self>;
+    fn to_text(&self) -> String;
+    fn choices() -> Vec<&'static str> {
+        Vec::new()
+    }
+}
+
+/// Any enum of listed words is such a type, as the test stage's choice, whose
+/// words are `first`, `second` and `third`.
+impl<T: WordEnum> TextSerializable for T {
+    fn parse(text: &str) -> Option<Self> {
+        T::from_word(text)
+    }
+
+    fn to_text(&self) -> String {
+        self.word().to_owned()
+    }
+
+    fn choices() -> Vec<&'static str> {
+        T::words()
+    }
+}
+
+impl TextSerializable for String {
+    fn parse(text: &str) -> Option<Self> {
+        Some(text.to_owned())
+    }
+
+    fn to_text(&self) -> String {
+        self.clone()
+    }
+}
+
+impl TextSerializable for Slug {
+    fn parse(text: &str) -> Option<Self> {
+        // The error of a text that is no slug is dropped, because the
+        // caller builds its own error, which names the key.
+        Slug::try_from(text.to_owned()).ok()
+    }
+
+    fn to_text(&self) -> String {
+        self.as_str().to_owned()
+    }
+}
+
+/// A value behind its key, whose type only the key knows. One map can hold
+/// such values of different types.
+pub trait DynValue: Any + fmt::Debug + Send + Sync {
+    fn to_text(&self) -> String;
+    fn clone_box(&self) -> Box<dyn DynValue>;
+}
+
+impl<T: TextSerializable> DynValue for T {
+    fn to_text(&self) -> String {
+        TextSerializable::to_text(self)
+    }
+
+    fn clone_box(&self) -> Box<dyn DynValue> {
+        Box::new(self.clone())
+    }
+}
+
+/// The part of a `TypedKey<T, A>` without the type of its value: its name, its
+/// attributes, and the parse and the words of the value's type. A list of keys
+/// holds this part, so that it can hold keys of different types.
+pub struct UntypedKey<A> {
+    pub name: &'static str,
+    /// What the use of the key adds to it: the scope of a value of the run
+    /// state.
+    pub attributes: A,
+    pub(crate) parse: fn(&str) -> Option<Box<dyn DynValue>>,
+    pub(crate) choices: fn() -> Vec<&'static str>,
+}
+
+/// Parses `text` as a value of `T`, behind the type that an `UntypedKey`
+/// holds.
+fn parse_boxed<T: TextSerializable>(text: &str) -> Option<Box<dyn DynValue>> {
+    T::parse(text).map(|v| Box::new(v) as Box<dyn DynValue>)
+}
+
+/// The key of one value of type `T`, which is declared once, as a `const`
+/// item. Two keys of one list have different names, because a value is kept
+/// under its key's name.
+pub struct TypedKey<T, A> {
+    untyped_key: UntypedKey<A>,
+    // `fn() -> T` ties the key to `T` without holding a `T`, so a key is
+    // `Send` and `Sync` whatever `T` is.
+    value: PhantomData<fn() -> T>,
+}
+
+impl<T: TextSerializable, A> TypedKey<T, A> {
+    /// Returns the key of a value named `name`, with what its use adds to it.
+    pub(crate) const fn new(name: &'static str, attributes: A) -> Self {
+        Self {
+            untyped_key: UntypedKey {
+                name,
+                attributes,
+                parse: parse_boxed::<T>,
+                choices: T::choices,
+            },
+            value: PhantomData,
+        }
+    }
+
+    /// Returns the untyped part of the key, which a list of keys holds.
+    pub const fn untyped_key(&self) -> &UntypedKey<A> {
+        &self.untyped_key
+    }
+
+    /// Returns `v`, the value kept under this key's name, in the key's type.
+    ///
+    /// # Panics
+    ///
+    /// Panics where `v` has another type, which only two keys of one name and
+    /// different types cause.
+    pub(crate) fn downcast<'a>(&self, v: &'a dyn DynValue) -> &'a T {
+        let any: &dyn Any = v;
+        // Each key has a name of its own, so the value under a name has the
+        // type of the one key that names it.
+        any.downcast_ref::<T>().unwrap_or_else(|| {
+            panic!(
+                "the value of `{}` is {v:?}, which is no value of the key's type",
+                self.untyped_key.name
+            )
+        })
+    }
+}

@@ -15,10 +15,11 @@ use askama::Template;
 
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
-    SharedRules, Slug, Source, Stage, StateKey, StateValue, StepDefinition, StepTexts,
-    StepTransition, Target, Token, UntypedKey, render_text, step_named,
+    SharedRules, Slug, Source, Stage, StateKey, StateScope, StepDefinition, StepTexts,
+    StepTransition, Target, Token, render_text, step_named,
 };
 use crate::adapter::Capability;
+use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
 /// The owner's answer to `Ask`, given once per work item: one of three
@@ -68,7 +69,7 @@ pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
 pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
-const STATE_KEYS: &[&UntypedKey] = &[
+const STATE_KEYS: &[&UntypedKey<StateScope>] = &[
     WORK_ITEM.untyped_key(),
     START_AT.untyped_key(),
     SELECTION.untyped_key(),
@@ -514,7 +515,7 @@ impl Stage for TestStage {
 
     const START_PARAMS: &'static [Parameter] = START_PARAMS;
 
-    const STATE_KEYS: &'static [&'static UntypedKey] = STATE_KEYS;
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = STATE_KEYS;
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {

@@ -21,17 +21,15 @@
 //! and its type, and a read through the key gives the value back as that
 //! type.
 
-use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
-use std::marker::PhantomData;
 
 use askama::Template;
 
 use crate::adapter::Capabilities;
 use crate::slug::Slug;
-use crate::word_enum::WordEnum;
+use crate::typed_key::{DynValue, TextSerializable, TypedKey, UntypedKey};
 
 pub mod format;
 pub mod test_stage;
@@ -40,64 +38,11 @@ mod tests;
 
 // The run state and its keys
 
-/// A type that a value of the run state may have. A session reports a value
-/// as the text of an option, which `parse` turns into the value, or into
-/// `None` where the text is no value of the type. The caller builds the
-/// error with the option's name.
-/// `to_text` gives the text that `parse` turns back into the same value.
-/// `choices` lists the words that the agent picks from, and is empty for a
-/// type without listed words.
-pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
-    fn parse(text: &str) -> Option<Self>;
-    fn to_text(&self) -> String;
-    fn choices() -> Vec<&'static str> {
-        Vec::new()
-    }
-}
-
-/// Any enum of listed words can be a value of the run state, such as the
-/// test stage's choice, whose words are `first`, `second` and `third`.
-impl<T: WordEnum> StateValue for T {
-    fn parse(text: &str) -> Option<Self> {
-        T::from_word(text)
-    }
-
-    fn to_text(&self) -> String {
-        self.word().to_owned()
-    }
-
-    fn choices() -> Vec<&'static str> {
-        T::words()
-    }
-}
-
-impl StateValue for String {
-    fn parse(text: &str) -> Option<Self> {
-        Some(text.to_owned())
-    }
-
-    fn to_text(&self) -> String {
-        self.clone()
-    }
-}
-
-impl StateValue for Slug {
-    fn parse(text: &str) -> Option<Self> {
-        // The error of a text that is no slug is dropped, because the
-        // caller builds its own error, which names the option.
-        Slug::try_from(text.to_owned()).ok()
-    }
-
-    fn to_text(&self) -> String {
-        self.as_str().to_owned()
-    }
-}
-
 /// A value of the run state whose text has no comma, such as a slug or a
 /// listed word. `PerWorkItem` joins the texts of its values with commas and
 /// splits them there again. A text may contain `=`, because each pair splits
 /// at its first `=` and a slug has none.
-pub trait Token: StateValue {}
+pub trait Token: TextSerializable {}
 
 impl Token for Slug {}
 
@@ -129,7 +74,7 @@ impl<T> PerWorkItem<T> {
     }
 }
 
-impl<T: Token> StateValue for PerWorkItem<T> {
+impl<T: Token> TextSerializable for PerWorkItem<T> {
     fn parse(text: &str) -> Option<Self> {
         let mut values = BTreeMap::new();
         if text.is_empty() {
@@ -157,22 +102,6 @@ impl<T: Token> StateValue for PerWorkItem<T> {
     }
 }
 
-/// A value of the run state behind its key, whose type only the key knows.
-trait AnyStateValue: Any + fmt::Debug + Send + Sync {
-    fn to_text(&self) -> String;
-    fn clone_box(&self) -> Box<dyn AnyStateValue>;
-}
-
-impl<T: StateValue> AnyStateValue for T {
-    fn to_text(&self) -> String {
-        StateValue::to_text(self)
-    }
-
-    fn clone_box(&self) -> Box<dyn AnyStateValue> {
-        Box::new(self.clone())
-    }
-}
-
 /// The scope of a value of the run state, which says how long a run keeps
 /// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,46 +114,11 @@ pub enum StateScope {
     Step,
 }
 
-/// The part of a `StateKey<T>` without its type: the option's name as a
-/// command line carries it, the value's scope, and the parse and the words
-/// of the value's type. A list of options holds this part, so that it can
-/// hold keys of different types.
-pub struct UntypedKey {
-    pub name: &'static str,
-    pub scope: StateScope,
-    parse: fn(&str) -> Option<Box<dyn AnyStateValue>>,
-    choices: fn() -> Vec<&'static str>,
-}
+/// The key of one value of type `T` in the run state. Its name is that of the
+/// option that reports the value, as a command line carries it.
+pub type StateKey<T> = TypedKey<T, StateScope>;
 
-/// Parses `text` as a value of `T`, behind the type that a list of options
-/// holds.
-fn parse_boxed<T: StateValue>(text: &str) -> Option<Box<dyn AnyStateValue>> {
-    T::parse(text).map(|v| Box::new(v) as Box<dyn AnyStateValue>)
-}
-
-/// The key of one value of type `T` in the run state, which a stage declares
-/// once, as a `const` item. Two keys of one stage have different names,
-/// because the run keeps each value under its key's name.
-pub struct StateKey<T> {
-    untyped_key: UntypedKey,
-    // `fn() -> T` ties the key to `T` without holding a `T`, so a key is
-    // `Send` and `Sync` whatever `T` is.
-    value: PhantomData<fn() -> T>,
-}
-
-impl<T: StateValue> StateKey<T> {
-    const fn new(name: &'static str, scope: StateScope) -> Self {
-        Self {
-            untyped_key: UntypedKey {
-                name,
-                scope,
-                parse: parse_boxed::<T>,
-                choices: T::choices,
-            },
-            value: PhantomData,
-        }
-    }
-
+impl<T: TextSerializable> TypedKey<T, StateScope> {
     /// Returns the key of a value named `name` that the run keeps after the
     /// step.
     pub const fn for_run(name: &'static str) -> Self {
@@ -234,11 +128,6 @@ impl<T: StateValue> StateKey<T> {
     /// Returns the key of a value named `name` that holds for one step.
     pub const fn for_step(name: &'static str) -> Self {
         Self::new(name, StateScope::Step)
-    }
-
-    /// Returns the untyped part of the key, which a list of options holds.
-    pub const fn untyped_key(&self) -> &UntypedKey {
-        &self.untyped_key
     }
 }
 
@@ -250,7 +139,7 @@ impl<T: StateValue> StateKey<T> {
 /// state. The options of a call of `start` begin the state of a new run, and
 /// the stage adds to them what it derives.
 #[derive(Debug, Default)]
-pub struct RunState(BTreeMap<&'static str, (StateScope, Box<dyn AnyStateValue>)>);
+pub struct RunState(BTreeMap<&'static str, (StateScope, Box<dyn DynValue>)>);
 
 impl Clone for RunState {
     fn clone(&self) -> Self {
@@ -271,25 +160,17 @@ impl RunState {
     ///
     /// Panics where the value under the name of `k` has another type, which
     /// only two keys of one name and different types cause.
-    pub fn get<T: StateValue>(&self, k: &StateKey<T>) -> Option<&T> {
-        self.0.get(k.untyped_key.name).map(|(_, v)| {
-            let any: &dyn Any = &**v;
-            // Each key of a stage has a name of its own, so the value under
-            // a name has the type of the one key that names it.
-            any.downcast_ref::<T>().unwrap_or_else(|| {
-                panic!(
-                    "the value of `{}` is {v:?}, which is no value of the key's type",
-                    k.untyped_key.name
-                )
-            })
-        })
+    pub fn get<T: TextSerializable>(&self, k: &StateKey<T>) -> Option<&T> {
+        self.0
+            .get(k.untyped_key().name)
+            .map(|(_, v)| k.downcast(&**v))
     }
 
     /// Sets the value of key `k` to `v`, with the scope of `k`, as a stage's
     /// code does for a value that it derives.
-    pub fn insert<T: StateValue>(&mut self, k: &StateKey<T>, v: T) {
-        self.0
-            .insert(k.untyped_key.name, (k.untyped_key.scope, Box::new(v)));
+    pub fn insert<T: TextSerializable>(&mut self, k: &StateKey<T>, v: T) {
+        let k = k.untyped_key();
+        self.0.insert(k.name, (k.attributes, Box::new(v)));
     }
 
     /// Returns this run state with each value of `call` laid over it, so
@@ -339,7 +220,7 @@ pub enum Need {
 
 /// One option that a call of a step, or of `start`, accepts.
 pub struct Parameter {
-    pub key: &'static UntypedKey,
+    pub key: &'static UntypedKey<StateScope>,
     pub need: Need,
 }
 
@@ -360,7 +241,7 @@ pub enum Source {
 
 /// One option that a transition's command shows, and who fills it.
 pub struct CommandOption {
-    pub key: &'static UntypedKey,
+    pub key: &'static UntypedKey<StateScope>,
     pub source: Source,
 }
 
@@ -576,7 +457,7 @@ pub trait Stage: Sized + 'static {
     /// through the key of its name in this list, so a value whose key the
     /// list lacks cannot be read back. Two keys of one name are a defect,
     /// with which `parse_run_state` panics.
-    const STATE_KEYS: &'static [&'static UntypedKey];
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
 
     /// Returns the definition of step `s`.
     fn definition(s: Self::Step) -> StepDefinition<Self>;
@@ -889,7 +770,7 @@ pub fn parse_call<S: Stage>(
             value: text.clone(),
             choices: (p.key.choices)(),
         })?;
-        state.0.insert(p.key.name, (p.key.scope, v));
+        state.0.insert(p.key.name, (p.key.attributes, v));
     }
 
     // 2. require the options
@@ -962,7 +843,7 @@ pub fn parse_run_state<S: Stage>(
             // If it took the map's scope, a value of one call would stay
             // in every later step, or the run would drop a value that it
             // keeps.
-            if key.scope != scope {
+            if key.attributes != scope {
                 return Err(RecordedValueError::WrongScope {
                     stage: S::NAME,
                     name: key.name,
@@ -975,7 +856,7 @@ pub fn parse_run_state<S: Stage>(
                 name: key.name,
                 text: text.clone(),
             })?;
-            state.0.insert(key.name, (key.scope, v));
+            state.0.insert(key.name, (key.attributes, v));
         }
     }
     Ok(state)
