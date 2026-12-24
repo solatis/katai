@@ -1,9 +1,9 @@
 //! Where katai keeps its files: the data folder and the settings file of
-//! each system or below a home folder, the folder of a repository and of a
-//! unit, the read of a file from an offset to its end and the write that
-//! replaces a file whole, the change of a file under a lock, for a file
-//! that another process may change too, and a lock that is taken without
-//! waiting, as the server's.
+//! each system or below a home folder, the settings file of a repository, the
+//! folder of a repository and of a unit, the read of a file from an offset to
+//! its end and the write that replaces a file whole, the change of a file
+//! under a lock, for a file that another process may change too, and a lock
+//! that is taken without waiting, as the server's.
 
 use std::env;
 use std::error::Error;
@@ -23,9 +23,11 @@ mod tests;
 /// The name of katai's folder inside each system folder, which is the
 /// program's name.
 const KATAI_FOLDER: &str = "katai";
-/// The settings file's name, which ADR-7 gives, in the system's folder and
-/// below a home.
+/// The name of a settings file: the user's (ADR-7), in the system's folder
+/// and below a home, and a repository's (ADR-19), in its main checkout.
 const SETTINGS_FILE: &str = "config.yaml";
+/// The name of katai's folder in a main checkout (ADR-19).
+const CHECKOUT_KATAI_FOLDER: &str = ".katai";
 /// The data's own folder below a home, so that the settings file beside it
 /// lies outside the folder that the coding agents' sessions may write
 /// (ADR-12).
@@ -393,6 +395,13 @@ impl MainCheckoutPath {
     pub fn as_path(&self) -> &Path {
         Path::new(&self.0)
     }
+}
+
+/// Returns the path of the settings file of the repository with the main
+/// checkout `c`, `.katai/config.yaml` in it. A linked worktree has the same
+/// one, because a repository has one set of settings (ADR-19).
+pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
+    c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
 }
 
 /// Names a repository's folder by the checkout's folder name and the first

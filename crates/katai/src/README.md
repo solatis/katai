@@ -24,10 +24,13 @@ their file on code.
   `plan_header.rs`, uses `settings.rs` for `ParseError`, the error that a
   settings file and a plan's header share, `stage_settings.rs` for the types
   of the values, `typed_key.rs` and `word_enum.rs`, and none of them uses it.
-  This departs from rule 12 of `code.md`, a module of logic does not depend
-  on a module of input and output, because the crate keeps each part in one
-  file (owner, 2026-12-11 for the settings, 2026-12-12 for the log, the
-  events and the state, 2026-12-24 for a plan's header).
+  The sources of the settings, `setting_sources.rs`, use `settings.rs`,
+  `stage_settings.rs`, `typed_key.rs` and `folders.rs`, and none of them uses
+  the sources. This departs from rule 12 of `code.md`, a module of logic does
+  not depend on a module of input and output, because the crate keeps each
+  part in one file (owner, 2026-12-11 for the settings, 2026-12-12 for the
+  log, the events and the state, 2026-12-24 for a plan's header and the
+  sources).
 - **`StateKey` and `SettingKey` are type aliases of `TypedKey`.** Declare a
   value of the run state, which a run of a stage keeps, with the first and a
   setting with the second, and add no alias for another type. This departs

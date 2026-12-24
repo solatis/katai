@@ -4,6 +4,8 @@
 //! comments. Only a removal takes comments along: the one beside the removed
 //! key or host name, and those inside a removed role. A comment on the line
 //! above stays.
+//! The settings file of a repository goes through the strict read of this
+//! module too, with a parse of its own in the module `setting_sources`.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -535,7 +537,7 @@ fn convert_parser_error(e: YamlError) -> ParseError {
 
 /// Parses `text` as one YAML document. Fails with `NotYaml` or
 /// `SeveralDocuments`.
-fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
+pub(crate) fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
     // The library's parser is lenient, so the text passes three checks.
     //
     // 1. We parse the text.
@@ -618,7 +620,7 @@ fn refuse_unknown_keys(
 /// Returns the keys at the top of the file, or `None` for a file that holds
 /// none. Fails with `ExpectedMapping`, or with `UnknownKey` for a key that is
 /// not in `known_keys`.
-fn parse_root_mapping(
+pub(crate) fn parse_root_mapping(
     text: &str,
     f: &YamlFile,
     known_keys: &[&str],
@@ -712,7 +714,7 @@ fn parse_scalar<T>(
 /// Parses the value of the key `name` of `m`, whose path is `path`, as
 /// `parse_scalar` does. Returns `None` where the key is absent or has no
 /// value.
-fn parse_key<T>(
+pub(crate) fn parse_key<T>(
     text: &str,
     m: &Mapping,
     name: &str,

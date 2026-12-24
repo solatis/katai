@@ -15,7 +15,7 @@ use crate::typed_key::{DynValue, TextSerializable, TypedKey, UntypedKey};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Where a setting holds, from the narrowest scope to the widest. The order
 /// of the cases is the order of the lookup. `doc/overview.md` says what a unit
@@ -406,8 +406,9 @@ pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
     AskPolicy::OnDemand,
 );
 
-/// Every setting that a stage may declare, each with a name of its own. Only
-/// the tests read the list so far. Add a new setting here too. The tests
+/// Every setting that a stage may declare, each with a name of its own. The
+/// settings file of a repository may name those of the list that a repository
+/// may give. Add a new setting here too. The tests
 /// notice a missing one only where it is the model of a subagent's role.
 pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     EXPLORE_MODEL.untyped_key(),

@@ -1,6 +1,7 @@
 //! The tests of the stages' settings. No command reads a setting of a stage
 //! yet, and the functions touch nothing outside the process, so the tests are
-//! unit tests of these functions.
+//! unit tests of these functions. The tests of `setting_sources` draw the
+//! values of a file from the table `DOCUMENTED` too.
 
 use std::collections::BTreeSet;
 
@@ -13,18 +14,19 @@ use crate::settings::{SubagentModel, SubagentRole};
 
 /// What the table "Settings" of doc/stages.md says of one setting, with texts
 /// to try.
-struct DocumentedSetting {
-    name: &'static str,
-    scopes: &'static [SettingScope],
+#[derive(Debug)]
+pub(crate) struct DocumentedSetting {
+    pub(crate) name: &'static str,
+    pub(crate) scopes: &'static [SettingScope],
     ask_policy: AskPolicy,
     /// Texts that the setting takes. For a list of words these are all its
     /// words.
-    texts: &'static [&'static str],
+    pub(crate) texts: &'static [&'static str],
     /// Whether `texts` are the words of a list.
     listed: bool,
     /// A regular expression, from which a test draws texts that the setting
     /// refuses.
-    wrong_text: &'static str,
+    pub(crate) wrong_text: &'static str,
 }
 
 const EVERY_SCOPE: [SettingScope; 4] = [
@@ -93,7 +95,7 @@ const fn skill(name: &'static str) -> DocumentedSetting {
 
 /// The table of the document, written out. A user's file depends on each name
 /// and each word, so a change of one has to fail here.
-const DOCUMENTED: &[DocumentedSetting] = &[
+pub(crate) const DOCUMENTED: &[DocumentedSetting] = &[
     model("explore_model"),
     model("trace_model"),
     model("judge_model"),

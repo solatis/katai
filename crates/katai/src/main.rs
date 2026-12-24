@@ -71,6 +71,12 @@ mod server;
 mod session;
 #[cfg_attr(
     not(test),
+    expect(dead_code, reason = "no command looks a setting up yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod setting_sources;
+#[cfg_attr(
+    not(test),
     expect(dead_code, reason = "no command changes a settings key yet")
 )]
 #[cfg_attr(test, allow(dead_code))]
