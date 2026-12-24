@@ -1,7 +1,8 @@
 //! How a command reaches the server. It finds the server of its data
 //! folder and greets it at `/api/v1/agent/hello`, the greeting of its API
 //! version (ADR-7). Then it sends its request, which names the calling
-//! session in two headers (ADR-4).
+//! session in two headers (ADR-4). The client uses `src/server.rs`, and the
+//! server uses nothing of the client.
 
 use std::error::Error;
 use std::fmt;

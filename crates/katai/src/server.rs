@@ -1,7 +1,10 @@
 //! `katai serve`: the start of the server, which takes the data folder's
 //! lock, reads the logs and binds the listener, and the run of the
 //! listener until the user stops it or a task of a log panics. One server
-//! serves one data folder (ADR-7, ADR-17).
+//! serves one data folder (ADR-7, ADR-17). This file also has the router:
+//! the check of the allowed hosts before any route, the routes of each API
+//! version, and the types of the requests, the responses and the record,
+//! which `src/client.rs` uses too.
 
 use std::error::Error;
 use std::fmt;

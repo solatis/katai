@@ -1,6 +1,8 @@
 //! The tests of the state. A test of the fold of a log runs on values. A
 //! test of a start, which is a call of `load_logs`, runs on real files in a
-//! temporary data folder.
+//! temporary data folder. The tests of the running logs use the generators
+//! and the helpers on the disk too, and the tests of the artifacts use
+//! `without_permissions`.
 
 use super::*;
 use crate::event::tests::{

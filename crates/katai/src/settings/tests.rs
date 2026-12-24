@@ -5,6 +5,9 @@
 //! touches no disk. What only a real file shows, such as a missing file, a
 //! link or two writers, is an example that runs through `read_settings` and
 //! `change_settings` in a temporary folder.
+//!
+//! The tests of the server use the generators of an address, a host name and
+//! a list of hosts too.
 
 use super::*;
 use proptest::prelude::*;

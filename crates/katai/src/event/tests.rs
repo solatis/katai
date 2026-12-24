@@ -1,5 +1,7 @@
-//! The tests of the events, and the generators of events, which the tests
-//! of the log use too.
+//! The tests of the events, the generators of events, and `copy_fixture`,
+//! which copies a curated log. The tests of the log, the state, the running
+//! logs and the server use some of them, and the tests of the step engine
+//! use the drawn text of a recorded value.
 
 use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
