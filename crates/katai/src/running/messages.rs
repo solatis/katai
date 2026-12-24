@@ -119,10 +119,10 @@ pub type WriteFn<L> =
     Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
 /// A message to a writer. It carries the write and the oneshot on which the
-/// writer replies the event and the offset after it. The caller checked the
-/// event against the state before it sent the message (ADR-17). A message
-/// whose caller left still runs to its end, so a half-done write never meets
-/// the next one.
+/// writer replies the event and the offset after it. An event that has to
+/// be checked against the state is checked before its message is sent
+/// (ADR-17). The writer finishes a message also where its caller left, so
+/// the next write starts only once this one is done.
 pub struct AppendMessage<L: Folds> {
     pub write: WriteFn<L>,
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
