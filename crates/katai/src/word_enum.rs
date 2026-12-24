@@ -3,10 +3,12 @@
 use std::fmt;
 
 /// An enum whose values are picked by listed words, such as the effort of a
-/// session, whose words go from `none` to `max`. `ALL` lists every value, and
-/// `word` names each value in a `match`.
+/// session, whose words go from `none` to `max`. `word` names each value in a
+/// `match`. `ALL` lists every value, and no check finds a value that it
+/// lacks, so a new value goes into both.
 /// The trait has a module of its own, because the events and the settings
-/// have such enums too, and neither may depend on the step engine.
+/// have such enums too, and neither may depend on `steps.rs`, which runs the
+/// steps of a stage.
 pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
