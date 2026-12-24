@@ -8,6 +8,15 @@ part Decision then says only what holds now, and tells nothing of an
 earlier form of the record. An earlier form stands once, under Rejected
 alternatives, with who rejected it and why. How a record changed over
 time is in the commits.
+
+When the decision of a record changes, search the repository for the
+record's number, and hold each instruction that you find against the
+record and the code. The READMEs of the folders link it as `[0017]`, and
+comments cite it as `ADR-17`. Hold the root `AGENTS.md` against the record
+too, because it repeats decisions without always naming the record. A
+README repeats what to do and its exceptions, so an instruction that was
+not updated tells a reader the old rule.
+
 Records are numbered in the order the decisions were first made on this
 branch, and the number is how a text or a comment cites one.
 
@@ -56,3 +65,4 @@ of it.
 | [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)                                     | The stages run the checks that a measurement kept, and every row of a check is closed with a trace                                                  |
 | [0019](0019-a-setting-has-a-scope.md)                                                                 | A setting has a scope, and the narrowest scope that gives a value wins                                                                              |
 | [0020](0020-a-pull-request-gets-one-review.md)                                                        | A pull request gets one review with one approval, and its first part says how the change works                                                      |
+| [0021](0021-a-folder-has-an-index-and-a-readme.md)                                                    | A folder's `AGENTS.md` is an index, and the `README.md` beside it holds its rules and reasons                                                       |

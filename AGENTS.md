@@ -40,18 +40,46 @@ not exist yet.
 - A decision that a later change could undo without knowing why is a
   record in `doc/adr/`. `doc/adr/AGENTS.md` says the form of a record. When
   a decision changes, its record is rewritten in place.
-- What a part's folder holds, what each of its files does and how its
-  tests run is in that folder's `AGENTS.md`. A part's folder is one that
-  the layout above lists, and a row such as `stages/<stage>/` lists each
-  folder that it matches. A folder inside a part, such as `src/`, needs no
-  `AGENTS.md` of its own, and its files are rows of the part's
-  `AGENTS.md`. Where such a folder holds a kind of document with rules of
-  its own, as `doc/adr/` does, the part's `AGENTS.md` links an `AGENTS.md`
-  of that folder. The work item that makes a part's folder writes its
-  `AGENTS.md`, and turns the folder's row in the layout from planned to
-  here, or adds the row where the layout has none. A work item that adds a
-  file adds the file's row to the `AGENTS.md` of its part, or to the layout
-  above where the file lies at the root.
+- Before you work in a folder below the root, open the nearest `AGENTS.md`,
+  in that folder or above it, and the `README.md` where the table there
+  names one for your task. This holds for `doc/` too. Not every agent loads
+  these files by itself.
+- Which files a folder below the root holds is in the `AGENTS.md` of that
+  folder, which is an index. It holds one sentence on what the folder is, a
+  table with a row for each file and each subfolder, and the commands that
+  are run for this folder alone. The columns are `File`, `What` and
+  `When to open`. "When to open" names tasks with a verb, such as "changing
+  how a line is written". No rule, reason or account of how the code works
+  stands in it.
+- What the code of a folder does not show is in the `README.md` beside the
+  index: the instructions, the invariants, the reasons and the departures
+  from the standards that concern the folder. It exists only where there is
+  such knowledge, and the index has a row for it. It counts as an
+  instruction file, so a departure that stands there holds, also one that
+  concerns a single file.
+- An instruction in a README says what to do, what goes wrong otherwise and
+  each exception that changes how to apply it. A reader who opens no other
+  document can tell a change that it permits from a similar one that it
+  forbids. Where a record holds the decision, the README links it, with the
+  record's number as the link's text, for the alternatives and the costs.
+  The instruction then stands in two places. This departs from rule 9 of
+  `code.md` of the standards, one home per rule, because a reader who opens
+  no other document has to tell a permitted change from a forbidden one
+  (owner, 2026-12-24).
+- Every folder is encouraged to have an `AGENTS.md`, also one with a single
+  file, and none is required to. Where a subfolder has none, the nearest
+  index above it, below the root, lists the subfolder's files by their
+  path. A work item that adds, renames or removes a file updates its row,
+  or the layout above where the file lies at the root. The work item that
+  makes a folder of the layout turns its row from planned to here, or adds
+  the row.
+- The root, `doc/` and the folders below `doc/` have no such split. Their
+  `AGENTS.md` also holds rules, and the root `README.md` is for users
+  ([0021](doc/adr/0021-a-folder-has-an-index-and-a-readme.md)).
+- What concerns one file is in its header comment, except a departure, and
+  what concerns one function is in the comments of that function.
+- Temporary: an `AGENTS.md` below the root that still has rules in it
+  holds, until those rules stand in a `README.md` beside it.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
 - Which stages there are and what each step does, reads, writes and asks
@@ -61,9 +89,7 @@ not exist yet.
 - A rule that a stage follows lives in the texts of that stage, in
   `stages/<stage>/`, in `stages/shared/` where every stage follows it, or
   in a rule file of the standards.
-- What a user needs is in `README.md` and `doc/overview.md`.
-- A reason that concerns one function lives in the comments of that
-  function.
+- What a user needs is in the root `README.md` and `doc/overview.md`.
 
 ## What may go into katai
 
