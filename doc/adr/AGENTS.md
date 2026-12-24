@@ -12,11 +12,11 @@ time is in the commits.
 When the decision of a record changes, search the repository for the
 record's number, and hold each instruction that you find against the
 record and the code. A search for `0017` finds the links and the paths of
-the record's file, and a search for `ADR-17` finds the
-citations, which is the form in the comments of the code. Search for the words of the decision too, because an instruction
-may repeat it without naming the record, as the root `AGENTS.md` does in
-places. A README repeats what to do and its exceptions, so an instruction
-that was not updated tells a reader the old rule.
+the record's file, and a search for `ADR-17` finds the comments of the code
+that cite it. Search for the words of the decision too, because an
+instruction may repeat it without naming the record, as the root
+`AGENTS.md` does in places. A README repeats what to do and its exceptions,
+so an instruction that was not updated tells a reader the old rule.
 
 Records are numbered in the order the decisions were first made on this
 branch, and the number is how a text or a comment cites one.
