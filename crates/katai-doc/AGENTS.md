@@ -1,17 +1,12 @@
 # crates/katai-doc/
 
-This crate models katai's documents, the Markdown with marked parts that a
-session posts as a message
-([0008](../../doc/adr/0008-a-document-is-markdown-with-marked-parts.md)).
-It builds without a web framework, for the reason that
-[0002](../../doc/adr/0002-the-program-is-written-in-rust.md) gives. Its
-library is empty yet. Reading a document into its parts, keeping a comment
-at its place in the text, and the typed answer of a reply come here with
-the work items that build them.
+The model of katai's documents, the Markdown with marked parts that a session
+posts. The library is empty yet.
 
-| File         | What it holds                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `Cargo.toml` | The crate's manifest, which takes its version, edition, licence, publish setting and lints from the workspace |
-| `src/lib.rs` | The root of the library                                                                                       |
+| File         | What                                  | When to open                                |
+| ------------ | ------------------------------------- | ------------------------------------------- |
+| `README.md`  | The rule on this crate's dependencies | Before you add a dependency                 |
+| `Cargo.toml` | The manifest                          | Adding a dependency                         |
+| `src/lib.rs` | The root of the library               | Adding the first part of the document model |
 
-Run its tests with `cargo test -p katai-doc --locked`.
+- `cargo test -p katai-doc --locked` runs its tests.
