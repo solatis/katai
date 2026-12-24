@@ -47,8 +47,8 @@ which only the seed read, or it was asked again and kept nowhere:
   repository.** No step asks for one of them per work item.
 - **The base is a setting of the repository** that a unit or a work item
   may give a value of its own, and every stage that needs it reads it.
-- **The model of each role of a subagent is a setting of the user**, asked
-  by the install or by `setup`.
+- **The model of each role of a subagent, with its optional effort, is a
+  setting of the user**, asked by the install or by `setup`.
 - **Which rule wins where the repository's rules and katai's disagree, and
   who outside the repository uses a public piece of the code, are settings
   of the repository.**

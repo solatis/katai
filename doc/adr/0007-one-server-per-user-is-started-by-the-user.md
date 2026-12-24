@@ -94,6 +94,13 @@ One server per user serves every repository, unit and session of that user
     public_url: "https://katai.example.net"
     hosts:
       - katai.lan
+  models:
+    claude-code:
+      explore:
+        model: haiku
+      judge:
+        model: opus
+        effort: high
   ```
 
   On macOS the file is `~/Library/Preferences/katai/config.yaml` (owner,
@@ -143,8 +150,22 @@ One server per user serves every repository, unit and session of that user
     settings, such as the start of the server, then stops (owner,
     2026-12-11).
   - A key that the program does not know is a parse error too, at the top of
-    the file and inside `server`, so that a misspelled key does not pass
-    without effect (owner, 2026-12-11).
+    the file and inside every section, so that a misspelled key does not
+    pass without effect (owner, 2026-12-11).
+  - `models` holds, per coding agent and role of a subagent, a model and an
+    optional effort. A role without an effort runs at the session's effort
+    (owner, 2026-12-24).
+  - The roles are `explore`, `trace`, `judge` and `developer`. No stage
+    starts a developer yet, and the key exists for the subagent that is
+    planned (owner, 2026-12-24).
+  - A model is the word that the agent takes when it starts a subagent, or
+    `session` for the session's own model. katai checks it against no list,
+    because it knows no agent's models. An effort is a step of the scale of
+    record [0005](0005-the-state-is-one-event-log-per-unit.md).
+  - A role with an effort and no model is a parse error, because the effort
+    would run at a model that the user did not name.
+  - A change of a role is a compare-and-set of its model and its effort
+    together, because the two are one choice.
   - The file holds only the keys that the user set. A default is never
     written, so that a later default reaches every user who did not set
     the key, and a change can take a key out again (owner, 2026-12-11).
@@ -260,6 +281,10 @@ One server per user serves every repository, unit and session of that user
 - An unknown key that is kept, which the owner first picked and then took
   back (2026-12-11): a misspelled `bnid` would be kept and have no
   effect.
+- A model alone per role. Rejected by the owner (2026-12-24), who picked the
+  model with an optional effort.
+- `judge: sonnet` as a short form of a role with a model alone. Rejected by
+  the session: a change would have to turn one form into the other.
 - A link that the write replaces by a plain file. Rejected by the owner
   (2026-12-11): the user's dotfiles would stop following the settings.
 - A write into the settings file itself. Rejected by the owner
@@ -361,6 +386,11 @@ One server per user serves every repository, unit and session of that user
   as if the key were absent and is no mistake, and so does `server:` with
   no value. A user's template starts that way, with every line under a
   key commented out.
+- A mistake below `models` stops the server at its start, as any parse error
+  of the file does.
+- A misspelled model shows only when a subagent starts.
+- The removal of a role takes the comments inside it along, and the removal
+  of its effort the comment beside the effort.
 - A file with several YAML documents is refused.
 - `bind` takes an address and no name such as `localhost`, because a name
   can resolve to several addresses. A file whose `bind` holds a name is
