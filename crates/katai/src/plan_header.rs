@@ -243,6 +243,8 @@ pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
         .ok_or_else(|| PlanReadError::MissingFile {
             file: file.to_path_buf(),
         })?;
+    // `text_of` reads `None` as an empty file. A missing plan is an error, so
+    // it does not get here.
     text_of(Some(&bytes))
         .map_err(|e| vec![e])
         .and_then(parse_plan_header)
