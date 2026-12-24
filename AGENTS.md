@@ -165,7 +165,7 @@ that repository's instruction file.
 - A stage text is written for a step of `doc/stages.md`. What the owner
   sees or answers in the first katai stays, unless a decision record drops
   it
-  ([0010](doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  ([0014](doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The records of the first katai are inspiration and are not copied.
   `doc/adr/0016-the-records-of-the-first-katai.md` lists each. The work
   item that builds a stage writes a record from scratch for each subject

@@ -19,7 +19,7 @@ fn files_below(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// Checks that a template holds no block but a loop, because the stage's
-/// definition decides which case holds, and a text does not (ADR-10).
+/// definition decides which case holds, and a text does not (ADR-27).
 /// A condition inside a loop's tag or a value passes, as in
 /// `{% for p in pulls if p.open %}`, and is left to the review of a change.
 #[test]

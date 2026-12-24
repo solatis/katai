@@ -514,7 +514,7 @@ The owner picked it: "A comment stays on the revision that you read"
   owner sees its words in two units.
 - A stage's text says how its message is written. A step that asks prints
   the shared rules for asking
-  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
   These rules are written for a question in the session, and are rewritten
   for a message on the web when the stages ask there
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).

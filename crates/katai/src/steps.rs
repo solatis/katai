@@ -647,12 +647,12 @@ pub struct StepTransition<S: Stage> {
 
 /// A set of rules that stages share. A step lists the sets that it needs in
 /// its definition, and the step engine adds their texts below the step's
-/// own (ADR-10).
+/// own (ADR-27).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedRules {
     /// The rules for asking the owner. A step that asks also lists
     /// `OwnerMessage`, because a question is a message to the owner. The code
-    /// does not check that, so the review of the stage does (ADR-10).
+    /// does not check that, so the review of the stage does (ADR-27).
     Asking,
     /// The rules for any message to the owner, such as a report.
     OwnerMessage,
@@ -732,7 +732,7 @@ impl<S: Stage> Eq for Target<S> {}
 /// # Panics
 ///
 /// Panics with the name of the template's type where a value cannot be
-/// printed, which is a fault of katai's code (ADR-10).
+/// printed, which is a fault of katai's code (ADR-27).
 pub fn render_text(t: &impl Template) -> String {
     // No value of a stage fails to print, and the text is written into a
     // string, which cannot fail.

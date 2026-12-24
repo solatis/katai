@@ -246,7 +246,7 @@ pub fn format_call_error<S: Stage>(
         }
         CallError::MissingOption { option } => render_text(&MissingOptionTemplate { option }),
         // A template holds no condition, so an option with listed words has a
-        // text of its own (ADR-10).
+        // text of its own (ADR-27).
         CallError::InvalidValue {
             option,
             value,

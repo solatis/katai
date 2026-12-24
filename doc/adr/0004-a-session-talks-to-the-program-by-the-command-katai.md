@@ -240,7 +240,7 @@ with the session").
 - A call that the program refuses exits 2 with its reason on standard
   error, and changes nothing. The reason is the template of a refusal or
   of an error of the call
-  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  ([0027](0027-a-stage-text-is-a-template-without-conditions.md)),
   or a line `katai: <reason>` that the code writes. A mistake on the command line,
   such as an unknown command, gets the parser's own lines with the usage
   text, and exits 2 too (owner, 2026-12-15). A command also exits 2

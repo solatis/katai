@@ -14,7 +14,7 @@ test checks that a call of a step without a text is refused.
   in its tag, so look for these in review. The test reads every file below
   `stages/`, so quote no other block in a README or an `AGENTS.md` there.
   Alternatives and costs:
-  [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
+  [0027](../../doc/adr/0027-a-stage-text-is-a-template-without-conditions.md).
 - Write a list in the form of `steps/list.md`: `{% for i in items %}` on the
   line below its lead-in, and `{%- endfor %}` on the line after the entry.
   The `-` removes the line end before `endfor`, which would leave an empty

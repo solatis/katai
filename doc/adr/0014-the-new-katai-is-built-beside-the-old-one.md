@@ -64,6 +64,45 @@ switch at parity (owner, 2026-12-15).
     the sessions of the two agents, and the stages on the web, which
     turns each stage's asking and reviews into messages
     ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+- **What the owner sees or answers in the first katai stays, unless a
+  decision record drops it** (owner, 2026-12-18). The table says where
+  each kept behaviour is:
+
+  | In the first katai                                                                  | Where it is now                                                   |
+  | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+  | the project seed asks the repository's values, then the skills                      | `setup`: `confirm`                                                |
+  | the seed with nothing typed reports the work in flight                              | seed `intake`                                                     |
+  | the seed of the backlog (`kt-start-next`)                                           | `katai-start-next`: `backlog`, `triage`, `select`                 |
+  | the seed of the backlog closes a milestone that is met                              | seed `backlog`                                                    |
+  | the seed's questions, one per design choice                                         | seed `clarify`                                                    |
+  | the brief is written and not reviewed                                               | seed `brief`                                                      |
+  | the plan's questions before the plans and after the checks                          | plan `clarify`, reached twice                                     |
+  | the plan review with new names, settled and proposed                                | plan `review`                                                     |
+  | a remark that corrects a value of the repository is kept                            | plan `revise`, as a setting                                       |
+  | an approval with remarks needs no second review                                     | `approved with remarks -> revise`, in the plan and the build      |
+  | a deviation, a missing reason or an unnamed fake is asked first                     | build `implement`                                                 |
+  | the owner decides on each comment of another reviewer                               | build `review`, before it is shown                                |
+  | a remark that asks for a rule change                                                | build `rule-change`                                               |
+  | the stage's last message                                                            | `report`, in the plan, the build, the retrospective and the merge |
+  | the pick of the lessons, with no recommendation                                     | retrospective `select`                                            |
+  | the lessons are written and not reviewed                                            | retrospective `record`                                            |
+  | the merge asks nothing, and the owner may overrule it where it stops a pull request | merge `queue`, `wait`, `report`                                   |
+  | a pull request that was merged outside the stages                                   | merge `land` finds it merged                                      |
+  | a met milestone is closed, with his word where the repository asks                  | merge `close-milestone`                                           |
+  | a stage in a fresh session, with a note from the one before                         | `handover`                                                        |
+  | every version of each file of a unit is kept                                        | each step call                                                    |
+
+  What changed and what was dropped stands in the record that decides it:
+  the checks in record
+  [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md), the
+  settings in record [0019](0019-a-setting-has-a-scope.md), the one review
+  in record [0020](0020-a-pull-request-gets-one-review.md), the `stop`
+  steps in record
+  [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md),
+  and the question "which unit" with its answer "all of them" in record
+  [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)
+  (owner, 2026-12-22).
+
 - **Both katais are installed on one machine until the switch**, and
   neither reads the other's state:
 

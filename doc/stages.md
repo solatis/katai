@@ -28,7 +28,11 @@ document adds these words:
 
 The decision records hold the reasons:
 [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
-for the names, the texts and the step engine,
+for the step engine,
+[0027](adr/0027-a-stage-text-is-a-template-without-conditions.md) for the
+texts,
+[0028](adr/0028-the-names-of-the-first-katai-and-what-replaced-them.md) for
+the names,
 [0024](adr/0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)
 for the unit's folder,
 [0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)
@@ -160,7 +164,7 @@ session.
 The stages share two sets of rules, one for asking the owner and one for
 writing to the owner. The definition of a step lists the sets that the step
 needs, and the step prints them below its own texts
-([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+([0027](adr/0027-a-stage-text-is-a-template-without-conditions.md)).
 A step that asks the owner anything, or that shows something and waits for
 the owner's answer, has both sets. A step that only tells the owner
 something has the rules for writing, and any other step has none.
