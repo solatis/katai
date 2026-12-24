@@ -392,9 +392,8 @@ One server per user serves every repository, unit and session of that user
   in the server, such as a page, is not there until the restart. The user
   learns of it only where the old server refuses a command, from that
   command's line. Where the old server does not know a command's request,
-  that line says only that it answered 404. The command has no line of its
-  own for that 404, which would tell the user to restart the server. The
-  owner left it out: "for now - we can assume the server and client always
+  that line says only that it answered 404. It does not tell the
+  user to restart the server. The owner left that out: "for now - we can assume the server and client always
   are the exact same version" (2026-12-23). Where
   it does not serve their API version, every
   command of a session stops with the line that names the command's
