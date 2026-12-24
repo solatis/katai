@@ -841,7 +841,8 @@ fn renamed(name: &str) -> String {
     format!("new-{name}")
 }
 
-/// The new value that a drawn change gives `bind` or `public_url`.
+/// The new value that a drawn change gives `bind`, `public_url` or a role of
+/// a subagent.
 #[derive(Debug, Clone)]
 enum NewValue<T> {
     /// The change does not name the key.
@@ -1215,12 +1216,12 @@ proptest! {
             .map(|(words, (_, is_stale, drawn))| {
                 let key = agent_and_role(words);
                 let value = in_file.role_models.get(&key).cloned();
-                let read = if *is_stale {
+                let read_value = if *is_stale {
                     unlike(value.as_ref(), drawn.as_ref().map(role_model))
                 } else {
                     value
                 };
-                (key, *is_stale, KeyChange { expected: read.clone(), new: read })
+                (key, *is_stale, KeyChange { expected: read_value.clone(), new: read_value })
             })
             .collect();
         let c = Change {
