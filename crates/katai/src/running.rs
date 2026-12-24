@@ -1,9 +1,9 @@
-//! The logs of a running server. Each log has two tasks: a writer task,
-//! which owns the open file, takes append messages from its mailbox one at
-//! a time and publishes how far the log is synced, and a projection task,
-//! which owns the log's state, folds the lines up to that offset into it,
-//! publishes the offset it folded to, and answers typed queries from its
-//! mailbox with a copy of only what each asks. Nothing else reaches a
+//! The logs of a running server. Each log has a writer task and a
+//! projection task. The writer owns the open file, takes append messages from
+//! its mailbox one at a time and publishes how far the log is synced. The
+//! projection owns the log's state and folds the lines up to that offset into
+//! it. It publishes the offset it folded to, and answers typed queries from
+//! its mailbox with a copy of only what each asks. Nothing else reaches a
 //! log's state: no lock and no snapshot (ADR-17). A request checks an
 //! event against the state before it sends the append, and the writer never
 //! does. The request answers once the projection folded past its event, so
@@ -189,7 +189,9 @@ fn open_new_work_unit(
 }
 
 /// Sends the write `w` to the writer of `l`, and returns its event once the
-/// projection's folded offset reached the end of the event.
+/// projection's folded offset reached the end of the event. Fails with
+/// `Append` where the write failed, with `Read` where the projection could
+/// not read the log, and with `Stopped` where the server stopped.
 async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEvent, AppendError> {
     // We hand the write to the writer and answer only once the projection
     // folded the event, so the event reaches the state from the disk first
@@ -340,8 +342,8 @@ impl RunningLogs {
         self.append_root(seen, o).await?;
         // Another request may have recorded the checkout after the lookup
         // above, perhaps in another case of its path. The first line of a
-        // checkout counts, so the state names the repository and this event
-        // may not.
+        // checkout counts, so we ask the state for the repository that it
+        // holds.
         let recorded = self.find_repository(c).await?;
         // An append returns only once the state has folded its event, so the
         // state holds a repository at `c`.
