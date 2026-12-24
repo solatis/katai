@@ -150,8 +150,9 @@ impl Error for SettingsLoadError {
     }
 }
 
-/// Reads the values of each scope for one lookup. Fails with the first file
-/// that cannot be read, and hands no values on then.
+/// Reads the values of each scope for one lookup: the user's file, then the
+/// repository's, then the plan. Fails with the first file that cannot be read,
+/// and hands no values on then.
 pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
     let user = read_settings_file(s.user_settings_file, parse_user_settings)
         .map_err(SettingsLoadError::Settings)?;
