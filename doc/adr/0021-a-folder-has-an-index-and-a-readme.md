@@ -68,6 +68,9 @@ Date: 2026-12-24
   say for which tasks the rules matter.
 - **A row for a subfolder without an index, and none for its files.**
   Rejected: the files are then listed nowhere.
+- **`What it holds` as the name of the second column**, as in the tables of
+  the root and of `doc/`. Rejected: it departs from the request, which
+  names the three columns.
 
 ## Consequences
 
@@ -77,4 +80,6 @@ Date: 2026-12-24
 - No check compares an index with its folder. A review that finds a row for
   a missing file, or a file without a row, is the evidence that such a
   check is needed.
+- Whoever adds an index to a subfolder moves the rows of its files out of
+  the index above it.
 - A reader opens one more file to reach a rule.
