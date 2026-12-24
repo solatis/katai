@@ -21,7 +21,8 @@ their file on code.
   `stage_settings.rs` does not use the step engine. `steps.rs` and
   `stage_settings.rs` build their keys on `typed_key.rs`, which uses no
   settings and no step engine. The reader of a plan's header,
-  `plan_header.rs`, uses `settings.rs` for the error, `stage_settings.rs` for
+  `plan_header.rs`, uses `settings.rs` for `ParseError`, the error that a
+  settings file and a plan's header share, `stage_settings.rs` for
   the types of the values, `typed_key.rs` and `word_enum.rs`, and none of
   them uses it. This departs from rule 12 of
   `code.md`, a module of logic does not depend on a module of input and
