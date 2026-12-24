@@ -23,7 +23,7 @@ pub(crate) mod tests;
 
 /// The address that the server binds where the file names none (ADR-7).
 const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5282);
-/// The section of the file that holds every key the program knows (ADR-7).
+/// The section of the file that holds the keys of the server (ADR-7).
 const SERVER_SECTION: &str = "server";
 /// The schemes of a public URL, which are those a browser opens as a page.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
@@ -42,13 +42,10 @@ pub enum UserSettingsKey {
 }
 
 impl UserSettingsKey {
-    // `UnknownKey` lists the keys in this order, and a conflict names its
-    // keys in the same order.
-    const ALL: [UserSettingsKey; 3] = [
-        UserSettingsKey::Bind,
-        UserSettingsKey::PublicUrl,
-        UserSettingsKey::Hosts,
-    ];
+    // The keys of the section `server`. The error of an unknown key lists
+    // the keys in this order, and a conflict names its keys in the same
+    // order.
+    const SERVER_KEYS: [UserSettingsKey; 3] = [Self::Bind, Self::PublicUrl, Self::Hosts];
 
     /// Returns the key's name inside the `server` section.
     fn name(self) -> &'static str {
@@ -195,36 +192,40 @@ pub enum ParseError {
     },
     /// `line` is where the second document starts.
     SeveralDocuments { line: usize },
-    /// The file holds a list or a single value and no keys.
-    RootNotMapping { line: usize },
-    /// `server` holds a list or a single value and no keys.
-    ServerNotMapping { line: usize },
+    /// A list or a single value stands where keys belong, as in
+    /// `server: 5`. `section` is the path of the section, or `None` for the
+    /// whole file. `known` lists the keys that the program knows at that
+    /// place, each with its section.
+    ExpectedMapping {
+        section: Option<String>,
+        line: usize,
+        known: Vec<String>,
+    },
     /// `key` is the key's name with its section, as `server.bnid`, or alone
-    /// where it stands at the top of the file.
-    UnknownKey { key: String, line: usize },
-    /// `found` is the value's text as the file has it, as `yes` for
-    /// `bind: yes`.
+    /// where it stands at the top of the file. `known` lists the keys that
+    /// the program knows at that place, spelled in the same way.
+    UnknownKey {
+        key: String,
+        line: usize,
+        known: Vec<String>,
+    },
+    /// `key` is the key's name with its section. `found` is the value's text
+    /// as the file has it, as `yes` for `bind: yes`, and `expected` says what
+    /// the key takes.
     WrongValue {
-        key: UserSettingsKey,
+        key: String,
         line: usize,
         found: String,
+        expected: String,
     },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
 }
 
-/// Says what the file may hold as the value of key `k`.
-fn expected_value(k: UserSettingsKey) -> String {
-    match k {
-        UserSettingsKey::Bind => format!("a socket address such as `{DEFAULT_BIND}`"),
-        UserSettingsKey::PublicUrl => {
-            let [first, second] = PUBLIC_URL_SCHEMES;
-            format!("an address that starts with `{first}://` or `{second}://`")
-        }
-        UserSettingsKey::Hosts => {
-            "a list of host names, each without a scheme, a port or a path".to_owned()
-        }
-    }
+/// Lists `keys` for a message, as `` `server.bind`, `server.hosts` ``.
+fn list_keys(keys: &[String]) -> String {
+    let quoted: Vec<String> = keys.iter().map(|k| format!("`{k}`")).collect();
+    quoted.join(", ")
 }
 
 impl fmt::Display for ParseError {
@@ -246,26 +247,37 @@ impl fmt::Display for ParseError {
                 f,
                 "line {line}: a second YAML document starts here, and katai reads a file with one"
             ),
-            Self::RootNotMapping { line } => write!(
+            Self::ExpectedMapping {
+                section: None,
+                line,
+                known,
+            } => write!(
                 f,
-                "line {line}: the file holds a list or a single value, and katai expects the key `{SERVER_SECTION}`"
+                "line {line}: the file holds a list or a single value, and katai expects keys in it: {}",
+                list_keys(known)
             ),
-            Self::ServerNotMapping { line } => write!(
+            Self::ExpectedMapping {
+                section: Some(section),
+                line,
+                known,
+            } => write!(
                 f,
-                "line {line}: `{SERVER_SECTION}` holds a list or a single value, and katai expects its keys below it"
+                "line {line}: `{section}` holds a list or a single value, and katai expects its keys below it: {}",
+                list_keys(known)
             ),
-            Self::UnknownKey { key, line } => write!(
+            Self::UnknownKey { key, line, known } => write!(
                 f,
                 "line {line}: katai does not know the key `{key}`, and it knows {}",
-                UserSettingsKey::ALL
-                    .map(|k| format!("`{}`", k.name_with_section()))
-                    .join(", ")
+                list_keys(known)
             ),
-            Self::WrongValue { key, line, found } => write!(
+            Self::WrongValue {
+                key,
+                line,
+                found,
+                expected,
+            } => write!(
                 f,
-                "line {line}: `{}` holds `{found}`, and katai expects {}",
-                key.name_with_section(),
-                expected_value(*key)
+                "line {line}: `{key}` holds `{found}`, and katai expects {expected}"
             ),
             Self::HostListedTwice { name, line } => write!(
                 f,
@@ -299,7 +311,9 @@ pub enum SettingsError {
     RoundTripFailed {
         file: PathBuf,
         text: String,
-        error: ParseError,
+        // The box keeps the error below the 128 bytes at which clippy
+        // refuses a `Result`.
+        error: Box<ParseError>,
     },
     Folders(FoldersError),
 }
@@ -409,8 +423,19 @@ fn scalar_text(n: &YamlNode) -> Option<String> {
     n.as_scalar().map(Scalar::as_string)
 }
 
+/// Spells the key `name` for an error: with the path of its section in front,
+/// or alone where it stands at the top of the file.
+fn spell_key(section: Option<&str>, name: &str) -> String {
+    section.map_or_else(|| name.to_owned(), |s| with_section(s, name))
+}
+
+/// Spells each key of `names`, which share one section, as `spell_key` does.
+fn spell_keys(section: Option<&str>, names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| spell_key(section, n)).collect()
+}
+
 /// Fails with `UnknownKey` for the first key of `m` that is not in `known`.
-/// `section` is the name of `m` where `m` is a section.
+/// `section` is the path of `m` where `m` is a section.
 fn refuse_unknown_keys(
     text: &str,
     m: &Mapping,
@@ -422,17 +447,23 @@ fn refuse_unknown_keys(
         let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
         if !known.contains(&name.as_str()) {
             return Err(ParseError::UnknownKey {
+                key: spell_key(section, &name),
                 line: line_of(text, k.byte_range()),
-                key: section.map_or(name.clone(), |s| with_section(s, &name)),
+                known: spell_keys(section, known),
             });
         }
     }
     Ok(())
 }
 
-/// Returns the `server` section, or `None` where the file names none.
-/// Fails with `RootNotMapping`, `ServerNotMapping` or `UnknownKey`.
-fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, ParseError> {
+/// Returns the keys at the top of the file, or `None` for a file that holds
+/// none. Fails with `ExpectedMapping`, or with `UnknownKey` for a key that is
+/// not in `known`.
+fn parse_root_mapping(
+    text: &str,
+    f: &YamlFile,
+    known: &[&str],
+) -> Result<Option<Mapping>, ParseError> {
     // A file that is empty or holds only comments has no document.
     let Some(d) = f.document() else {
         return Ok(None);
@@ -446,92 +477,127 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, ParseErro
             .or_else(|| d.as_scalar().map(YamlNode::Scalar));
         // A file that is only `---` has a document with no content.
         return content.map_or(Ok(None), |n| {
-            Err(ParseError::RootNotMapping {
+            Err(ParseError::ExpectedMapping {
+                section: None,
                 // The document's own range starts at the comments above
                 // its content.
                 line: line_of(text, n.byte_range()),
+                known: spell_keys(None, known),
             })
         });
     };
-    // A `bind` outside its section is unknown here, so it does not pass
-    // without effect.
-    refuse_unknown_keys(text, &root, None, &[SERVER_SECTION])?;
-    let Some(server) = root.get(SERVER_SECTION) else {
-        return Ok(None);
-    };
-    // `server:` with every line under it commented out is null, which is
-    // how a user's template starts.
-    if server.as_scalar().is_some_and(Scalar::is_null) {
-        return Ok(None);
-    }
-    let Some(section) = server.as_mapping() else {
-        return Err(ParseError::ServerNotMapping {
-            line: line_of(text, server.byte_range()),
-        });
-    };
-    refuse_unknown_keys(
-        text,
-        section,
-        Some(SERVER_SECTION),
-        &UserSettingsKey::ALL.map(UserSettingsKey::name),
-    )?;
-    Ok(Some(section.clone()))
+    refuse_unknown_keys(text, &root, None, known)?;
+    Ok(Some(root))
 }
 
-/// Returns the value of key `k`, or `None` where the key is absent or has
-/// no value, as `bind:` with nothing after it.
-fn value_of(server: &Mapping, k: UserSettingsKey) -> Option<YamlNode> {
-    server
-        .get(k.name())
+/// Returns the value of the key `name` of `m`, or `None` where the key is
+/// absent or has no value, as `bind:` with nothing after it.
+fn value_of(m: &Mapping, name: &str) -> Option<YamlNode> {
+    m.get(name)
         .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
 }
 
-/// Builds the parse error of value `n` of key `k`.
-fn wrong_value(text: &str, k: UserSettingsKey, n: &YamlNode) -> ParseError {
+/// Returns the section `name` of `parent`, whose name with the sections
+/// above it is `path`, or `None` where it is absent or has no value. Fails
+/// with `ExpectedMapping`, or with `UnknownKey` for a key that is not in
+/// `known`.
+fn parse_section(
+    text: &str,
+    parent: &Mapping,
+    name: &str,
+    path: &str,
+    known: &[&str],
+) -> Result<Option<Mapping>, ParseError> {
+    // A section with every line under it commented out has no value, which
+    // is how a user's template starts.
+    let Some(n) = value_of(parent, name) else {
+        return Ok(None);
+    };
+    let Some(section) = n.as_mapping() else {
+        return Err(ParseError::ExpectedMapping {
+            section: Some(path.to_owned()),
+            line: line_of(text, n.byte_range()),
+            known: spell_keys(Some(path), known),
+        });
+    };
+    refuse_unknown_keys(text, section, Some(path), known)?;
+    Ok(Some(section.clone()))
+}
+
+/// Builds the parse error of value `n` of the key whose path is `path`.
+/// `expected` says what the key takes.
+fn wrong_value(text: &str, path: &str, n: &YamlNode, expected: &str) -> ParseError {
     ParseError::WrongValue {
-        key: k,
+        key: path.to_owned(),
         line: line_of(text, n.byte_range()),
         found: n.to_string().trim().to_owned(),
+        expected: expected.to_owned(),
     }
 }
 
-/// Parses value `n` of key `k` with `parse`. Fails with `WrongValue` where
-/// `n` is no scalar or `parse` refuses its text.
+/// Parses value `n` of the key whose path is `path` with `parse`. Fails with
+/// `WrongValue`, which says `expected`, where `n` is no scalar or `parse`
+/// refuses its text.
 fn parse_scalar<T>(
     text: &str,
-    k: UserSettingsKey,
+    path: &str,
     n: &YamlNode,
-    parse: impl Fn(&str) -> Option<T>,
+    expected: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
 ) -> Result<T, ParseError> {
     scalar_text(n)
         .and_then(|t| parse(&t))
-        .ok_or_else(|| wrong_value(text, k, n))
+        .ok_or_else(|| wrong_value(text, path, n, expected))
 }
 
 fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, ParseError> {
-    value_of(server, UserSettingsKey::Bind)
-        .map(|n| parse_scalar(text, UserSettingsKey::Bind, &n, parse_bind_address))
+    let key = UserSettingsKey::Bind;
+    let expected = format!("a socket address such as `{DEFAULT_BIND}`");
+    value_of(server, key.name())
+        .map(|n| {
+            parse_scalar(
+                text,
+                &key.name_with_section(),
+                &n,
+                &expected,
+                parse_bind_address,
+            )
+        })
         .transpose()
 }
 
 fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, ParseError> {
-    value_of(server, UserSettingsKey::PublicUrl)
-        .map(|n| parse_scalar(text, UserSettingsKey::PublicUrl, &n, parse_public_url))
+    let key = UserSettingsKey::PublicUrl;
+    let [first, second] = PUBLIC_URL_SCHEMES;
+    let expected = format!("an address that starts with `{first}://` or `{second}://`");
+    value_of(server, key.name())
+        .map(|n| {
+            parse_scalar(
+                text,
+                &key.name_with_section(),
+                &n,
+                &expected,
+                parse_public_url,
+            )
+        })
         .transpose()
 }
 
 /// Fails with `WrongValue` where the value is no list or an entry is no
 /// host name, and with `HostListedTwice`.
 fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError> {
-    let Some(n) = value_of(server, UserSettingsKey::Hosts) else {
+    let key = UserSettingsKey::Hosts;
+    let path = key.name_with_section();
+    let expected = "a list of host names, each without a scheme, a port or a path";
+    let Some(n) = value_of(server, key.name()) else {
         return Ok(HostNames::default());
     };
     let list = n
         .as_sequence()
-        .ok_or_else(|| wrong_value(text, UserSettingsKey::Hosts, &n))?;
+        .ok_or_else(|| wrong_value(text, &path, &n, expected))?;
     let mut names = Vec::new();
     for entry in list.values() {
-        let name = parse_scalar(text, UserSettingsKey::Hosts, &entry, parse_host_name)?;
+        let name = parse_scalar(text, &path, &entry, expected, parse_host_name)?;
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
@@ -548,7 +614,14 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError
 /// Parses the settings from a parsed file. Fails with the first parse
 /// error.
 fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
-    let Some(server) = server_section(text, f)? else {
+    // A `bind` outside its section is unknown at the top of the file, so it
+    // does not pass without effect.
+    let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION])? else {
+        return Ok(UserSettings::default());
+    };
+    let server_keys = UserSettingsKey::SERVER_KEYS.map(UserSettingsKey::name);
+    let Some(server) = parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)?
+    else {
         return Ok(UserSettings::default());
     };
     Ok(UserSettings {
@@ -799,8 +872,9 @@ fn adds_a_name(e: &HostEdit) -> bool {
 
 /// Applies the edits to the `hosts` key of the `server` section.
 fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
+    let key = UserSettingsKey::Hosts.name();
     // The clone is a second handle of the list in the file's tree.
-    let existing = value_of(server, UserSettingsKey::Hosts).and_then(|n| n.as_sequence().cloned());
+    let existing = value_of(server, key).and_then(|n| n.as_sequence().cloned());
     // katai writes no `hosts` that names nothing.
     if existing.is_none() && !edits.iter().any(adds_a_name) {
         return;
@@ -808,8 +882,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     let made = || {
         // A list in block style holds one name per line, as a user writes
         // it.
-        server.set(UserSettingsKey::Hosts.name(), Sequence::new_pending_block());
-        server.get_sequence(UserSettingsKey::Hosts.name())
+        server.set(key, Sequence::new_pending_block());
+        server.get_sequence(key)
     };
     // The key holds a list here, because `made` set one where the file had
     // none.
@@ -990,7 +1064,7 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
         ChangeFault::InChangedText { text, error } => SettingsError::RoundTripFailed {
             file: file.to_path_buf(),
             text,
-            error,
+            error: Box::new(error),
         },
     })?;
 

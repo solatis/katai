@@ -282,6 +282,9 @@ fn drawn_file() -> impl Strategy<Value = DrawnFile> {
 
 // The read
 
+/// The keys of the section `server` as an error lists them.
+const SERVER_KEY_NAMES: [&str; 3] = ["server.bind", "server.public_url", "server.hosts"];
+
 proptest! {
     /// A read finds the values that the file names, however the file
     /// spells them: in block or flow style, with or without quotes, a host
@@ -311,11 +314,11 @@ proptest! {
         let Layout { mut lines, bind, public_url, hosts, .. } = file.lines();
         // Each line that holds a value, with its key, its indentation up to
         // the value and the texts that the key refuses.
-        let host_lines = hosts.iter().map(|&l| (UserSettingsKey::Hosts, l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
+        let host_lines = hosts.iter().map(|&l| ("server.hosts", l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
         let targets: Vec<_> = [
-            bind.map(|l| (UserSettingsKey::Bind, l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
+            bind.map(|l| ("server.bind", l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
             // `http://./` is a URL whose host names no host.
-            public_url.map(|l| (UserSettingsKey::PublicUrl, l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
+            public_url.map(|l| ("server.public_url", l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
         ]
         .into_iter()
         .flatten()
@@ -328,26 +331,31 @@ proptest! {
 
         let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
-        prop_assert!(error.to_string().contains(&key.name_with_section()));
-        prop_assert_eq!(error, ParseError::WrongValue { key, line, found: found.to_owned() });
+        prop_assert!(error.to_string().contains(key));
+        // What the key takes is wording, so `expected` is not compared.
+        let ParseError::WrongValue { key: named, line: at, found: shown, .. } = error else {
+            panic!("got {error:?}");
+        };
+        prop_assert_eq!((named.as_str(), at, shown.as_str()), (key, line, found));
     }
 
-    /// A key that the program does not know is refused with its name and
-    /// its line, at the top of the file and inside `server`.
+    /// A key that the program does not know is refused with its name, its line
+    /// and the keys that belong there, at the top of the file and inside
+    /// `server`.
     #[test]
     fn an_unknown_key_is_refused_with_its_name_and_its_line(
         file in drawn_file(),
         name in "[a-z]{3,10}".prop_filter("a known name", |n| {
-            n != SERVER_SECTION && !UserSettingsKey::ALL.map(UserSettingsKey::name).contains(&n.as_str())
+            !["server", "bind", "hosts"].contains(&n.as_str())
         }),
         in_section in any::<bool>(),
     ) {
         let Layout { mut lines, server, .. } = file.lines();
         // The key goes directly below `server:` or directly above it.
-        let (at, entry, key) = if in_section {
-            (server, format!("  {name}: x"), with_section(SERVER_SECTION, &name))
+        let (at, entry, key, known) = if in_section {
+            (server, format!("  {name}: x"), format!("server.{name}"), SERVER_KEY_NAMES.map(str::to_owned).to_vec())
         } else {
-            (server - 1, format!("{name}: x"), name.clone())
+            (server - 1, format!("{name}: x"), name.clone(), vec!["server".to_owned()])
         };
         lines.insert(at, entry);
 
@@ -356,7 +364,7 @@ proptest! {
         prop_assert!(error.to_string().contains(&key));
         // The lines of `Layout` count from 0, and the line of an error
         // counts from 1.
-        prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1 });
+        prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known });
     }
 
     /// A host name that is listed a second time is refused with the line of
@@ -426,6 +434,12 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
         line_and_column: Some((line, 0)),
         message: String::new(),
     };
+    let expected_mapping =
+        |section: Option<&str>, line, known: &[&str]| ParseError::ExpectedMapping {
+            section: section.map(str::to_owned),
+            line,
+            known: known.iter().map(|&k| k.to_owned()).collect(),
+        };
     let rows: [(&str, &[u8], ParseError); 8] = [
         ("bytes that are no UTF-8", b"server:\n  bind: \xff\n", ParseError::NotUtf8 { line: 2 }),
         // The parser misses the bracket where the text ends, on line 3.
@@ -439,9 +453,9 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             not_yaml_at(3),
         ),
         ("two documents", b"server:\n---\nserver:\n", ParseError::SeveralDocuments { line: 2 }),
-        ("a root that is a list", b"# katai\n- server\n", ParseError::RootNotMapping { line: 2 }),
-        ("a root that is a single value", b"# katai\nserver\n", ParseError::RootNotMapping { line: 2 }),
-        ("a server that is a number", b"server: 5\n", ParseError::ServerNotMapping { line: 1 }),
+        ("a root that is a list", b"# katai\n- server\n", expected_mapping(None, 2, &["server"])),
+        ("a root that is a single value", b"# katai\nserver\n", expected_mapping(None, 2, &["server"])),
+        ("a server that is a number", b"server: 5\n", expected_mapping(Some("server"), 1, &SERVER_KEY_NAMES)),
     ];
     for (name, bytes, expected) in rows {
         let (_tmp, file) = settings_file(Some(bytes));
@@ -757,7 +771,7 @@ proptest! {
 
         let outcome = changed_text(&text, &c).unwrap();
 
-        let keys: Vec<UserSettingsKey> = UserSettingsKey::ALL
+        let keys: Vec<UserSettingsKey> = UserSettingsKey::SERVER_KEYS
             .into_iter()
             .enumerate()
             .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
