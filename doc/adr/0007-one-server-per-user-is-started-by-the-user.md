@@ -155,9 +155,10 @@ One server per user serves every repository, unit and session of that user
   - `models` holds, per coding agent and role of a subagent, a model and an
     optional effort. A role without an effort runs at the session's effort
     (owner, 2026-12-24).
-  - The roles are `explore`, `trace`, `judge` and `developer`. No stage
-    starts a developer yet, and the key exists for the subagent that is
-    planned (owner, 2026-12-24).
+  - The roles are `explore`, which finds and reads files, `trace`, which
+    follows code across files, `judge`, which judges a plan or a change, and
+    `developer`, which writes code. No stage starts a developer yet, and the
+    key exists for the subagent that is planned (owner, 2026-12-24).
   - A model is the word that the agent takes when it starts a subagent, or
     `session` for the session's own model. katai checks it against no list,
     because it knows no agent's models. An effort is a step of the scale of
