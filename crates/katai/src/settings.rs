@@ -310,10 +310,10 @@ pub enum ParseError {
     },
     /// `line` is where the second document starts.
     SeveralDocuments { line: usize },
-    /// A list or a single value stands where keys belong, as in
-    /// `server: 5`. `section` is the path of the section, or `None` for the
-    /// whole file. `known` lists the keys that the program knows at that
-    /// place, each with its section.
+    /// Something other than keys stands where keys belong: a list, a single
+    /// value, as in `server: 5`, or an alias or a tag of YAML. `section` is
+    /// the path of the section, or `None` for the whole file. `known` lists
+    /// the keys that the program knows at that place, each with its section.
     ExpectedMapping {
         section: Option<String>,
         line: usize,
@@ -383,7 +383,7 @@ impl fmt::Display for ParseError {
                 known,
             } => write!(
                 f,
-                "line {line}: `{section}` holds a list or a single value, and katai expects its keys below it: {}",
+                "line {line}: `{section}` holds something other than keys, and katai expects its keys below it: {}",
                 list_keys(known)
             ),
             Self::UnknownKey { key, line, known } => write!(
@@ -1242,10 +1242,16 @@ fn apply_role_change(
     let models = ensure_section(&root, MODELS_SECTION);
     let roles = ensure_section(&models, coding_agent.as_str());
     let keys = ensure_section(&roles, role.word());
-    // Each key is set in place, so the comment beside it stays. An effort of
-    // `None` removes its line, and the comment beside it goes along.
-    set_or_remove(&keys, MODEL_KEY, Some(new.model.as_str().to_owned()));
-    set_or_remove(&keys, EFFORT_KEY, new.effort.map(|e| e.word().to_owned()));
+    // Each key that changes is set in place, so the comment beside it stays.
+    // An effort that goes takes its line and the comment beside it along. A
+    // key that keeps its value is left alone, also an `effort:` with nothing
+    // after it, which the user may have left with a comment.
+    if in_file.map(|m| &m.model) != Some(&new.model) {
+        set_or_remove(&keys, MODEL_KEY, Some(new.model.as_str().to_owned()));
+    }
+    if in_file.and_then(|m| m.effort) != new.effort {
+        set_or_remove(&keys, EFFORT_KEY, new.effort.map(|e| e.word().to_owned()));
+    }
 }
 
 /// Applies each key that `c` names to the tree of the file, which reads as

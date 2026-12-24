@@ -31,7 +31,8 @@ enum Quotes {
     Double,
 }
 
-/// What a drawn file holds for `bind` or for `public_url`.
+/// What a drawn file holds for `bind`, for `public_url` or for the effort of
+/// a role.
 #[derive(Debug, Clone)]
 enum DrawnKey<T> {
     /// The file has no line for the key.
@@ -79,8 +80,9 @@ const ROLE_WORDS: [&str; 4] = ["explore", "trace", "judge", "developer"];
 const EFFORT_WORDS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /// The names of models that YAML would read as null, a number or a boolean
-/// where they stand without quotes.
-const MODELS_THAT_NEED_QUOTES: [&str; 4] = ["null", "~", "12", "yes"];
+/// where they stand without quotes, and one whose brackets need quotes in
+/// flow style.
+const MODELS_THAT_NEED_QUOTES: [&str; 5] = ["null", "~", "12", "yes", "opus[1m]"];
 
 /// A coding agent and a role, by their words.
 type RoleWords = (&'static str, &'static str);
@@ -91,7 +93,7 @@ struct DrawnRole {
     /// The name of a model, or `session`.
     model: String,
     model_quotes: Quotes,
-    effort: Option<(&'static str, Quotes)>,
+    effort: DrawnKey<&'static str>,
 }
 
 /// A settings file in block style, with a comment above and beside each
@@ -218,8 +220,14 @@ impl DrawnRole {
         quoted(&self.model, q)
     }
 
+    /// Returns what stands after `effort:`, which is nothing for a bare key,
+    /// or `None` where the file has no line for it.
     fn spelled_effort(&self) -> Option<String> {
-        self.effort.map(|(e, q)| quoted(e, q))
+        match self.effort {
+            DrawnKey::Absent => None,
+            DrawnKey::Bare => Some(String::new()),
+            DrawnKey::Named(e, q) => Some(format!(" {}", quoted(e, q))),
+        }
     }
 
     /// Appends the lines of the role of `words` to `l`: a comment above it,
@@ -238,7 +246,7 @@ impl DrawnRole {
         let model = l.lines.len();
         let effort = self.spelled_effort().map(|e| {
             l.lines
-                .push(format!("      effort: {e} # effort of {agent} {role}"));
+                .push(format!("      effort:{e} # effort of {agent} {role}"));
             l.lines.len()
         });
         l.roles.push(RoleLayout {
@@ -253,12 +261,12 @@ impl DrawnRole {
     fn flow_text(&self, role: &str) -> String {
         let effort = self
             .spelled_effort()
-            .map_or_default(|e| format!(", effort: {e}"));
+            .map_or_default(|e| format!(", effort:{e}"));
         format!("{role}: {{model: {}{effort}}}", self.spelled_model())
     }
 
     fn value(&self) -> RoleValue {
-        (self.model.clone(), self.effort.map(|(e, _)| e))
+        (self.model.clone(), self.effort.named())
     }
 
     /// Returns the model, which is `None` for the session's, and the effort
@@ -454,17 +462,12 @@ fn drawn_effort() -> impl Strategy<Value = Option<&'static str>> {
 }
 
 fn drawn_role() -> impl Strategy<Value = DrawnRole> {
-    (
-        drawn_model(),
-        drawn_quotes(),
-        drawn_effort(),
-        drawn_quotes(),
-    )
-        .prop_map(|(model, model_quotes, effort, effort_quotes)| DrawnRole {
-            model,
-            model_quotes,
-            effort: effort.map(|e| (e, effort_quotes)),
-        })
+    let effort = drawn_key(prop::sample::select(&EFFORT_WORDS[..]));
+    (drawn_model(), drawn_quotes(), effort).prop_map(|(model, model_quotes, effort)| DrawnRole {
+        model,
+        model_quotes,
+        effort,
+    })
 }
 
 /// Draws an agent and a role by their words.
@@ -598,10 +601,17 @@ proptest! {
         let shown = error.to_string();
         prop_assert!(shown.contains(key));
         prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
-        // What the key takes is wording, so `expected` is not compared.
-        let ParseError::WrongValue { key: named, line: at, found: got, .. } = error else {
+        let ParseError::WrongValue { key: named, line: at, found: got, expected } = error else {
             panic!("got {error:?}");
         };
+        // What the key takes is wording, except the words that the user can
+        // pick from.
+        let words = match key.rsplit('.').next() {
+            Some("effort") => &EFFORT_WORDS[..],
+            Some("model") => &["session"],
+            _ => &[],
+        };
+        prop_assert!(words.iter().all(|w| expected.contains(w)), "{}", expected);
         prop_assert_eq!((&named, at, got.as_str()), (key, *line, found));
     }
 
@@ -644,8 +654,7 @@ proptest! {
         let error = parse_user_settings(&file.join(&lines)).unwrap_err();
 
         prop_assert!(error.to_string().contains(&key));
-        // The lines of `Layout` count from 0, and the line of an error
-        // counts from 1.
+        // The key went on the line below line `at`.
         prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known });
     }
 
@@ -725,7 +734,8 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             line,
             known: known.iter().map(|&k| k.to_owned()).collect(),
         };
-    let rows: [(&str, &[u8], ParseError); 12] = [
+    let judge_keys = ["models.codex.judge.model", "models.codex.judge.effort"];
+    let rows: [(&str, &[u8], ParseError); 14] = [
         ("bytes that are no UTF-8", b"server:\n  bind: \xff\n", ParseError::NotUtf8 { line: 2 }),
         // The parser misses the bracket where the text ends, on line 3.
         ("an unclosed bracket", b"server:\n  hosts: [katai.lan\n", not_yaml_at(3)),
@@ -754,11 +764,21 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
         (
             "a role that is a single word",
             b"models:\n  codex:\n    judge: opus\n",
-            expected_mapping(
-                Some("models.codex.judge"),
-                3,
-                &["models.codex.judge.model", "models.codex.judge.effort"],
-            ),
+            expected_mapping(Some("models.codex.judge"), 3, &judge_keys),
+        ),
+        (
+            "a role that is an alias of another",
+            b"models:\n  codex:\n    explore: &small\n      model: haiku\n    judge: *small\n",
+            expected_mapping(Some("models.codex.judge"), 5, &judge_keys),
+        ),
+        (
+            "a key that spans two lines",
+            b"server:\n  \"a\\nb\": x\n",
+            ParseError::UnknownKey {
+                key: "server.a\nb".to_owned(),
+                line: 2,
+                known: SERVER_KEY_NAMES.map(str::to_owned).to_vec(),
+            },
         ),
         (
             "an effort without a model",
@@ -769,11 +789,10 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
     for (name, bytes, expected) in rows {
         let (_tmp, file) = settings_file(Some(bytes));
         let error = read_settings(&file).unwrap_err();
-        // The error's line names the file.
-        assert!(
-            error.to_string().contains(&file.display().to_string()),
-            "{name}"
-        );
+        // The error is one line, which names the file.
+        let shown = error.to_string();
+        assert!(shown.contains(&file.display().to_string()), "{name}");
+        assert!(!shown.contains(char::is_control), "{name}: {shown:?}");
         let SettingsError::Parse {
             file: named,
             error: parse_error,
@@ -962,12 +981,15 @@ impl DrawnChange {
             let (agent, name) = words;
             let new = &self.roles[words];
             let role_stays = !matches!(new, NewValue::Removed);
-            let effort_stays = new
-                .after(Some(role.value()))
-                .is_some_and(|(_, effort)| effort.is_some());
-            let effort = role
-                .effort
-                .map(|_| (format!("# effort of {agent} {name}"), effort_stays));
+            let after = new.after(Some(role.value()));
+            let effort_stays = match role.effort {
+                // A key without a value is absent for the change, so only the
+                // removal of its role takes its line.
+                DrawnKey::Absent | DrawnKey::Bare => role_stays,
+                DrawnKey::Named(..) => after.is_some_and(|(_, effort)| effort.is_some()),
+            };
+            let effort = (!matches!(role.effort, DrawnKey::Absent))
+                .then(|| (format!("# effort of {agent} {name}"), effort_stays));
             [
                 (format!("# above {agent} {name}"), true),
                 (format!("# beside {agent} {name}"), role_stays),
@@ -997,15 +1019,24 @@ impl DrawnChange {
                 (&server.bind, &self.bind),
                 (DrawnKey::Named(..), NewValue::Removed)
             );
-            if !matches!(server.bind, DrawnKey::Absent) && !bind_goes {
-                kept.push("# beside bind".to_owned());
+            if !matches!(server.bind, DrawnKey::Absent) {
+                kept.push("# above bind".to_owned());
+                if !bind_goes {
+                    kept.push("# beside bind".to_owned());
+                }
             }
             let url_goes = matches!(
                 (&server.public_url, &self.public_url),
                 (DrawnKey::Named(..), NewValue::Removed)
             );
-            if !matches!(server.public_url, DrawnKey::Absent) && !url_goes {
-                kept.push("# beside public_url".to_owned());
+            if !matches!(server.public_url, DrawnKey::Absent) {
+                kept.push("# above public_url".to_owned());
+                if !url_goes {
+                    kept.push("# beside public_url".to_owned());
+                }
+            }
+            if !server.hosts.is_empty() {
+                kept.push("# above hosts".to_owned());
             }
         }
         for (i, h) in file.hosts().iter().enumerate() {
