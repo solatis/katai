@@ -151,7 +151,9 @@ pub struct Agent {
 
 impl Agent {
     /// Returns the session `session` of the agent `name`, with no version,
-    /// model or effort. A variable or a header carries none of the three.
+    /// model or effort. A command reads a session from an environment
+    /// variable and the server reads it from two headers, and neither place
+    /// holds any of the three.
     pub fn new(name: String, session: String) -> Self {
         Self {
             name,
