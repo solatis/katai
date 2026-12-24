@@ -26,7 +26,7 @@ use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
     SESSION_HEADER, STATUS_ROUTE, ServerRecord, StatusResponse,
 };
-use crate::settings::{SettingsError, read_settings};
+use crate::settings::{SettingsError, parse_user_settings, read_settings_file};
 
 #[cfg(test)]
 mod tests;
@@ -479,7 +479,8 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     //    some of what answered at the settings' address.
 
     // 1. greet the address of the settings
-    let settings = read_settings(f.user_settings_file()).map_err(ClientError::Settings)?;
+    let settings = read_settings_file(f.user_settings_file(), parse_user_settings)
+        .map_err(ClientError::Settings)?;
     let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());
     let asked = address_to_ask(settings.bind_or_default());

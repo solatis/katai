@@ -946,18 +946,22 @@ fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
     Ok(below.fold(resolved, |path, name| path.join(name)))
 }
 
-/// Reads the settings from the file at `file`. A missing file gives the
-/// settings that name nothing. Fails with `Parse`, `PathUnresolved` or
-/// `Folders`.
-pub fn read_settings(file: &Path) -> Result<UserSettings, SettingsError> {
+/// Reads the settings file at `file` with `parse`, which gets its text. A
+/// missing file reads as an empty one. Fails with `Parse`, `PathUnresolved`
+/// or `Folders`.
+pub fn read_settings_file<T>(
+    file: &Path,
+    parse: impl FnOnce(&str) -> Result<T, ParseError>,
+) -> Result<T, SettingsError> {
     // Without this, a link that points at nothing would read as a missing
-    // file and give the defaults.
+    // file.
     let path = canonicalize_existing_prefix(file)?;
-    // A read takes no lock, because a write replaces the file by a rename.
+    // A read takes no lock. katai replaces the file by a rename, and an
+    // editor that writes the file takes no lock of katai's.
     let bytes =
         folders::read_from(&path, folders::FROM_THE_START).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
-        .and_then(parse_user_settings)
+        .and_then(parse)
         .map_err(|error| SettingsError::Parse {
             file: file.to_path_buf(),
             error,

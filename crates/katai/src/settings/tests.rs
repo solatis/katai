@@ -3,8 +3,8 @@
 //! A behavior that holds for every settings file is a property over drawn
 //! files, which "Drawn files" below builds. A property runs on a text and
 //! touches no disk. What only a real file shows, such as a missing file, a
-//! link or two writers, is an example that runs through `read_settings` and
-//! `change_settings` in a temporary folder.
+//! link or two writers, is an example that runs through `read_settings_file`
+//! and `change_settings` in a temporary folder.
 //!
 //! The tests of the server use the generators of an address, a host name and
 //! a list of hosts too.
@@ -718,7 +718,7 @@ fn read_settings_names_nothing_for_a_file_without_a_value() {
     for (name, bytes) in rows {
         let (_tmp, file) = settings_file(bytes);
         assert_eq!(
-            read_settings(&file).unwrap(),
+            read_settings_file(&file, parse_user_settings).unwrap(),
             UserSettings::default(),
             "{name}"
         );
@@ -804,7 +804,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
     ];
     for (name, bytes, expected) in rows {
         let (_tmp, file) = settings_file(Some(bytes));
-        let error = read_settings(&file).unwrap_err();
+        let error = read_settings_file(&file, parse_user_settings).unwrap_err();
         // The error is one line, which names the file.
         let shown = error.to_string();
         assert!(shown.contains(&file.display().to_string()), "{name}");
@@ -1564,7 +1564,8 @@ fn two_writers_of_different_keys_lose_no_change() {
         });
     });
 
-    let (bound, _, listed, _) = plain_settings_of(&read_settings(&file).unwrap());
+    let (bound, _, listed, _) =
+        plain_settings_of(&read_settings_file(&file, parse_user_settings).unwrap());
     assert_eq!(bound, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
     assert_eq!(listed, hosts);
 }
@@ -1580,7 +1581,7 @@ fn the_read_and_the_change_go_through_a_link() {
     let link = tmp.path().join("config.yaml");
     std::os::unix::fs::symlink(&target, &link).unwrap();
 
-    let read = read_settings(&link).unwrap();
+    let read = read_settings_file(&link, parse_user_settings).unwrap();
     let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
     let outcome = change_settings(&link, &change).unwrap();
 
@@ -1608,7 +1609,7 @@ fn a_link_that_points_at_nothing_is_refused_by_the_read_and_the_change() {
         std::os::unix::fs::symlink(tmp.path().join("missing"), &link).unwrap();
 
         let results = [
-            read_settings(&file).map(|_| ()),
+            read_settings_file(&file, parse_user_settings).map(|_| ()),
             change_settings(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).map(|_| ()),
         ];
 

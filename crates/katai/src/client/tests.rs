@@ -69,7 +69,7 @@ fn serve_on(f: &KataiPaths) -> (Serving, SocketAddr) {
 /// home of `BIND_ANY_PORT` it is `127.0.0.1:0`, which the command asks as
 /// it is, and where no connection succeeds.
 fn settings_address(f: &KataiPaths) -> SocketAddr {
-    read_settings(f.user_settings_file())
+    read_settings_file(f.user_settings_file(), parse_user_settings)
         .unwrap()
         .bind_or_default()
 }

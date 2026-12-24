@@ -38,7 +38,7 @@ use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
 use crate::settings::{
     HostName, SettingsError, UserSettings, UserSettingsKey, address_of_url, parse_host_name,
-    read_settings,
+    parse_user_settings, read_settings_file,
 };
 use crate::state::{
     LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, WorkUnitStatus, load_logs,
@@ -603,7 +603,8 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     //    which differs from the settings where they name port 0.
 
     // 1. read the settings
-    let s = read_settings(f.user_settings_file()).map_err(StartError::Settings)?;
+    let s = read_settings_file(f.user_settings_file(), parse_user_settings)
+        .map_err(StartError::Settings)?;
 
     // 2. take the lock
     let data_folder = f.data_folder();
