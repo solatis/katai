@@ -1,0 +1,9 @@
+# crates/katai/tests/
+
+The end-to-end tests, which run the built binary.
+
+| File          | What                                                           | When to open                                                |
+| ------------- | -------------------------------------------------------------- | ----------------------------------------------------------- |
+| `commands.rs` | A failing command, and `katai status` against a running server | Adding a command, changing what one prints or its exit code |
+
+- `cargo test -p katai --locked --test commands` runs them alone.
