@@ -94,11 +94,11 @@ pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
 /// The route of the status below the prefix of its version.
 pub(crate) const STATUS_ROUTE: &str = "/agent/status";
 
-/// The header that names the coding agent of the calling session, as
+/// The header with the name of the coding agent that calls, as
 /// `claude-code`.
 pub(crate) const AGENT_HEADER: &str = "katai-agent";
 
-/// The header with the id of the calling session in that agent.
+/// The header with the id of the calling agent's session.
 pub(crate) const SESSION_HEADER: &str = "katai-session";
 
 /// The body of a refusal: the reason, which is one line for the command to
@@ -112,11 +112,11 @@ pub(crate) struct ErrorResponse {
 /// the command prints.
 #[derive(Debug)]
 enum ApiError {
-    /// Of the two headers that name a session, `AGENT_HEADER` and
+    /// Of the two headers that name the calling agent, `AGENT_HEADER` and
     /// `SESSION_HEADER`, the one named `header` is empty, is not UTF-8, or is
     /// missing while the other is there. `value` is what the request carried,
     /// or `None` where the header is missing.
-    InvalidSessionHeader {
+    InvalidAgentHeader {
         header: &'static str,
         value: Option<HeaderValue>,
     },
@@ -125,16 +125,16 @@ enum ApiError {
 impl fmt::Display for ApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidSessionHeader {
+            Self::InvalidAgentHeader {
                 header,
                 value: None,
             } => write!(
                 f,
-                "the request names its calling session by one header alone, and {header} is missing"
+                "the request names the calling agent by one header alone, and {header} is missing"
             ),
             // The debug form of a header's value escapes each byte that is
             // no visible ASCII, so the reason stays one line.
-            Self::InvalidSessionHeader {
+            Self::InvalidAgentHeader {
                 header,
                 value: Some(v),
             } => write!(
@@ -148,7 +148,7 @@ impl fmt::Display for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self {
-            Self::InvalidSessionHeader { .. } => StatusCode::BAD_REQUEST,
+            Self::InvalidAgentHeader { .. } => StatusCode::BAD_REQUEST,
         };
         let body = ErrorResponse {
             reason: self.to_string(),
@@ -158,9 +158,9 @@ impl IntoResponse for ApiError {
 }
 
 /// Returns the text of `value`, what the request carried under `header`.
-/// Fails with `InvalidSessionHeader` where it is missing, empty or not
+/// Fails with `InvalidAgentHeader` where it is missing, empty or not
 /// UTF-8.
-fn session_header_text(
+fn agent_header_text(
     header: &'static str,
     value: Option<&HeaderValue>,
 ) -> Result<String, ApiError> {
@@ -170,44 +170,45 @@ fn session_header_text(
         .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
         .filter(|t| !t.is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| ApiError::InvalidSessionHeader {
+        .ok_or_else(|| ApiError::InvalidAgentHeader {
             header,
             value: value.cloned(),
         })
 }
 
-/// Reads the calling session from the two headers in `h`. Returns none where
-/// neither is there. Fails with `InvalidSessionHeader` where one is missing
-/// beside the other, is empty or is not UTF-8. The agent's name is not
-/// checked against the agents that katai supports, because an event takes it
-/// as text too and whoever reaches the server is trusted (ADR-15).
-fn parse_calling_session(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
+/// Reads the calling agent, its name and the id of its session, from the two
+/// headers in `h`. Returns none where neither is there. Fails with
+/// `InvalidAgentHeader` where one is missing beside the other, is empty or is
+/// not UTF-8. The agent's name is not checked against the agents that katai
+/// supports, because an event takes it as text too and whoever reaches the
+/// server is trusted (ADR-15).
+fn parse_calling_agent(h: &HeaderMap) -> Result<Option<Agent>, ApiError> {
     let (name, session) = (h.get(AGENT_HEADER), h.get(SESSION_HEADER));
-    // A call from a plain terminal has no session and is allowed (ADR-4).
+    // A call from a plain terminal has no agent and is allowed (ADR-4).
     if name.is_none() && session.is_none() {
         return Ok(None);
     }
-    // One header alone is refused. Taken for no session, the call would be
-    // recorded without the session that made it.
+    // One header alone is refused. Taken for no agent, the call would be
+    // recorded without the agent that made it.
     Ok(Some(Agent::new(
-        session_header_text(AGENT_HEADER, name)?,
-        session_header_text(SESSION_HEADER, session)?,
+        agent_header_text(AGENT_HEADER, name)?,
+        agent_header_text(SESSION_HEADER, session)?,
     )))
 }
 
 /// The answer to the request of `katai status`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusResponse {
-    /// The session that the server read from the request, which shows the
-    /// user that it arrived.
-    pub(crate) session: Option<Agent>,
+    /// The calling agent that the server read from the request, which shows
+    /// the user that it arrived. The event log uses the same name for it.
+    pub(crate) agent: Option<Agent>,
 }
 
-/// Answers the status with the calling session, which it reads from the
-/// request's headers `h`. Fails as `parse_calling_session` does.
+/// Answers the status with the calling agent, which it reads from the
+/// request's headers `h`. Fails as `parse_calling_agent` does.
 async fn status(h: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
     Ok(Json(StatusResponse {
-        session: parse_calling_session(&h)?,
+        agent: parse_calling_agent(&h)?,
     }))
 }
 

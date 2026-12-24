@@ -611,7 +611,7 @@ fn the_status_gives_back_the_session_that_called() {
     let server = discovered_at(bound);
     proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
         let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT).unwrap();
-        prop_assert_eq!(s.session, caller);
+        prop_assert_eq!(s.agent, caller);
     });
     serving.stop_cleanly();
 }

@@ -167,7 +167,7 @@ fn print_warnings(warnings: &[String]) {
 fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
     // A session's id can hold a control character that a header carries, such
     // as a tab.
-    let session = s.session.as_ref().map_or_else(
+    let session = s.agent.as_ref().map_or_else(
         || "none".to_owned(),
         |a| escape_control_characters(&format!("{} {}", a.name, a.session)),
     );

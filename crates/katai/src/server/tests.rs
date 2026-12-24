@@ -925,11 +925,11 @@ fn katai_answers_only_at_its_allowed_hosts() {
 }
 
 #[test]
-fn a_request_names_its_session_by_both_headers() {
+fn a_request_names_its_agent_by_both_headers() {
     // Each row sends one raw request for the status with the bytes of its
     // headers. The rows write the names of the headers out, so a changed name
-    // fails the test. A row expects the session
-    // of the answer, or the header that the reason of the refusal is about.
+    // fails the test. A row expects the agent of the answer, or the header
+    // that the reason of the refusal is about.
     type Expected = Result<serde_json::Value, &'static str>;
     let rows: [(&str, &[u8], Expected); 8] = [
         (
@@ -985,9 +985,9 @@ fn a_request_names_its_session_by_both_headers() {
         let (status, body) = send_raw(bound, &request);
         let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
         match expected {
-            Ok(session) => {
+            Ok(agent) => {
                 assert_eq!(status, 200, "{name}: {body}");
-                assert_eq!(answer, serde_json::json!({ "session": session }), "{name}");
+                assert_eq!(answer, serde_json::json!({ "agent": agent }), "{name}");
             }
             Err(header) => {
                 assert_eq!(status, 400, "{name}: {body}");
