@@ -1,9 +1,10 @@
-//! Where katai keeps its files: the data folder and the settings file of
-//! each system or below a home folder, the settings file of a repository, the
-//! folder of a repository and of a unit, the read of a file from an offset to
-//! its end and the write that replaces a file whole, the change of a file
-//! under a lock, for a file that another process may change too, and a lock
-//! that is taken without waiting, as the server's.
+//! Where katai keeps its files: the data folder and the user's settings file,
+//! which lie where each system puts such files or below a home folder, the
+//! settings file of a repository, and the folder of a repository and of a
+//! unit. It also holds the read of a file from an offset to its end, the
+//! write that replaces a file whole, the change of a file under a lock, for a
+//! file that another process may change too, and a lock that is taken without
+//! waiting, as the server's.
 
 use std::env;
 use std::error::Error;
@@ -401,7 +402,8 @@ impl MainCheckoutPath {
 /// checkout `c`, `.katai/config.yaml` in it. A linked worktree has the same
 /// one, because a repository has one set of settings (ADR-19). The exception
 /// is a repository whose git folder was split off to a folder named `.git`,
-/// where git names another main checkout from a linked worktree (ADR-23).
+/// where git names another main checkout from a linked worktree (ADR-23). The
+/// path then lies in that other folder, so the settings are not found.
 pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
     c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
 }
