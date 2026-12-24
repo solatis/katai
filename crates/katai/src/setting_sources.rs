@@ -158,9 +158,10 @@ impl Error for SettingsLoadError {
 
 /// Reads the values of each scope for one lookup: the user's file, then the
 /// repository's, then the plan. The order only decides which error is reported
-/// where several files are wrong. Fails with the first file that cannot be
-/// read, and hands no values on then, because a lookup would find the value of
-/// a wider scope, which the owner did not mean (ADR-19).
+/// where several files are wrong. Fails with the first file that the system
+/// does not read or whose content is wrong. It hands no values on then,
+/// because a lookup would find the value of a wider scope, which the owner did
+/// not mean (ADR-19).
 pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
     let user = read_settings_file(s.user_settings_file, parse_user_settings)
         .map_err(SettingsLoadError::Settings)?;
