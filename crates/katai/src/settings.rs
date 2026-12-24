@@ -338,7 +338,7 @@ pub enum ParseError {
         line: usize,
         known_keys: Vec<String>,
     },
-    /// `key` is the key's name with its section. `found` is the value's text
+    /// `key` is spelled as in `UnknownKey`. `found` is the value's text
     /// as the file has it, as `yes` for `bind: yes`, and `expected` says what
     /// the key takes.
     WrongValue {
@@ -451,7 +451,7 @@ impl fmt::Display for ParseError {
     }
 }
 
-/// What failed while katai read or changed the settings file. `file` is
+/// What failed while katai read or changed a settings file. `file` is
 /// the path as the caller gave it.
 #[derive(Debug)]
 pub enum SettingsError {
