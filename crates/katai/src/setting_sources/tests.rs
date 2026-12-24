@@ -1,11 +1,22 @@
 //! The tests of the sources of the settings. What the settings file of a
 //! repository may hold is a property over drawn texts, which touches no disk.
+//! Where each value comes from is an example with a repository of the real
+//! `git` and real files.
+
+use std::fs;
+use std::path::PathBuf;
 
 use proptest::prelude::*;
 use proptest::sample::{Index, select};
+use tempfile::TempDir;
 
 use super::*;
+use crate::checkout::read_checkout;
+use crate::checkout::tests::{add_worktree, make_repository};
+use crate::programs::Git;
+use crate::stage_settings::MERGE_STYLE;
 use crate::stage_settings::tests::{DOCUMENTED, DocumentedSetting};
+use crate::typed_key::TextSerializable;
 
 // Drawn files
 
@@ -191,5 +202,338 @@ proptest! {
 
         let error = parse_repository_settings(&text_of_lines(&lines)).err();
         prop_assert_eq!(error, Some(expected));
+    }
+}
+
+// A repository on the disk
+
+/// Returns the coding agent with the name `name`.
+fn agent_named(name: &str) -> CodingAgent {
+    let found = CodingAgent::all().into_iter().find(|a| a.as_str() == name);
+    found.expect("the agent has an adapter")
+}
+
+/// A repository with one commit, and the paths of the files that a lookup
+/// reads, of which none exists at first.
+struct Scratch {
+    /// The temporary folder, which holds everything below.
+    tmp: TempDir,
+    git: Git,
+    main_checkout: MainCheckoutPath,
+    repository_file: PathBuf,
+    user_file: PathBuf,
+    plan_file: PathBuf,
+}
+
+impl Scratch {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = Git::find().unwrap();
+        let main = tmp.path().join("main");
+        make_repository(&git, &main);
+        let main_checkout = main_checkout_of(&git, &main);
+        let katai_folder = main_checkout.as_path().join(".katai");
+        fs::create_dir(&katai_folder).unwrap();
+        Self {
+            repository_file: katai_folder.join("config.yaml"),
+            user_file: tmp.path().join("config.yaml"),
+            plan_file: tmp.path().join("plan.md"),
+            main_checkout,
+            git,
+            tmp,
+        }
+    }
+
+    /// Returns the sources of a lookup for a session of Claude Code, with no
+    /// value of the unit and no plan.
+    fn sources(&self) -> SettingSources<'_> {
+        SettingSources {
+            coding_agent: agent_named("claude-code"),
+            user_settings_file: &self.user_file,
+            main_checkout: &self.main_checkout,
+            work_unit_settings: LayeredSettings::default(),
+            plan_file: None,
+        }
+    }
+
+    /// Returns the sources of a lookup for a work item with a plan.
+    fn sources_with_plan(&self) -> SettingSources<'_> {
+        SettingSources {
+            plan_file: Some(&self.plan_file),
+            ..self.sources()
+        }
+    }
+}
+
+/// Returns the main checkout of the folder `folder`, as git gives it.
+fn main_checkout_of(git: &Git, folder: &Path) -> MainCheckoutPath {
+    let checkout = read_checkout(git, folder).unwrap();
+    checkout.expect("the folder is a checkout").main_checkout
+}
+
+/// Returns the text of a plan with the base branch `base`.
+fn plan_with_base(base: &str) -> String {
+    format!("Branch: feature\nBase: {base}\nPR title: feat: add it\n\n# Outcome\n")
+}
+
+/// Looks `s` up in `settings` and returns its value as text.
+fn text_of_setting<T: TextSerializable>(
+    settings: &LayeredSettings,
+    s: &SettingKey<T>,
+) -> Option<String> {
+    settings.resolve(s).map(T::to_text)
+}
+
+/// Loads the settings from `s` and returns the base branch.
+fn base_branch_from(s: SettingSources) -> Option<String> {
+    text_of_setting(&load_settings(s).unwrap(), &BASE_BRANCH)
+}
+
+#[test]
+fn each_scope_gives_its_value_from_its_file() {
+    let scratch = Scratch::new();
+    let unit_values = || {
+        let mut settings = LayeredSettings::default();
+        let unit = SettingScope::WorkUnit;
+        settings
+            .parse_and_insert(unit, BASE_BRANCH.untyped_key(), "of-the-unit")
+            .unwrap();
+        settings
+    };
+
+    // Each place is added to those before it, from the widest scope to the
+    // narrowest, and wins over them.
+    assert_eq!(base_branch_from(scratch.sources()), None);
+
+    fs::write(&scratch.repository_file, "base_branch: of-the-repository\n").unwrap();
+    let found = base_branch_from(scratch.sources());
+    assert_eq!(found.as_deref(), Some("of-the-repository"));
+
+    let found = base_branch_from(SettingSources {
+        work_unit_settings: unit_values(),
+        ..scratch.sources()
+    });
+    assert_eq!(found.as_deref(), Some("of-the-unit"));
+
+    fs::write(&scratch.plan_file, plan_with_base("of-the-plan")).unwrap();
+    let found = base_branch_from(SettingSources {
+        work_unit_settings: unit_values(),
+        ..scratch.sources_with_plan()
+    });
+    assert_eq!(found.as_deref(), Some("of-the-plan"));
+}
+
+#[test]
+fn the_user_gives_the_models_of_the_calling_agent() {
+    let scratch = Scratch::new();
+    let text = "\
+models:
+  claude-code:
+    explore: {model: a}
+    trace: {model: b, effort: low}
+    judge: {model: c}
+    developer: {model: d}
+  codex:
+    judge: {model: e}
+";
+    fs::write(&scratch.user_file, text).unwrap();
+
+    let rows = [
+        (
+            "claude-code",
+            [Some("a"), Some("b low"), Some("c"), Some("d")],
+        ),
+        ("codex", [None, None, Some("e"), None]),
+    ];
+    for (name, expected) in rows {
+        let settings = load_settings(SettingSources {
+            coding_agent: agent_named(name),
+            ..scratch.sources()
+        })
+        .unwrap();
+        let found = [EXPLORE_MODEL, TRACE_MODEL, JUDGE_MODEL, DEVELOPER_MODEL]
+            .map(|s| text_of_setting(&settings, &s));
+        let expected = expected.map(|m| m.map(str::to_owned));
+        assert_eq!(found, expected, "{name}");
+    }
+}
+
+#[test]
+fn a_linked_worktree_reads_the_settings_of_the_main_checkout() {
+    let scratch = Scratch::new();
+    let main = scratch.main_checkout.as_path();
+    add_worktree(&scratch.git, main, "../linked");
+    let linked = scratch.tmp.path().join("linked");
+    fs::create_dir(linked.join(".katai")).unwrap();
+    let own_file = linked.join(".katai").join("config.yaml");
+    fs::write(own_file, "base_branch: of-the-worktree\n").unwrap();
+    fs::write(&scratch.repository_file, "base_branch: of-the-main\n").unwrap();
+
+    let main_checkout = main_checkout_of(&scratch.git, &linked);
+    let found = base_branch_from(SettingSources {
+        main_checkout: &main_checkout,
+        ..scratch.sources()
+    });
+    assert_eq!(found.as_deref(), Some("of-the-main"));
+}
+
+#[test]
+fn an_edit_by_hand_holds_at_the_next_lookup() {
+    let scratch = Scratch::new();
+    let user_text = |model| format!("models: {{claude-code: {{judge: {{model: {model}}}}}}}\n");
+    // One setting of each file, so that an edit changes one of the three.
+    let look_up = || {
+        let settings = load_settings(scratch.sources_with_plan()).unwrap();
+        [
+            text_of_setting(&settings, &BASE_BRANCH),
+            text_of_setting(&settings, &MERGE_STYLE),
+            text_of_setting(&settings, &JUDGE_MODEL),
+        ]
+        .map(|v| v.expect("each file gives its setting"))
+    };
+    fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
+    fs::write(&scratch.repository_file, "merge_style: squash\n").unwrap();
+    fs::write(&scratch.user_file, user_text("small")).unwrap();
+    assert_eq!(look_up(), ["main", "squash", "small"]);
+
+    fs::write(&scratch.plan_file, plan_with_base("next")).unwrap();
+    assert_eq!(look_up(), ["next", "squash", "small"]);
+
+    fs::write(&scratch.repository_file, "merge_style: fast-forward\n").unwrap();
+    assert_eq!(look_up(), ["next", "fast-forward", "small"]);
+
+    fs::write(&scratch.user_file, user_text("large")).unwrap();
+    assert_eq!(look_up(), ["next", "fast-forward", "large"]);
+}
+
+/// Returns the file that `e` names and what is wrong in it, which is nothing
+/// for a plan that is missing.
+fn faults_of(e: SettingsLoadError) -> (PathBuf, Vec<ParseError>) {
+    match e {
+        SettingsLoadError::Settings(SettingsError::Parse { file, error }) => (file, vec![error]),
+        SettingsLoadError::Plan(PlanReadError::InvalidHeader { file, errors }) => (file, errors),
+        SettingsLoadError::Plan(PlanReadError::MissingFile { file }) => (file, Vec::new()),
+        e => panic!("the file was not refused for what it holds: {e:?}"),
+    }
+}
+
+/// The file of a row that is wrong.
+#[derive(Clone, Copy)]
+enum WrongFile {
+    Repository,
+    User,
+    Plan,
+}
+
+/// A name, the file that is wrong, its bytes, or `None` where it is missing,
+/// and what is wrong in it.
+type WrongRow = (
+    &'static str,
+    WrongFile,
+    Option<&'static [u8]>,
+    Vec<ParseError>,
+);
+
+fn wrong_rows() -> [WrongRow; 8] {
+    let repository_keys: Vec<&str> = documented(true).iter().map(|d| d.name).collect();
+    let unknown_key = |key: &str, line, known_keys: &[&str]| ParseError::UnknownKey {
+        key: key.to_owned(),
+        line,
+        known_keys: known_keys.iter().map(|&k| k.to_owned()).collect(),
+    };
+    let wrong_branch = |key: &str, line, found: &str| ParseError::WrongValue {
+        key: key.to_owned(),
+        line,
+        found: found.to_owned(),
+        expected: describe_expected_value(BASE_BRANCH.untyped_key()),
+    };
+    [
+        (
+            "a model in the repository's file",
+            WrongFile::Repository,
+            Some(b"base_branch: main\njudge_model: opus\n"),
+            vec![unknown_key("judge_model", 2, &repository_keys)],
+        ),
+        (
+            "a key that holds a line end",
+            WrongFile::Repository,
+            Some(b"\"base\\nbranch\": main\n"),
+            vec![unknown_key("base\nbranch", 1, &repository_keys)],
+        ),
+        (
+            "a list over two lines",
+            WrongFile::Repository,
+            Some(b"base_branch:\n  - main\n  - next\n"),
+            vec![wrong_branch("base_branch", 2, "- main\n  - next")],
+        ),
+        (
+            "a second document",
+            WrongFile::Repository,
+            Some(b"base_branch: main\n---\nbase_branch: next\n"),
+            vec![ParseError::SeveralDocuments { line: 2 }],
+        ),
+        (
+            "an unknown key of the user's file",
+            WrongFile::User,
+            Some(b"server:\n  port: 1\n"),
+            vec![unknown_key(
+                "server.port",
+                2,
+                &["server.bind", "server.public_url", "server.hosts"],
+            )],
+        ),
+        (
+            "two errors in a plan",
+            WrongFile::Plan,
+            Some(b"Branch: feature\nBase: two words\n\n# Outcome\n"),
+            vec![
+                wrong_branch("Base", 2, "two words"),
+                ParseError::MissingKey {
+                    key: "PR title".to_owned(),
+                    line: 4,
+                },
+            ],
+        ),
+        (
+            "a plan that is not UTF-8",
+            WrongFile::Plan,
+            Some(b"Branch: feature\nBase: \xff\n"),
+            vec![ParseError::NotUtf8 { line: 2 }],
+        ),
+        ("a missing plan", WrongFile::Plan, None, Vec::new()),
+    ]
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_named() {
+    for (name, wrong_file, bytes, expected) in wrong_rows() {
+        let scratch = Scratch::new();
+        fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
+        let file = match wrong_file {
+            WrongFile::Repository => &scratch.repository_file,
+            WrongFile::User => &scratch.user_file,
+            WrongFile::Plan => &scratch.plan_file,
+        };
+        match bytes {
+            Some(b) => fs::write(file, b).unwrap(),
+            None => fs::remove_file(file).unwrap(),
+        }
+
+        let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+        let shown = error.to_string();
+        assert_eq!(shown.lines().count(), 1, "{name}: {shown}");
+        assert!(
+            shown.contains(&file.display().to_string()),
+            "{name}: {shown}"
+        );
+        // The user can correct an unknown key only with the keys of the file.
+        for e in &expected {
+            if let ParseError::UnknownKey { known_keys, .. } = e {
+                for k in known_keys {
+                    assert!(shown.contains(k), "{name}: `{k}` in {shown}");
+                }
+            }
+        }
+        assert_eq!(faults_of(error), (file.clone(), expected), "{name}");
     }
 }

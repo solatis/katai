@@ -892,10 +892,11 @@ pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
     parse_settings(text, &parse_strict_yaml(text)?)
 }
 
-/// Returns the bytes of a settings file as text. Fails with `NotUtf8`.
-fn text_of(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
-    // A missing file reads as an empty one, because a server without a
-    // settings file is the simple case (ADR-7).
+/// Returns the bytes of a settings file or a plan as text. Fails with
+/// `NotUtf8`.
+pub(crate) fn text_of(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
+    // A missing settings file reads as an empty one, because a server without
+    // one is the simple case (ADR-7).
     let bytes = bytes.unwrap_or_default();
     str::from_utf8(bytes).map_err(|e| ParseError::NotUtf8 {
         // The bytes before the first bad one end in the line that holds it.

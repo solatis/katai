@@ -1,6 +1,6 @@
-//! The tests of the reader of a plan's header. The reader takes a text and
-//! touches nothing outside the process, and no command calls it yet, so the
-//! tests are unit tests of `parse_plan_header`.
+//! The tests of what the header of a plan may hold. Each is a property over
+//! drawn texts, which runs hundreds of cases, so they are unit tests of
+//! `parse_plan_header`. The tests of `setting_sources` read a plan from a file.
 
 use proptest::prelude::*;
 

@@ -1,14 +1,25 @@
-//! Where the values of the settings of a scope come from: the settings file of
-//! a repository, in its main checkout (ADR-19).
+//! Where the values of each scope come from: the plan of the work item, the
+//! settings file of the repository and the settings file of the user (ADR-19).
+//! The values of the unit are handed in. Nothing here keeps a value, so an
+//! edit of a file holds at the next lookup (ADR-7).
 
+use std::error::Error;
+use std::fmt;
+use std::path::Path;
+
+use crate::adapter::CodingAgent;
 use crate::folders::{MainCheckoutPath, repository_settings_path};
+use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    ParseError, SettingsError, parse_key, parse_root_mapping, parse_strict_yaml, read_settings_file,
+    ParseError, RoleModel, SettingsError, SubagentRole, UserSettings, parse_key,
+    parse_root_mapping, parse_strict_yaml, parse_user_settings, read_settings_file,
 };
 use crate::stage_settings::{
-    ALL_SETTINGS, LayeredSettings, SettingDefinition, SettingScope, describe_expected_value,
+    ALL_SETTINGS, BASE_BRANCH, DEVELOPER_MODEL, EXPLORE_MODEL, JUDGE_MODEL, LayeredSettings,
+    SettingDefinition, SettingKey, SettingScope, TRACE_MODEL, describe_expected_value,
 };
 use crate::typed_key::UntypedKey;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
@@ -62,4 +73,98 @@ pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseErr
 /// file gives no value. Fails as `read_settings_file` does.
 pub fn read_repository_settings(c: &MainCheckoutPath) -> Result<LayeredSettings, SettingsError> {
     read_settings_file(&repository_settings_path(c), parse_repository_settings)
+}
+
+/// Returns the setting that holds the model of the role `r`.
+fn model_setting(r: SubagentRole) -> &'static SettingKey<RoleModel> {
+    match r {
+        SubagentRole::Explore => &EXPLORE_MODEL,
+        SubagentRole::Trace => &TRACE_MODEL,
+        SubagentRole::Judge => &JUDGE_MODEL,
+        SubagentRole::Developer => &DEVELOPER_MODEL,
+    }
+}
+
+/// Returns the settings of the user's scope for a session of `coding_agent`:
+/// the model of each role that the user's settings `s` name for it.
+fn user_scope_settings(s: &UserSettings, coding_agent: CodingAgent) -> LayeredSettings {
+    let mut settings = LayeredSettings::default();
+    for &role in SubagentRole::ALL {
+        // The models of the other agents are left out. A role that this agent
+        // has no model for is missing, whatever another agent has.
+        if let Some(model) = s.role_models.get(&(coding_agent, role)) {
+            settings
+                .insert(SettingScope::User, model_setting(role), model.clone())
+                .expect("the user may give the model of a role");
+        }
+    }
+    settings
+}
+
+/// Returns the settings of the work item's scope, which the header `h` of its
+/// plan gives.
+fn work_item_scope_settings(h: PlanHeader) -> LayeredSettings {
+    let mut settings = LayeredSettings::default();
+    settings
+        .insert(SettingScope::WorkItem, &BASE_BRANCH, h.base)
+        .expect("a work item may give the base branch");
+    settings
+}
+
+/// Where the values of each scope come from for one lookup.
+pub struct SettingSources<'a> {
+    /// The agent of the calling session, whose models the user's scope gives.
+    pub coding_agent: CodingAgent,
+    pub user_settings_file: &'a Path,
+    pub main_checkout: &'a MainCheckoutPath,
+    /// The unit's values, which the caller hands in.
+    pub work_unit_settings: LayeredSettings,
+    /// The plan of the work item, or `None` where the lookup is for no work
+    /// item or its plan is not written yet.
+    pub plan_file: Option<&'a Path>,
+}
+
+/// What failed while katai read the values of a scope.
+#[derive(Debug)]
+pub enum SettingsLoadError {
+    /// The user's or the repository's settings file.
+    Settings(SettingsError),
+    Plan(PlanReadError),
+}
+
+impl fmt::Display for SettingsLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Settings(e) => write!(f, "{e}"),
+            Self::Plan(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl Error for SettingsLoadError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Settings(e) => Some(e),
+            Self::Plan(e) => Some(e),
+        }
+    }
+}
+
+/// Reads the values of each scope for one lookup. Fails with the first file
+/// that cannot be read, and hands no values on then.
+pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
+    let user = read_settings_file(s.user_settings_file, parse_user_settings)
+        .map_err(SettingsLoadError::Settings)?;
+    let repository =
+        read_repository_settings(s.main_checkout).map_err(SettingsLoadError::Settings)?;
+    let work_item = s
+        .plan_file
+        .map(read_plan_header)
+        .transpose()
+        .map_err(SettingsLoadError::Plan)?
+        .map_or_default(work_item_scope_settings);
+    Ok(user_scope_settings(&user, s.coding_agent)
+        .merge(repository)
+        .merge(s.work_unit_settings)
+        .merge(work_item))
 }

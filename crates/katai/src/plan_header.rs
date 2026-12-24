@@ -1,7 +1,12 @@
 //! The reader of a plan's header, the lines at the top of a plan that hold
 //! what the plan stage decided for one work item (ADR-26).
 
-use crate::settings::ParseError;
+use std::error::Error;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use crate::folders::{self, FoldersError};
+use crate::settings::{ParseError, text_of};
 use crate::stage_settings::{BASE_BRANCH, BranchName, FreeText, describe_expected_value};
 use crate::typed_key::TextSerializable;
 use crate::word_enum::WordEnum;
@@ -189,4 +194,60 @@ pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
         Some(header) if errors.is_empty() => Ok(header),
         _ => Err(errors),
     }
+}
+
+/// What failed while katai read the header of the plan at `file`.
+#[derive(Debug)]
+pub enum PlanReadError {
+    MissingFile {
+        file: PathBuf,
+    },
+    /// What is wrong in the header, at least one error. A plan that is not
+    /// UTF-8 has the one error `NotUtf8`.
+    InvalidHeader {
+        file: PathBuf,
+        errors: Vec<ParseError>,
+    },
+    /// The system refused the read. The error inside names the file.
+    Unreadable(FoldersError),
+}
+
+impl fmt::Display for PlanReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingFile { file } => write!(f, "there is no plan at {}", file.display()),
+            Self::InvalidHeader { file, errors } => {
+                // The error is one line, however many mistakes it names.
+                let errors: Vec<String> = errors.iter().map(ParseError::to_string).collect();
+                write!(f, "{}: {}", file.display(), errors.join("; "))
+            }
+            Self::Unreadable(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl Error for PlanReadError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Unreadable(e) => Some(e),
+            Self::MissingFile { .. } | Self::InvalidHeader { .. } => None,
+        }
+    }
+}
+
+/// Reads the header of the plan at `file`. Fails with each case of
+/// `PlanReadError`.
+pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
+    let bytes = folders::read_from(file, folders::FROM_THE_START)
+        .map_err(PlanReadError::Unreadable)?
+        .ok_or_else(|| PlanReadError::MissingFile {
+            file: file.to_path_buf(),
+        })?;
+    text_of(Some(&bytes))
+        .map_err(|e| vec![e])
+        .and_then(parse_plan_header)
+        .map_err(|errors| PlanReadError::InvalidHeader {
+            file: file.to_path_buf(),
+            errors,
+        })
 }
