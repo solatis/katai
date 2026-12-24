@@ -1,7 +1,6 @@
 # stages/shared/
 
-The texts that every stage shares. The root `AGENTS.md` lists the ones that
-are still to come.
+The texts that every stage shares.
 
 | File                         | What                                                             | When to open                                                      |
 | ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------- |
