@@ -392,7 +392,7 @@ impl MainCheckoutPath {
         Self(r.0)
     }
 
-    /// Returns the path, to compare it with another one.
+    /// Returns the path.
     pub fn as_path(&self) -> &Path {
         Path::new(&self.0)
     }
