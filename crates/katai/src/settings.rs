@@ -346,12 +346,14 @@ pub enum ParseError {
     /// A section or the header of a plan lacks `key`, which it needs. For a
     /// section, `line` is the line of its first key, or of its `{` in flow
     /// style, and `key` is the key's name with its section. For a header,
-    /// `line` is the line below it.
+    /// `line` is the line of the plan's first heading, or the one after the
+    /// last line where the plan has no heading.
     MissingKey { key: String, line: usize },
     /// A line of a plan's header has no colon, or nothing in front of it.
     MalformedLine { line: usize, text: String },
-    /// An earlier line of a plan's header has `key` too. A settings file gives
-    /// `NotYaml` for this, because the YAML library finds it.
+    /// An earlier line of a plan's header has `key` too, which is one of the
+    /// keys of a header. A settings file gives `NotYaml` for this, because the
+    /// YAML library finds it.
     DuplicateKey { key: String, line: usize },
     /// `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
@@ -422,8 +424,8 @@ impl fmt::Display for ParseError {
                 "line {line}: `{key}` holds `{}`, and katai expects {expected}",
                 escape_control_characters(found)
             ),
-            // The line is the start of a section or the end of a header, so
-            // the text fits both.
+            // The line is the start of a section or the heading below a
+            // plan's header, so the text names neither.
             Self::MissingKey { key, line } => {
                 write!(f, "line {line}: the key `{key}` is missing here")
             }
@@ -432,11 +434,9 @@ impl fmt::Display for ParseError {
                 "line {line}: katai expects a key, a colon and a value, and the line is `{}`",
                 escape_control_characters(text)
             ),
-            Self::DuplicateKey { key, line } => write!(
-                f,
-                "line {line}: an earlier line has the key `{}` too",
-                escape_control_characters(key)
-            ),
+            Self::DuplicateKey { key, line } => {
+                write!(f, "line {line}: an earlier line has the key `{key}` too")
+            }
             Self::HostListedTwice { name, line } => write!(
                 f,
                 "line {line}: `{}` lists `{}` twice",
