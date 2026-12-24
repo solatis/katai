@@ -133,9 +133,9 @@ enum WrongLine {
 fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
     let value = select(repository_documented()).prop_flat_map(|d| {
         prop_oneof![
-            2 => d.wrong_text.prop_map(|text| in_double_quotes(&text)),
-            1 => Just("[a, b]".to_owned()),
-            1 => Just("{a: b}".to_owned()),
+            d.wrong_text.prop_map(|text| in_double_quotes(&text)),
+            Just("[a, b]".to_owned()),
+            Just("{a: b}".to_owned()),
         ]
         .prop_map(|spelled| WrongLine::Value {
             name: d.name,
