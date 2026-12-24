@@ -1,7 +1,8 @@
 //! The typed key of a value that is read from a text: a value of the run
 //! state, or a setting of the stages. A key is declared once with its name and the type of its value.
-//! The values of all keys lie in one map under their names, and a read
-//! through the key gives a value back in its type.
+//! A map such as the run state keeps values of different types, each under
+//! the name of its key, and a read through the key gives a value back in its
+//! type.
 //! The module is no part of the step engine, `steps.rs`, because a key says
 //! nothing about steps.
 
@@ -65,10 +66,13 @@ impl TextSerializable for Slug {
     }
 }
 
-/// A value behind its key, whose type only the key knows. One map can hold
-/// such values of different types.
+/// A value of any `TextSerializable` type, without the type in its own type,
+/// so that one map can hold values of different types. `TypedKey::downcast`
+/// gives the value its type back.
 pub trait DynValue: Any + fmt::Debug + Send + Sync {
     fn to_text(&self) -> String;
+    /// Returns a copy of the value. The clone of a whole run state copies its
+    /// values through this, because `Clone` works only on a known type.
     fn clone_box(&self) -> Box<dyn DynValue>;
 }
 

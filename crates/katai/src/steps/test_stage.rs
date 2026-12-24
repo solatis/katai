@@ -6,8 +6,10 @@
 //! also refuses a run for a unit that has no work item.
 //! It declares three settings of different kinds: the base branch, which
 //! three scopes may give, the model of the role `judge`, which only the user
-//! gives, and the order of the milestones, which is asked on demand and not
-//! at `setup`. No step looks one up or asks for one yet.
+//! gives, and the order of the milestones, which the step that needs it asks
+//! for. The other two are asked in the stage `setup`, which runs before a
+//! stage whose settings are missing. No step looks one up or asks for one
+//! yet.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.

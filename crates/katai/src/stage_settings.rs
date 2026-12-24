@@ -18,7 +18,9 @@ use crate::word_enum::WordEnum;
 mod tests;
 
 /// Where a setting holds, from the narrowest scope to the widest. The order
-/// of the cases is the order of the lookup.
+/// of the cases is the order of the lookup. A repository has many work units,
+/// and a work unit is one piece of work, cut into work items that each merge
+/// on their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SettingScope {
     WorkItem,
@@ -110,8 +112,9 @@ pub enum MergeStyle {
     Squash,
     FastForward,
     MergeCommit,
-    /// The repository has no way of its own. The skill of `MERGE_SKILL` lands
-    /// the pull request, and where none is named, the step asks for one.
+    /// None of the other styles fits the repository. The skill of
+    /// `MERGE_SKILL` lands the pull request, and where none is named, the step
+    /// asks for one.
     Skill,
 }
 
@@ -139,8 +142,9 @@ pub enum CiProvider {
     GitHub,
     /// The agent runs the checks itself, on this machine.
     LocalCommands,
-    /// The repository has no way of its own. The skill of `CI_SKILL` takes the
-    /// step, and where none is named, the step asks for one.
+    /// Neither GitHub nor the agent checks a pull request. The skill of
+    /// `CI_SKILL` takes the step, and where none is named, the step asks for
+    /// one.
     Skill,
     None,
 }
@@ -162,11 +166,13 @@ impl WordEnum for CiProvider {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TicketTracker {
     GitHub,
-    /// The repository has no way of its own. The skill of
+    /// The tickets are in a tracker that a skill works with. The skill of
     /// `TICKET_TRACKER_SKILL` takes each step on a ticket, and where none is
     /// named, the step asks for one.
     Skill,
-    /// Another tracker than GitHub has the tickets.
+    /// The tickets are in a tracker other than GitHub, and no step asks for a
+    /// skill. Where `TICKET_TRACKER_SKILL` names none, the merge reports the
+    /// ticket and does not close it.
     Other,
     None,
 }
@@ -231,10 +237,10 @@ impl TextSerializable for RoleModel {
 /// When the owner is asked for a setting that no scope gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AskPolicy {
-    /// In the stage `setup`, before the stage that reads the setting. The
-    /// owner of any repository can answer such a setting, with a value such as
-    /// `none` where the repository has nothing, because `setup` runs again as
-    /// long as the setting is missing.
+    /// In the stage `setup`, before the stage that reads the setting. `setup`
+    /// runs again as long as the setting is missing, so there has to be an
+    /// answer for every repository. For a repository that has no CI, for
+    /// example, the answer is `none`.
     UpFront,
     /// At the step that finds that it needs the setting.
     OnDemand,
@@ -256,9 +262,10 @@ pub type SettingKey<T> = TypedKey<T, SettingDefinition>;
 
 // The settings, in the order of the stages document
 
-/// Returns the key of the model of a role, which only the user gives. The
-/// user's settings file names a model per coding agent, and the value here is
-/// the one of the agent whose session calls.
+/// Returns the key of the model of a subagent's role, which only the user
+/// gives. `SubagentRole` says what each role does. The user's settings file
+/// has a model of the role for each coding agent. The value of this setting is
+/// the model for the agent whose session calls.
 const fn role_model(name: &'static str) -> SettingKey<RoleModel> {
     SettingKey::new(
         name,
@@ -286,9 +293,13 @@ const fn of_repository<T: TextSerializable>(
     )
 }
 
-/// Returns the key of the skill that takes one kind of step. A skill that is
-/// named takes the step whatever the word of the merge style, the CI or the
-/// ticket tracker says.
+/// Returns the key of the skill that takes one kind of step: the steps on a
+/// ticket, on a pull request, on the CI or on the merge. A skill that is
+/// named takes the step, also where `MERGE_STYLE`, `CI_PROVIDER` or
+/// `TICKET_TRACKER` has another word than `skill`. That word only makes the
+/// step ask for a skill where none is named.
+/// A unit may give the setting, because the owner may name a skill in the
+/// words that start the unit.
 const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
     SettingKey::new(
         name,
@@ -303,12 +314,14 @@ const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
 pub const EXPLORE_MODEL: SettingKey<RoleModel> = role_model("explore_model");
 pub const TRACE_MODEL: SettingKey<RoleModel> = role_model("trace_model");
 pub const JUDGE_MODEL: SettingKey<RoleModel> = role_model("judge_model");
-/// The model of the role `developer`. No stage declares it before a stage
-/// starts such a subagent, so nobody is asked for it.
+/// The model of the role `developer`. No stage starts such a subagent yet, so
+/// no stage declares the setting and nobody is asked for it.
 pub const DEVELOPER_MODEL: SettingKey<RoleModel> = role_model("developer_model");
 
 /// The base branch. For a work item it is the branch that its pull request
-/// targets, and for a unit or a repository the branch that a unit ends in.
+/// targets, which is the branch of another work item where the two are
+/// stacked. For a unit or a repository it is the branch that holds all work
+/// items of a unit once they are merged.
 pub const BASE_BRANCH: SettingKey<BranchName> = SettingKey::new(
     "base_branch",
     SettingDefinition {
@@ -370,6 +383,8 @@ pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> = step_skill("tick
 pub const PULL_REQUEST_SKILL: SettingKey<Option<SkillName>> = step_skill("pull_request_skill");
 pub const CI_SKILL: SettingKey<Option<SkillName>> = step_skill("ci_skill");
 pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill("merge_skill");
+/// The order of the milestones. Only a seed that takes its work from the
+/// backlog needs it, so the step that reads the backlog asks.
 pub const MILESTONE_ORDER: SettingKey<FreeText> = of_repository(
     "milestone_order",
     "a text that says in which order the milestones are worked on",
@@ -390,8 +405,10 @@ pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
     AskPolicy::OnDemand,
 );
 
-/// Every setting that a stage may declare, each with a name of its own. No
-/// check finds a setting that the list lacks, so a new one goes into it too.
+/// Every setting that a stage may declare, each with a name of its own. The
+/// list says which keys a file of settings may have, and only the tests read
+/// it so far. No check finds a setting that the list lacks, so a new one goes
+/// into it too.
 pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     EXPLORE_MODEL.untyped_key(),
     TRACE_MODEL.untyped_key(),
@@ -527,8 +544,8 @@ impl LayeredSettings {
         Ok(())
     }
 
-    /// Returns these values with those of `other` added. Where both have a
-    /// value for one setting at one scope, that of `other` stays.
+    /// Returns these values with those of `other` added. A value of `other`
+    /// replaces the value of the same setting at the same scope.
     #[must_use]
     pub fn merge(mut self, other: LayeredSettings) -> Self {
         self.0.extend(other.0);

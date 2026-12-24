@@ -404,9 +404,12 @@ finds it needs in the middle of a stage is asked at that step, with the
   of the merge style, the CI or the ticket tracker says. The word `skill`
   says that the repository has no way of its own. A step that finds the word
   `skill` and no skill named asks for one, with the `setting` template.
+- The word `other` says that the tickets are in a tracker other than GitHub
+  and that no step asks for a skill. Where no skill is named, `close-ticket`
+  reports such a ticket and leaves it open.
 - A model is missing where the user's settings give none for the agent of the
-  calling session. An agent that takes no model for a subagent is answered
-  with `session`, the model of the session.
+  calling session. Some agents take no model for a subagent. The owner then
+  answers `session`, which is the model of the session.
 - No stage reads the model of the role `developer` yet, so `setup` does not
   ask for it.
 

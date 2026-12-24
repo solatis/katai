@@ -96,7 +96,10 @@ mod state;
 mod steps;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command asks the step engine yet")
+    expect(
+        dead_code,
+        reason = "only the step engine and the stages' settings have keys, and no command uses either yet"
+    )
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod typed_key;

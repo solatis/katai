@@ -40,6 +40,8 @@ const fn model(name: &'static str) -> DocumentedSetting {
         name,
         scopes: &[SettingScope::User],
         ask_policy: AskPolicy::UpFront,
+        // `session` is the model of the calling session, and `none` is an
+        // effort.
         texts: &["session", "opus", "opus high", "session none"],
         listed: false,
         // Blanks, a word that is no effort, a third word, and an effort after
@@ -56,7 +58,8 @@ const fn listed(name: &'static str, words: &'static [&'static str]) -> Documente
         ask_policy: AskPolicy::UpFront,
         texts: words,
         listed: true,
-        // Blanks, a word in capitals, which no list has, and two words.
+        // Blanks, a word in capitals, which no list has, and two words. The
+        // two are words of most lists, so that only their number is wrong.
         wrong_text: "[ \t\n]{0,3}|[A-Z]{1,8}|(skill|none)[ \t\n](skill|none)",
     }
 }
@@ -73,7 +76,8 @@ const fn prose(name: &'static str, ask_policy: AskPolicy) -> DocumentedSetting {
     }
 }
 
-/// Returns the documented setting of the skill that takes a kind of step.
+/// Returns the documented setting of the skill that takes one kind of step,
+/// such as the merge.
 const fn skill(name: &'static str) -> DocumentedSetting {
     DocumentedSetting {
         name,
@@ -202,6 +206,8 @@ fn a_setting_is_refused_at_a_scope_that_it_may_not_have() {
             values
                 .parse_and_insert(d.scopes[0], s, d.texts[0])
                 .expect("the first documented scope may give the setting");
+            // The values have no `==`, because their types are not known. The
+            // debug text shows each value with its name and scope.
             let before = format!("{values:?}");
             let done = values.parse_and_insert(scope, s, d.texts[1]);
             if d.scopes.contains(&scope) {
@@ -244,8 +250,9 @@ fn drawn_wrong_texts() -> impl Strategy<Value = Vec<(SettingScope, String)>> {
 proptest! {
     #[test]
     fn a_value_of_the_wrong_type_is_refused(drawn in drawn_wrong_texts()) {
-        // Each case tries every setting, so that a rule of one type, such as
-        // that of a branch, is tried as often as a rule of many settings.
+        // Each drawn case has a wrong text for every setting. If it had one
+        // setting only, the one setting with a branch would come up too rarely
+        // to test the refusal of a `-`.
         for ((s, d), (scope, wrong)) in documented_settings().zip(drawn) {
             let mut values = LayeredSettings::default();
             let done = values.parse_and_insert(scope, s, &wrong);
@@ -257,12 +264,15 @@ proptest! {
             };
             prop_assert!(values.0.is_empty(), "{} keeps {:?}", d.name, wrong);
 
+            // A command prints its error as one line, also where the wrong
+            // text has several.
             let message = e.to_string();
             prop_assert_eq!(message.lines().count(), 1, "{}", &message);
             prop_assert!(message.contains(d.name), "{}", &message);
             prop_assert!(message.contains(scope_word(scope)), "{}", &message);
             // The user picks one of the listed words, so the error has each.
-            // The rest of what it expects is wording, which no test compares.
+            // The rest of `expected` is wording. The test takes it from the
+            // program and does not write it out.
             let expected = describe_expected_value(s);
             if d.listed {
                 for word in d.texts {
@@ -348,8 +358,8 @@ proptest! {
 
 // The lookup
 
-/// Returns the key of a setting that every scope may give, which no setting of
-/// a stage is.
+/// Returns the key of a setting of the test that every scope may give. No
+/// setting of a stage may have all four scopes.
 const fn at_every_scope<T: TextSerializable>(name: &'static str) -> SettingKey<T> {
     SettingKey::new(
         name,
@@ -362,8 +372,10 @@ const fn at_every_scope<T: TextSerializable>(name: &'static str) -> SettingKey<T
 }
 
 const TESTED: SettingKey<BranchName> = at_every_scope("m");
-// Two settings whose names sort before and after that of `TESTED`. Their type
-// is another one, so a lookup that strays to them panics.
+// Two settings whose names sort before and after that of `TESTED`. The lookup
+// takes the first value of a range of the sorted map, so a range with a wrong
+// end would reach one of them. Their type is another one, so that lookup
+// panics.
 const BEFORE: SettingKey<FreeText> = at_every_scope("l");
 const AFTER: SettingKey<FreeText> = at_every_scope("n");
 
@@ -411,14 +423,15 @@ proptest! {
         for (i, g) in given.iter().enumerate() {
             let set = if g.in_second { &mut second } else { &mut first };
             let done = if g.as_text {
-                set.parse_and_insert(g.scope, TESTED.untyped_key(), &format!("branch-{i}"))
+                set.parse_and_insert(g.scope, TESTED.untyped_key(), &branch_at(i).0)
             } else {
                 set.insert(g.scope, &TESTED, branch_at(i))
             };
             prop_assert_eq!(done, Ok(()));
         }
 
-        // `EVERY_SCOPE` writes the order of the scopes out. Within one scope
+        // `EVERY_SCOPE` lists the scopes from the narrowest to the widest, so
+        // the first scope with a value is the one that wins. Within one scope
         // the second set wins, and within one set the value put in last.
         let last_at = |scope, in_second| {
             given

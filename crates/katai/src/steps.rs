@@ -115,8 +115,9 @@ pub enum StateScope {
     Step,
 }
 
-/// The key of one value of type `T` in the run state. Its name is that of the
-/// option that reports the value, as a command line carries it.
+/// The key of one value of type `T` in the run state. Its attributes are the
+/// value's scope. Where an option of a call reports the value, the option has
+/// the key's name.
 pub type StateKey<T> = TypedKey<T, StateScope>;
 
 impl<T: TextSerializable> TypedKey<T, StateScope> {
@@ -464,7 +465,8 @@ pub trait Stage: Sized + 'static {
     /// The settings that the stage reads, also those that a step of it asks
     /// for. A step looks up no other setting, because the check of `start`
     /// for a missing setting is to cover only these (ADR-19). `start` has no
-    /// such check yet.
+    /// such check yet, and no code finds a lookup of another setting, so the
+    /// author of a stage has to keep to the list.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// Returns the definition of step `s`.
