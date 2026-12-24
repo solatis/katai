@@ -10,12 +10,12 @@ alternatives, with who rejected it and why. How a record changed over
 time is in the commits.
 
 When the decision of a record changes, search the repository for the
-record's number, and hold each instruction that you find against the
-record and the code. The READMEs of the folders link it as `[0017]`, and
-comments cite it as `ADR-17`. Hold the root `AGENTS.md` against the record
-too, because it repeats decisions without always naming the record. A
-README repeats what to do and its exceptions, so an instruction that was
-not updated tells a reader the old rule.
+record's number in both of its forms, the link `[0017]` and the citation
+`ADR-17`, and hold each instruction that you find against the record and
+the code. Search for the words of the decision too, because an instruction
+may repeat it without naming the record, as the root `AGENTS.md` does in
+places. A README repeats what to do and its exceptions, so an instruction
+that was not updated tells a reader the old rule.
 
 Records are numbered in the order the decisions were first made on this
 branch, and the number is how a text or a comment cites one.
