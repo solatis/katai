@@ -126,11 +126,10 @@ session did not name, and no `start` offers a list to pick from (owner,
 wants to look, and the session chooses. Only the calls that make a unit
 name none: the seed's `start`, the `start` of `setup` typed alone, which
 means that the owner typed the skill of `setup` and no other stage led to
-it, and a post without `--unit`. `katai step codebase-analysis <step>` has no unit. A session holds a
-unit from its post into it, and from its `start` of
-a stage of that unit. No command exists only to take one or to
-hand one on: the owner assigns a unit on the web
-([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+it, and a post without `--unit`. `katai step codebase-analysis <step>` has no unit. No
+command exists only to take a unit or to hand one on. Record
+[0022](0022-a-unit-is-held-by-one-session.md) says which session holds a
+unit.
 
 Each repository counts its units from 1, so a number names a unit of one
 repository. That is the repository of the folder that the command runs in,
@@ -149,7 +148,7 @@ or for `katai unit view` the one that `--repo <path>` names (owner,
 - `katai unit list --all` prints the path of each repository.
 - No other command takes `--repo`. A session posts into, and runs the steps
   of, the units of its own repository only
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+  ([0022](0022-a-unit-is-held-by-one-session.md)).
 
 Steps, which only the stages use:
 
@@ -312,10 +311,6 @@ with the session").
   putting a message into a unit.
 - Short verbs, `katai post`, `katai units`. Rejected by the owner for
   one pattern in every command.
-- `katai unit take`, with which a session binds a unit to itself.
-  Rejected by the owner: "an agent can never take over a thread
-  themselves". A post into the unit, or the `start` of a stage of it, is
-  what gives a session a unit.
 - A post only inside a stage, and refused elsewhere. Rejected by the
   owner. What he gives up: the narrow scope of the first brief, in which
   katai's web view served katai's units and nothing else

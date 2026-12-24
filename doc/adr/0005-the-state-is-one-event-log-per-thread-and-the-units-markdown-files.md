@@ -250,22 +250,10 @@ forgotten at a restart is in the server's memory alone.
     ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
     command that is killed between the two leaves the reply as it was.
 - **The state of a unit follows from its own log.** What happens to a
-  unit is an event of that unit, also where another thing caused it.
-  A session holds one unit at a time
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
-  - Where a session takes another unit, the unit that it held gets
-    the event that it was let go, and after that the other unit gets
-    the event that binds it. Where the server ends between the two, the
-    session holds no unit, and the command, which got no answer, is
-    run again.
-  - A session that is cleared is one event of the root log,
-    and then one event in the log of the unit that it held, which
-    binds that unit to the session that follows. Where the server ends
-    in between, it writes that event at its next start, where the
-    earlier session held the unit at the time of the clear and still
-    holds it.
-
-  So the folder of a unit says who held it at every moment.
+  unit is an event of that unit, also where another thing caused it, such as
+  a session that takes another unit or that is cleared. Record
+  [0022](0022-a-unit-is-held-by-one-session.md) says which events a change
+  of the holder writes, and in which order.
 
 - **An event has an id**, a UUID version 7, which the server makes from
   the event's time. The order of the events of one log is the order of
@@ -678,12 +666,6 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   with the frame where that held it, and writes no event. So a command
   whose answer was lost can be run again. The event of a step says that
   its text was given, and not that a session read it.
-- **A unit is bound to one session, and each change of that is an
-  event**, with its time and with what made it: a post, the start of a
-  stage, the owner's assignment or a clear of the session that held it.
-  So the web and the unit's own log can say
-  who held a unit when
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **The events are the trail.** What the web shows as the trail of a unit
   is its log, one line of text per event, in the order of its lines
   ([0009](0009-pages-are-rendered-on-the-server.md),
@@ -801,10 +783,6 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   builds only, so that the test reads it through the read of a line.
   Rejected by the owner (2026-12-14): the test kind stays "scoped to the
   tests only, no pollution of global namespaces".
-- A clear of a session as one event, with the units that follow it
-  worked out from the order of the numbers, which this record held for an
-  hour. Rejected after an attack: the log of a unit would not say who
-  held it after a clear.
 - Numbers that an event of the root log reserves ahead, in
   blocks, so that none is ever given twice, which this record held after
   Codex's attack on a number that was one more than the highest in the

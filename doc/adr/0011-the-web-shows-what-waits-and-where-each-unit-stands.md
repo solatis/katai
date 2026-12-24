@@ -86,15 +86,12 @@ The web has these in its first version:
   the margin where their part is unchanged, and the others in a list of
   earlier comments
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The unit names
-  the session that holds it, which got it by a post, by the start of a
-  stage of it, by the owner's assignment or by a clear of the
-  session that held it. Where its session took another unit, it says
+  the session that holds it, and each session that held it before, with
+  when and by what. Where its session took another unit, it says
   that no session holds it. In both cases it shows a
   control by which the owner assigns it to another session of the
   unit's repository (owner, 2026-12-08)
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
-  control offers no session that works in another repository
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The owner
+  ([0022](0022-a-unit-is-held-by-one-session.md)). The owner
   can write into
   the unit without a message that asks (owner, 2026-12-08, "You write
   first").

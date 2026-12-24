@@ -338,7 +338,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   the session has the handover and else in the same one. The unit
   comes along with the handover, which is a clear, and a session that the
   owner started by hand takes it with its `start`
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+  ([0022](0022-a-unit-is-held-by-one-session.md)).
 - **The other scripts of the first katai become commands of the program**
   when their stage is built: the writers of a reader's task, the linter,
   which is `katai lint`, the list of a change's parts, the watches of

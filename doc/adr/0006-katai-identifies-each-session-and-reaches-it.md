@@ -165,21 +165,8 @@ Then run: katai step plan start --unit 41
   command line of any system holds the bound. It is the owner's own, and
   it stays until he lifts it.
 - **A reply goes to the session that holds its unit**, and to no other
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The session
-  that posted into a unit last holds it: "When any coding agent posts in
-  a thread / replies to a message / whatever, it assumes ownership of that
-  thread and be the next target for a response" (owner, 2026-12-08). The
-  session that starts a stage of a unit, with `katai step <stage> start`,
-  takes the unit in the same way: asked whether a session that
-  starts a stage takes the unit, the owner picked "Open takes the
-  thread", because "a thread and steps are somewhat the same" (owner,
-  2026-12-08). The owner can also assign a unit to another session on
-  the web, also to one of the other agent, and only to one that works in
-  the unit's repository
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The binding
-  follows a session
-  over a clear. Nothing else moves it: no command that views, and no
-  other step of a stage.
+  (owner, 2026-12-08). Record [0022](0022-a-unit-is-held-by-one-session.md)
+  says which session that is.
 - **An assignment tells the session.** When the owner assigns a unit,
   the program pushes one line to the new session, which names the unit
   and the command that prints it, `katai unit view`. The line goes
@@ -192,7 +179,7 @@ Then run: katai step plan start --unit 41
   - `queued`: no agent has it. It goes to whichever session holds the
     unit when an adapter asks, and it waits where no session holds the
     unit, because its session took another one
-    ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A reply is queued by the event that sent
+    ([0022](0022-a-unit-is-held-by-one-session.md)). A reply is queued by the event that sent
     it.
   - `leased`: the server leased it to one request of an adapter, which has
     not said yet what became of it. This state is in the server's memory
@@ -469,28 +456,15 @@ replies in full, each with the path of its file.
   no reply.
 - Every milestone before the one on the agents works by views alone,
   because the push is not built yet.
-- `katai step <stage> start` is how a session takes up a run, so a
-  `start` that begins or picks up a run binds the run's unit to the
-  session that calls. The unit that the session held is let go
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
-  so typing `katai-start` in a session that waits on another unit leaves
-  that unit's replies waiting until a session takes it up. Where the
-  session held a seed run without a brief, or a run of `setup` typed
-  alone, that run ends, and the program archives its unit. A `start` that
-  is refused, or that is an error of the call, such as a later stage's
-  `start` without `--unit`, begins no run and binds no unit, and the session keeps the unit that it holds. The replies
-  that wait in the unit that a `start` binds go to the session that
-  calls, and the command prints each as new, which is the read by that session.
+- A `start` that takes a unit
+  ([0022](0022-a-unit-is-held-by-one-session.md)) prints each reply that
+  waits in the unit as new, which is the read by the session that calls.
   As with a view, the command tells the server after the print. A
   command that is killed in between leaves the replies waiting for the
   session that now holds the unit. It also prints each reply that
   another session read, where that session called no step and posted
   nothing since, under a line that says so and names that session,
-  because that session may still act on it. A `start` by the session
-  that already holds the unit, as the last line of a pushed text asks
-  for, moves nothing.
-- No command that views moves a binding, and no step of a stage other
-  than `start`.
+  because that session may still act on it.
 
 ### A session that was cleared, closed or replaced
 
@@ -594,37 +568,12 @@ replies in full, each with the path of its file.
 - A reply that stays with the session it was queued for when the unit
   passes to another. Rejected after the same attack: both sessions would
   act on one approval.
-- A command with which a session takes a unit over, `katai unit
-take`. Rejected by the owner: "an agent can never take over a thread
-  themselves". A session gets a unit by posting into it or by starting a
-  stage of it, which he decided afterwards, and by no command that
-  exists only to take one.
-- A unit that only a post moves, so that a session which starts a stage
-  holds the unit from its first post there. This record held it
-  for some hours, with the reason that a session which only started a
-  stage has said nothing to the owner yet. Rejected by the owner, who
-  found it odd that a session starts a stage and does not own the unit:
-  "to me it seems like they should be identical" (owner, 2026-12-08).
-- A `start` that hands the queued replies to the calling session and
-  leaves the unit with another session, which this record had
-  beside the rule that a reply goes to the holder and to no other.
-  Rejected after a review of the design: the holder would miss a reply
-  and get the next one, and the session that got the first would get
-  none after it.
-- A unit that every step of a stage moves to the session that calls it.
-  Rejected by the owner with his pick of "Open takes the thread": two
-  sessions that cross on one run would pass the unit back and forth
-  with each step.
 - A fifth state, `confirmed`, for a reply after whose delivery the session
   ran a command, with the button that queues a reply again only where it
   was missing. Rejected after Codex's attack: in Codex such a command can
   come from the turn that ran before the model read the reply, so the
   state would claim what the program does not know, and take the button
   away where it is needed.
-- An assignment that waits while a reply of the unit is leased. Rejected
-  after the same attack: a waiting assignment is a state of its own that
-  has to survive a restart, and a reply that an agent already holds can be
-  called back in neither agent.
 - A delivery that happens exactly once. Rejected: the program would need the
   agent to say whether it holds a text, and neither agent does.
 - A view that marks a reply as delivered before it prints it, which this
@@ -659,8 +608,6 @@ take`. Rejected by the owner: "an agent can never take over a thread
 - A reply that is delivered again and again until a command arrives.
   Rejected: a session that does not act on it would be woken at the end of
   every turn.
-- A reply that goes to every session that posted into its unit.
-  Rejected by the owner: a unit is bound to a single session.
 - Two ways could pick one session where a command has both agents'
   variables. The command could walk up its parent processes and take the
   agent whose process it meets first, or each session could set a marker
@@ -759,8 +706,6 @@ take`. Rejected by the owner: "an agent can never take over a thread
   operating system bounds its length. The owner accepted both: "for now,
   this is an acceptable limitation", with the bound on a reply (owner,
   2026-12-08).
-- Two sessions that call steps of one run can cross, and the unit goes
-  back and forth between them with each post and each `start`.
 - Codex calls a conversation a thread. In this record "the thread of
   Codex" is that.
 - Nothing proves an id. Whatever reaches the server can call as any
@@ -770,10 +715,6 @@ take`. Rejected by the owner: "an agent can never take over a thread
   A report that finds no server is kept in a file, so a report is lost
   only where its command is killed before it reaches a server or writes
   its file.
-- A session that starts a stage of a unit takes the unit, also
-  from a session that still works on that unit. The view of the unit
-  names the session that holds it and the session that called the
-  last step.
 - The plugin's way is the outside tool's way, and the owner had named it
   as the way to take before the hook was tried: "we already decided earlier
   to take [that] approach, which is a claude code mod" (owner, 2026-12-08).

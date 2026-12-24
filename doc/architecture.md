@@ -340,7 +340,8 @@ and holds no state.
 
 A unit is bound to one session at a time, and the owner's replies in it
 go to that session. The session that posted into a unit last holds it, and
-a session that starts a stage of a unit takes the unit.
+a session that starts a stage of a unit takes the unit
+([0022](adr/0022-a-unit-is-held-by-one-session.md)).
 A session holds one unit at a time: it lets go of the one that it held
 when it takes another, and a unit without a holder keeps its replies
 until a session takes it.

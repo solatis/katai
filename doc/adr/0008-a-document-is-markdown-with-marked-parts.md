@@ -206,72 +206,9 @@ is.
   as a seed without a brief or `setup` typed alone. A post binds its unit
   to the session that posts, so such a post would take the owner's replies
   away from the stage's session.
-- **A unit is bound to one session at a time.** The owner's replies in
-  the unit go to that session and to no other. A unit can be handed
-  from one session to another, also of the other agent: "a thread can be
-  handed over from one agent to another, but it is 'bound' to a single
-  agent (i.e. responses only go to a single agent)" (owner, 2026-12-08).
-- **A session holds one unit at a time.** "each thread can be assigned
-  to only a single agent, and a single agent can hold only a single
-  thread" (owner, 2026-12-09, who picked it as the "Simplest design"). A
-  session that takes a unit, by a post, by the start of a stage or by
-  the owner's assignment, lets go of the unit that it held.
-  - A unit that was let go has no holder. Its replies wait, nothing is
-    pushed, and the web says that no session holds it, until a session
-    posts into it or starts a stage of its unit, or the owner assigns it.
-  - So a session that goes on to other work does not get the replies of
-    the work that it left.
-  - A session that asks a side question in a second unit holds that
-    one. It gets a reply in the first again after the `start` of a stage
-    of the first, which the last line of each pushed text of a unit asks for.
-- **The session that posted into a unit last holds it.** "When any
-  coding agent posts in a thread / replies to a message / whatever, it
-  assumes ownership of that thread and be the next target for a response"
-  (owner, 2026-12-08, who picked "To whoever posted" and called it the
-  simplest). So a session that posts a question gets the reply, with no
-  word of the owner's in between. Where session A posts a question, and
-  session B posts into the same unit before the owner answers, his reply
-  to A's question goes to B. Its first line names the message that it
-  answers. The owner read that case and marked it "Looks good"
-  (2026-12-08).
-- **The owner can assign a unit to another session, on the web.** "It
-  is driven by the UI / user, the user can assign different agents to a
-  thread" (owner, 2026-12-08). The unit's view names the session that
-  holds it and offers the sessions of the unit's repository.
-- **A unit belongs to one repository, and no session of another one
-  touches it.** The owner expects that "an agent in the katai repo can
-  never take over a thread of an agent in the rest api repo" (owner,
-  2026-12-09). A session posts into, starts a stage in and holds only the
-  units of the repository that its command runs in, also where it names
-  a unit by its number, and a post or a step for a unit of another
-  repository is a fault that says so. The owner's control offers no session of
-  another repository. A worktree of a repository is that repository. A
-  unit of a folder that is no repository belongs to that folder in the
-  same way. Reading stays open: a session lists and views the units of
-  every repository, which an analysis across several of them
-  needs
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-  `katai unit view` names the other repository with `--repo <path>`
-  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-- **A session that starts a stage of a unit takes the unit.**
-  `katai step <stage> start` binds the unit to the session that calls,
-  as a post does. The owner picked "Open takes the thread": "A thread and
-  steps are somewhat the same. If, at any point, we capture full trace
-  logs and progress logs of steps, those would be collected under the
-  same thread" (owner, 2026-12-08).
-- **Nothing else that a session runs moves a unit.** A command that
-  views moves none, and neither does any other step of a stage. A clear
-  moves a unit without a post, because the session that follows is the
-  same conversation going on
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
-- A reply on its way belongs to the unit and goes to whichever session
-  holds the unit when the server leases the reply to an adapter. A unit that
-  moves after that does not call the reply back, so the earlier holder can
-  still get it
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The unit's view names each
-  session that held it, with when and by what: a post, the start of a
-  stage, the owner's assignment or a clear, and when a session let go of
-  it for another unit.
+- Which session holds a unit and gets its replies, and which units a
+  session may post into, is in record
+  [0022](0022-a-unit-is-held-by-one-session.md).
 
 ### The message
 
@@ -526,18 +463,6 @@ The owner picked it: "A comment stays on the revision that you read"
   longer join a unit by a name that the session picked. "It will be
   mainly LLMs invoking these commands anyway", and a search across
   units can come with a need for it.
-- A command with which a session takes a unit over. Rejected by the
-  owner: "an agent can never take over a thread themselves". A post is
-  what moves a unit to its poster, and the start of a stage moves the
-  unit to the session that starts it.
-- A unit that stays with the session that made it until the owner
-  assigns it, also when another session posts into it, which this record
-  held for a day. Rejected by the owner, who picked "To whoever posted":
-  the session that asked would not get its answer.
-- A unit that only a post moves, so that a session which started a stage
-  held the unit from its first post there, which this record
-  held for some hours. Rejected by the owner: "to me it seems like they
-  should be identical" (owner, 2026-12-08).
 - A form that starts with what the owner picked last. Rejected after
   Codex's attack: an old tab would send an earlier decision again.
 - The first task list of a question as its choices, with further lists
@@ -574,8 +499,6 @@ The owner picked it: "A comment stays on the revision that you read"
   run's step does not name, which an earlier draft of this record had.
   Rejected: the owner wants no restriction, and the check of an approval
   needs only that the stage's definition names the message it reads.
-- A reply to several sessions at once. Rejected by the owner: a unit is
-  bound to one session.
 - Files that the owner attaches to a reply, and a mark for what is new in
   a unit since he last looked. The owner left both out of the first
   version (2026-12-08). Each comes back with a reply where he misses it.
@@ -630,10 +553,6 @@ The owner picked it: "A comment stays on the revision that you read"
   message with five questions can bring several replies. A stage's step
   says whether it goes on with a part of the answers or waits for the
   rest.
-- A session that posts into a unit which another session holds takes
-  the unit from it, and the earlier holder gets no further reply there,
-  also none to a question of its own. It posts again, or the owner assigns
-  the unit back.
 - An approval can stand beside a question that is still open in the same
   message, and a later reply can take an approval back. The step that
   follows an approval checks the latest decision at the moment it is
@@ -642,8 +561,6 @@ The owner picked it: "A comment stays on the revision that you read"
   message of a unit that is merged, reach the session that holds the
   unit as every reply does. What it changes is for that session to
   judge, and no state that a step wrote is taken back.
-- A session that passes `--stage` and `--unit` by its own choice posts
-  into that unit, and holds it from then on.
 - A post of a stage that is run again, because its answer was lost, is
   one message: where the latest message of the same request holds the
   same bytes, the command gets the id of that message again.

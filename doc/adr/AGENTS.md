@@ -19,7 +19,11 @@ instruction may repeat it without naming the record, as the root
 so an instruction that was not updated tells a reader the old rule.
 
 Records are numbered in the order the decisions were first made on this
-branch, and the number is how a text or a comment cites one.
+branch, and the number is how a text or a comment cites one. A record that
+was split out of an older one is the exception. It takes the next free
+number and keeps the date of its decision, and the older record keeps its
+own number. A split points each link and each comment that cites the older
+record at the record that now holds what is cited.
 
 Each record has the same parts: `Date`, then Context, Decision, Rejected
 alternatives and Consequences. A part with nothing recorded says so.
@@ -67,3 +71,4 @@ of it.
 | [0019](0019-a-setting-has-a-scope.md)                                                                 | A setting has a scope, and the narrowest scope that gives a value wins                                                                              |
 | [0020](0020-a-pull-request-gets-one-review.md)                                                        | A pull request gets one review with one approval, and its first part says how the change works                                                      |
 | [0021](0021-a-folder-has-an-index-and-a-readme.md)                                                    | A folder's `AGENTS.md` is an index, and the `README.md` beside it holds its rules and reasons                                                       |
+| [0022](0022-a-unit-is-held-by-one-session.md)                                                         | A unit is held by one session, and a post or the start of a stage takes it                                                                          |
