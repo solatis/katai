@@ -378,8 +378,8 @@ a command sends after its greeting, it gives the reason in JSON too. Such a
 request names the calling session in two headers, except on the routes of the
 adapter, whose path names it
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-What the adapter asks and reports on them is in
-[0006](adr/0006-katai-identifies-each-session-and-reaches-it.md).
+Record [0006](adr/0006-katai-identifies-each-session-and-reaches-it.md) says
+what an adapter uses those routes for.
 
 The server has no login yet. It answers a request of either group only where
 the request's `Host` is one that katai allows, which are the server's own
