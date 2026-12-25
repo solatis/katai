@@ -1196,9 +1196,9 @@ proptest! {
         // drew, and asks for the lists after each event that it records.
         //
         // 1. We start a unit for each entry of `LISTED_REPOSITORIES`, start a
-        //    run in it and append its drawn steps. The drawn steps name a run that
-        //    does not exist and any stage, so each gets the id and the stage
-        //    of the unit's run.
+        //    run in it and append its drawn steps. The drawn steps name a run
+        //    that does not exist and any stage, so each gets the id and the
+        //    stage of the unit's run.
         // 2. We stop the server and start it again on the same files. The
         //    lists are the same.
         // 3. We append one more step to each unit, which the start loaded,
