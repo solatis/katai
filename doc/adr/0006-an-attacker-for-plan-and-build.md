@@ -39,14 +39,16 @@ differ, and so does what the attacker may open:
 
 The attack on a built change reads no rule file. The attack on a plan reads
 rules 13 to 18 of `code.md` and its section on pieces, because the plan's table
-states its claims in their terms, and no other rule. Each runs first among the
-checks of its stage that read the design, because its findings change the
-most. A finding is closed by a change, a question to the owner, or a decline
-that names the line that refutes the case. A row of the plan refutes no
-finding, except an owner row in the owner's words that it quotes. The answers
-are saved as `<slug>-plan-attack.md` and `<slug>-build-attack.md`, each
-finding with how it was closed. The reviews show only the findings that
-were declined, as decisions the owner may overrule, as record 0003 says.
+states its claims in their terms. It also reads rule 7 of `tests.md`, because
+it reports a missing test only where that rule gives one. It reads no other
+rule. Each runs first among the checks of its stage that read the design,
+because its findings change the most. A finding is closed by a change, a
+question to the owner, or a decline that names the line that refutes the case.
+A row of the plan refutes no finding, except an owner row in the owner's words
+that it quotes. The answers are saved as `<slug>-plan-attack.md` and
+`<slug>-build-attack.md`, each finding with how it was closed. The reviews show
+only the findings that were declined, as decisions the owner may overrule, as
+record 0003 says.
 
 ## Rejected alternatives
 

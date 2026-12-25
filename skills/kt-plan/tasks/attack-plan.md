@@ -13,8 +13,9 @@ heading "Outcome", and you open the plan whole at once.
 ## Before you open the plan
 
 Read rules 13 to 18 and the section "The pieces a change meets" of
-`{{standards}}/code.md`, and no other rule. Rule 13 says which pieces a
-requirement reaches, and rules 17 and 18 which code a change leaves alone.
+`{{standards}}/code.md`, then rule 7 of `{{standards}}/tests.md`, and no
+other rule. Rule 13 says which pieces a requirement reaches, rules 17 and 18
+which code a change leaves alone, and rule 7 which behavior gets a test.
 Then search the tree for each piece that does part of the Outcome's work
 today, for some case or caller, and for each piece whose steps, rule or list
 of cases the Outcome's work needs again. Write each by `path:line`, with its
@@ -59,8 +60,9 @@ You open no other part of the standards, no other plan and no seed report.
   callers. A piece that the plan calls unchanged, or takes as the model for
   new code, belongs on your list.
 - Something in the tree that the plan contradicts, at its `path:line`.
-- A behavior of the Outcome that no entry of the Tests part pins. Name a
-  defect in that behavior that every sketched test would pass.
+- A behavior of the Outcome that rule 7 of `tests.md` gives a test and that
+  no entry of the Tests part pins. Name a defect in that behavior that every
+  sketched test would pass.
 - A commit of the Commits section that assumes what no earlier commit
   delivers.
 
