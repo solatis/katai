@@ -216,6 +216,9 @@ proptest! {
         file in prop::option::of(drawn_repository_file()),
         new_values in drawn_repository_values(&TEXTS_THAT_NEED_QUOTES),
     ) {
+        // We change a drawn file by a drawn call, and check what the file
+        // holds after it.
+        //
         // 1. We write the drawn file, with a comment on a line above each key
         //    and one beside its value. A missing file has no `.katai` either.
         // 2. We set the new texts. Some equal the text of the file, and some
@@ -249,7 +252,7 @@ proptest! {
         let new = parse_setting_assignments(&assignments).unwrap();
         let changes = change_repository_settings(&main_checkout, &new).unwrap();
 
-        // 3. compare
+        // 3. hold the file and the changes against the draw
         let mut expected = LayeredSettings::default();
         let old_values = file.iter().filter_map(|(n, _)| Some((*n, text_in_file(&file, n)?)));
         // The new values come last, so each replaces the old one of its setting.
