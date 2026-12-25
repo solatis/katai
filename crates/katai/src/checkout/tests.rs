@@ -91,9 +91,35 @@ fn make_layouts(git: &Git, root: &Path) {
     add_worktree(git, &root.join("dotted"), "../dotted-linked");
 }
 
+/// Makes in the folder `root` a plain folder, which lies in no repository,
+/// and repositories that git cannot read.
+fn make_unreadable_folders(git: &Git, root: &Path) {
+    let at = |name: &str| root.join(name);
+    fs::create_dir_all(at("plain/sub")).unwrap();
+
+    make_repository(git, &at("moved"));
+    add_worktree(git, &at("moved"), "../moved-linked");
+    fs::rename(at("moved"), at("moved-away")).unwrap();
+
+    make_repository(git, &at("settings"));
+    fs::write(at("settings/.git/config"), "[broken").unwrap();
+
+    // Only `git remote` fails on a key `url` without a value.
+    make_repository(git, &at("origin"));
+    fs::write(at("origin/.git/config"), "[remote \"origin\"]\n\turl\n").unwrap();
+
+    make_repository(git, &at("format"));
+    let later_format = ["config", "core.repositoryFormatVersion", "99"];
+    run_git(git, &at("format"), &later_format);
+
+    fs::create_dir(at("link")).unwrap();
+    fs::write(at("link/.git"), "gitdir: ../missing\n").unwrap();
+}
+
 /// What the read of a layout gives. The two paths start at the folder that
 /// holds the layouts.
 enum Expected {
+    NoRepository,
     Checkout {
         path: &'static str,
         main_checkout: &'static str,
@@ -105,11 +131,16 @@ enum Expected {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "two tables hold a case per layout, on one set of scratch repositories"
+)]
 fn each_layout_gives_its_checkout_or_its_refusal() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
     make_layouts(&git, tmp.path());
+    make_unreadable_folders(&git, tmp.path());
 
     let checkout = |path, main_checkout| Expected::Checkout {
         path,
@@ -156,6 +187,8 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
             Expected::NoMainCheckout,
         ),
         ("a git folder", at("main/.git"), Expected::InsideGitFolder),
+        ("a plain folder", at("plain"), Expected::NoRepository),
+        ("a subfolder of it", at("plain/sub"), Expected::NoRepository),
     ];
     // Windows allows no line end in a name.
     #[cfg(unix)]
@@ -187,6 +220,8 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
             assert_eq!(text.lines().count(), 1, "{name}: {text}");
             assert!(text.contains(&shown.replace('\n', r"\n")), "{name}: {text}");
         }
+        // The check compares no text of git, so it fails with a git that
+        // words its message for a folder of no repository in another way.
         match (got, expected) {
             (
                 Ok(Some(c)),
@@ -200,12 +235,30 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
                 let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
                 assert_eq!(c.main_checkout, main_checkout, "{name}");
             }
-            (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
+            (Ok(None), Expected::NoRepository)
+            | (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
             | (Err(CheckoutError::InsideGitFolder { .. }), Expected::InsideGitFolder) => {}
             #[cfg(unix)]
             (Err(CheckoutError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {}
             (got, _) => panic!("{name}: got {got:?}"),
         }
+    }
+
+    // git ends with an error in each folder of these rows. The rows above read
+    // the submodule, so it goes only after them.
+    fs::remove_dir_all(at("parent/module")).unwrap();
+    let failing = [
+        ("a worktree whose main checkout moved", "moved-linked"),
+        ("a worktree whose submodule is gone", "module-linked"),
+        ("settings that git cannot parse", "settings"),
+        ("an origin whose URL has no value", "origin"),
+        ("a later format of a repository", "format"),
+        ("a link to a missing git folder", "link"),
+    ];
+    for (name, folder) in failing {
+        let got = read_checkout(&git, &at(folder));
+        let is_git_error = matches!(got, Err(CheckoutError::Git(ProgramError::Exited { .. })));
+        assert!(is_git_error, "{name}: got {got:?}");
     }
 }
 
