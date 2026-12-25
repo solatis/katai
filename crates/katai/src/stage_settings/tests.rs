@@ -166,11 +166,21 @@ fn documented_settings() -> impl Iterator<
     ALL_SETTINGS.iter().copied().zip(DOCUMENTED)
 }
 
+/// Returns the word by which a message names `scope`. It is written out here,
+/// so that a message that names another scope fails a test.
+fn scope_word(scope: SettingScope) -> &'static str {
+    match scope {
+        SettingScope::WorkItem => "work item",
+        SettingScope::WorkUnit => "work unit",
+        SettingScope::Repository => "repository",
+        SettingScope::User => "user",
+    }
+}
+
 #[test]
 fn the_settings_are_those_of_the_stages_document() {
     // The set of settings is small and fixed, so the test goes through all of
-    // it and draws nothing. The scopes are left to
-    // `a_setting_is_refused_at_a_scope_that_it_may_not_have`.
+    // it and draws nothing.
     let names: Vec<_> = ALL_SETTINGS.iter().map(|s| s.name).collect();
     let documented: Vec<_> = DOCUMENTED.iter().map(|d| d.name).collect();
     assert_eq!(names, documented);
@@ -184,6 +194,7 @@ fn the_settings_are_those_of_the_stages_document() {
 
     for (s, d) in documented_settings() {
         assert_eq!(s.attributes.ask_policy, d.ask_policy, "{}", d.name);
+        assert_eq!(s.attributes.allowed_scopes, d.scopes, "{}", d.name);
         for text in d.texts {
             LayeredSettings::default()
                 .parse_and_insert(d.scopes[0], s, text)
@@ -192,17 +203,42 @@ fn the_settings_are_those_of_the_stages_document() {
         let words = if d.listed { d.texts } else { &[] };
         assert_eq!((s.choices)(), words, "{}", d.name);
     }
-}
 
-/// Returns the word by which a message names `scope`. It is written out here,
-/// so that a message that names another scope fails a test.
-fn scope_word(scope: SettingScope) -> &'static str {
-    match scope {
-        SettingScope::WorkItem => "work item",
-        SettingScope::WorkUnit => "work unit",
-        SettingScope::Repository => "repository",
-        SettingScope::User => "user",
+    // Each of the two inserts refuses a scope that the document does not list:
+    // one that is wider than those of its setting, and one that is narrower.
+    let (repository, user) = (SettingScope::Repository, SettingScope::User);
+    let judge_model = JUDGE_MODEL.untyped_key();
+    let mut values = LayeredSettings::default();
+    values
+        .insert(repository, &MERGE_STYLE, MergeStyle::Squash)
+        .unwrap();
+    values
+        .parse_and_insert(user, judge_model, "session")
+        .unwrap();
+    // The values have no `==`, because their types are not known. The debug
+    // text shows each value with its name and scope.
+    let before = format!("{values:?}");
+    let refused = [
+        (
+            values.insert(user, &MERGE_STYLE, MergeStyle::Skill),
+            "merge_style",
+            user,
+        ),
+        (
+            values.parse_and_insert(repository, judge_model, "opus"),
+            "judge_model",
+            repository,
+        ),
+    ];
+    for (done, setting, scope) in refused {
+        let error = SettingValueError::DisallowedScope { setting, scope };
+        let message = error.to_string();
+        assert_eq!(done, Err(error), "{setting} at the {scope}");
+        assert!(message.contains(setting), "{message}");
+        assert!(message.contains(scope_word(scope)), "{message}");
     }
+    // A refused value leaves the values as they were.
+    assert_eq!(format!("{values:?}"), before);
 }
 
 /// Fails unless `done` is the error `DisallowedScope` of `setting` at `scope`,
