@@ -21,16 +21,24 @@ delivers, then five labeled lists, in this order.
   the system, from the rows of new names of the plan's Rationale: what the
   thing is in plain words, then its name, and why this word, which is the
   field's term for that kind of thing or, where the field has none, what
-  sets the thing apart. A type with its cases is one line. A name that the
-  owner picked says so, with the date. A name with a rival that a reader
-  could expect in its place, such as a second term of the field or a word of
-  the tree that fits this thing too, ends with "instead of `<rival>`, because
-  <reason>", in plain words. A name that the audit's second look found poorly
-  chosen says what became of it: "first `<old name>`, which read alone was
-  taken for <what the auditor took it for>; now `<name>`", or "kept, because
-  <reason>" where the session declined the finding. The list comes first,
-  because the owner who does not know what a name stands for cannot rule on a
-  decision that uses it.
+  sets the thing apart. The plain words hold for an engineer who has read
+  neither the code nor the plan, so they explain no name only by another new
+  name. Where the thing has a value that a user or a caller meets, the line
+  gives a real one, such as a line of a file or a command with its
+  arguments, and a function is told by what it does to what, such as "rounds
+  an amount to two decimals". A name that replaces another adds
+  "was `<old name>`". Where another piece, new or existing, has a similar
+  name or task, the line says how the two differ. A type with its cases is
+  one line, and an example that shows only some of the cases says so. A name
+  that the owner picked says so, with the date. A name with a rival that a
+  reader could expect in its place, such as a second term of the field or a
+  word of the tree that fits this thing too, ends with "instead of `<rival>`,
+  because <reason>", in plain words. A name that the audit's second look
+  found poorly chosen says what became of it: "first `<old name>`, which
+  read alone was taken for <what the auditor took it for>; now `<name>`", or
+  "kept, because <reason>" where the session declined the finding. The list
+  comes first, because the owner who does not know what a name stands for
+  cannot rule on a decision that uses it.
 - "Settled by you:" one line per owner row of the plan's Rationale that
   stands under no "New names:" line, per piece kept beside the new code on
   an `owner:` ground, and per declined finding whose line in its check's
@@ -104,12 +112,17 @@ the program refuted one, which stays in its file. The review gives the work
 item's line, two names under "New names:", the first as "What tries a failed
 upload again is `UploadRetrier`. The field has no term for it, and the name
 says what it does" and the second as "The largest body that a request may
-send is `MaxBodyBytes`. The field says maximum for an upper limit", one owner
-row under "Settled by you:", four proposals under "Proposed here:", and one
-"Removed or renamed:" line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one
-caller, `readBody`, follows."
+send, `1048576` bytes, is `MaxBodyBytes`. The field says maximum for an upper
+limit", one owner row under "Settled by you:", four proposals under
+"Proposed here:", and one "Removed or renamed:" line: "`maxBodyBytes`
+becomes `MaxBodyBytes`; its one caller, `readBody`, follows."
 
 Incorrect: the review opens with "Attack:" and the nine findings that the
 plan already absorbed, "Step check: 0 findings in 1 file", and "Left beside
 the new code: nothing. Searched: <two grep commands>", so the owner reads
 the work of the checks before reaching the four decisions to rule on.
+
+Incorrect: "What brings an amount into the form the invoice wants is
+`round_to_cents`." Only the author knows which form that is. Correct: "What
+rounds an amount of money to two decimals, so that `2.346` gives `2.35`, is
+`round_to_cents`."
