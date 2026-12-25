@@ -1419,14 +1419,14 @@ pub(crate) fn change_settings_file<T, K>(
     // 1. We resolve a link first, so that the lock, the read and the write
     //    name the file that it points to. The write replaces a file by a
     //    rename, which would put a plain file where the link was.
-    // 2. We read the file again under its lock, because the caller's own
-    //    read may be old.
+    // 2. We read the file under its lock, so that no other change of katai
+    //    lands between this read and the write.
     // 3. We work out the new text.
     // 4. We replace the file, which gives the lock back. Returning without
     //    a write gives it back too.
 
-    // The errors name the path as the caller gave it, which the user typed,
-    // and not the path that a link resolves to.
+    // The errors name the path as the caller gave it, and not the path that a
+    // link resolves to.
     let parse_error_in = |error| SettingsError::Parse {
         file: file.to_path_buf(),
         error,
