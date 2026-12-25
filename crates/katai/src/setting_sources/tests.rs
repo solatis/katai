@@ -606,6 +606,16 @@ fn wrong_rows() -> [WrongRow; 10] {
     ]
 }
 
+/// Checks that the text `shown` of the error of the row `name` is one line,
+/// as that of a command that refuses has to be (ADR-4), and names `file`.
+fn assert_one_line_names(name: &str, shown: &str, file: &Path) {
+    assert_eq!(shown.lines().count(), 1, "{name}: {shown}");
+    assert!(
+        shown.contains(&file.display().to_string()),
+        "{name}: {shown}"
+    );
+}
+
 #[test]
 fn a_file_that_cannot_be_read_is_named() {
     for (name, wrong_file, bytes, expected) in wrong_rows() {
@@ -623,12 +633,7 @@ fn a_file_that_cannot_be_read_is_named() {
 
         let error = load_settings(scratch.sources_with_plan()).unwrap_err();
         let shown = error.to_string();
-        // A command that refuses says so in one line (ADR-4).
-        assert_eq!(shown.lines().count(), 1, "{name}: {shown}");
-        assert!(
-            shown.contains(&file.display().to_string()),
-            "{name}: {shown}"
-        );
+        assert_one_line_names(name, &shown, file);
         // The error lists the keys that the file takes, so that the user can
         // correct an unknown one.
         for e in &expected {
@@ -640,6 +645,21 @@ fn a_file_that_cannot_be_read_is_named() {
         }
         assert_eq!(faults_of(error), (file.clone(), expected), "{name}");
     }
+
+    // A plan that the system does not read is no missing plan. A folder cannot
+    // be read as a file on any system.
+    let scratch = Scratch::new();
+    fs::create_dir(&scratch.plan_file).unwrap();
+    let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+    let shown = error.to_string();
+    assert_one_line_names("a folder as the plan", &shown, &scratch.plan_file);
+    assert!(
+        matches!(
+            error,
+            SettingsLoadError::Plan(PlanReadError::Unreadable(FoldersError::Unreadable { .. }))
+        ),
+        "{shown}"
+    );
 }
 
 #[test]
