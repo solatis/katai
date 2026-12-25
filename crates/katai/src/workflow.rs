@@ -137,9 +137,10 @@ fn needs_stage(
 /// that of `setup` typed alone.
 /// A stage that hands `u` over asks this once its last status is recorded, and
 /// the stage that this returns is the next one.
-/// `work_items_with_passing_checks` also holds every work item whose pull
-/// request is merged, also where the work item is not `merged` yet and where a
-/// check had failed, because a merged pull request needs no repair. Where the repository's checks are not on GitHub, it holds
+/// The caller also puts each work item into `work_items_with_passing_checks`
+/// whose pull request is merged while its status is not `merged` yet. It does
+/// so where a check had failed too, because a merged pull request needs no
+/// repair. A work item with the status `merged` needs no entry. Where the repository's checks are not on GitHub, it holds
 /// every work item with a pull request. A caller that could not read the
 /// checks fails and does not call this.
 pub fn current_stage(
