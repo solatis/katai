@@ -857,9 +857,10 @@ fn drawn_starts_per_repository() -> impl Strategy<Value = Vec<DrawnStarts>> {
     })
 }
 
-/// Checks that the list of each repository of the units of `expected` holds
-/// its units and no other. `of_listed` makes, from what a list holds of a
-/// unit, the value that `expected` gives for that unit.
+/// Asks for the list of each repository that `expected` names, and checks that
+/// it holds the units that `expected` has in that repository and no other.
+/// `of_listed` turns what a list holds of a unit into the value that is
+/// compared with the one in `expected`.
 fn check_lists<T: Clone + PartialEq + std::fmt::Debug>(
     rt: &Runtime,
     logs: &RunningLogs,
@@ -1196,7 +1197,8 @@ proptest! {
         //
         // 1. We start a unit in each repository of the list, start a run in
         //    it and append its drawn steps. The drawn steps name a run that
-        //    does not exist, so each gets the id of the unit's run.
+        //    does not exist and any stage, so each gets the id and the stage
+        //    of the unit's run.
         // 2. We stop the server and start it again on the same files. The
         //    lists are the same.
         // 3. We append one more step to each unit, which the start loaded,
@@ -1269,6 +1271,8 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
         offset: 0,
         error: None,
     });
+    // The projection ends only once its mailbox is closed too, so the sender
+    // of the queries goes at once.
     let (_, queries_received) = mpsc::unbounded_channel();
     let (panicked, _notices) = mpsc::unbounded_channel();
     let (calls, calls_received) = std::sync::mpsc::channel();
@@ -1298,8 +1302,9 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
 
 #[test]
 fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
-    // The test runs the projection alone, because through a list the wrong
-    // order would show only where the list overtakes the summary.
+    // The test runs the projection alone. With the wrong order, a list would
+    // miss an append only where its message reached the index before the
+    // summary did, which a test cannot bring about.
     let u = work_unit_of_feed(1);
     let line = a_work_unit_started(&u, Vec::new()).to_line().unwrap();
     let end = line.len() as u64;
