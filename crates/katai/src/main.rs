@@ -129,7 +129,7 @@ use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_status,
 };
 use crate::folders::{
-    FoldersError, GivenPaths, KataiPaths, find_system_folders, katai_paths, read_overrides,
+    FoldersError, KataiPaths, RawPathOverrides, find_system_folders, katai_paths, read_overrides,
 };
 use crate::programs::escape_control_characters;
 use crate::server::{RunError, StatusResponse, run, start};
@@ -165,11 +165,11 @@ enum Command {
     Status,
 }
 
-/// Finds katai's paths from the folders that `given` names, the
+/// Finds katai's paths from the folders that `o` names, the
 /// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a
 /// given path cannot be made absolute or the system names no folder.
-fn find_katai_paths(given: GivenPaths) -> Result<KataiPaths, FoldersError> {
-    katai_paths(&read_overrides(given)?, find_system_folders().as_ref())
+fn find_katai_paths(o: RawPathOverrides) -> Result<KataiPaths, FoldersError> {
+    katai_paths(&read_overrides(o)?, find_system_folders().as_ref())
 }
 
 /// Writes `text` to standard output. Fails where the write fails, as where
@@ -205,26 +205,26 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
     )
 }
 
-/// Runs `katai status` with the folders that `given` names. Fails with the
+/// Runs `katai status` with the folders that `o` names. Fails with the
 /// error of the first step that fails: the read of the calling session, the
 /// search for the folders and for the server, the request, or the write of
 /// the lines.
-fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // A command with the variables of two agents is refused here, before it
     // asks any server.
     let caller = read_calling_session()?;
-    let f = find_katai_paths(given)?;
+    let f = find_katai_paths(o)?;
     let r = discover_server(&f, REQUEST_TIMEOUT)?;
     let s = request_status(&r, caller.as_ref(), REQUEST_TIMEOUT)?;
     write_out(&status_lines(&r, &s))?;
     Ok(())
 }
 
-/// Runs `katai serve` with the folders that `given` names: starts the
+/// Runs `katai serve` with the folders that `o` names: starts the
 /// server, prints what its start found and its address, and serves until
 /// Ctrl-C or until a task of the running logs panics, and prints what the tasks of the
 /// logs left. Fails with the error of the first step that fails.
-fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // We find katai's paths, start the server and then run it on a runtime
     // until Ctrl-C.
     //
@@ -242,7 +242,7 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     //    back all the same.
 
     // 1. find katai's paths
-    let f = find_katai_paths(given)?;
+    let f = find_katai_paths(o)?;
 
     // 2. start and print
     let s = start(&f)?;
@@ -266,13 +266,13 @@ fn main() -> ExitCode {
     // A mistake on the command line never gets past the parse, because
     // clap prints its own lines with the usage text and exits 2 by itself.
     let cli = Cli::parse();
-    let given = GivenPaths {
+    let o = RawPathOverrides {
         home: cli.home,
         user_settings_file: cli.config,
     };
     let done = match cli.command {
-        Command::Serve => serve(given),
-        Command::Status => status(given),
+        Command::Serve => serve(o),
+        Command::Status => status(o),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

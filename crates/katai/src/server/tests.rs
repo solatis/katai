@@ -6,7 +6,9 @@
 
 use super::*;
 use crate::event::tests::{copy_fixture, work_unit_of_feed};
-use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_path, work_unit_log_path};
+use crate::folders::{
+    RawPathOverrides, katai_paths, read_overrides, root_log_path, work_unit_log_path,
+};
 use crate::settings::parse_user_settings;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
 use proptest::prelude::*;
@@ -26,7 +28,7 @@ pub(crate) const BIND_ANY_PORT: &str = "server:\n  bind: 127.0.0.1:0\n";
 /// `main` finds them for `--home`.
 pub(crate) fn a_home(settings: &str) -> (TempDir, KataiPaths) {
     let tmp = TempDir::new().unwrap();
-    let given = GivenPaths {
+    let given = RawPathOverrides {
         home: Some(tmp.path().to_path_buf()),
         user_settings_file: None,
     };

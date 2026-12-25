@@ -47,15 +47,15 @@ fn assert_katai_paths(name: &str, got: Result<KataiPaths, FoldersError>, expecte
     }
 }
 
-fn overrides(home: Option<&str>, user_settings_file: Option<&str>) -> Overrides {
-    Overrides {
+fn overrides(home: Option<&str>, user_settings_file: Option<&str>) -> PathOverrides {
+    PathOverrides {
         home: home.map(PathBuf::from),
         user_settings_file: user_settings_file.map(PathBuf::from),
     }
 }
 
-fn given_paths(home: Option<&str>, user_settings_file: Option<&str>) -> GivenPaths {
-    GivenPaths {
+fn raw_path_overrides(home: Option<&str>, user_settings_file: Option<&str>) -> RawPathOverrides {
+    RawPathOverrides {
         home: home.map(PathBuf::from),
         user_settings_file: user_settings_file.map(PathBuf::from),
     }
@@ -136,60 +136,60 @@ fn combine_prefers_each_option_over_its_variable_and_home_over_katai_config() {
     let rows = [
         (
             "options only",
-            given_paths(Some("/oh"), Some("/oc")),
-            given_paths(None, None),
-            given_paths(Some("/oh"), Some("/oc")),
+            raw_path_overrides(Some("/oh"), Some("/oc")),
+            raw_path_overrides(None, None),
+            raw_path_overrides(Some("/oh"), Some("/oc")),
         ),
         (
             "variables only",
-            given_paths(None, None),
-            given_paths(Some("/vh"), Some("/vc")),
-            given_paths(Some("/vh"), Some("/vc")),
+            raw_path_overrides(None, None),
+            raw_path_overrides(Some("/vh"), Some("/vc")),
+            raw_path_overrides(Some("/vh"), Some("/vc")),
         ),
         (
             "--home with KATAI_HOME",
-            given_paths(Some("/oh"), None),
-            given_paths(Some("/vh"), None),
-            given_paths(Some("/oh"), None),
+            raw_path_overrides(Some("/oh"), None),
+            raw_path_overrides(Some("/vh"), None),
+            raw_path_overrides(Some("/oh"), None),
         ),
         (
             "--config with KATAI_CONFIG",
-            given_paths(None, Some("/oc")),
-            given_paths(None, Some("/vc")),
-            given_paths(None, Some("/oc")),
+            raw_path_overrides(None, Some("/oc")),
+            raw_path_overrides(None, Some("/vc")),
+            raw_path_overrides(None, Some("/oc")),
         ),
         // The user's shell exports KATAI_CONFIG, and a build from a
         // clone must not read that file.
         (
             "--home with KATAI_CONFIG",
-            given_paths(Some("/oh"), None),
-            given_paths(None, Some("/vc")),
-            given_paths(Some("/oh"), None),
+            raw_path_overrides(Some("/oh"), None),
+            raw_path_overrides(None, Some("/vc")),
+            raw_path_overrides(Some("/oh"), None),
         ),
         (
             "--config with KATAI_HOME",
-            given_paths(None, Some("/oc")),
-            given_paths(Some("/vh"), None),
-            given_paths(Some("/vh"), Some("/oc")),
+            raw_path_overrides(None, Some("/oc")),
+            raw_path_overrides(Some("/vh"), None),
+            raw_path_overrides(Some("/vh"), Some("/oc")),
         ),
         (
             "KATAI_HOME with KATAI_CONFIG",
-            given_paths(None, None),
-            given_paths(Some("/vh"), Some("/vc")),
-            given_paths(Some("/vh"), Some("/vc")),
+            raw_path_overrides(None, None),
+            raw_path_overrides(Some("/vh"), Some("/vc")),
+            raw_path_overrides(Some("/vh"), Some("/vc")),
         ),
         (
             "an empty variable",
-            given_paths(None, None),
-            given_paths(Some(""), Some("")),
-            given_paths(None, None),
+            raw_path_overrides(None, None),
+            raw_path_overrides(Some(""), Some("")),
+            raw_path_overrides(None, None),
         ),
         // An empty `--home` is unset, so it lets `KATAI_CONFIG` count.
         (
             "an empty option",
-            given_paths(Some(""), Some("")),
-            given_paths(Some("/vh"), Some("/vc")),
-            given_paths(Some("/vh"), Some("/vc")),
+            raw_path_overrides(Some(""), Some("")),
+            raw_path_overrides(Some("/vh"), Some("/vc")),
+            raw_path_overrides(Some("/vh"), Some("/vc")),
         ),
     ];
     for (name, options, variables, expected) in rows {

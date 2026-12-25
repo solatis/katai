@@ -169,16 +169,16 @@ impl Error for FoldersError {
 /// The values of `--home` and `--config`, or of `KATAI_HOME` and
 /// `KATAI_CONFIG`, as they were given.
 #[derive(Debug)]
-pub struct GivenPaths {
+pub struct RawPathOverrides {
     pub home: Option<PathBuf>,
     pub user_settings_file: Option<PathBuf>,
 }
 
 /// The folders that a user, or a build from a clone, moved katai to, each
 /// path non-empty and absolute. Only this module builds one, from
-/// `GivenPaths`.
+/// `RawPathOverrides`.
 #[derive(Debug)]
-pub struct Overrides {
+pub struct PathOverrides {
     /// The data moves below this folder into `data/`, and the settings file
     /// to `config.yaml` beside it unless `user_settings_file` names one.
     home: Option<PathBuf>,
@@ -188,9 +188,9 @@ pub struct Overrides {
 
 /// Drops an empty value, which is how a shell unsets a variable for one
 /// command.
-fn without_empty(g: GivenPaths) -> GivenPaths {
+fn without_empty(g: RawPathOverrides) -> RawPathOverrides {
     let set = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
-    GivenPaths {
+    RawPathOverrides {
         home: set(g.home),
         user_settings_file: set(g.user_settings_file),
     }
@@ -201,7 +201,7 @@ fn without_empty(g: GivenPaths) -> GivenPaths {
 /// `KATAI_CONFIG`, and an empty value counts as unset. `--config` with
 /// `KATAI_HOME` keeps both, so the data lies below the home and the
 /// settings file is the one that `--config` names.
-fn combine(options: GivenPaths, variables: GivenPaths) -> GivenPaths {
+fn combine(options: RawPathOverrides, variables: RawPathOverrides) -> RawPathOverrides {
     let o = without_empty(options);
     let v = without_empty(variables);
     // A build started with `--home` must not read the settings file that the
@@ -211,7 +211,7 @@ fn combine(options: GivenPaths, variables: GivenPaths) -> GivenPaths {
     } else {
         v.user_settings_file
     };
-    GivenPaths {
+    RawPathOverrides {
         home: o.home.or(v.home),
         user_settings_file: o.user_settings_file.or(settings_variable),
     }
@@ -229,15 +229,15 @@ fn make_absolute(p: PathBuf) -> Result<PathBuf, FoldersError> {
 /// `--home` and `--config`, and makes each absolute against the current
 /// folder. Fails with `CurrentFolderUnreadable` where the current folder
 /// cannot be read.
-pub fn read_overrides(options: GivenPaths) -> Result<Overrides, FoldersError> {
-    let variables = GivenPaths {
+pub fn read_overrides(options: RawPathOverrides) -> Result<PathOverrides, FoldersError> {
+    let variables = RawPathOverrides {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
         user_settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
     };
     let g = combine(options, variables);
     // A path that was not given stays unset, and a given one fails the call
     // where it cannot be made absolute.
-    Ok(Overrides {
+    Ok(PathOverrides {
         home: g.home.map(make_absolute).transpose()?,
         user_settings_file: g.user_settings_file.map(make_absolute).transpose()?,
     })
@@ -292,7 +292,7 @@ impl KataiPaths {
 /// `SettingsInsideData` where the settings file's path, as given, lies
 /// inside the data folder.
 pub fn katai_paths(
-    o: &Overrides,
+    o: &PathOverrides,
     system: Option<&SystemFolders>,
 ) -> Result<KataiPaths, FoldersError> {
     // Only a path that needs the system's folders fails where the system

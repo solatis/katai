@@ -327,11 +327,11 @@ fn rows_at_the_settings() -> Vec<Row> {
 /// folder and katai's paths found through the link.
 #[cfg(unix)]
 fn folders_through_link(f: &KataiPaths) -> (tempfile::TempDir, KataiPaths) {
-    use crate::folders::{GivenPaths, katai_paths, read_overrides};
+    use crate::folders::{RawPathOverrides, katai_paths, read_overrides};
     let links = tempfile::TempDir::new().unwrap();
     let link = links.path().join("home");
     std::os::unix::fs::symlink(f.user_settings_file().parent().unwrap(), &link).unwrap();
-    let given = GivenPaths {
+    let given = RawPathOverrides {
         home: Some(link),
         user_settings_file: None,
     };
