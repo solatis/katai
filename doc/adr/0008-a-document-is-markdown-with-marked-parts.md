@@ -187,22 +187,21 @@ is.
 - **A unit inside a stage is reached through the stage and the unit.** A
   step of a stage prints the command that posts, and that command names
   the stage and the unit, or the request of a review as below:
-  `katai message post <file> --stage plan --unit 41`. The message goes
+  `katai message post <file> --stage plan --work-unit 41`. The message goes
   into that unit and belongs to the run of that stage. So a post is
   inside a stage exactly where its command names one, and the program
   guesses nothing from what else the session has open.
 - **A post names the unit that it goes into, or starts one.**
   `katai message post notes.md` starts a unit, titled by the message's
-  title, and prints its number. Each post without `--unit` starts a new
+  title, and prints its number. Each post without `--work-unit` starts a new
   unit, and so does a later post of the same session (owner, 2026-12-22).
-  `--unit 44` posts into unit 44, from the session that started it, from
+  `--work-unit 44` posts into unit 44, from the session that started it, from
   another session, after a clear, and from the other agent.
 - **One option names a unit in every command that names one**,
-  `--unit <number>`, whether the unit holds work items or not (owner,
-  2026-12-22). `katai unit view --unit 41` prints a unit with work items as
-  it prints any other.
-- For a post, two cases are faults: `--stage` without `--unit`, and
-  `--unit` without `--stage` for a unit that holds a run of a stage, such
+  `--work-unit <work-unit>`, as record
+  [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md) says.
+- For a post, two cases are faults: `--stage` without `--work-unit`, and
+  `--work-unit` without `--stage` for a unit that holds a run of a stage, such
   as a seed without a brief or `setup` typed alone. A post binds its unit
   to the session that posts, so such a post would take the owner's replies
   away from the stage's session.
@@ -383,10 +382,10 @@ the commit or the checkout is gone
   unit has no title yet. The
   owner's own words have a first line of their own,
   `katai: reply 01a2a1c4-0e88-7d15-b6a2-93f04c1e7b28, the owner's own words in unit 44, "Review server"`,
-  and `katai unit view` prints them. The pushed text holds that first
+  and `katai work-unit view` prints them. The pushed text holds that first
   line and the command that prints the reply. In a unit with a stage it
   ends with one more line, the command that resumes the unit where it
-  stands then: `katai step <stage> start --unit <number>`
+  stands then: `katai step <stage> start --work-unit <work-unit>`
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). It
   prints the step that the run is at, so that a session that was compacted
   or cleared can go on. A session that nothing was pushed to reads a
@@ -424,11 +423,11 @@ The owner picked it: "A comment stays on the revision that you read"
 
 ## Rejected alternatives
 
-- Later posts of a session without `--unit` joining the unit of its
+- Later posts of a session without `--work-unit` joining the unit of its
   earlier post. Rejected by the owner (2026-12-22): it guesses the unit
   that the session did not name. What he gives up: a session that posts
-  again without `--unit` starts a second unit.
-- Two ways to address a unit, `--unit` for a unit with work items and a
+  again without `--work-unit` starts a second unit.
+- Two ways to address a unit, `--work-unit` for a unit with work items and a
   bare number for any other, each a fault where the other was meant.
   Rejected by the owner, who picked one option (2026-12-22). What he gives
   up: a post outside a stage that gives another number by mistake reaches
@@ -510,7 +509,7 @@ The owner picked it: "A comment stays on the revision that you read"
 
 ## Consequences
 
-- A session that posts again without `--unit` starts a new unit, and the
+- A session that posts again without `--work-unit` starts a new unit, and the
   owner sees its words in two units.
 - A stage's text says how its message is written. A step that asks prints
   the shared rules for asking

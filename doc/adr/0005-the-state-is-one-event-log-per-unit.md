@@ -70,8 +70,9 @@ full: "it's not just "unit" it's "work unit", if fully named. just like
 "item" is shorthand for "work item"", and picked "Code and stored names"
 (owner, 2026-12-22). So the code says `WorkUnit` and `work_unit`, as it
 says `WorkItem`, and a bare `Unit` cannot be read as the unit type of the
-language. What a person or a session types and reads, `--unit`, `katai
-unit list` and the documents, keeps "unit".
+language. What a person or a session types writes the word out too, as
+`--work-unit` and `katai work-unit list` (owner, 2026-12-24). The documents
+may say "unit" in prose.
 
 ## Decision
 
@@ -176,7 +177,7 @@ how a file is written.
   | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places                                                                                                                                                         |
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                                                                            |
   | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the repository state where the call read it, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
-  | a unit, for work items | the owner set a status with `katai state set`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+  | a unit, for work items | the owner set a status with `katai work-unit set-status` or `katai work-item set-status`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
   | the root log           | a command started something in a repository for the first time; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                                                  |
 
   The kinds that the program has are `repository_seen`,
@@ -374,8 +375,8 @@ how a file is written.
 
 - **The logs are the only state on disk.** No file beside a log holds the
   state written out, for a unit or for a list of units. A person or a
-  session reads where a unit stands with `katai unit view`, and which
-  unit a folder holds with `katai unit list`, both from the state in
+  session reads where a unit stands with `katai work-unit view`, and which
+  unit a folder holds with `katai work-unit list`, both from the state in
   the server's memory (owner, 2026-12-14).
 
 ### The settings
@@ -517,10 +518,10 @@ how a file is written.
   are as slow as one sync of the disk.
 - No list on the web is a query. Each is code over the state in memory.
 - A log that someone changes by hand can make its unit unreadable, and
-  the server says which line. A wrong state is still repaired with
-  `katai state set`
+  the server says which line. A wrong status is still repaired with
+  `katai work-unit set-status` or `katai work-item set-status`
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)),
-  which appends an event, and not with an editor.
+  which append an event, and not with an editor.
 - A lost log loses what happened in its unit, while the artifacts and
   the text of every answer stay in the folder. A backup of `<data>` holds
   everything.

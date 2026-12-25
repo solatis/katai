@@ -21,8 +21,8 @@ katai also carried words of their own for what now is the step engine.
   `katai-plan`, `katai-build`, `katai-retrospective` and `katai-merge`.
   Each skill runs `katai step <stage> start`, and `katai-start-next` runs
   `katai step seed start --next yes`. The skill of a later stage runs it
-  with `--unit <unit>`, which the session fills (owner, 2026-12-22). The
-  skill `katai-setup` stays (owner, 2026-12-20).
+  with `--work-unit <work-unit>`, which the session fills (owner, 2026-12-22).
+  The skill `katai-setup` stays (owner, 2026-12-20).
 - **The names of the steps, the files and the statuses are those of the
   stages document** ([stages.md](../stages.md)). Names that two stages share
   name the same act in both: `clarify`, `verify`, `review`, `revise`,
@@ -84,7 +84,7 @@ The steps:
 | `shape`                                                                                                                  | seed             | `breakdown`         | The field's word for cutting work into pieces. "Shape" meant three things.                                                                                               |
 | `challenge` (seed), `questions` (plan)                                                                                   | seed, plan       | `clarify`           | One name for one act in two stages: the field says clarification of requirements.                                                                                        |
 | `report`                                                                                                                 | seed             | `brief`             | It writes the brief.                                                                                                                                                     |
-| `unit`                                                                                                                   | plan, postmortem | none                | The session names the unit with `--unit`, and `start` lists no unit (owner, 2026-12-22).                                                                                 |
+| `unit`                                                                                                                   | plan, postmortem | none                | The session names the unit with `--work-unit`, and `start` lists no unit (owner, 2026-12-22).                                                                            |
 | `write`                                                                                                                  | plan             | `draft`             | It writes plans whose status is `draft`.                                                                                                                                 |
 | `answers`                                                                                                                | plan             | none                | The program keeps a setting when it is answered. A change to the repository's own documents that the brief asks for is a commit of the first plan, which `draft` writes. |
 | `check` (plan), `checks` (build)                                                                                         | plan, build      | `verify`            | One name in both. "Checks" is also GitHub's word for the results of CI.                                                                                                  |

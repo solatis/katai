@@ -78,13 +78,13 @@ second delivery of one reply from a new reply. The third is in record 0006.
   ```
   katai: reply 01a25549-5698-7c3a-9d41-5e0b6f2a8c17 to message 01a2553e-2010-7b22-8f03-2d9c41a7e650, "The cursor of the feed", in unit 41, "Paging for the feed"
   Read it: katai message view 01a2553e-2010-7b22-8f03-2d9c41a7e650
-  Then run: katai step plan start --unit 41
+  Then run: katai step plan start --work-unit 41
   ```
 
 - **The second line is the command that prints the reply.** For a reply to
   a message it is `katai message view` with the message's id. For the
   owner's own words in a unit, which answer no message, it is
-  `katai unit view --unit <unit>`. The rule that approves katai's
+  `katai work-unit view --work-unit <work-unit>`. The rule that approves katai's
   commands covers both
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)),
   and the session reads no file outside its own folders.
@@ -93,7 +93,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   when the reply is queued, so its last line fits where the unit stands
   then.
 - **In a unit the text ends with one line, the command that
-  resumes the unit**: `katai step <stage> start --unit <number>`. The
+  resumes the unit**: `katai step <stage> start --work-unit <work-unit>`. The
   stage is the one that the unit is in when the text is leased, also where
   the reply answers a message of an earlier stage or is the owner's own
   words. A unit with no run in flight gets no such line. The command
@@ -119,7 +119,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   says which session that is.
 - **An assignment tells the session.** When the owner assigns a unit,
   the program pushes one line to the new session, which names the unit
-  and the command that prints it, `katai unit view`. The line goes
+  and the command that prints it, `katai work-unit view`. The line goes
   before the replies of the unit that are queued. It is delivered as a
   reply is: the event of the assignment queues it, its first line names
   the id of that event, and its delivery is an event. A post that moves a
@@ -370,9 +370,9 @@ second delivery of one reply from a new reply. The third is in record 0006.
   runs**: the one that a pushed text names, or one that the session runs by
   itself where nothing was pushed
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-  `katai unit list` names the units with what is open in each and with
+  `katai work-unit list` names the units with what is open in each and with
   the count of replies that are not read, and it prints no reply.
-  `katai unit view` and `katai message view` print the messages and the
+  `katai work-unit view` and `katai message view` print the messages and the
   replies in full, each with the path of its file.
 - **For the session that holds the unit, a view prints each reply that
   waits as new, and that print is the read.** A reply waits while its
@@ -417,7 +417,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   little time at the session's end, and a process that is killed tells
   nothing. The unit then stays with a session that is gone, and its
   replies are named as not delivered. The next post of the session that
-  follows into that unit, with `--unit`, takes the unit, or its next
+  follows into that unit, with `--work-unit`, takes the unit, or its next
   `start` of a stage of the unit, or the owner assigns it.
 - **Never reached.** A reply is in the state whatever happens to its
   delivery, and the list of what waits names it as not delivered
@@ -587,7 +587,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   and a reply that was delivered is not yet in the model's turn. The web
   shows that as delivered and not read.
 - For the owner's own words in a unit the pushed text names
-  `katai unit view`, which prints the whole unit with the new reply
+  `katai work-unit view`, which prints the whole unit with the new reply
   marked. A view that prints only what is new comes with a unit whose
   length makes that hurt.
 - In Codex a cleared session's reply goes to the thread of Codex that was

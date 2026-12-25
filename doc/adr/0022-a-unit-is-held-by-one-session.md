@@ -52,8 +52,8 @@ A session is the pair of an agent and the agent's own id
   good" (2026-12-08).
 - **The `start` of a stage takes the unit** (owner, 2026-12-08), where it
   begins a run or picks one up. A `start` that is refused, or that is an
-  error of the call, such as a later stage's `start` without `--unit`, takes
-  nothing, and the session keeps the unit that it holds. A `start` by the
+  error of the call, such as a later stage's `start` without `--work-unit`,
+  takes nothing, and the session keeps the unit that it holds. A `start` by the
   session that already holds the unit moves nothing.
 - **The owner can assign a unit to another session, on the web**, also to
   one of the other agent: "It is driven by the UI / user, the user can assign
@@ -147,8 +147,8 @@ A session is the pair of an agent and the agent's own id
   unit's replies waiting until a session takes it up. Record
   [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)
   says which runs end when their session starts another.
-- A session that passes `--stage` and `--unit` by its own choice posts into
-  that unit, and holds it from then on.
+- A session that passes `--stage` and `--work-unit` by its own choice posts
+  into that unit, and holds it from then on.
 - Two sessions that call steps of one run can cross, and the unit goes back
   and forth between them with each post and each `start`. The view of the
   unit names the session that holds it and the session that called the last

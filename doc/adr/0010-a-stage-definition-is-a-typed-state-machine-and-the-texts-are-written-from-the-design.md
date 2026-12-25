@@ -47,8 +47,8 @@ names in record
   call that the run does not offer gets a refusal, whose template lies
   there. A call whose step or options do not parse gets an error of the
   call before any stage answers it. So does a call that lacks an option
-  that it requires, such as a later stage's `start` without `--unit`, whose
-  error tells the session to pass the number that it was given (owner,
+  that it requires, such as a later stage's `start` without `--work-unit`,
+  whose error tells the session to pass the number that it was given (owner,
   2026-12-22). Each of them tells the session how to recover (owner,
   2026-12-21). A refusal carries its finished text and, where the session
   can go on by a call of the run, those calls. The text for a call that the
@@ -195,7 +195,7 @@ names in record
   `handover`.** The step has the session write a handover note for the
   next session, with what it learned that no file of the unit holds. It
   then starts the next stage with
-  `katai step <next stage> start --unit <unit>`, in a fresh session where
+  `katai step <next stage> start --work-unit <work-unit>`, in a fresh session where
   the session has the handover and else in the same one. The unit
   comes along with the handover, which is a clear, and a session that the
   owner started by hand takes it with its `start`
@@ -297,9 +297,9 @@ names in record
 ## Consequences
 
 - The unit is no option of a stage, and no stage declares an option named
-  `unit`. The command layer resolves `--unit` to its run before the step
-  engine answers, and each printed command carries `--unit` from the print
-  of a step on. A stage's option of that name would clash with it.
+  `work-unit`. The command layer resolves `--work-unit` to its run before the
+  step engine answers, and each printed command carries `--work-unit` from
+  the print of a step on. A stage's option of that name would clash with it.
 - The run's state, a call's options and a transition's values have one
   type, so a function that takes two of them, such as the one that returns
   the run state that a call sees, tells them apart only by the names of its

@@ -95,45 +95,46 @@ picked the words "Thread, message, reply", and 2026-12-22, who renamed
 the thread to unit):
 
 ```
-katai message post <file.md> [--unit <unit>] [--revises <message>]
+katai message post <file.md> [--work-unit <work-unit>] [--revises <message>]
                                                   realtime: post, print the message's id, return
-katai message post <file.md> --stage <stage> --unit <unit>
+katai message post <file.md> --stage <stage> --work-unit <work-unit>
                                                   the same inside a stage, as a step prints it
 katai message post <file.md> --for-review <id>
                                                   a review that a step asked for, as the step prints it
 katai message view <message>                      manual: one message and each reply to it
-katai unit list [--all] [--ended]                 manual: the active units of this repository, or of all,
+katai work-unit list [--all] [--ended]            manual: the active units of this repository, or of all,
                                                   with title, stage and step; --ended adds the units whose runs ended
-katai unit view --unit <unit> [--repo <path>]
+katai work-unit view --work-unit <work-unit> [--repo <path>]
                                                   manual: a unit's messages and replies, in order;
                                                   --repo reads the unit of another repository
 ```
 
-The owner picked the four commands by their names. The options were added
-after two attacks on the design, because a unit must not be
+The owner picked the four commands by their names. Every command and option
+writes the words `work-unit` and `work-item` in full (owner, 2026-12-24). The
+options were added after two attacks on the design, because a unit must not be
 reached by mistake
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). One option
-names a unit in every command that names one, `--unit <unit>`, with the
-unit's number, whether or not the unit holds work items (owner,
+names a unit in every command that names one, `--work-unit <work-unit>`, with
+the unit's number, whether or not the unit holds work items (owner,
 2026-12-22). A command that names a message or a review's request,
 `katai message view <message>` and `--for-review <id>`, names it by its
 id, and the server finds its unit. Nothing else names a unit: it has a
 title for the owner, which no command takes. The session always names the
-unit that a call works on, by `--unit` or by such an id, and katai never
+unit that a call works on, by `--work-unit` or by such an id, and katai never
 picks one for it. No call finds, derives or guesses a unit that the
 session did not name, and no `start` offers a list to pick from (owner,
-2026-12-22). `katai unit list` is a reader that the session runs when it
+2026-12-22). `katai work-unit list` is a reader that the session runs when it
 wants to look, and the session chooses. Only the calls that make a unit
 name none: the seed's `start`, the `start` of `setup` typed alone, which
 means that the owner typed the skill of `setup` and no other stage led to
-it, and a post without `--unit`. `katai step codebase-analysis <step>` has no unit. No
+it, and a post without `--work-unit`. `katai step codebase-analysis <step>` has no unit. No
 command exists only to take a unit or to hand one on. Record
 [0022](0022-a-unit-is-held-by-one-session.md) says which session holds a
 unit.
 
 Each repository counts its units from 1, so a number names a unit of one
 repository. That is the repository of the folder that the command runs in,
-or for `katai unit view` the one that `--repo <path>` names (owner,
+or for `katai work-unit view` the one that `--repo <path>` names (owner,
 2026-12-24):
 
 - The path is that of a folder, because a repository is known by the folder
@@ -145,7 +146,7 @@ or for `katai unit view` the one that `--repo <path>` names (owner,
 - Where the folder is gone, katai compares the path with the paths of the
   repositories that it has recorded, so the units of a checkout that was
   moved or deleted can still be read.
-- `katai unit list --all` prints the path of each repository.
+- `katai work-unit list --all` prints the path of each repository.
 - No other command takes `--repo`. A session posts into, and runs the steps
   of, the units of its own repository only
   ([0022](0022-a-unit-is-held-by-one-session.md)).
@@ -153,9 +154,9 @@ or for `katai unit view` the one that `--repo <path>` names (owner,
 Steps, which only the stages use:
 
 ```
-katai step <stage> start [--unit <unit>] [--<option> <value>]...
+katai step <stage> start [--work-unit <work-unit>] [--<option> <value>]...
                                                  start or resume a run, and print the step that it is at
-katai step <stage> <step> [--unit <unit>] [--<option> <value>]...
+katai step <stage> <step> [--work-unit <work-unit>] [--<option> <value>]...
                                                  print that step, as the command of a transition names it
 katai status                                     the server that it reached, with its address,
                                                  katai version, API version and data folder,
@@ -218,22 +219,23 @@ with the session").
   or create friction" (owner, 2026-12-08).
 - A message goes into a unit. A step of a stage prints the command that
   posts, with the stage and the unit, as
-  `katai message post <file> --stage plan --unit 41`, and the
+  `katai message post <file> --stage plan --work-unit 41`, and the
   message goes into the unit. A review that a step asks for is
   posted with the id of that request,
   `katai message post <file> --for-review 01a2553e-29b8-7c3a-9d41-5e0b6f2a8c17`,
   from which the server
   knows the stage and the unit. A post is inside a stage exactly where
   its command names a stage or such a request. Outside a stage the session
-  names the unit with `--unit`. A post without it starts a new unit, and
+  names the unit with `--work-unit`. A post without it starts a new unit, and
   so does a later post of the same session (owner, 2026-12-22). A post
   outside a stage into a unit that holds a run of a stage is refused as a
   fault, because the post would take the unit and its replies away from
   the stage's session
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - A step ends with the command of each way it can end, as in the first
-  katai. The command is `katai step plan review --unit <unit>`, where the
-  first katai has `python3 "<path>/step.py" review --unit <unit>`. The
+  katai. The command is `katai step plan review --work-unit <work-unit>`,
+  where the first katai has
+  `python3 "<path>/step.py" review --unit <unit>`. The
   word `step` stands in front, because `katai plan review` read as a
   command that reviews something, where it prints the plan stage's step
   named `review`.
@@ -248,7 +250,7 @@ with the session").
   the answer. A call whose answer is lost on
   the way back may have done its work
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
-- A later stage's `start` without `--unit` is an error of the call, which
+- A later stage's `start` without `--work-unit` is an error of the call, which
   exits 2 and changes nothing
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   The owner types the skill, the session passes the number, and the owner
@@ -256,9 +258,9 @@ with the session").
   it was given: a handover note, the last line of a pushed text, or a
   command that a step printed. A resumed session has it from its own
   context. After a crash, the owner tells a new session in words what to
-  restart, and the session looks the unit up with `katai unit list`, which
-  by default lists the active units with their title, stage and step, and
-  `katai unit view` (owner, 2026-12-22). The session chooses, and katai
+  restart, and the session looks the unit up with `katai work-unit list`,
+  which by default lists the active units with their title, stage and step,
+  and `katai work-unit view` (owner, 2026-12-22). The session chooses, and katai
   chooses nothing. No `start` lists the units that wait or asks the owner
   which unit, as the first katai's `start` did (Rejected alternatives).
 - The owner types a skill by its name, as `/katai-start` in Claude Code
@@ -326,13 +328,17 @@ with the session").
   the first line of the parser's message. Rejected by the owner, who
   picked "Keep the parser's block" (2026-12-15): its usage text helps the
   person who mistyped.
-- Two ways to name a unit, `--unit` for a unit with work items beside a
+- Two ways to name a unit, `--work-unit` for a unit with work items beside a
   bare `<thread>` for any other, each a fault where the other was meant,
   and "thread" for the container beside "unit" for a thread with work
   items. Rejected by the owner, who picked one option and then "Docs and
   code" for the one word "unit" (2026-12-22). What he gives up: no command
   refuses a number where the session meant another unit, except a post
   outside a stage into a unit of a stage.
+- `--unit`, `katai unit list` and `katai unit view`. Rejected by the owner
+  (2026-12-24), because "unit" and "item" alone are ambiguous and conflict
+  with other words. `katai state set` went with them, because "state" does
+  not say whose status is set. What he gives up: shorter commands.
 - A later stage's `start` that finds the unit that waits for that stage,
   derives it where one waits, and lists several with the command of each.
   The first katai's `start` asked the owner "which unit" where several
@@ -391,7 +397,7 @@ with the session").
   the user's own instruction to the agent.
 - The commands of the adapter and of the owner follow the same pattern:
   `katai session next`, `katai models set`,
-  `katai state set`.
+  `katai work-item set-status`.
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.

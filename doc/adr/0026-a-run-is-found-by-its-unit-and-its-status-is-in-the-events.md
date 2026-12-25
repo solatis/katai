@@ -35,9 +35,10 @@ builds where everything stands from them
   owner's approval
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - **No session edits a status.** Where a status is wrong, the owner sets it
-  in a terminal with `katai state set`, which is an event too. That command
-  refuses to run where its environment names a session of an agent, which
-  keeps a session from using it by mistake.
+  in a terminal, with `katai work-unit set-status` for the brief or the
+  lessons and with `katai work-item set-status` for a work item. Each is an
+  event too. Both commands refuse to run where their environment names a
+  session of an agent, which keeps a session from using them by mistake.
 - **A step invoked also carries what the step changed about the unit.** It
   carries the whole list of the unit's work items, in landing order, where
   it changed anything about them, and no list where it changed nothing
@@ -61,14 +62,14 @@ builds where everything stands from them
 ### A run
 
 - **A run is found by its unit and its stage.** A call that names a unit
-  with `--unit` reaches the run of that unit's stage. A unit is named by its
+  with `--work-unit` reaches the run of that unit's stage. A unit is named by its
   number, which it has from its first command. The session names it, and
   katai picks none
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **Every command that a step prints names the unit by its number**,
-  `--unit 41`, so a session that worked on two seeds reaches each, and so
+  `--work-unit 41`, so a session that worked on two seeds reaches each, and so
   does a session that follows another after a clear.
-- **The seed's `start` without `--unit` is what `katai-start` runs.** It
+- **The seed's `start` without `--work-unit` is what `katai-start` runs.** It
   starts a run and makes the unit at once, with a number and no title, and
   the session titles it at the step where the work is understood
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
@@ -80,7 +81,7 @@ builds where everything stands from them
   archives it when its run ends** (owner, 2026-12-20). `setup` typed alone
   means that the owner typed the skill of `setup` and no other stage led to
   it. That unit holds no work item. A post and a view name it by its number
-  with `--unit`, and a `start` that names it is refused, as below.
+  with `--work-unit`, and a `start` that names it is refused, as below.
 - **A seed run without a brief, and a run of `setup` typed alone, also end
   before their last step when their session starts or picks up another
   run**, as a session does after it was cleared, and the program archives
@@ -90,7 +91,7 @@ builds where everything stands from them
   unfinished seed.** An unfinished seed is a seed run without a brief that
   has not ended.
 - **A session takes up an unfinished seed only by
-  `katai step seed start --unit 41`**, and no `start` names it to a session
+  `katai step seed start --work-unit 41`**, and no `start` names it to a session
   (owner, 2026-12-22). That command binds the unit to the session that calls
   and prints the replies that wait in it
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
@@ -102,7 +103,7 @@ builds where everything stands from them
   unit.**
 - **The codebase analysis makes no unit and keeps no state** (owner,
   2026-12-20).
-- **A later stage's `start` without `--unit` is an error of the call**
+- **A later stage's `start` without `--work-unit` is an error of the call**
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   and katai looks for no unit that waits for that stage (owner, 2026-12-22).
 - **A `start` that names a unit whose run of the stage is not finished picks
@@ -200,16 +201,17 @@ builds where everything stands from them
 - Two seeds in one checkout each have a unit and a run of their own, where
   the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id that
-  the program cannot tie to the old one. Its `start` without `--unit` makes
+  the program cannot tie to the old one. Its `start` without `--work-unit` makes
   a new seed unit, and katai names no unfinished seed to it (owner,
   2026-12-22). The session takes the old seed up only by
-  `katai step seed start --unit 41`, with a number that it was given or that
-  it found in `katai unit list` from the owner's words. Taking it up ends
+  `katai step seed start --work-unit 41`, with a number that it was given or that
+  it found in `katai work-unit list` from the owner's words. Taking it up ends
   the new seed run, and the program archives that run's unit. Without the
   number the old seed stays, with its replies waiting, until a session takes
   it up or the owner archives it. A `setup` typed alone that such a session
   left stays until the owner archives its unit.
-- A session can still write a state on purpose, with `katai state set` in an
+- A session can still write a status on purpose, with
+  `katai work-unit set-status` or `katai work-item set-status` in an
   environment that it emptied.
 - A run no longer belongs to a checkout's path alone. Two sessions that call
   steps of one unit write one run, and each event names the session that

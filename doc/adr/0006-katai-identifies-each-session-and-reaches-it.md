@@ -126,7 +126,7 @@ and where the module could not tell a change, is in
 - **Cleared.** In Claude Code the module tells the program that the new id
   follows the old one, and the unit of the old one goes to the new one. In
   Codex the program does not learn of the clear (read). The session that
-  follows holds the unit from its next post into it with `--unit`, or
+  follows holds the unit from its next post into it with `--work-unit`, or
   from its next `start` of a stage of the unit.
 - **The handover between two stages.** In Claude Code the handover
   replaces the conversation in its process, which is a clear, so the

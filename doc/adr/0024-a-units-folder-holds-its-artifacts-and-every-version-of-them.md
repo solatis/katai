@@ -188,9 +188,9 @@ lies in the same folder
 - **Links by name beside the folders**, as `by-name/0041-feed-paging`, which
   the owner picked first and record 0005 held for some hours. Rejected by
   him: they rest on what a filesystem offers, which differs on Windows, and
-  `katai unit list` already says the same.
+  `katai work-unit list` already says the same.
 - **A file per name that points to the folder.** Rejected: it repeats what
-  `katai unit list` says.
+  `katai work-unit list` says.
 - **A random short id for a unit**, as `7c3f9a`. It is found by a search and
   needs no counting. Rejected by the owner, who picked the number: the
   folders then sort by age.
@@ -292,7 +292,7 @@ lies in the same folder
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
   Nothing removes a unit's folder.
 - The folders of units are numbers. Someone who lists a repository's folder
-  sees numbers, and `katai unit list` says which number is which unit.
+  sees numbers, and `katai work-unit list` says which number is which unit.
   Nothing in the storage rests on a link or on another feature of one
   filesystem.
 - A message that was posted outside a stage and whose answer was lost on the
