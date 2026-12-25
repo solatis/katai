@@ -469,14 +469,18 @@ fn append_and_check(
     prop_assert_eq!(log.end(), fs::metadata(log.path()).unwrap().len());
     prop_assert_eq!(r.at, origin.0);
     prop_assert_eq!(&r.meta, &meta_expected(Some(u), origin));
-    // The digest has a test of its own, on bytes whose SHA-256 is
-    // published.
-    let named: Vec<_> = r.files.iter().map(|f| (f.path.clone(), f.size)).collect();
+    // The digest itself is tested in `event/tests.rs`, on bytes whose
+    // SHA-256 is published, by
+    // `a_line_is_written_with_the_names_that_the_record_shows`.
     let brought: Vec<_> = expected
         .iter()
-        .map(|(p, b)| (p.clone(), b.len() as u64))
+        .map(|(p, b)| FileRef {
+            path: p.clone(),
+            size: b.len() as u64,
+            sha256: Sha256Hex::of(b),
+        })
         .collect();
-    prop_assert_eq!(named, brought);
+    prop_assert_eq!(&r.files, &brought);
     Ok((log, r, expected))
 }
 

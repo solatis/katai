@@ -947,7 +947,8 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     };
     // Each row puts its own text in the place of `KIND`, `EFFORT` and `DATA`.
     // The digest is the published SHA-256 of `abc` (FIPS 180-2, appendix
-    // B.1).
+    // B.1). The event takes its digest from `Sha256Hex::of`, because no other
+    // test compares that function with a published value.
     let line_with_every_part = concat!(
         r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
         r#""kind":"KIND","v":1,"#,
