@@ -503,8 +503,8 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // make the truncation fail, as in the start's test
     // `a_log_that_cannot_be_truncated_damages_its_work_unit_and_reports_its_missing_files_on_disk`.
     //
-    // 1. It starts a unit, which makes the unit's log and appends its
-    //    `WorkUnitStarted` event.
+    // 1. It writes the log of a unit before the start, so the synced offset
+    //    is the one that the start loaded the log to.
     // 2. It writes a whole line and half a line after the synced offset,
     //    makes an append fail on an existing path, and checks that the log
     //    holds only the line of step 1 again.
@@ -521,16 +521,15 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // 7. It leaves bytes again and makes the truncation fail, closes, and
     //    checks that the writer names the log and the synced offset.
 
-    // 1. start a unit
+    // 1. load the unit at the start
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
+    let u = work_unit_of_feed(1);
+    let path = work_unit_log_path(data, &u);
+    let first = a_work_unit_started(&u, Vec::new());
+    write_log(&path, std::slice::from_ref(&first), b"");
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
-    let first = rt
-        .block_on(logs.start_work_unit("feed-518cce", an_origin()))
-        .unwrap();
-    let u = first.meta.work_unit.clone().unwrap();
-    let path = work_unit_log_path(data, &u);
     let after_first = fs::read(&path).unwrap();
 
     // 2. leave bytes, fail and check the truncation
@@ -606,6 +605,12 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     assert_eq!(
         truncations_failed,
         vec![(path.clone(), after_third.len() as u64)]
+    );
+    // `open_log` truncates the log and then opens it to append. The error
+    // shows that the truncation of the half line is the step that failed.
+    assert!(
+        matches!(warnings[0].error, LogError::NotTruncated { .. }),
+        "{warnings:?}"
     );
 }
 
