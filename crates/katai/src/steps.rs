@@ -29,7 +29,9 @@ use askama::Template;
 use crate::adapter::Capabilities;
 use crate::slug::Slug;
 use crate::stage_settings::SettingDefinition;
-use crate::typed_key::{DynValue, TextSerializable, TypedKey, UntypedKey};
+use crate::typed_key::{
+    DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
+};
 
 pub mod format;
 pub mod test_stage;
@@ -758,28 +760,25 @@ pub fn parse_call<S: StageDefinition>(
     let mut state = RunState::default();
 
     // 1. parse each option
-    for (name, text) in options {
-        let Some(p) = params.iter().find(|p| p.key.name == name) else {
-            return Err(CallError::UnknownOption {
+    let keys: Vec<_> = params.iter().map(|p| p.key).collect();
+    for found in find_keys_by_name(&keys, options) {
+        let (key, text) = found.map_err(|e| match e {
+            KeyLookupError::UnknownKey { name, value } => CallError::UnknownOption {
                 target: target_name(t),
-                option: name.clone(),
-                value: text.clone(),
-            });
-        };
-        // A second value would replace the first without a word, so the
-        // call is refused instead.
-        if state.0.contains_key(p.key.name) {
-            return Err(CallError::DuplicateOption {
-                option: name.clone(),
-                value: text.clone(),
-            });
-        }
-        let v = (p.key.parse)(text).ok_or_else(|| CallError::InvalidValue {
-            option: p.key.name,
-            value: text.clone(),
-            choices: (p.key.choices)(),
+                option: name,
+                value,
+            },
+            KeyLookupError::DuplicateKey { name, value } => CallError::DuplicateOption {
+                option: name,
+                value,
+            },
         })?;
-        state.0.insert(p.key.name, (p.key.attributes, v));
+        let v = (key.parse)(text).ok_or_else(|| CallError::InvalidValue {
+            option: key.name,
+            value: text.to_owned(),
+            choices: (key.choices)(),
+        })?;
+        state.0.insert(key.name, (key.attributes, v));
     }
 
     // 2. require the options
