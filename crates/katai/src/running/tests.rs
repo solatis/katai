@@ -1469,17 +1469,21 @@ proptest! {
 
     #[test]
     fn a_step_keeps_each_changed_artifact_and_names_every_artifact_on_disk(
+        earlier_runs in drawn_runs(),
         steps in prop::collection::vec(drawn_artifact_step(), 1..=MAX_ARTIFACT_STEPS),
     ) {
         // The test changes the artifacts of one unit before each step, and
         // compares what the step's event names with the artifacts that it
         // wrote and with the copies that the earlier events named.
         //
-        // 1. We start a unit with two runs, and put a message and a draft
-        //    into its folder, which are no artifacts.
+        // 1. We start a unit, append the drawn runs, of which some end, and
+        //    check that the unit holds them, also after a restart. We start
+        //    two more runs, and put a message and a draft into the unit's
+        //    folder, which are no artifacts.
         // 2. For each step we restart the server where the step says so,
-        //    write the artifacts and the leftover of a crash, and append the
-        //    step with the versions of its artifacts.
+        //    which leaves the unit as it was. We write the artifacts and
+        //    the leftover of a crash, and append the step with the versions
+        //    of its artifacts.
         // 3. We check that the names of each artifact's copies sort in the
         //    order of the steps that made them, and that every copy still
         //    has its text.
@@ -1488,12 +1492,34 @@ proptest! {
         let rt = Runtime::new().unwrap();
         let (mut logs, mut _panicked) = started(&rt, data);
 
-        // 1. start a unit with two runs
+        // 1. start a unit with its runs
         let first = rt
             .block_on(logs.start_work_unit("feed-518cce", an_origin()))
             .unwrap();
         let u = first.meta.work_unit.clone().unwrap();
         let folder = work_unit_folder(data, &u);
+        let unit = |logs: &RunningLogs| {
+            rt.block_on(query(&work_unit_queries(logs, &u), WorkUnitQuery::Started))
+                .unwrap()
+                .expect("the test started the unit")
+        };
+        let mut expected = Vec::new();
+        for r in &earlier_runs {
+            let started = rt.block_on(append_run_event(&logs, &u, r.started.clone().into()));
+            let id = RunId::started_by(&started).expect("the event starts a run");
+            for e in r.events_after_start(id) {
+                rt.block_on(append_run_event(&logs, &u, e));
+            }
+            expected.push(r.run(id));
+        }
+        let held = unit(&logs);
+        prop_assert_eq!(held.start_event_id, first.id);
+        prop_assert_eq!(&held.runs, &expected);
+        // A restart leaves the unit as it was, also where its last run
+        // ended, or all of them, as between two stages.
+        rt.block_on(join_all_tasks(logs.close()));
+        (logs, _panicked) = started(&rt, data);
+        prop_assert_eq!(unit(&logs), held);
         let runs = ["plan", "build"].map(|stage| {
             let start = RunStarted {
                 stage: stage.to_owned(),
@@ -1513,8 +1539,10 @@ proptest! {
         let mut at = an_origin().at;
         for s in &steps {
             if s.restarts {
+                let before = unit(&logs);
                 rt.block_on(join_all_tasks(logs.close()));
                 (logs, _panicked) = started(&rt, data);
+                prop_assert_eq!(unit(&logs), before);
             }
             s.write(&folder);
             leftovers.extend(s.write_leftover(&folder));
