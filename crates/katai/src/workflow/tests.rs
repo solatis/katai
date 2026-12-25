@@ -128,14 +128,14 @@ fn stages_are_listed_by_name_in_workflow_order() {
     );
 }
 
+// The drawn tests below cover the units with a planned brief and a work item
+// without an approved plan, and those with recorded lessons.
 #[test]
 fn each_combination_of_statuses_gives_its_stage() {
     let seeded = &[BriefStatus::Seeded];
     let waiting = &[LessonsStatus::Waiting];
     // Each row has a name, a unit, the slugs of its work items with passing
-    // checks and the stage that the unit waits for. The drawn tests below
-    // cover the units with a planned brief and a work item without an
-    // approved plan, and those with recorded lessons.
+    // checks and the stage that the unit waits for.
     let rows: [(&str, WorkUnit, &[&str], Option<WorkflowStage>); 13] = [
         (
             "no brief, and the seed runs",
