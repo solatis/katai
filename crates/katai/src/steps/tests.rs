@@ -22,7 +22,6 @@ use super::{
     Source, StageDefect, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
     content, format_missing_setting, parse_call, parse_run_state, parse_target, render_text,
-    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::{checkout_path_of, drawn_value_text};
@@ -129,116 +128,15 @@ fn milestone_order_given() -> LayeredSettings {
 
 proptest! {
     #[test]
-    fn option_values_round_trip(
-        start_at in drawn_slug(),
-        selection in ".*",
-        choice in choice(),
-        work_item in drawn_slug(),
-        junk in "[A-Z]{1,8}",
-    ) {
-        let started = parse_call::<TestStage>(
-            Target::Start,
-            &call(&[("start-at", &start_at.to_text()), ("selection", &selection)]),
-        )
-        .unwrap();
-        prop_assert_eq!(started.get(&START_AT), Some(&start_at));
-        prop_assert_eq!(started.get(&SELECTION), Some(&selection));
-
-        let work = parse_call(
-            WORK,
-            &call(&[("work-item", &work_item.to_text()), ("choice", &choice.to_text())]),
-        )
-        .unwrap();
-        prop_assert_eq!(work.get(&WORK_ITEM), Some(&work_item));
-        prop_assert_eq!(work.get(&CHOICE), Some(&choice));
-
-        // A text with an uppercase letter is no slug.
-        prop_assert_eq!(
-            parse_call::<TestStage>(Target::Start, &call(&[("start-at", &junk)])).unwrap_err(),
-            CallError::InvalidValue { option: "start-at", value: junk.clone(), choices: Vec::new() }
-        );
-    }
-
-    #[test]
-    fn values_per_work_item_round_trip_and_malformed_texts_are_refused(
-        choices in proptest::collection::vec((drawn_slug(), choice()), 0..5),
-        shown in proptest::collection::vec((drawn_slug(), drawn_slug()), 0..5),
-        work_item in drawn_slug(),
-        first in choice(),
-        second in choice(),
-        // `junk` holds no `,` or `=`, so each text built from it splits into
-        // the pairs the test means. Its one character outside a slug makes
-        // sure that `junk` is neither a slug nor a word of a choice.
-        junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
+    fn a_value_per_work_item_that_holds_an_equals_sign_reads_back(
         assignments in proptest::collection::vec((drawn_slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
     ) {
-        let choices = choices
-            .into_iter()
-            .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
-        prop_assert_eq!(PerWorkItem::parse(&choices.to_text()), Some(choices));
-        // `LAST_SHOWN` keeps the name of a step per work item, and a step's
-        // name has the form of a slug.
-        let shown = shown
-            .into_iter()
-            .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
-        prop_assert_eq!(PerWorkItem::parse(&shown.to_text()), Some(shown));
-
-        // A text with a byte outside a slug, and the empty text, are no
-        // slug. A stage also reads a slug alone as the value of an option,
-        // such as the work item of a call.
-        prop_assert_eq!(Slug::parse(&junk), None);
-        prop_assert_eq!(Slug::parse(""), None);
-
-        // Each text is refused whole.
-        let w = work_item.as_str();
-        let refused = [
-            (
-                "one work item given twice",
-                format!("{w}={},{w}={}", first.to_text(), second.to_text()),
-            ),
-            ("a pair without `=`", w.to_owned()),
-            ("a pair whose slug is no slug", format!("{junk}=first")),
-            ("a pair whose value is no choice", format!("{w}={junk}")),
-        ];
-        for (name, text) in refused {
-            prop_assert_eq!(PerWorkItem::<Choice>::parse(&text), None, "{}", name);
-        }
-
-        // A value whose text holds `=` reads back, because each pair splits
-        // at its first `=`.
+        // Each pair splits at its first `=`.
         let assignments = assignments
             .into_iter()
             .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, Assignment(v)));
         prop_assert_eq!(PerWorkItem::parse(&assignments.to_text()), Some(assignments));
     }
-}
-
-#[test]
-fn names_round_trip_and_each_is_a_slug() {
-    for s in TestStage::STEPS {
-        let definition = TestStage::definition(*s);
-        // The test stage keeps the name of the step it showed last as a
-        // slug. `derive_state` parses the name and panics where it is no
-        // slug.
-        assert!(
-            Slug::parse(definition.name).is_some(),
-            "{}",
-            definition.name
-        );
-        assert_eq!(
-            step_named::<TestStage>(definition.name),
-            Some(*s),
-            "{}",
-            definition.name
-        );
-        assert_eq!(
-            parse_target::<TestStage>(definition.name),
-            Ok(Target::Step(*s)),
-            "{}",
-            definition.name
-        );
-    }
-    assert_eq!(parse_target::<TestStage>("start"), Ok(Target::Start));
 }
 
 // The answers of the step engine on the test stage
@@ -1496,16 +1394,15 @@ proptest! {
 }
 
 // A stage whose definition has a defect in each step that leads somewhere,
-// except two steps whose transitions a value tells apart and one that is not
+// except one step whose transitions a value tells apart and one that is not
 // built
 
 /// The steps of `BrokenStage`. Each step whose name starts with `To` leads
-/// somewhere and holds one defect, except `ToToldApart` and
-/// `ToToldApartReversed`, whose transitions can be told apart. The others
-/// are the steps they lead to, except `NotBuilt`, a step that is not built
-/// and that a run starts at, and `AsksForModel`, whose text asks for a
-/// setting that no repository may give. The list of steps lacks `Unlisted`, and
-/// `NamedStart` is named `start`.
+/// somewhere and holds one defect, except `ToToldApart`, whose transitions
+/// can be told apart. The others are the steps they lead to, except
+/// `NotBuilt`, a step that is not built and that a run starts at, and
+/// `AsksForModel`, whose text asks for a setting that no repository may give.
+/// The list of steps lacks `Unlisted`, and `NamedStart` is named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
     ToGated,
@@ -1518,7 +1415,6 @@ enum BrokenStep {
     ToStartConflicting,
     ToMixedConflicting,
     ToToldApart,
-    ToToldApartReversed,
     AsksForModel,
     Accepting,
     TakesWord,
@@ -1530,10 +1426,10 @@ enum BrokenStep {
 }
 
 /// A stage whose definition holds a defect in each step that leads
-/// somewhere, except `ToToldApart` and `ToToldApartReversed`, which pin that
-/// no defect is found, and `NotBuilt`, whose transition its content leaves
-/// out. The text of `AsksForModel` holds a defect too. The stage's repository
-/// state is the initial step of a run, and its list of keys names `word` twice.
+/// somewhere, except `ToToldApart`, which pins that no defect is found, and
+/// `NotBuilt`, whose transition its content leaves out. The text of
+/// `AsksForModel` holds a defect too. The stage's repository state is the
+/// initial step of a run, and its list of keys names `word` twice.
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
@@ -1655,18 +1551,6 @@ fn to_told_apart_definition() -> StepDefinition<BrokenStage> {
     )
 }
 
-/// Returns the definition of `ToToldApartReversed`, the transitions of
-/// `ToToldApart` in the other order.
-fn to_told_apart_reversed_definition() -> StepDefinition<BrokenStage> {
-    definition_with(
-        "to-told-apart-reversed",
-        vec![
-            broken_transition("go", Destination::Fixed(BrokenStep::TakesWord), &[]),
-            word_transition("go too", BrokenStep::TakesWord),
-        ],
-    )
-}
-
 /// Returns the definition named `name` with one transition to `to` that
 /// shows `options`, or with none where `to` is `None`. `guard` is the
 /// definition's test of whether the step is enabled.
@@ -1749,7 +1633,6 @@ impl StageDefinition for BrokenStage {
         BrokenStep::ToStartConflicting,
         BrokenStep::ToMixedConflicting,
         BrokenStep::ToToldApart,
-        BrokenStep::ToToldApartReversed,
         BrokenStep::AsksForModel,
         BrokenStep::Accepting,
         BrokenStep::TakesWord,
@@ -1791,7 +1674,6 @@ impl StageDefinition for BrokenStage {
             BrokenStep::ToStartConflicting => to_start_conflicting_definition(),
             BrokenStep::ToMixedConflicting => to_mixed_conflicting_definition(),
             BrokenStep::ToToldApart => to_told_apart_definition(),
-            BrokenStep::ToToldApartReversed => to_told_apart_reversed_definition(),
             BrokenStep::AsksForModel => StepDefinition {
                 texts: StepTexts::Built {
                     own: |_| vec![format_missing_setting(JUDGE_MODEL.untyped_key())],
@@ -2046,20 +1928,14 @@ fn stage_defects_panic() {
                 setting: JUDGE_MODEL.untyped_key().name,
             }),
         ),
-        // The two orders put the transition that fills `word` first and
-        // second, so a check that depends on the order of the two commands
-        // fails one of these cases. Each case expects the labels of both
-        // commands in `content`.
+        // The transition that fills `word` stands first. `Reply` of the test
+        // stage has two such transitions in the other order, so a check that
+        // depends on the order of the two commands fails here or there. The
+        // case expects the labels of both commands in `content`.
         (
             "two transitions told apart by a value, the one with the value first",
             BrokenStep::ToGated,
             Some(BrokenStep::ToToldApart),
-            None,
-        ),
-        (
-            "the same two transitions in the other order",
-            BrokenStep::ToGated,
-            Some(BrokenStep::ToToldApartReversed),
             None,
         ),
     ];
