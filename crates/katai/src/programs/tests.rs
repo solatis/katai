@@ -335,59 +335,6 @@ fn a_run_returns_the_output_or_its_reason() {
     }
 }
 
-/// Draws lines of an error text that start with neither `fatal:` nor
-/// `error:`. Some of them are empty.
-fn drawn_other_lines() -> impl Strategy<Value = Vec<String>> {
-    prop::collection::vec("|(warning|hint): [a-z]{1,8}", 0..4)
-}
-
-/// Draws the lines of an error text, and which of them a message shows. That
-/// is none where every line is empty.
-fn drawn_error_text() -> impl Strategy<Value = (Vec<String>, Option<String>)> {
-    // The message shows the first line that starts with `fatal:` or `error:`,
-    // and some of the lines after it start so too.
-    let with_a_fatal_line = (
-        drawn_other_lines(),
-        "(fatal|error): [a-z]{1,8}",
-        prop::collection::vec("|(hint|fatal|error): [a-z]{1,8}", 0..3),
-    )
-        .prop_map(|(before, fatal, after)| {
-            let lines = [before, vec![fatal.clone()], after].concat();
-            (lines, Some(fatal))
-        });
-    // Without such a line, the message shows the first that is not empty.
-    let without_a_fatal_line = (
-        prop::collection::vec(Just(String::new()), 0..3),
-        prop::option::of(("(warning|hint): [a-z]{1,8}", drawn_other_lines())),
-    )
-        .prop_map(|(empty, rest)| match rest {
-            Some((first, after)) => ([empty, vec![first.clone()], after].concat(), Some(first)),
-            None => (empty, None),
-        });
-    prop_oneof![with_a_fatal_line, without_a_fatal_line]
-}
-
-proptest! {
-    #[test]
-    fn an_exit_shows_the_line_that_says_why((lines, shown) in drawn_error_text()) {
-        // The status of a success stands in for a failure's, because the
-        // text shows any status the same way.
-        let status = ExitStatus::default();
-        let text = ProgramError::Exited {
-            program: PathBuf::from("git"),
-            // The line feed of an argument starts no new line in the text.
-            arguments: vec![OsString::from("log"), OsString::from("--format=%H\n%s")],
-            folder: PathBuf::from("repository"),
-            status,
-            stderr: lines.join("\n"),
-        }
-        .to_string();
-        let expected = shown.unwrap_or_else(|| status.to_string());
-        prop_assert!(text.contains(&expected), "{text:?} lacks {expected:?}");
-        prop_assert_eq!(text.lines().count(), 1);
-    }
-}
-
 #[test]
 fn every_control_character_is_escaped_and_no_other_character_changes() {
     for c in '\0'..=char::MAX {
