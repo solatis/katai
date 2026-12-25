@@ -50,7 +50,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   and two templates** (owner, 2026-12-18 and 2026-12-23). The frame of a
   stage has a part that every stage shares, written once, and a part that
   only that stage has. The step `handover` is defined once. The templates
-  `setting` and `delegate` are written once. A sentence that stood word for
+  `missing-setting` and `delegate` are written once. A sentence that stood word for
   word in every frame of the first katai goes into the shared part of the
   frame where every step needs it, and into a set of rules where only some
   steps do.

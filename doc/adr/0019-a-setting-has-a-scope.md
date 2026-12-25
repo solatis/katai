@@ -96,10 +96,17 @@ which only the seed read, or it was asked again and kept nowhere:
   those that are asked at `setup`, and runs the stage `setup` first where
   one of them is missing at every scope.
 - **A setting that a step finds it needs in the middle of a stage is asked
-  at that step**, with the shared template `setting`. `start` does not
-  check such a setting.
-- **A question is asked once.** Its answer is kept at the scope that it
-  holds for, and a later question with the same answer is not asked.
+  at that step**, with the shared template `missing-setting`. `start` does not
+  check such a setting. The step prints this template in place of its own text,
+  because its own text can hold the value. Its only transition then leads back
+  to itself, and prints the step with its own text once the setting is
+  recorded.
+- **The answer to a missing setting is kept for the repository**, also the
+  skill that takes a kind of step (owner, 2026-12-25, "Always the
+  repository"), so no later unit asks again. A model is kept in the user's
+  file. A question about one unit, such as its base branch or which of two
+  skills the owner's words name, is no missing setting, and its answer holds
+  for that unit.
 - **The merge style, whether a CI checks pull requests, how tickets are
   made and whether a met milestone is closed are settings of the
   repository.** No step asks for one of them per work item.
@@ -123,6 +130,15 @@ which only the seed read, or it was asked again and kept nowhere:
   first katai asked for the merge style, the CI and the milestone.
   Rejected by the owner with the design of the stages (owner, 2026-12-18):
   the same question came back in each work item and in each unit.
+- **A question whether the answer to a missing setting is for this unit or for
+  all.** Rejected by the owner (owner, 2026-12-25): naming a skill in the
+  words that start a unit already covers a single unit, and the question would
+  be one more thing to answer.
+- **A step that goes on in the same text once the owner answered.** Rejected
+  by the session that planned the text: the program wrote the text before the
+  answer, so it cannot name the skill. Running the session's last command
+  again would not do either, because after a `start` that made the unit it
+  would make another.
 - **The local note as the one home of a repository's values**, read by the
   seed only, with the plans carrying its facts to the later stages.
   Rejected by the owner with the design (owner, 2026-12-18): the base was
@@ -174,6 +190,8 @@ which only the seed read, or it was asked again and kept nowhere:
 
 ## Consequences
 
+- An answer to a missing setting that the owner meant for one unit holds for
+  the later ones too, until it is set again.
 - The command refuses the models until it can write them into the user's
   file.
 - No command takes a key out of a file or adds a paragraph to a text, and a
