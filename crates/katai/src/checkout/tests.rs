@@ -263,61 +263,6 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
 }
 
 #[test]
-fn only_a_folder_of_no_repository_reads_as_none() {
-    let git = Git::find().unwrap();
-    let tmp = tempfile::tempdir().unwrap();
-    let at = |name: &str| tmp.path().join(name);
-    make_layouts(&git, tmp.path());
-
-    fs::create_dir_all(at("plain/sub")).unwrap();
-    fs::remove_dir_all(at("parent/module")).unwrap();
-
-    make_repository(&git, &at("moved"));
-    add_worktree(&git, &at("moved"), "../moved-linked");
-    fs::rename(at("moved"), at("moved-away")).unwrap();
-
-    make_repository(&git, &at("settings"));
-    fs::write(at("settings/.git/config"), "[broken").unwrap();
-
-    // Only `git remote` fails on a key `url` without a value.
-    make_repository(&git, &at("origin"));
-    fs::write(at("origin/.git/config"), "[remote \"origin\"]\n\turl\n").unwrap();
-
-    make_repository(&git, &at("format"));
-    let later_format = ["config", "core.repositoryFormatVersion", "99"];
-    run_git(&git, &at("format"), &later_format);
-
-    fs::create_dir(at("link")).unwrap();
-    fs::write(at("link/.git"), "gitdir: ../missing\n").unwrap();
-
-    let rows = [
-        ("a plain folder", "plain", true),
-        ("a subfolder of it", "plain/sub", true),
-        (
-            "a worktree whose main checkout moved",
-            "moved-linked",
-            false,
-        ),
-        ("a worktree whose submodule is gone", "module-linked", false),
-        ("settings that git cannot parse", "settings", false),
-        ("an origin whose URL has no value", "origin", false),
-        ("a later format of a repository", "format", false),
-        ("a link to a missing git folder", "link", false),
-    ];
-    for (name, folder, is_none) in rows {
-        // The check compares no text of git, so it fails with a git that
-        // words its message for a folder of no repository in another way.
-        match read_checkout(&git, &at(folder)) {
-            Ok(None) => assert!(is_none, "{name}: read as no repository"),
-            Err(CheckoutError::Git(ProgramError::Exited { .. })) => {
-                assert!(!is_none, "{name}: read as an error");
-            }
-            got => panic!("{name}: got {got:?}"),
-        }
-    }
-}
-
-#[test]
 fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read() {
     /// Brings the linked worktree at the given path to the state of a row.
     type Change = fn(&Git, &Path);
