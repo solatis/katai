@@ -408,9 +408,9 @@ is met in the build or in the merge.
 The answer to a setting that a step finds missing is kept for the repository,
 so no later unit asks again (owner, 2026-12-25). A value for one unit comes
 from the owner's words at the start, or from a question of the seed about that
-unit, such as its base branch. Such a question asks what this unit takes and not
-what the repository lacks, so its answer goes into `brief.md`. A model is asked at `setup` and kept in the
-user's settings file.
+unit, such as its base branch. Such a question is about that unit alone, so its
+answer goes into `brief.md`. A model is asked at `setup` and kept in the user's
+settings file.
 
 ### Settings
 
