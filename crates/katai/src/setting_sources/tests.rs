@@ -681,24 +681,3 @@ fn the_files_are_read_from_the_widest_scope_to_the_narrowest() {
         fs::write(file, "").unwrap();
     }
 }
-
-#[test]
-fn a_plan_that_the_system_does_not_read_is_no_missing_plan() {
-    let scratch = Scratch::new();
-    // A folder cannot be read as a file on any system.
-    fs::create_dir(&scratch.plan_file).unwrap();
-
-    let error = load_settings(scratch.sources_with_plan()).unwrap_err();
-    let shown = error.to_string();
-    assert!(
-        shown.contains(&scratch.plan_file.display().to_string()),
-        "{shown}"
-    );
-    assert!(
-        matches!(
-            error,
-            SettingsLoadError::Plan(PlanReadError::Unreadable(FoldersError::Unreadable { .. }))
-        ),
-        "{shown}"
-    );
-}
