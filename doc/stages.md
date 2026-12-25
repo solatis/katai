@@ -431,8 +431,8 @@ finds it needs in the middle of a stage is asked at that step, with the
 `missing-setting` template, and `start` does not check it. The step then
 prints this template in place of its own text, and its only transition leads
 back to itself. The session records the setting and then calls the step
-again. That second call writes no event, because the run is at this step
-already, and it prints the step's own text.
+again. That second call prints the step's own text. It adds no line to the unit's
+log, because the run is at this step already.
 
 | Setting                                                                             | Key                                                                                               | Type                                                                 | Scopes                      | Asked at                                                                                                                     | Read by                                        |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
