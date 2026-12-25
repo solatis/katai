@@ -17,8 +17,7 @@ use crate::state::WorkUnitSummary;
 /// and answers each list with a copy of the units of one repository. It ends
 /// once its mailbox is closed and empty, which is after the last projection
 /// of a unit ended. Every task of the logs ends with the warning it leaves,
-/// and the index leaves none, so it returns `None`. `_guard` is only held,
-/// because it reports a panic of the task when it drops.
+/// and the index leaves none, so it returns `None`.
 pub async fn run_work_unit_index(
     mut units: BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>,
     mut messages: mpsc::UnboundedReceiver<WorkUnitIndexMessage>,
