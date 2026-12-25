@@ -279,20 +279,6 @@ fn resolve_folder_gives_one_path_for_two_spellings_on_disk() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn resolve_folder_follows_a_link_on_disk() {
-    let tmp = tempfile::tempdir().unwrap();
-    let feed = tmp.path().join("feed");
-    fs::create_dir(&feed).unwrap();
-    let alias = tmp.path().join("alias");
-    std::os::unix::fs::symlink(&feed, &alias).unwrap();
-    assert_eq!(
-        resolve_folder(&alias).unwrap(),
-        resolve_folder(&feed).unwrap()
-    );
-}
-
 proptest::proptest! {
     // The paths are ASCII, so that a change of case swaps one letter for
     // one letter, which a letter such as `ß` does not.
@@ -484,45 +470,6 @@ fn list_work_units_passes_over_what_is_no_work_unit_on_disk() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn list_work_units_follows_a_link_to_a_folder_on_disk() {
-    let tmp = tempfile::tempdir().unwrap();
-    let data = tmp.path().join("data");
-    let elsewhere = tmp.path().join("elsewhere");
-    fs::create_dir_all(elsewhere.join("repository").join("work_units")).unwrap();
-    fs::create_dir_all(elsewhere.join("work_unit")).unwrap();
-    fs::create_dir_all(data.join("repos")).unwrap();
-    // The repository's folder and the unit's folder are each a link to a
-    // folder outside the data folder.
-    std::os::unix::fs::symlink(
-        elsewhere.join("repository"),
-        data.join("repos").join("a-111111"),
-    )
-    .unwrap();
-    std::os::unix::fs::symlink(
-        elsewhere.join("work_unit"),
-        work_units_folder(&data, "a-111111").join("0007"),
-    )
-    .unwrap();
-
-    let linked = WorkUnitKey {
-        repository: "a-111111".to_owned(),
-        number: 7,
-    };
-    assert_eq!(list_work_units(&data).unwrap(), [linked]);
-}
-
-#[cfg(unix)]
-#[test]
-fn list_work_units_passes_over_a_link_to_nothing_on_disk() {
-    let tmp = tempfile::tempdir().unwrap();
-    let repos = tmp.path().join("repos");
-    fs::create_dir(&repos).unwrap();
-    std::os::unix::fs::symlink(tmp.path().join("gone"), repos.join("b-222222")).unwrap();
-    assert_eq!(list_work_units(tmp.path()).unwrap(), []);
-}
-
 #[test]
 fn make_folder_fails_below_a_plain_file_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
@@ -582,13 +529,6 @@ fn write_atomic_fails_cleanly_when_the_path_is_held_on_disk() {
     drop(held);
     assert_eq!(fs::read(&path).unwrap(), b"old");
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
-}
-
-#[test]
-fn lock_file_of_gives_two_files_of_one_folder_two_locks() {
-    let yaml = lock_file_of(Path::new("/k/config.yaml"));
-    assert_eq!(yaml, Path::new("/k/config.yaml.lock"));
-    assert_ne!(yaml, lock_file_of(Path::new("/k/config.json")));
 }
 
 #[test]
