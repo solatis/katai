@@ -181,8 +181,12 @@ which only the seed read, or it was asked again and kept nowhere:
   two brings it.
 - `rule_conflict_resolutions` and `public_api_consumers` each hold several
   answers, one per paragraph. A set replaces the whole text, so it has to pass
-  the earlier paragraphs too. The printed old value lets a session put them back, and where the
-  answer of the command never arrives, the old text is lost.
+  the earlier paragraphs too. The printed old value lets a session
+  put them back. The command prints it in quotes with escapes, so the session
+  writes a line feed where `\n` stands. Where the answer of the command never
+  arrives, the old text is lost.
+- A key whose level holds a dot itself would need quotes. No setting of katai
+  has such a level.
 - A command that ran into the time limit of its request reports a failure,
   and the server may still write its values.
 - A set writes no event, so nobody can see later which session set a value.
