@@ -152,8 +152,8 @@ impl<T: TextSerializable, A> TypedKey<T, A> {
     }
 }
 
-/// Why a name in a list of named values leads to no key. `value` is the text
-/// that came with the name.
+/// Why a name in a list of named values is refused. `value` is the text that
+/// came with the name.
 #[derive(Debug, PartialEq, Eq)]
 pub enum KeyLookupError {
     /// No key has the name.
@@ -162,9 +162,10 @@ pub enum KeyLookupError {
     DuplicateKey { name: String, value: String },
 }
 
-/// Finds the key of `keys` for each of `named_values`, a name and the text of
-/// a value, and gives the key with the text, in the order of the list. An item
-/// is an error where no key has the name, or where the name came before.
+/// Looks up the key of each name in `named_values`, which are pairs of a name
+/// and the text of a value. Gives each key of `keys` that it finds with its
+/// text, in the order of the pairs. An item is an error where no key has the
+/// name, or where an earlier pair has the same name.
 /// It parses no value. The caller stops at the first error that it meets, so a
 /// wrong value before a wrong name is reported first.
 pub fn find_keys_by_name<'a, A>(
