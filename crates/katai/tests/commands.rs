@@ -338,7 +338,7 @@ fn settings_set_command_writes_all_values_or_none() {
     );
     assert!(!folder.join("linked").join(".katai").exists());
 
-    // 7. refuse what the command cannot send
+    // 7. fail with one line, or with the parser's lines
     // The error names the folder and has to stay one line, also where the name
     // holds a line feed. Windows allows no such name.
     let outside = folder.join(if cfg!(windows) { "out" } else { "out\nside" });
