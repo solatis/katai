@@ -43,12 +43,15 @@ states its claims in their terms. It also reads rule 7 of `tests.md`, because
 it reports a missing test only where that rule gives one. It reads no other
 rule. Each runs first among the checks of its stage that read the design,
 because its findings change the most. A finding is closed by a change, a
-question to the owner, or a decline that names the line that refutes the case.
-A row of the plan refutes no finding, except an owner row in the owner's words
+question to the owner, a decline that names the line that refutes the case, or
+it is set aside: it is true, and nothing is done, because nobody takes the step
+that it needs or because only a test is missing that is not worth its cost.
+Without that way a session built each true finding, whatever it was worth. A
+row of the plan refutes no finding, except an owner row in the owner's words
 that it quotes. The answers are saved as `<slug>-plan-attack.md` and
 `<slug>-build-attack.md`, each finding with how it was closed. The reviews show
-only the findings that were declined, as decisions the owner may overrule, as
-record 0003 says.
+only the findings that were declined, or set aside because nobody takes the
+step, as decisions the owner may overrule, as record 0003 says.
 
 ## Rejected alternatives
 
@@ -60,8 +63,8 @@ record 0003 says.
   no rule.
 - A build attacker that reads the plan. It would inherit the reasons and
   stop finding what the author missed.
-- A second attack after the fixes. The fixes carry their tests, and the
-  audits and the readers still read them.
+- A second attack after the fixes. The fixes carry their tests, or a line that
+  says why there is none, and the audits and the readers still read them.
 - Adding the attacker only after a unit had been built under records 0004
   and 0005, so that one change is judged at a time. The owner chose to land
   the whole design at once, so the first units judge the three readers

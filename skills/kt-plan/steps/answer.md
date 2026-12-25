@@ -29,4 +29,5 @@ owner's in its plan:
 - A piece kept beside the new code takes the ground `owner:`, with the line
   quoted.
 - A declined finding of a check reads `declined: <reason> | owner, <date>`
-  in its line of the check's file.
+  in its line of the check's file, and one set aside keeps its line with
+  `| owner, <date>` added.

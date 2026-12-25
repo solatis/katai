@@ -22,18 +22,19 @@ this:
   review says so.
 - Below each answer, without changing it, one line per finding says how it
   was closed. In the attack's file: `<path>:<line> | fixed <sha>`,
-  `<path>:<line> | question` or `<path>:<line> | declined: <reason>`; a
+  `<path>:<line> | fixed <sha>, no test: <why>`,
+  `<path>:<line> | question`, `<path>:<line> | declined: <reason>` or
+  `<path>:<line> | set aside: <ground>, <the step or the test>`; a
   decline without a line that refutes the case is no decline. In the files
   of the audits of code and tests: `<path>:<line> | applied <sha>`,
   `<path>:<line> | question` or `<path>:<line> | declined: <reason>`. In the
   two reader files: the lines of "What the files keep" in `checks.md`. In
   the audit's file: `<section>: <finding> | applied <sha>` or
   `<section>: <finding> | declined: <reason>`.
-- A fix of the attack carries the test that pins it. A rename or a
-  restructuring is a `refactor` commit of its own, and comments and documents
-  land in one `docs` commit per file. The findings of the last step check,
-  step 6 of `checks.md`, are fixed in one more commit. Each commit of the
-  checks passes what the step that landed the commits asks of a commit.
+- A rename or a restructuring is a `refactor` commit of its own, and comments
+  and documents land in one `docs` commit per file. The findings of the last
+  step check, step 6 of `checks.md`, are fixed in one more commit. Each commit
+  of the checks passes what the step that landed the commits asks of a commit.
 - A finding of the attack that only a design change answers is a deviation
   from the plan and is asked of the owner. There is no second attack.
 - A comment that closes a reader's stop is written from a `path:line`, a

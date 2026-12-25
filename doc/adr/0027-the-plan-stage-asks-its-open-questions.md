@@ -69,9 +69,9 @@ review sat under a line that it did not illustrate.
 - A mark settles three kinds of line. On a proposal row of the Rationale,
   the row becomes the owner's. On a piece that the plan keeps beside the new
   code, the reason for keeping it, which its row in the plan's table of
-  pieces names, becomes `owner:`. On a declined finding of a
-  check, the line in the check's file reads
-  `declined: <reason> | owner, <date>`. A line that reports a value or a
+  pieces names, becomes `owner:`. On a finding of a check that was declined,
+  or set aside because nobody takes the step, the line in the check's file
+  ends with `| owner, <date>`. A line that reports a value or a
   verdict that a rule fixes, such as the place of a value or a piece that
   the change ends, holds no proposal, and a mark on it changes nothing.
 - A code block in any message for the owner, in every stage, opens with a

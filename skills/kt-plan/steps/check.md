@@ -38,20 +38,26 @@ python3 "{{attack_script}}" "{{unit_folder}}/<slug>-plan.md" --out "{{checks_fol
 ```
 
 Save the answer verbatim as `<slug>-plan-attack.md` in {{checks_folder}}.
-Close each finding in one of three ways: a change to the plan, a question
-for the step `questions`, or a decline with the `path:line` in the tree
-that refutes the case. A row of the plan refutes no finding, because the
-plan's author wrote it, except an owner row in the owner's words that it
-quotes. A finding about
+Close each finding in one of four ways: a change to the plan, a question
+for the step `questions`, a decline with the `path:line` in the tree
+that refutes the case, or set aside, on a ground and within the limits of
+"The attack" in `{{standards}}/checks.md`, whose limits on tests and on rare
+cases hold for a change to the plan and for a question too; an entry of the
+Tests part counts as a test. That the plan adds no test is no ground here,
+because the owner has not approved it yet. A row of the plan refutes no
+finding, because the plan's author wrote it, except an owner row in the
+owner's words that it quotes. A finding about
 an existing piece closes as rule 15 and the section "The pieces a change
 meets" of `code.md` say, and a piece that the plan keeps beside the new code
 after a finding goes to the review with the attacker's case. Append one line
-per finding to the file, `<plan line> | changed`, `<plan line> | question`
-or `<plan line> | declined: <reason>`. A decline without a line that refutes
-the case is no decline. The attack runs once per plan, and again after a
-redirect or an answer of the step `questions` only when it changes the
-Design, the Rationale or the Tests part. Run the step check again on each
-plan that the closures changed, until its last line reports 0 findings.
+per finding to the file, `<plan line> | changed`, `<plan line> | question`,
+`<plan line> | declined: <reason>` or
+`<plan line> | set aside: <ground>, <the step or the test>`. A decline
+without a line that refutes the case is no decline. The attack runs once per
+plan, and again after a redirect or an answer of the step `questions` only
+when it changes the Design, the Rationale or the Tests part. Run the step
+check again on each plan that the closures changed, until its last line
+reports 0 findings.
 
 Then read every sketch whose style line says `bare`. Its `because:` line
 says why none of the function's lines makes the reader stop. When a sketch

@@ -39,6 +39,9 @@ delivers, then five labeled lists, in this order.
     too, with the attacker's case as the alternative;
   - a finding of the attack that was declined, with the attacker's case as
     the alternative and the `path:line` that refutes it as the why;
+  - a finding of the attack that was set aside as `nobody does this`, in
+    ordinary words and without the label, with the attacker's case as the
+    alternative and the step as the why; it is settled as a declined one;
   - a row of the audits that was declined, with the rule as the alternative
     and the reason as the why.
 

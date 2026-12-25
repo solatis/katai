@@ -27,9 +27,10 @@ becomes the owner's:
   tells a proposal of the plan, settles its proposal. Its row in the
   plan's Rationale reads `owner, <date>` in its "settled by" cell, its "why"
   quotes the line, and the next review shows it under "You decided:".
-- A line of "Not acted on" settles its declined finding. The line of the
-  check's file reads `declined: <reason> | owner, <date>`, and the next
-  review shows it as the owner's there.
+- A line of "Not acted on" settles its finding. The line of the check's file
+  reads `declined: <reason> | owner, <date>`, or, for a finding set aside,
+  keeps its words with `| owner, <date>` added, and the next review shows it
+  as the owner's there.
 
 The review of a work item is over once the owner approved it and the pushed
 head holds the reviewed head and, after it, only the commits that apply the

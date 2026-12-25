@@ -40,11 +40,35 @@ Before every other check, run the attack: `reader_task.py attack-build
 <base>...HEAD --out <file>`, and start its reader with the `prompt:` line
 that the script prints. The attacker reads the changed code and tests and
 what they say about themselves, and no plan. Save its answer verbatim. Close
-each finding in one of three ways: a fix with the test that pins it, a
-question to the owner, or a decline with the line of code or the test that
-refutes the case. A finding that the change leaves a piece it supersedes or
-repeats beside the new code is declined as rule 15 of `code.md` says. The
-attack runs once.
+each finding in one of four ways:
+
+1. A fix, with the test that pins it where rule 7 of `tests.md` gives one.
+   Where it fits, the test is a case of a test that exists. The test is left
+   out where it needs support code written for it alone, such as a fake
+   server, a simulated clock or a parser, or where it guards against a failure
+   that nobody meets. Where a fix has no test, the closing line says `no test`
+   and why. A generator of inputs and a file kept as test input are no such
+   support code.
+2. A question to the owner. A true case that is rare, and whose fix adds a
+   mechanism such as a lock or a retry, is one, and "do nothing" is among its
+   choices.
+3. A decline, with the line of code or the test that refutes the case.
+4. Set aside: the finding is true, and nothing is done about it.
+   - `nobody does this`: no user or caller takes the step that the case needs,
+     now or with work that is planned. The closing line names the step.
+   - `test only`: the code is right and only a test is missing, and rule 7 of
+     `tests.md` gives it none, the approved plan adds no test, the test needs
+     support code written for it alone, or it guards against a failure that
+     nobody meets. The last two grounds do not hold where no test reaches what
+     the change was made for.
+
+A fault of the code that a user meets in ordinary use, such as a mistyped input
+or a write that loses data, is fixed or asked, not set aside. So is damaged
+stored data of a user, and so is a security fault: someone who means harm reads,
+changes, runs or crashes what they may not. A missing test is no such fault.
+
+A finding that the change leaves a piece it supersedes or repeats beside the
+new code is declined as rule 15 of `code.md` says. The attack runs once.
 
 ## Code and tests
 
@@ -177,6 +201,9 @@ the decision before its reason:
 
 - each finding of the attack that was declined, with the attacker's case and
   the line that refutes it;
+- each finding of the attack that was set aside as `nobody does this`, with
+  the case and the step in ordinary words and without the label. It counts as
+  a declined one from there on. One set aside as `test only` stays in the file;
 - each row of the audits of code and tests, and of the audit of step 5, that
   was declined, with the rule and the reason;
 - each finding left in a block of another author;
