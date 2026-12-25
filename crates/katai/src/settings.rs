@@ -1351,8 +1351,8 @@ pub(crate) fn apply_user_settings_patch(
 }
 
 /// Works out what `apply` does to the text of a settings file. `parse` reads
-/// the settings from the tree of a text, and gets the text too for the line
-/// that an error names. `apply` changes the tree, or fails
+/// the settings from a tree. It also gets the text of that tree, to find the
+/// line that an error names. `apply` changes the tree, or fails
 /// with the keys that conflict and changes nothing. Fails with
 /// `InvalidCurrentText` where `text` has a parse error, and with
 /// `RoundTripFailed` where the new text does not read as settings.
@@ -1403,9 +1403,11 @@ fn change_settings_text<T, K>(
 /// those that `apply` removes and one that stands on a line of its own between
 /// a changed key and its old value. Makes the file where it is missing.
 /// `parse` and `apply` are those of `change_settings_text`. Returns
-/// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`,
-/// `RoundTripFailed`, `PathUnresolved` or `Folders`. After `Folders` the file
-/// may already have its new text, where only the sync of its folder failed.
+/// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`, with
+/// `RoundTripFailed`, with `PathUnresolved` where a link of the path points at
+/// nothing, and with `Folders` where the file cannot be locked, read or
+/// written. After `Folders` the file may already have its new text, where only
+/// the sync of its folder failed.
 pub(crate) fn change_settings_file<T, K>(
     file: &Path,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
