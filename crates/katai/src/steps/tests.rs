@@ -2297,6 +2297,54 @@ fn drawn_word_that_is_no_choice() -> impl Strategy<Value = String> {
     "[a-z]{0,8}".prop_filter("a choice", |w| Choice::parse(w).is_none())
 }
 
+/// One mistake in the text of a value per work item.
+#[derive(Clone, Debug)]
+enum PerWorkItemMistake {
+    SecondValue(Choice),
+    NoEqualsSign,
+    NoSlug(String),
+    NoChoice(String),
+}
+
+/// Draws the text of a value of `choices` in which one pair has a mistake.
+fn drawn_malformed_choices() -> impl Strategy<Value = String> {
+    // The text holds no `,` or `=`, so its pair splits where the test means.
+    // Its one character outside a slug makes sure that it is no slug.
+    let no_slug = prop_oneof![
+        Just(String::new()),
+        "[a-z0-9-]{0,4}[^a-z0-9,=-][a-z0-9-]{0,4}"
+    ];
+    let mistake = prop_oneof![
+        choice().prop_map(PerWorkItemMistake::SecondValue),
+        Just(PerWorkItemMistake::NoEqualsSign),
+        no_slug.prop_map(PerWorkItemMistake::NoSlug),
+        drawn_word_that_is_no_choice().prop_map(PerWorkItemMistake::NoChoice),
+    ];
+    (
+        prop::collection::btree_map(drawn_slug(), choice(), 1..=3),
+        any::<prop::sample::Index>(),
+        mistake,
+    )
+        .prop_map(|(choices, at, mistake)| {
+            let choices: Vec<_> = choices.into_iter().collect();
+            let mut pairs: Vec<_> = choices
+                .iter()
+                .map(|(i, v)| format!("{i}={}", v.to_text()))
+                .collect();
+            let at = at.index(choices.len());
+            let (i, v) = &choices[at];
+            match mistake {
+                PerWorkItemMistake::SecondValue(second) => {
+                    pairs.push(format!("{i}={}", second.to_text()));
+                }
+                PerWorkItemMistake::NoEqualsSign => pairs[at] = i.to_text(),
+                PerWorkItemMistake::NoSlug(t) => pairs[at] = format!("{t}={}", v.to_text()),
+                PerWorkItemMistake::NoChoice(w) => pairs[at] = format!("{i}={w}"),
+            }
+            pairs.join(",")
+        })
+}
+
 proptest! {
     #[test]
     fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope(
@@ -2351,6 +2399,7 @@ proptest! {
         unknown in drawn_unknown_name(),
         text in drawn_value_text(),
         word in drawn_word_that_is_no_choice(),
+        malformed in drawn_malformed_choices(),
         misplaced in drawn_test_stage_value(),
     ) {
         let none = BTreeMap::new();
@@ -2370,6 +2419,15 @@ proptest! {
                 stage: "test",
                 name: "choice",
                 text: word,
+            })
+        );
+        // One wrong pair refuses the whole text.
+        prop_assert_eq!(
+            parse_run_state::<TestStage>(&one("choices", &malformed), &none).err(),
+            Some(RecordedValueError::InvalidValue {
+                stage: "test",
+                name: "choices",
+                text: malformed,
             })
         );
         // The value goes into the map of the scope that its key does not
