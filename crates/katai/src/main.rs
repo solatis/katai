@@ -241,7 +241,7 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
 fn discover_session_and_server(
     o: RawPathOverrides,
 ) -> Result<(Option<AgentSession>, DiscoveredServer), Box<dyn Error>> {
-    // Where the environment names a session of two coding agents, nothing
+    // The environment can name the sessions of two coding agents. Nothing then
     // tells which one calls, so the command fails before it asks a server.
     let caller = read_calling_session()?;
     let f = find_katai_paths(o)?;
@@ -326,8 +326,8 @@ fn set_settings(
 
 /// Runs `katai serve` with the folders that `o` names: starts the server,
 /// prints the warnings of the start and the address, serves until Ctrl-C or
-/// until a task of the running logs panics, and prints the warnings of the
-/// run. Fails with the error of the first step that fails.
+/// until a task that writes katai's logs panics, and prints the warnings of
+/// the run. Fails with the error of the first step that fails.
 fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // We find katai's paths, start the server and then run it on a runtime
     // until Ctrl-C.
