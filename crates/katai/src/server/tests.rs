@@ -127,6 +127,8 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert_eq!(record["process_id"], process::id());
     assert_eq!(record["address"], bound.to_string());
     assert_eq!(record["version"], env!("CARGO_PKG_VERSION"));
+    // The name of the lock file is the whole name of the record and a suffix.
+    assert!(f.data_folder().join("server.json.lock").is_file());
     assert_eq!(first.advertised_url, format!("http://{bound}"));
     assert!(first.warnings.is_empty(), "{:?}", first.warnings);
 

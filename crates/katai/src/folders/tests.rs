@@ -267,6 +267,16 @@ fn resolve_folder_gives_one_path_for_two_spellings_on_disk() {
         resolve_folder(&other).unwrap(),
         resolve_folder(&feed).unwrap()
     );
+    // A link to the folder is a spelling of it too.
+    #[cfg(unix)]
+    {
+        let alias = tmp.path().join("alias");
+        std::os::unix::fs::symlink(&feed, &alias).unwrap();
+        assert_eq!(
+            resolve_folder(&alias).unwrap(),
+            resolve_folder(&feed).unwrap()
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -436,7 +446,42 @@ fn list_work_units_passes_over_what_is_no_work_unit_on_disk() {
     // `repos/` holds a file, as a file browser leaves one.
     fs::write(data.join("repos").join(".DS_Store"), b"").unwrap();
 
-    assert_eq!(list_work_units(data).unwrap(), [work_unit]);
+    assert_eq!(
+        list_work_units(data).unwrap(),
+        std::slice::from_ref(&work_unit)
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        // A link to a folder outside the data folder counts as that folder,
+        // for a unit and for a repository.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let linked_work_unit = WorkUnitKey {
+            repository: work_unit.repository.clone(),
+            number: 7,
+        };
+        let work_unit_behind_link = WorkUnitKey {
+            repository: "b-222222".to_owned(),
+            number: 2,
+        };
+        let work_unit_elsewhere = elsewhere.path().join("work_unit");
+        let repository_elsewhere = elsewhere.path().join("repository");
+        fs::create_dir(&work_unit_elsewhere).unwrap();
+        fs::create_dir_all(repository_elsewhere.join("work_units").join("0002")).unwrap();
+        symlink(&work_unit_elsewhere, work_units.join("0007")).unwrap();
+        symlink(&repository_elsewhere, data.join("repos").join("b-222222")).unwrap();
+        // A link to nothing is passed over, also where it has the name of a
+        // unit's folder.
+        let gone = elsewhere.path().join("gone");
+        symlink(&gone, work_units.join("0005")).unwrap();
+        symlink(&gone, data.join("repos").join("d-444444")).unwrap();
+
+        assert_eq!(
+            list_work_units(data).unwrap(),
+            [work_unit, linked_work_unit, work_unit_behind_link]
+        );
+    }
 }
 
 #[cfg(unix)]
