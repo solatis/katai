@@ -202,10 +202,28 @@ fn the_settings_are_those_of_the_stages_document() {
         }
         let words = if d.listed { d.texts } else { &[] };
         assert_eq!((s.choices)(), words, "{}", d.name);
+        // The setting is taken at each scope that the document lists and
+        // refused at each other one, with a message that names both.
+        for scope in EVERY_SCOPE {
+            let mut values = LayeredSettings::default();
+            let done = values.parse_and_insert(scope, s, d.texts[0]);
+            if d.scopes.contains(&scope) {
+                assert_eq!(done, Ok(()), "{} at the {scope}", d.name);
+                continue;
+            }
+            let setting = d.name;
+            let error = SettingValueError::DisallowedScope { setting, scope };
+            let message = error.to_string();
+            assert_eq!(done, Err(error), "{setting} at the {scope}");
+            assert!(message.contains(setting), "{message}");
+            assert!(message.contains(scope_word(scope)), "{message}");
+            assert!(values.0.is_empty(), "{setting} at the {scope}");
+        }
     }
 
-    // Each of the two inserts refuses a scope that the document does not list:
-    // one that is wider than those of its setting, and one that is narrower.
+    // The insert of a typed value refuses a scope that the document does not
+    // list too: one that is wider than those of its setting, and one that is
+    // narrower. A refused value leaves values that are there as they were.
     let (repository, user) = (SettingScope::Repository, SettingScope::User);
     let judge_model = JUDGE_MODEL.untyped_key();
     let mut values = LayeredSettings::default();
@@ -223,6 +241,11 @@ fn the_settings_are_those_of_the_stages_document() {
             values.insert(user, &MERGE_STYLE, MergeStyle::Skill),
             "merge_style",
             user,
+        ),
+        (
+            values.insert(SettingScope::WorkUnit, &MERGE_STYLE, MergeStyle::Skill),
+            "merge_style",
+            SettingScope::WorkUnit,
         ),
         (
             values.parse_and_insert(repository, judge_model, "opus"),
