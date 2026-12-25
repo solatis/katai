@@ -13,8 +13,8 @@ document adds these words:
 - **A run** is the series of calls of `katai step` that a session makes
   for one stage and one unit. In the merge, the run merges every work item
   of its unit. A session that merges several units runs the `start` of
-  each in turn, each with its own `--work-unit`, with numbers that it holds
-  or finds in `katai work-unit list` from the owner's words.
+  each in turn, each with its own `--work-unit`. It holds the numbers
+  already, or finds them in `katai work-unit list` from the owner's words.
 - **The run state** is the values that a run keeps between its calls.
 - **The landing order** of a unit's work items is the order in which the
   brief lists them, and their pull requests land in that order. A work
