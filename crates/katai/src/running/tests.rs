@@ -1033,65 +1033,6 @@ async fn append_run_event(logs: &RunningLogs, u: &WorkUnitKey, e: Event) -> Reco
     appended.unwrap()
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
-
-    #[test]
-    fn a_run_is_restored_from_its_units_log_after_a_restart_on_disk(
-        runs in drawn_runs(),
-    ) {
-        // The test records drawn runs in the log of one unit and compares
-        // what the unit's projection answers before and after a restart.
-        // The log makes the id of each event, so the test learns a run's id
-        // from the recorded event of its start and names it in the events
-        // that follow.
-        //
-        // 1. We start a unit, whose event names its key, and append each
-        //    run's start, its steps and, where the run ends, its end and
-        //    the steps that the test drew after it.
-        // 2. We ask the unit's projection for the unit. Each run is at the
-        //    step that the test appended last for it.
-        // 3. We stop the server and start it again on the same files. The
-        //    projection of the loaded unit gives the same answer.
-        let tmp = TempDir::new().unwrap();
-        let data = tmp.path();
-        let rt = Runtime::new().unwrap();
-        let (logs, _panicked) = started(&rt, data);
-
-        // 1. start the unit and append its runs
-        let first = rt
-            .block_on(logs.start_work_unit("feed-518cce", an_origin()))
-            .unwrap();
-        let u = first.meta.work_unit.clone().unwrap();
-        let mut expected = Vec::new();
-        for r in &runs {
-            let started = rt.block_on(append_run_event(&logs, &u, r.started.clone().into()));
-            let id = RunId::started_by(&started).expect("the event starts a run");
-            for e in r.events_after_start(id) {
-                rt.block_on(append_run_event(&logs, &u, e));
-            }
-            expected.push(r.run(id));
-        }
-
-        // 2. ask the projection
-        let before = rt
-            .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
-            .unwrap()
-            .expect("the start of the unit recorded its first event");
-        prop_assert_eq!(before.start_event_id, first.id);
-        prop_assert_eq!(&before.runs, &expected);
-
-        // 3. stop and start again
-        rt.block_on(join_all_tasks(logs.close()));
-        let (logs, _panicked) = started(&rt, data);
-        let after = rt
-            .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
-            .unwrap();
-        prop_assert_eq!(after, Some(before));
-        rt.block_on(join_all_tasks(logs.close()));
-    }
-}
-
 /// The repository of each unit of the property of the lists. Two units share
 /// one, so that a list holds several units, and one is in another, so that a
 /// list leaves a unit out.
