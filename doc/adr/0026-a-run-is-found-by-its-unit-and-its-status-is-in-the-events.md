@@ -34,6 +34,14 @@ builds where everything stands from them
   stage, the latest message of the review that the step asked for holds the
   owner's approval
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+- **One step writes `approved` without an approval of the owner**:
+  `withdraw-approval` of the merge, for a failed check whose repair is a
+  complicated one. It takes the approval of the pull request's review back,
+  and the approval of the plan still stands. A status is written when a step
+  is called, and only the step before, `fix-failed-checks`, finds out which
+  kind of repair it is. So the withdrawal is a step of its own, and a small
+  repair keeps its review
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **No session edits a status.** Where a status is wrong, the owner sets it
   in a terminal, with `katai work-unit set-status` for the brief or the
   lessons and with `katai work-item set-status` for a work item. Each is an

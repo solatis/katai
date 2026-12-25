@@ -139,10 +139,36 @@ names in record
   state, which is the values that the run kept between its calls. So the
   step that the run picks up at is computed from the unit's events and
   files, and the values per work item are derived again.
-- **The program holds the pipeline once**: one table of the stages in
-  order, with the status of a unit that each waits for.
+- **The program holds the workflow once**: one table of the stages in
+  order, with the status of a unit that each waits for
+  ([stages.md](../stages.md), "The map").
+- **The stage that a unit waits for is read from the unit's statuses and
+  from which of its pull requests have a green head.** The first stage
+  whose condition holds wins. The stage that follows a stage is read in the
+  same way when that stage ends, so no stage has a fixed next one (owner,
+  2026-12-25: "Yes, this is the flow").
+- **Once the lessons are recorded, a unit waits for the merge whatever its
+  checks say** (owner, 2026-12-25: "Always the merge"). Only an approval
+  that the merge withdrew sends the unit to the build again. The owner takes
+  the merge as "one atomic unit, ie all PRs merged are considered, not each
+  individually".
+- **The merge makes a small repair of a failed check itself, and for a
+  complicated one it withdraws the owner's approval of that pull request**
+  (owner, 2026-12-25). A small repair keeps the design of the plan. After a
+  withdrawal the work item is `approved` again, and the unit waits for the
+  build.
+- **The build finds the repair in the events of the unit**, so a new session
+  after a crash finds it too, and the handover note adds what failed and why
+  (owner, 2026-12-25). Where the repair departs from the plan, the build
+  asks the owner, writes the answer into the plan and then changes the code.
+  The amended plan gets no review of its own (owner, 2026-12-25). The
+  lessons stay as they are recorded.
+- **Where the checks of a pull request are not on GitHub, its head counts
+  as green.** The setting `ci_provider` is then `local`, `skill` or `none`,
+  and no place holds the result for a later session to read. The build goes
+  on to the review only once those checks passed.
 - "Next stage" is a destination of a transition. It leads to the step
-  `handover` of the pipeline, and no stage text names another stage.
+  `handover` of the workflow, and no stage text names another stage.
 - "The stage that was started" is the destination of the last step of
   `setup`. It leads back to the `start` that led to `setup`.
 - A stage declares the typed settings that it reads, and `start` runs
@@ -217,10 +243,36 @@ names in record
   review", and the session takes the transition that fits the owner's
   answer. On the web, the program also checks that the latest message of
   the review holds the owner's approval before it writes `approved` or
-  `reviewed`.
+  `reviewed`. The merge's step `withdraw-approval` writes `approved` without
+  that check, because it takes an approval back and gives none
+  ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 
 ## Rejected alternatives
 
+- After the lessons, the build for every unit with a head that is not green.
+  Rejected by the owner (2026-12-25): a rebase during the merge runs the
+  checks again, and the merge would be refused meanwhile.
+- After the lessons, the build for a unit with a failed check, and the merge
+  while the checks still run. Rejected by the owner (2026-12-25), who takes
+  the merge as one unit.
+- Every repair in the merge. Rejected by the owner (2026-12-25): a
+  complicated change would land without a review.
+- Every repair in the build. Rejected by the owner (2026-12-25): the owner
+  would review a small repair again.
+- A fixed next stage for each stage. Rejected by the owner (2026-12-25):
+  after a repair the build would lead to a retrospective that has nothing to
+  do.
+- The plan stage again for a repair that departs from the plan, with its
+  checks and an approval. Rejected by the owner (2026-12-25): it is one more
+  stage and one more review for each such repair.
+- The handover note alone to tell the build of a repair. Rejected by the
+  owner (2026-12-25): the note is lost with the session that got it.
+- A case for a head whose checks run, failed or could not be read, beside
+  green. Rejected by the session that wrote the workflow: no condition of
+  the table tells the three apart.
+- A green head only where a check passed. Rejected by the session that
+  wrote the workflow: a repository without checks on GitHub would never
+  leave the build.
 - The calls that the run offers as a loop inside the text of a refusal.
   Rejected by the owner (owner, 2026-12-22): one function prints the
   commands below a step and below a refusal.
@@ -241,7 +293,7 @@ names in record
 - Stages that share no code, as the first katai had it. Rejected: one
   program has one reader of git and of a plan.
 - A step of its own in each stage that hands the unit on. Rejected with
-  the design (owner, 2026-12-18): one step of the pipeline does it, and
+  the design (owner, 2026-12-18): one step of the workflow does it, and
   what only one boundary needs is done in the last step of the stage
   before it.
 - The five `stop` steps of the first katai. Rejected with the design
@@ -296,6 +348,20 @@ names in record
 
 ## Consequences
 
+- The merge has to tell a small repair from a complicated one, and its
+  session decides which one it is.
+- The merge asks the owner where the base is red, CI has an outage or a
+  rebase conflicts, because no change of the pull request repairs those. The
+  first katai's merge asked nothing
+  ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
+- The owner sees a plan that a repair amended only through the question of
+  the build and through the pull request.
+- What a repair teaches is in no lesson, because the lessons are recorded
+  before it.
+- A read of the checks that failed is an error of the command that reads
+  them, and the workflow does not guess a stage.
+- Where the checks are not on GitHub, a later session does not see a check
+  that failed after the review, such as one after a restack.
 - The unit is no option of a stage, and no stage declares an option named
   `work-unit`. The program finds the run of the unit that `--work-unit` names
   before the step engine answers the call, and the step engine writes

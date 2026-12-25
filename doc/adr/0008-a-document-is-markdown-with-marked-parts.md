@@ -555,11 +555,13 @@ The owner picked it: "A comment stays on the revision that you read"
 - An approval can stand beside a question that is still open in the same
   message, and a later reply can take an approval back. The step that
   follows an approval checks the latest decision at the moment it is
-  called, and a state that it wrote stays written.
+  called, and no later reply changes a state that it wrote.
 - A reply to a message of a stage that the unit has left, and one to a
   message of a unit that is merged, reach the session that holds the
   unit as every reply does. What it changes is for that session to
-  judge, and no state that a step wrote is taken back.
+  judge, and it takes back no state that a step wrote. Only the merge takes
+  one back, for a complicated repair of a failed check and by no reply
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - A post of a stage that is run again, because its answer was lost, is
   one message: where the latest message of the same request holds the
   same bytes, the command gets the id of that message again.

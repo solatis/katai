@@ -27,8 +27,13 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   answer of its cold read is `checks/<work-item>-review-read.md` in the same
   folder.
 - **An approval with remarks needs no second review.** The build applies
-  the remarks. Where the owner asked for changes, the review is shown
-  again.
+  the remarks.
+- **The review is shown again in two cases**: where the owner asked for
+  changes, and where the merge withdrew the approval because a failed check
+  needs a complicated repair, which the build then makes (owner,
+  2026-12-25). A small repair, which the merge makes itself, needs no second
+  review
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **A restack takes no approval back.** A work item above a changed one
   gets a new head, stays `reviewed`, and has its CI run again. The rules of
   the host of the pull requests decide whether a new head needs a new

@@ -66,7 +66,7 @@ The stages and the commands:
 | `postmortem`, `kt-postmortem`                | `retrospective`, `katai-retrospective`       | The owner's choice. The field's word for the look back at finished work. A postmortem follows a failure.                                                                                      |
 | `kt-plan`, `kt-build`, `kt-merge`            | `katai-plan`, `katai-build`, `katai-merge`   | The stages keep their names. The prefix is that of this branch.                                                                                                                               |
 | `open`                                       | `start`                                      | The owner's choice. The word an engineer expects for the first call of a run. It means one act with the skill `katai-start`: to start. He starts work, and a session starts a run of a stage. |
-| `handover` (a step in four stages)           | `handover` (one step of the pipeline)        | The word stays for what it is: the session is handed over.                                                                                                                                    |
+| `handover` (a step in four stages)           | `handover` (one step of the workflow)        | The word stays for what it is: the session is handed over.                                                                                                                                    |
 
 The steps:
 

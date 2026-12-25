@@ -68,29 +68,29 @@ switch at parity (owner, 2026-12-15).
   decision record drops it** (owner, 2026-12-18). The table says where
   each kept behaviour is:
 
-  | In the first katai                                                                  | Where it is now                                                   |
-  | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-  | the project seed asks the repository's values, then the skills                      | `setup`: `confirm`                                                |
-  | the seed with nothing typed reports the work in flight                              | seed `intake`                                                     |
-  | the seed of the backlog (`kt-start-next`)                                           | `katai-start-next`: `backlog`, `triage`, `select`                 |
-  | the seed of the backlog closes a milestone that is met                              | seed `backlog`                                                    |
-  | the seed's questions, one per design choice                                         | seed `clarify`                                                    |
-  | the brief is written and not reviewed                                               | seed `brief`                                                      |
-  | the plan's questions before the plans and after the checks                          | plan `clarify`, reached twice                                     |
-  | the plan review with new names, settled and proposed                                | plan `review`                                                     |
-  | a remark that corrects a value of the repository is kept                            | plan `revise`, as a setting                                       |
-  | an approval with remarks needs no second review                                     | `approved with remarks -> revise`, in the plan and the build      |
-  | a deviation, a missing reason or an unnamed fake is asked first                     | build `implement`                                                 |
-  | the owner decides on each comment of another reviewer                               | build `review`, before it is shown                                |
-  | a remark that asks for a rule change                                                | build `rule-change`                                               |
-  | the stage's last message                                                            | `report`, in the plan, the build, the retrospective and the merge |
-  | the pick of the lessons, with no recommendation                                     | retrospective `select`                                            |
-  | the lessons are written and not reviewed                                            | retrospective `record`                                            |
-  | the merge asks nothing, and the owner may overrule it where it stops a pull request | merge `queue`, `wait`, `report`                                   |
-  | a pull request that was merged outside the stages                                   | merge `land` finds it merged                                      |
-  | a met milestone is closed, with his word where the repository asks                  | merge `close-milestone`                                           |
-  | a stage in a fresh session, with a note from the one before                         | `handover`                                                        |
-  | every version of each file of a unit is kept                                        | each step call                                                    |
+  | In the first katai                                                                  | Where it is now                                                                                                                                           |
+  | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | the project seed asks the repository's values, then the skills                      | `setup`: `confirm`                                                                                                                                        |
+  | the seed with nothing typed reports the work in flight                              | seed `intake`                                                                                                                                             |
+  | the seed of the backlog (`kt-start-next`)                                           | `katai-start-next`: `backlog`, `triage`, `select`                                                                                                         |
+  | the seed of the backlog closes a milestone that is met                              | seed `backlog`                                                                                                                                            |
+  | the seed's questions, one per design choice                                         | seed `clarify`                                                                                                                                            |
+  | the brief is written and not reviewed                                               | seed `brief`                                                                                                                                              |
+  | the plan's questions before the plans and after the checks                          | plan `clarify`, reached twice                                                                                                                             |
+  | the plan review with new names, settled and proposed                                | plan `review`                                                                                                                                             |
+  | a remark that corrects a value of the repository is kept                            | plan `revise`, as a setting                                                                                                                               |
+  | an approval with remarks needs no second review                                     | `approved with remarks -> revise`, in the plan and the build                                                                                              |
+  | a deviation, a missing reason or an unnamed fake is asked first                     | build `implement`                                                                                                                                         |
+  | the owner decides on each comment of another reviewer                               | build `review`, before it is shown                                                                                                                        |
+  | a remark that asks for a rule change                                                | build `rule-change`                                                                                                                                       |
+  | the stage's last message                                                            | `report`, in the plan, the build, the retrospective and the merge                                                                                         |
+  | the pick of the lessons, with no recommendation                                     | retrospective `select`                                                                                                                                    |
+  | the lessons are written and not reviewed                                            | retrospective `record`                                                                                                                                    |
+  | the merge asks nothing, and the owner may overrule it where it stops a pull request | merge `queue`, `wait`, `report`. The merge now asks what to do where a red base, an outage of the CI or a conflict stops a repair, at `fix-failed-checks` |
+  | a pull request that was merged outside the stages                                   | merge `land` finds it merged                                                                                                                              |
+  | a met milestone is closed, with his word where the repository asks                  | merge `close-milestone`                                                                                                                                   |
+  | a stage in a fresh session, with a note from the one before                         | `handover`                                                                                                                                                |
+  | every version of each file of a unit is kept                                        | each step call                                                                                                                                            |
 
   What changed and what was dropped stands in the record that decides it:
   the checks in record
