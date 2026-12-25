@@ -408,8 +408,8 @@ is met in the build or in the merge.
 The answer to a setting that a step finds missing is kept for the repository,
 so no later unit asks again (owner, 2026-12-25). A value for one unit comes
 from the owner's words at the start, or from a question of the seed about that
-unit, such as its base branch. Such a question is no missing setting, and its
-answer goes into `brief.md`. A model is asked at `setup` and kept in the
+unit, such as its base branch. Such a question asks what this unit takes and not
+what the repository lacks, so its answer goes into `brief.md`. A model is asked at `setup` and kept in the
 user's settings file.
 
 ### Settings
@@ -430,8 +430,9 @@ where one of them is missing at every scope. A setting that a step only
 finds it needs in the middle of a stage is asked at that step, with the
 `missing-setting` template, and `start` does not check it. The step then
 prints this template in place of its own text, and its only transition leads
-back to itself. Once the setting is recorded, that call is a repeat of the
-step, which writes no event and prints the step's own text.
+back to itself. The session records the setting and then calls the step
+again. That second call writes no event, because the run is at this step
+already, and it prints the step's own text.
 
 | Setting                                                                             | Key                                                                                               | Type                                                                 | Scopes                      | Asked at                                                                                                                     | Read by                                        |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
