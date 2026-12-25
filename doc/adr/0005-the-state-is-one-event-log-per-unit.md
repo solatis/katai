@@ -70,9 +70,9 @@ full: "it's not just "unit" it's "work unit", if fully named. just like
 "item" is shorthand for "work item"", and picked "Code and stored names"
 (owner, 2026-12-22). So the code says `WorkUnit` and `work_unit`, as it
 says `WorkItem`, and a bare `Unit` cannot be read as the unit type of the
-language. What a person or a session types writes the word out too, as
-`--work-unit` and `katai work-unit list` (owner, 2026-12-24). The documents
-may say "unit" in prose.
+language. Each command and option that a person or a session types has the
+word in full too, such as `--work-unit` and `katai work-unit list` (owner,
+2026-12-24). The documents may say "unit" in prose.
 
 ## Decision
 
