@@ -143,8 +143,9 @@ The files below `<data>` are laid out the same on each system.
 
 ## The commands
 
-Every command names a thing first and what is done to it second (owner,
-2026-12-08, "Thing first").
+A command names a thing first and what is done to it second (owner,
+2026-12-08, "Thing first"). The commands on katai itself, such as
+`katai status` and `katai serve`, name no thing.
 
 | Command                                                                       | Who runs it             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -197,7 +198,9 @@ stage revises. A review that a step asks for is posted with
 for the same request revises the first.
 
 A command that a session or a person runs and that cannot do its work exits
-2 with one line `katai: <reason>` on standard error. A mistake on the
+2 with its reason on standard error. The reason is one line
+`katai: <reason>`, or for a refused call of a step the text of the refusal
+or the error. A mistake on the
 command line, such as an unknown command, gets the parser's own lines with
 the usage text, and exits 2 too. What an adapter runs
 stays silent where it fails, so that no error becomes a prompt of a
@@ -316,7 +319,8 @@ alone. The [stages document](stages.md) says when such a run ends.
    post shows that it acted.
 
 The owner's own words in a unit, which answer no message, take steps 5 to
-8 in the same way.
+8 in the same way, except that the command that prints them is
+`katai work-unit view --work-unit <work-unit>`.
 
 ## The sessions
 
