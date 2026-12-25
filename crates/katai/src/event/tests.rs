@@ -346,7 +346,7 @@ fn every_kind_of_the_list_is_drawn() {
 }
 
 /// The case of a `LineError`, without what it carries.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum LineErrorKind {
     NotAnEvent,
     WrongWorkUnit,
@@ -762,6 +762,304 @@ proptest! {
             got.as_ref().map_err(classify_line_error).err(),
             Some(LineErrorKind::NotTheKindsData)
         );
+    }
+}
+
+/// The fields that a line may leave out. A line of a unit's log without
+/// `work_unit` is a line of the wrong log.
+const OPTIONAL_FIELDS: [&str; 13] = [
+    "agent",
+    "brief_status",
+    "cause",
+    "effort",
+    "files",
+    "folder",
+    "lessons_status",
+    "model",
+    "status",
+    "ticket",
+    "version",
+    "work_items",
+    "work_unit",
+];
+
+/// The objects of a line whose field names come from a stage, so that no
+/// field of them is unknown.
+const VALUE_MAPS: [&str; 2] = ["run_values", "step_values"];
+
+/// The texts that a test writes into a line that reads, so that it no longer
+/// does.
+#[derive(Clone, Debug)]
+struct WrongTexts {
+    /// A word that is no field, no kind, no effort and no status.
+    unknown_word: String,
+    /// The version of a UUID that is no id of an event.
+    uuid_version: String,
+    /// A character that no slug has.
+    slug_character: String,
+}
+
+fn wrong_texts() -> impl Strategy<Value = WrongTexts> {
+    // None of the words of a line that katai knows has a digit.
+    let unknown_word = "[a-z]{1,8}[0-9]";
+    // Every printable ASCII character but `-`, `0-9` and `a-z`.
+    let slug_character = "[ -,./:-`{-~]";
+    (unknown_word, "[0-689a-f]", slug_character).prop_map(
+        |(unknown_word, uuid_version, slug_character)| WrongTexts {
+            unknown_word,
+            uuid_version,
+            slug_character,
+        },
+    )
+}
+
+/// Returns the JSON pointers of `v`, which lies at `pointer`, and of all
+/// objects below it, without those of `VALUE_MAPS`.
+fn objects_in(v: &Value, pointer: &str) -> Vec<String> {
+    match v {
+        Value::Object(fields) => std::iter::once(pointer.to_owned())
+            .chain(
+                fields
+                    .iter()
+                    .filter(|(name, _)| !VALUE_MAPS.contains(&name.as_str()))
+                    .flat_map(|(name, v)| objects_in(v, &format!("{pointer}/{name}"))),
+            )
+            .collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .flat_map(|(i, v)| objects_in(v, &format!("{pointer}/{i}")))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Returns `line` with `value` as the field `field` of the object at the
+/// pointer `object`, or without that field where `value` is `None`.
+fn with_field(line: &Value, object: &str, field: &str, value: Option<Value>) -> Value {
+    let mut changed = line.clone();
+    let fields = changed.pointer_mut(object).unwrap().as_object_mut();
+    match value {
+        Some(v) => fields.unwrap().insert(field.to_owned(), v),
+        None => fields.unwrap().remove(field),
+    };
+    changed
+}
+
+/// Returns a text that the read refuses in the field `field`, which holds
+/// `text`, or `None` for a field that this test does not change.
+fn wrong_text_of(field: &str, text: &str, wrong: &WrongTexts) -> Option<String> {
+    match field {
+        // The character at 14 of a UUID's text is its version.
+        "id" | "causation" | "correlation" | "run" => Some(format!(
+            "{}{}{}",
+            &text[..14],
+            wrong.uuid_version,
+            &text[15..]
+        )),
+        "effort" | "status" | "brief_status" | "lessons_status" => Some(wrong.unknown_word.clone()),
+        "path" => Some(format!("../{text}")),
+        "sha256" => Some(format!("A{}", &text[1..])),
+        "slug" => Some(format!("{text}{}", wrong.slug_character)),
+        _ => None,
+    }
+}
+
+/// A line with one mistake: the mistake's name, the line, and the case that
+/// the read fails with.
+type WrongLine = (String, Value, LineErrorKind);
+
+/// Returns the lines that differ from `line` in one field of one object: a
+/// field that the object does not have, a field that is missing, or a field
+/// with a wrong text.
+fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> {
+    let mut lines = Vec::new();
+    for object in objects_in(line, "") {
+        let expected = if object.starts_with("/data") {
+            LineErrorKind::NotTheKindsData
+        } else {
+            LineErrorKind::NotAnEvent
+        };
+        let unknown = &wrong.unknown_word;
+        lines.push((
+            format!("the unknown field `{unknown}` in `{object}`"),
+            with_field(line, &object, unknown, Some(Value::Null)),
+            expected,
+        ));
+        for (field, value) in line.pointer(&object).unwrap().as_object().unwrap() {
+            if !OPTIONAL_FIELDS.contains(&field.as_str()) {
+                lines.push((
+                    format!("no `{field}` in `{object}`"),
+                    with_field(line, &object, field, None),
+                    expected,
+                ));
+            }
+            let text = value.as_str().and_then(|t| wrong_text_of(field, t, wrong));
+            if let Some(text) = text {
+                lines.push((
+                    format!("the `{field}` `{text}` in `{object}`"),
+                    with_field(line, &object, field, Some(Value::String(text))),
+                    expected,
+                ));
+            }
+        }
+    }
+    lines
+}
+
+/// Returns `line` with a kind outside the list, and with a version of its
+/// kind that is `above` the newest or below the first.
+fn lines_with_a_wrong_kind(line: &Value, unknown_kind: &str, above: u64) -> Vec<WrongLine> {
+    // `to_line` writes the newest version.
+    let newer = line["v"].as_u64().unwrap() + above;
+    [
+        (
+            "kind",
+            Value::from(unknown_kind),
+            LineErrorKind::UnknownKind,
+        ),
+        ("v", Value::from(newer), LineErrorKind::NewerVersion),
+        ("v", Value::from(0), LineErrorKind::VersionBelowFirst),
+    ]
+    .into_iter()
+    .map(|(field, value, expected)| {
+        (
+            format!("the `{field}` {value}"),
+            with_field(line, "", field, Some(value)),
+            expected,
+        )
+    })
+    .collect()
+}
+
+/// Returns each list that has the work items of `r` and, at any place, one
+/// more with the slug of one of them and the other fields of `second`. Each
+/// list comes with the slug that it names twice.
+fn lists_with_a_slug_twice(r: &RecordedEvent, second: &WorkItem) -> Vec<(Slug, Vec<WorkItem>)> {
+    let items = match &r.event {
+        Event::StepInvoked(StepInvoked {
+            work_items: Some(w),
+            ..
+        }) => w.as_slice(),
+        _ => &[],
+    };
+    items
+        .iter()
+        .flat_map(|i| (0..=items.len()).map(move |at| (&i.slug, at)))
+        .map(|(slug, at)| {
+            let mut listed = items.to_vec();
+            let slug = slug.clone();
+            listed.insert(
+                at,
+                WorkItem {
+                    slug: slug.clone(),
+                    ..second.clone()
+                },
+            );
+            (slug, listed)
+        })
+        .collect()
+}
+
+proptest! {
+    #[test]
+    fn from_line_names_the_mistake_in_a_line(
+        (log, r) in a_log_and_one_recorded(),
+        wrong in wrong_texts(),
+        above in 1..=9u64,
+        second in drawn_work_item(),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let bytes = r.to_line().unwrap();
+        let line: Value = serde_json::from_slice(&bytes).unwrap();
+        // Every changed line below goes through a `Value`, so the line has
+        // to read after that alone.
+        prop_assert_eq!(read_line(line.to_string().as_bytes(), &log).unwrap(), r.clone());
+
+        // A drawn case makes every mistake that its line can have, each in a
+        // line of its own. With one mistake per case, the ones in a work item
+        // would come up too rarely.
+        let mut lines = lines_with_a_wrong_field(&line, &wrong);
+        lines.extend(lines_with_a_wrong_kind(&line, &wrong.unknown_word, above));
+        for (slug, listed) in lists_with_a_slug_twice(&r, &second) {
+            let items = serde_json::to_value(&listed).unwrap();
+            // The refusal of a list names the slug, and the refusal of a line
+            // shows that its read refuses such a list too.
+            prop_assert_eq!(&WorkItems::try_from(listed).unwrap_err().slug, &slug);
+            lines.push((
+                format!("the work item `{slug}` twice"),
+                with_field(&line, "/data", "work_items", Some(items)),
+                LineErrorKind::NotTheKindsData,
+            ));
+        }
+        for (name, line, expected) in lines {
+            let got = read_line(line.to_string().as_bytes(), &log);
+            prop_assert_eq!(
+                got.as_ref().map_err(classify_line_error).err(),
+                Some(expected),
+                "{}: {:?}", name, got
+            );
+        }
+
+        // The last byte is the line feed, which a line can do without.
+        let start = &bytes[..cut.index(bytes.len() - 1)];
+        let got = read_line(start, &log);
+        prop_assert_eq!(
+            got.as_ref().map_err(classify_line_error).err(),
+            Some(LineErrorKind::NotAnEvent),
+            "a cut end: {:?}", got
+        );
+    }
+
+    #[test]
+    fn from_line_refuses_a_line_of_another_log(
+        (log, r) in a_log_and_one_recorded(),
+        other_unit in a_work_unit_key(),
+        to_other_number in 1..=u32::MAX,
+        root_event in drawn_root_event(),
+        work_unit_event in drawn_work_unit_event(),
+        file in a_file_ref(),
+    ) {
+        let (other_logs, event_of_the_other_log) = match &log {
+            AnyLog::Root(_) => (vec![AnyLog::WorkUnit(WorkUnitLog(other_unit))], work_unit_event),
+            AnyLog::WorkUnit(WorkUnitLog(u)) => {
+                // Each other unit differs in one part of the key alone.
+                let other_number = WorkUnitKey {
+                    number: u.number.wrapping_add(to_other_number),
+                    ..u.clone()
+                };
+                let other_repository = WorkUnitKey {
+                    repository: format!("{}0", u.repository),
+                    ..u.clone()
+                };
+                let other_logs = vec![
+                    AnyLog::Root(RootLog),
+                    AnyLog::WorkUnit(WorkUnitLog(other_number)),
+                    AnyLog::WorkUnit(WorkUnitLog(other_repository)),
+                ];
+                (other_logs, root_event)
+            }
+        };
+        let mut rows: Vec<_> = other_logs
+            .into_iter()
+            .map(|other| (other, r.clone(), LineErrorKind::WrongWorkUnit))
+            .collect();
+        if let AnyLog::Root(_) = &log {
+            let with_a_file = RecordedEvent { files: vec![file], ..r.clone() };
+            rows.push((log.clone(), with_a_file, LineErrorKind::FilesInRootLog));
+        }
+        // `meta` names the unit of the log, so the kind is the only thing
+        // that is wrong with the line.
+        let of_the_other_log = RecordedEvent { event: event_of_the_other_log, ..r };
+        rows.push((log, of_the_other_log, LineErrorKind::KindInWrongLog));
+        for (log, r, expected) in rows {
+            let got = read_line(&r.to_line().unwrap(), &log);
+            prop_assert_eq!(
+                got.as_ref().map_err(classify_line_error).err(),
+                Some(expected),
+                "{:?} in {:?}: {:?}", r, log, got
+            );
+        }
     }
 }
 
