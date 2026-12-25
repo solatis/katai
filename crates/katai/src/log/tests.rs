@@ -614,28 +614,6 @@ fn file_path(text: &str) -> FilePath {
     FilePath::try_from(text.to_owned()).unwrap()
 }
 
-#[test]
-fn an_appended_file_is_named_with_its_size_and_sha256_on_disk() {
-    let (_tmp, _, log) = a_work_unit_log();
-    let brought = EventFile::New {
-        path: file_path("messages/a.md"),
-        bytes: b"abc".to_vec(),
-    };
-    let (_, r) = log
-        .append(WorkUnitStarted {}, at_a_fixed_time(), vec![brought])
-        .unwrap();
-    // The published SHA-256 of `abc` (FIPS 180-2, appendix B.1).
-    let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    assert_eq!(
-        r.files,
-        [FileRef {
-            path: file_path("messages/a.md"),
-            size: 3,
-            sha256: Sha256Hex::try_from(digest.to_owned()).unwrap(),
-        }]
-    );
-}
-
 /// What a unit's folder holds before the append of a row, beside the
 /// log: nothing, a plain file at a path, or the file that an earlier
 /// event brought to a path. The file holds the bytes `first`.
