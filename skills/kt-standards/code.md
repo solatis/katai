@@ -41,7 +41,9 @@ wins.
    note names; the same short work done twice, or a line written twice, is
    no such harm.
 5. Each branch of a function is reached by an input the function can get. A
-   branch for a case that cannot happen says why it cannot, and a branch
+   branch for a case that only a defect in the code can bring exists where
+   the language asks for it or where it asserts an invariant; it stops the
+   program, and a note says why the case cannot happen. Any other branch
    that nothing reaches is deleted.
 6. An error says what failed and carries the value that caused it. A caller
    tells errors apart by their type or their code and not by their text. An
