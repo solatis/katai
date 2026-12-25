@@ -1351,7 +1351,8 @@ pub(crate) fn apply_user_settings_patch(
 }
 
 /// Works out what `apply` does to the text of a settings file. `parse` reads
-/// the settings from a text and its tree. `apply` changes the tree, or fails
+/// the settings from the tree of a text, and gets the text too for the line
+/// that an error names. `apply` changes the tree, or fails
 /// with the keys that conflict and changes nothing. Fails with
 /// `InvalidCurrentText` where `text` has a parse error, and with
 /// `RoundTripFailed` where the new text does not read as settings.
@@ -1398,9 +1399,9 @@ fn change_settings_text<T, K>(
     }
 }
 
-/// Changes the settings file at `file` with `apply` and keeps its comments,
-/// except one on a line of its own between a changed key and its old value,
-/// and those that `apply` removes. Makes the file where it is missing.
+/// Changes the settings file at `file` with `apply`. Its comments stay, except
+/// those that `apply` removes and one that stands on a line of its own between
+/// a changed key and its old value. Makes the file where it is missing.
 /// `parse` and `apply` are those of `change_settings_text`. Returns
 /// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`,
 /// `RoundTripFailed`, `PathUnresolved` or `Folders`. After `Folders` the file
