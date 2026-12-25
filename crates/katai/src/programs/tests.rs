@@ -144,11 +144,18 @@ enum ExpectedRun {
     Prints(&'static str),
     PrintsFirst(&'static str),
     PrintsBytes(usize),
-    Exits(i32),
+    /// The run ends with this exit code. Its message shows the line of the
+    /// error output that starts with this text, or the exit status where the
+    /// row gives none.
+    Exits(i32, Option<&'static str>),
     DoesNotStart,
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a case per way in which a run ends"
+)]
 fn a_run_returns_the_output_or_its_reason() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
@@ -201,9 +208,87 @@ fn a_run_returns_the_output_or_its_reason() {
             "a folder of no repository",
             &git,
             here,
-            &["rev-parse", "--git-dir"],
-            // git exits with 128 after a message that starts with `fatal:`.
-            ExpectedRun::Exits(128),
+            // The line feed of an argument starts no new line in the message.
+            &["log", "--format=%H\n%s"],
+            ExpectedRun::Exits(128, Some("fatal: not a git repository")),
+        ),
+        (
+            "a fatal line between other lines",
+            &git,
+            here,
+            &[
+                "-c",
+                "alias.fails=!(echo warning: a; echo fatal: b; echo error: c; echo hint: d) >&2; exit 3",
+                "fails",
+            ],
+            ExpectedRun::Exits(3, Some("fatal: b")),
+        ),
+        (
+            "an error line between other lines",
+            &git,
+            here,
+            &[
+                "-c",
+                "alias.fails=!(echo warning: a; echo error: b; echo fatal: c; echo hint: d) >&2; exit 3",
+                "fails",
+            ],
+            ExpectedRun::Exits(3, Some("error: b")),
+        ),
+        (
+            "neither a fatal nor an error line",
+            &git,
+            here,
+            &[
+                "-c",
+                "alias.fails=!(echo; echo warning: a; echo hint: b) >&2; exit 3",
+                "fails",
+            ],
+            ExpectedRun::Exits(3, Some("warning: a")),
+        ),
+        (
+            "a hint before a warning",
+            &git,
+            here,
+            &[
+                "-c",
+                "alias.fails=!(echo hint: a; echo warning: b) >&2; exit 3",
+                "fails",
+            ],
+            ExpectedRun::Exits(3, Some("hint: a")),
+        ),
+        (
+            "a hint and an empty line before a fatal line",
+            &git,
+            here,
+            &[
+                "-c",
+                "alias.fails=!(echo hint: a; echo; echo fatal: b) >&2; exit 3",
+                "fails",
+            ],
+            ExpectedRun::Exits(3, Some("fatal: b")),
+        ),
+        (
+            "a fatal line that no line feed ends",
+            &git,
+            here,
+            &["-c", "alias.fails=!printf 'fatal: a' >&2; exit 3", "fails"],
+            ExpectedRun::Exits(3, Some("fatal: a")),
+        ),
+        (
+            "an error output of an empty line",
+            &git,
+            here,
+            &["-c", "alias.fails=!echo >&2; exit 3", "fails"],
+            ExpectedRun::Exits(3, None),
+        ),
+        (
+            "no error output",
+            &git,
+            here,
+            // The `#` keeps the shell from reading the argument, whose line
+            // feed starts no new line in the message.
+            &["-c", "alias.fails=!exit 3 #", "fails", "a\nb"],
+            ExpectedRun::Exits(3, None),
         ),
         (
             "a program that is not there",
@@ -229,10 +314,20 @@ fn a_run_returns_the_output_or_its_reason() {
                 assert!(got.starts_with(text.as_bytes()), "{name}: got {got:?}");
             }
             (Ok(got), ExpectedRun::PrintsBytes(count)) => assert_eq!(got.len(), count, "{name}"),
-            (Err(ProgramError::Exited { status, stderr, .. }), ExpectedRun::Exits(code)) => {
+            (
+                Err(ref e @ ProgramError::Exited { status, .. }),
+                ExpectedRun::Exits(code, reason),
+            ) => {
                 assert_eq!(status.code(), Some(code), "{name}");
-                // The error carries the message that git printed.
-                assert!(!stderr.is_empty(), "{name}");
+                let text = e.to_string();
+                // The arguments in the message hold the reason too, so we
+                // look for it after `failed:`.
+                let shown = reason.map_or_else(|| status.to_string(), String::from);
+                assert!(
+                    text.contains(&format!(" failed: {shown}")),
+                    "{name}: got {text:?}"
+                );
+                assert_eq!(text.lines().count(), 1, "{name}: got {text:?}");
             }
             (Err(ProgramError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {}
             (got, _) => panic!("{name}: got {got:?}"),
