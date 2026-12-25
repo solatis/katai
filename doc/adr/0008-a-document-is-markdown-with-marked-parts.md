@@ -189,8 +189,8 @@ is.
   the stage and the unit, or the request of a review as below:
   `katai message post <file> --stage plan --work-unit 41`. The message goes
   into that unit and belongs to the run of that stage. So a post is
-  inside a stage exactly where its command names one, and the program
-  guesses nothing from what else the session has open.
+  inside a stage where its command names a stage or such a request, and the
+  program guesses nothing from what else the session has open.
 - **A post names the unit that it goes into, or starts one.**
   `katai message post notes.md` starts a unit, titled by the message's
   title, and prints its number. Each post without `--work-unit` starts a new
@@ -427,7 +427,7 @@ The owner picked it: "A comment stays on the revision that you read"
   earlier post. Rejected by the owner (2026-12-22): it guesses the unit
   that the session did not name. What he gives up: a session that posts
   again without `--work-unit` starts a second unit.
-- Two ways to address a unit, `--work-unit` for a unit with work items and a
+- Two ways to address a unit, an option for a unit with work items and a
   bare number for any other, each a fault where the other was meant.
   Rejected by the owner, who picked one option (2026-12-22). What he gives
   up: a post outside a stage that gives another number by mistake reaches
