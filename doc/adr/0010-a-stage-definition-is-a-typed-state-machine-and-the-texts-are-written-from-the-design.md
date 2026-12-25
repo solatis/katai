@@ -143,10 +143,11 @@ names in record
   order, with the status of a unit that each waits for
   ([stages.md](../stages.md), "The map").
 - **The stage that a unit waits for is read from the unit's statuses and
-  from which of its pull requests have a green head**, which is a last commit whose
-  checks all passed. The first stage whose condition holds wins. The stage that follows a stage is read in the
-  same way when that stage ends, so no stage has a fixed next one (owner,
-  2026-12-25: "Yes, this is the flow").
+  from which of its pull requests have a green head**, which is a last
+  commit whose checks all passed. The first stage whose condition holds
+  wins. The stage that follows a stage is read in the same way when that
+  stage ends, so no stage has a fixed next one (owner, 2026-12-25: "Yes,
+  this is the flow").
 - **Once the lessons are recorded, a unit waits for the merge whatever its
   checks say** (owner, 2026-12-25: "Always the merge"). Only an approval
   that the merge withdrew sends the unit to the build again. The owner takes
@@ -270,6 +271,9 @@ names in record
   stage and one more review for each such repair.
 - The handover note alone to tell the build of a repair. Rejected by the
   owner (2026-12-25): the note is lost with the session that got it.
+- The lessons as `waiting` again after a repair. Rejected by the session
+  that wrote the workflow: the unit would go through the retrospective a
+  second time, and its record would be written over.
 - A case for a head whose checks run, failed or could not be read, beside
   green. Rejected by the session that wrote the workflow: no condition of
   the table tells the three apart.
