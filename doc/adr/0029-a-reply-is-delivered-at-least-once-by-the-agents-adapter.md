@@ -92,11 +92,11 @@ second delivery of one reply from a new reply. The third is in record 0006.
   given to one request of the adapter for at most a minute (below), and not
   when the reply is queued, so its last line fits where the unit stands
   then.
-- **In a unit the text ends with one line, the command that
-  resumes the unit**: `katai step <stage> start --work-unit <work-unit>`. The
+- **For a unit with a run in flight the text ends with one line, the command
+  that resumes the unit**: `katai step <stage> start --work-unit <work-unit>`. The
   stage is the one that the unit is in when the text is leased, also where
   the reply answers a message of an earlier stage or is the owner's own
-  words. A unit with no run in flight gets no such line. The command
+  words. The command
   prints the step that the run is at, and it prints the stage's frame
   first where the program
   cannot tell that this conversation still holds it: for a session that is
