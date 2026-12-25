@@ -82,7 +82,11 @@ katai is one program, `katai`.
    on any line.
 7. **The retrospective records** the lessons of the unit, from the owner's
    remarks on its reviews.
-8. **The merge lands** each pull request of the unit.
+8. **The merge lands** each pull request of the unit. Where a check fails
+   meanwhile, it makes a small repair itself. For a repair that changes the
+   design of the plan, it takes the owner's approval of that pull request
+   back and hands the unit to the build, and the owner reviews the pull
+   request again.
 
 Between two replies the owner can look at the view of a unit. It shows the
 unit's messages and replies in order, the work items of
