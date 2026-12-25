@@ -12,12 +12,12 @@
 //! unit's two tasks and appends its first event, one unit at a time. The
 //! index keeps a summary of every unit, its work items, statuses and
 //! unfinished run, and answers the lists of units. The unit's projection
-//! sends the summary after each fold. A damaged unit has no tasks, so the
-//! index holds its error from the start on. An append reaches only a unit
-//! whose tasks run. The stop closes every mailbox. Each writer then ends
-//! after the messages before the close, each projection once it has read
-//! past the writer's last publish, and the index after the last projection
-//! of a unit.
+//! sends the summary after each fold. A damaged unit, whose log the start
+//! could not load, has no tasks, so the index holds its error from the start
+//! on. An append reaches only a unit whose tasks run. The stop closes every
+//! mailbox. Each writer then ends after the messages before the close, each
+//! projection once it has read past the writer's last publish, and the index
+//! after the last projection of a unit.
 
 pub mod messages;
 mod projection;
