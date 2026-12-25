@@ -150,9 +150,9 @@ pub enum WorkUnitIndexMessage {
         summary: WorkUnitSummary,
     },
     /// Asks for the units of the repository whose folder is named
-    /// `repository`: the summary of each unit whose log could be loaded, and
-    /// the error of each damaged one. A list is of one repository, so that
-    /// the answer copies only what is asked.
+    /// `repository`: the last summary of each unit that has one, and the
+    /// error of each damaged unit. A list is of one repository, so that the
+    /// answer copies only what is asked.
     List {
         repository: String,
         reply: oneshot::Sender<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>>,
