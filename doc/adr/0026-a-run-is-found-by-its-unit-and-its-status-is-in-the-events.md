@@ -128,8 +128,8 @@ builds where everything stands from them
   held it, and writes no event. So a command whose answer was lost can be
   run again. A step that asked for a missing setting
   ([0019](0019-a-setting-has-a-scope.md)) is the exception: where the setting
-  was recorded meanwhile, the call prints the step's own text. The event of a step says that its text was given, and not that
-  a session read it.
+  was recorded meanwhile, the call prints the step's own text. The event of a
+  step says that its text was given, and not that a session read it.
 
 ### The headers
 
