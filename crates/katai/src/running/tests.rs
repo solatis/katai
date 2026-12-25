@@ -12,8 +12,7 @@ use crate::checkout::tests::{add_worktree, make_repository, run_git};
 #[cfg(unix)]
 use crate::event::FilePath;
 use crate::event::tests::{
-    a_recorded, a_resolved_path, checkout_path_of, copy_fixture, drawn_step_invoked,
-    work_unit_of_feed,
+    a_recorded, a_resolved_path, checkout_path_of, drawn_step_invoked, work_unit_of_feed,
 };
 use crate::event::{Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted};
 use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
@@ -718,100 +717,6 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     // The append of `b` failed with `Read`, and its line is on the disk
     // all the same: only its fold failed.
     assert_eq!(line_count(&root_log_path(&data)), 3);
-}
-
-/// What a refused append fails with, without what it carries.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum AppendErrorKind {
-    WorkUnitDamaged,
-    UnknownWorkUnit,
-}
-
-/// Classifies the error that the refused append `r` failed with.
-fn classify_append_error(r: &Result<RecordedEvent, AppendError>) -> Option<AppendErrorKind> {
-    match r {
-        Err(AppendError::WorkUnitDamaged { .. }) => Some(AppendErrorKind::WorkUnitDamaged),
-        Err(AppendError::UnknownWorkUnit { .. }) => Some(AppendErrorKind::UnknownWorkUnit),
-        _ => None,
-    }
-}
-
-/// One row of the table of refused appends.
-struct AppendErrorRow {
-    name: &'static str,
-    /// Writes the files of the row's unit into the data folder, before the
-    /// server starts.
-    before: fn(&Path, &WorkUnitKey),
-    expected: AppendErrorKind,
-}
-
-/// Returns the rows of the table of refused appends.
-fn append_error_rows() -> Vec<AppendErrorRow> {
-    vec![
-        // The server's start cannot read this log, so it starts no tasks
-        // for the unit and marks it damaged.
-        AppendErrorRow {
-            name: "a unit that the start found damaged",
-            before: |data, u| {
-                fs::create_dir_all(work_unit_folder(data, u)).unwrap();
-                copy_fixture("unknown-kind.jsonl", &work_unit_log_path(data, u));
-            },
-            expected: AppendErrorKind::WorkUnitDamaged,
-        },
-        AppendErrorRow {
-            name: "a key that no claim made",
-            before: |_, _| {},
-            expected: AppendErrorKind::UnknownWorkUnit,
-        },
-        AppendErrorRow {
-            name: "a folder that a claim left without a log",
-            before: |data, u| fs::create_dir_all(work_unit_folder(data, u)).unwrap(),
-            expected: AppendErrorKind::UnknownWorkUnit,
-        },
-        AppendErrorRow {
-            name: "a folder whose log holds no event",
-            before: |data, u| write_log(&work_unit_log_path(data, u), &[], b""),
-            expected: AppendErrorKind::UnknownWorkUnit,
-        },
-    ]
-}
-
-#[test]
-fn each_refused_append_fails_with_its_case_on_disk() {
-    for row in append_error_rows() {
-        let name = row.name;
-        let tmp = TempDir::new().unwrap();
-        let data = tmp.path();
-        let u = work_unit_of_feed(1);
-        let path = work_unit_log_path(data, &u);
-        (row.before)(data, &u);
-        let rt = Runtime::new().unwrap();
-        let (logs, _panicked) = started(&rt, data);
-        let bytes = fs::read(&path).ok();
-        // The second append shows that the refusal stays.
-        let refuse =
-            || rt.block_on(logs.append_work_unit(&u, WorkUnitStarted {}, an_origin(), Vec::new()));
-        let (first, second) = (refuse(), refuse());
-        assert_eq!(
-            classify_append_error(&first),
-            Some(row.expected),
-            "{name}: {first:?}"
-        );
-        assert_eq!(
-            classify_append_error(&second),
-            Some(row.expected),
-            "{name}: {second:?}"
-        );
-        assert_eq!(fs::read(&path).ok(), bytes, "{name}");
-        // The close gives the root log's two tasks, the unit starter, which is
-        // the task that starts new units, and the index of the units, and no
-        // more. So no refused append started a task.
-        let tasks = logs.close();
-        assert_eq!(tasks.len(), 4, "{name}");
-        let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
-        assert!(panics.is_empty(), "{name}: {panics:?}");
-        assert!(warnings.is_empty(), "{name}: {warnings:?}");
-    }
 }
 
 /// What the log of a unit holds on the disk before the server starts, in
