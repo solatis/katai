@@ -299,8 +299,8 @@ names in record
 - The unit is no option of a stage, and no stage declares an option named
   `work-unit`. The program finds the run of the unit that `--work-unit` names
   before the step engine answers the call, and the step engine writes
-  `--work-unit` into each command of a step that it prints. A stage's option
-  of that name would clash with it.
+  `--work-unit` into each command that it prints for a run with a unit. A
+  stage's option of that name would clash with it.
 - The run's state, a call's options and a transition's values have one
   type, so a function that takes two of them, such as the one that returns
   the run state that a call sees, tells them apart only by the names of its
