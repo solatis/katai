@@ -747,25 +747,36 @@ fn file_path_takes_a_relative_path_and_refuses_the_others() {
     }
 }
 
-#[test]
-fn sha256_hex_takes_64_lower_case_hex_characters() {
-    let rows = [
-        (
-            "64 characters of 0-9a-f",
-            "0123456789abcdef".repeat(4),
-            true,
-        ),
-        ("63 characters", "a".repeat(63), false),
-        ("65 characters", "a".repeat(65), false),
-        ("an upper-case A", format!("A{}", "a".repeat(63)), false),
-        ("a g", format!("g{}", "a".repeat(63)), false),
-    ];
-    for (name, text, taken) in rows {
-        assert_eq!(Sha256Hex::try_from(text).is_ok(), taken, "{name}");
-    }
+/// Draws a printable ASCII character outside `0-9a-f`. Half of the draws are
+/// a neighbour of one of the two ranges or an upper-case `A`.
+fn no_hex_character() -> impl Strategy<Value = String> {
+    prop_oneof!["[/:`gA]", "[ -/:-`g-~]"]
 }
 
 proptest! {
+    #[test]
+    fn sha256_hex_takes_64_lower_case_hex_characters(
+        bytes in prop::collection::vec(any::<u8>(), 0..64),
+        at in 0..64usize,
+        hex_character in "[0-9a-f]",
+        no_hex_character in no_hex_character(),
+    ) {
+        let digest = Sha256Hex::of(&bytes);
+        let text = String::from(digest.clone());
+        prop_assert_eq!(text.len(), 64);
+        prop_assert_eq!(Sha256Hex::try_from(text.clone()).unwrap(), digest);
+
+        let (before, after) = (&text[..at], &text[at + 1..]);
+        let refused = [
+            format!("{before}{after}"),
+            format!("{hex_character}{text}"),
+            format!("{before}{no_hex_character}{after}"),
+        ];
+        for text in refused {
+            prop_assert!(Sha256Hex::try_from(text.clone()).is_err(), "{}", text);
+        }
+    }
+
     #[test]
     fn an_event_id_made_later_sorts_later(earlier in a_time(), gap in 1..MAX_GAP_MS) {
         let later = earlier + jiff::SignedDuration::from_millis(gap);
