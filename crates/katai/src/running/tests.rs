@@ -17,8 +17,6 @@ use crate::event::tests::{
 };
 use crate::event::{Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted};
 use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
-#[cfg(unix)]
-use crate::log::LogError;
 use crate::programs::Git;
 #[cfg(unix)]
 use crate::state::tests::HALF_A_LINE;
@@ -859,29 +857,29 @@ fn drawn_starts_per_repository() -> impl Strategy<Value = Vec<DrawnStarts>> {
     })
 }
 
-/// Checks that the list of each repository of `starts` holds the units of
-/// `usable_by_key` in that repository and no other. A unit is listed with its
-/// summary where `usable_by_key` gives `true` for it, and otherwise with the
-/// error that damaged it.
-fn check_lists(
+/// Checks that the list of each repository of the units of `expected` holds
+/// its units and no other. `of_listed` makes, from what a list holds of a
+/// unit, the value that `expected` gives for that unit.
+fn check_lists<T: Clone + PartialEq + std::fmt::Debug>(
     rt: &Runtime,
     logs: &RunningLogs,
-    starts: &[DrawnStarts],
-    usable_by_key: &BTreeMap<WorkUnitKey, bool>,
+    expected: &BTreeMap<WorkUnitKey, T>,
+    of_listed: fn(Result<WorkUnitSummary, Arc<LogError>>) -> T,
 ) -> Result<(), TestCaseError> {
-    for s in starts {
-        let listed: BTreeMap<WorkUnitKey, bool> = rt
-            .block_on(logs.list_work_units(&s.repository))
+    let repositories: BTreeSet<&String> = expected.keys().map(|u| &u.repository).collect();
+    for name in repositories {
+        let listed: BTreeMap<WorkUnitKey, T> = rt
+            .block_on(logs.list_work_units(name))
             .unwrap()
             .into_iter()
-            .map(|(u, summary)| (u, summary.is_ok()))
+            .map(|(u, summary)| (u, of_listed(summary)))
             .collect();
-        let expected: BTreeMap<WorkUnitKey, bool> = usable_by_key
+        let expected_of_repository: BTreeMap<WorkUnitKey, T> = expected
             .iter()
-            .filter(|(u, _)| u.repository == s.repository)
-            .map(|(u, usable)| (u.clone(), *usable))
+            .filter(|(u, _)| u.repository == *name)
+            .map(|(u, t)| (u.clone(), t.clone()))
             .collect();
-        prop_assert_eq!(listed, expected);
+        prop_assert_eq!(listed, expected_of_repository);
     }
     Ok(())
 }
@@ -999,7 +997,7 @@ proptest! {
         let mut usable_by_key: BTreeMap<WorkUnitKey, bool> =
             expected.iter().map(|(u, id)| (u.clone(), id.is_some())).collect();
         usable_by_key.extend(streams.iter().map(|(u, _)| (u.clone(), true)));
-        check_lists(&rt, &logs, &starts, &usable_by_key)?;
+        check_lists(&rt, &logs, &usable_by_key, |summary| summary.is_ok())?;
 
         // 2. drop one start and await the next
         let first = &starts[0];
@@ -1059,7 +1057,7 @@ proptest! {
 
         // 5. start again, and one more unit per repository
         let (logs, _panicked) = started(&rt, data);
-        check_lists(&rt, &logs, &starts, &usable_by_key)?;
+        check_lists(&rt, &logs, &usable_by_key, |summary| summary.is_ok())?;
         for (i, s) in starts.iter().enumerate() {
             let next = rt
                 .block_on(logs.start_work_unit(&s.repository, origin_of(&described)))
@@ -1180,30 +1178,6 @@ fn summary_after_step(before: &WorkUnitSummary, s: &StepInvoked) -> WorkUnitSumm
     }
 }
 
-/// Checks that the list of each repository holds the units of `expected` in
-/// that repository, each with its summary, and no other unit.
-fn check_summaries(
-    rt: &Runtime,
-    logs: &RunningLogs,
-    expected: &BTreeMap<WorkUnitKey, WorkUnitSummary>,
-) -> Result<(), TestCaseError> {
-    for name in LISTED_REPOSITORIES {
-        let listed: BTreeMap<WorkUnitKey, WorkUnitSummary> = rt
-            .block_on(logs.list_work_units(name))
-            .unwrap()
-            .into_iter()
-            .map(|(u, summary)| (u, summary.unwrap()))
-            .collect();
-        let of_repository: BTreeMap<WorkUnitKey, WorkUnitSummary> = expected
-            .iter()
-            .filter(|(u, _)| u.repository == name)
-            .map(|(u, summary)| (u.clone(), summary.clone()))
-            .collect();
-        prop_assert_eq!(listed, of_repository);
-    }
-    Ok(())
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
@@ -1213,6 +1187,8 @@ proptest! {
             prop::collection::vec(drawn_step_invoked(), 0..=MAX_LISTED_STEPS),
             LISTED_REPOSITORIES.len(),
         ),
+        // One step for each unit after the restart.
+        later_steps in prop::collection::vec(drawn_step_invoked(), LISTED_REPOSITORIES.len()),
         checkout in a_resolved_path(),
     ) {
         // The test keeps the expected summary of each unit from what it
@@ -1223,6 +1199,8 @@ proptest! {
         //    does not exist, so each gets the id of the unit's run.
         // 2. We stop the server and start it again on the same files. The
         //    lists are the same.
+        // 3. We append one more step to each unit, which the start loaded,
+        //    and the lists show it.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
@@ -1230,6 +1208,7 @@ proptest! {
 
         // 1. record the events
         let mut expected = BTreeMap::new();
+        let mut run_ids = Vec::new();
         for (name, steps) in LISTED_REPOSITORIES.into_iter().zip(steps_by_unit) {
             let first = rt.block_on(logs.start_work_unit(name, an_origin())).unwrap();
             let u = first.meta.work_unit.unwrap();
@@ -1240,44 +1219,50 @@ proptest! {
                 unfinished_run: None,
             };
             expected.insert(u.clone(), summary.clone());
-            check_summaries(&rt, &logs, &expected)?;
+            check_lists(&rt, &logs, &expected, Result::unwrap)?;
 
             let run = RunStarted { stage: "plan".to_owned(), checkout: checkout.clone() };
             let run_started = rt.block_on(append_run_event(&logs, &u, run.into()));
             let id = RunId::started_by(&run_started).expect("the event starts a run");
+            run_ids.push((u.clone(), id));
             summary.unfinished_run = Some(UnfinishedRun {
                 stage: "plan".to_owned(),
                 current_step: None,
             });
             expected.insert(u.clone(), summary.clone());
-            check_summaries(&rt, &logs, &expected)?;
+            check_lists(&rt, &logs, &expected, Result::unwrap)?;
 
             for s in steps {
                 let s = StepInvoked { run: id, stage: "plan".to_owned(), ..s };
                 summary = summary_after_step(&summary, &s);
                 rt.block_on(append_run_event(&logs, &u, s.into()));
                 expected.insert(u.clone(), summary.clone());
-                check_summaries(&rt, &logs, &expected)?;
+                check_lists(&rt, &logs, &expected, Result::unwrap)?;
             }
         }
 
         // 2. stop and start again
         rt.block_on(join_all_tasks(logs.close()));
         let (logs, _panicked) = started(&rt, data);
-        check_summaries(&rt, &logs, &expected)?;
+        check_lists(&rt, &logs, &expected, Result::unwrap)?;
+
+        // 3. append to the loaded units
+        for ((u, id), s) in run_ids.into_iter().zip(later_steps) {
+            let s = StepInvoked { run: id, stage: "plan".to_owned(), ..s };
+            let summary = summary_after_step(&expected[&u], &s);
+            rt.block_on(append_run_event(&logs, &u, s.into()));
+            expected.insert(u, summary);
+            check_lists(&rt, &logs, &expected, Result::unwrap)?;
+        }
         rt.block_on(join_all_tasks(logs.close()));
     }
 }
 
-#[test]
-fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
-    // This test is an example, because the order of the two is one case. It
-    // runs the projection alone, because through a list the wrong order would
-    // show only where the list overtakes the summary.
-    let tmp = TempDir::new().unwrap();
-    let u = work_unit_of_feed(1);
-    let path = work_unit_log_path(tmp.path(), &u);
-    write_log(&path, &[a_work_unit_started(&u, Vec::new())], b"");
+/// Runs a projection on the log at `path` of the unit `u` until it read the
+/// log once. Returns the calls of `on_fold`, each as whether the state held
+/// the unit and as the offset that was published at that moment, and the
+/// status that the projection published last.
+fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, ProjectionStatus) {
     let end = fs::metadata(&path).unwrap().len();
     let (synced_offset, synced_offset_followed) = watch::channel(0);
     let (projection_status, projection_status_followed) = watch::channel(ProjectionStatus {
@@ -1292,8 +1277,6 @@ fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
         synced_offset: synced_offset_followed,
         queries: queries_received,
         projection_status,
-        // Each call notes whether the state holds the unit, and the offset
-        // that is published at that moment.
         on_fold: Box::new(move |state: &Option<WorkUnit>| {
             calls
                 .send((state.is_some(), published.borrow().offset))
@@ -1301,15 +1284,41 @@ fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
         }),
         guard: PanicGuard(panicked),
     };
-    // The projection ends once it folded this offset, because the sender goes.
+    // The projection ends after the read for this offset, because the sender
+    // goes.
     synced_offset.send_replace(end);
     drop(synced_offset);
     let cursor = LogCursor::new(path, WorkUnitLog(u));
     Runtime::new()
         .unwrap()
         .block_on(run_projection(cursor, None, channels));
-    assert_eq!(calls_received.iter().collect::<Vec<_>>(), [(true, 0)]);
-    assert_eq!(projection_status_followed.borrow().offset, end);
+    let status = projection_status_followed.borrow().clone();
+    (calls_received.iter().collect(), status)
+}
+
+#[test]
+fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
+    // This test is an example, because the order of the two is one case, and a
+    // read that fails is another. It runs the projection alone, because
+    // through a list the wrong order would show only where the list overtakes
+    // the summary.
+    let tmp = TempDir::new().unwrap();
+    let u = work_unit_of_feed(1);
+    let path = work_unit_log_path(tmp.path(), &u);
+    write_log(&path, &[a_work_unit_started(&u, Vec::new())], b"");
+    let end = fs::metadata(&path).unwrap().len();
+    let (calls, status) = run_projection_once(path, u);
+    assert_eq!(calls, [(true, 0)]);
+    assert!(status.error.is_none() && status.offset == end, "{status:?}");
+
+    // A read that fails leaves the state as it was, so there is no call.
+    let u = work_unit_of_feed(2);
+    let path = work_unit_log_path(tmp.path(), &u);
+    let line = a_changed_line(&u, "work_unit_started", "no_such_kind");
+    write_log(&path, &[], &line);
+    let (calls, status) = run_projection_once(path, u);
+    assert_eq!(calls, []);
+    assert!(status.error.is_some() && status.offset == 0, "{status:?}");
 }
 
 /// The paths of the drawn artifacts, each with the extension that its kept
