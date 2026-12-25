@@ -162,9 +162,10 @@ impl WorkUnit {
                 .collect(),
             brief_status: latest_status(&self.brief_statuses),
             lessons_status: latest_status(&self.lessons_statuses),
-            // Where a crash left a run unfinished, the run after it started
-            // later, whatever its stage, so the first one here is the run
-            // that somebody works in.
+            // Most units have one unfinished run. Where a crash left one, the
+            // work mostly went on in a run that started later. The state has
+            // no time of a run's latest event, so an older run that is picked
+            // up again is not shown until the newer one ends.
             unfinished_run: self.unfinished_runs().next().map(|r| UnfinishedRun {
                 stage: r.stage.clone(),
                 current_step: r.current_step.as_ref().map(|s| s.step.clone()),
