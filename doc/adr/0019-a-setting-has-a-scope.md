@@ -65,8 +65,9 @@ which only the seed read, or it was asked again and kept nowhere:
   (owner, 2026-12-24).
 - **One command sets every setting**, `katai settings set <key>=<value>...`,
   and a session does not edit the file: "We need commands to edit the yaml
-  file, but the agent edits the AGENTS.md itself" (owner, 2026-12-25). The
-  key says which file the setting belongs to.
+  file, but the agent edits the AGENTS.md itself" (owner, 2026-12-25). Each
+  key belongs to one file: no setting may stand in both the user's file and
+  that of a repository.
   - A key is the path of the setting in its file, with a dot between the
     levels. A setting of the repository has one level, as `merge_style`, and
     a model has several, as `models.claude-code.judge.model`. One call takes
@@ -76,10 +77,10 @@ which only the seed read, or it was asked again and kept nowhere:
     several writes nothing: "the benefit of batching writes is that they're
     atomic, together" (owner, 2026-12-25).
   - It replaces the value that is there and prints the old one beside the
-    new one (owner, 2026-12-25). The compare-and-set of record
-    [0007](0007-one-server-per-user-is-started-by-the-user.md) is for a page,
-    which showed a value some time before, and here the owner just gave the
-    new answer.
+    new one (owner, 2026-12-25). A change from a page is refused where the
+    file no longer has the value that the page showed
+    ([0007](0007-one-server-per-user-is-started-by-the-user.md)). The command
+    has no such check, because the owner just gave the new answer.
   - The file is changed under its lock and written whole
     ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)), and
     keeps its comments and each line that did not change.
@@ -149,9 +150,9 @@ which only the seed read, or it was asked again and kept nowhere:
   Rejected by the owner (owner, 2026-12-25): the session would have to find
   out which half was written.
 - **A refusal where the setting already has a value**, with an option to go on
-  all the same. Rejected by the owner (owner, 2026-12-25). The owner gives up
-  that two different answers to one missing setting are caught: the later
-  answer wins.
+  all the same. Rejected by the owner (owner, 2026-12-25). Where two sessions
+  ask for one missing setting and get different answers, the later answer
+  wins and nothing is refused.
 - **A command that writes the settings file itself.** It would need no running
   server. Rejected by the session that planned the command: the write fails
   in the sandbox of an agent that allows no write outside its folder.
@@ -178,7 +179,8 @@ which only the seed read, or it was asked again and kept nowhere:
 - No command takes a key out of a file or adds a paragraph to a text, and a
   wrong setting is taken out by hand. The first stage that needs one of the
   two brings it.
-- A set of a text with one paragraph per answer passes the earlier paragraphs
+- `rule_conflict_resolutions` and `public_api_consumers` are texts with one
+  paragraph per answer, so a set of one of them passes the earlier paragraphs
   too. The printed old value lets a session put them back, and where the
   answer of the command never arrives, the old text is lost.
 - A command that ran into the time limit of its request reports a failure,
@@ -201,9 +203,9 @@ which only the seed read, or it was asked again and kept nowhere:
   read half-way. That lookup misses values or fails, and the next one reads
   the whole file.
 - An older katai refuses a file that has a key of a newer one.
-- `git init --separate-git-dir` can put the git folder apart from the main
-  checkout, as at `/store/.git`. Asked from a linked worktree, git then takes
-  `/store` for the main checkout
+- A repository made with `git init --separate-git-dir` has its git folder
+  outside the main checkout, as at `/store/.git`. Asked from a linked
+  worktree, git then takes `/store` for the main checkout
   ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)),
   so a session in that worktree does not find the settings of the main
   checkout. A set from there writes `/store/.katai/config.yaml`, and that
