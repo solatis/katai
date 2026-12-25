@@ -28,8 +28,11 @@ the piece was written. Only then open the plan.
 - The plan, whole, after the search above.
 - The tree as it is today: the files the plan names, what they use and what
   uses them, and the tests beside them.
-- The instruction files and the decision records the plan cites, so that
-  you can hold each sentence the plan quotes from them against its source.
+- The instruction files and the decision records the plan cites, so that you
+  can hold each sentence the plan quotes from them against its source, and
+  the instruction files of each directory that the plan changes, from the
+  root down, with each file, such as a `README.md`, whose "When to open" cell
+  fits the change, also where the plan does not cite them.
 
 You open no other part of the standards, no other plan and no seed report.
 
@@ -59,7 +62,10 @@ You open no other part of the standards, no other plan and no seed report.
   ground does not hold, with the search that shows it and the piece's
   callers. A piece that the plan calls unchanged, or takes as the model for
   new code, belongs on your list.
-- Something in the tree that the plan contradicts, at its `path:line`.
+- Something in the tree that the plan contradicts, at its `path:line`. Where
+  two texts of the tree disagree and one quotes the owner on this same case,
+  report the disagreement with both places and the date of the quote; the
+  plan is wrong only where it breaks the owner's words.
 - A behavior of the Outcome that rule 7 of `tests.md` gives a test and that
   no entry of the Tests part pins. Name a defect in that behavior that every
   sketched test would pass.
