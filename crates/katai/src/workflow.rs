@@ -1,7 +1,7 @@
 //! The workflow: the stages that a unit passes, in their order, and which of
 //! them a unit waits for (ADR-10). The statuses come from the state of the
-//! unit. Which heads are green comes from the caller, because no event holds
-//! it.
+//! unit. Which pull requests have passing checks comes from the caller,
+//! because no event holds it.
 
 use std::collections::BTreeSet;
 
@@ -67,16 +67,17 @@ fn needs_build(u: &WorkUnit, work_items_with_passing_checks: &BTreeSet<Slug>) ->
         // The build writes the lessons as `waiting` at its end, so a build
         // that stopped before that is not finished.
         None => true,
-        // The build repairs a head that is not green before the lessons are
-        // recorded.
+        // Before the lessons are recorded, the build repairs every failed
+        // check.
         Some(LessonsStatus::Waiting) => !u
             .work_items
             .iter()
             .all(|w| is_ready_to_merge(w, work_items_with_passing_checks)),
         // Once the lessons are recorded, the unit goes to the merge whatever
-        // its checks say. A work item that is only `approved` by then had the
-        // approval of its review withdrawn by the merge, and the build makes
-        // the repair.
+        // its checks say. The merge repairs a failed check itself where the
+        // repair keeps the design of the plan. For any other repair it
+        // withdraws the owner's approval of the pull request, so the work
+        // item is `approved` again, and the build makes the repair.
         Some(LessonsStatus::Recorded) => u
             .work_items
             .iter()
@@ -93,12 +94,14 @@ fn needs_stage(
 ) -> bool {
     let brief = latest_status(&u.brief_statuses);
     match s {
-        // A missing setting leads to `setup`, and no status of a unit does.
+        // Only the `start` of a stage that finds a setting missing leads to
+        // `setup`, and no status of a unit does.
         WorkflowStage::Setup => false,
         // A unit without a brief in which no seed ran, such as that of
-        // `setup` typed alone, waits for no stage. The seed's `start` is
-        // refused for it, and a refusal that named the seed would send the
-        // session back to that `start`.
+        // `setup` typed alone, holds no work and waits for no stage. Every
+        // `start` that names it is refused, also the seed's (ADR-26). A
+        // refusal that named the seed would send the session to a `start`
+        // that is refused too.
         WorkflowStage::Seed => {
             brief.is_none() && u.runs.iter().any(|r| r.stage == WorkflowStage::Seed.word())
         }
@@ -136,7 +139,7 @@ fn needs_stage(
 /// the stage that this returns is the next one.
 /// `work_items_with_passing_checks` also holds every work item whose pull
 /// request is merged, also where the work item is not `merged` yet and where a
-/// check had failed. Where the repository's checks are not on GitHub, it holds
+/// check had failed, because a merged pull request needs no repair. Where the repository's checks are not on GitHub, it holds
 /// every work item with a pull request. A caller that could not read the
 /// checks fails and does not call this.
 pub fn current_stage(
