@@ -99,13 +99,13 @@ which only the seed read, or it was asked again and kept nowhere:
 - **A setting that a step finds it needs in the middle of a stage is asked
   at that step**, with the shared template `missing-setting`. `start` does not
   check such a setting. The step prints this template in place of its own text,
-  because its own text can hold the value. Its only transition then leads back
-  to itself, and prints the step with its own text once the setting is
-  recorded.
+  because its own text can hold the value. The step's only transition then
+  leads back to the step. Once the setting is recorded, that call prints the
+  step with its own text.
 - **The answer to a missing setting is kept for the repository**, also where
-  it names the skill that does a step in katai's place, such as the merge (owner, 2026-12-25, "Always the
-  repository"), so no later unit asks again. A model is kept in the user's
-  file. A question about one unit, such as its base branch or which of two
+  it names the skill that does a step in katai's place, such as the merge
+  (owner, 2026-12-25, "Always the repository"), so no later unit asks again.
+  A model is kept in the user's file. A question about one unit, such as its base branch or which of two
   skills the owner's words name, is no missing setting, and its answer holds
   for that unit.
 - **The merge style, whether a CI checks pull requests, how tickets are
@@ -135,6 +135,9 @@ which only the seed read, or it was asked again and kept nowhere:
   all.** Rejected by the owner (owner, 2026-12-25): naming a skill in the
   words that start a unit already covers a single unit, and the question would
   be one more thing to answer.
+- **One rule for a missing setting and for a question about one unit.**
+  Rejected by the session that planned the text: the base that the owner names
+  for one unit would become the base of every later one.
 - **A step that goes on in the same text once the owner answered.** Rejected
   by the session that planned the text: the program wrote the text before the
   answer, so the text cannot hold the value, such as the name of a skill. To
@@ -194,6 +197,8 @@ which only the seed read, or it was asked again and kept nowhere:
 
 - An answer to a missing setting that the owner meant for one unit holds for
   the later ones too, until it is set again.
+- A missing setting costs the session one more call, and each step that can
+  ask for one declares the transition back to itself.
 - The command refuses the models until it can write them into the user's
   file.
 - No command takes a key out of a file or adds a paragraph to a text, and a
