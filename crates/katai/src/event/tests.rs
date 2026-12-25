@@ -1,16 +1,16 @@
 //! The tests of the events, the generators of events, and `copy_fixture`,
 //! which copies a curated log. The tests of the log, the state, the running
-//! logs and the server use some of them, and the tests of the step engine
-//! use the drawn text of a recorded value.
+//! logs, the server and the workflow use some of them, and the tests of the
+//! step engine use the drawn text of a recorded value.
 
 use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
+use super::work_item::drawn_work_item;
 pub(crate) use super::work_item::{
-    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_status,
+    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_status, drawn_work_items,
 };
-use super::work_item::{drawn_work_item, drawn_work_items};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
 use crate::folders::MainCheckoutPath;

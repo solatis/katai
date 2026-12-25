@@ -72,6 +72,11 @@ pub struct TimedStatus<S> {
     pub since: Timestamp,
 }
 
+/// Returns the latest of `statuses`, or `None` where there is none.
+pub fn latest_status<S: Copy>(statuses: &[TimedStatus<S>]) -> Option<S> {
+    statuses.last().map(|t| t.status)
+}
+
 /// A work item as the state of its unit holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkItemState {

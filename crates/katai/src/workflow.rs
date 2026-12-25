@@ -1,5 +1,13 @@
-//! The workflow: the stages that a unit passes, in their order (ADR-10).
+//! The workflow: the stages that a unit passes, in their order, and which of
+//! them a unit waits for (ADR-10). The statuses come from the state of the
+//! unit. Which heads are green comes from the caller, because no event holds
+//! it.
 
+use std::collections::BTreeSet;
+
+use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
+use crate::slug::Slug;
+use crate::state::{WorkItemState, WorkUnit, latest_status};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
@@ -40,4 +48,100 @@ impl WordEnum for WorkflowStage {
             Self::Merge => "merge",
         }
     }
+}
+
+/// Says whether the work item `w` is reviewed and has passing checks. One that
+/// is merged already counts too.
+fn is_ready_to_merge(w: &WorkItemState, work_items_with_passing_checks: &BTreeSet<Slug>) -> bool {
+    match latest_status(&w.statuses) {
+        Some(WorkItemStatus::Merged) => true,
+        Some(WorkItemStatus::Reviewed) => work_items_with_passing_checks.contains(&w.slug),
+        Some(WorkItemStatus::Draft | WorkItemStatus::Approved) | None => false,
+    }
+}
+
+/// Says whether the unit `u`, whose plans are all approved, waits for the
+/// build.
+fn needs_build(u: &WorkUnit, work_items_with_passing_checks: &BTreeSet<Slug>) -> bool {
+    match latest_status(&u.lessons_statuses) {
+        // The build writes the lessons as `waiting` at its end, so a build
+        // that stopped before that is not finished.
+        None => true,
+        // The build repairs a head that is not green before the lessons are
+        // recorded.
+        Some(LessonsStatus::Waiting) => !u
+            .work_items
+            .iter()
+            .all(|w| is_ready_to_merge(w, work_items_with_passing_checks)),
+        // Once the lessons are recorded, the unit goes to the merge whatever
+        // its checks say. A work item that is only `approved` by then had the
+        // approval of its review withdrawn by the merge, and the build makes
+        // the repair.
+        Some(LessonsStatus::Recorded) => u
+            .work_items
+            .iter()
+            .any(|w| latest_status(&w.statuses) == Some(WorkItemStatus::Approved)),
+    }
+}
+
+/// Says whether the unit `u` waits for the stage `s`, given that it waits for
+/// no earlier one.
+fn needs_stage(
+    u: &WorkUnit,
+    s: WorkflowStage,
+    work_items_with_passing_checks: &BTreeSet<Slug>,
+) -> bool {
+    let brief = latest_status(&u.brief_statuses);
+    match s {
+        // A missing setting leads to `setup`, and no status of a unit does.
+        WorkflowStage::Setup => false,
+        WorkflowStage::Seed => {
+            brief.is_none() && u.runs.iter().any(|r| r.stage == WorkflowStage::Seed.word())
+        }
+        // Every later stage works from the brief.
+        _ if brief.is_none() => false,
+        // A stage that stopped between two steps can leave a `seeded` brief
+        // beside approved work items, no work item, or one without a status.
+        // The plan stage gives each of them what is missing.
+        WorkflowStage::Plan => {
+            brief == Some(BriefStatus::Seeded)
+                || u.work_items.is_empty()
+                || u.work_items.iter().any(|w| {
+                    matches!(
+                        latest_status(&w.statuses),
+                        None | Some(WorkItemStatus::Draft)
+                    )
+                })
+        }
+        WorkflowStage::Build => needs_build(u, work_items_with_passing_checks),
+        WorkflowStage::Retrospective => {
+            latest_status(&u.lessons_statuses) == Some(LessonsStatus::Waiting)
+        }
+        WorkflowStage::Merge => u
+            .work_items
+            .iter()
+            .any(|w| latest_status(&w.statuses) != Some(WorkItemStatus::Merged)),
+    }
+}
+
+/// Returns the stage that the unit `u` waits for. Returns `None` where its
+/// brief is planned, all its work items are merged and its lessons are
+/// recorded, and for a unit without a brief in which no seed ran, such as
+/// that of `setup` typed alone.
+/// A stage that ends hands `u` over to the stage that this returns once its
+/// last status is recorded.
+/// `work_items_with_passing_checks` also holds every work item with a pull
+/// request where the repository's checks are not on GitHub. A merged work
+/// item counts as green whether the set holds it or not. A caller that could
+/// not read the checks fails and does not call this.
+pub fn current_stage(
+    u: &WorkUnit,
+    work_items_with_passing_checks: &BTreeSet<Slug>,
+) -> Option<WorkflowStage> {
+    // The first stage that applies wins, so a unit waits for the earliest
+    // one that has work for it.
+    WorkflowStage::ALL
+        .iter()
+        .copied()
+        .find(|s| needs_stage(u, *s, work_items_with_passing_checks))
 }
