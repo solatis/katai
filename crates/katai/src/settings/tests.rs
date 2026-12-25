@@ -943,7 +943,7 @@ fn role_model(value: &RoleValue) -> RoleModel {
 impl DrawnChange {
     /// Builds the change for a caller that found the settings `read` in the
     /// file and expects them there.
-    fn change(&self, file: &DrawnFile, read: &UserSettings) -> Change {
+    fn change(&self, file: &DrawnFile, read: &UserSettings) -> UserSettingsPatch {
         let hosts = self.hosts.as_ref().map(|(fates, added)| {
             let edits_of_listed = file.hosts().iter().zip(fates).filter_map(|(h, f)| match f {
                 HostFate::Stays => None,
@@ -964,7 +964,7 @@ impl DrawnChange {
             let expected = read.role_models.get(&key).cloned();
             Some((key, new.compare_and_set(expected, role_model)?))
         });
-        Change {
+        UserSettingsPatch {
             bind: self
                 .bind
                 .compare_and_set(read.bind, |a| bind(&a.to_string())),
@@ -1156,11 +1156,11 @@ proptest! {
         let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
 
         let (new_text, settings) = match outcome {
-            TextChange::Changed { text, settings } => (text, settings),
-            TextChange::Unchanged(settings) => (text, settings),
+            TextChangeOutcome::Changed { text, settings } => (text, settings),
+            TextChangeOutcome::Unchanged(settings) => (text, settings),
             // The change expects the values that the text names, so it
             // meets no conflict.
-            TextChange::Conflict(conflict) => panic!("conflict: {conflict:?}"),
+            TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
         };
         prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
         prop_assert_eq!(parse_user_settings(&new_text).unwrap(), settings);
@@ -1177,7 +1177,7 @@ proptest! {
         let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
 
         let new_text = match outcome {
-            TextChange::Changed { text, .. } => text,
+            TextChangeOutcome::Changed { text, .. } => text,
             _ => text,
         };
         for (comment, stays) in drawn.other_comments(&file).iter().chain(&drawn.role_comments(&file)) {
@@ -1237,7 +1237,7 @@ proptest! {
                 (key, *is_stale, CompareAndSet { expected: read_value.clone(), new: read_value })
             })
             .collect();
-        let c = Change {
+        let p = UserSettingsPatch {
             bind: named[0].then(|| CompareAndSet { expected: read(0).bind, new: read(0).bind }),
             public_url: named[1].then(|| CompareAndSet {
                 expected: read(1).public_url.clone(),
@@ -1253,7 +1253,7 @@ proptest! {
             role_models: role_changes.iter().map(|(key, _, change)| (*key, change.clone())).collect(),
         };
 
-        let outcome = changed_text(&text, &c).unwrap();
+        let outcome = changed_text(&text, &p).unwrap();
 
         let stale_roles = role_changes.iter().filter(|(_, is_stale, _)| *is_stale).map(
             |&((coding_agent, role), ..)| UserSettingsKey::RoleModel { coding_agent, role },
@@ -1265,9 +1265,9 @@ proptest! {
             .chain(stale_roles)
             .collect();
         if keys.is_empty() {
-            prop_assert_eq!(outcome, TextChange::Unchanged(in_file));
+            prop_assert_eq!(outcome, TextChangeOutcome::Unchanged(in_file));
         } else {
-            prop_assert_eq!(outcome, TextChange::Conflict(Conflict { keys, current: in_file }));
+            prop_assert_eq!(outcome, TextChangeOutcome::Conflict(Conflict { keys, current: in_file }));
         }
     }
 }
@@ -1313,12 +1313,12 @@ proptest! {
         // it met.
         for e in edits {
             let before = parse_user_settings(&text).unwrap().hosts;
-            let c = Change {
+            let p = UserSettingsPatch {
                 hosts: Some(HostsChange { expected: before.clone(), edits: vec![e.clone()] }),
-                ..Change::default()
+                ..UserSettingsPatch::default()
             };
 
-            if let TextChange::Changed { text: new_text, .. } = changed_text(&text, &c).unwrap() {
+            if let TextChangeOutcome::Changed { text: new_text, .. } = changed_text(&text, &p).unwrap() {
                 text = new_text;
             }
 
@@ -1341,13 +1341,13 @@ proptest! {
 
 // The file on the disk
 
-fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> Change {
-    Change {
+fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> UserSettingsPatch {
+    UserSettingsPatch {
         bind: Some(CompareAndSet {
             expected: expected.map(bind),
             new: new.map(bind),
         }),
-        ..Change::default()
+        ..UserSettingsPatch::default()
     }
 }
 
@@ -1356,14 +1356,14 @@ fn change_of_role(
     words: RoleWords,
     expected: Option<&RoleValue>,
     new: Option<&RoleValue>,
-) -> Change {
+) -> UserSettingsPatch {
     let change = CompareAndSet {
         expected: expected.map(role_model),
         new: new.map(role_model),
     };
-    Change {
+    UserSettingsPatch {
         role_models: BTreeMap::from([(agent_and_role(words), change)]),
-        ..Change::default()
+        ..UserSettingsPatch::default()
     }
 }
 
@@ -1551,14 +1551,14 @@ fn two_writers_of_different_keys_lose_no_change() {
     thread::scope(|s| {
         s.spawn(|| {
             let mut expected = None;
-            for p in ports.clone() {
-                let new = Some(bind(&format!("127.0.0.1:{p}")));
-                let c = Change {
+            for port in ports.clone() {
+                let new = Some(bind(&format!("127.0.0.1:{port}")));
+                let p = UserSettingsPatch {
                     bind: Some(CompareAndSet { expected, new }),
-                    ..Change::default()
+                    ..UserSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = change_settings(&file, &c).unwrap() else {
-                    panic!("port {p}: the change was not written");
+                let ChangeOutcome::Written(settings) = change_settings(&file, &p).unwrap() else {
+                    panic!("port {port}:the change was not written");
                 };
                 expected = settings.bind;
             }
@@ -1567,11 +1567,11 @@ fn two_writers_of_different_keys_lose_no_change() {
             let mut expected = HostNames::default();
             for h in &hosts {
                 let edits = vec![HostEdit::Add(host(h))];
-                let c = Change {
+                let p = UserSettingsPatch {
                     hosts: Some(HostsChange { expected, edits }),
-                    ..Change::default()
+                    ..UserSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = change_settings(&file, &c).unwrap() else {
+                let ChangeOutcome::Written(settings) = change_settings(&file, &p).unwrap() else {
                     panic!("host {h}: the change was not written");
                 };
                 expected = settings.hosts;

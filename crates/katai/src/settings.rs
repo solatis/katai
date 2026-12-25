@@ -863,7 +863,7 @@ fn parse_role_models(
 
 /// Parses the settings from a parsed file. Fails with the first parse
 /// error, in the order that `parse_user_settings` gives.
-fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
+fn parse_user_settings_yaml(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
     // Only the sections may stand at the top of the file. A `bind` there is
     // refused as an unknown key, because it would have no effect.
     let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
@@ -890,7 +890,7 @@ fn parse_settings(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> 
 /// error of the text: one in the form of the file, then one in the keys of
 /// the server, then one in the models of the roles.
 pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
-    parse_settings(text, &parse_strict_yaml(text)?)
+    parse_user_settings_yaml(text, &parse_strict_yaml(text)?)
 }
 
 /// Returns the bytes of a settings file or a plan as text. Fails with
@@ -1009,7 +1009,7 @@ pub struct HostsChange {
 /// A role changes as a whole, because its model and its effort are one
 /// choice: a new model with the old effort is a pair that nobody chose.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Change {
+pub struct UserSettingsPatch {
     pub bind: Option<CompareAndSet<Option<BindAddress>>>,
     pub public_url: Option<CompareAndSet<Option<PublicUrl>>>,
     pub hosts: Option<HostsChange>,
@@ -1036,7 +1036,7 @@ pub enum ChangeOutcome {
 
 /// What a change does to the text of a file.
 #[derive(Debug, PartialEq, Eq)]
-enum TextChange {
+enum TextChangeOutcome {
     Changed {
         text: String,
         settings: UserSettings,
@@ -1047,41 +1047,41 @@ enum TextChange {
 
 /// Why the new text of a change could not be worked out.
 #[derive(Debug, PartialEq, Eq)]
-enum ChangeFault {
-    InFile(ParseError),
+enum TextChangeError {
+    InvalidCurrentText(ParseError),
     /// The text that the change made does not read as settings.
-    InChangedText {
+    RoundTripFailed {
         text: String,
         error: ParseError,
     },
 }
 
-/// Finds each key that `c` names whose value in `in_file` differs from the
+/// Finds each key that `p` names whose value in `in_file` differs from the
 /// value that the caller expected.
-fn find_conflicting_keys(c: &Change, in_file: &UserSettings) -> Vec<UserSettingsKey> {
+fn find_conflicting_keys(p: &UserSettingsPatch, in_file: &UserSettings) -> Vec<UserSettingsKey> {
     // Typed values are compared, so other quotes in the file, or capitals
     // in a host name, are no change.
     let differs_by_key = [
         (
             UserSettingsKey::Bind,
-            c.bind
+            p.bind
                 .as_ref()
                 .is_some_and(|change| change.expected != in_file.bind),
         ),
         (
             UserSettingsKey::PublicUrl,
-            c.public_url
+            p.public_url
                 .as_ref()
                 .is_some_and(|change| change.expected != in_file.public_url),
         ),
         (
             UserSettingsKey::Hosts,
-            c.hosts
+            p.hosts
                 .as_ref()
                 .is_some_and(|h| h.expected != in_file.hosts),
         ),
     ];
-    let role_differs = c.role_models.iter().map(|(&(coding_agent, role), change)| {
+    let role_differs = p.role_models.iter().map(|(&(coding_agent, role), change)| {
         (
             UserSettingsKey::RoleModel { coding_agent, role },
             change.expected.as_ref() != in_file.role_models.get(&(coding_agent, role)),
@@ -1172,11 +1172,11 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     }
 }
 
-/// Says whether change `c` puts a value into the section `server`.
-fn sets_a_server_key(c: &Change) -> bool {
-    c.bind.as_ref().is_some_and(|k| k.new.is_some())
-        || c.public_url.as_ref().is_some_and(|k| k.new.is_some())
-        || c.hosts
+/// Says whether the patch `p` puts a value into the section `server`.
+fn sets_a_server_key(p: &UserSettingsPatch) -> bool {
+    p.bind.as_ref().is_some_and(|k| k.new.is_some())
+        || p.public_url.as_ref().is_some_and(|k| k.new.is_some())
+        || p.hosts
             .as_ref()
             .is_some_and(|h| h.edits.iter().any(adds_a_name))
 }
@@ -1237,11 +1237,11 @@ fn apply_new_value<T: PartialEq>(
     }
 }
 
-/// Applies the keys of the server that `c` names to the tree of the file,
+/// Applies the keys of the server that `p` names to the tree of the file,
 /// which reads as `in_file`.
-fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
+fn apply_server_change(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettings) {
     // A change that sets nothing adds no empty `server` to the file.
-    let server = if sets_a_server_key(c) {
+    let server = if sets_a_server_key(p) {
         ensure_root_mapping(f, SERVER_SECTION).map(|root| ensure_section(&root, SERVER_SECTION))
     } else {
         root_mapping(f).and_then(|root| root.get_mapping(SERVER_SECTION))
@@ -1249,7 +1249,7 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
     let Some(server) = server else {
         return;
     };
-    if let Some(change) = &c.bind {
+    if let Some(change) = &p.bind {
         apply_new_value(
             &server,
             UserSettingsKey::Bind.name(),
@@ -1258,7 +1258,7 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
             |b| b.socket_addr().to_string(),
         );
     }
-    if let Some(change) = &c.public_url {
+    if let Some(change) = &p.public_url {
         apply_new_value(
             &server,
             UserSettingsKey::PublicUrl.name(),
@@ -1267,7 +1267,7 @@ fn apply_server_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
             |u| u.as_str().to_owned(),
         );
     }
-    if let Some(h) = &c.hosts {
+    if let Some(h) = &p.hosts {
         apply_host_edits(&server, &h.edits);
     }
 }
@@ -1325,20 +1325,21 @@ fn apply_role_change(
     );
 }
 
-/// Applies each key that `c` names to the tree of the file, which reads as
+/// Applies each key that `p` names to the tree of the file, which reads as
 /// `in_file`.
-fn apply_change(f: &YamlFile, c: &Change, in_file: &UserSettings) {
-    apply_server_change(f, c, in_file);
-    for (&(coding_agent, role), change) in &c.role_models {
+fn apply_user_settings_patch(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettings) {
+    apply_server_change(f, p, in_file);
+    for (&(coding_agent, role), change) in &p.role_models {
         let role_in_file = in_file.role_models.get(&(coding_agent, role));
         apply_role_change(f, coding_agent, role, change, role_in_file);
     }
 }
 
-/// Works out what change `c` does to the text of a settings file. Fails
-/// with `InFile` where `text` has a parse error, and with `InChangedText`
-/// where the text that the change made does not read as settings.
-fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
+/// Works out what the patch `p` does to the text of a settings file. Fails
+/// with `InvalidCurrentText` where `text` has a parse error, and with
+/// `RoundTripFailed` where the text that the patch made does not read as
+/// settings.
+fn changed_text(text: &str, p: &UserSettingsPatch) -> Result<TextChangeOutcome, TextChangeError> {
     // We parse the text, report a conflict, apply the change to the tree and
     // read the new text back.
     //
@@ -1352,43 +1353,44 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     //    known input makes the read fail.
 
     // 1. parse and read
-    let f = parse_strict_yaml(text).map_err(ChangeFault::InFile)?;
-    let in_file = parse_settings(text, &f).map_err(ChangeFault::InFile)?;
+    let f = parse_strict_yaml(text).map_err(TextChangeError::InvalidCurrentText)?;
+    let in_file =
+        parse_user_settings_yaml(text, &f).map_err(TextChangeError::InvalidCurrentText)?;
 
     // 2. report a conflict
-    let keys = find_conflicting_keys(c, &in_file);
+    let keys = find_conflicting_keys(p, &in_file);
     if !keys.is_empty() {
-        return Ok(TextChange::Conflict(Conflict {
+        return Ok(TextChangeOutcome::Conflict(Conflict {
             keys,
             current: in_file,
         }));
     }
 
     // 3. change the tree
-    apply_change(&f, c, &in_file);
+    apply_user_settings_patch(&f, p, &in_file);
     let new_text = f.to_string();
     if new_text == text {
-        return Ok(TextChange::Unchanged(in_file));
+        return Ok(TextChangeOutcome::Unchanged(in_file));
     }
 
     // 4. read the result back
     match parse_user_settings(&new_text) {
-        Ok(settings) => Ok(TextChange::Changed {
+        Ok(settings) => Ok(TextChangeOutcome::Changed {
             text: new_text,
             settings,
         }),
-        Err(error) => Err(ChangeFault::InChangedText {
+        Err(error) => Err(TextChangeError::RoundTripFailed {
             text: new_text,
             error,
         }),
     }
 }
 
-/// Changes the keys that `c` names in the settings file at `file` and
+/// Changes the keys that `p` names in the settings file at `file` and
 /// keeps the file's comments. Makes the file where it is missing. Returns
 /// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`,
 /// `RoundTripFailed`, `PathUnresolved` or `Folders`.
-pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, SettingsError> {
+pub fn change_settings(file: &Path, p: &UserSettingsPatch) -> Result<ChangeOutcome, SettingsError> {
     // We change the text of the file under its lock, and write the file only
     // where the text changed.
     //
@@ -1416,9 +1418,9 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     let text = text_of(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text
-    let change = changed_text(text, c).map_err(|fault| match fault {
-        ChangeFault::InFile(error) => parse_error_in(error),
-        ChangeFault::InChangedText { text, error } => SettingsError::RoundTripFailed {
+    let change = changed_text(text, p).map_err(|fault| match fault {
+        TextChangeError::InvalidCurrentText(error) => parse_error_in(error),
+        TextChangeError::RoundTripFailed { text, error } => SettingsError::RoundTripFailed {
             file: file.to_path_buf(),
             text,
             error: Box::new(error),
@@ -1427,13 +1429,13 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
 
     // 4. replace the file
     match change {
-        TextChange::Changed { text, settings } => {
+        TextChangeOutcome::Changed { text, settings } => {
             locked
                 .replace(text.as_bytes())
                 .map_err(SettingsError::Folders)?;
             Ok(ChangeOutcome::Written(settings))
         }
-        TextChange::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),
-        TextChange::Conflict(conflict) => Ok(ChangeOutcome::Conflict(conflict)),
+        TextChangeOutcome::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),
+        TextChangeOutcome::Conflict(conflict) => Ok(ChangeOutcome::Conflict(conflict)),
     }
 }
