@@ -981,10 +981,11 @@ proptest! {
         //    to a step carries the work item, so the call matches none. The
         //    run's own step is answered again by way of `Repeat`, and any other
         //    step is refused with the commands that the step itself prints.
-        // 5. We call the drawn step where no run holds the call. The step is
-        //    the answer, also where the run's work item has a choice and a
-        //    run would skip `Ask`. The call of `Inspect` is refused, because
-        //    the step is not built.
+        // 5. We call the drawn step where no run holds the call. A call names
+        //    the step by its name, also `List`, which no command leads to.
+        //    The step is the answer, also where the run's work item has a
+        //    choice and a run would skip `Ask`. The call of `Inspect` is
+        //    refused, because the step is not built.
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, per_work_item(&work_items, &choices));
@@ -1061,6 +1062,8 @@ proptest! {
         );
 
         // 5. call the drawn step without a run
+        let name = TestStage::definition(named).name;
+        prop_assert_eq!(parse_target::<TestStage>(name), Ok(Target::Step(named)));
         let expected = if named == TestStep::Inspect {
             Err(Refusal { text: not_built_text("test", "inspect"), next: Vec::new() })
         } else {
@@ -1430,6 +1433,21 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
                 parse_work(&[("work-item", &value)]),
                 CallError::InvalidValue {
                     option: "work-item",
+                    value,
+                    choices: Vec::new(),
+                },
+                parts,
+            )
+        }),
+        // No option of `start` is required, and a value of one that does not
+        // parse is refused all the same.
+        junk().prop_map(|value| {
+            let parts = vec!["`--start-at`".to_owned(), format!("`{value}`")];
+            let start = Target::<TestStage>::Start;
+            (
+                parse_call(start, &call(&[("start-at", &value)])).map(|_| ()),
+                CallError::InvalidValue {
+                    option: "start-at",
                     value,
                     choices: Vec::new(),
                 },
@@ -2106,6 +2124,7 @@ proptest! {
         choice in choice(),
         approved in drawn_slug(),
         start_at in drawn_slug(),
+        selection in proptest::option::of(drawn_selection()),
     ) {
         // A run passes Work, Preview, Show and Report, and then a call of
         // `start` starts a new run.
@@ -2118,7 +2137,8 @@ proptest! {
         // 3. Report reports a work item as approved, which holds for that
         //    step only.
         // 4. `start` keeps none of the run's state, derives nothing, and
-        //    keeps the work item to start at that the call names.
+        //    keeps the work item to start at that the call names, and the
+        //    selection where the call names one.
 
         // A work item equal to the run's could not show that the call
         // replaces the run's work item.
@@ -2172,21 +2192,23 @@ proptest! {
         prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
 
         // 4. start
-        let named = parse_call::<TestStage>(
-            Target::Start,
-            &call(&[("start-at", start_at.as_str())]),
-        )
-        .expect("a test sends a valid call");
+        let mut options = vec![("start-at", start_at.as_str())];
+        if let Some(s) = &selection {
+            options.push(("selection", s.as_str()));
+        }
+        let named = parse_call::<TestStage>(Target::Start, &call(&options))
+            .expect("a test sends a valid call");
         // The first three assertions pin that `call_state` drops the kept
         // work item, choices and step shown last at `start`. The other four
-        // pin that the test stage derives nothing there, also from the option
-        // that the call names.
+        // pin that the test stage derives nothing there, also from the
+        // options that the call names. A selection comes back as the call
+        // gave it, also the empty text and a text with a space at an end.
         let started = call_state::<TestStage>(Target::Start, &repo, kept.clone(), named);
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);
         prop_assert_eq!(started.get(&LAST_SHOWN), None);
         prop_assert_eq!(started.get(&START_AT), Some(&start_at));
-        prop_assert_eq!(started.get(&SELECTION), None);
+        prop_assert_eq!(started.get(&SELECTION), selection.as_ref());
         prop_assert_eq!(started.get(&CHOICE), None);
         prop_assert_eq!(started.get(&APPROVED), None);
         // A call of `start` without options parses, and sees no value of any
@@ -2238,7 +2260,9 @@ fn drawn_test_stage_values() -> impl Strategy<Value = TestStageValues> {
         prop::option::of(drawn_value_text()),
         prop::option::of(choice()),
         prop::option::of(drawn_per_work_item(choice())),
-        prop::option::of(drawn_per_work_item(shown_step())),
+        // The step shown last is recorded as a slug, so its value is any
+        // slug, also one with a digit or a hyphen.
+        prop::option::of(drawn_per_work_item(drawn_slug())),
         prop::option::of(drawn_slug()),
     )
         .prop_map(
