@@ -45,7 +45,7 @@ use crate::settings::{
 };
 use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
 use crate::state::{
-    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, WorkUnitStatus, load_logs,
+    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, load_logs,
 };
 
 #[cfg(test)]
@@ -607,10 +607,10 @@ fn damaged_warning(u: &WorkUnitKey, e: &LogError) -> String {
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
     let missing = r.missing.iter().map(missing_warning);
-    let damaged = l.work_units.iter().filter_map(|(u, s)| match s {
-        WorkUnitStatus::Damaged(e) => Some(damaged_warning(u, e)),
-        WorkUnitStatus::Ok(_) => None,
-    });
+    let damaged = l
+        .work_units
+        .iter()
+        .filter_map(|(u, log)| log.as_ref().err().map(|e| damaged_warning(u, e)));
     let without_work_unit = r.folders_without_work_unit.iter().map(|u| {
         format!(
             "the folder {} holds no unit",

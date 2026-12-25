@@ -180,9 +180,9 @@ pub(crate) fn work_units_of(
 pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<WorkUnitKey, Option<EventId>> {
     l.work_units
         .iter()
-        .map(|(key, s)| match s {
-            WorkUnitStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|s| s.start_event_id)),
-            WorkUnitStatus::Damaged(_) => (key.clone(), None),
+        .map(|(u, loaded)| {
+            let state = loaded.as_ref().ok().and_then(|log| log.state.as_ref());
+            (u.clone(), state.map(|s| s.start_event_id))
         })
         .collect()
 }
@@ -1053,11 +1053,11 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
 /// Classifies what the loaded logs `l` of a start hold of the unit `u`.
 fn classify_work_unit(l: &LoadedLogs, u: &WorkUnitKey) -> WorkUnitOutcome {
     match l.work_units.get(u) {
-        Some(WorkUnitStatus::Ok(_)) => WorkUnitOutcome::Ok,
-        Some(WorkUnitStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
-            WorkUnitOutcome::DamagedAtLine(*line)
-        }
-        Some(WorkUnitStatus::Damaged(_)) => WorkUnitOutcome::Damaged,
+        Some(Ok(_)) => WorkUnitOutcome::Ok,
+        Some(Err(e)) => match e.as_ref() {
+            LogError::UnreadableLine { line, .. } => WorkUnitOutcome::DamagedAtLine(*line),
+            _ => WorkUnitOutcome::Damaged,
+        },
         None => WorkUnitOutcome::Absent,
     }
 }

@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use jiff::Timestamp;
 
@@ -560,29 +561,16 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
         .collect()
 }
 
-/// The status of a unit as the start or the running server holds it:
-/// usable, with what it holds, or damaged, with the error that damaged it.
-/// A damaged unit takes no command (ADR-5). At the start a usable unit
-/// holds its loaded log, whose events started it. While the server runs, a
-/// usable unit holds the handles of its log's tasks. Its log may then
-/// hold no event that starts it, as after a start of a unit whose first
-/// event failed.
-#[derive(Debug)]
-pub enum WorkUnitStatus<T> {
-    Ok(T),
-    /// The error names the file, and for a line that cannot be read, the
-    /// line and why.
-    Damaged(LogError),
-}
-
 /// Every log as the start leaves it. `run` hands each to its tasks.
 #[derive(Debug)]
 pub struct LoadedLogs {
     pub root_log: LoadedLog<RootLog>,
-    /// Each unit that was started, or whose log cannot be read. A
-    /// unit's folder whose log holds no `work_unit_started` is no unit
-    /// here.
-    pub work_units: BTreeMap<WorkUnitKey, WorkUnitStatus<LoadedLog<WorkUnitLog>>>,
+    /// Each unit that was started, with its log, and each damaged unit, with
+    /// the error that damaged it. The error names the file, and for a line
+    /// that cannot be read, the line and why. A damaged unit takes no command
+    /// (ADR-5). A unit's folder whose log holds no `work_unit_started` is no
+    /// unit here.
+    pub work_units: BTreeMap<WorkUnitKey, Result<LoadedLog<WorkUnitLog>, Arc<LogError>>>,
 }
 
 /// What a start found that the user should know: each end that it
@@ -726,7 +714,7 @@ fn with_work_unit(
         // version of a kind, so that the user runs the newer katai, which
         // reads the unit.
         WorkUnitLoad::Failed(LogLoadError { error, missing }) => {
-            l.work_units.insert(u, WorkUnitStatus::Damaged(error));
+            l.work_units.insert(u, Err(Arc::new(error)));
             // The files that a read found missing are still reported.
             (None, missing)
         }
@@ -740,7 +728,7 @@ fn with_work_unit(
                 missing,
             } = *load;
             if log.state.is_some() {
-                l.work_units.insert(u, WorkUnitStatus::Ok(log));
+                l.work_units.insert(u, Ok(log));
             } else {
                 r.folders_without_work_unit.push(u);
             }

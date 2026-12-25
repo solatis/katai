@@ -30,10 +30,9 @@ use crate::event::{
     WorkUnitStarted,
 };
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
-use crate::log::{EventFile, OpenLog, Origin};
+use crate::log::{EventFile, LogError, OpenLog, Origin};
 use crate::state::{
-    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnitStatus,
-    claim_work_unit, open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, claim_work_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
@@ -59,7 +58,11 @@ struct LogHandle<L: Folds> {
 /// starter, and every task, which `close` takes out together.
 struct ServerTasks {
     root_log: LogHandle<RootLog>,
-    work_units: BTreeMap<WorkUnitKey, WorkUnitStatus<LogHandle<WorkUnitLog>>>,
+    /// Each unit that the start loaded or the unit starter made, with the
+    /// handles of its log, or with the error of a damaged unit, which takes no
+    /// command (ADR-5). The log of a unit with handles may hold no event that
+    /// starts it, as after a start of a unit whose first event failed.
+    work_units: BTreeMap<WorkUnitKey, Result<LogHandle<WorkUnitLog>, Arc<LogError>>>,
     work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     tasks: JoinSet<Option<TruncateFailed>>,
 }
@@ -134,17 +137,10 @@ pub fn start_running(
     let mut tasks = JoinSet::new();
     let root_log = start_log_tasks(RootLog, l.root_log, &mut tasks, &panicked);
     let mut work_units = BTreeMap::new();
-    for (u, s) in l.work_units {
-        let running = match s {
-            WorkUnitStatus::Ok(log) => WorkUnitStatus::Ok(start_log_tasks(
-                WorkUnitLog(u.clone()),
-                log,
-                &mut tasks,
-                &panicked,
-            )),
-            WorkUnitStatus::Damaged(e) => WorkUnitStatus::Damaged(e),
-        };
-        work_units.insert(u, running);
+    for (u, loaded) in l.work_units {
+        let handle =
+            loaded.map(|log| start_log_tasks(WorkUnitLog(u.clone()), log, &mut tasks, &panicked));
+        work_units.insert(u, handle);
     }
     let logs = Arc::new(RunningLogs {
         data_folder,
@@ -282,8 +278,8 @@ impl RunningLogs {
             None => Err(AppendError::UnknownWorkUnit {
                 work_unit: u.clone(),
             }),
-            Some(WorkUnitStatus::Ok(r)) => Ok(r.clone()),
-            Some(WorkUnitStatus::Damaged(_)) => Err(AppendError::WorkUnitDamaged {
+            Some(Ok(l)) => Ok(l.clone()),
+            Some(Err(_)) => Err(AppendError::WorkUnitDamaged {
                 work_unit: u.clone(),
             }),
         }
@@ -418,7 +414,7 @@ impl RunningLogs {
             let mut locked = self.locked();
             let l = locked.as_mut().ok_or(AppendError::Stopped)?;
             let handle = start_log_tasks(WorkUnitLog(u.clone()), log, &mut l.tasks, &self.panicked);
-            l.work_units.insert(u.clone(), WorkUnitStatus::Ok(handle));
+            l.work_units.insert(u.clone(), Ok(handle));
         }
 
         // 4. append the first event
