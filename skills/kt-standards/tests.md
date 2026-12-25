@@ -10,9 +10,9 @@ of `comments.md` says how it is commented.
 Tests run against real systems. A test reaches a behavior through the real
 code and the real dependencies it has in production, such as a live
 database, the file system and the services it calls, and never through a
-mock, a fake or a simulated environment. Wherever a behavior touches a
-dependency, it gets an integration test with that dependency. The kinds
-below differ only in where the test stands.
+mock, a fake or a simulated environment. Where rule 7 gives a test to a
+behavior that touches a dependency, it is an integration test with that
+dependency. The kinds below differ only in where the test stands.
 
 1. What a test touches sets its kind. A file that the repository keeps as
    a test's input, such as a hand-written log or a golden file, is input,
@@ -42,25 +42,63 @@ below differ only in where the test stands.
    code, the usage text or a signal handler, needs an end-to-end test.
    Where the repository has none, that behavior stays untested, and the
    plan says so.
-7. Code that forwards, wires components or maps fields one to one is glue.
-   Glue gets no unit test, and the integration test of its path covers it.
+7. A behavior gets a test only where you can name a mistake that a later
+   change could make in it, who meets the result, and what it costs them,
+   such as a wrong answer they act on, lost or unreadable data, an action
+   wrongly refused or allowed, or work that stops. It gets none where the
+   mistake changes only the look or the wording of an output and not what
+   it tells the reader, or where the same action, repeated without a
+   change, puts it right. It gets none where the same mistake already fails
+   another test, the compiler or a run that every change goes through, and
+   whoever leaves out or removes a test on this ground names which. A file
+   kept from an earlier version of a stored format is no such repeat beside
+   a property. Where the only way to provoke the mistake is to make a real
+   system fail on demand, to win a race or to run in an environment built
+   for this one test, the behavior stays untested, and the plan says so.
+   Where you hold that it needs a test all the same, the same line says
+   why, by what the mistake would cost, and what the test would take. That
+   the behavior has no test otherwise is no reason. Code that forwards,
+   wires components or maps fields one to one is glue. Glue gets no unit
+   test, and the integration test of its path covers it.
 8. A test through the caller's interface may check the results that the
    logic beneath it produces. A table of cases stands in one test, and no
    second test repeats it.
 
 ## What a test checks
 
-9. A test is a property test wherever one can state what holds for drawn
-   inputs. It draws its inputs and states what holds for each, such as a
-   round trip, an invariant, or agreement with a simpler model of the same
-   logic. Drawn inputs come from a seed that a failing run prints. An
-   example test is written only for a case that a generator would rarely
-   draw, such as a boundary or a fixed defect, or for complex logic whose
-   scenario is hard to simulate, such as the sequence of failures that
-   trips a circuit breaker. It is named after that case. Rules 6 and 7 say
-   whether a behavior gets a test at all. A few tests that each check
-   several aspects of a component are preferred over many tests that each
-   check one.
+9. A few tests that each check several aspects of a component are preferred
+   over many tests that each check one. A check that rule 7 asks for goes
+   into an existing test of the same component that has the set-up, as a
+   row, a step or an assertion. The set-up is the same where only values
+   differ and no new fixture is needed. Rule 7 decides first: a check that
+   it gives no test is dropped, and it is not kept as a row, a step or an
+   assertion of another test. An existing or new test can take a check that
+   is another input of the call it makes, another result of that call, or a
+   later state of the thing it follows, such as a record that is created,
+   read, deleted and read again. A check stands in a test of its own only
+   where no test of the same kind can take it in this way, so two tests
+   that a change adds are one test where one can take the other. A failing
+   run still shows which row, step or assertion failed, such as by the name
+   of the row. Two tests stay apart where they need different fixtures,
+   where they draw different inputs, or where one is a property and the
+   other an example of a case that it would rarely draw, and not because a
+   failed step stops the steps after it or because one name then covers
+   several results. A test that stood before the change takes the new
+   check, and its other checks stay as they are. One more case is a row of
+   the table that stands, also where it could be a property, unless the
+   rows then all show the same thing. A test is a property test wherever
+   one can state what holds for drawn inputs. It draws its inputs and
+   states what holds for each, such as a round trip, an invariant, or
+   agreement with a simpler model of the same logic. Where a valid input
+   can be drawn, the invalid ones are made from it by a small change, such
+   as a part added, left out or replaced by a wrong one, and are no table
+   of whole inputs written by hand. Drawn inputs come from a seed that a
+   failing run prints. An example test is written only for a case that a
+   generator would rarely draw, such as a boundary, a real sample, a file
+   kept from an earlier version of a stored format, or a fixed defect, or
+   for complex logic whose scenario is hard to simulate, such as the
+   sequence of failures that trips a circuit breaker. It is named after
+   that case. Rules 6 and 7 say whether a behavior gets a test at all.
 10. A test knows its expected value by construction. It builds the input
     from a value it holds and compares what comes back with that value, and
     it does not compute the expected value with a second copy of the logic.
@@ -121,4 +159,7 @@ request into a store call. The handlers are glue, and no Rationale row
 names the fake. Or: the test through the router copies the decoder's
 table of cases, so each case is written twice. Or: a test compares an
 error's text with a string, so a reworded message fails a test whose
-contract did not change.
+contract did not change. Or: a shop tests that the links at the foot of a
+page keep their order. A moved link costs nobody anything. A voucher that
+pays twice costs the shop money, so the test that a used voucher is refused
+is worth writing.

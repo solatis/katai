@@ -20,7 +20,8 @@ lint or a script carried held.
 ## Decision
 
 Tests run against real systems, with no mock, fake or simulated
-environment, and a behavior that touches a dependency gets an integration
+environment. A behavior gets a test for what a mistake in it would cost
+someone, and where it touches a dependency, that is an integration
 test with that dependency. `tests.md` draws the kinds of test by what a
 test touches. A unit test
 touches nothing outside the test process. An integration test drives a
@@ -37,9 +38,12 @@ the first test of a kind is a proposal the owner rules on.
 
 A fake of a subsystem is a Rationale row of the plan. A test is a property
 test wherever one can state what holds for drawn inputs, and an example
-test covers only a case that a generator would rarely draw or a scenario
+test covers only a case that a generator would rarely draw, such as a file
+kept from an earlier version of a stored format, or a scenario
 that is hard to simulate. A few tests that each check several aspects of a
-component are preferred over many small ones. Glue gets no unit test.
+component are preferred over many small ones, and a check that is worth
+having goes into the test of the same component that has its set-up. Glue
+gets no unit test.
 
 `code.md` gives the shape of code in any language: a function computes from
 its arguments, input and output sit at the edges, a value is checked once
@@ -159,6 +163,9 @@ with their sources.
   could check the wiring and never a result. Three departures from it
   stood within one week, and the owner prefers higher-level tests that each
   check much behavior.
+- A test for every costly mistake, also a rare one. The owner turned down
+  the test of a failed write on 2026-12-11 and the test of an answer that
+  aborts midway on 2026-12-15, because such tests need much set-up.
 
 ## Consequences
 

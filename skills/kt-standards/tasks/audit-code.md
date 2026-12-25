@@ -39,7 +39,11 @@ is: a test that starts a process of the program under test is end-to-end,
 whatever its plan or its file calls it. Report a test whose kind by what it
 touches differs from the kind its plan entry names, a fake of a subsystem
 that no Rationale row names, and a table of cases that a second test
-repeats. Report a unit test below the caller's interface whose cases a test
+repeats. Report an added test whose check another test, added or standing,
+could take as rule 9 draws it, and name that test and the row, step or
+assertion that the check becomes; a check that rule 7 turns away is reported
+for that instead, and two tests that both stood before the change are no
+finding. Report a unit test below the caller's interface whose cases a test
 through that interface reaches as well, as rule 2 draws it, as a question
 and not as a change. With a plan, also
 report each entry of the Tests part that no test carries, under "Unlanded
