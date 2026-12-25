@@ -135,8 +135,7 @@ that a request reads after its write shows the write.
 The index begins with the units that the start loaded: the summary of each,
 or the error of a damaged one. A log that cannot be read later keeps its last
 summary there until a read works again. A summary shows the step of the run
-that started last among those that have not ended. Each query lands with the
-route that reads it.
+that started last among those that have not ended.
 
 ## Rejected alternatives
 
@@ -207,8 +206,8 @@ route that reads it.
   it did reach the disk. Its caller was told.
 - Where the truncation after a failed write fails too, the line stays
   until the log's next message or the stop, which tries the truncation
-  again and warns where it fails. A kill, a closed console or a crash in that time leaves the
-  line without a warning, and the next start reads it.
+  again and warns where it fails. A kill, a closed console or a crash in
+  that time leaves the line without a warning, and the next start reads it.
 - A start of a unit waits behind the start before it, with the sync of
   that start's first event.
 - A start of a unit that fails after its claim leaves the claimed folder.
