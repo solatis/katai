@@ -183,6 +183,8 @@ which only the seed read, or it was asked again and kept nowhere:
   answer of the command never arrives, the old text is lost.
 - A command that ran into the time limit of its request reports a failure,
   and the server may still write its values.
+- A set writes no event, so nobody can see later which session set a value.
+  Nothing reads such an event, and an edit by hand would have none.
 - The command changes only a file that reads without an error. A file with an
   unknown key or a wrong value is repaired by hand first, also where the call
   would replace that value.
