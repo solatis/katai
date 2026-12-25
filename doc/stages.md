@@ -63,9 +63,9 @@ seed --> plan --> build --> retrospective --> merge
  brief    plans    pull requests   lessons      merged
 ```
 
-A stage ends by the transition "next stage". The program reads from the
-pipeline which stage that is and prints `handover`, the one step that
-every stage shares (below). No stage text names another stage. Where a
+A stage hands its unit to the next one by the transition "next stage". The
+program reads from the pipeline which stage that is and prints `handover`, the
+one step that the stages share (below). No stage text names another stage. Where a
 text has to say which stage a unit waits for, the program fills it in from
 the table. Where the conditions of two stages hold for a unit, it waits
 for the earlier one. For example, a unit whose work items are all
