@@ -11,7 +11,7 @@ use std::fmt;
 
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
-use crate::settings::{RoleModel, is_single_word, parse_subagent_model};
+use crate::settings::{RoleModel, is_single_word, list_keys, parse_subagent_model};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };
@@ -617,11 +617,11 @@ impl fmt::Display for SettingAssignmentError {
                 let known: Vec<&str> = repository_setting_keys().map(|k| k.name).collect();
                 write!(
                     f,
-                    "a repository has no setting `{}`, and it has `{}`",
+                    "a repository has no setting `{}`, and it has {}",
                     // The name was typed, so it may hold any character, and
                     // the message has to stay on one line.
                     escape_control_characters(name),
-                    known.join("`, `")
+                    list_keys(&known)
                 )
             }
             Self::Key(KeyLookupError::DuplicateKey { name, value }) => write!(

@@ -366,8 +366,8 @@ pub enum ParseError {
 }
 
 /// Lists `keys` for a message, as `` `server.bind`, `server.hosts` ``.
-fn list_keys(keys: &[String]) -> String {
-    let quoted: Vec<String> = keys.iter().map(|k| format!("`{k}`")).collect();
+pub(crate) fn list_keys(keys: &[impl AsRef<str>]) -> String {
+    let quoted: Vec<String> = keys.iter().map(|k| format!("`{}`", k.as_ref())).collect();
     quoted.join(", ")
 }
 
