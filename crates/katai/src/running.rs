@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 
 use crate::event::{
@@ -36,7 +36,8 @@ use crate::state::{
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
-    StartWorkUnitMessage, TruncateFailed, WriteFn, WriterChannels, query, run_blocking,
+    StartWorkUnitMessage, TruncateFailed, WriteFn, WriterChannels, query, request_reply,
+    run_blocking,
 };
 use projection::run_projection;
 use writer::run_writer;
@@ -209,10 +210,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
     // This caller drops its handle of the projection's mailbox at once, so
     // that while it waits it does not keep the mailbox open after a close.
     drop(queries);
-    let (reply, replied) = oneshot::channel();
-    appends
-        .send(AppendMessage { write: w, reply })
-        .map_err(|_| AppendError::Stopped)?;
+    let replied = request_reply(&appends, |reply| AppendMessage { write: w, reply })?;
     // The handle of the mailbox goes at once, so a close that comes
     // meanwhile ends the writer after this message.
     drop(appends);
@@ -441,19 +439,20 @@ impl RunningLogs {
         repository: &str,
         o: Origin,
     ) -> Result<RecordedEvent, AppendError> {
-        let (reply, replied) = oneshot::channel();
         // The message is sent under the lock, where the unit starter's
         // mailbox lies, and a closed server has none.
-        self.locked()
-            .as_ref()
-            .ok_or(AppendError::Stopped)?
-            .work_unit_starts
-            .send(StartWorkUnitMessage {
+        let replied = request_reply(
+            &self
+                .locked()
+                .as_ref()
+                .ok_or(AppendError::Stopped)?
+                .work_unit_starts,
+            |reply| StartWorkUnitMessage {
                 repository: repository.to_owned(),
                 origin: o,
                 reply,
-            })
-            .map_err(|_| AppendError::Stopped)?;
+            },
+        )?;
         // A dropped reply means that the unit starter ended before it served
         // the message, which only a panic of it brings.
         replied.await.map_err(|_| AppendError::Stopped)?

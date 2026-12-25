@@ -220,16 +220,28 @@ pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
     }
 }
 
+/// Sends to `mailbox` the message that `message` makes around the sender of
+/// its reply, and returns the receiver of the reply. Fails with `Stopped`
+/// where the task of the mailbox is gone. It does not wait, so a caller can
+/// send under the lock of the running logs and await the reply after it.
+pub fn request_reply<M, A>(
+    mailbox: &mpsc::UnboundedSender<M>,
+    message: impl FnOnce(oneshot::Sender<A>) -> M,
+) -> Result<oneshot::Receiver<A>, AppendError> {
+    let (reply, replied) = oneshot::channel();
+    mailbox
+        .send(message(reply))
+        .map_err(|_| AppendError::Stopped)?;
+    Ok(replied)
+}
+
 /// Sends `q` to the projection whose mailbox is `queries` and returns its
 /// answer. Fails with `Stopped` where the projection is gone.
 pub async fn query<L: Folds>(
     queries: &mpsc::UnboundedSender<QueryMessage<L>>,
     q: L::Query,
 ) -> Result<L::Answer, AppendError> {
-    let (reply, answer) = oneshot::channel();
-    queries
-        .send(QueryMessage { query: q, reply })
-        .map_err(|_| AppendError::Stopped)?;
+    let answer = request_reply(queries, |reply| QueryMessage { query: q, reply })?;
     answer.await.map_err(|_| AppendError::Stopped)
 }
 
