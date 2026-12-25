@@ -31,8 +31,9 @@ use crate::word_enum::WordEnum;
 mod tests;
 
 /// Parses the settings of a repository from `f`, the tree of the text `text`
-/// of its settings file. Fails with an unknown key before a wrong value, and
-/// with the first wrong value in the order of `ALL_SETTINGS`.
+/// of its settings file. Fails with a list or a single value at the top, then
+/// with an unknown key, and then with the first wrong value in the order of
+/// `ALL_SETTINGS`.
 fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSettings, ParseError> {
     // Only the list of the settings says how the text of a value is parsed, so
     // we go through that list and look each setting up in the file.
