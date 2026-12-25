@@ -31,11 +31,11 @@ use crate::word_enum::WordEnum;
 mod tests;
 
 /// Parses the settings of a repository from `f`, the tree of the text `text`
-/// of its settings file. Fails with the first parse error, in the order that
-/// `parse_repository_settings` gives.
+/// of its settings file. Fails with an unknown key before a wrong value, and
+/// with the first wrong value in the order of `ALL_SETTINGS`.
 fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSettings, ParseError> {
-    // The file knows the lines and the list of the settings knows the types,
-    // so we go through the settings and look each one up in the file.
+    // Only the list of the settings says how the text of a value is parsed, so
+    // we go through that list and look each setting up in the file.
     //
     // 1. We read the keys at the top of the file. Only a setting that a
     //    repository may give is a known key, so a model in this file is an
@@ -83,9 +83,9 @@ pub fn read_repository_settings(c: &MainCheckoutPath) -> Result<LayeredSettings,
 
 /// What a call did to one setting. `old_value` is the value that the file gave
 /// `key`, or `None` where it gave none, and `new_value` the value that it gives
-/// now. Both are texts as `value_as_text` returns them, so whitespace around a
-/// free text of the file is left out, and a call that differs only in it
-/// changes nothing.
+/// now. Both are parsed values written as text. The parse of a free text drops
+/// the whitespace around it, so a call that differs from the file only in that
+/// whitespace changes nothing.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppliedSettingChange {
     pub key: String,
@@ -124,13 +124,16 @@ fn apply_repository_settings_to_yaml(
 }
 
 /// Sets each value that `new` has at the scope of the repository in the
-/// settings file of the repository with the main checkout `c`, and keeps the
-/// rest of the file. Returns one change per value, in the order of
-/// `ALL_SETTINGS`. Fails as `change_settings_file` does.
+/// settings file of the repository with the main checkout `c`. Keeps the other
+/// settings, and the comments that `change_settings_file` keeps. Returns one
+/// change per value, in the order of `ALL_SETTINGS`. Fails as
+/// `change_settings_file` does.
 pub fn change_repository_settings(
     c: &MainCheckoutPath,
     new: &LayeredSettings,
 ) -> Result<Vec<AppliedSettingChange>, SettingsError> {
+    // `change_settings_file` returns only the settings after the change, so
+    // the closure keeps the old values here.
     let mut changes = Vec::new();
     let outcome = change_settings_file(
         &repository_settings_path(c),
