@@ -251,10 +251,10 @@ alone. The [stages document](stages.md) says when such a run ends.
    rests on, which is the owner's decision on the latest message that the
    step's definition names, posted for the unit's run of that stage. Two
    statuses rest on no such decision: the `approved` that the merge's step
-   `withdraw-approval` writes, because it takes an approval back, and the
-   `reviewed` that the build's `report` writes for a pull request that was
-   merged outside the stages. The server also compares what that message showed with what stands now, and the
-   step names each difference. Until the stages ask on the web, which is the
+   `withdraw-approval` writes, and the `reviewed` that the build's `report`
+   writes for a pull request that was merged outside the stages. The server
+   also compares what that message showed with what stands now, and the step
+   names each difference. Until the stages ask on the web, which is the
    second phase of the build of the new katai
    ([0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md)), a
    stage posts no message. The server then neither checks a decision nor
