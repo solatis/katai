@@ -57,7 +57,7 @@ async fn ensure_open<L: Folds>(
     }
 }
 
-/// Waits until the projection's status reached the synced offset.
+/// Waits until the projection folded to the synced offset or its read failed.
 /// Where a failure stands, publishes the synced offset again, which makes
 /// the projection read once more, and waits for its next publish. Fails
 /// with `Read` where the read fails again, and with `Stopped` where the
