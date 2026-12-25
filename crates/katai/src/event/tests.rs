@@ -424,10 +424,13 @@ struct WrongTexts {
 }
 
 fn wrong_texts() -> impl Strategy<Value = WrongTexts> {
-    // None of the words of a line that katai knows has a digit.
+    // No word of a line that katai knows is letters with one digit after
+    // them.
     let unknown_word = "[a-z]{1,8}[0-9]";
-    // Every printable ASCII character but `-`, `0-9` and `a-z`.
-    let slug_character = "[ -,./:-`{-~]";
+    // Every printable ASCII character but `-`, `0-9` and `a-z`. Half of the
+    // draws give a capital letter or `_`, which a slug would take first by
+    // mistake.
+    let slug_character = prop_oneof!["[A-Z_]", "[ -,./:-`{-~]"];
     (unknown_word, "[0-689a-f]", slug_character).prop_map(
         |(unknown_word, uuid_version, slug_character)| WrongTexts {
             unknown_word,
@@ -633,6 +636,14 @@ proptest! {
             Some(LineErrorKind::NotAnEvent),
             "a cut end: {:?}", got
         );
+
+        // A cut line is the start of JSON. This text is no JSON at all.
+        let got = read_line(wrong.unknown_word.as_bytes(), &log);
+        prop_assert_eq!(
+            got.as_ref().map_err(classify_line_error).err(),
+            Some(LineErrorKind::NotAnEvent),
+            "no JSON: {:?}", got
+        );
     }
 
     #[test]
@@ -674,7 +685,20 @@ proptest! {
         }
         // `meta` names the unit of the log, so the kind is the only thing
         // that is wrong with the line.
+        let own: Value = serde_json::from_slice(&r.to_line().unwrap()).unwrap();
         let of_the_other_log = RecordedEvent { event: event_of_the_other_log, ..r };
+        // A line that takes only the name of a kind of the other log keeps
+        // its own data, which is not the data of that kind. The kind is
+        // refused all the same, because the log is checked before the data is
+        // read.
+        let other: Value = serde_json::from_slice(&of_the_other_log.to_line().unwrap()).unwrap();
+        let renamed = with_field(&own, "", "kind", Some(other["kind"].clone()));
+        let got = read_line(renamed.to_string().as_bytes(), &log);
+        prop_assert_eq!(
+            got.as_ref().map_err(classify_line_error).err(),
+            Some(LineErrorKind::KindInWrongLog),
+            "{} in {:?}: {:?}", renamed, log, got
+        );
         rows.push((log, of_the_other_log, LineErrorKind::KindInWrongLog));
         for (log, r, expected) in rows {
             let got = read_line(&r.to_line().unwrap(), &log);
