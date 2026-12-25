@@ -37,8 +37,8 @@ receives a short text as its next prompt, which names the reply and the
 command that prints it, `katai message view` with the id of the
 message. It runs that command and goes on. A session outside a stage posts
 with the same command. A session that nothing was pushed to reads with the
-same commands, and explores with `katai unit list` and
-`katai unit view`.
+same commands, and explores with `katai work-unit list` and
+`katai work-unit view`.
 
 **What lies on disk.** `<data>` is katai's data folder, and
 `<settings file>` is the user's settings file. The table after the tree lists
@@ -146,22 +146,23 @@ The files below `<data>` are laid out the same on each system.
 Every command names a thing first and what is done to it second (owner,
 2026-12-08, "Thing first").
 
-| Command                                                             | Who runs it             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `katai message post <file> [--unit <unit>] [--revises <message>]`   | any session             | Checks the document, reads its embeds from git, posts it into the unit that `--unit` names, or into a new unit where it names none, prints its id, returns                                                                                                                                                                                                                                                                                                                 |
-| `katai message post <file> --stage <stage> --unit <unit>`           | a session in a stage    | The same, into the unit that `--unit` names, for the run of that stage. A step prints this command                                                                                                                                                                                                                                                                                                                                                                         |
-| `katai message post <file> --for-review <id>`                       | a session in a stage    | The same, for a review that a step asked for, which the approval is then read from                                                                                                                                                                                                                                                                                                                                                                                         |
-| `katai message view <message>`                                      | any session             | Prints one message and each reply to it                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `katai unit list [--all] [--ended]`                                 | any session             | Prints the active units of this repository, or of all, with their title, stage and step and what is open in each. `--ended` adds the units whose runs ended. `--all` also prints the path of each repository                                                                                                                                                                                                                                                               |
-| `katai unit view --unit <unit> [--repo <path>]`                     | any session             | Prints the messages and replies of the unit that `--unit` names, in order, whether it holds work items or not. `--repo` names another repository by the path of a checkout                                                                                                                                                                                                                                                                                                 |
-| `katai step <stage> start [--unit <unit>] [--<option> <value>]...`  | a session in a stage    | Reads the repository, begins the run or picks it up, and prints the step that it computes from the unit's status, its files and its events. Where a setting that is asked at `setup` is missing, it prints the first step of `setup`. Without `--unit` only the seed's `start` and the `start` of `setup` typed alone are a call, and each makes a unit. A later stage's `start` without `--unit` is an error of the call. Where the stage cannot run, the call is refused |
-| `katai step <stage> <step> [--unit <unit>] [--<option> <value>]...` | a session in a stage    | Records how the last step ended and what the session reported, prints the step. A call of a stage's step names its unit with `--unit`. Only a call of `katai step codebase-analysis <step>` names none: it records nothing and prints the step                                                                                                                                                                                                                             |
-| `katai status`                                                      | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, the calling session as the server received it, and where each unit of the repository stands                                                                                                                                                                                                                                                                               |
-| `katai models set <agent> <role>=<model>`                           | a session, or the owner | Records the model of a subagent's role and, where one is given, its effort, which are a setting of the user. How the argument gives the effort is not decided yet                                                                                                                                                                                                                                                                                                          |
-| `katai session next`, `now`, `ack`, `nack`, `changed`               | an adapter              | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                                                                                                                              |
-| `katai state set ...`                                               | the owner               | Sets the state of a unit or a work item that is wrong, in a terminal                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `katai install <agent>...`, `katai uninstall <agent>...`            | the user                | Writes or removes what katai needs in an agent                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `katai serve`                                                       | the user                | Runs the server in the foreground, until the user stops it                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Command                                                                       | Who runs it             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `katai message post <file> [--work-unit <work-unit>] [--revises <message>]`   | any session             | Checks the document, reads its embeds from git, posts it into the unit that `--work-unit` names, or into a new unit where it names none, prints its id, returns                                                                                                                                                                                                                                                                                                                      |
+| `katai message post <file> --stage <stage> --work-unit <work-unit>`           | a session in a stage    | The same, into the unit that `--work-unit` names, for the run of that stage. A step prints this command                                                                                                                                                                                                                                                                                                                                                                              |
+| `katai message post <file> --for-review <id>`                                 | a session in a stage    | The same, for a review that a step asked for, which the approval is then read from                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `katai message view <message>`                                                | any session             | Prints one message and each reply to it                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `katai work-unit list [--all] [--ended]`                                      | any session             | Prints the active units of this repository, or of all, with their title, stage and step and what is open in each. `--ended` adds the units whose runs ended. `--all` also prints the path of each repository                                                                                                                                                                                                                                                                         |
+| `katai work-unit view --work-unit <work-unit> [--repo <path>]`                | any session             | Prints the messages and replies of the unit that `--work-unit` names, in order, whether it holds work items or not. `--repo` names another repository by the path of a checkout                                                                                                                                                                                                                                                                                                      |
+| `katai step <stage> start [--work-unit <work-unit>] [--<option> <value>]...`  | a session in a stage    | Reads the repository, begins the run or picks it up, and prints the step that it computes from the unit's status, its files and its events. Where a setting that is asked at `setup` is missing, it prints the first step of `setup`. Without `--work-unit` only the seed's `start` and the `start` of `setup` typed alone are a call, and each makes a unit. A later stage's `start` without `--work-unit` is an error of the call. Where the stage cannot run, the call is refused |
+| `katai step <stage> <step> [--work-unit <work-unit>] [--<option> <value>]...` | a session in a stage    | Records how the last step ended and what the session reported, prints the step. A call of a stage's step names its unit with `--work-unit`. Only a call of `katai step codebase-analysis <step>` names none: it records nothing and prints the step                                                                                                                                                                                                                                  |
+| `katai status`                                                                | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, the calling session as the server received it, and where each unit of the repository stands                                                                                                                                                                                                                                                                                         |
+| `katai models set <agent> <role>=<model>`                                     | a session, or the owner | Records the model of a subagent's role and, where one is given, its effort, which are a setting of the user. How the argument gives the effort is not decided yet                                                                                                                                                                                                                                                                                                                    |
+| `katai session next`, `now`, `ack`, `nack`, `changed`                         | an adapter              | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                                                                                                                                        |
+| `katai work-unit set-status ...`                                              | the owner               | Sets a wrong status of the brief or of the lessons, in a terminal                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `katai work-item set-status ...`                                              | the owner               | Sets a wrong status of a work item, in a terminal                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `katai install <agent>...`, `katai uninstall <agent>...`                      | the user                | Writes or removes what katai needs in an agent                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `katai serve`                                                                 | the user                | Runs the server in the foreground, until the user stops it                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 The commands of messages and units are general purpose. Any session runs
 them, inside a stage or outside one, in any repository or folder, and a
@@ -172,20 +173,21 @@ They work in two ways, as the owner described them:
   returns at once with its id. When the owner replies, a short text
   is pushed into the session, which names the reply and the command that
   prints it.
-- **Manual.** `katai unit list`, `katai unit view` and
+- **Manual.** `katai work-unit list`, `katai work-unit view` and
   `katai message view` let a session explore what is there. A session
   uses them also where nothing was pushed to it: a new session that the
   owner told in words what to restart, and a session that katai cannot
   reach. A view is
   how the text of a reply reaches every session.
 
-A unit has a number for life, which `--unit <unit>` names in every command
-that names a unit, and a title for the owner. The session always names the
-unit that a call works on, by `--unit` or by the id of a message or of a
-review's request, and katai never picks one for it. No call finds,
-derives or guesses a unit that the session did not name. `katai unit
-list` only shows what the session then chooses from. Three calls make a unit and name none: the seed's `start`, the
-`start` of `setup` typed alone, and a post without `--unit`. A command
+A unit has a number for life, which `--work-unit <work-unit>` names in every
+command that names a unit, and a title for the owner. The session always names
+the unit that a call works on, by `--work-unit` or by the id of a message or of
+a review's request, and katai never picks one for it. No call finds,
+derives or guesses a unit that the session did not name.
+`katai work-unit list` only shows what the session then chooses from. Three
+calls make a unit and name none: the seed's `start`, the `start` of `setup`
+typed alone, and a post without `--work-unit`. A command
 that names a message or a review's request names it by its id, and the
 server finds its unit. The session gives the title when it knows enough, and the
 owner can change it on the web. A post is inside a stage exactly where its command names a stage or the
@@ -207,20 +209,20 @@ skill: `katai-setup` for `setup`, `katai-start` and `katai-start-next` for
 the seed, and `katai-plan`, `katai-build`, `katai-retrospective` and
 `katai-merge`. Each
 skill holds one command, such as `katai step seed start`. The skill of a
-later stage holds `katai step <stage> start --unit <unit>`, where the
-session puts the unit's number. Beside the
+later stage holds `katai step <stage> start --work-unit <work-unit>`, where
+the session puts the unit's number. Beside the
 stages, the skill `katai-codebase-analysis` runs the steps of an analysis
 of a codebase, `katai step codebase-analysis <step>`. It names no unit,
 makes no unit and keeps no state, and the program answers each of its
 calls from the step alone.
 
 A run is found by its unit and its stage. Each call of a stage's step
-names the unit with `--unit 41`, and so does each command that a step
-prints. The seed's `start` without `--unit` is what `katai-start` runs. It
-begins its run, makes its unit at once and binds that unit to
+names the unit with `--work-unit 41`, and so does each command that a step
+prints. The seed's `start` without `--work-unit` is what `katai-start` runs.
+It begins its run, makes its unit at once and binds that unit to
 the calling session
 ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
-A later stage's `start` without `--unit` is an error of the call, and
+A later stage's `start` without `--work-unit` is an error of the call, and
 katai looks for no unit that waits
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 Where the `start` of a
@@ -283,7 +285,7 @@ alone. The [stages document](stages.md) says when such a run ends.
    the bytes of each figure, and sends them. The server parses the
    document. A fault comes back as a line with the file's line, and nothing
    is posted.
-3. The server finds the unit that `--unit` or the review's request names,
+3. The server finds the unit that `--work-unit` or the review's request names,
    or makes a new one where the command names neither. It stores
    the document as posted, with what the command read for each embed, as
    files, and appends one event to the unit's log. That event binds the
@@ -307,7 +309,7 @@ alone. The [stages document](stages.md) says when such a run ends.
    id and the id of the message that it answers, then the command
    that prints it, `katai message view <message>`, and in a
    unit that a stage runs the command that resumes it where it stands then,
-   `katai step <stage> start --unit <unit>`. The delivery is an event.
+   `katai step <stage> start --work-unit <work-unit>`. The delivery is an event.
 8. The session runs the command, which prints the reply as Markdown and
    then tells the server, and the server writes the event that the reply
    was read. The session goes on from the reply, and its next step or

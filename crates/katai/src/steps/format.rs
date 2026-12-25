@@ -105,22 +105,22 @@ fn format_option(o: &NextOption) -> String {
 }
 
 /// Returns the shell command of `c`, as
-/// `katai step test work --unit 41 --work-item a`. Where the run has a unit,
-/// every command names it, and it stands before the options of the step.
+/// `katai step test work --work-unit 41 --work-item a`. Where the run has a
+/// unit, every command names it, and it stands before the options of the step.
 fn format_command<S: Stage>(c: &NextCommand<S>, work_unit_number: Option<u32>) -> String {
     let step = format!("katai step {} {}", S::NAME, target_name(c.target));
     std::iter::once(step)
-        .chain(work_unit_number.map(|n| format!("--unit {n}")))
+        .chain(work_unit_number.map(|n| format!("--work-unit {n}")))
         .chain(c.options.iter().map(format_option))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
 /// Returns the section "Next" with one entry per command of `next`, as
-/// "- the work is done: `katai step test show --unit 41 --work-item a`", or
-/// `None` where there is no command, so that no heading stands above an empty
-/// list. A value with a line feed makes its entry span lines, and one with a
-/// backtick ends the code mark early. The command itself stays right.
+/// "- the work is done: `katai step test show --work-unit 41 --work-item a`",
+/// or `None` where there is no command, so that no heading stands above an
+/// empty list. A value with a line feed makes its entry span lines, and one
+/// with a backtick ends the code mark early. The command itself stays right.
 fn format_next<S: Stage>(next: &[NextCommand<S>], work_unit_number: Option<u32>) -> Option<String> {
     if next.is_empty() {
         return None;

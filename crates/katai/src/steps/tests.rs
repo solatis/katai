@@ -928,8 +928,8 @@ fn printed_commands(text: &str, labels: &[&str]) -> Vec<String> {
 /// as its target and its options. For the open options, the session picks the
 /// choice `first` and starts at `start_at`.
 /// Panics where the command does not name the test stage, where it lacks
-/// `--unit` with the number that `work_unit_number` gives, and where it has
-/// `--unit` although `work_unit_number` is `None`.
+/// `--work-unit` with the number that `work_unit_number` gives, and where it
+/// has `--work-unit` although `work_unit_number` is `None`.
 fn sent_call(
     command: &str,
     work_unit_number: Option<u32>,
@@ -941,7 +941,7 @@ fn sent_call(
         .unwrap_or_else(|| panic!("the command names another stage: {command}"));
     let (target, rest) = after_stage.split_first().expect("the command has a step");
     let unit: Vec<String> =
-        work_unit_number.map_or_default(|n| vec!["--unit".to_owned(), n.to_string()]);
+        work_unit_number.map_or_default(|n| vec!["--work-unit".to_owned(), n.to_string()]);
     let words = rest
         .strip_prefix(unit.as_slice())
         .unwrap_or_else(|| panic!("the command lacks its unit: {command}"));
@@ -961,8 +961,8 @@ fn sent_call(
         })
         .collect();
     let target = parse_target(target).expect("the command names a step");
-    // `--unit` is no option of the stage, so this fails for a command that
-    // carries one where the run has no unit.
+    // `--work-unit` is no option of the stage, so this fails for a command
+    // that carries one where the run has no unit.
     let call = parse_call(target, &options).expect("a command shows a valid call");
     (target, call)
 }
@@ -1257,17 +1257,17 @@ fn a_command_is_written_in_the_form_that_the_frame_explains() {
                 Need::Required,
                 &["first", "second", "third"],
             )),
-            "# test: Title\n\n## Next\n\n- done: `katai step test work --unit 41 --choice <first|second|third>`\n",
+            "# test: Title\n\n## Next\n\n- done: `katai step test work --work-unit 41 --choice <first|second|third>`\n",
         ),
         (
             "an option without listed words shows its name",
             Some(unfilled("start-at", Need::Required, &[])),
-            "# test: Title\n\n## Next\n\n- done: `katai step test work --unit 41 --start-at <start-at>`\n",
+            "# test: Title\n\n## Next\n\n- done: `katai step test work --work-unit 41 --start-at <start-at>`\n",
         ),
         (
             "an optional option stands in square brackets",
             Some(unfilled("approved", Need::Optional, &[])),
-            "# test: Title\n\n## Next\n\n- done: `katai step test work --unit 41 [--approved <approved>]`\n",
+            "# test: Title\n\n## Next\n\n- done: `katai step test work --work-unit 41 [--approved <approved>]`\n",
         ),
         (
             "a step without a command has no heading",
@@ -1325,13 +1325,13 @@ proptest! {
             format!("`{repository_full_name}`"),
             ownership_part.to_owned(),
         ];
-        parts.extend(work_unit_number.map(|n| format!("`--unit {n}`")));
+        parts.extend(work_unit_number.map(|n| format!("`--work-unit {n}`")));
         parts.extend([TestStage::frame(), title.clone()]);
         parts.extend(content.texts.iter().cloned());
         prop_assert_eq!(first_out_of_order(&framed, &parts), None, "{}", framed);
-        // Only the part on the unit and the commands name `--unit`, and both
-        // do so only where there is a unit.
-        prop_assert_eq!(framed.contains("--unit"), work_unit_number.is_some());
+        // Only the part on the unit and the commands name `--work-unit`, and
+        // both do so only where there is a unit.
+        prop_assert_eq!(framed.contains("--work-unit"), work_unit_number.is_some());
         // The frame changes nothing below it.
         prop_assert!(bare.starts_with(&title), "{}", bare);
         prop_assert!(framed.ends_with(&bare), "{}", framed);
