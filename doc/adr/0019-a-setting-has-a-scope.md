@@ -101,8 +101,8 @@ which only the seed read, or it was asked again and kept nowhere:
   because its own text can hold the value. Its only transition then leads back
   to itself, and prints the step with its own text once the setting is
   recorded.
-- **The answer to a missing setting is kept for the repository**, also the
-  skill that takes a kind of step (owner, 2026-12-25, "Always the
+- **The answer to a missing setting is kept for the repository**, also where
+  it names the skill that does a step in katai's place, such as the merge (owner, 2026-12-25, "Always the
   repository"), so no later unit asks again. A model is kept in the user's
   file. A question about one unit, such as its base branch or which of two
   skills the owner's words name, is no missing setting, and its answer holds
@@ -136,9 +136,10 @@ which only the seed read, or it was asked again and kept nowhere:
   be one more thing to answer.
 - **A step that goes on in the same text once the owner answered.** Rejected
   by the session that planned the text: the program wrote the text before the
-  answer, so it cannot name the skill. Running the session's last command
-  again would not do either, because after a `start` that made the unit it
-  would make another.
+  answer, so the text cannot hold the value, such as the name of a skill. The
+  session could also run its last command again to get the step's own text.
+  Where that command was the `start` that made the unit, it would make a
+  second unit.
 - **The local note as the one home of a repository's values**, read by the
   seed only, with the plans carrying its facts to the later stages.
   Rejected by the owner with the design (owner, 2026-12-18): the base was
