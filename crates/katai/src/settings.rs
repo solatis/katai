@@ -1,12 +1,14 @@
 //! The user's settings file, as typed values: the keys of the server, and the
 //! model of each role of a subagent. A role is what a stage starts a subagent
 //! for, such as to judge a plan. A change of single keys keeps the user's
-//! comments. Only a removal takes comments along: the one beside the removed
+//! comments. A removal takes comments along: the one beside the removed
 //! key or host name, and those inside a removed role. A comment on the line
-//! above stays.
-//! The settings file of a repository is read by this module too, with a parse
-//! of its own in the module `setting_sources`. Both files are read strictly:
-//! a key that is unknown or given twice, for example, is an error.
+//! above stays. A new value takes a comment along that stands on a line of
+//! its own between the key and the old value.
+//! The settings file of a repository is read and changed by this module too,
+//! with a parse of its own in the module `setting_sources`. Both files are
+//! read strictly: a key that is unknown or given twice, for example, is an
+//! error.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -863,7 +865,10 @@ fn parse_role_models(
 
 /// Parses the settings from a parsed file. Fails with the first parse
 /// error, in the order that `parse_user_settings` gives.
-fn parse_user_settings_yaml(text: &str, f: &YamlFile) -> Result<UserSettings, ParseError> {
+pub(crate) fn parse_user_settings_yaml(
+    text: &str,
+    f: &YamlFile,
+) -> Result<UserSettings, ParseError> {
     // Only the sections may stand at the top of the file. A `bind` there is
     // refused as an unknown key, because it would have no effect.
     let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
@@ -1020,29 +1025,29 @@ pub struct UserSettingsPatch {
 /// the value that the caller expected, and the current settings of the
 /// file.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Conflict {
-    pub keys: Vec<UserSettingsKey>,
-    pub current: UserSettings,
+pub struct Conflict<T, K> {
+    pub keys: K,
+    pub current: T,
 }
 
-/// What a change did. Each case carries the settings of the file.
+/// What a change did. Each case carries the settings of the file, of type
+/// `T`. `K` is the type of the conflicting keys. It is `Infallible` for a
+/// change that expects no value, which therefore has no conflict.
 #[derive(Debug, PartialEq, Eq)]
-pub enum ChangeOutcome {
-    Written(UserSettings),
+pub enum ChangeOutcome<T, K> {
+    Written(T),
     /// The change asked for what the file already holds.
-    Unchanged(UserSettings),
-    Conflict(Conflict),
+    Unchanged(T),
+    Conflict(Conflict<T, K>),
 }
 
-/// What a change does to the text of a file.
+/// What a change does to the text of a file. The types are those of
+/// `ChangeOutcome`.
 #[derive(Debug, PartialEq, Eq)]
-enum TextChangeOutcome {
-    Changed {
-        text: String,
-        settings: UserSettings,
-    },
-    Unchanged(UserSettings),
-    Conflict(Conflict),
+enum TextChangeOutcome<T, K> {
+    Changed { text: String, settings: T },
+    Unchanged(T),
+    Conflict(Conflict<T, K>),
 }
 
 /// Why the new text of a change could not be worked out.
@@ -1325,56 +1330,63 @@ fn apply_role_change(
     );
 }
 
-/// Applies each key that `p` names to the tree of the file, which reads as
-/// `in_file`.
-fn apply_user_settings_patch(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettings) {
+/// Applies the patch `p` to the tree of the user's file, which reads as
+/// `in_file`. Fails with the keys that conflict, and then changes nothing
+/// (ADR-7).
+pub(crate) fn apply_user_settings_patch(
+    f: &YamlFile,
+    p: &UserSettingsPatch,
+    in_file: &UserSettings,
+) -> Result<(), Vec<UserSettingsKey>> {
+    let keys = find_conflicting_keys(p, in_file);
+    if !keys.is_empty() {
+        return Err(keys);
+    }
     apply_server_change(f, p, in_file);
     for (&(coding_agent, role), change) in &p.role_models {
         let role_in_file = in_file.role_models.get(&(coding_agent, role));
         apply_role_change(f, coding_agent, role, change, role_in_file);
     }
+    Ok(())
 }
 
-/// Works out what the patch `p` does to the text of a settings file. Fails
-/// with `InvalidCurrentText` where `text` has a parse error, and with
-/// `RoundTripFailed` where the text that the patch made does not read as
-/// settings.
-fn changed_text(text: &str, p: &UserSettingsPatch) -> Result<TextChangeOutcome, TextChangeError> {
-    // We parse the text, report a conflict, apply the change to the tree and
-    // read the new text back.
+/// Works out what `apply` does to the text of a settings file. `parse` reads
+/// the settings from a text and its tree. `apply` changes the tree, or fails
+/// with the keys that conflict and changes nothing. Fails with
+/// `InvalidCurrentText` where `text` has a parse error, and with
+/// `RoundTripFailed` where the new text does not read as settings.
+fn change_settings_text<T, K>(
+    text: &str,
+    parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
+    apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
+) -> Result<TextChangeOutcome<T, K>, TextChangeError> {
+    // We read the text, change its tree and read the new text back.
     //
-    // 1. We read the text's settings, so that a file with a parse error is
-    //    refused before anything changes.
-    // 2. We report a conflict where a key that the change names differs
-    //    from the value that the caller expected (ADR-7).
-    // 3. We apply the change to the tree and write the tree as text.
-    // 4. We read the new text back. The YAML crate is young, and a text
-    //    that does not read would stop the server at its next start. No
+    // 1. We parse the text into its tree and into its settings, so that a
+    //    file with a parse error is refused before anything changes.
+    // 2. We let the caller change the tree. A conflict ends the change here.
+    // 3. We read the new text back. The YAML crate is young, and a text that
+    //    does not read would stop the next command that needs the file. No
     //    known input makes the read fail.
 
-    // 1. parse and read
+    // 1. parse the text
     let f = parse_strict_yaml(text).map_err(TextChangeError::InvalidCurrentText)?;
-    let in_file =
-        parse_user_settings_yaml(text, &f).map_err(TextChangeError::InvalidCurrentText)?;
+    let in_file = parse(text, &f).map_err(TextChangeError::InvalidCurrentText)?;
 
-    // 2. report a conflict
-    let keys = find_conflicting_keys(p, &in_file);
-    if !keys.is_empty() {
+    // 2. change the tree
+    if let Err(keys) = apply(&f, &in_file) {
         return Ok(TextChangeOutcome::Conflict(Conflict {
             keys,
             current: in_file,
         }));
     }
-
-    // 3. change the tree
-    apply_user_settings_patch(&f, p, &in_file);
     let new_text = f.to_string();
     if new_text == text {
         return Ok(TextChangeOutcome::Unchanged(in_file));
     }
 
-    // 4. read the result back
-    match parse_user_settings(&new_text) {
+    // 3. read the new text back
+    match parse_strict_yaml(&new_text).and_then(|f| parse(&new_text, &f)) {
         Ok(settings) => Ok(TextChangeOutcome::Changed {
             text: new_text,
             settings,
@@ -1386,11 +1398,18 @@ fn changed_text(text: &str, p: &UserSettingsPatch) -> Result<TextChangeOutcome, 
     }
 }
 
-/// Changes the keys that `p` names in the settings file at `file` and
-/// keeps the file's comments. Makes the file where it is missing. Returns
+/// Changes the settings file at `file` with `apply` and keeps its comments,
+/// except one on a line of its own between a changed key and its old value,
+/// and those that `apply` removes. Makes the file where it is missing.
+/// `parse` and `apply` are those of `change_settings_text`. Returns
 /// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`,
-/// `RoundTripFailed`, `PathUnresolved` or `Folders`.
-pub fn change_settings(file: &Path, p: &UserSettingsPatch) -> Result<ChangeOutcome, SettingsError> {
+/// `RoundTripFailed`, `PathUnresolved` or `Folders`. After `Folders` the file
+/// may already have its new text, where only the sync of its folder failed.
+pub(crate) fn change_settings_file<T, K>(
+    file: &Path,
+    parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
+    apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
+) -> Result<ChangeOutcome<T, K>, SettingsError> {
     // We change the text of the file under its lock, and write the file only
     // where the text changed.
     //
@@ -1418,7 +1437,7 @@ pub fn change_settings(file: &Path, p: &UserSettingsPatch) -> Result<ChangeOutco
     let text = text_of(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text
-    let change = changed_text(text, p).map_err(|fault| match fault {
+    let change = change_settings_text(text, parse, apply).map_err(|error| match error {
         TextChangeError::InvalidCurrentText(error) => parse_error_in(error),
         TextChangeError::RoundTripFailed { text, error } => SettingsError::RoundTripFailed {
             file: file.to_path_buf(),

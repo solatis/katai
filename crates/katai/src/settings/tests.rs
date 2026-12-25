@@ -4,7 +4,7 @@
 //! files, which "Drawn files" below builds. A property runs on a text and
 //! touches no disk. What only a real file shows, such as a missing file, a
 //! link or two writers, is an example that runs through `read_settings_file`
-//! and `change_settings` in a temporary folder.
+//! and `change_settings_file` in a temporary folder.
 //!
 //! The tests of the server use the generators of an address, a host name and
 //! a list of hosts too. Those of `plan_header` use `join_lines`, and those of
@@ -1141,6 +1141,16 @@ fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleM
     }
 }
 
+/// Applies the patch `p` to the text of a user's file.
+fn patch_user_text(
+    text: &str,
+    p: &UserSettingsPatch,
+) -> Result<TextChangeOutcome<UserSettings, Vec<UserSettingsKey>>, TextChangeError> {
+    change_settings_text(text, parse_user_settings_yaml, |f, in_file| {
+        apply_user_settings_patch(f, p, in_file)
+    })
+}
+
 proptest! {
     /// After a change, the text names each new value and each value that
     /// the change left out, and a read of the text gives the settings that
@@ -1153,7 +1163,7 @@ proptest! {
         let text = if flow { file.flow_text() } else { file.text() };
         let read = parse_user_settings(&text).unwrap();
 
-        let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
+        let outcome = patch_user_text(&text,&drawn.change(&file, &read)).unwrap();
 
         let (new_text, settings) = match outcome {
             TextChangeOutcome::Changed { text, settings } => (text, settings),
@@ -1174,7 +1184,7 @@ proptest! {
         let text = file.text();
         let read = parse_user_settings(&text).unwrap();
 
-        let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
+        let outcome = patch_user_text(&text,&drawn.change(&file, &read)).unwrap();
 
         let new_text = match outcome {
             TextChangeOutcome::Changed { text, .. } => text,
@@ -1253,7 +1263,7 @@ proptest! {
             role_models: role_changes.iter().map(|(key, _, change)| (*key, change.clone())).collect(),
         };
 
-        let outcome = changed_text(&text, &p).unwrap();
+        let outcome = patch_user_text(&text,&p).unwrap();
 
         let stale_roles = role_changes.iter().filter(|(_, is_stale, _)| *is_stale).map(
             |&((coding_agent, role), ..)| UserSettingsKey::RoleModel { coding_agent, role },
@@ -1318,7 +1328,7 @@ proptest! {
                 ..UserSettingsPatch::default()
             };
 
-            if let TextChangeOutcome::Changed { text: new_text, .. } = changed_text(&text, &p).unwrap() {
+            if let TextChangeOutcome::Changed { text: new_text, .. } = patch_user_text(&text,&p).unwrap() {
                 text = new_text;
             }
 
@@ -1340,6 +1350,16 @@ proptest! {
 }
 
 // The file on the disk
+
+/// Applies the patch `p` to the user's settings file at `file`.
+fn patch_user_file(
+    file: &Path,
+    p: &UserSettingsPatch,
+) -> Result<ChangeOutcome<UserSettings, Vec<UserSettingsKey>>, SettingsError> {
+    change_settings_file(file, parse_user_settings_yaml, |f, in_file| {
+        apply_user_settings_patch(f, p, in_file)
+    })
+}
 
 fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> UserSettingsPatch {
     UserSettingsPatch {
@@ -1425,7 +1445,7 @@ models: # per agent
     for (name, change, replaced) in rows {
         let (_tmp, file) = settings_file(Some(before.as_bytes()));
 
-        let outcome = change_settings(&file, &change).unwrap();
+        let outcome = patch_user_file(&file, &change).unwrap();
 
         assert!(
             matches!(outcome, ChangeOutcome::Written(_)),
@@ -1473,7 +1493,7 @@ fn the_first_model_makes_its_sections() {
         let opus = ("opus".to_owned(), Some("max"));
         let change = change_of_role(("claude-code", "judge"), None, Some(&opus));
 
-        let outcome = change_settings(&file, &change).unwrap();
+        let outcome = patch_user_file(&file, &change).unwrap();
 
         assert!(
             matches!(outcome, ChangeOutcome::Written(_)),
@@ -1490,14 +1510,14 @@ fn a_missing_file_is_made_by_the_first_change_that_sets_a_key() {
     let file = tmp.path().join("settings").join("config.yaml");
 
     // A change that sets nothing makes no file.
-    let outcome = change_settings(&file, &change_of_bind(None, None)).unwrap();
+    let outcome = patch_user_file(&file, &change_of_bind(None, None)).unwrap();
     assert!(
         matches!(outcome, ChangeOutcome::Unchanged(_)),
         "{outcome:?}"
     );
     assert!(!file.exists());
 
-    let outcome = change_settings(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).unwrap();
+    let outcome = patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).unwrap();
     assert!(matches!(outcome, ChangeOutcome::Written(_)), "{outcome:?}");
     // The file names the key of the change and no default.
     assert_eq!(
@@ -1525,7 +1545,7 @@ fn a_change_that_is_not_made_leaves_the_file_as_it_was() {
         let (_tmp, file) = settings_file(Some(before.as_bytes()));
         let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
 
-        let got = change_settings(&file, &change);
+        let got = patch_user_file(&file, &change);
 
         match got {
             Ok(ChangeOutcome::Conflict(conflict)) if conflicts => {
@@ -1557,7 +1577,7 @@ fn two_writers_of_different_keys_lose_no_change() {
                     bind: Some(CompareAndSet { expected, new }),
                     ..UserSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = change_settings(&file, &p).unwrap() else {
+                let ChangeOutcome::Written(settings) = patch_user_file(&file, &p).unwrap() else {
                     panic!("port {port}:the change was not written");
                 };
                 expected = settings.bind;
@@ -1571,7 +1591,7 @@ fn two_writers_of_different_keys_lose_no_change() {
                     hosts: Some(HostsChange { expected, edits }),
                     ..UserSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = change_settings(&file, &p).unwrap() else {
+                let ChangeOutcome::Written(settings) = patch_user_file(&file, &p).unwrap() else {
                     panic!("host {h}: the change was not written");
                 };
                 expected = settings.hosts;
@@ -1598,7 +1618,7 @@ fn the_read_and_the_change_go_through_a_link() {
 
     let read = read_settings_file(&link, parse_user_settings).unwrap();
     let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
-    let outcome = change_settings(&link, &change).unwrap();
+    let outcome = patch_user_file(&link, &change).unwrap();
 
     assert_eq!(read.bind, Some(bind("127.0.0.1:5282")));
     assert!(matches!(outcome, ChangeOutcome::Written(_)), "{outcome:?}");
@@ -1625,7 +1645,7 @@ fn a_link_that_points_at_nothing_is_refused_by_the_read_and_the_change() {
 
         let results = [
             read_settings_file(&file, parse_user_settings).map(|_| ()),
-            change_settings(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).map(|_| ()),
+            patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).map(|_| ()),
         ];
 
         for r in results {
