@@ -70,10 +70,10 @@ And of 2026-12-16:
   channel is the sentinel.
 - **A task of the logs that panics stops the server.** These tasks are
   the writer and the projection of each log, which "The logs" describes, the
-  index of the units, and the unit starter. All but the unit starter own
-  state. The server reports every such panic from the tasks' join
-  errors. A panic in a
-  request ends that request alone.
+  index of the units, which keeps a summary of each unit for the lists, and
+  the unit starter. All but the unit starter own state. The server reports
+  every such panic from the tasks' join errors. A panic in a request ends
+  that request alone.
 
 ### The logs
 
