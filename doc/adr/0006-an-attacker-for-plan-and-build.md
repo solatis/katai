@@ -50,8 +50,9 @@ Without that way a session built each true finding, whatever it was worth. A
 row of the plan refutes no finding, except an owner row in the owner's words
 that it quotes. The answers are saved as `<slug>-plan-attack.md` and
 `<slug>-build-attack.md`, each finding with how it was closed. The reviews show
-only the findings that were declined, or set aside because nobody takes the
-step, as decisions the owner may overrule, as record 0003 says.
+only the findings that were declined on another ground than a line of the
+program or a passing test, or set aside because nobody takes the step, as
+decisions the owner may overrule, as record 0003 says.
 
 ## Rejected alternatives
 

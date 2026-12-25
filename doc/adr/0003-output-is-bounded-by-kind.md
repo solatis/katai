@@ -35,9 +35,12 @@ and the owner does not read them. A message for the owner holds what the
 owner decides, may overrule or must act on, in plain words, and not the work
 that led to it. The checks of a plan or a change save their answers with how
 each finding was closed, and a review shows a check only through what it
-left for the owner: a finding declined, which the review shows as a
-proposal or under "Not acted on", or a saved answer that is missing. What
-a check fixed, its counts, its searches and its last lines stay in its file.
+left for the owner: a declined row of an audit, or a finding of the attack
+declined on another ground than a line of the program or a passing test, or a
+finding set aside because nobody takes the step it needs, which the review
+shows as a proposal or under "Not acted on", or a saved answer that is
+missing. What a check fixed, its counts, its searches and its last lines stay
+in its file.
 
 A file is read once, and again only when it changed.
 
@@ -74,8 +77,10 @@ reason.
   and the stage's messages carry it.
 - A message for the owner may repeat a fact from earlier in the session.
   That repetition is wanted.
-- The owner sees a check's finding only when the session declined it. A
-  finding fixed wrongly shows in the code and the tests of the review, and
-  not in a line of the check.
+- The owner sees a check's finding only when the session declined it or set it
+  aside because nobody takes the step it needs, and sees no finding of the
+  attack that a line of the program or a passing test refutes. A finding fixed
+  or refuted wrongly shows in the code and the tests of the review, and not in
+  a line of the check.
 - The rule has no check. Whether it holds shows in the owner's remarks on
   later units.

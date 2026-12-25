@@ -199,8 +199,10 @@ The owner reads the review and not the files, so the review's "Not acted on"
 holds only what the checks left that the owner may overrule, one line each,
 the decision before its reason:
 
-- each finding of the attack that was declined, with the attacker's case and
-  the line that refutes it;
+- each finding of the attack that was declined, unless a line of the program
+  or a passing test alone shows that the case cannot happen, with the
+  attacker's case and the ground of the decline. One refuted that way stays
+  in the file, because it leaves nothing to overrule;
 - each finding of the attack that was set aside as `nobody does this`, with
   the case and the step in ordinary words and without the label. It counts as
   a declined one from there on. One set aside as `test only` stays in the file;

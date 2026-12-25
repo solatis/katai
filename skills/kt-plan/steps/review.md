@@ -5,10 +5,11 @@ end your turn.
 The review is for the owner to read, and it holds what the owner decides or
 may overrule. The work of the checks stays in their files: the step check's
 last line, each finding of the attack and each row of the audits that a
-change to the plan closed, the searches, and the counts of pieces. A check
-reaches the review only through what it left for the owner: a decision that
-the plan keeps although the check found against it, which is a proposal
-until the owner settles it.
+change to the plan closed, each finding of the attack that a line of the
+program or a passing test alone refutes or that was set aside as `test only`,
+the searches, and the counts of pieces. A check reaches the review only
+through what it left for the owner: a decision that the plan keeps although
+the check found against it, which is a proposal until the owner settles it.
 
 The body, per plan in landing order: one line saying what the work item
 delivers, then five labeled lists, in this order.
@@ -37,8 +38,10 @@ delivers, then five labeled lists, in this order.
   - a piece kept after a finding of the attack, and a rule, list of cases or
     order of calls that a sketch holds and the tree or another sketch holds
     too, with the attacker's case as the alternative;
-  - a finding of the attack that was declined, with the attacker's case as
-    the alternative and the `path:line` that refutes it as the why;
+  - a finding of the attack that was declined, unless a line of the program
+    or a passing test alone shows that the case cannot happen, with the
+    attacker's case as the alternative and the ground, with its place, as
+    the why;
   - a finding of the attack that was set aside as `nobody does this`, in
     ordinary words and without the label, with the attacker's case as the
     alternative and the step as the why; it is settled as a declined one;
@@ -72,17 +75,15 @@ says about the piece. The review holds no open question, because the step
 Where the saved answer of the attack or of an audit is
 missing, one line after the lists names that check as not run.
 
-Correct: the attack listed ten findings; nine changed the plan and one was
-declined. The review gives the work item's line, two names under "New
-names:", the first as "What tries a failed upload again is `UploadRetrier`.
-The field has no term for it, and the name says what it does" and the second
-as "The largest body that a request may send is `MaxBodyBytes`. The field
-says maximum for an upper limit", one owner row under "Settled by you:", four
-proposals under "Proposed here:", among them the declined finding as "Reads
-the body after the token check. The attacker's case was a body read before
-it; `handler.go:88` checks the token first", and one "Removed or renamed:"
-line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one caller, `readBody`,
-follows."
+Correct: the attack listed ten findings; nine changed the plan, and a line of
+the program refuted one, which stays in its file. The review gives the work
+item's line, two names under "New names:", the first as "What tries a failed
+upload again is `UploadRetrier`. The field has no term for it, and the name
+says what it does" and the second as "The largest body that a request may
+send is `MaxBodyBytes`. The field says maximum for an upper limit", one owner
+row under "Settled by you:", four proposals under "Proposed here:", and one
+"Removed or renamed:" line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one
+caller, `readBody`, follows."
 
 Incorrect: the review opens with "Attack:" and the nine findings that the
 plan already absorbed, "Step check: 0 findings in 1 file", and "Left beside
