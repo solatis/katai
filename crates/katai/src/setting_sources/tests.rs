@@ -218,9 +218,11 @@ proptest! {
     ) {
         // 1. We write the drawn file, with a comment on a line above each key
         //    and one beside its value. A missing file has no `.katai` either.
-        // 2. We set the new texts.
+        // 2. We set the new texts. Some equal the text of the file, and some
+        //    belong to a setting that the file does not have.
         // 3. We hold the settings, the comments, the lines and the returned
-        //    changes against the draw.
+        //    changes against the draw. A line stays whole where the call does
+        //    not name its setting, or gives it the text that it has.
 
         // 1. write the file
         let tmp = tempfile::tempdir().unwrap();
@@ -250,6 +252,7 @@ proptest! {
         // 3. compare
         let mut expected = LayeredSettings::default();
         let old_values = file.iter().filter_map(|(n, _)| Some((*n, text_in_file(&file, n)?)));
+        // The new values come last, so each replaces the old one of its setting.
         for (name, text) in old_values.chain(new_values.iter().copied()) {
             expected
                 .parse_and_insert(SettingScope::Repository, setting_named(name), text)
@@ -258,6 +261,7 @@ proptest! {
         let read = read_repository_settings(&main_checkout).unwrap();
         prop_assert_eq!(format!("{read:?}"), format!("{expected:?}"));
 
+        // A call without values makes no file where none was.
         let after = fs::read_to_string(&path).unwrap_or_default();
         for s in &file {
             let (name, _) = s;
@@ -274,6 +278,8 @@ proptest! {
             }
         }
 
+        // The draw and the returned changes are both in the order of
+        // `ALL_SETTINGS`.
         let expected_changes: Vec<_> = new_values
             .iter()
             .map(|(name, text)| AppliedSettingChange {
