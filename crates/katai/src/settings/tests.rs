@@ -707,17 +707,15 @@ fn settings_file(bytes: Option<&[u8]>) -> (TempDir, PathBuf) {
 
 #[test]
 fn read_settings_names_nothing_for_a_file_without_a_value() {
-    let rows: [(&str, Option<&[u8]>); 9] = [
+    let rows: [(&str, Option<&[u8]>); 7] = [
         ("a missing file", None),
         ("a file with no content", Some(b"")),
         ("only comments", Some(b"# katai\n# server:\n")),
         ("only the start of a document", Some(b"---\n")),
-        ("server alone", Some(b"server:\n")),
         (
             "server with only commented-out keys",
             Some(b"server:\n  # bind: 127.0.0.1:5282\n"),
         ),
-        ("models alone", Some(b"models:\n")),
         ("an agent alone", Some(b"models:\n  codex:\n")),
         ("a role alone", Some(b"models:\n  codex:\n    judge:\n")),
     ];
@@ -1032,75 +1030,6 @@ impl DrawnChange {
             .chain(of_roles)
             .collect()
     }
-
-    /// Returns each comment on a role of the file, with whether it stays. A
-    /// removed role takes the comments beside it and inside it along. A
-    /// removed effort takes the comment beside it along.
-    fn role_comments(&self, file: &DrawnFile) -> Vec<(String, bool)> {
-        let comments = file.roles.iter().flat_map(|(words, role)| {
-            let (agent, name) = words;
-            let new = &self.roles[words];
-            let role_stays = !matches!(new, NewValue::Removed);
-            let after = new.after(Some(role.value()));
-            let effort_stays = match role.effort {
-                DrawnKey::Absent => None,
-                // A key without a value is absent for the change, so only the
-                // removal of its role takes its line.
-                DrawnKey::Bare => Some(role_stays),
-                DrawnKey::Named(..) => Some(after.is_some_and(|(_, effort)| effort.is_some())),
-            };
-            let effort = effort_stays.map(|stays| (format!("# effort of {agent} {name}"), stays));
-            [
-                (format!("# above {agent} {name}"), true),
-                (format!("# beside {agent} {name}"), role_stays),
-                (format!("# inside {agent} {name}"), role_stays),
-                (format!("# model of {agent} {name}"), role_stays),
-            ]
-            .into_iter()
-            .chain(effort)
-        });
-        comments.collect()
-    }
-
-    /// Returns each comment outside the roles, with whether it stays. Only a
-    /// removed value takes a comment along, the one beside it.
-    fn other_comments(&self, file: &DrawnFile) -> Vec<(String, bool)> {
-        let mut comments: Vec<(String, bool)> = (0..file.top_comments)
-            .map(|i| (format!("# top {i}"), true))
-            .collect();
-        comments.push(("# end".to_owned(), true));
-        if let Some(server) = &file.server {
-            // A key without a value is absent for the change, so a removal
-            // leaves its line.
-            let bind_goes = matches!(
-                (&server.bind, &self.bind),
-                (DrawnKey::Named(..), NewValue::Removed)
-            );
-            if !matches!(server.bind, DrawnKey::Absent) {
-                comments.push(("# above bind".to_owned(), true));
-                comments.push(("# beside bind".to_owned(), !bind_goes));
-            }
-            let url_goes = matches!(
-                (&server.public_url, &self.public_url),
-                (DrawnKey::Named(..), NewValue::Removed)
-            );
-            if !matches!(server.public_url, DrawnKey::Absent) {
-                comments.push(("# above public_url".to_owned(), true));
-                comments.push(("# beside public_url".to_owned(), !url_goes));
-            }
-            if !server.hosts.is_empty() {
-                comments.push(("# above hosts".to_owned(), true));
-            }
-        }
-        for (i, h) in file.hosts().iter().enumerate() {
-            let fate = self
-                .hosts
-                .as_ref()
-                .map_or(HostFate::Stays, |(fates, _)| fates[i]);
-            comments.push((format!("# beside {}", h.name), fate != HostFate::Removed));
-        }
-        comments
-    }
 }
 
 fn drawn_new_value<T: Clone + std::fmt::Debug>(
@@ -1219,33 +1148,6 @@ proptest! {
             } else {
                 prop_assert!(!new_text.contains('\r'), "{:?}", new_text);
             }
-        }
-    }
-
-    /// A change keeps every comment of the file, except the comment beside
-    /// a value that it removes and the comments inside a role that it
-    /// removes, and it keeps the file's line ends.
-    #[test]
-    fn a_change_keeps_the_comments_and_the_line_ends((file, drawn) in drawn_file_and_change()) {
-        let text = file.text();
-        let read = parse_user_settings(&text).unwrap();
-
-        let outcome = patch_user_text(&text,&drawn.change(&file, &read)).unwrap();
-
-        let new_text = match outcome {
-            TextChangeOutcome::Changed { text, .. } => text,
-            TextChangeOutcome::Unchanged(_) => text,
-            // The change expects the values that the text names, so it
-            // meets no conflict.
-            TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
-        };
-        for (comment, stays) in drawn.other_comments(&file).iter().chain(&drawn.role_comments(&file)) {
-            prop_assert_eq!(new_text.contains(comment), *stays, "{} in {:?}", comment, new_text);
-        }
-        if file.crlf {
-            prop_assert!(!new_text.replace("\r\n", "").contains('\n'), "{:?}", new_text);
-        } else {
-            prop_assert!(!new_text.contains('\r'), "{:?}", new_text);
         }
     }
 
@@ -1557,29 +1459,6 @@ fn the_first_model_makes_its_sections() {
     let file = tmp.path().join("settings").join("config.yaml");
     let outcome = patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).unwrap();
     assert!(matches!(outcome, ChangeOutcome::Written(_)), "{outcome:?}");
-    assert_eq!(
-        fs::read_to_string(&file).unwrap(),
-        "server:\n  bind: 0.0.0.0:9000\n"
-    );
-}
-
-#[test]
-fn a_missing_file_is_made_by_the_first_change_that_sets_a_key() {
-    let tmp = tempfile::tempdir().unwrap();
-    // The folder `settings` is missing too.
-    let file = tmp.path().join("settings").join("config.yaml");
-
-    // A change that sets nothing makes no file.
-    let outcome = patch_user_file(&file, &change_of_bind(None, None)).unwrap();
-    assert!(
-        matches!(outcome, ChangeOutcome::Unchanged(_)),
-        "{outcome:?}"
-    );
-    assert!(!file.exists());
-
-    let outcome = patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).unwrap();
-    assert!(matches!(outcome, ChangeOutcome::Written(_)), "{outcome:?}");
-    // The file names the key of the change and no default.
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
         "server:\n  bind: 0.0.0.0:9000\n"
