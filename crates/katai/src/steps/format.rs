@@ -56,7 +56,7 @@ struct SharedFrameTemplate<'a> {
 /// a run is for. A run without a unit leaves the part out. It is a template
 /// of its own, because a template holds no condition.
 #[derive(Template)]
-#[template(path = "shared/frame-unit.md")]
+#[template(path = "shared/work-unit-frame.md")]
 struct WorkUnitFrameTemplate {
     work_unit_number: u32,
 }
