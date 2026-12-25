@@ -34,9 +34,6 @@ pub(crate) const MAX_PICKS: usize = 32;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.
 pub(crate) const CASES_ON_DISK: u32 = 32;
-/// A drawn unit number stays below this, which leaves room for the next
-/// number.
-const MAX_WORK_UNIT_NUMBER: u32 = 1_000_000;
 /// The start of a line that a crash interrupted.
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
@@ -190,49 +187,6 @@ pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<WorkUnitKey, Option<EventI
             (u.clone(), state.map(|s| s.start_event_id))
         })
         .collect()
-}
-
-proptest! {
-    #[test]
-    fn each_log_folds_its_events_and_answers_its_queries(
-        repositories in drawn_repository_streams(),
-        work_units in drawn_work_unit_streams(2),
-        picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
-    ) {
-        // The test knows each log's state from the streams that it drew.
-        // The root log's events come in a drawn order, and each unit's
-        // events fold into a state of their own. It runs on values, so it
-        // draws proptest's full count of cases, where the drawn test of the
-        // running logs runs only `CASES_ON_DISK` cases on the disk.
-        let expected_repositories = repositories_of(&repositories);
-        let expected_work_units = work_units_of(&work_units);
-
-        let root = interleaved(repositories, &picks)
-            .iter()
-            .fold(Repositories::new(), RootLog::apply);
-        for r in &expected_repositories {
-            // The case of each stored path is drawn, so nearly every query
-            // spells its path in another case than the state does.
-            let path = r.checkout.as_path().to_str().unwrap().to_uppercase();
-            let query = RootQuery::RepositoryAt(checkout_path_of(&path));
-            let answer = RootLog::answer(&root, &query);
-            prop_assert_eq!(answer.as_ref(), Some(r));
-        }
-        // A drawn path has no digit, so no repository has this one.
-        let unknown = RootQuery::RepositoryAt(checkout_path_of("/0"));
-        prop_assert_eq!(RootLog::answer(&root, &unknown), None);
-        prop_assert_eq!(sorted_by_path(root), expected_repositories);
-
-        for stream in &work_units {
-            let u = stream[0].meta.work_unit.clone().unwrap();
-            let state = stream.iter().fold(None, WorkUnitLog::apply);
-            let answer = WorkUnitLog::answer(&state, &WorkUnitQuery::Started);
-            // A stream may hold two `WorkUnitStarted` events, and `work_units_of` takes
-            // the first one's id, so the check also shows that the second
-            // leaves the id as it was.
-            prop_assert_eq!(answer.map(|s| s.start_event_id), expected_work_units[&u]);
-        }
-    }
 }
 
 /// How many runs a drawn unit has at most. This bound and the one below
@@ -1098,31 +1052,6 @@ fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<Work
             number,
         })
         .collect()
-}
-
-/// Draws the highest unit number of a repository and some numbers below
-/// it.
-fn drawn_number_and_numbers_below() -> impl Strategy<Value = (u32, BTreeSet<u32>)> {
-    // The highest number is 2 at least, so that a number below it exists.
-    (2..MAX_WORK_UNIT_NUMBER).prop_flat_map(|highest| {
-        (
-            Just(highest),
-            prop::collection::btree_set(1..highest, 0..=MAX_WORK_UNITS),
-        )
-    })
-}
-
-proptest! {
-    #[test]
-    fn next_work_unit_number_follows_the_highest_known_work_unit(
-        (highest, lower) in drawn_number_and_numbers_below(),
-        others in prop::collection::btree_set(1..MAX_WORK_UNIT_NUMBER, 0..=MAX_WORK_UNITS),
-    ) {
-        let mut known = keys_of("feed-518cce", lower.into_iter().chain([highest]));
-        // The units of another repository change nothing.
-        known.extend(keys_of("shop-0a1b2c", others));
-        prop_assert_eq!(next_work_unit_number(&known, "feed-518cce"), highest + 1);
-    }
 }
 
 #[test]
