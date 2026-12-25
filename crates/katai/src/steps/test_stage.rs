@@ -8,8 +8,8 @@
 //! three scopes may give, the model of the role `judge`, which only the user
 //! gives, and the order of the milestones, which the step that needs it asks
 //! for. The other two are asked in the stage `setup`, which runs before a
-//! stage whose settings are missing. No step looks one up or asks for one
-//! yet.
+//! stage whose settings are missing. `Ask` asks for the order of the
+//! milestones where it is missing. No step looks up one of the other two.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
@@ -22,10 +22,12 @@ use askama::Template;
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
     SharedRules, Slug, Source, StageDefinition, StateKey, StateScope, StepDefinition, StepTexts,
-    StepTransition, Target, Token, render_text, step_named,
+    StepTransition, Target, Token, format_missing_setting, render_text, step_named,
 };
 use crate::adapter::Capability;
-use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, MILESTONE_ORDER, SettingDefinition};
+use crate::stage_settings::{
+    BASE_BRANCH, JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition,
+};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
@@ -53,11 +55,13 @@ impl WordEnum for Choice {
 impl Token for Choice {}
 
 /// What the test stage read for a call: the work items in landing order,
-/// which is the order in which a run works on them, and the owner's
-/// selection of work items, in the owner's words, where the owner gave one.
+/// which is the order in which a run works on them, the owner's selection of
+/// work items, in the owner's words, where the owner gave one, and the
+/// settings.
 pub struct RepoState {
     pub work_items: Vec<Slug>,
     pub selection: Option<String>,
+    pub settings: LayeredSettings,
 }
 
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
@@ -361,6 +365,57 @@ fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
         .expect("a step whose text names the work item requires it")
 }
 
+/// Says whether no scope gives the order of the milestones. The test stage
+/// does nothing with the order. `Ask` asks for it so that a step exists that
+/// finds a setting missing.
+fn lacks_milestone_order(cx: &Context<TestStage>) -> bool {
+    cx.repo.settings.resolve(&MILESTONE_ORDER).is_none()
+}
+
+/// Returns the text of `Ask`: the one that asks for the order of the
+/// milestones where it is missing, and else the step's own.
+fn ask_text(cx: &Context<TestStage>) -> String {
+    if lacks_milestone_order(cx) {
+        format_missing_setting(MILESTONE_ORDER.untyped_key())
+    } else {
+        render_text(&AskTemplate {
+            work_item: work_item(cx),
+        })
+    }
+}
+
+/// Returns the definition of `Ask`, which asks the owner for the choice of
+/// the run's work item. It offers one of its two transitions at a time.
+fn ask_definition() -> StepDefinition<TestStage> {
+    StepDefinition {
+        name: "ask",
+        title: "Ask for a choice",
+        params: WORK_ITEM_AND_APPROVED,
+        texts: StepTexts::Built {
+            own: |cx| vec![ask_text(cx)],
+            shared_rules: ASKING_RULES,
+        },
+        transitions: vec![
+            // The text on the missing setting stands in place of the step's
+            // own, so the only way on is back to this step, which then prints
+            // its own text (ADR-19).
+            StepTransition {
+                label: "the setting is recorded",
+                to: Destination::Fixed(TestStep::Ask),
+                options: WORK_ITEM_OPTIONS,
+                values: |cx| work_item_values(cx).filter(|_| lacks_milestone_order(cx)),
+            },
+            StepTransition {
+                label: "the owner answered",
+                to: Destination::Fixed(TestStep::Work),
+                options: CHOICE_OPTIONS,
+                values: |cx| work_item_values(cx).filter(|_| !lacks_milestone_order(cx)),
+            },
+        ],
+        guard: Some(lacks_choice),
+    }
+}
+
 /// Returns the texts of a step that shows the owner the work: `text`, and
 /// after it the text on the handover where the session can be handed over
 /// to a fresh one.
@@ -533,26 +588,7 @@ impl StageDefinition for TestStage {
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {
             TestStep::List => list_definition(),
-            TestStep::Ask => StepDefinition {
-                name: "ask",
-                title: "Ask for a choice",
-                params: WORK_ITEM_AND_APPROVED,
-                texts: StepTexts::Built {
-                    own: |cx| {
-                        vec![render_text(&AskTemplate {
-                            work_item: work_item(cx),
-                        })]
-                    },
-                    shared_rules: ASKING_RULES,
-                },
-                transitions: vec![StepTransition {
-                    label: "the owner answered",
-                    to: Destination::Fixed(TestStep::Work),
-                    options: CHOICE_OPTIONS,
-                    values: work_item_values,
-                }],
-                guard: Some(lacks_choice),
-            },
+            TestStep::Ask => ask_definition(),
             TestStep::Work => unguarded_definition(
                 "work",
                 "Work on the work item",

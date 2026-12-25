@@ -30,7 +30,8 @@ use crate::event::tests::drawn_value_text;
 use crate::folders::{MainCheckoutPath, repository_settings_path, resolve_folder};
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
-    JUDGE_MODEL, SettingDefinition, describe_expected_value, repository_setting_keys,
+    JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, describe_expected_value,
+    parse_setting_assignments, repository_setting_keys,
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
@@ -122,6 +123,13 @@ fn call(options: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 const WORK: Target<TestStage> = Target::Step(TestStep::Work);
+
+/// Returns settings in which the repository gives the order of the milestones,
+/// the one setting that a step of the test stage asks for.
+fn milestone_order_given() -> LayeredSettings {
+    let order = ("milestone_order".to_owned(), "by number".to_owned());
+    parse_setting_assignments(&[order]).expect("the value is a text")
+}
 
 proptest! {
     #[test]
@@ -278,7 +286,7 @@ proptest! {
         // The owner's selection is drawn too, because the answer to a call of
         // a step does not depend on it. Every draw holds a work item, because
         // the run's work item is one of them.
-        let repo = RepoState { work_items, selection };
+        let repo = RepoState { work_items, selection, settings: milestone_order_given() };
         let none = Capabilities::default();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
         // No run holds the call, so the step that it names is the answer.
@@ -348,12 +356,13 @@ fn slug_of(t: &str) -> Slug {
     Slug::parse(t).expect("a test names a valid slug")
 }
 
-/// Returns a repository state with `work_items` in landing order and the
-/// owner's `selection` of work items.
+/// Returns a repository state with `work_items` in landing order, the owner's
+/// `selection` of work items, and the settings of `milestone_order_given`.
 fn repo_state(work_items: &[&str], selection: Option<&str>) -> RepoState {
     RepoState {
         work_items: work_items.iter().map(|i| slug_of(i)).collect(),
         selection: selection.map(str::to_owned),
+        settings: milestone_order_given(),
     }
 }
 
@@ -684,6 +693,27 @@ fn the_step_engine_answers_each_shape() {
             }),
         ),
         (
+            "Ask prints only the text on the missing setting, and leads only back to itself, where no scope gives the setting",
+            RepoState {
+                settings: LayeredSettings::default(),
+                ..repo_state(&["a", "b"], None)
+            },
+            state_at("a", "", ""),
+            &none,
+            Query::Content(TestStep::Ask),
+            Response::Content(StepContent {
+                title: "Ask for a choice",
+                texts: with_asking_rules(vec![format_missing_setting(
+                    MILESTONE_ORDER.untyped_key(),
+                )]),
+                next: vec![command(
+                    "the setting is recorded",
+                    Target::Step(TestStep::Ask),
+                    vec![filled("work-item", "a")],
+                )],
+            }),
+        ),
+        (
             "Work names its work item, and offers the step that is not built",
             repo_state(&["a", "b"], None),
             state_at("a", "", ""),
@@ -801,15 +831,15 @@ proptest! {
         //    names the stage, the run's step and the call.
         // 4. We collect the texts, with that of the unit without a work item,
         //    that of a step that is not built, the stage's part of the
-        //    introduction to a run, the shared rules and the errors of a
-        //    call, and check that no two are equal. Each template names its
+        //    introduction to a run, the text on a missing setting, the shared
+        //    rules and the errors of a call, and check that no two are equal. Each template names its
         //    file by hand, and two templates that name one file by mistake
         //    give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.clone());
-        let repo = RepoState { work_items, selection: None };
+        let repo = RepoState { work_items, selection: None, settings: milestone_order_given() };
         let handover: Capabilities = [Capability::Handover].into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover };
         let texts_of = |s| content(s, &cx).texts;
@@ -864,6 +894,7 @@ proptest! {
             .collect();
         texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
         texts.extend([not_built_text("test", "inspect"), TestStage::frame()]);
+        texts.push(format_missing_setting(MILESTONE_ORDER.untyped_key()));
         // The two sets of rules have no value, so only their headings show a
         // template that names the file of the other set.
         let rules = with_asking_rules(Vec::new());
@@ -1030,13 +1061,16 @@ proptest! {
         selection in proptest::option::of(drawn_selection()),
         work_unit_number in proptest::option::of(any::<u32>()),
         has_handover in any::<bool>(),
+        has_milestone_order in any::<bool>(),
     ) {
         // The test prints a drawn step, sends each printed command back as a
         // call, and then calls `start` and a drawn step. The drawn values
         // vary the commands that the run offers. A next work item that has a
-        // choice skips `Ask`. The step that the run showed last, `Preview` or
-        // `Show`, is the one that the owner's changes lead back to. A drawn
-        // handover adds a text above the commands of those two steps.
+        // choice skips `Ask`. Without the order of the milestones, `Ask`
+        // offers only the command back to itself. The step that the run showed
+        // last, `Preview` or `Show`, is the one that the owner's changes lead
+        // back to. A drawn handover adds a text above the commands of those
+        // two steps.
         //
         // 1. We print the step and find one entry under "Next" for each
         //    label, in the order of its transitions, and nothing beside them.
@@ -1058,7 +1092,12 @@ proptest! {
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, per_work_item(&work_items, &choices));
         state.insert(&LAST_SHOWN, per_work_item(&work_items, &shown));
-        let repo = RepoState { work_items, selection };
+        let settings = if has_milestone_order {
+            milestone_order_given()
+        } else {
+            LayeredSettings::default()
+        };
+        let repo = RepoState { work_items, selection, settings };
         let capabilities: Capabilities =
             has_handover.then_some(Capability::Handover).into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities };
@@ -1153,14 +1192,9 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 // The cases of calls that the property above never sends, since it sends
 // each offered command's own call and calls with no option. The first three
 // rows send options that match no command of the step's content. The test
-// stage has no transition of a step to itself and no option that a command
-// leaves to the agent as optional, so the other rows pass `answer_call` a
-// command that the test builds.
+// stage has no option that a command leaves to the agent as optional, so the
+// other rows pass `answer_call` a command that the test builds.
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one table holds a case per call that the property never sends"
-)]
 fn calls_are_held_against_the_run_step() {
     let repo = repo_state(&["a", "b"], None);
     let state = state_at("a", "", "");
@@ -1219,14 +1253,6 @@ fn calls_are_held_against_the_run_step() {
             TestStep::Work,
             call(&[("work-item", "a")]),
             refused("ask", "work --work-item a"),
-        ),
-        (
-            "a transition of the run's step to itself wins over a repeat",
-            TestStep::Reply,
-            review_again.clone(),
-            TestStep::Reply,
-            call(&[("work-item", "a")]),
-            transition(TestStep::Reply, "review again"),
         ),
         (
             "a call of the run's step that matches no transition is a repeat",
