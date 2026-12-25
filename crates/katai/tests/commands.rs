@@ -51,8 +51,8 @@ fn failed_with_one_line(o: &Output) -> bool {
     o.status.code() == Some(2) && stderr.lines().count() == 1 && stderr.starts_with("katai: ")
 }
 
-/// Returns whether the command that gave `o` exited 2 with the lines of the
-/// parser of the command line, and without a line of katai's own.
+/// Returns whether `o` is the output of a command line that clap refused: exit
+/// code 2, clap's hint at `--help`, and no line `katai: <reason>`.
 fn failed_in_the_parser(o: &Output) -> bool {
     let stderr = String::from_utf8_lossy(&o.stderr);
     o.status.code() == Some(2)
@@ -203,8 +203,9 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     assert!(failed_in_the_parser(&mistyped), "{mistyped:?}");
 }
 
-/// Runs git with `args` in `folder`, apart from the settings and the
-/// repository that the environment of the test names.
+/// Runs git with `args` in `folder`. A repository that the environment of the
+/// test names is not used, and a commit needs no identity and no key of the
+/// machine.
 fn git(folder: &Path, args: &[&str]) {
     let mut c = Command::new("git");
     for variable in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
@@ -281,9 +282,10 @@ fn settings_set_command_writes_all_values_or_none() {
     let (_server, _) = start_server(home.path());
     let two = ["pull_request_reviewer=team=core", "merge_style=squash"];
     let lines = printed_lines(&set_settings(home.path(), &main, &two));
-    // The path of the file is the server's, which has forward slashes in its
-    // first part on Windows.
+    // On Windows, the printed path has forward slashes up to the checkout. A
+    // comparison of paths takes both slashes as one.
     assert_eq!(Path::new(&lines[0]), settings_file);
+    // The lines are in katai's order of the settings, not in that of the call.
     assert_eq!(
         lines[1..],
         [
@@ -337,7 +339,8 @@ fn settings_set_command_writes_all_values_or_none() {
     assert!(!folder.join("linked").join(".katai").exists());
 
     // 7. refuse what the command cannot send
-    // Only Windows has no folder whose name holds a line feed.
+    // The error names the folder and has to stay one line, also where the name
+    // holds a line feed. Windows allows no such name.
     let outside = folder.join(if cfg!(windows) { "out" } else { "out\nside" });
     fs::create_dir(&outside).unwrap();
     let refused = set_settings(home.path(), &outside, &["merge_style=squash"]);
