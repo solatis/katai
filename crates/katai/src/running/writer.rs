@@ -34,14 +34,14 @@ type Failed<L> = Box<(WriterLog<L>, LogError)>;
 
 /// Ensures that `file`, the writer's state of the log `log` at `path`, is
 /// an open log, and returns the open log. An open log is returned as it is.
-/// A pending truncation truncates the log at `synced` and opens it. Fails as
-/// `open_log` does where the truncation or the open after it failed, and
-/// the truncation then stays pending.
+/// A pending truncation truncates the log at `synced_offset` and opens it.
+/// Fails as `open_log` does where the truncation or the open after it failed,
+/// and the truncation then stays pending.
 async fn ensure_open<L: Folds>(
     path: &Path,
     log: &L,
     file: WriterLog<L>,
-    synced: u64,
+    synced_offset: u64,
 ) -> Result<OpenLog<L>, LogError> {
     match file {
         WriterLog::Open(open) => Ok(open),
@@ -50,7 +50,7 @@ async fn ensure_open<L: Folds>(
             // What the truncation removes is what a failed write left, which
             // that write's reply already reported, so the truncation goes
             // unreported.
-            run_blocking(move || open_log(&path, log, synced))
+            run_blocking(move || open_log(&path, log, synced_offset))
                 .await
                 .map(|(open, _)| open)
         }
@@ -63,11 +63,11 @@ async fn ensure_open<L: Folds>(
 /// with `Read` where the read fails again, and with `Stopped` where the
 /// projection is gone.
 async fn wait_for_projection(
-    synced: &watch::Sender<u64>,
-    folded: &mut watch::Receiver<ProjectionStatus>,
+    synced_offset: &watch::Sender<u64>,
+    projection_status: &mut watch::Receiver<ProjectionStatus>,
 ) -> Result<(), AppendError> {
-    let target = *synced.borrow();
-    let reached = folded
+    let target = *synced_offset.borrow();
+    let reached = projection_status
         .wait_for(|f| f.reached(target))
         .await
         .map_err(|_| AppendError::Stopped)?
@@ -79,21 +79,23 @@ async fn wait_for_projection(
     // the publish of the same offset is the one way to make it try again.
     // One more read tells a failure that passed from one that stands, and
     // the caller learns of a standing one at once.
-    synced.send_replace(target);
+    synced_offset.send_replace(target);
     // `wait_for` marked the failure as seen, so `changed` waits for the
     // publish of that read.
-    folded.changed().await.map_err(|_| AppendError::Stopped)?;
+    projection_status
+        .changed()
+        .await
+        .map_err(|_| AppendError::Stopped)?;
     // A read with no failure went to the end of the file, which is the
     // synced offset, so it reached `target`.
-    match &folded.borrow_and_update().error {
+    match &projection_status.borrow_and_update().error {
         None => Ok(()),
         Some(e) => Err(AppendError::Read(e.clone())),
     }
 }
 
 /// Runs `write` on the open log `open` of `log` at `path`. Where the write
-/// fails, truncates the log to `synced`, the offset that was last synced,
-/// and returns the writer's log for the next message with the write's
+/// fails, truncates the log to `synced_offset`, the last synced one, and returns the writer's log for the next message with the write's
 /// error. That log is open again, or it is `TruncatePending` where the
 /// truncation or the open after it failed too.
 fn write_or_truncate<L: Folds>(
@@ -101,9 +103,9 @@ fn write_or_truncate<L: Folds>(
     open: OpenLog<L>,
     path: &Path,
     log: L,
-    synced: u64,
+    synced_offset: u64,
 ) -> Result<(OpenLog<L>, RecordedEvent), Failed<L>> {
-    write(open).map_err(|e| match open_log(path, log, synced) {
+    write(open).map_err(|e| match open_log(path, log, synced_offset) {
         Ok((open, _)) => Box::new((WriterLog::Open(open), e)),
         // The writer replies with the write's error, and its next message
         // tries the truncation again and reports where it fails.
@@ -140,8 +142,8 @@ async fn serve_append<L: Folds>(
     // 1. ensure the log is open
     // The offset is copied in a statement of its own, because the borrow of
     // a watch channel must not live across an await.
-    let synced = *channels.synced.borrow();
-    let open = match ensure_open(path, log, file, synced).await {
+    let synced_offset = *channels.synced_offset.borrow();
+    let open = match ensure_open(path, log, file, synced_offset).await {
         Ok(open) => open,
         Err(e) => {
             m.reply.send(Err(AppendError::Append(e))).ok();
@@ -150,14 +152,17 @@ async fn serve_append<L: Folds>(
     };
 
     // 2. wait for the projection
-    if let Err(e) = wait_for_projection(&channels.synced, &mut channels.folded).await {
+    if let Err(e) =
+        wait_for_projection(&channels.synced_offset, &mut channels.projection_status).await
+    {
         m.reply.send(Err(e)).ok();
         return WriterLog::Open(open);
     }
 
     // 3. write and sync, or truncate
     let (path, log) = (path.to_path_buf(), log.clone());
-    let written = run_blocking(move || write_or_truncate(m.write, open, &path, log, synced)).await;
+    let written =
+        run_blocking(move || write_or_truncate(m.write, open, &path, log, synced_offset)).await;
     let (open, recorded) = match written {
         Ok(done) => done,
         Err(failed) => {
@@ -169,7 +174,7 @@ async fn serve_append<L: Folds>(
 
     // 4. publish and reply
     let end = open.end();
-    channels.synced.send_replace(end);
+    channels.synced_offset.send_replace(end);
     m.reply.send(Ok((recorded, end))).ok();
     WriterLog::Open(open)
 }
@@ -194,13 +199,13 @@ pub async fn run_writer<L: Folds>(
     // so a truncation that is still pending is tried once more, and a
     // failure is the writer's warning. An open log has none pending and
     // gives no warning.
-    let synced = *channels.synced.borrow();
-    ensure_open(&path, &log, file, synced)
+    let synced_offset = *channels.synced_offset.borrow();
+    ensure_open(&path, &log, file, synced_offset)
         .await
         .err()
         .map(|error| TruncateFailed {
             path,
-            synced,
+            synced_offset,
             error,
         })
 }

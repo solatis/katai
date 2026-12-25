@@ -89,7 +89,7 @@ fn work_unit(
     lessons: &[LessonsStatus],
 ) -> WorkUnit {
     WorkUnit {
-        started: EventId::at(Timestamp::UNIX_EPOCH),
+        start_event_id: EventId::at(Timestamp::UNIX_EPOCH),
         runs,
         work_items,
         brief_statuses: timed(brief),

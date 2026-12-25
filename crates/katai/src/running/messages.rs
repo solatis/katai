@@ -143,13 +143,13 @@ pub struct StartWorkUnitMessage {
 
 /// The warning that a writer leaves for the user when it ends. A write to
 /// the log at `path` failed, and the writer could not open the log again
-/// at `synced`, at its last message and again at the stop. That open
+/// at `synced_offset`, at its last message and again at the stop. That open
 /// truncates what the failed write left. So the log may still hold bytes
-/// that the write left after `synced`, and the next start reads them.
+/// that the write left after `synced_offset`, and the next start reads them.
 #[derive(Debug)]
 pub struct TruncateFailed {
     pub path: PathBuf,
-    pub synced: u64,
+    pub synced_offset: u64,
     pub error: LogError,
 }
 
@@ -188,8 +188,8 @@ impl Drop for PanicGuard {
 /// the projection's status, and its guard.
 pub struct WriterChannels<L: Folds> {
     pub appends: mpsc::UnboundedReceiver<AppendMessage<L>>,
-    pub synced: watch::Sender<u64>,
-    pub folded: watch::Receiver<ProjectionStatus>,
+    pub synced_offset: watch::Sender<u64>,
+    pub projection_status: watch::Receiver<ProjectionStatus>,
     #[expect(
         dead_code,
         reason = "the guard acts only when it drops. The projection binds its own guard by name, and the writer keeps its guard in its channels"
@@ -200,9 +200,9 @@ pub struct WriterChannels<L: Folds> {
 /// The channels of a projection: the synced offset it follows, its
 /// mailbox, the status it publishes, and its guard.
 pub struct ProjectionChannels<L: Folds> {
-    pub synced: watch::Receiver<u64>,
+    pub synced_offset: watch::Receiver<u64>,
     pub queries: mpsc::UnboundedReceiver<QueryMessage<L>>,
-    pub folded: watch::Sender<ProjectionStatus>,
+    pub projection_status: watch::Sender<ProjectionStatus>,
     pub guard: PanicGuard,
 }
 

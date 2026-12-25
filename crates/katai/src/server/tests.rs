@@ -382,7 +382,7 @@ fn a_truncate_failed() -> TruncateFailed {
             source: io::Error::other("refused"),
         },
         path,
-        synced: 42,
+        synced_offset: 42,
     }
 }
 

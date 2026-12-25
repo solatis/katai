@@ -52,15 +52,15 @@ mod tests;
 struct LogHandle<L: Folds> {
     appends: mpsc::UnboundedSender<AppendMessage<L>>,
     queries: mpsc::UnboundedSender<QueryMessage<L>>,
-    folded: watch::Receiver<ProjectionStatus>,
+    projection_status: watch::Receiver<ProjectionStatus>,
 }
 
 /// The handles of the root log and of every unit, the mailbox of the unit
 /// starter, and every task, which `close` takes out together.
-struct LogsAndTasks {
-    root: LogHandle<RootLog>,
+struct ServerTasks {
+    root_log: LogHandle<RootLog>,
     work_units: BTreeMap<WorkUnitKey, WorkUnitStatus<LogHandle<WorkUnitLog>>>,
-    starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
+    work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     tasks: JoinSet<Option<TruncateFailed>>,
 }
 
@@ -69,7 +69,7 @@ pub struct RunningLogs {
     data_folder: PathBuf,
     // The field is `None` after `close`, so a clone of the router that
     // outlives the serve reaches no mailbox.
-    logs: Mutex<Option<LogsAndTasks>>,
+    logs: Mutex<Option<ServerTasks>>,
     panicked: mpsc::UnboundedSender<()>,
 }
 
@@ -88,8 +88,8 @@ fn start_log_tasks<L: Folds>(
     let offset = l.cursor.offset();
     let (appends, appends_received) = mpsc::unbounded_channel();
     let (queries, queries_received) = mpsc::unbounded_channel();
-    let (synced, synced_followed) = watch::channel(offset);
-    let (folded, folded_followed) = watch::channel(ProjectionStatus {
+    let (synced_offset, synced_offset_followed) = watch::channel(offset);
+    let (projection_status, projection_status_followed) = watch::channel(ProjectionStatus {
         offset,
         error: None,
     });
@@ -99,8 +99,8 @@ fn start_log_tasks<L: Folds>(
         l.open,
         WriterChannels {
             appends: appends_received,
-            synced,
-            folded: folded_followed.clone(),
+            synced_offset,
+            projection_status: projection_status_followed.clone(),
             guard: PanicGuard(panicked.clone()),
         },
     ));
@@ -108,16 +108,16 @@ fn start_log_tasks<L: Folds>(
         l.cursor,
         l.state,
         ProjectionChannels {
-            synced: synced_followed,
+            synced_offset: synced_offset_followed,
             queries: queries_received,
-            folded,
+            projection_status,
             guard: PanicGuard(panicked.clone()),
         },
     ));
     LogHandle {
         appends,
         queries,
-        folded: folded_followed,
+        projection_status: projection_status_followed,
     }
 }
 
@@ -130,9 +130,9 @@ pub fn start_running(
     data_folder: PathBuf,
 ) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
     let (panicked, notices) = mpsc::unbounded_channel();
-    let (starts, starts_received) = mpsc::unbounded_channel();
+    let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let mut tasks = JoinSet::new();
-    let root = start_log_tasks(RootLog, l.root, &mut tasks, &panicked);
+    let root_log = start_log_tasks(RootLog, l.root_log, &mut tasks, &panicked);
     let mut work_units = BTreeMap::new();
     for (u, s) in l.work_units {
         let running = match s {
@@ -148,10 +148,10 @@ pub fn start_running(
     }
     let logs = Arc::new(RunningLogs {
         data_folder,
-        logs: Mutex::new(Some(LogsAndTasks {
-            root,
+        logs: Mutex::new(Some(ServerTasks {
+            root_log,
             work_units,
-            starts,
+            work_unit_starts,
             tasks,
         })),
         panicked,
@@ -162,7 +162,7 @@ pub fn start_running(
     if let Some(l) = logs.locked().as_mut() {
         l.tasks.spawn(run_work_unit_starter(
             Arc::clone(&logs),
-            starts_received,
+            work_unit_starts_received,
             PanicGuard(logs.panicked.clone()),
         ));
     }
@@ -208,7 +208,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
     let LogHandle {
         appends,
         queries,
-        mut folded,
+        mut projection_status,
     } = l;
     // This caller drops its handle of the projection's mailbox at once, so
     // that while it waits it does not keep the mailbox open after a close.
@@ -225,7 +225,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
     let (recorded, end) = replied.await.map_err(|_| AppendError::Stopped)??;
 
     // 3. wait for the projection
-    let reached = folded
+    let reached = projection_status
         .wait_for(|f| f.reached(end))
         .await
         .map_err(|_| AppendError::Stopped)?;
@@ -249,7 +249,7 @@ impl RunningLogs {
     /// alone and never a log's state. No caller holds it across an await or
     /// touches the disk under it, and a task that starts under it is closed
     /// with the others.
-    fn locked(&self) -> MutexGuard<'_, Option<LogsAndTasks>> {
+    fn locked(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
         // message to the unit starter and spawns tasks on the runtime that
         // it runs on, and none of that panics, so a poisoned lock holds handles that are whole.
@@ -258,10 +258,10 @@ impl RunningLogs {
 
     /// Returns the handles of the root log. Fails with `Stopped` after the
     /// close.
-    fn root(&self) -> Result<LogHandle<RootLog>, AppendError> {
+    fn root_log(&self) -> Result<LogHandle<RootLog>, AppendError> {
         self.locked()
             .as_ref()
-            .map(|l| l.root.clone())
+            .map(|l| l.root_log.clone())
             .ok_or(AppendError::Stopped)
     }
 
@@ -298,7 +298,7 @@ impl RunningLogs {
         o: Origin,
     ) -> Result<RecordedEvent, AppendError> {
         let write = Box::new(move |open: OpenLog<RootLog>| open.append(k, o));
-        append(self.root()?, write).await
+        append(self.root_log()?, write).await
     }
 
     /// Returns the repository whose main checkout is `c`, or `None` where
@@ -313,7 +313,7 @@ impl RunningLogs {
         // The query needs the projection's mailbox alone. The other handles
         // drop here, before the wait, so that the query does not keep the
         // writer's mailbox open at a close.
-        let queries = self.root()?.queries;
+        let queries = self.root_log()?.queries;
         query(&queries, RootQuery::RepositoryAt(c.clone())).await
     }
 
@@ -451,7 +451,7 @@ impl RunningLogs {
         self.locked()
             .as_ref()
             .ok_or(AppendError::Stopped)?
-            .starts
+            .work_unit_starts
             .send(StartWorkUnitMessage {
                 repository: repository.to_owned(),
                 origin: o,

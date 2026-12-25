@@ -125,7 +125,7 @@ fn check_work_units(
             let answer = rt
                 .block_on(query(&work_unit_queries(logs, u), WorkUnitQuery::Started))
                 .unwrap();
-            prop_assert_eq!(answer.map(|s| s.started), Some(first.id));
+            prop_assert_eq!(answer.map(|s| s.start_event_id), Some(first.id));
         }
     }
     Ok(())
@@ -192,7 +192,7 @@ proptest! {
             .collect();
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, &data);
-        let root_queries = logs.root().unwrap().queries;
+        let root_queries = logs.root_log().unwrap().queries;
         check_root(&rt, &root_queries, &repositories, &on_disk)?;
         let on_disk_streams: Vec<_> =
             work_unit_parts.iter().map(|(u, first, _)| (u.clone(), first.clone())).collect();
@@ -276,7 +276,7 @@ proptest! {
         // dropped appends, whose ids the test never learns, are none of
         // the first events.
         let (again, _) = load_logs(&data).unwrap();
-        prop_assert_eq!(sorted_by_path(again.root.state.clone()), repositories_of(&repositories));
+        prop_assert_eq!(sorted_by_path(again.root_log.state.clone()), repositories_of(&repositories));
         let known: Vec<Vec<RecordedEvent>> = streams.into_iter().map(|(_, s)| s).collect();
         prop_assert_eq!(started_ids(&again), work_units_of(&known));
     }
@@ -350,11 +350,11 @@ proptest! {
         for (i, r) in returned {
             let r = r.unwrap();
             prop_assert!(calls[i].contains(&r.checkout), "{:?}", r);
-            prop_assert_eq!(&r.repository, &repository_folder_name(&r.checkout));
+            prop_assert_eq!(&r.folder_name, &repository_folder_name(&r.checkout));
             let first = found.entry(i).or_insert_with(|| r.clone());
             prop_assert_eq!(&*first, &r);
         }
-        let names: BTreeSet<&String> = found.values().map(|r| &r.repository).collect();
+        let names: BTreeSet<&String> = found.values().map(|r| &r.folder_name).collect();
         prop_assert_eq!(names.len(), calls.len());
 
         // 3. count the lines
@@ -420,12 +420,12 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     let first = repository_of("first/feed");
     assert_eq!(repository_of("first/linked"), first);
     let clone = repository_of("second/feed");
-    assert_ne!(clone.repository, first.repository);
+    assert_ne!(clone.folder_name, first.folder_name);
 
     // 2. move the main checkout
     let start_unit = |r: &Repository| {
         let started = rt
-            .block_on(logs.start_work_unit(&r.repository, an_origin()))
+            .block_on(logs.start_work_unit(&r.folder_name, an_origin()))
             .unwrap();
         started.meta.work_unit.unwrap()
     };
@@ -433,7 +433,7 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     fs::create_dir(at("third")).unwrap();
     fs::rename(at("first/feed"), at("third/feed")).unwrap();
     let moved = repository_of("third/feed");
-    assert!(moved.repository != first.repository && moved.repository != clone.repository);
+    assert!(moved.folder_name != first.folder_name && moved.folder_name != clone.folder_name);
     assert_eq!(start_unit(&moved).number, 1);
     assert_eq!(line_count(&work_unit_log_path(&data, &old_unit)), 1);
     rt.block_on(join_all_tasks(logs.close()));
@@ -553,7 +553,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         .unwrap();
     // The writer truncated the whole line of step 2 before the projection
     // could read it, so the unit holds the id of step 1.
-    assert_eq!(answer.map(|s| s.started), Some(first.id));
+    assert_eq!(answer.map(|s| s.start_event_id), Some(first.id));
 
     // 4. make the truncation fail
     let read_only = |path: &Path| {
@@ -601,7 +601,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     assert!(panics.is_empty(), "{panics:?}");
     let truncations_failed: Vec<_> = warnings
         .iter()
-        .map(|w| (w.path.clone(), w.synced))
+        .map(|w| (w.path.clone(), w.synced_offset))
         .collect();
     assert_eq!(
         truncations_failed,
@@ -649,7 +649,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     assert!(panics.is_empty(), "{panics:?}");
     let truncations_failed: Vec<_> = warnings
         .iter()
-        .map(|w| (w.path.clone(), w.synced))
+        .map(|w| (w.path.clone(), w.synced_offset))
         .collect();
     assert_eq!(truncations_failed, vec![(path, loaded_to)]);
     // `open_log` truncates the log and then opens it to append. The error
@@ -682,7 +682,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let (logs, _panicked) = started(&rt, &data);
     rt.block_on(logs.append_root(seen("a"), an_origin()))
         .unwrap();
-    let root_queries = logs.root().unwrap().queries;
+    let root_queries = logs.root_log().unwrap().queries;
     let answer = |name: &str| {
         rt.block_on(query(&root_queries, RootQuery::RepositoryAt(path_of(name))))
             .unwrap()
@@ -1099,7 +1099,7 @@ proptest! {
             .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
             .unwrap()
             .expect("the start of the unit recorded its first event");
-        prop_assert_eq!(before.started, first.id);
+        prop_assert_eq!(before.start_event_id, first.id);
         prop_assert_eq!(&before.runs, &expected);
 
         // 3. stop and start again
@@ -1479,7 +1479,7 @@ fn a_task_that_panics_sends_its_notice_and_its_text_on_disk() {
     let rt = Runtime::new().unwrap();
     let (logs, mut panicked) = started(&rt, tmp.path());
     let write: WriteFn<RootLog> = Box::new(|_| panic!("the test's write panics"));
-    let failed = rt.block_on(append(logs.root().unwrap(), write));
+    let failed = rt.block_on(append(logs.root_log().unwrap(), write));
     // The writer's panic drops the message with its reply.
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
     assert_eq!(rt.block_on(panicked.recv()), Some(()));

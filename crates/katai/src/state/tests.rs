@@ -143,7 +143,7 @@ pub(crate) fn sorted_by_path(mut s: Repositories) -> Repositories {
 pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
     match &stream[0].event {
         Event::RepositorySeen(r) => Repository {
-            repository: r.repository.clone(),
+            folder_name: r.repository.clone(),
             checkout: r.checkout.clone(),
         },
         Event::WorkUnitStarted(_)
@@ -181,7 +181,7 @@ pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<WorkUnitKey, Option<EventI
     l.work_units
         .iter()
         .map(|(key, s)| match s {
-            WorkUnitStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|s| s.started)),
+            WorkUnitStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|s| s.start_event_id)),
             WorkUnitStatus::Damaged(_) => (key.clone(), None),
         })
         .collect()
@@ -225,7 +225,7 @@ proptest! {
             // A stream may hold two `WorkUnitStarted` events, and `work_units_of` takes
             // the first one's id, so the check also shows that the second
             // leaves the id as it was.
-            prop_assert_eq!(answer.map(|s| s.started), expected_work_units[&u]);
+            prop_assert_eq!(answer.map(|s| s.start_event_id), expected_work_units[&u]);
         }
     }
 }
@@ -860,7 +860,7 @@ proptest! {
 
         // 2. start and compare
         let (first, first_report) = load_logs(&data).unwrap();
-        prop_assert_eq!(sorted_by_path(first.root.state.clone()), repositories_of(&repositories));
+        prop_assert_eq!(sorted_by_path(first.root_log.state.clone()), repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), work_units_of(&work_units));
         prop_assert_eq!(truncated_paths(&first_report), with_unfinished_end);
         // `a_work_unit_started_of` draws events that name no file, so no file
@@ -873,7 +873,7 @@ proptest! {
         // 3. start again
         let after_first = snapshot(&data);
         let (second, second_report) = load_logs(&data).unwrap();
-        prop_assert_eq!(&second.root.state, &first.root.state);
+        prop_assert_eq!(&second.root_log.state, &first.root_log.state);
         prop_assert_eq!(started_ids(&second), started_ids(&first));
         prop_assert!(second_report.truncations.is_empty());
         prop_assert_eq!(snapshot(&data), after_first);
@@ -1196,7 +1196,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
                 StateErrorCase::NewerVersion(work_unit)
             }
             Err(StateError::Folders(_)) => StateErrorCase::Folders,
-            Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root.state),
+            Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root_log.state),
         };
         assert_eq!(stopped, expected, "{name}");
     }
@@ -1209,7 +1209,7 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");
-    assert!(l.root.state.is_empty() && l.work_units.is_empty() && r.truncations.is_empty());
+    assert!(l.root_log.state.is_empty() && l.work_units.is_empty() && r.truncations.is_empty());
     assert!(r.missing.is_empty() && r.folders_without_work_unit.is_empty());
 }
 

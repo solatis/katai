@@ -793,7 +793,7 @@ fn task_warning(w: &TruncateFailed) -> String {
     format!(
         "the log {} may hold bytes that a failed write left after offset {}, the end of its last synced line, and the next start reads them as a line or truncates them: {}",
         w.path.display(),
-        w.synced,
+        w.synced_offset,
         w.error
     )
 }

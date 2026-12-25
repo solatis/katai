@@ -36,9 +36,9 @@ pub async fn run_projection<L: Folds>(
     channels: ProjectionChannels<L>,
 ) -> Option<TruncateFailed> {
     let ProjectionChannels {
-        mut synced,
+        mut synced_offset,
         mut queries,
-        folded,
+        projection_status,
         guard: _guard,
     } = channels;
     let (mut following, mut answering) = (true, true);
@@ -46,7 +46,7 @@ pub async fn run_projection<L: Folds>(
     // alone.
     while following || answering {
         tokio::select! {
-            changed = synced.changed(), if following => {
+            changed = synced_offset.changed(), if following => {
                 // `changed` fails only once the writer is gone and the last
                 // offset was seen, so the projection folds the last offset
                 // before it stops following.
@@ -63,7 +63,7 @@ pub async fn run_projection<L: Folds>(
                 (cursor, state) = (c, s);
                 // A failed read leaves the cursor and the state as they
                 // were, and the failure is published.
-                folded.send_replace(ProjectionStatus {
+                projection_status.send_replace(ProjectionStatus {
                     offset: cursor.offset(),
                     error: error.map(Arc::new),
                 });

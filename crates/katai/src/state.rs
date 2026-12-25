@@ -36,7 +36,7 @@ pub(crate) mod tests;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repository {
     /// The name of its folder in the data folder, as `feed-518cce`.
-    pub repository: String,
+    pub folder_name: String,
     /// Its main checkout, spelled as it was when it was recorded.
     pub checkout: MainCheckoutPath,
 }
@@ -93,7 +93,7 @@ pub struct WorkItemState {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkUnit {
     /// The id of the event that started it.
-    pub started: EventId,
+    pub start_event_id: EventId,
     /// The unit's runs, in the order in which the log started them.
     pub runs: Vec<Run>,
     /// The work items of the latest event that lists them, in landing
@@ -251,7 +251,7 @@ impl Folds for RootLog {
             Event::RepositorySeen(r) => {
                 if repository_at(&s, &r.checkout).is_none() {
                     s.push(Repository {
-                        repository: r.repository.clone(),
+                        folder_name: r.repository.clone(),
                         checkout: r.checkout.clone(),
                     });
                 }
@@ -287,7 +287,7 @@ impl Folds for WorkUnitLog {
             // changes.
             Event::WorkUnitStarted(_) => {
                 return s.or(Some(WorkUnit {
-                    started: e.id,
+                    start_event_id: e.id,
                     runs: Vec::new(),
                     work_items: Vec::new(),
                     brief_statuses: Vec::new(),
@@ -578,7 +578,7 @@ pub enum WorkUnitStatus<T> {
 /// Every log as the start leaves it. `run` hands each to its tasks.
 #[derive(Debug)]
 pub struct LoadedLogs {
-    pub root: LoadedLog<RootLog>,
+    pub root_log: LoadedLog<RootLog>,
     /// Each unit that was started, or whose log cannot be read. A
     /// unit's folder whose log holds no `work_unit_started` is no unit
     /// here.
@@ -792,14 +792,14 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
-    let (root, truncation) = open_caught_up(cursor, state).map_err(root_log_error)?;
+    let (root_log, truncation) = open_caught_up(cursor, state).map_err(root_log_error)?;
     let report = StartReport {
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
         missing: missing_at(&path, missing),
         folders_without_work_unit: Vec::new(),
     };
     let loaded = LoadedLogs {
-        root,
+        root_log,
         work_units: BTreeMap::new(),
     };
 
