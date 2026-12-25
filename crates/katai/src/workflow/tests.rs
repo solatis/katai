@@ -59,16 +59,23 @@ fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemState {
     }
 }
 
-/// Returns a run of `stage`. Its id is read as JSON, because only the event
-/// of a start gives one.
-fn run_of(stage: WorkflowStage, ended: bool) -> Run {
+/// Returns a run of `stage` that has not ended. Its id is read as JSON,
+/// because only the event of a start gives one.
+fn unfinished_run(stage: WorkflowStage) -> Run {
     let id = serde_json::to_value(EventId::at(Timestamp::UNIX_EPOCH)).unwrap();
     Run {
         id: serde_json::from_value(id).unwrap(),
         stage: stage.word().to_owned(),
         checkout: serde_json::from_value("/feed".into()).unwrap(),
         current_step: None,
-        ended,
+        ended: false,
+    }
+}
+
+fn ended_run(stage: WorkflowStage) -> Run {
+    Run {
+        ended: true,
+        ..unfinished_run(stage)
     }
 }
 
@@ -88,10 +95,7 @@ fn work_unit(
     }
 }
 
-/// Returns a unit without a brief that has a run for each entry of `runs`,
-/// which holds the stage and whether the run ended.
-fn work_unit_without_brief(runs: &[(WorkflowStage, bool)]) -> WorkUnit {
-    let runs = runs.iter().map(|(s, ended)| run_of(*s, *ended)).collect();
+fn work_unit_without_brief(runs: Vec<Run>) -> WorkUnit {
     work_unit(runs, &[], Vec::new(), &[])
 }
 
@@ -103,7 +107,7 @@ fn seeded_work_unit(
     lessons: &[LessonsStatus],
 ) -> WorkUnit {
     work_unit(
-        vec![run_of(WorkflowStage::Seed, true)],
+        vec![ended_run(WorkflowStage::Seed)],
         brief,
         work_items
             .iter()
@@ -126,30 +130,34 @@ fn each_combination_of_statuses_gives_its_stage() {
     let seeded = &[BriefStatus::Seeded];
     let waiting = &[LessonsStatus::Waiting];
     // Each row has a name, a unit, the slugs of its work items with passing
-    // checks and the stage that the unit waits for. The units with recorded
-    // lessons are in the next test.
-    let rows: [(&str, WorkUnit, &[&str], Option<WorkflowStage>); 15] = [
+    // checks and the stage that the unit waits for. The drawn tests below
+    // cover the units with a planned brief and a work item without an
+    // approved plan, and those with recorded lessons.
+    let rows: [(&str, WorkUnit, &[&str], Option<WorkflowStage>); 13] = [
         (
             "no brief, and the seed runs",
-            work_unit_without_brief(&[(WorkflowStage::Seed, false)]),
+            work_unit_without_brief(vec![unfinished_run(WorkflowStage::Seed)]),
             &[],
             Some(WorkflowStage::Seed),
         ),
         (
             "no brief, and the seed ended",
-            work_unit_without_brief(&[(WorkflowStage::Seed, true)]),
+            work_unit_without_brief(vec![ended_run(WorkflowStage::Seed)]),
             &[],
             Some(WorkflowStage::Seed),
         ),
         (
             "no brief, and the seed led to setup",
-            work_unit_without_brief(&[(WorkflowStage::Seed, false), (WorkflowStage::Setup, false)]),
+            work_unit_without_brief(vec![
+                unfinished_run(WorkflowStage::Seed),
+                unfinished_run(WorkflowStage::Setup),
+            ]),
             &[],
             Some(WorkflowStage::Seed),
         ),
         (
             "no brief, and setup was typed alone",
-            work_unit_without_brief(&[(WorkflowStage::Setup, false)]),
+            work_unit_without_brief(vec![unfinished_run(WorkflowStage::Setup)]),
             &[],
             None,
         ),
@@ -168,18 +176,6 @@ fn each_combination_of_statuses_gives_its_stage() {
         (
             "a planned brief without a work item",
             seeded_work_unit(PLANNED, &[], &[]),
-            &[],
-            Some(WorkflowStage::Plan),
-        ),
-        (
-            "one draft",
-            seeded_work_unit(PLANNED, &[("a", APPROVED), ("b", DRAFT)], &[]),
-            &[],
-            Some(WorkflowStage::Plan),
-        ),
-        (
-            "one work item without a status",
-            seeded_work_unit(PLANNED, &[("a", APPROVED), ("b", &[])], &[]),
             &[],
             Some(WorkflowStage::Plan),
         ),
@@ -220,9 +216,9 @@ fn each_combination_of_statuses_gives_its_stage() {
             Some(WorkflowStage::Retrospective),
         ),
     ];
-    for (name, u, green, expected) in rows {
-        let green = green.iter().map(|s| slug_of(s)).collect();
-        assert_eq!(current_stage(&u, &green), expected, "{name}");
+    for (name, u, slugs, expected) in rows {
+        let with_passing_checks = slugs.iter().map(|s| slug_of(s)).collect();
+        assert_eq!(current_stage(&u, &with_passing_checks), expected, "{name}");
     }
 }
 
@@ -238,14 +234,14 @@ proptest! {
         unplanned in prop::sample::select(vec![&[], DRAFT]),
         other in prop::sample::select(vec![APPROVED, REVIEWED, MERGED]),
         lessons in prop::option::of(drawn_lessons_status()),
-        green in drawn_passing_checks(),
+        with_passing_checks in drawn_passing_checks(),
     ) {
         let u = seeded_work_unit(
             PLANNED,
             &[("a", other), ("b", unplanned)],
             lessons.as_slice(),
         );
-        prop_assert_eq!(current_stage(&u, &green), Some(WorkflowStage::Plan));
+        prop_assert_eq!(current_stage(&u, &with_passing_checks), Some(WorkflowStage::Plan));
     }
 
     #[test]
@@ -254,8 +250,8 @@ proptest! {
             prop::sample::select(vec![APPROVED, REVIEWED, WITHDRAWN, MERGED]),
             1..=4,
         ),
-        green in drawn_passing_checks(),
-        other_green in drawn_passing_checks(),
+        with_passing_checks in drawn_passing_checks(),
+        other_with_passing_checks in drawn_passing_checks(),
     ) {
         let work_items: Vec<_> = ["a", "b", "c", "d"]
             .into_iter()
@@ -271,8 +267,8 @@ proptest! {
         } else {
             Some(WorkflowStage::Merge)
         };
-        prop_assert_eq!(current_stage(&u, &green), expected);
-        prop_assert_eq!(current_stage(&u, &other_green), expected);
+        prop_assert_eq!(current_stage(&u, &with_passing_checks), expected);
+        prop_assert_eq!(current_stage(&u, &other_with_passing_checks), expected);
     }
 
     #[test]
@@ -287,14 +283,14 @@ proptest! {
         }),
     ) {
         let (items, passing) = drawn;
-        let green = items
+        let with_passing_checks = items
             .iter()
             .zip(passing)
             .filter(|(_, passes)| *passes)
             .map(|(i, _)| i.slug.clone())
             .collect();
         let u = work_unit(
-            vec![run_of(WorkflowStage::Seed, true)],
+            vec![ended_run(WorkflowStage::Seed)],
             brief.as_slice(),
             items
                 .iter()
@@ -307,7 +303,7 @@ proptest! {
             && !items.is_empty()
             && items.iter().all(|i| i.status == Some(WorkItemStatus::Merged))
             && lessons == Some(LessonsStatus::Recorded);
-        let stage = current_stage(&u, &green);
+        let stage = current_stage(&u, &with_passing_checks);
         prop_assert_eq!(stage.is_none(), is_finished);
         prop_assert_ne!(stage, Some(WorkflowStage::Setup));
     }
