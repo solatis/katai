@@ -1,8 +1,8 @@
 //! The settings that the stages read, each as a typed key with the scopes that
 //! may give it (ADR-19). A stage lists the settings that it reads in
-//! `Stage::SETTINGS`. `LayeredSettings` holds the values that the scopes give
-//! and looks a setting up, and the narrowest scope that gives a value wins.
-//! No function here reads a file.
+//! `StageDefinition::SETTINGS`. `LayeredSettings` holds the values that the
+//! scopes give and looks a setting up, and the narrowest scope that gives a
+//! value wins. No function here reads a file.
 
 use std::collections::BTreeMap;
 use std::error::Error;

@@ -436,7 +436,7 @@ impl fmt::Display for StageDefect {
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
 /// engine requires no unit, no work item and no repository.
-pub trait Stage: Sized + 'static {
+pub trait StageDefinition: Sized + 'static {
     type Step: Copy + Eq + fmt::Debug + 'static;
     type RepoState;
 
@@ -493,14 +493,14 @@ pub trait Stage: Sized + 'static {
 /// read of a run: what the stage read from the repository, the run state and
 /// the capabilities of the calling session, which decide the texts that a
 /// step has.
-pub struct Context<'a, S: Stage> {
+pub struct Context<'a, S: StageDefinition> {
     pub repo: &'a S::RepoState,
     pub state: &'a RunState,
     pub capabilities: &'a Capabilities,
 }
 
 /// Where a transition leads.
-pub enum Destination<S: Stage> {
+pub enum Destination<S: StageDefinition> {
     /// Always to this step.
     Fixed(S::Step),
     /// To the step that the function gives for the context, such as the
@@ -517,7 +517,7 @@ pub enum Destination<S: Stage> {
 /// that decide where the transition's command leads and that fill the
 /// options it shows, or `None` where the run does not offer the transition.
 /// One lookup decides both, so the two answers cannot disagree.
-pub struct StepTransition<S: Stage> {
+pub struct StepTransition<S: StageDefinition> {
     pub label: &'static str,
     pub to: Destination<S>,
     pub options: &'static [CommandOption],
@@ -539,7 +539,7 @@ pub enum SharedRules {
 
 /// Holds the texts of a step, its own and those of the shared rules that it
 /// needs, or says that katai does not have the step yet.
-pub enum StepTexts<S: Stage> {
+pub enum StepTexts<S: StageDefinition> {
     Built {
         /// Returns the step's own texts for a run, in the order in which a
         /// session reads them, with their values filled in.
@@ -559,7 +559,7 @@ pub enum StepTexts<S: Stage> {
 /// its title, the options that a call of it accepts, its texts, its
 /// transitions, and its guard, which is `None` for a step that a run never
 /// skips (ADR-10).
-pub struct StepDefinition<S: Stage> {
+pub struct StepDefinition<S: StageDefinition> {
     pub name: &'static str,
     pub title: &'static str,
     pub params: &'static [Parameter],
@@ -569,23 +569,23 @@ pub struct StepDefinition<S: Stage> {
 }
 
 /// Where a call leads: a step of the stage, or `start`, which starts a run.
-pub enum Target<S: Stage> {
+pub enum Target<S: StageDefinition> {
     Step(S::Step),
     Start,
 }
 
 // A derive would require the stage type `S` itself to be `Clone`, `Debug`
-// and `PartialEq`, and `Stage` does not ask for them, so these impls bound
-// only `S::Step`.
-impl<S: Stage> Clone for Target<S> {
+// and `PartialEq`, and `StageDefinition` does not ask for them, so these
+// impls bound only `S::Step`.
+impl<S: StageDefinition> Clone for Target<S> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S: Stage> Copy for Target<S> {}
+impl<S: StageDefinition> Copy for Target<S> {}
 
-impl<S: Stage> fmt::Debug for Target<S> {
+impl<S: StageDefinition> fmt::Debug for Target<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Step(s) => f.debug_tuple("Step").field(s).finish(),
@@ -594,7 +594,7 @@ impl<S: Stage> fmt::Debug for Target<S> {
     }
 }
 
-impl<S: Stage> PartialEq for Target<S> {
+impl<S: StageDefinition> PartialEq for Target<S> {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Step(a), Self::Step(b)) => a == b,
@@ -604,7 +604,7 @@ impl<S: Stage> PartialEq for Target<S> {
     }
 }
 
-impl<S: Stage> Eq for Target<S> {}
+impl<S: StageDefinition> Eq for Target<S> {}
 
 /// Returns the text of template `t` with its values filled in.
 ///
@@ -643,7 +643,7 @@ impl SharedRules {
 /// of a step (ADR-10).
 /// A refusal is no step and has no step definition. It has one text and the
 /// commands with which the session can go on.
-pub struct Refusal<S: Stage> {
+pub struct Refusal<S: StageDefinition> {
     /// The finished text, which gives the reason.
     pub text: String,
     /// The commands with which the session can go on. The text does not list
@@ -653,7 +653,7 @@ pub struct Refusal<S: Stage> {
 
 // `Debug` and `PartialEq` of `Refusal` are written by hand for the reason
 // that the impls of `Target` give.
-impl<S: Stage> fmt::Debug for Refusal<S> {
+impl<S: StageDefinition> fmt::Debug for Refusal<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Refusal")
             .field("text", &self.text)
@@ -662,7 +662,7 @@ impl<S: Stage> fmt::Debug for Refusal<S> {
     }
 }
 
-impl<S: Stage> PartialEq for Refusal<S> {
+impl<S: StageDefinition> PartialEq for Refusal<S> {
     fn eq(&self, other: &Self) -> bool {
         self.text == other.text && self.next == other.next
     }
@@ -698,7 +698,7 @@ const START: &str = "start";
 
 /// Returns the step of `S` named `name`, as the log may carry the step that
 /// a run printed, or `None` where `S` has no such step.
-pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
+pub fn step_named<S: StageDefinition>(name: &str) -> Option<S::Step> {
     S::STEPS
         .iter()
         .copied()
@@ -708,7 +708,7 @@ pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
 /// Returns the target that a call names by `name`: `start`, or a step of
 /// `S`. Fails with `CallError::UnknownStep` for any other name.
 /// Whether the run allows the target is `answer_call`'s answer.
-pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
+pub fn parse_target<S: StageDefinition>(name: &str) -> Result<Target<S>, CallError> {
     if name == START {
         return Ok(Target::Start);
     }
@@ -721,7 +721,7 @@ pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
 }
 
 /// Returns the name of target `t`, as a command line carries it.
-fn target_name<S: Stage>(t: Target<S>) -> &'static str {
+fn target_name<S: StageDefinition>(t: Target<S>) -> &'static str {
     match t {
         Target::Step(s) => S::definition(s).name,
         Target::Start => START,
@@ -729,7 +729,7 @@ fn target_name<S: Stage>(t: Target<S>) -> &'static str {
 }
 
 /// Returns the options that a call of target `t` accepts.
-fn params_of<S: Stage>(t: Target<S>) -> &'static [Parameter] {
+fn params_of<S: StageDefinition>(t: Target<S>) -> &'static [Parameter] {
     match t {
         Target::Step(s) => S::definition(s).params,
         Target::Start => S::START_PARAMS,
@@ -742,7 +742,7 @@ fn params_of<S: Stage>(t: Target<S>) -> &'static [Parameter] {
 /// Fails with the `CallError` of the first option that `t` does not accept,
 /// that comes twice or whose value does not parse, and then with the first
 /// option that `t` requires and the call left out.
-pub fn parse_call<S: Stage>(
+pub fn parse_call<S: StageDefinition>(
     t: Target<S>,
     options: &[(String, String)],
 ) -> Result<RunState, CallError> {
@@ -801,7 +801,7 @@ fn panic_with_defect(e: &StageDefect) -> ! {
 
 /// Panics with `DuplicateKeyName` where two keys of `S::STATE_KEYS` have
 /// one name.
-fn check_key_names<S: Stage>() {
+fn check_key_names<S: StageDefinition>() {
     let mut names = BTreeSet::new();
     for k in S::STATE_KEYS {
         if !names.insert(k.name) {
@@ -826,7 +826,7 @@ fn check_key_names<S: Stage>() {
 ///
 /// Panics with `DuplicateKeyName` where two keys of `S::STATE_KEYS` have
 /// one name.
-pub fn parse_run_state<S: Stage>(
+pub fn parse_run_state<S: StageDefinition>(
     run_values: &BTreeMap<String, String>,
     step_values: &BTreeMap<String, String>,
 ) -> Result<RunState, RecordedValueError> {
@@ -876,7 +876,7 @@ pub fn parse_run_state<S: Stage>(
 /// step without a guard always passes.
 /// Panics with `UnlistedStep` where `S::STEPS` lacks `s`, and with
 /// `NoEnabledStep` where no step from `s` on passes.
-fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> S::Step {
+fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
     let Some(at) = S::STEPS.iter().position(|x| *x == s) else {
         panic_with_defect(&StageDefect::UnlistedStep {
             stage: S::NAME,
@@ -900,7 +900,7 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> S::Step {
 /// The engine checks only the steps that it reaches: the step that `start`
 /// answers and the target of each command that `content` builds, so a step
 /// named `start` that nothing leads to is not found.
-fn check_name<S: Stage>(s: S::Step) {
+fn check_name<S: StageDefinition>(s: S::Step) {
     if S::definition(s).name == START {
         panic_with_defect(&StageDefect::ReservedStepName { stage: S::NAME });
     }
@@ -932,7 +932,7 @@ pub struct NextOption {
 /// `params` are the options that the command's target accepts, and `values`
 /// is the run state that the transition's `values` returned.
 /// Panics with `OptionNotAccepted` for an option that `params` lack.
-fn fill_options<S: Stage>(
+fn fill_options<S: StageDefinition>(
     t: &StepTransition<S>,
     params: &[Parameter],
     values: &RunState,
@@ -973,7 +973,7 @@ fn fill_options<S: Stage>(
 
 /// The command of one transition that the run offers: its label, the step
 /// that it leads to after the skipped steps, or `start`, and its options.
-pub struct NextCommand<S: Stage> {
+pub struct NextCommand<S: StageDefinition> {
     pub label: &'static str,
     pub target: Target<S>,
     pub options: Vec<NextOption>,
@@ -982,7 +982,7 @@ pub struct NextCommand<S: Stage> {
 // `Clone`, `Debug` and `PartialEq` of `NextCommand`, and the impls of
 // `StepContent`, are written by hand for the reason that the impls of
 // `Target` give.
-impl<S: Stage> Clone for NextCommand<S> {
+impl<S: StageDefinition> Clone for NextCommand<S> {
     fn clone(&self) -> Self {
         Self {
             label: self.label,
@@ -992,7 +992,7 @@ impl<S: Stage> Clone for NextCommand<S> {
     }
 }
 
-impl<S: Stage> fmt::Debug for NextCommand<S> {
+impl<S: StageDefinition> fmt::Debug for NextCommand<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NextCommand")
             .field("label", &self.label)
@@ -1002,7 +1002,7 @@ impl<S: Stage> fmt::Debug for NextCommand<S> {
     }
 }
 
-impl<S: Stage> PartialEq for NextCommand<S> {
+impl<S: StageDefinition> PartialEq for NextCommand<S> {
     fn eq(&self, other: &Self) -> bool {
         self.label == other.label && self.target == other.target && self.options == other.options
     }
@@ -1010,7 +1010,7 @@ impl<S: Stage> PartialEq for NextCommand<S> {
 
 /// Returns the name and the text of each option that command `c` filled.
 /// They tell `c` apart from another command to the same target.
-fn filled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, String> {
+fn filled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static str, String> {
     c.options
         .iter()
         .filter_map(|o| match &o.value {
@@ -1022,7 +1022,7 @@ fn filled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, String
 
 /// Returns the name of each option that command `c` leaves to the agent,
 /// with whether `c` requires it.
-fn unfilled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need> {
+fn unfilled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need> {
     c.options
         .iter()
         .filter_map(|o| match &o.value {
@@ -1040,7 +1040,10 @@ fn unfilled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need
 /// It takes texts, not a `RunState`, so that `commands_conflict` can build
 /// a candidate call from the texts of two commands without a value of a
 /// key's type.
-fn call_matches<S: Stage>(c: &NextCommand<S>, texts: &BTreeMap<&'static str, String>) -> bool {
+fn call_matches<S: StageDefinition>(
+    c: &NextCommand<S>,
+    texts: &BTreeMap<&'static str, String>,
+) -> bool {
     let unfilled = unfilled_options(c);
     // An option that the agent fills may hold any value, so its text tells
     // no two commands apart and is left out of the comparison.
@@ -1057,7 +1060,7 @@ fn call_matches<S: Stage>(c: &NextCommand<S>, texts: &BTreeMap<&'static str, Str
 
 /// Says whether one call can match both `a` and `b`, two commands to the
 /// same target, by the rule of `call_matches`.
-fn commands_conflict<S: Stage>(a: &NextCommand<S>, b: &NextCommand<S>) -> bool {
+fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>) -> bool {
     // The call that this builds holds the options that either command
     // filled, and each option that either requires of the agent, with any
     // text. Any call that matches both holds at least these, and an added
@@ -1084,7 +1087,7 @@ fn commands_conflict<S: Stage>(a: &NextCommand<S>, b: &NextCommand<S>) -> bool {
 /// Panics with `ConflictingTransitions` where two commands of step `s`
 /// lead to one target and one call can match both.
 /// `next` holds the commands in the order of the step's transitions.
-fn check_distinct<S: Stage>(s: S::Step, next: &[NextCommand<S>]) {
+fn check_distinct<S: StageDefinition>(s: S::Step, next: &[NextCommand<S>]) {
     // Each command meets each one after it, so the defect names the earlier
     // transition first.
     for (i, a) in next.iter().enumerate() {
@@ -1119,14 +1122,14 @@ pub enum Arrival {
 
 /// What a call answers where the stage does not refuse it: the step that
 /// the call prints, and which way the call took.
-pub struct Answer<S: Stage> {
+pub struct Answer<S: StageDefinition> {
     pub step: S::Step,
     pub arrival: Arrival,
 }
 
 // `Debug` and `PartialEq` of `Answer` are written by hand for the reason that
 // the impls of `Target` give.
-impl<S: Stage> fmt::Debug for Answer<S> {
+impl<S: StageDefinition> fmt::Debug for Answer<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Answer")
             .field("step", &self.step)
@@ -1135,7 +1138,7 @@ impl<S: Stage> fmt::Debug for Answer<S> {
     }
 }
 
-impl<S: Stage> PartialEq for Answer<S> {
+impl<S: StageDefinition> PartialEq for Answer<S> {
     fn eq(&self, other: &Self) -> bool {
         self.step == other.step && self.arrival == other.arrival
     }
@@ -1148,20 +1151,20 @@ impl<S: Stage> PartialEq for Answer<S> {
 /// The run state of a call of `start` is another one. It holds the options of
 /// that call and what the stage derives from them, and it can lack the work
 /// item, so `content` can panic when it gets that state for `step`.
-pub struct CurrentStep<'a, S: Stage> {
+pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
 }
 
 // `Clone` and `Copy` of `CurrentStep` are written by hand for the reason that
 // the impls of `Target` give.
-impl<S: Stage> Clone for CurrentStep<'_, S> {
+impl<S: StageDefinition> Clone for CurrentStep<'_, S> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S: Stage> Copy for CurrentStep<'_, S> {}
+impl<S: StageDefinition> Copy for CurrentStep<'_, S> {}
 
 /// Returns the option `name` with the value `text` as a command line carries
 /// it, as `--selection 'a and b'`, with the value quoted for a POSIX shell.
@@ -1179,7 +1182,7 @@ fn format_shell_option(name: &str, text: &str) -> String {
 }
 
 /// Returns `answer`, or the refusal of its step where the step is not built.
-fn refuse_not_built<S: Stage>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>> {
+fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>> {
     let definition = S::definition(answer.step);
     match definition.texts {
         StepTexts::Built { .. } => Ok(answer),
@@ -1216,7 +1219,7 @@ fn refuse_not_built<S: Stage>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>
 /// took, with the text of `StepNotBuiltTemplate` and no command.
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
-pub fn answer_call<S: Stage>(
+pub fn answer_call<S: StageDefinition>(
     current_step: Option<CurrentStep<'_, S>>,
     t: Target<S>,
     call: &RunState,
@@ -1314,7 +1317,10 @@ pub fn answer_call<S: Stage>(
 /// with `ReservedStepName` for a step named `start`, and with
 /// `OptionNotAccepted` for an option that the command shows and the target
 /// does not accept.
-fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<NextCommand<S>> {
+fn next_command<S: StageDefinition>(
+    t: &StepTransition<S>,
+    cx: &Context<S>,
+) -> Option<NextCommand<S>> {
     // A transition's command is found from its values: they decide where the
     // command leads and fill its options.
     //
@@ -1365,13 +1371,13 @@ fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<Next
 /// the order in which a session reads them, and the command of each
 /// transition that the run offers, in the order of the definition's
 /// transitions.
-pub struct StepContent<S: Stage> {
+pub struct StepContent<S: StageDefinition> {
     pub title: &'static str,
     pub texts: Vec<String>,
     pub next: Vec<NextCommand<S>>,
 }
 
-impl<S: Stage> fmt::Debug for StepContent<S> {
+impl<S: StageDefinition> fmt::Debug for StepContent<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StepContent")
             .field("title", &self.title)
@@ -1381,7 +1387,7 @@ impl<S: Stage> fmt::Debug for StepContent<S> {
     }
 }
 
-impl<S: Stage> PartialEq for StepContent<S> {
+impl<S: StageDefinition> PartialEq for StepContent<S> {
     fn eq(&self, other: &Self) -> bool {
         self.title == other.title && self.texts == other.texts && self.next == other.next
     }
@@ -1399,7 +1405,7 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// names. The caller passes a state that has each value which the step
 /// requires: what a call of `s` sees after `parse_call` checked it, or the
 /// recorded run state where the run is at `s`.
-pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
+pub fn content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
     let StepTexts::Built { own, shared_rules } = definition.texts else {
         // `answer_call` refuses each call that leads to a step that is not
@@ -1433,7 +1439,7 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
 /// derives from that state and from `repo`. At a `start` that picks a run up,
 /// `repo` is what the unit's files and events hold now. After the step,
 /// `RunState::after_step` gives what the run keeps.
-pub fn call_state<S: Stage>(
+pub fn call_state<S: StageDefinition>(
     t: Target<S>,
     repo: &S::RepoState,
     recorded: RunState,

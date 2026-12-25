@@ -18,7 +18,7 @@ use super::{
     Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommandOption,
     Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
-    Source, Stage, StageDefect, StateKey, StateScope, StepContent, StepDefinition,
+    Source, StageDefect, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
     content, parse_call, parse_run_state, parse_target, render_text, step_named,
 };
@@ -1652,7 +1652,7 @@ fn to_computed_definition() -> StepDefinition<BrokenStage> {
     definition
 }
 
-impl Stage for BrokenStage {
+impl StageDefinition for BrokenStage {
     type Step = BrokenStep;
     type RepoState = BrokenStep;
 
@@ -1753,7 +1753,9 @@ impl Stage for BrokenStage {
 /// Returns `answer` in a form that the answers of two stages share. A refusal
 /// becomes `Err` with its text and `true` where it has no command. A step
 /// becomes `Ok` with the answer written out for the failure message.
-fn refusal_of<S: Stage>(answer: Result<Answer<S>, Refusal<S>>) -> Result<String, (String, bool)> {
+fn refusal_of<S: StageDefinition>(
+    answer: Result<Answer<S>, Refusal<S>>,
+) -> Result<String, (String, bool)> {
     answer
         .map(|a| format!("{a:?}"))
         .map_err(|r| (r.text, r.next.is_empty()))

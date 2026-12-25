@@ -21,7 +21,7 @@ use askama::Template;
 
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
-    SharedRules, Slug, Source, Stage, StateKey, StateScope, StepDefinition, StepTexts,
+    SharedRules, Slug, Source, StageDefinition, StateKey, StateScope, StepDefinition, StepTexts,
     StepTransition, Target, Token, render_text, step_named,
 };
 use crate::adapter::Capability;
@@ -503,7 +503,7 @@ fn no_work_item_refusal() -> Refusal<TestStage> {
     }
 }
 
-impl Stage for TestStage {
+impl StageDefinition for TestStage {
     type Step = TestStep;
     type RepoState = RepoState;
 

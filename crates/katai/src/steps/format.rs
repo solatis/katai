@@ -7,7 +7,7 @@
 use askama::Template;
 
 use super::{
-    CallError, Need, NextCommand, NextOption, OptionValue, Refusal, Stage, StepContent,
+    CallError, Need, NextCommand, NextOption, OptionValue, Refusal, StageDefinition, StepContent,
     format_shell_option, render_text, target_name,
 };
 
@@ -64,7 +64,7 @@ struct WorkUnitFrameTemplate {
 /// Returns the parts of the frame of a run of `S`, in the order in which a
 /// session reads them: the shared part, the part on the unit where the run
 /// has one, and the stage's own.
-fn format_frame<S: Stage>(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
+fn format_frame<S: StageDefinition>(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
     let shared = render_text(&SharedFrameTemplate {
         checkout: v.checkout,
         repository_full_name: v.repository_full_name,
@@ -107,7 +107,7 @@ fn format_option(o: &NextOption) -> String {
 /// Returns the shell command of `c`, as
 /// `katai step test work --work-unit 41 --work-item a`. Where the run has a
 /// unit, every command names it, and it stands before the options of the step.
-fn format_command<S: Stage>(c: &NextCommand<S>, work_unit_number: Option<u32>) -> String {
+fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Option<u32>) -> String {
     let step = format!("katai step {} {}", S::NAME, target_name(c.target));
     std::iter::once(step)
         .chain(work_unit_number.map(|n| format!("--work-unit {n}")))
@@ -121,7 +121,10 @@ fn format_command<S: Stage>(c: &NextCommand<S>, work_unit_number: Option<u32>) -
 /// or `None` where there is no command, so that no heading stands above an
 /// empty list. A value with a line feed makes its entry span lines, and one
 /// with a backtick ends the code mark early. The command itself stays right.
-fn format_next<S: Stage>(next: &[NextCommand<S>], work_unit_number: Option<u32>) -> Option<String> {
+fn format_next<S: StageDefinition>(
+    next: &[NextCommand<S>],
+    work_unit_number: Option<u32>,
+) -> Option<String> {
     if next.is_empty() {
         return None;
     }
@@ -150,7 +153,7 @@ fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 /// `start` picks a run up, and its session may not hold the frame (ADR-29).
 /// `work_unit_number` is `None` for a run without a unit, such as the
 /// codebase analysis (ADR-10).
-pub fn format_step<S: Stage>(
+pub fn format_step<S: StageDefinition>(
     content: &StepContent<S>,
     work_unit_number: Option<u32>,
     frame: Option<&FrameValues>,
@@ -168,7 +171,7 @@ pub fn format_step<S: Stage>(
 
 /// Returns the text of refusal `r` with its commands below it, in the form
 /// that the commands of a step have.
-pub fn format_refusal<S: Stage>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
+pub fn format_refusal<S: StageDefinition>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
     join_parts(std::iter::once(r.text.clone()).chain(format_next(&r.next, work_unit_number)))
 }
 
@@ -225,7 +228,7 @@ struct InvalidWordTemplate<'a> {
 /// Returns the text of `e` with the commands `next` below it. `next` holds
 /// the commands that the run offers at its step, and is empty where no run
 /// exists.
-pub fn format_call_error<S: Stage>(
+pub fn format_call_error<S: StageDefinition>(
     e: &CallError,
     next: &[NextCommand<S>],
     work_unit_number: Option<u32>,
