@@ -39,10 +39,15 @@ delivers, then five labeled lists, in this order.
   reason of the owner that the plan writes down instead shows the sentence
   as the plan writes it, in quotes, and the file it goes into, so that the
   owner can correct it: "New rule in `templates/README.md`: "A template only
-  formats what it is given."" Where another instruction of the repository
-  says the opposite, the line names that text and says that the plan
-  rewrites it. Where one only pulls against the new sentence, the line names
-  it, and it stays as it is until the owner decides.
+  formats what it is given."" Where the search of the frame found an earlier
+  remark of the owner that says the opposite, the line quotes it under the
+  sentence, with its date. Where another instruction of the repository says
+  the opposite, the line names that text and says that the plan rewrites it,
+  or that it stays, where "Where a reason lands" in the shape of a plan
+  keeps the change from writing there. Where one only pulls against the new
+  sentence, the line names it, and it stays as it is until the owner
+  decides. Code that breaks the rule and that the work item does not touch
+  is named too, and it stays.
 - "Proposed here:" one line per decision the plan made that the owner may
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,

@@ -16,8 +16,9 @@ the stage does not wait for the owner: it goes on to that step. It is exactly:
 - the owner's remarks quoted, if any, with how the plans now honor them and
   the hits of each remark's search that the plans do not fix
 - each rule of the project, general preference and reason written from a
-  remark of the approval, with its file and each instruction that says the
-  opposite or pulls against it
+  remark of the approval, with its file, an earlier remark of the owner that
+  says the opposite, quoted, each instruction that says the opposite or
+  pulls against it, and the code outside the work item that breaks it
 - the sentences written into the local note, with where
 - one line saying that the build of the unit opens next
 
