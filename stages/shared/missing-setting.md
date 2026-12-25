@@ -12,6 +12,6 @@ The setting takes {{ expected_value }}.
    that the repository already has. Do not edit `.katai/config.yaml` of the
    main checkout yourself, because the command checks the value before it
    writes it.
-3. Where the command refuses the value, its line says what the setting takes.
+3. Where the command refuses the value, its error says what the setting takes.
    Ask the owner again where the answer itself does not fit.
 4. Run the command under "Next". It prints this step again, with its own text.
