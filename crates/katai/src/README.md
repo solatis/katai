@@ -18,7 +18,8 @@ their file on code.
   control characters, and `word_enum.rs`, and none of these four uses the
   settings. The step engine, `steps.rs`, uses the stages' settings,
   `stage_settings.rs`, and those use `settings.rs` for the type of the model
-  that a subagent's role runs on. `settings.rs` uses neither of the two, and
+  that a subagent's role runs on, the test for a single word and the list of
+  keys in a message. `settings.rs` uses neither of the two, and
   `stage_settings.rs` does not use the step engine. `steps.rs` and
   `stage_settings.rs` build their keys on `typed_key.rs`, which uses no
   settings and no step engine. The reader of a plan's header,
