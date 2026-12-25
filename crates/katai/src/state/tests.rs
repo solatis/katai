@@ -7,8 +7,8 @@
 use super::*;
 use crate::event::tests::{
     FOLDER_PATH_PATTERN, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
-    drawn_brief_status, drawn_lessons_status, drawn_root_event, drawn_run_ended,
-    drawn_step_invoked, drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
+    drawn_root_event, drawn_run_ended, drawn_step_invoked, drawn_work_item_status,
+    drawn_work_unit_started, work_unit_of_feed,
 };
 use crate::event::{FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitStarted};
 use crate::folders::work_unit_folder;
@@ -457,341 +457,192 @@ proptest! {
     }
 }
 
-/// How many steps a drawn history has at most. This bound and the next one
-/// are picked and not measured.
-const MAX_HISTORY_STEPS: usize = 12;
-/// How many values a drawn row of spans has at most.
-const MAX_SPANS: usize = 4;
-/// How many steps lie at most from the start of a span to the start of the
-/// next one. With this bound, every span of a row that starts at the first
-/// step starts within the longest history.
-const MAX_SPAN_STEPS: usize = MAX_HISTORY_STEPS / MAX_SPANS;
-/// The position of the first step of a history.
-const FIRST_STEP: usize = 0;
-/// The slugs of the drawn work items, one each.
+/// How many steps a drawn history has at most, those of a run that the unit
+/// does not have included. This bound and the next one are picked and not
+/// measured.
+const MAX_HISTORY_STEPS: usize = 24;
+/// How many lists of work items the steps of a drawn history share at most.
+const MAX_LISTS: usize = 4;
+
+/// The slugs of the work items in the drawn lists. They are few, so that two
+/// lists often name the same work item.
 const WORK_ITEM_SLUGS: [&str; 4] = ["a", "b", "c", "d"];
 
-/// The values that something has over the steps of a history. Each comes
-/// with the position of the first step that it holds at, and holds until
-/// the next one. Two neighbours differ.
-type Spans<T> = Vec<(usize, T)>;
-
-/// Draws a row of spans whose first value holds from one of the steps 0 to
-/// `latest_start` on.
-fn drawn_spans<T: Clone + fmt::Debug + PartialEq>(
-    value: impl Strategy<Value = T>,
-    latest_start: usize,
-) -> impl Strategy<Value = Spans<T>> {
-    (
-        0..=latest_start,
-        prop::collection::vec((value, 1..=MAX_SPAN_STEPS), 1..=MAX_SPANS),
-    )
-        .prop_map(|(first, mut drawn)| {
-            drawn.dedup_by(|later, earlier| later.0 == earlier.0);
-            // Each drawn value comes with a number of steps. The scan turns
-            // these numbers into the step that each span starts at.
-            drawn
-                .into_iter()
-                .scan(first, |next, (value, steps)| {
-                    let start = *next;
-                    *next += steps;
-                    Some((start, value))
-                })
-                .collect()
-        })
-}
-
-/// Returns the value that `spans` has at `step`, or `None` before the
-/// first.
-fn value_at<T>(spans: &Spans<T>, step: usize) -> Option<&T> {
-    spans
-        .iter()
-        .rev()
-        .find(|(start, _)| *start <= step)
-        .map(|(_, value)| value)
-}
-
-/// How a step's list shows a work item.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Listing {
-    LeftOut,
-    WithoutStatus,
-    With(WorkItemStatus),
-}
-
-/// A drawn work item: how each step lists it, and the ticket that it has at
-/// each step, where it has one.
-#[derive(Clone, Debug)]
-struct DrawnWorkItem {
-    listings: Spans<Listing>,
-    tickets: Spans<Option<String>>,
-}
-
-/// What a drawn history has for one step beside the unit's work items and
-/// statuses.
-#[derive(Clone, Debug)]
-struct DrawnStep {
-    /// Whether the step carries the list also where nothing about the work
-    /// items changed.
-    repeats_list: bool,
-    /// Whether the step carries the statuses of the brief and of the
-    /// lessons also where they did not change.
-    repeats_statuses: bool,
-    /// Whether the step belongs to the second run, where that run has
-    /// started. The step may also come after the end of that run.
-    in_second_run: bool,
-    /// A step of a run that the unit does not have, which comes before this
-    /// one and may carry a list and statuses. The state has to ignore it.
-    stray: Option<StepInvoked>,
-}
-
-/// The history of a unit, from which a test builds the events. It says
-/// what holds at each step, so that a test knows the expected state
-/// without the fold.
-#[derive(Clone, Debug)]
-struct DrawnHistory {
-    brief: Spans<BriefStatus>,
-    lessons: Spans<LessonsStatus>,
-    /// The work items, each with the slug at its position in
-    /// `WORK_ITEM_SLUGS`.
-    work_items: Vec<DrawnWorkItem>,
-    /// The landing order, as positions in `WORK_ITEM_SLUGS`.
-    order: Spans<Vec<usize>>,
-    steps: Vec<DrawnStep>,
-    /// The step that the second run starts before, picked from all steps,
-    /// and the step that it ends after, picked from that step and the later
-    /// ones.
-    second_run: (Index, Index),
-}
-
-/// Returns the slug at position `i` of `WORK_ITEM_SLUGS`.
-fn work_item_slug(i: usize) -> Slug {
-    Slug::try_from(WORK_ITEM_SLUGS[i].to_owned()).unwrap()
-}
-
-impl DrawnHistory {
-    /// Returns the drawn work items that the list of `step` names, in its
-    /// order, each with its position in `WORK_ITEM_SLUGS`, its ticket and
-    /// its status.
-    fn list_at(&self, step: usize) -> Vec<(usize, WorkItem)> {
-        let order = value_at(&self.order, step).expect("the first order holds from step 0");
-        order
-            .iter()
-            .filter_map(|i| {
-                // The order names every slug, and the history may have
-                // fewer work items.
-                let w = self.work_items.get(*i)?;
-                let listing = value_at(&w.listings, step);
-                let ticket = value_at(&w.tickets, step);
-                let status = match listing.expect("the first listing holds from step 0") {
-                    Listing::LeftOut => return None,
-                    Listing::WithoutStatus => None,
-                    Listing::With(s) => Some(*s),
-                };
-                let item = WorkItem {
-                    slug: work_item_slug(*i),
-                    ticket: ticket.expect("the first ticket holds from step 0").clone(),
-                    status,
-                };
-                Some((*i, item))
-            })
-            .collect()
-    }
-
-    /// Returns the event of `step` as a step of the run `run`. It carries
-    /// what the step changed about the unit, and also what it left as it
-    /// was where the drawn step repeats that.
-    fn step_at(&self, step: usize, run: RunId) -> StepInvoked {
-        let drawn = &self.steps[step];
-        let list = |n| {
-            self.list_at(n)
-                .into_iter()
-                .map(|(_, w)| w)
-                .collect::<Vec<_>>()
-        };
-        // Before the first step the unit has no work item.
-        let before = step.checked_sub(1).map_or_else(Vec::new, list);
-        let list = list(step);
-        let list_is_given = drawn.repeats_list || list != before;
-        StepInvoked {
-            run,
-            stage: RUN_STAGES[0].to_owned(),
-            step: "show".to_owned(),
-            run_values: BTreeMap::new(),
-            step_values: BTreeMap::new(),
-            with_frame: false,
-            work_items: list_is_given.then(|| WorkItems::try_from(list).unwrap()),
-            brief_status: status_given_at(&self.brief, step, drawn.repeats_statuses),
-            lessons_status: status_given_at(&self.lessons, step, drawn.repeats_statuses),
-        }
-    }
-
-    /// Returns the events of the history in the log of the unit `u`, and
-    /// the time of the event of each step.
-    fn events(&self, u: &WorkUnitKey) -> (Vec<RecordedEvent>, Vec<Timestamp>) {
-        let start: Timestamp = "2026-12-08T10:41:07Z".parse().unwrap();
-        let mut events: Vec<RecordedEvent> = Vec::new();
-        // The event at position n happens n seconds after the first, so a
-        // time names its event.
-        let mut record = |e: Event| {
-            let seconds = i64::try_from(events.len()).unwrap();
-            let r = RecordedEvent {
-                at: start + jiff::SignedDuration::from_secs(seconds),
-                ..recorded_of(u, e)
-            };
-            events.push(r.clone());
-            r
-        };
-        // Both runs are of one stage, so only the id in a step's event tells
-        // them apart.
-        let run_started = || {
-            Event::from(RunStarted {
-                stage: RUN_STAGES[0].to_owned(),
-                // The path is read from JSON, because `resolve_folder` needs
-                // a folder that exists.
-                checkout: serde_json::from_value("/a".into()).unwrap(),
-            })
-        };
-
-        record(WorkUnitStarted {}.into());
-        let first_run = RunId::started_by(&record(run_started())).unwrap();
-        let mut second_run = None;
-        // The first run starts before every step and does not end. The second
-        // one starts and ends around the steps that `second_run` picks, so
-        // steps of two runs, and steps of an ended run, change the same unit.
-        let opens_at = self.second_run.0.index(self.steps.len());
-        let ends_at = opens_at + self.second_run.1.index(self.steps.len() - opens_at);
-        let mut times = Vec::new();
-        for (n, drawn) in self.steps.iter().enumerate() {
-            if n == opens_at {
-                second_run = RunId::started_by(&record(run_started()));
-            }
-            if let Some(stray) = &drawn.stray {
-                record(stray.clone().into());
-            }
-            let run = second_run
-                .filter(|_| drawn.in_second_run)
-                .unwrap_or(first_run);
-            times.push(record(self.step_at(n, run).into()).at);
-            if n == ends_at {
-                record(
-                    RunEnded {
-                        run: second_run.expect("the second run ends at or after its start"),
-                        stage: RUN_STAGES[0].to_owned(),
-                    }
-                    .into(),
-                );
-            }
-        }
-        (events, times)
-    }
-}
-
-/// Returns the status of `spans` that the event of `step` carries: one that
-/// starts there, and with `repeats` also one that already held.
-fn status_given_at<S: Copy>(spans: &Spans<S>, step: usize, repeats: bool) -> Option<S> {
-    let starts = spans.iter().any(|(start, _)| *start == step);
-    value_at(spans, step).copied().filter(|_| starts || repeats)
-}
-
-/// Returns the status of each span with the time of the step that the span
-/// starts at. `times` holds the time of each step, and a span that starts
-/// after the last step is left out.
-fn timed_statuses<S: Copy>(spans: &Spans<S>, times: &[Timestamp]) -> Vec<TimedStatus<S>> {
-    spans
-        .iter()
-        .filter_map(|(start, status)| {
-            times.get(*start).map(|since| TimedStatus {
-                status: *status,
-                since: *since,
-            })
-        })
-        .collect()
-}
-
-/// Draws a history of one or more steps. The brief and the lessons may get
-/// their first status late or, where it starts after the last step, never.
-/// From the first step on, each work item has a listing and the unit has an
+/// Draws a list of work items, each with one of `WORK_ITEM_SLUGS`, in a drawn
 /// order.
-fn drawn_history() -> impl Strategy<Value = DrawnHistory> {
-    // Most spans have a status, so that a work item often goes through
-    // several in a row.
-    let listing = prop_oneof![
-        1 => Just(Listing::LeftOut),
-        1 => Just(Listing::WithoutStatus),
-        4 => drawn_work_item_status().prop_map(Listing::With),
-    ];
-    let work_item = (
-        drawn_spans(listing, FIRST_STEP),
-        drawn_spans(prop::option::of("#[0-9]{1,4}"), FIRST_STEP),
-    )
-        .prop_map(|(listings, tickets)| DrawnWorkItem { listings, tickets });
-    let order = Just((0..WORK_ITEM_SLUGS.len()).collect::<Vec<_>>()).prop_shuffle();
-    let step = (
-        any::<bool>(),
-        any::<bool>(),
-        any::<bool>(),
-        prop::option::of(drawn_step_invoked()),
-    )
-        .prop_map(
-            |(repeats_list, repeats_statuses, in_second_run, stray)| DrawnStep {
-                repeats_list,
-                repeats_statuses,
-                in_second_run,
-                stray,
-            },
-        );
-    (
-        drawn_spans(drawn_brief_status(), MAX_HISTORY_STEPS),
-        drawn_spans(drawn_lessons_status(), MAX_HISTORY_STEPS),
-        prop::collection::vec(work_item, 0..=WORK_ITEM_SLUGS.len()),
-        drawn_spans(order, FIRST_STEP),
-        prop::collection::vec(step, 1..=MAX_HISTORY_STEPS),
-        any::<(Index, Index)>(),
-    )
-        .prop_map(
-            |(brief, lessons, work_items, order, steps, second_run)| DrawnHistory {
-                brief,
-                lessons,
-                work_items,
-                order,
-                steps,
-                second_run,
-            },
-        )
+fn drawn_list_of_known_slugs() -> impl Strategy<Value = WorkItems> {
+    let slugs = prop::sample::subsequence(WORK_ITEM_SLUGS.to_vec(), 0..=WORK_ITEM_SLUGS.len());
+    // Most work items have a status, so that one often goes through several
+    // in a row.
+    let values = (
+        prop::option::of("#[0-9]{1,4}"),
+        prop::option::weighted(0.8, drawn_work_item_status()),
+    );
+    let values = prop::collection::vec(values, WORK_ITEM_SLUGS.len());
+    (slugs.prop_shuffle(), values).prop_map(|(slugs, values)| {
+        let items = slugs.into_iter().zip(values);
+        let items = items.map(|(slug, (ticket, status))| WorkItem {
+            slug: Slug::try_from(slug.to_owned()).unwrap(),
+            ticket,
+            status,
+        });
+        WorkItems::try_from(items.collect::<Vec<_>>()).unwrap()
+    })
+}
+
+/// Returns `list` and three lists that differ from it in one thing each: the
+/// order, the tickets and the statuses.
+fn with_one_thing_changed(list: &WorkItems) -> [WorkItems; 4] {
+    let items = list.as_slice();
+    let reversed = items.iter().rev().cloned().collect();
+    let other_ticket = |w: &WorkItem| WorkItem {
+        ticket: w.ticket.is_none().then(|| "#0".to_owned()),
+        ..w.clone()
+    };
+    let other_status = |w: &WorkItem| WorkItem {
+        status: Some(if w.status == Some(WorkItemStatus::Draft) {
+            WorkItemStatus::Approved
+        } else {
+            WorkItemStatus::Draft
+        }),
+        ..w.clone()
+    };
+    [
+        items.to_vec(),
+        reversed,
+        items.iter().map(other_ticket).collect(),
+        items.iter().map(other_status).collect(),
+    ]
+    .map(|changed: Vec<WorkItem>| WorkItems::try_from(changed).unwrap())
+}
+
+/// Checks the statuses `after` an event at `at` that gives the status
+/// `given`, or none, against those `before` it. The earlier ones stay, and
+/// one is added only where the latest status changes.
+fn check_statuses<S: Copy + fmt::Debug + PartialEq>(
+    before: &[TimedStatus<S>],
+    after: &[TimedStatus<S>],
+    given: Option<S>,
+    at: Timestamp,
+) -> Result<(), TestCaseError> {
+    let latest = latest_status(before);
+    prop_assert!(after.starts_with(before), "{before:?} -> {after:?}");
+    prop_assert_eq!(latest_status(after), given.or(latest));
+    let added = &after[before.len()..];
+    prop_assert_eq!(added.len(), usize::from(latest_status(after) != latest));
+    prop_assert!(added.iter().all(|t| t.since == at), "{added:?} at {at}");
+    Ok(())
 }
 
 proptest! {
     #[test]
-    fn a_unit_holds_its_latest_work_items_and_every_status_with_its_time(h in drawn_history()) {
-        let (events, times) = h.events(&work_unit_of_feed(1));
-        let unit = events
-            .iter()
-            .fold(None, WorkUnitLog::apply)
-            .expect("the first event starts the unit");
+    fn a_unit_holds_its_latest_work_items_and_every_status_with_its_time(
+        lists in prop::collection::vec(drawn_list_of_known_slugs(), 1..=MAX_LISTS),
+        // Each step comes with its run, the first or the second one of the
+        // unit or one that the unit does not have, and with the list that a
+        // step of the unit's runs carries, where it carries one.
+        steps in prop::collection::vec(
+            (
+                prop::sample::select(vec![Some(0), Some(1), None]),
+                prop::option::of(any::<Index>()),
+                drawn_step_invoked(),
+            ),
+            1..=MAX_HISTORY_STEPS,
+        ),
+        (opens, ends) in any::<(Index, Index)>(),
+    ) {
+        // The test applies the events of a drawn history one by one, and
+        // checks the unit after each event against the unit before it.
+        //
+        // 1. We build the events. The first run starts before every step and
+        //    does not end. The second one starts and ends at drawn places,
+        //    so steps of two runs, and steps of an ended run, change the
+        //    same unit. A step before the start of its run is one of a run
+        //    that the unit does not have.
+        // 2. We start the unit, which has no work item and no status.
+        // 3. We apply each event. Only a step of a run that has started
+        //    changes the work items and the statuses, and only by what it
+        //    carries.
+        let u = work_unit_of_feed(1);
 
-        prop_assert_eq!(unit.brief_statuses, timed_statuses(&h.brief, &times));
-        prop_assert_eq!(unit.lessons_statuses, timed_statuses(&h.lessons, &times));
-        let expected: Vec<WorkItemState> = h
-            .list_at(times.len() - 1)
+        // 1. build the events
+        // A step picks its list from the drawn lists and from lists that
+        // differ from a drawn one in one thing. So a step often changes only
+        // the order, only the tickets or only the statuses of the unit's
+        // work items.
+        let lists: Vec<WorkItems> = lists.iter().flat_map(with_one_thing_changed).collect();
+        // Both runs are of one stage, so only the id in a step's event tells
+        // them apart.
+        let run_started = || {
+            let started = RunStarted {
+                stage: RUN_STAGES[0].to_owned(),
+                // The path is read from JSON, because `resolve_folder` needs
+                // a folder that exists.
+                checkout: serde_json::from_value("/a".into()).unwrap(),
+            };
+            recorded_of(&u, started.into())
+        };
+        let (first, second) = (run_started(), run_started());
+        let ids = [&first, &second].map(|e| RunId::started_by(e).unwrap());
+        let mut events: Vec<RecordedEvent> = steps
             .into_iter()
-            .map(|(i, w)| {
-                // A step that lists the work item without a status, or
-                // leaves it out, ends what the state knows of its earlier
-                // statuses, so only the spans after the last such one count.
-                let mut statuses: Vec<_> = timed_statuses(&h.work_items[i].listings, &times)
-                    .into_iter()
-                    .rev()
-                    .map_while(|t| match t.status {
-                        Listing::With(status) => Some(TimedStatus { status, since: t.since }),
-                        Listing::LeftOut | Listing::WithoutStatus => None,
-                    })
-                    .collect();
-                statuses.reverse();
-                WorkItemState { slug: w.slug, ticket: w.ticket, statuses }
+            .map(|(run, list, s)| match run {
+                Some(n) => StepInvoked {
+                    run: ids[n],
+                    stage: RUN_STAGES[0].to_owned(),
+                    work_items: list.map(|i| i.get(&lists).clone()),
+                    ..s
+                },
+                None => s,
             })
+            .map(|s| recorded_of(&u, s.into()))
             .collect();
-        prop_assert_eq!(unit.work_items, expected);
+        let opens_at = opens.index(events.len());
+        let ends_at = opens_at + 1 + ends.index(events.len() - opens_at);
+        let ended = RunEnded { run: ids[1], stage: RUN_STAGES[0].to_owned() };
+        events.insert(ends_at, recorded_of(&u, ended.into()));
+        events.insert(opens_at, second);
+        events.insert(0, first);
+
+        // 2. start the unit
+        let start = a_work_unit_started(&u, Vec::new());
+        let mut unit = WorkUnitLog::apply(None, &start).expect("the first event starts the unit");
+        prop_assert!(unit.work_items.is_empty());
+        prop_assert!(unit.brief_statuses.is_empty() && unit.lessons_statuses.is_empty());
+
+        // 3. apply each event
+        let mut runs = Vec::new();
+        for (e, seconds) in events.into_iter().zip(1..) {
+            // Each event has a time of its own, so a time names its event.
+            let at = start.at + jiff::SignedDuration::from_secs(seconds);
+            let e = RecordedEvent { at, ..e };
+            let after = WorkUnitLog::apply(Some(unit.clone()), &e).expect("no event ends the unit");
+            runs.extend(RunId::started_by(&e));
+            let step = match &e.event {
+                Event::StepInvoked(s) if runs.contains(&s.run) => Some(s),
+                _ => None,
+            };
+
+            let brief = step.and_then(|s| s.brief_status);
+            check_statuses(&unit.brief_statuses, &after.brief_statuses, brief, at)?;
+            let lessons = step.and_then(|s| s.lessons_status);
+            check_statuses(&unit.lessons_statuses, &after.lessons_statuses, lessons, at)?;
+            if let Some(list) = step.and_then(|s| s.work_items.as_ref()) {
+                // The summary holds each work item with its latest status
+                // alone, as the list does.
+                prop_assert_eq!(&after.summary().work_items[..], list.as_slice());
+                for w in after.work_items.iter().filter(|w| !w.statuses.is_empty()) {
+                    // A work item that the list before lacked, or had
+                    // without a status, has no earlier status.
+                    let earlier = unit.work_items.iter().find(|b| b.slug == w.slug);
+                    let earlier = earlier.map_or(&[][..], |b| &b.statuses);
+                    check_statuses(earlier, &w.statuses, latest_status(&w.statuses), at)?;
+                }
+            } else {
+                prop_assert_eq!(&after.work_items, &unit.work_items);
+            }
+            unit = after;
+        }
     }
 }
 
