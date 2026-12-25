@@ -137,8 +137,8 @@ enum ApiError {
     /// The path that the request gives for the main checkout does not
     /// resolve, as for a folder that is gone.
     MainCheckoutNotFound(FoldersError),
-    /// An assignment of the request names no setting of a repository, or its
-    /// value is wrong.
+    /// An assignment of the request names no setting of a repository, has a
+    /// wrong value, or gives a setting its second value.
     InvalidSettingAssignment(SettingAssignmentError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsError),
@@ -176,6 +176,8 @@ impl IntoResponse for ApiError {
             Self::InvalidAgentHeader { .. }
             | Self::MainCheckoutNotFound(_)
             | Self::InvalidSettingAssignment(_) => StatusCode::BAD_REQUEST,
+            // The request is right here, also where the file on the disk has
+            // a mistake.
             Self::SettingsFileChangeFailed(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let body = ErrorResponse {
@@ -262,20 +264,21 @@ pub(crate) struct SetRepositorySettingsResponse {
 }
 
 /// Sets the settings of `r` in the file of their repository. Fails with
-/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `MainCheckoutNotFound`,
-/// and then nothing is written, and with `SettingsFileChangeFailed` as
-/// `change_settings_file` fails.
+/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `MainCheckoutNotFound`
+/// before it writes anything. Fails with `SettingsFileChangeFailed` where
+/// `change_repository_settings` fails.
 async fn set_repository_settings(
     h: HeaderMap,
     Json(r): Json<SetRepositorySettingsRequest>,
 ) -> Result<Json<SetRepositorySettingsResponse>, ApiError> {
-    // Only the refusal is used, because no event records who changed a
-    // setting (ADR-19).
+    // Every route refuses a request that names half a session. The session
+    // itself is not used, because no event records who changed a setting
+    // (ADR-19).
     parse_calling_session(&h)?;
     let new =
         parse_setting_assignments(&r.assignments).map_err(ApiError::InvalidSettingAssignment)?;
-    // The wait for the lock and the work on the file must not hold a worker of
-    // the runtime (ADR-17).
+    // The change waits for the lock of the settings file. That wait and the
+    // work on the file must not hold a worker of the runtime (ADR-17).
     run_blocking(move || {
         // The write makes each folder that is missing, so a checkout that is
         // gone is refused first.
