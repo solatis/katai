@@ -1023,8 +1023,9 @@ fn refused_settings_request_changes_nothing_on_disk() {
     // Each row sends one request for a checkout in a temporary folder, and
     // expects the status, words of the reason, an unchanged settings file and
     // no new checkout. The lock file beside the settings file may appear. The
-    // rows write the route and the fields out, so a changed name fails the
-    // test.
+    // test writes the route and the fields of the request out, so a changed
+    // name fails it.
+    //
     // A row has its name, the agent's name in the request, the folder of the
     // checkout, the assignments, the text of the settings file, the status and
     // the words.
