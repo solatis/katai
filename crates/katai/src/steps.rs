@@ -387,8 +387,9 @@ pub enum StageDefect {
         name: &'static str,
     },
     /// A step asks for a missing setting that no repository may give, such as
-    /// a model. The answer to a missing setting is kept for the repository. It
-    /// names no stage, because `format_missing_setting` gets only the setting.
+    /// a model. The answer to a missing setting is kept for the repository.
+    /// This case names no stage, because `format_missing_setting` gets only the
+    /// setting.
     NotARepositorySetting { setting: &'static str },
 }
 
