@@ -141,8 +141,9 @@ A session is the pair of an agent and the agent's own id
   the unit. The earlier holder gets no further reply there, also none to a
   question of its own. It posts again, or the owner assigns the unit back.
 - A session that asks a side question in a second unit holds that one. It
-  gets a reply in the first again after the `start` of a stage of the first,
-  which the last line of each pushed text of a unit asks for.
+  gets a reply in the first again after the `start` of a stage of the first.
+  The last line of a pushed text asks for that `start` where the unit has a
+  run in flight.
 - Typing `katai-start` in a session that waits on another unit leaves that
   unit's replies waiting until a session takes it up. Record
   [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)
