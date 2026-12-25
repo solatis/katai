@@ -601,10 +601,11 @@ impl LayeredSettings {
 
 // The assignments of a command
 
-/// Why the assignments of a call are refused.
+/// Why the assignments of one `katai settings set` are refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SettingAssignmentError {
-    /// The key is no setting of a repository, or the call gives it two values.
+    /// The key is no setting of a repository, or the command gives it two
+    /// values.
     Key(KeyLookupError),
     /// The value does not fit its setting.
     Value(SettingValueError),
@@ -649,9 +650,9 @@ impl Error for SettingAssignmentError {
 pub fn parse_setting_assignments(
     assignments: &[(String, String)],
 ) -> Result<LayeredSettings, SettingAssignmentError> {
-    // A key is the path of the setting in its file, and only these settings
-    // stand at the top of a repository's file. So the command refuses each key
-    // that the file would refuse, such as a model.
+    // These are the keys that a repository's settings file may hold. The
+    // command refuses any other key as the file does, such as a model, which
+    // is a setting of the user.
     let keys: Vec<_> = repository_setting_keys().collect();
     let mut settings = LayeredSettings::default();
     for found in find_keys_by_name(&keys, assignments) {
