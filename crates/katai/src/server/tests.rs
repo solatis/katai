@@ -171,18 +171,23 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert_eq!(last.advertised_url, url);
 }
 
+/// Returns an HTTP client for requests to a server of the test.
+fn client_without_proxy() -> reqwest::blocking::Client {
+    reqwest::blocking::Client::builder()
+        // A proxy that the environment of the test machine names must not
+        // carry the request to the loopback address.
+        .no_proxy()
+        .build()
+        .unwrap()
+}
+
 #[test]
 fn the_greeting_refuses_a_body_without_the_version() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let s = start(&f).unwrap();
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
-    let response = reqwest::blocking::Client::builder()
-        // A proxy that the environment of the test machine names must not
-        // carry the request to the loopback address.
-        .no_proxy()
-        .build()
-        .unwrap()
+    let response = client_without_proxy()
         .post(format!("http://{bound}{API_V1_PREFIX}{HELLO_ROUTE}"))
         .json(&serde_json::json!({}))
         .send()
@@ -1076,11 +1081,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
     let s = start(&f).unwrap();
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
-    let client = reqwest::blocking::Client::builder()
-        // A proxy of the test machine must not carry the request.
-        .no_proxy()
-        .build()
-        .unwrap();
+    let client = client_without_proxy();
     for (name, agent, folder, assignments, before, status, words) in rows {
         let tmp = TempDir::new().unwrap();
         let katai_folder = tmp.path().join("checkout").join(".katai");
