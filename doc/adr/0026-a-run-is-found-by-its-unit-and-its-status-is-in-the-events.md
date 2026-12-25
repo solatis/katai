@@ -61,13 +61,13 @@ builds where everything stands from them
 
 ### A run
 
-- **A run is found by its unit and its stage.** A call that names a unit
-  with `--work-unit` reaches the run of that unit's stage. A unit is named by its
-  number, which it has from its first command. The session names it, and
+- **A run is found by its unit and its stage.** A call names both, the unit
+  with `--work-unit`, and reaches the unit's run of that stage. A unit is
+  named by its number, which it has from its first command. The session names it, and
   katai picks none
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-- **Every command that a step prints names the unit by its number**,
-  `--work-unit 41`, so a session that worked on two seeds reaches each, and so
+- **Every command of a step that a session reads in a printed text names the
+  unit by its number**, `--work-unit 41`, so a session that worked on two seeds reaches each, and so
   does a session that follows another after a clear.
 - **The seed's `start` without `--work-unit` is what `katai-start` runs.** It
   starts a run and makes the unit at once, with a number and no title, and
