@@ -10,12 +10,14 @@
 //! the event reaches the state from the disk first (ADR-5). Two more tasks
 //! belong to no log. The unit starter makes each new unit's log, starts the
 //! unit's two tasks and appends its first event, one unit at a time. The
-//! index keeps a summary of every unit, which the unit's projection sends it
-//! after each fold, and answers the lists of units. An append reaches only a
-//! unit whose tasks run. The stop closes every mailbox. Each writer then
-//! ends after the messages before the close, each projection once it has
-//! read past the writer's last publish, and the index after the last
-//! projection of a unit.
+//! index keeps a summary of every unit, its work items, statuses and
+//! unfinished run, and answers the lists of units. The unit's projection
+//! sends the summary after each fold. A damaged unit has no tasks, so the
+//! index holds its error from the start on. An append reaches only a unit
+//! whose tasks run. The stop closes every mailbox. Each writer then ends
+//! after the messages before the close, each projection once it has read
+//! past the writer's last publish, and the index after the last projection
+//! of a unit.
 
 pub mod messages;
 mod projection;
@@ -533,11 +535,11 @@ impl RunningLogs {
     }
 
     /// Returns the units of the repository whose folder is named `repository`,
-    /// each with its summary or with the error that damaged it. A list that is
-    /// asked after an append returned shows the append. Where a projection
-    /// could not read a new line, the list shows the unit's last summary, or
-    /// leaves a new unit out, until a read works again. A unit whose log holds
-    /// no event that starts it is left out too. Fails with `Stopped` after the close.
+    /// each with its summary or with the error that damaged it. Once an append
+    /// has returned, every later list shows it. Where a projection could not
+    /// read a new line, the list shows the unit's last summary, or leaves a
+    /// new unit out, until a read works again. A unit whose log holds no event
+    /// that starts it is left out too. Fails with `Stopped` after the close.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no command lists the units yet")
