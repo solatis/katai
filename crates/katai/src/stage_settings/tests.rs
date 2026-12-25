@@ -620,7 +620,7 @@ proptest! {
         }
 
         // 3. add an unknown name and compare
-        // The port is a setting of the user, so a repository has no such name.
+        // No setting has the name `port`.
         assignments.push(pair("port", "1"));
         let error = parse_setting_assignments(&assignments).err();
         prop_assert_eq!(error.as_ref(), Some(&expected));
