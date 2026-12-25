@@ -184,7 +184,7 @@ is.
   should be able to rename it" (owner, 2026-12-09). It is an event, so
   the log says what a unit was called when. No command and no path
   holds a title, so a rename breaks nothing.
-- **A unit inside a stage is reached through the stage and the unit.** A
+- **A post inside a stage names the stage and the unit.** A
   step of a stage prints the command that posts, and that command names
   the stage and the unit, or the request of a review as below:
   `katai message post <file> --stage plan --work-unit 41`. The message goes
