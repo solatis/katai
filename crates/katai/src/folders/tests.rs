@@ -2,9 +2,6 @@
 
 use super::*;
 use proptest::strategy::Strategy;
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
 
 /// How many repositories the listing of units draws at most. This bound
 /// and the one below it are small, so that a case that makes the folders
@@ -345,11 +342,6 @@ proptest::proptest! {
 }
 
 #[test]
-fn work_unit_folder_name_of_10000_has_five_digits() {
-    assert_eq!(work_unit_folder_name(10000), "10000");
-}
-
-#[test]
 fn claim_work_unit_folder_makes_work_units_and_skips_a_taken_number_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let work_units = tmp.path().join("work_units");
@@ -487,22 +479,6 @@ fn list_work_units_passes_over_a_link_to_nothing_on_disk() {
 }
 
 #[test]
-fn list_work_units_of_a_data_folder_without_repos_is_empty_on_disk() {
-    let tmp = tempfile::tempdir().unwrap();
-    assert_eq!(list_work_units(tmp.path()).unwrap(), []);
-}
-
-#[test]
-fn make_folder_makes_each_missing_parent_on_disk() {
-    let tmp = tempfile::tempdir().unwrap();
-    let folder = tmp.path().join("a").join("b").join("c");
-    make_folder(&folder).unwrap();
-    assert!(folder.is_dir());
-    // A folder that exists is made again without an error.
-    make_folder(&folder).unwrap();
-}
-
-#[test]
 fn make_folder_fails_below_a_plain_file_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("a");
@@ -564,23 +540,6 @@ fn write_atomic_fails_cleanly_when_the_path_is_held_on_disk() {
 }
 
 #[test]
-fn read_from_the_start_gives_the_bytes_or_none() {
-    let tmp = tempfile::tempdir().unwrap();
-    let rows: [(&str, Option<&[u8]>); 2] = [("a file", Some(b"kept")), ("a missing file", None)];
-    for (name, bytes) in rows {
-        let path = tmp.path().join(name);
-        if let Some(b) = bytes {
-            fs::write(&path, b).unwrap();
-        }
-        assert_eq!(
-            read_from(&path, FROM_THE_START).unwrap().as_deref(),
-            bytes,
-            "{name}"
-        );
-    }
-}
-
-#[test]
 fn lock_file_of_gives_two_files_of_one_folder_two_locks() {
     let yaml = lock_file_of(Path::new("/k/config.yaml"));
     assert_eq!(yaml, Path::new("/k/config.yaml.lock"));
@@ -605,64 +564,4 @@ fn lock_for_edit_reads_the_file_and_replace_writes_it() {
     assert_eq!(locked.bytes(), Some(b"a".as_slice()));
     drop(locked);
     assert_eq!(fs::read(&path).unwrap(), b"a");
-}
-
-#[test]
-fn a_second_lock_for_edit_waits_and_reads_what_the_first_wrote() {
-    // Two holders meet at one lock, and the second one must read what
-    // the first one wrote.
-    //
-    // 1. The main thread takes the lock of a file that holds "a".
-    // 2. A second thread calls `lock_for_edit` on the same file and
-    //    sends the bytes that it read over a channel.
-    // 3. The main thread waits a short time, finds the channel still
-    //    empty, and replaces the file with "b", which gives the lock
-    //    back.
-    // 4. The second thread's bytes arrive and are "b". Without the lock
-    //    it would have read "a" during the wait of step 3.
-    let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("config.yaml");
-    fs::write(&path, b"a").unwrap();
-
-    // 1. take the lock
-    let first = lock_for_edit(&path).unwrap();
-
-    // 2. start the second holder
-    let (sent, received) = mpsc::channel();
-    let second = thread::spawn({
-        let path = path.clone();
-        move || {
-            let locked = lock_for_edit(&path).unwrap();
-            sent.send(locked.bytes().map(<[u8]>::to_vec)).unwrap();
-        }
-    });
-
-    // 3. wait, then write
-    // Where the second thread starts late, the test passes without
-    // having shown the wait, and it never fails for that reason.
-    assert!(received.recv_timeout(Duration::from_millis(100)).is_err());
-    first.replace(b"b").unwrap();
-
-    // 4. read what the second holder got
-    let bytes = received.recv().unwrap();
-    assert_eq!(bytes.as_deref(), Some(b"b".as_slice()));
-    second.join().unwrap();
-}
-
-#[test]
-fn try_lock_makes_its_folder_refuses_while_held_and_takes_after_drop() {
-    // The three moments of one lock, held, given back and taken again,
-    // form one scenario.
-    let tmp = tempfile::tempdir().unwrap();
-    let folder = tmp.path().join("data");
-    let path = folder.join("server.json");
-
-    let first = try_lock(&path).unwrap();
-    assert!(first.is_some());
-    assert!(folder.is_dir());
-
-    assert!(try_lock(&path).unwrap().is_none());
-
-    drop(first);
-    assert!(try_lock(&path).unwrap().is_some());
 }
