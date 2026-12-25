@@ -37,10 +37,10 @@ builds where everything stands from them
 - **One step writes `approved` without an approval of the owner**:
   `withdraw-approval` of the merge, for a failed check whose repair is a
   complicated one. It takes the approval of the pull request's review back,
-  and the approval of the plan still stands. A status is written when a step
-  is called, and only the step before, `fix-failed-checks`, finds out which
-  kind of repair it is. So the withdrawal is a step of its own, and a small
-  repair keeps its review
+  and the approval of the plan still stands. The withdrawal is a step of its
+  own, because the program writes a status when a step is called. At the call
+  of `fix-failed-checks` nobody knows yet whether the repair is a small one,
+  whose pull request keeps its approval
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The build's `report` writes `reviewed` without an approval for a pull
   request that was merged outside the stages.** Such a work item counts as
