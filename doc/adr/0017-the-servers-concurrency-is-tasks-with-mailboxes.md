@@ -69,8 +69,9 @@ And of 2026-12-16:
   owns, and its owner waits for that end through a `JoinSet`. The closed
   channel is the sentinel.
 - **A task of the logs that panics stops the server.** These tasks are
-  each log's writer and projection and the index of the units, which own
-  state, and the unit starter. The server reports every such panic from the tasks' join
+  the writer and the projection of each log, which "The logs" describes, the
+  index of the units, and the unit starter. All but the unit starter own
+  state. The server reports every such panic from the tasks' join
   errors. A panic in a
   request ends that request alone.
 
@@ -196,9 +197,9 @@ route that reads it.
 - Each log has two tasks, and the server has one index task and one unit
   starter, for the life of the server.
 - Each fold of a unit's log copies one summary into the index.
-- Where runs of two stages are unfinished and the older one is picked up, as
-  a merge after a build that crashed, a list shows the newer one until it
-  ends.
+- A list shows only the unfinished run that started last. A unit can have
+  two, because a crash left one. When work goes on in the older one, the
+  list still shows the newer one until that ends.
 - Every write to one log waits behind the one before it, and a request
   waits for the fold of its own event.
 - A mailbox has no bound, by the owner's rule that clients behave.
