@@ -831,9 +831,9 @@ proptest! {
         // 4. We collect the texts, with that of the unit without a work item,
         //    that of a step that is not built, the stage's part of the
         //    introduction to a run, the text on a missing setting, the shared
-        //    rules and the errors of a call, and check that no two are equal. Each template names its
-        //    file by hand, and two templates that name one file by mistake
-        //    give one text.
+        //    rules and the errors of a call, and check that no two are equal.
+        //    Each template names its file by hand, and two templates that name
+        //    one file by mistake give one text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
         let mut state = RunState::default();
@@ -1541,8 +1541,8 @@ enum BrokenStep {
 /// A stage whose definition holds a defect in each step that leads
 /// somewhere, except `ToToldApart` and `ToToldApartReversed`, which pin that
 /// no defect is found, and `NotBuilt`, whose transition its content leaves
-/// out. The text of `AsksForModel` holds a defect too. Its repository state is the initial step of a run.
-/// Its list of keys names `word` twice.
+/// out. The text of `AsksForModel` holds a defect too. The stage's repository
+/// state is the initial step of a run, and its list of keys names `word` twice.
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
