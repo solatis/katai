@@ -21,16 +21,17 @@ fn fold<L: Folds>(c: LogCursor<L>, s: L::State) -> (LogCursor<L>, L::State, Opti
 }
 
 /// Runs the projection task of one log, which begins with `cursor` and
-/// `state` as a load left them. Each time the synced offset moves, it reads
-/// the log to its end, folds the new lines into the state, hands the state to
-/// `on_fold` and publishes the offset. After a read that fails it publishes
-/// the error and does not call `on_fold`. It answers each query of its
-/// mailbox with `Folds::answer`. It ends once every sender of the synced
-/// offset is gone, it read after the last publish, and its mailbox is closed
-/// and empty. That last read is not tried again. Where it fails, the state
-/// ends short of the last synced offset, and the next start of the server
-/// reads the rest. Every task of the logs ends with the warning it leaves,
-/// and a projection leaves none, so it returns `None`.
+/// `state` as a load left them. Each time the synced offset is published, also
+/// where it did not move, it reads the log to its end, folds the new lines
+/// into the state, hands the state to `on_fold` and publishes the offset.
+/// After a read that fails it publishes the error and does not call `on_fold`.
+/// It answers each query of its mailbox with `Folds::answer`. It ends once
+/// every sender of the synced offset is gone, it read after the last publish,
+/// and its mailbox is closed and empty. That last read is not tried again.
+/// Where it fails, the state ends short of the last synced offset, and the
+/// next start of the server reads the rest. It returns `None`, because the
+/// tasks share one return type, the warning of a writer, and a projection has
+/// no warning.
 pub async fn run_projection<L: Folds>(
     mut cursor: LogCursor<L>,
     mut state: L::State,
