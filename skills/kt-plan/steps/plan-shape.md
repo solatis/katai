@@ -290,12 +290,15 @@ sketch" above, and carries four lines:
 
 A property test names in its sketch what is drawn and what holds for each
 drawn value. An example test names in its sketch why a generator
-would rarely draw its case, or why its scenario is hard to simulate, as
-rule 9 of `tests.md` says. A new case in an existing structure of tests names that
-structure instead of a new shape. A behavior the change adds and no test
-of the plan reaches is named below the blocks with the reason, such as
-"the exit code: only the process shows it, and the repository has no
-end-to-end tests". The first test of a kind the repository does not have
+would rarely draw its case, why its scenario is hard to simulate, or that
+its input is a real sample, a file kept from an earlier version of a
+stored format, or a fixed defect, as rule 9 of `tests.md` says. A new case
+in an existing structure of tests names that structure instead of a new
+shape. A behavior the change adds and no test of the plan reaches is named
+below the blocks with the reason, such as "the exit code: only the process
+shows it, and the repository has no end-to-end tests" or "a mail server
+that hangs up in the middle of a message: a test needs a fake server, and
+the case is rare". The first test of a kind the repository does not have
 is a Rationale row marked `proposal`.
 
 `check_steps.py --plan` checks the form: the heading, the four lines of
