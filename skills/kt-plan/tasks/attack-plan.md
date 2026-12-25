@@ -61,8 +61,6 @@ You open no other part of the standards, no other plan and no seed report.
 - Something in the tree that the plan contradicts, at its `path:line`.
 - A behavior of the Outcome that no entry of the Tests part pins. Name a
   defect in that behavior that every sketched test would pass.
-- An entry of the Tests part whose behavior a lower kind reaches, with the
-  interface in the tree that reaches it.
 - A commit of the Commits section that assumes what no earlier commit
   delivers.
 
