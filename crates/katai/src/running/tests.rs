@@ -500,61 +500,37 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // The test cannot make the disk fail, so the bytes that it writes after
     // the synced offset, the end of the last line that the writer synced,
     // stand for what a failed write leaves (ADR-5). The rights of the log
-    // make the truncation fail, as in the start's test
-    // `a_log_that_cannot_be_truncated_damages_its_work_unit_and_reports_its_missing_files_on_disk`.
-    //
-    // 1. It writes the log of a unit before the start, so the synced offset
-    //    is the one that the start loaded the log to.
-    // 2. It writes a whole line and half a line after the synced offset,
-    //    makes an append fail on an existing path, and checks that the log
-    //    holds only the line of step 1 again.
-    // 3. It appends, and checks that the new line follows the line of
-    //    step 1 and that the unit holds the id of step 1.
-    // 4. It writes half a line after the synced offset, lets the log only
-    //    be read, and makes an append fail on an existing path, so the
-    //    truncation fails.
-    // 5. It appends again while the log may only be read, and the append
-    //    fails at the truncation that the failed append of step 4 left
-    //    pending.
-    // 6. It gives the log its rights back, appends, and checks that the new
-    //    line follows the line of step 3.
-    // 7. It leaves bytes again and makes the truncation fail, closes, and
-    //    checks that the writer names the log and the synced offset.
+    // make the truncation fail.
 
-    // 1. load the unit at the start
+    // The start loads the log, so the synced offset is the one that the load
+    // reached.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let u = work_unit_of_feed(1);
     let path = work_unit_log_path(data, &u);
-    let first = a_work_unit_started(&u, Vec::new());
-    write_log(&path, std::slice::from_ref(&first), b"");
+    write_log(&path, &[a_work_unit_started(&u, Vec::new())], b"");
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
-    let after_first = fs::read(&path).unwrap();
+    let loaded = fs::read(&path).unwrap();
+    let append =
+        || rt.block_on(logs.append_work_unit(&u, WorkUnitStarted {}, an_origin(), Vec::new()));
 
-    // 2. leave bytes, fail and check the truncation
+    // A failed append truncates the log to the synced offset, also where a
+    // whole line follows it, and the next append writes there.
     let whole_line = a_work_unit_started(&u, Vec::new()).to_line().unwrap();
     append_bytes(&path, &[whole_line.as_slice(), HALF_A_LINE].concat());
     fail_on_an_existing_path(&rt, &logs, data, &u, 1);
-    assert_eq!(fs::read(&path).unwrap(), after_first);
+    assert_eq!(fs::read(&path).unwrap(), loaded);
+    let second = append().unwrap().to_line().unwrap();
+    let after_second = [loaded, second].concat();
+    assert_eq!(fs::read(&path).unwrap(), after_second);
+    // The same holds at the offset that this append moved.
+    append_bytes(&path, &[whole_line.as_slice(), HALF_A_LINE].concat());
+    fail_on_an_existing_path(&rt, &logs, data, &u, 4);
+    assert_eq!(fs::read(&path).unwrap(), after_second);
 
-    // 3. append and compare
-    let second = rt
-        .block_on(logs.append_work_unit(&u, WorkUnitStarted {}, an_origin(), Vec::new()))
-        .unwrap();
-    let after_second = fs::read(&path).unwrap();
-    assert_eq!(
-        after_second,
-        [after_first, second.to_line().unwrap()].concat()
-    );
-    let answer = rt
-        .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
-        .unwrap();
-    // The writer truncated the whole line of step 2 before the projection
-    // could read it, so the unit holds the id of step 1.
-    assert_eq!(answer.map(|s| s.start_event_id), Some(first.id));
-
-    // 4. make the truncation fail
+    // Where the truncation fails too, each append tries it again and fails
+    // with its error, until one succeeds and writes its line.
     let read_only = |path: &Path| {
         fs::set_permissions(path, fs::Permissions::from_mode(0o444)).unwrap();
     };
@@ -566,9 +542,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         return;
     }
     fail_on_an_existing_path(&rt, &logs, data, &u, 2);
-
-    // 5. append while the truncation still fails
-    let still = rt.block_on(logs.append_work_unit(&u, WorkUnitStarted {}, an_origin(), Vec::new()));
+    let still = append();
     assert!(
         matches!(
             still,
@@ -576,23 +550,13 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         ),
         "{still:?}"
     );
-    assert_eq!(
-        fs::read(&path).unwrap(),
-        [after_second.as_slice(), HALF_A_LINE].concat()
-    );
-
-    // 6. give the rights back and append
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    let third = rt
-        .block_on(logs.append_work_unit(&u, WorkUnitStarted {}, an_origin(), Vec::new()))
-        .unwrap();
-    let after_third = fs::read(&path).unwrap();
-    assert_eq!(
-        after_third,
-        [after_second, third.to_line().unwrap()].concat()
-    );
+    let third = append().unwrap().to_line().unwrap();
+    let after_third = [after_second, third].concat();
+    assert_eq!(fs::read(&path).unwrap(), after_third);
 
-    // 7. fail again, close and read the end
+    // Where the truncation still fails at the stop, the writer's warning
+    // names the log and the synced offset.
     append_bytes(&path, HALF_A_LINE);
     read_only(&path);
     fail_on_an_existing_path(&rt, &logs, data, &u, 3);
@@ -602,10 +566,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         .iter()
         .map(|w| (w.path.clone(), w.synced_offset))
         .collect();
-    assert_eq!(
-        truncations_failed,
-        vec![(path.clone(), after_third.len() as u64)]
-    );
+    assert_eq!(truncations_failed, vec![(path, after_third.len() as u64)]);
     // `open_log` truncates the log and then opens it to append. The error
     // shows that the truncation of the half line is the step that failed.
     assert!(

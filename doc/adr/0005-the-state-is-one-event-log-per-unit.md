@@ -547,7 +547,10 @@ how a file is written.
 - The tests of the log run on real files in a temporary folder, and
   curated logs in the repository show the named cases, such as a log that
   was truncated in the middle of a line (owner, 2026-12-11). A write or a sync
-  that fails while the program runs has no test (owner, 2026-12-11).
+  that fails while the program runs has no test (owner, 2026-12-11). Two
+  tests show how the writer truncates the log after a failed append. They
+  cannot make the disk fail, so they put the bytes that a failed write
+  leaves into the log themselves.
 - **A copy of the data folder is right only where nothing wrote while it
   was made**: the server stopped and no session at work, or a snapshot of
   the filesystem. A copy of a running folder can hold an event without
