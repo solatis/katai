@@ -19,6 +19,10 @@ document adds these words:
 - **The landing order** of a unit's work items is the order in which the
   brief lists them, and their pull requests land in that order. A work
   item that needs the code of another one comes after it.
+- **The head** of a pull request is the last commit of its branch. A head
+  is green where all its checks passed, and red where one failed. Where the
+  checks are not on GitHub, every head counts as green in the map below
+  ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The local note** is a repository's note of the facts of its workflow,
   which the agent edits freely. `architecture.md` shows where it lies.
 - **The linter** is the command `katai lint`. It reads a plan, a Markdown
@@ -47,14 +51,14 @@ pull request.
 The program holds this table once. It is the workflow: the order of the
 stages, and for each status of a unit the stage that the unit waits for.
 
-| #   | Stage           | Purpose                                                                                          | Starts when                                                                                                                                                                                                                                           | Hands to the next stage                                                                                                                  |
-| --- | --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that is asked at `setup` is missing. Or the owner types it.                                                                                                                                                              | The settings. It then goes back to the stage that was started.                                                                           |
-| 1   | `seed`          | Turns the owner's words into work items whose open choices are settled.                          | The owner types `katai-start` with a piece of work, or `katai-start-next` for work from the backlog.                                                                                                                                                  | The brief, `brief.md`, with the status `seeded`.                                                                                         |
-| 2   | `plan`          | Writes one plan per work item, checks it, and gets the owner's approval.                         | The brief is `seeded`. Or it is `planned`, and the unit has no work item, or one without an approved plan.                                                                                                                                            | One plan per work item with the status `approved`. The brief is `planned`.                                                               |
-| 3   | `build`         | Builds each work item on its branch, opens its pull request, and gets the owner's review.        | Every work item is at least `approved`. Before the lessons are recorded, one of them is also neither `merged` nor `reviewed` with a green head, or the lessons are not written yet. Once the lessons are recorded, a work item is back at `approved`. | One pull request per work item, `reviewed`, with green CI. The lessons are `waiting`. After a repair: the work item is `reviewed` again. |
-| 4   | `retrospective` | Records the lessons of the unit from the owner's remarks on its reviews.                         | The lessons are `waiting`, and every work item is `merged`, or `reviewed` with a green head.                                                                                                                                                          | `lessons.md` with the status `recorded`.                                                                                                 |
-| 5   | `merge`         | Lands each pull request and closes its ticket.                                                   | The lessons are `recorded`, every work item is `reviewed` or `merged`, and one is not yet `merged`, whatever the checks say.                                                                                                                          | Every work item is `merged`, and nothing follows. For a complicated repair: a work item back at `approved`.                              |
+| #   | Stage           | Purpose                                                                                          | Starts when                                                                                                                                                                                                                                                          | Hands to the next stage                                                                                                                  |
+| --- | --------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that is asked at `setup` is missing. Or the owner types it.                                                                                                                                                                             | The settings. It then goes back to the stage that was started.                                                                           |
+| 1   | `seed`          | Turns the owner's words into work items whose open choices are settled.                          | The owner types `katai-start` with a piece of work, or `katai-start-next` for work from the backlog.                                                                                                                                                                 | The brief, `brief.md`, with the status `seeded`.                                                                                         |
+| 2   | `plan`          | Writes one plan per work item, checks it, and gets the owner's approval.                         | The brief is `seeded`. Or it is `planned`, and the unit has no work item, or one without an approved plan.                                                                                                                                                           | One plan per work item with the status `approved`. The brief is `planned`.                                                               |
+| 3   | `build`         | Builds each work item on its branch, opens its pull request, and gets the owner's review.        | Every work item is at least `approved`, and one of these holds. The lessons are not written yet. The lessons are `waiting`, and a work item is not `merged` and not `reviewed` with a green head. The lessons are `recorded`, and a work item is back at `approved`. | One pull request per work item, `reviewed`, with green CI. The lessons are `waiting`. After a repair: the work item is `reviewed` again. |
+| 4   | `retrospective` | Records the lessons of the unit from the owner's remarks on its reviews.                         | The lessons are `waiting`, and every work item is `merged`, or `reviewed` with a green head.                                                                                                                                                                         | `lessons.md` with the status `recorded`.                                                                                                 |
+| 5   | `merge`         | Lands each pull request and closes its ticket.                                                   | The lessons are `recorded`, every work item is `reviewed` or `merged`, and one is not yet `merged`, whatever the checks say.                                                                                                                                         | Every work item is `merged`, and nothing follows. For a complicated repair: a work item back at `approved`.                              |
 
 ```
 setup (once per repository, and again where a setting is missing)
@@ -289,8 +293,8 @@ request, in the same order.
   merged. So the repair is written at `implement`, checked by `verify` and
   pushed by `open-pr`. After the `open-pr`, `at CI` holds, and a session
   that takes over after a crash goes on there.
-- A repair that departs from the plan is asked at `implement`, as every
-  deviation is. The answer goes into the plan before any code changes, and
+- A complicated repair departs from the plan, so the build asks the owner
+  about it at `implement`, as about every deviation. The answer goes into the plan before any code changes, and
   the plan gets no review of its own. The owner reviews the pull request
   again.
 - A work item whose pull request is already merged counts as built and
@@ -357,6 +361,10 @@ that is ready.
   For a complicated one the work item goes back to `approved`, because the
   approval of its plan still stands, and the owner reviews the pull request
   again after the build's repair.
+- After `withdraw-approval` the whole unit waits for the build, also its
+  other pull requests. Those that were ready have landed by then, because
+  the run takes `land` before `fix-failed-checks`. The merge that follows
+  the repair takes up the rest.
 - `start` begins at `queue`, except where a pull request landed and
   `complete` has not run for its work item, as the next point says.
 - `complete` has no guard, so every work item reaches it, whichever of
