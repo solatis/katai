@@ -41,9 +41,14 @@ const MAX_WORK_UNIT_NUMBER: u32 = 1_000_000;
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
 /// Draws the main checkout's path `path`, which has no letter outside
-/// ASCII, with the case of each letter drawn.
+/// ASCII, with the case of each letter drawn. Half of the spellings are in
+/// lower case, so that two spellings of one path are often the same.
 pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainCheckoutPath> {
-    prop::collection::vec(any::<bool>(), path.len()).prop_map(move |upper| {
+    let upper = prop_oneof![
+        Just(vec![false; path.len()]),
+        prop::collection::vec(any::<bool>(), path.len()),
+    ];
+    upper.prop_map(move |upper| {
         let spelled: String = path
             .chars()
             .zip(upper)
@@ -694,7 +699,9 @@ proptest! {
         // some logs with an unfinished end, and starts twice.
         //
         // 1. It writes the root log, with the events of the
-        //    repositories in a drawn order, and the log of each unit.
+        //    repositories in a drawn order, and the log of each unit. A
+        //    root log without a byte is not written, as at the first start
+        //    of a user.
         // 2. It starts and compares the state with what it drew.
         // 3. It starts again. The first start truncated each unfinished
         //    end, so the second one finds nothing to truncate and changes
@@ -702,8 +709,8 @@ proptest! {
 
         // 1. write the logs
         let tmp = TempDir::new().unwrap();
-        // The data folder is not there yet, and the write of the first
-        // log makes it.
+        // The data folder is not there yet. The write of the first log
+        // makes it, or the start where no log is written.
         let data = tmp.path().join("data");
         // The first flag is the one of the root log, and the
         // flags are used again from their start where they run out.
@@ -713,6 +720,9 @@ proptest! {
             // The list of flags holds one at least, so it always gives a
             // next one.
             let end = unfinished.next().unwrap_or_default();
+            if events.is_empty() && end.is_empty() {
+                return;
+            }
             write_log(&path, events, end);
             if !end.is_empty() {
                 with_unfinished_end.insert(path);
@@ -1120,6 +1130,19 @@ fn next_work_unit_number_at_its_boundaries() {
     let rows = [
         ("no unit", Vec::new(), 1),
         ("a unit 4", keys_of("feed-518cce", [4]), 5),
+        // The name of a unit's folder has four digits up to 9999, and the
+        // numbers go on after it. As texts, `9999` sorts after `10000`.
+        (
+            "a number of five digits",
+            keys_of("feed-518cce", [9_999, 10_000]),
+            10_001,
+        ),
+        // The units of another repository change nothing.
+        (
+            "a higher number in another repository",
+            [keys_of("feed-518cce", [4]), keys_of("shop-0a1b2c", [9])].concat(),
+            5,
+        ),
         // No number follows the highest one, so the next number stays at
         // it, and the claim of its folder then fails.
         (
