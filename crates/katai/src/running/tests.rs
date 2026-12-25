@@ -1195,8 +1195,8 @@ proptest! {
         // The test keeps the expected summary of each unit from what it
         // drew, and asks for the lists after each event that it records.
         //
-        // 1. We start a unit in each repository of the list, start a run in
-        //    it and append its drawn steps. The drawn steps name a run that
+        // 1. We start a unit for each entry of `LISTED_REPOSITORIES`, start a
+        //    run in it and append its drawn steps. The drawn steps name a run that
         //    does not exist and any stage, so each gets the id and the stage
         //    of the unit's run.
         // 2. We stop the server and start it again on the same files. The
@@ -1208,7 +1208,7 @@ proptest! {
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
 
-        // 1. record the events
+        // 1. start the units and append their steps
         let mut expected = BTreeMap::new();
         let mut run_ids = Vec::new();
         for (name, steps) in LISTED_REPOSITORIES.into_iter().zip(steps_by_unit) {
@@ -1629,8 +1629,8 @@ fn a_start_whose_claim_fails_names_the_claim_and_starts_no_tasks_on_disk() {
 
 #[test]
 fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
-    // This test is an example, because the case is one fixed order of steps. The test
-    // calls `serve_work_unit_start` itself and not through the unit
+    // This test is an example, because the case is one fixed order of steps.
+    // The test calls `serve_work_unit_start` itself and not through the unit
     // starter, because it could not know whether the unit starter has taken
     // the message when it closes.
     //
