@@ -255,7 +255,6 @@ proptest! {
             1..=4,
         ),
         with_passing_checks in drawn_passing_checks(),
-        other_with_passing_checks in drawn_passing_checks(),
     ) {
         let work_items: Vec<_> = ["a", "b", "c", "d"]
             .into_iter()
@@ -271,9 +270,9 @@ proptest! {
         } else {
             Some(WorkflowStage::Merge)
         };
-        // Two drawn sets give the same stage, so the checks do not decide it.
+        // `expected` reads no checks, so the drawn checks must not change the
+        // stage.
         prop_assert_eq!(current_stage(&u, &with_passing_checks), expected);
-        prop_assert_eq!(current_stage(&u, &other_with_passing_checks), expected);
     }
 
     #[test]
