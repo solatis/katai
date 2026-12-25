@@ -6,10 +6,10 @@
 //! also refuses a run for a unit that has no work item.
 //! It declares three settings of different kinds: the base branch, which
 //! three scopes may give, the model of the role `judge`, which only the user
-//! gives, and the order of the milestones, which the step that needs it asks
-//! for. The other two are for the stage `setup` to ask, which katai does not
-//! have yet. `Ask` asks for the order of the
-//! milestones where it is missing. No step looks up one of the other two.
+//! gives, and the order of the milestones, which the repository gives. `Ask`
+//! asks for the order of the milestones where it is missing. The other two are
+//! for the stage `setup` to ask, which katai does not have yet, and no step
+//! looks them up.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
@@ -397,14 +397,14 @@ fn ask_definition() -> StepDefinition<TestStage> {
         },
         transitions: vec![
             // The text on the missing setting stands in place of the step's
-            // own, so the only way on is back to this step, which then prints
-            // its own text (ADR-19). By the time of that call the setting is
-            // recorded and this transition is gone, so the step engine answers
-            // the call as a repeat of the step.
+            // own, so the only way on is back to this step (ADR-19).
             StepTransition {
                 label: "the setting is recorded",
                 to: Destination::Fixed(TestStep::Ask),
                 options: WORK_ITEM_OPTIONS,
+                // Once the setting is recorded, the run no longer offers this
+                // transition, so the step engine answers the call as a repeat
+                // of the step.
                 values: |cx| work_item_values(cx).filter(|_| lacks_milestone_order(cx)),
             },
             StepTransition {
