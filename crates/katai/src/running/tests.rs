@@ -1302,13 +1302,15 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
 
 #[test]
 fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
-    // The test runs the projection alone. With the wrong order, a list would
-    // miss an append only where its message reached the index before the
-    // summary did, which a test cannot bring about.
+    // The test runs the projection alone, because a test through a list would
+    // mostly pass with the wrong order too. The list misses an append only
+    // when it reaches the index before the summary does, and a test cannot
+    // force that.
     let u = work_unit_of_feed(1);
     let line = a_work_unit_started(&u, Vec::new()).to_line().unwrap();
     let end = line.len() as u64;
     let unknown_kind = a_changed_line(&u, "work_unit_started", "no_such_kind");
+    // Each case ends with the published offset and whether an error stands.
     let cases = [
         ("a read that succeeds", line, vec![(true, 0)], (end, false)),
         // The state stays as it was, so there is no call.
