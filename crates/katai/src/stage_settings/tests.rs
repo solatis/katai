@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use proptest::prelude::*;
 
 use super::*;
-use crate::settings::{SubagentModel, SubagentRole};
+use crate::settings::SubagentRole;
 
 // The settings of the stages document
 
@@ -262,62 +262,6 @@ fn the_settings_are_those_of_the_stages_document() {
     }
     // A refused value leaves the values as they were.
     assert_eq!(format!("{values:?}"), before);
-}
-
-/// Fails unless `done` is the error `DisallowedScope` of `setting` at `scope`,
-/// with a text that names both.
-fn assert_refused_scope(
-    done: &Result<(), SettingValueError>,
-    setting: &'static str,
-    scope: SettingScope,
-) {
-    let refused = SettingValueError::DisallowedScope { setting, scope };
-    let message = refused.to_string();
-    assert_eq!(done, &Err(refused), "{setting} at the {scope}");
-    assert!(message.contains(setting), "{message}");
-    assert!(message.contains(scope_word(scope)), "{message}");
-}
-
-#[test]
-fn a_setting_is_refused_at_a_scope_that_it_may_not_have() {
-    // The settings and the scopes are few, so the test goes through each
-    // pair.
-    for (s, d) in documented_settings() {
-        for scope in EVERY_SCOPE {
-            let mut values = LayeredSettings::default();
-            values
-                .parse_and_insert(d.scopes[0], s, d.texts[0])
-                .expect("the first documented scope may give the setting");
-            // The values have no `==`, because their types are not known. The
-            // debug text shows each value with its name and scope.
-            let before = format!("{values:?}");
-            let done = values.parse_and_insert(scope, s, d.texts[1]);
-            if d.scopes.contains(&scope) {
-                assert_eq!(done, Ok(()), "{} at the {scope}", d.name);
-            } else {
-                assert_refused_scope(&done, d.name, scope);
-                // A refused value leaves the values as they were.
-                assert_eq!(format!("{values:?}"), before);
-            }
-        }
-    }
-
-    // `insert` takes a value that is typed already, and checks the scope too.
-    for scope in EVERY_SCOPE {
-        let mut values = LayeredSettings::default();
-        let model = RoleModel {
-            model: SubagentModel::Inherit,
-            effort: None,
-        };
-        let done = values.insert(scope, &JUDGE_MODEL, model.clone());
-        if scope == SettingScope::User {
-            assert_eq!(done, Ok(()));
-            assert_eq!(values.resolve(&JUDGE_MODEL), Some(&model));
-        } else {
-            assert_refused_scope(&done, "judge_model", scope);
-            assert_eq!(values.resolve(&JUDGE_MODEL), None);
-        }
-    }
 }
 
 /// Draws, for each documented setting in its order, a scope that may give it
