@@ -86,9 +86,10 @@ adapter's own, with which it asks for a session's next message, and no
 session runs it
 ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 
-Every command names a thing first and what is done to it second, as `gh`
-does (owner, 2026-12-08, who picked "Thing first"). The commands of a
-session are two groups.
+A command names a thing first and what is done to it second, as `gh`
+does (owner, 2026-12-08, who picked "Thing first"). The commands on katai
+itself, such as `katai status` and `katai serve`, name no thing. The commands
+of a session are two groups.
 
 Messages and units, which are general purpose (owner, 2026-12-08, who
 picked the words "Thread, message, reply", and 2026-12-22, who renamed
@@ -158,7 +159,7 @@ which anyone can print:
 katai step <stage> start [--work-unit <work-unit>] [--<option> <value>]...
                                                  start or resume a run, and print the step that it is at
 katai step <stage> <step> [--work-unit <work-unit>] [--<option> <value>]...
-                                                 print that step, as the command of a transition names it
+                                                 print that step; the step before it prints this command
 katai status                                     the server that it reached, with its address,
                                                  katai version, API version and data folder,
                                                  the calling session as the server received it,
@@ -329,10 +330,10 @@ with the session").
   the first line of the parser's message. Rejected by the owner, who
   picked "Keep the parser's block" (2026-12-15): its usage text helps the
   person who mistyped.
-- Two ways to name a unit, an option for a unit with work items beside a
-  bare `<thread>` for any other, each a fault where the other was meant,
-  and "thread" for the container beside "unit" for a thread with work
-  items. Rejected by the owner, who picked one option and then "Docs and
+- Two ways to name a unit. An option named a unit with work items, a bare
+  `<thread>` named any other, and each was a fault where the other was
+  meant. "Thread" was then the word for the container, and "unit" the word
+  for a thread with work items. Rejected by the owner, who picked one option and then "Docs and
   code" for the one word "unit" (2026-12-22). What he gives up: no command
   refuses a number where the session meant another unit, except a post
   outside a stage into a unit of a stage.
