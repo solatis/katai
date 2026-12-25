@@ -80,13 +80,14 @@ it is never dropped.
    what sank it, so that a later change that reopens it knows what it must
    answer.
    "Cost" is what the end state lacks or must now keep, such as a
-   limitation, a slower path or a rule the code must keep, and a risk of the
-   path that no test pins, such as a replacement that may answer
-   differently. What rule 15 of `code.md` says keeps nothing is no reason
-   and no cost. Put here everything the conversation established that the
-   code will not show: a dependency's defect, an owner preference, a
-   reversal of an earlier rule. A decision another plan of the unit also
-   rests on is a row here too, worded the same.
+   limitation, a slower path, a rule the code must keep or the types and
+   functions that exist only for this decision, and a risk of the path that
+   no test pins, such as a replacement that may answer differently. What
+   rule 15 of `code.md` says keeps nothing is no reason and no cost. Put
+   here everything the conversation established that the code will not show:
+   a dependency's defect, an owner preference, a reversal of an earlier
+   rule. A decision another plan of the unit also rests on is a row here
+   too, worded the same.
 3. Verified facts. What you checked against dependencies, a library's
    documentation, a running tool or the documents, each with its evidence
    (`path:line`, a commit, a command's output, a dated session), so the
