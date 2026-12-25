@@ -98,9 +98,11 @@ walkthrough, and notes at single lines.
     another comment too long to read as one paragraph, gives each subject a
     paragraph or a list item of its own. No ratio of comment lines to code
     lines applies.
-11. Tests follow these rules like any other code. A test that moves the
-    system through several states before it checks the result gets a
-    walkthrough of its scenario. A check whose expected value is not obvious
+11. Tests follow these rules like any other code. A test tells its scenario
+    in notes at the lines that set up, change or check a state. Above them
+    stand at most two sentences on what is tested and why, and a numbered
+    walkthrough only where a later step relies on an earlier one in a way
+    that those notes cannot show. A check whose expected value is not obvious
     gets a note that says why the value is right.
 12. Constants say where they came from, and impossible branches say why they
     are impossible. A construct that looks wrong says which alternative was
