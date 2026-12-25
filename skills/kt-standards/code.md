@@ -34,7 +34,12 @@ wins.
    the outcome of its own input or output, such as a retry or the end of a
    file, and a function that composes may branch to route a result.
    Neither computes the answer to the problem. Its length does not decide
-   whether a function is split.
+   whether a function is split. A function whose one job is to store or to
+   send gets a finished value: a check, a search or a collection that
+   prepares the value runs before the call. It runs inside only where two
+   calls at once would otherwise lose data or leave a wrong state, which a
+   note names; the same short work done twice, or a line written twice, is
+   no such harm.
 5. Each branch of a function is reached by an input the function can get. A
    branch for a case that cannot happen says why it cannot, and a branch
    that nothing reaches is deleted.
