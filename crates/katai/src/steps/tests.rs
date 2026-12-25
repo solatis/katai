@@ -1330,7 +1330,7 @@ proptest! {
         parts.extend(
             work_unit_number
                 .into_iter()
-                .flat_map(|n| [format!("unit {n}."), format!("`--work-unit {n}`")]),
+                .flat_map(|n| [n.to_string(), format!("`--work-unit {n}`")]),
         );
         parts.extend([TestStage::frame(), title.clone()]);
         parts.extend(content.texts.iter().cloned());
