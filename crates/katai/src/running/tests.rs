@@ -1298,27 +1298,29 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
 
 #[test]
 fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
-    // This test is an example, because the order of the two is one case, and a
-    // read that fails is another. It runs the projection alone, because
-    // through a list the wrong order would show only where the list overtakes
-    // the summary.
-    let tmp = TempDir::new().unwrap();
+    // The test runs the projection alone, because through a list the wrong
+    // order would show only where the list overtakes the summary.
     let u = work_unit_of_feed(1);
-    let path = work_unit_log_path(tmp.path(), &u);
-    write_log(&path, &[a_work_unit_started(&u, Vec::new())], b"");
-    let end = fs::metadata(&path).unwrap().len();
-    let (calls, status) = run_projection_once(path, u);
-    assert_eq!(calls, [(true, 0)]);
-    assert!(status.error.is_none() && status.offset == end, "{status:?}");
-
-    // A read that fails leaves the state as it was, so there is no call.
-    let u = work_unit_of_feed(2);
-    let path = work_unit_log_path(tmp.path(), &u);
-    let line = a_changed_line(&u, "work_unit_started", "no_such_kind");
-    write_log(&path, &[], &line);
-    let (calls, status) = run_projection_once(path, u);
-    assert_eq!(calls, []);
-    assert!(status.error.is_some() && status.offset == 0, "{status:?}");
+    let line = a_work_unit_started(&u, Vec::new()).to_line().unwrap();
+    let end = line.len() as u64;
+    let unknown_kind = a_changed_line(&u, "work_unit_started", "no_such_kind");
+    let cases = [
+        ("a read that succeeds", line, vec![(true, 0)], (end, false)),
+        // The state stays as it was, so there is no call.
+        ("a read that fails", unknown_kind, vec![], (0, true)),
+    ];
+    for (name, log, expected_calls, expected_status) in cases {
+        let tmp = TempDir::new().unwrap();
+        let path = work_unit_log_path(tmp.path(), &u);
+        write_log(&path, &[], &log);
+        let (calls, status) = run_projection_once(path, u.clone());
+        assert_eq!(calls, expected_calls, "{name}");
+        assert_eq!(
+            (status.offset, status.error.is_some()),
+            expected_status,
+            "{name}: {status:?}"
+        );
+    }
 }
 
 /// The paths of the drawn artifacts, each with the extension that its kept
