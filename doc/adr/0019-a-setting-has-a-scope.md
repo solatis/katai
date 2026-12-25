@@ -179,9 +179,9 @@ which only the seed read, or it was asked again and kept nowhere:
 - No command takes a key out of a file or adds a paragraph to a text, and a
   wrong setting is taken out by hand. The first stage that needs one of the
   two brings it.
-- `rule_conflict_resolutions` and `public_api_consumers` are texts with one
-  paragraph per answer, so a set of one of them passes the earlier paragraphs
-  too. The printed old value lets a session put them back, and where the
+- `rule_conflict_resolutions` and `public_api_consumers` each hold several
+  answers, one per paragraph. A set replaces the whole text, so it has to pass
+  the earlier paragraphs too. The printed old value lets a session put them back, and where the
   answer of the command never arrives, the old text is lost.
 - A command that ran into the time limit of its request reports a failure,
   and the server may still write its values.
