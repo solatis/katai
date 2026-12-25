@@ -21,9 +21,11 @@ use crate::slug::drawn_slug;
 pub enum WorkItemStatus {
     /// Its plan is being written or waits for the owner.
     Draft,
-    /// The owner approved its plan.
+    /// The owner approved its plan. A work item returns to this status where
+    /// the merge withdraws the owner's approval of its pull request.
     Approved,
-    /// The owner approved the review of its pull request.
+    /// The owner approved the review of its pull request, or the pull request
+    /// was merged outside the stages.
     Reviewed,
     /// Its pull request landed.
     Merged,
