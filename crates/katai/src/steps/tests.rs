@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
 
 use clap::Parser as _;
 use proptest::prelude::*;
@@ -26,8 +25,8 @@ use super::{
     step_named,
 };
 use crate::adapter::{Capabilities, Capability};
-use crate::event::tests::drawn_value_text;
-use crate::folders::{MainCheckoutPath, repository_settings_path, resolve_folder};
+use crate::event::tests::{checkout_path_of, drawn_value_text};
+use crate::folders::repository_settings_path;
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
     JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, describe_expected_value,
@@ -926,10 +925,8 @@ proptest! {
 
 #[test]
 fn missing_setting_text_says_what_the_setting_takes_and_holds_a_command_that_the_cli_parses() {
-    // Any folder that exists serves as the checkout, because only the path
-    // below it counts.
-    let folder = resolve_folder(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
-    let checkout = MainCheckoutPath::from_resolved(folder);
+    // Any path serves as the checkout, because only the path below it counts.
+    let checkout = checkout_path_of("/a/feed");
     let path = repository_settings_path(&checkout);
     // The text writes the path with `/` on every system.
     let file = path
