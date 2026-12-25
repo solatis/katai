@@ -98,10 +98,10 @@ waits for its own replies, and the list of what waits names all of them.
 A session that runs no stage can post a message as well: a report, a
 question, a proposal to accept. It writes a Markdown document and runs
 `katai message post <file>`, which starts a new unit, or adds
-`--unit <unit>` to post into the unit of that number. Word of the owner's
-reply arrives in that session by itself, with the command that prints it.
-A session reads a unit with `katai unit view --unit <unit>` and
-`katai message view`. `katai unit list` lists the active units, and a
+`--work-unit <work-unit>` to post into the unit of that number. Word of the
+owner's reply arrives in that session by itself, with the command that prints
+it. A session reads a unit with `katai work-unit view --work-unit <work-unit>`
+and `katai message view`. `katai work-unit list` lists the active units, and a
 session that the owner told in words what to pick up finds its number
 there. Nothing restricts where a session does this.
 
