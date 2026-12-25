@@ -127,8 +127,8 @@ pub struct WorkUnitSummary {
     /// The work items in landing order, each with its latest status.
     pub work_items: Vec<WorkItem>,
     /// The latest status of the brief, or `None` where no event gave one. The
-    /// statuses of the brief, the lessons and the work items together say
-    /// which stage the unit waits for.
+    /// statuses in this summary are part of what decides which stage the unit
+    /// waits for.
     pub brief_status: Option<BriefStatus>,
     pub lessons_status: Option<LessonsStatus>,
     /// The unfinished run that started last, or `None` where the unit has no
@@ -166,11 +166,8 @@ impl WorkUnit {
                 .collect(),
             brief_status: latest_status(&self.brief_statuses),
             lessons_status: latest_status(&self.lessons_statuses),
-            // A unit has two unfinished runs when a crash left one and
-            // another stage started after it. The work is then mostly in the
-            // newer run. The state has no time of a run's latest event, so an
-            // older run that is picked up again is not shown until the newer
-            // one ends.
+            // After a crash left a run unfinished, another stage can start a
+            // newer one, and the work is then mostly in that one.
             unfinished_run: self.unfinished_runs().next().map(|r| UnfinishedRun {
                 stage: r.stage.clone(),
                 current_step: r.current_step.as_ref().map(|s| s.step.clone()),
