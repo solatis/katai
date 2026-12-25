@@ -387,7 +387,8 @@ pub enum StageDefect {
         name: &'static str,
     },
     /// A step asks for a missing setting that no repository may give, such as
-    /// a model. The answer to a missing setting is kept for the repository.
+    /// a model. The answer to a missing setting is kept for the repository. It
+    /// names no stage, because `format_missing_setting` gets only the setting.
     NotARepositorySetting { setting: &'static str },
 }
 
@@ -666,6 +667,8 @@ struct MissingSettingTemplate<'a> {
 /// Panics with `StageDefect::NotARepositorySetting` where a repository may not
 /// give `s`, because the printed command would be refused.
 pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
+    // `katai settings set` accepts the names of this same list, so the check
+    // and the command agree on which setting is refused.
     if !repository_setting_keys().any(|k| k.name == s.name) {
         panic_with_defect(&StageDefect::NotARepositorySetting { setting: s.name });
     }
