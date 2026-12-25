@@ -430,7 +430,8 @@ where one of them is missing at every scope. A setting that a step only
 finds it needs in the middle of a stage is asked at that step, with the
 `missing-setting` template, and `start` does not check it. The step then
 prints this template in place of its own text, and its only transition leads
-back to itself. Once the setting is recorded, the step prints its own text.
+back to itself. Once the setting is recorded, that call is a repeat of the
+step, which writes no event and prints the step's own text.
 
 | Setting                                                                             | Key                                                                                               | Type                                                                 | Scopes                      | Asked at                                                                                                                     | Read by                                        |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
