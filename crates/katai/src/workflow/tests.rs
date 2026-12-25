@@ -27,7 +27,9 @@ const MERGED: &[WorkItemStatus] = &[
     WorkItemStatus::Reviewed,
     WorkItemStatus::Merged,
 ];
-/// The statuses of a work item whose approval the merge withdrew.
+/// The statuses of a work item for which the merge withdrew the approval of
+/// its pull request. The approval of its plan stands, so it is `approved`
+/// again.
 const WITHDRAWN: &[WorkItemStatus] = &[
     WorkItemStatus::Draft,
     WorkItemStatus::Approved,
@@ -59,8 +61,9 @@ fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemState {
     }
 }
 
-/// Returns a run of `stage` that has not ended. Its id is read as JSON,
-/// because only the event of a start gives one.
+/// Returns a run of `stage` that has not ended. Its id and its checkout are
+/// read as JSON, because only the event of a start gives an id, and
+/// `resolve_folder` needs a folder that exists.
 fn unfinished_run(stage: WorkflowStage) -> Run {
     let id = serde_json::to_value(EventId::at(Timestamp::UNIX_EPOCH)).unwrap();
     Run {
@@ -140,6 +143,7 @@ fn each_combination_of_statuses_gives_its_stage() {
             &[],
             Some(WorkflowStage::Seed),
         ),
+        // A seed that ended without a brief can be started again in its unit.
         (
             "no brief, and the seed ended",
             work_unit_without_brief(vec![ended_run(WorkflowStage::Seed)]),
@@ -267,6 +271,7 @@ proptest! {
         } else {
             Some(WorkflowStage::Merge)
         };
+        // Two drawn sets give the same stage, so the checks do not decide it.
         prop_assert_eq!(current_stage(&u, &with_passing_checks), expected);
         prop_assert_eq!(current_stage(&u, &other_with_passing_checks), expected);
     }
@@ -289,6 +294,8 @@ proptest! {
             .filter(|(_, passes)| *passes)
             .map(|(i, _)| i.slug.clone())
             .collect();
+        // A unit without a brief has a stage only where a seed ran, so each
+        // drawn unit has a run of the seed.
         let u = work_unit(
             vec![ended_run(WorkflowStage::Seed)],
             brief.as_slice(),
@@ -305,6 +312,8 @@ proptest! {
             && lessons == Some(LessonsStatus::Recorded);
         let stage = current_stage(&u, &with_passing_checks);
         prop_assert_eq!(stage.is_none(), is_finished);
+        // No status leads to `setup`, so it is never the stage that the unit
+        // has.
         prop_assert_ne!(stage, Some(WorkflowStage::Setup));
     }
 }
