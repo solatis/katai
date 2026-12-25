@@ -195,9 +195,9 @@ fn parse_assignment(text: &str) -> Result<(String, String), String> {
         .ok_or_else(|| "it has no `=` between the setting and its value".to_owned())
 }
 
-/// Finds katai's paths from the folders that `o` names, the
-/// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a
-/// given path cannot be made absolute or the system names no folder.
+/// Finds katai's paths from the folders that `o` names, the variables
+/// `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails as `read_overrides`
+/// and `katai_paths` do.
 fn find_katai_paths(o: RawPathOverrides) -> Result<KataiPaths, FoldersError> {
     katai_paths(&read_overrides(o)?, find_system_folders().as_ref())
 }
@@ -241,16 +241,16 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
 fn discover_session_and_server(
     o: RawPathOverrides,
 ) -> Result<(Option<AgentSession>, DiscoveredServer), Box<dyn Error>> {
-    // A command with the variables of two agents is refused here, before it
-    // asks any server.
+    // Where the environment names a session of two coding agents, nothing
+    // tells which one calls, so the command fails before it asks a server.
     let caller = read_calling_session()?;
     let f = find_katai_paths(o)?;
     Ok((caller, discover_server(&f, REQUEST_TIMEOUT)?))
 }
 
-/// Runs `katai status` with the folders that `o` names. Fails with the
-/// error of the first step that fails: those of `discover_session_and_server`,
-/// the request, or the write of the lines.
+/// Runs `katai status` with the folders that `o` names. Fails as
+/// `discover_session_and_server` does, and where the request or the write of
+/// the lines fails.
 fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     let (caller, server) = discover_session_and_server(o)?;
     let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT)?;
@@ -295,6 +295,7 @@ fn format_setting_changes(r: &SetRepositorySettingsResponse) -> String {
         };
         format!("{}: {new_value} ({before})\n", c.key)
     });
+    // The path stands without escapes, so that it opens the file as printed.
     std::iter::once(format!("{}\n", r.settings_file))
         .chain(lines)
         .collect()
@@ -323,10 +324,10 @@ fn set_settings(
     Ok(())
 }
 
-/// Runs `katai serve` with the folders that `o` names: starts the
-/// server, prints what its start found and its address, and serves until
-/// Ctrl-C or until a task of the running logs panics, and prints what the tasks of the
-/// logs left. Fails with the error of the first step that fails.
+/// Runs `katai serve` with the folders that `o` names: starts the server,
+/// prints the warnings of the start and the address, serves until Ctrl-C or
+/// until a task of the running logs panics, and prints the warnings of the
+/// run. Fails with the error of the first step that fails.
 fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // We find katai's paths, start the server and then run it on a runtime
     // until Ctrl-C.
