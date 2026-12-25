@@ -113,6 +113,9 @@ mod steps;
 #[cfg_attr(test, allow(dead_code))]
 mod typed_key;
 mod word_enum;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod workflow;
 
 use std::error::Error;
 use std::io::{self, Write as _};
