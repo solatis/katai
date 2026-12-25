@@ -491,7 +491,7 @@ proptest! {
 enum WrongAssignment {
     /// No repository may give the name.
     UnknownName { name: String, value: String },
-    /// The call gives the setting two values, which it takes both.
+    /// The call gives the setting two values. Each alone would be right.
     SecondValue {
         name: &'static str,
         first: &'static str,
@@ -527,7 +527,7 @@ fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
         proptest::sample::select(other_documented()).prop_map(|d| d.name.to_owned()),
         Just("models.claude-code.judge.model".to_owned()),
     ]
-    .prop_filter("a repository may give the setting", |name| {
+    .prop_filter("the name has to be unknown to a repository", |name| {
         repository_documented().iter().all(|d| d.name != name)
     });
     let setting = || proptest::sample::select(repository_documented());
@@ -558,9 +558,18 @@ proptest! {
         at in any::<proptest::sample::Index>(),
         first_at in any::<proptest::sample::Index>(),
     ) {
+        // We build one call with a drawn mistake among right assignments, and
+        // expect the error of that mistake.
+        //
+        // 1. We take the right assignments without the setting of the
+        //    mistake, and check that they parse.
+        // 2. We put the mistake at a drawn position. For a second value, the
+        //    first one goes to a drawn position before it.
+        // 3. We add an unknown name at the end. The error is still that of the
+        //    drawn mistake, because the first one of a call is reported.
+
+        // 1. take the right assignments
         let pair = |name: &str, text: &str| (name.to_owned(), text.to_owned());
-        // The setting that is wrong stands in the call only where the case
-        // puts it.
         let wrong_name = match &wrong {
             WrongAssignment::UnknownName { name, .. } => name.as_str(),
             WrongAssignment::SecondValue { name, .. }
@@ -573,6 +582,7 @@ proptest! {
             .collect();
         prop_assert!(parse_setting_assignments(&assignments).is_ok());
 
+        // 2. put the mistake in
         let position = at.index(assignments.len() + 1);
         let (assignment, expected) = match &wrong {
             WrongAssignment::UnknownName { name, value } => (
@@ -606,13 +616,12 @@ proptest! {
         };
         assignments.insert(position, assignment);
         if let WrongAssignment::SecondValue { name, first, .. } = &wrong {
-            // The first value stands somewhere before the second.
             assignments.insert(first_at.index(position + 1), pair(name, first));
         }
-        // A second mistake at the end is not reported, because the first one
-        // of the call is, whichever kind the two are.
-        assignments.push(pair("port", "1"));
 
+        // 3. add an unknown name and compare
+        // The port is a setting of the user, so a repository has no such name.
+        assignments.push(pair("port", "1"));
         let error = parse_setting_assignments(&assignments).err();
         prop_assert_eq!(error.as_ref(), Some(&expected));
         // A command prints its error as one line.
