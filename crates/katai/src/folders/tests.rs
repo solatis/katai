@@ -133,6 +133,8 @@ fn katai_paths_resolve_data_and_settings_by_home_config_and_system() {
 
 #[test]
 fn combine_prefers_each_option_over_its_variable_and_home_over_katai_config() {
+    // A row has its name, the paths of the options, those of the variables,
+    // and the expected combination.
     let rows = [
         (
             "options only",
