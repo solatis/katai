@@ -1063,14 +1063,14 @@ proptest! {
         has_milestone_order in any::<bool>(),
     ) {
         // The test prints a drawn step, sends each printed command back as a
-        // call, and then calls `start` and a drawn step. The drawn values
-        // vary the commands that the run offers. A next work item that has a
-        // choice skips `Ask`. Without the order of the milestones, `Ask`
-        // offers only "the setting is recorded", which leads back to it, or
-        // to `Work` where the work item has a choice. The step that the run
-        // showed last, `Preview` or `Show`, is the one that the owner's changes lead
-        // back to. A drawn handover adds a text above the commands of those
-        // two steps.
+        // call, and then calls `start` and a drawn step, the step also where
+        // there is no run. The drawn values vary the commands that the run
+        // offers. A next work item that has a choice skips `Ask`. Without the
+        // order of the milestones, `Ask` offers only "the setting is
+        // recorded", which leads back to it, or to `Work` where the work item
+        // has a choice. The step that the run showed last, `Preview` or
+        // `Show`, is the one that the owner's changes lead back to. A drawn
+        // handover adds a text above the commands of those two steps.
         //
         // 1. We print the step and find one entry under "Next" for each
         //    label, in the order of its transitions, and nothing beside them.
@@ -1088,6 +1088,10 @@ proptest! {
         //    to a step carries the work item, so the call matches none. The
         //    run's own step is answered again by way of `Repeat`, and any other
         //    step is refused with the commands that the step itself prints.
+        // 5. We call the drawn step where no run holds the call. The step is
+        //    the answer, also where the run's work item has a choice and a
+        //    run would skip `Ask`. The call of `Inspect` is refused, because
+        //    the step is not built.
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, per_work_item(&work_items, &choices));
@@ -1160,6 +1164,17 @@ proptest! {
         };
         prop_assert_eq!(
             answer_call(Some(current_step), Target::Step(named), &RunState::default(), &cx),
+            expected
+        );
+
+        // 5. call the drawn step without a run
+        let expected = if named == TestStep::Inspect {
+            Err(Refusal { text: not_built_text("test", "inspect"), next: Vec::new() })
+        } else {
+            Ok(Answer { step: named, arrival: Arrival::Stateless })
+        };
+        prop_assert_eq!(
+            answer_call(None, Target::Step(named), &RunState::default(), &cx),
             expected
         );
     }
@@ -1428,55 +1443,118 @@ proptest! {
     }
 }
 
-/// Draws a call that does not parse. Returns the error that `parse_target` or
-/// `parse_call` gives for it, and the parts that the text of that error has to
-/// hold, in their order. The parts are the values of the error and, for an
-/// option with listed words, those words.
-fn drawn_call_error() -> impl Strategy<Value = (CallError, Vec<String>)> {
-    // Neither a step nor an option of the test stage has a digit in its
-    // name, and no slug and no choice has an uppercase letter.
-    let unknown = || "[a-z]{1,8}[0-9]";
-    let junk = || "[A-Z]{1,8}";
-    let work_error = |options: &[(&str, &str)]| {
-        parse_call(WORK, &call(options)).expect_err("the call does not parse")
-    };
+/// Draws a name that no call takes as its target: a text with a digit,
+/// `open`, which is the word that `start` replaced, the start of a target's
+/// name, or a target's name with one letter more. No name of the test stage
+/// is the start of another, and none is another with one letter more.
+fn unknown_target_name() -> impl Strategy<Value = String> {
+    let start_of_a_name = (target(), any::<proptest::sample::Index>())
+        .prop_map(|((_, name, _), i)| name[..=i.index(name.len() - 1)].to_owned());
+    let one_letter_more =
+        (target(), "[a-z]").prop_map(|((_, name, _), letter)| format!("{name}{letter}"));
     prop_oneof![
-        unknown().prop_map(|name| {
-            let e = parse_target::<TestStage>(&name).expect_err("the step is unknown");
-            (e, vec!["`test`".to_owned(), format!("`{name}`")])
+        "[a-z]{1,8}[0-9]",
+        Just("open".to_owned()),
+        start_of_a_name,
+        one_letter_more,
+    ]
+}
+
+/// Draws a call that does not parse. Returns what `parse_target` or
+/// `parse_call` gives for it, the error that it has to give, and the parts
+/// that the text of that error has to hold, in their order. The parts are the
+/// values of the error and, for an option with listed words, those words.
+fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError, Vec<String>)> {
+    // No option of the test stage has a digit in its name. No slug and no
+    // choice has an uppercase letter, and neither is empty.
+    let unknown = || "[a-z]{1,8}[0-9]";
+    let junk = || "[A-Z]{0,8}";
+    let parse_work = |options: &[(&str, &str)]| parse_call(WORK, &call(options)).map(|_| ());
+    prop_oneof![
+        unknown_target_name().prop_map(|name| {
+            let parts = vec!["`test`".to_owned(), format!("`{name}`")];
+            let actual = parse_target::<TestStage>(&name).map(|_| ());
+            (
+                actual,
+                CallError::UnknownStep {
+                    stage: "test",
+                    name,
+                },
+                parts,
+            )
         }),
-        (unknown(), ".{0,8}").prop_map(move |(option, value)| {
+        (target(), unknown(), ".{0,8}").prop_map(|((target, name, _), option, value)| {
             let parts = vec![
-                "`work`".to_owned(),
+                format!("`{name}`"),
                 format!("`--{option}`"),
                 format!("`{value}`"),
             ];
-            (work_error(&[(&option, &value)]), parts)
+            let actual = parse_call(target, &call(&[(&option, &value)])).map(|_| ());
+            (
+                actual,
+                CallError::UnknownOption {
+                    target: name,
+                    option,
+                    value,
+                },
+                parts,
+            )
         }),
-        (drawn_slug(), drawn_slug()).prop_map(move |(first, second)| {
-            let options = [
-                ("work-item", first.as_str()),
-                ("work-item", second.as_str()),
-            ];
-            // The template of a value that does not fit has the same fields,
-            // and only this word shows that the text is the right one.
-            let parts = vec!["`--work-item` twice".to_owned(), format!("`{second}`")];
-            (work_error(&options), parts)
-        }),
+        // The word of a choice is a slug too, so each of the options takes it.
+        (
+            proptest::sample::select(vec!["work-item", "approved", "choice"]),
+            choice(),
+            choice(),
+        )
+            .prop_map(move |(option, first, second)| {
+                // The template of a value that does not fit has the same fields,
+                // and only this word shows that the text is the right one.
+                let parts = vec![
+                    format!("`--{option}` twice"),
+                    format!("`{}`", second.word()),
+                ];
+                (
+                    parse_work(&[(option, first.word()), (option, second.word())]),
+                    CallError::DuplicateOption {
+                        option: option.to_owned(),
+                        value: second.to_text(),
+                    },
+                    parts,
+                )
+            }),
         choice().prop_map(move |c| {
             (
-                work_error(&[("choice", c.word())]),
+                parse_work(&[("choice", c.word())]),
+                CallError::MissingOption {
+                    option: "work-item",
+                },
                 vec!["`--work-item`".to_owned()],
             )
         }),
         junk().prop_map(move |value| {
             let parts = vec!["`--work-item`".to_owned(), format!("`{value}`")];
-            (work_error(&[("work-item", &value)]), parts)
+            (
+                parse_work(&[("work-item", &value)]),
+                CallError::InvalidValue {
+                    option: "work-item",
+                    value,
+                    choices: Vec::new(),
+                },
+                parts,
+            )
         }),
         junk().prop_map(move |value| {
             let listed = "\n\n- `first`\n- `second`\n- `third`\n".to_owned();
             let parts = vec!["`--choice`".to_owned(), format!("`{value}`"), listed];
-            (work_error(&[("choice", &value)]), parts)
+            (
+                parse_work(&[("choice", &value)]),
+                CallError::InvalidValue {
+                    option: "choice",
+                    value,
+                    choices: vec!["first", "second", "third"],
+                },
+                parts,
+            )
         }),
     ]
 }
@@ -1484,10 +1562,12 @@ fn drawn_call_error() -> impl Strategy<Value = (CallError, Vec<String>)> {
 proptest! {
     #[test]
     fn an_error_of_a_call_names_its_values_and_shows_the_commands(
-        (error, parts) in drawn_call_error(),
+        (actual, error, parts) in drawn_call_error(),
         at in proptest::option::of(built_step()),
         work_unit_number in proptest::option::of(any::<u32>()),
     ) {
+        prop_assert_eq!(actual.as_ref(), Err(&error));
+
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
         let none = Capabilities::default();
