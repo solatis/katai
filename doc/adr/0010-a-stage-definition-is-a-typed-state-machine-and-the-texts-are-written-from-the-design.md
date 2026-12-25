@@ -143,8 +143,8 @@ names in record
   order, with the status of a unit that each waits for
   ([stages.md](../stages.md), "The map").
 - **The stage that a unit waits for is read from the unit's statuses and
-  from which of its pull requests have a green head.** The first stage
-  whose condition holds wins. The stage that follows a stage is read in the
+  from which of its pull requests have a green head**, which is a last commit whose
+  checks all passed. The first stage whose condition holds wins. The stage that follows a stage is read in the
   same way when that stage ends, so no stage has a fixed next one (owner,
   2026-12-25: "Yes, this is the flow").
 - **Once the lessons are recorded, a unit waits for the merge whatever its
@@ -159,8 +159,9 @@ names in record
   build.
 - **The build finds the repair in the events of the unit**, so a new session
   after a crash finds it too, and the handover note adds what failed and why
-  (owner, 2026-12-25). Where the repair departs from the plan, the build
-  asks the owner, writes the answer into the plan and then changes the code.
+  (owner, 2026-12-25). A complicated repair departs from the plan, so the
+  build asks the owner about it, writes the answer into the plan and then
+  changes the code.
   The amended plan gets no review of its own (owner, 2026-12-25). The
   lessons stay as they are recorded.
 - **Where the checks of a pull request are not on GitHub, its head counts
@@ -243,8 +244,10 @@ names in record
   review", and the session takes the transition that fits the owner's
   answer. On the web, the program also checks that the latest message of
   the review holds the owner's approval before it writes `approved` or
-  `reviewed`. The merge's step `withdraw-approval` writes `approved` without
-  that check, because it takes an approval back and gives none
+  `reviewed`. Two steps write one of them without that check. The merge's
+  `withdraw-approval` writes `approved`, because it takes an approval back
+  and gives none. The build's `report` writes `reviewed` for a pull request
+  that was merged outside the stages
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 
 ## Rejected alternatives
@@ -352,16 +355,17 @@ names in record
   session decides which one it is.
 - The merge asks the owner where the base is red, CI has an outage or a
   rebase conflicts, because no change of the pull request repairs those. The
-  first katai's merge asked nothing
+  first katai's merge did not ask about a failed check
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The owner sees a plan that a repair amended only through the question of
   the build and through the pull request.
 - What a repair teaches is in no lesson, because the lessons are recorded
   before it.
-- A read of the checks that failed is an error of the command that reads
-  them, and the workflow does not guess a stage.
+- Where a command cannot read the checks from GitHub, it fails, and the
+  workflow does not guess a stage.
 - Where the checks are not on GitHub, a later session does not see a check
-  that failed after the review, such as one after a restack.
+  that failed after the review. Such a check runs, for example, after a
+  restack, which puts a branch on top of a changed branch below it.
 - The unit is no option of a stage, and no stage declares an option named
   `work-unit`. The program finds the run of the unit that `--work-unit` names
   before the step engine answers the call, and the step engine writes
