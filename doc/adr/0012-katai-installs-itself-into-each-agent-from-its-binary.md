@@ -68,9 +68,10 @@ possible for a plugin with code, and wrote: "if it's possible, it's fine"
 repository: the install checks it with the agent's own command for
 plugins, and offers to install it, as the first katai did.
 
-The skill on posting a message is the one skill of katai that a model
-loads by itself, because any session may post a message
-([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+A model can load two skills of katai by itself. It loads the skill on posting
+a message because any session may post a message
+([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)), and the
+skill of the codebase analysis when the owner asks for an analysis.
 
 What carries over from the first katai's installer, each as the owner
 decided it:
