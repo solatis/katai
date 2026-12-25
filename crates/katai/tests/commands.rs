@@ -280,7 +280,12 @@ fn settings_set_command_writes_all_values_or_none() {
 
     // 2. set two values
     let (_server, _) = start_server(home.path());
-    let two = ["pull_request_reviewer=team=core", "merge_style=squash"];
+    // Only the first `=` splits an argument, so a command line with a `=` is a
+    // value like any other.
+    let two = [
+        "ci_trigger_instructions=gh workflow run ci.yml -f suite=full",
+        "merge_style=squash",
+    ];
     let lines = printed_lines(&set_settings(home.path(), &main, &two));
     // On Windows, the printed path has forward slashes up to the checkout. A
     // comparison of paths takes both slashes as one.
@@ -290,10 +295,13 @@ fn settings_set_command_writes_all_values_or_none() {
         lines[1..],
         [
             r#"merge_style: "squash" (was "merge-commit")"#,
-            r#"pull_request_reviewer: "team=core" (was not set)"#,
+            r#"ci_trigger_instructions: "gh workflow run ci.yml -f suite=full" (was not set)"#,
         ]
     );
-    let after_two = text("squash", "pull_request_reviewer: team=core\n");
+    let after_two = text(
+        "squash",
+        "ci_trigger_instructions: gh workflow run ci.yml -f suite=full\n",
+    );
     assert_eq!(file_text(), after_two);
 
     // 3. set them again
@@ -302,7 +310,7 @@ fn settings_set_command_writes_all_values_or_none() {
         lines[1..],
         [
             r#"merge_style: "squash" (unchanged)"#,
-            r#"pull_request_reviewer: "team=core" (unchanged)"#,
+            r#"ci_trigger_instructions: "gh workflow run ci.yml -f suite=full" (unchanged)"#,
         ]
     );
     assert_eq!(file_text(), after_two);
