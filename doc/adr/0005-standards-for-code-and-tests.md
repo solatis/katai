@@ -60,14 +60,18 @@ piece stays beside new code, as record 0013 decides.
 `names.md` holds what a name owes its reader: the field's term where the
 field has one and else what sets the thing apart, one name for a concept, a
 verb that says what the function does, and a short local name where the
-function's name gives the role. Rule 1 of `names.md`, the field's term,
-holds for each name that crosses the system, as the opening of `names.md`
-draws it, whatever kind of thing the name is for (owner, 2026-12-17). A name
-that stays inside one function or one file is held to rules 2 to 4. A name
-that a change takes over from a ticket, from the words of a decision or from
-code that it ports is a new name where the code of the tree does not carry
-it for the thing. The owner's answer to a design question settles a name
-only where the question put the name to the owner.
+function's name gives the role. One name for a concept also means that a
+change declares no type of its own for a value that may be absent or for the
+answer of a function that can fail, where the language has a type for it; a
+type that names a state, or that needs a layout of its own, stays, because
+the type of the language does not say or do that. Rule 1 of `names.md`, the
+field's term, holds for each name that crosses the system, as the opening of
+`names.md` draws it, whatever kind of thing the name is for (owner,
+2026-12-17). A name that stays inside one function or one file is held to
+rules 2 to 4. A name that a change takes over from a ticket, from the words
+of a decision or from code that it ports is a new name where the code of the
+tree does not carry it for the thing. The owner's answer to a design
+question settles a name only where the question put the name to the owner.
 
 `code.md` also asks that a call shows what
 its arguments mean, that states which exclude one another are one type, and

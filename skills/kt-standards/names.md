@@ -62,21 +62,26 @@ helper that only its own file calls, is not held to rule 1.
    are two things. The one name is the name that the code of the tree
    carries for the thing. A sentence of a document or a comment that
    describes the thing in other words gives it no second name, and no later
-   name is made from those words. A name that a change brings from
-   somewhere else is a new name where the code of the tree does not carry
-   it for the thing. It may come from code that the change ports from
-   another program, another branch or another language, from the text of a
-   ticket, from a decision record, or from the words in which the owner
-   answered a question. Where such a name crosses the system, rule 1 names
-   the thing, and the word of the source stays only where rule 1 gives the
-   same word. Where the code of the tree already carries the name for the
-   same thing and rule 1 gives another, the change keeps the tree's name
-   and asks the owner whether the thing is renamed everywhere. The owner's
-   answer to a design question settles the design. It settles a name only
-   where the question put that name to the owner, and a name that a
-   question uses only in an example is not chosen by the answer. A new thing
-   gets the name that rule 1 gives it, also where a name of the tree stands
-   in its way. The change then renames what the tree has,
+   name is made from those words. Where the language has an optional type
+   or a result type, a change declares no type of its own for a value that
+   may be absent, or for the answer of a function that returns either a
+   value or the reason why there is none; a type of its own stays where it
+   names the state that a thing is in, or does what the type of the
+   language cannot, such as keep a fixed layout in memory. A name that a
+   change brings from somewhere else is a new name where the code of the
+   tree does not carry it for the thing. It may come from code that the
+   change ports from another program, another branch or another language,
+   from the text of a ticket, from a decision record, or from the words in
+   which the owner answered a question. Where such a name crosses the
+   system, rule 1 names the thing, and the word of the source stays only
+   where rule 1 gives the same word. Where the code of the tree already
+   carries the name for the same thing and rule 1 gives another, the change
+   keeps the tree's name and asks the owner whether the thing is renamed
+   everywhere. The owner's answer to a design question settles the design.
+   It settles a name only where the question put that name to the owner, and
+   a name that a question uses only in an example is not chosen by the
+   answer. A new thing gets the name that rule 1 gives it, also where a name
+   of the tree stands in its way. The change then renames what the tree has,
    so that the names read as if both things had been there from the start:
    where the tree has a `Parser` and the change adds a second one, they
    become `JsonParser` and `XmlParser`. The change asks the owner before it
