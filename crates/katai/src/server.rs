@@ -104,7 +104,8 @@ pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
 pub(crate) const STATUS_ROUTE: &str = "/agent/status";
 
 /// The route that sets settings of a repository, below the prefix of its
-/// version.
+/// version. It is asked by POST, as every route that changes something. A PUT
+/// would stand for a replacement of all settings of the repository.
 pub(crate) const REPOSITORY_SETTINGS_ROUTE: &str = "/agent/repository/settings";
 
 /// The header with the name of the coding agent that calls, as
@@ -269,7 +270,7 @@ async fn set_repository_settings(
     Json(r): Json<SetRepositorySettingsRequest>,
 ) -> Result<Json<SetRepositorySettingsResponse>, ApiError> {
     // Only the refusal is used, because no event records who changed a
-    // setting.
+    // setting (ADR-19).
     parse_calling_session(&h)?;
     let new =
         parse_setting_assignments(&r.assignments).map_err(ApiError::InvalidSettingAssignment)?;
