@@ -95,9 +95,10 @@ async fn wait_for_projection(
 }
 
 /// Runs `write` on the open log `open` of `log` at `path`. Where the write
-/// fails, truncates the log to `synced_offset`, the last synced one, and returns the writer's log for the next message with the write's
-/// error. That log is open again, or it is `TruncatePending` where the
-/// truncation or the open after it failed too.
+/// fails, truncates the log to `synced_offset`, the last synced one, and
+/// returns the writer's log for the next message with the write's error. That
+/// log is open again, or it is `TruncatePending` where the truncation or the
+/// open after it failed too.
 fn write_or_truncate<L: Folds>(
     write: WriteFn<L>,
     open: OpenLog<L>,
