@@ -915,14 +915,17 @@ proptest! {
         //    The unit starter serves its mailbox in order, so the awaited
         //    start returns after the dropped one ended, and it gets the
         //    number after the dropped one's.
-        // 3. We append a second event to each unit whose event we hold,
-        //    close, and start once more. We join the tasks that the close
-        //    gives, and none panicked or left a warning. The start and the
-        //    list after the close fail with `Stopped`.
+        // 3. We append a second event to each unit whose event we hold.
+        //    Appends to a damaged unit and to the keys of no unit are
+        //    refused, each time with the same error and with no byte
+        //    written. We close, and start once more. We join the tasks
+        //    that the close gives, and none panicked or left a warning.
+        //    The start and the list after the close fail with `Stopped`.
         // 4. We read the logs again from the disk. The read finds every
         //    unit, the dropped start's too, each with the id of its first
         //    event where the test holds it, and reports no folder without
-        //    a unit, so the start after the close made none.
+        //    a unit but the two that step 3 made, so the start after the
+        //    close made none.
         // 5. We start the server again on the same files, and its lists hold
         //    every unit of step 4. We start one more unit in each
         //    repository, which gets the next number. Its event holds what
@@ -1025,6 +1028,36 @@ proptest! {
             rt.block_on(logs.append_work_unit(u, WorkUnitStarted {}, an_origin(), Vec::new()))
                 .unwrap();
         }
+        // No key below is one of a unit, whatever its folder holds. The
+        // first has no folder. The log of the second holds no event, as
+        // after a crash at its first one. The third has a folder without a
+        // log, as a claim leaves it. The last is in a repository of which
+        // the server runs no unit.
+        let unknown = [
+            key(&first.repository, dropped.number + 2),
+            key(&first.repository, dropped.number + 3),
+            key(&first.repository, dropped.number + 4),
+            key("none-000000", 1),
+        ];
+        write_log(&work_unit_log_path(data, &unknown[1]), &[], b"");
+        fs::create_dir_all(work_unit_folder(data, &unknown[2])).unwrap();
+        let damaged = usable_by_key.iter().filter(|(_, usable)| !**usable).map(|(u, _)| u);
+        for u in damaged.chain(&unknown) {
+            let bytes = || fs::read(work_unit_log_path(data, u)).ok();
+            let before = bytes();
+            // The second append shows that the refusal stays.
+            for _ in 0..2 {
+                let refused = rt
+                    .block_on(logs.append_work_unit(u, WorkUnitStarted {}, an_origin(), Vec::new()));
+                let is_expected = match refused {
+                    Err(AppendError::UnknownWorkUnit { .. }) => unknown.contains(u),
+                    Err(AppendError::WorkUnitDamaged { .. }) => !unknown.contains(u),
+                    _ => false,
+                };
+                prop_assert!(is_expected, "{u:?}: {refused:?}");
+            }
+            prop_assert_eq!(bytes(), before);
+        }
         let tasks = logs.close();
         let loaded_at_start = starts
             .iter()
@@ -1034,7 +1067,7 @@ proptest! {
         // dropped start's. The close gives two tasks for the root log, the
         // unit starter, the index of the units, and two for each usable unit,
         // the dropped start's too. So each append ran on the tasks that the
-        // unit's start made.
+        // unit's start made, and a refused one started none.
         let usable = loaded_at_start + streams.len() + 1;
         prop_assert_eq!(tasks.len(), 4 + 2 * usable);
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
@@ -1052,7 +1085,7 @@ proptest! {
         prop_assert!(matches!(found.remove(&dropped), Some(Some(_))));
         expected.extend(streams.iter().map(|(u, stream)| (u.clone(), Some(stream[0].id))));
         prop_assert_eq!(found, expected);
-        prop_assert_eq!(&report.folders_without_work_unit, &Vec::new());
+        prop_assert_eq!(&report.folders_without_work_unit[..], &unknown[1..3]);
         // The server below opens the logs itself.
         drop(loaded);
 
