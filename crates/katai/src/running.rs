@@ -140,7 +140,7 @@ fn start_log_tasks<L: Folds>(
 }
 
 /// Returns the function that the projection of the unit `u` calls after a
-/// fold: it sends the unit's summary to `index`.
+/// fold. The function sends the unit's summary to `index`.
 fn index_updater(
     index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
     u: WorkUnitKey,
@@ -170,11 +170,20 @@ pub fn start_running(
     l: LoadedLogs,
     data_folder: PathBuf,
 ) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
+    // Each task needs something that an earlier step made.
+    //
+    // 1. We fill the index with the loaded units and start it. It is filled
+    //    before any other task runs, so a list right after the start is
+    //    complete.
+    // 2. We start the two tasks of each log. The projection of a unit
+    //    reports to the index.
+    // 3. We build the running logs and start the unit starter last, because
+    //    it holds them.
     let (panicked, notices) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
-    // The index is filled before any task starts, so a list right after the
-    // start is complete.
+
+    // 1. fill the index and start it
     let loaded_units = l
         .work_units
         .iter()
@@ -194,6 +203,8 @@ pub fn start_running(
         work_unit_index_received,
         PanicGuard(panicked.clone()),
     ));
+
+    // 2. start the tasks of each log
     // Only a unit has a summary, so the root log's projection reports nothing.
     let root_log = start_log_tasks(RootLog, l.root_log, Box::new(|_| {}), &mut tasks, &panicked);
     let mut work_units = BTreeMap::new();
@@ -209,6 +220,8 @@ pub fn start_running(
         });
         work_units.insert(u, handle);
     }
+
+    // 3. build the running logs and start the unit starter
     let logs = Arc::new(RunningLogs {
         data_folder,
         logs: Mutex::new(Some(ServerTasks {
@@ -220,9 +233,8 @@ pub fn start_running(
         })),
         panicked,
     });
-    // The unit starter holds the running logs, so it is spawned once they
-    // are built. No caller holds the `Arc` yet, so the logs cannot be closed
-    // here, and the case of closed logs has nothing to do.
+    // No caller holds the `Arc` yet, so the logs cannot be closed here, and
+    // the case of closed logs has nothing to do.
     if let Some(l) = logs.locked().as_mut() {
         l.tasks.spawn(run_work_unit_starter(
             Arc::clone(&logs),
