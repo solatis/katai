@@ -89,7 +89,8 @@ session runs it
 A command names a thing first and what is done to it second, as `gh`
 does (owner, 2026-12-08, who picked "Thing first"). The commands on katai
 itself, such as `katai status` and `katai serve`, name no thing. The commands
-of a session are two groups.
+of a session are two groups, and `katai settings set` beside them
+([0019](0019-a-setting-has-a-scope.md)).
 
 Messages and units, which are general purpose (owner, 2026-12-08, who
 picked the words "Thread, message, reply", and 2026-12-22, who renamed
@@ -398,9 +399,9 @@ with the session").
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
   Whether a session outside a stage asks the owner through katai at all is
   the user's own instruction to the agent.
-- The commands of the adapter and of the owner follow the same pattern:
-  `katai session next`, `katai settings set`,
-  `katai work-item set-status`.
+- The commands of the adapter and of the owner follow the same pattern, as
+  `katai session next` and `katai work-item set-status`. So does
+  `katai settings set`, which a session runs too.
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.
