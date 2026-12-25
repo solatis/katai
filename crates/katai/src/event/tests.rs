@@ -821,56 +821,201 @@ fn an_event_id_before_1970_has_the_time_of_1970() {
     assert_eq!(in_the_id, (0, 0));
 }
 
+/// Returns events of each kind of a run, each with two parts of its line
+/// written out by hand, which are the kind's name and the object under
+/// `data`.
+fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
+    // The path and the run's id are read from JSON, because `resolve_folder`
+    // needs a folder that exists, and code takes a run's id only from the
+    // event that started the run.
+    let checkout = serde_json::from_value(Value::from("/Users/a/feed")).unwrap();
+    let run = serde_json::from_value(Value::from(SECOND_ID)).unwrap();
+    let stage = "build".to_owned();
+    let values = |name: &str| BTreeMap::from([(name.to_owned(), "retry-backoff".to_owned())]);
+    let step = StepInvoked {
+        run,
+        stage: stage.clone(),
+        step: "show".to_owned(),
+        run_values: values("work-item"),
+        step_values: values("approved"),
+        with_frame: true,
+        work_items: None,
+        brief_status: None,
+        lessons_status: None,
+    };
+    let work_item = |slug: &str, ticket: Option<&str>, status| WorkItem {
+        slug: Slug::try_from(slug.to_owned()).unwrap(),
+        ticket: ticket.map(str::to_owned),
+        status,
+    };
+    let of_each_status_and_one_without = vec![
+        work_item("a", None, Some(WorkItemStatus::Draft)),
+        work_item("b", Some("#116"), Some(WorkItemStatus::Approved)),
+        work_item("c", Some("#117"), Some(WorkItemStatus::Reviewed)),
+        work_item("d", Some("ABC-12"), Some(WorkItemStatus::Merged)),
+        work_item("e", Some("#118"), None),
+    ];
+    let with_work_items = StepInvoked {
+        work_items: Some(WorkItems::try_from(of_each_status_and_one_without).unwrap()),
+        brief_status: Some(BriefStatus::Seeded),
+        lessons_status: Some(LessonsStatus::Waiting),
+        ..step.clone()
+    };
+    let with_an_empty_list = StepInvoked {
+        work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
+        brief_status: Some(BriefStatus::Planned),
+        lessons_status: Some(LessonsStatus::Recorded),
+        ..step.clone()
+    };
+    [
+        (
+            Event::RunStarted(RunStarted {
+                stage: stage.clone(),
+                checkout,
+            }),
+            "run_started",
+            r#"{"stage":"build","checkout":"/Users/a/feed"}"#,
+        ),
+        (
+            Event::StepInvoked(step),
+            "step_invoked",
+            concat!(
+                r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true}"#,
+            ),
+        ),
+        (
+            Event::StepInvoked(with_work_items),
+            "step_invoked",
+            concat!(
+                r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true,"work_items":[{"slug":"a","status":"draft"},"#,
+                r##"{"slug":"b","ticket":"#116","status":"approved"},"##,
+                r##"{"slug":"c","ticket":"#117","status":"reviewed"},"##,
+                r##"{"slug":"d","ticket":"ABC-12","status":"merged"},{"slug":"e","ticket":"#118"}],"##,
+                r#""brief_status":"seeded","lessons_status":"waiting"}"#,
+            ),
+        ),
+        (
+            Event::StepInvoked(with_an_empty_list),
+            "step_invoked",
+            concat!(
+                r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true,"work_items":[],"#,
+                r#""brief_status":"planned","lessons_status":"recorded"}"#,
+            ),
+        ),
+        (
+            Event::RunEnded(RunEnded { run, stage }),
+            "run_ended",
+            r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build"}"#,
+        ),
+    ]
+}
+
 #[test]
 fn a_line_is_written_with_the_names_that_the_record_shows() {
-    let r = RecordedEvent {
+    // This test is an example, because a round trip reads a renamed field or
+    // word back as it wrote it, and only a written-out line shows the stored
+    // names. The record is ADR-5, which names the kinds and the efforts and
+    // says what each kind carries.
+    let agent = AgentSession::new("claude-code".to_owned(), "32a20500".to_owned());
+    // This event has a session without a version, a model or an effort, and
+    // nothing else that a line can leave out.
+    let seen = RecordedEvent {
         id: id(FIRST_ID),
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         meta: Meta {
-            work_unit: Some(WorkUnitKey {
-                repository: "feed-518cce".to_owned(),
-                number: 41,
-            }),
+            work_unit: None,
+            agent: Some(agent.clone()),
+            folder: None,
+            cause: None,
+            katai_version: "0.0.0".to_owned(),
+        },
+        files: Vec::new(),
+        event: Event::RepositorySeen(RepositorySeen {
+            repository: "feed-518cce".to_owned(),
+            checkout: checkout_path_of("/Users/a/feed"),
+        }),
+    };
+    let seen_line = concat!(
+        r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
+        r#""kind":"repository_seen","v":1,"#,
+        r#""meta":{"agent":{"name":"claude-code","session":"32a20500"},"katai_version":"0.0.0"},"#,
+        r#""data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#,
+        "\n",
+    );
+
+    // Each other event has every part that a line can have.
+    let with_every_part = |effort, event| RecordedEvent {
+        meta: Meta {
+            work_unit: Some(work_unit_of_feed(41)),
             agent: Some(AgentSession {
-                name: "claude-code".to_owned(),
-                session: "32a20500".to_owned(),
                 version: Some("2.1.345".to_owned()),
                 model: Some("a-model".to_owned()),
-                effort: Some(Effort::XHigh),
+                effort: Some(effort),
+                ..agent.clone()
             }),
             // The path is read from JSON, because `resolve_folder` needs a
             // folder that exists.
-            folder: Some(
-                serde_json::from_value(Value::String("/Users/a/feed".to_owned())).unwrap(),
-            ),
+            folder: Some(serde_json::from_value(Value::from("/Users/a/feed")).unwrap()),
             cause: Some(Cause {
                 causation: id(SECOND_ID),
                 correlation: id(THIRD_ID),
             }),
-            katai_version: "0.0.0".to_owned(),
+            ..seen.meta.clone()
         },
         files: vec![FileRef {
             path: FilePath::try_from("messages/a.md".to_owned()).unwrap(),
             size: 3,
             sha256: Sha256Hex::of(b"abc"),
         }],
-        event: Event::WorkUnitStarted(WorkUnitStarted {}),
+        event,
+        ..seen.clone()
     };
+    // Each row puts its own text in the place of `KIND`, `EFFORT` and `DATA`.
     // The digest is the published SHA-256 of `abc` (FIPS 180-2, appendix
     // B.1).
-    let expected = concat!(
+    let line_with_every_part = concat!(
         r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
-        r#""kind":"work_unit_started","v":1,"#,
+        r#""kind":"KIND","v":1,"#,
         r#""meta":{"work_unit":{"repository":"feed-518cce","number":41},"#,
-        r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"xhigh"},"#,
+        r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"EFFORT"},"#,
         r#""folder":"/Users/a/feed","#,
         r#""cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"#,
         r#""katai_version":"0.0.0"},"#,
         r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"#,
-        r#""data":{}}"#,
+        r#""data":DATA}"#,
         "\n",
     );
-    assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
+    let efforts = [
+        (Effort::None, "none"),
+        (Effort::Minimal, "minimal"),
+        (Effort::Low, "low"),
+        (Effort::Medium, "medium"),
+        (Effort::High, "high"),
+        (Effort::XHigh, "xhigh"),
+        (Effort::Max, "max"),
+    ]
+    .map(|e| (e, (WorkUnitStarted {}.into(), "work_unit_started", "{}")));
+    let run = lines_of_a_run().map(|l| ((Effort::High, "high"), l));
+
+    let rows = efforts
+        .into_iter()
+        .chain(run)
+        .map(|((effort, word), (event, kind, data))| {
+            let line = line_with_every_part
+                .replace("KIND", kind)
+                .replace("EFFORT", word)
+                .replace("DATA", data);
+            (with_every_part(effort, event), line)
+        });
+    for (r, line) in std::iter::once((seen.clone(), seen_line.to_owned())).chain(rows) {
+        assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), line);
+    }
 }
 
 /// Each effort is read from its word of ADR-5 and written as that word. The
