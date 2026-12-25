@@ -1004,6 +1004,35 @@ impl DrawnChange {
         )
     }
 
+    /// Returns the comments that the change takes out of the file: the one
+    /// beside a value that it removes, and those beside a removed role and
+    /// inside it.
+    fn removed_comments(&self, file: &DrawnFile) -> Vec<String> {
+        // A key without a value is absent for the change, so a removal leaves
+        // its line.
+        let bind_goes = file.bind().is_some() && matches!(self.bind, NewValue::Removed);
+        let url_goes = file.public_url().is_some() && matches!(self.public_url, NewValue::Removed);
+        let fates = self.hosts.iter().flat_map(|(fates, _)| fates);
+        let hosts = file.hosts().iter().zip(fates);
+        let removed_hosts = hosts.filter(|(_, fate)| **fate == HostFate::Removed);
+        let of_roles = file.roles.iter().flat_map(|((agent, name), role)| {
+            let places: &[&str] = match &self.roles[&(*agent, *name)] {
+                NewValue::Removed => &["beside", "inside", "model of", "effort of"],
+                NewValue::Set((_, None)) if role.effort.named().is_some() => &["effort of"],
+                NewValue::Set(_) | NewValue::NotNamed => &[],
+            };
+            places.iter().map(move |p| format!("{p} {agent} {name}"))
+        });
+        let beside_bind = bind_goes.then(|| "beside bind".to_owned());
+        let beside_url = url_goes.then(|| "beside public_url".to_owned());
+        beside_bind
+            .into_iter()
+            .chain(beside_url)
+            .chain(removed_hosts.map(|(h, _)| format!("beside {}", h.name)))
+            .chain(of_roles)
+            .collect()
+    }
+
     /// Returns each comment on a role of the file, with whether it stays. A
     /// removed role takes the comments beside it and inside it along. A
     /// removed effort takes the comment beside it along.
@@ -1151,29 +1180,46 @@ fn patch_user_text(
     })
 }
 
+/// Returns the comments of a drawn text in their order, without the `# `. No
+/// drawn value holds a `#`.
+fn comments_of(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|l| l.split_once("# ").map(|(_, comment)| comment))
+        .collect()
+}
+
 proptest! {
     /// After a change, the text names each new value and each value that
     /// the change left out, and a read of the text gives the settings that
-    /// the change returned.
+    /// the change returned. The text keeps its line ends and every comment,
+    /// except those that go with a removed value.
     #[test]
-    fn a_changed_text_reads_as_the_new_settings(
-        (file, drawn) in drawn_file_and_change(),
-        flow in any::<bool>(),
-    ) {
-        let text = if flow { file.flow_text() } else { file.text() };
-        let read = parse_user_settings(&text).unwrap();
+    fn a_changed_text_reads_as_the_new_settings((file, drawn) in drawn_file_and_change()) {
+        for text in [file.text(), file.flow_text()] {
+            let read = parse_user_settings(&text).unwrap();
 
-        let outcome = patch_user_text(&text,&drawn.change(&file, &read)).unwrap();
+            let outcome = patch_user_text(&text, &drawn.change(&file, &read)).unwrap();
 
-        let (new_text, settings) = match outcome {
-            TextChangeOutcome::Changed { text, settings } => (text, settings),
-            TextChangeOutcome::Unchanged(settings) => (text, settings),
-            // The change expects the values that the text names, so it
-            // meets no conflict.
-            TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
-        };
-        prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
-        prop_assert_eq!(parse_user_settings(&new_text).unwrap(), settings);
+            let (new_text, settings) = match outcome {
+                TextChangeOutcome::Changed { text, settings } => (text, settings),
+                TextChangeOutcome::Unchanged(settings) => (text.clone(), settings),
+                // The change expects the values that the text names, so it
+                // meets no conflict.
+                TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
+            };
+            prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
+            prop_assert_eq!(parse_user_settings(&new_text).unwrap(), settings);
+
+            let removed = drawn.removed_comments(&file);
+            let mut kept = comments_of(&text);
+            kept.retain(|c| !removed.iter().any(|r| r == c));
+            prop_assert_eq!(comments_of(&new_text), kept, "{:?}", new_text);
+            if text.contains('\r') {
+                prop_assert!(!new_text.replace("\r\n", "").contains('\n'), "{:?}", new_text);
+            } else {
+                prop_assert!(!new_text.contains('\r'), "{:?}", new_text);
+            }
+        }
     }
 
     /// A change keeps every comment of the file, except the comment beside
@@ -1462,7 +1508,8 @@ models: # per agent
 }
 
 /// The first role that is set makes the sections that it needs, in a file
-/// that lacks some or all of them.
+/// that lacks some or all of them, and so does the first key of the server.
+/// The file names no default.
 #[test]
 fn the_first_model_makes_its_sections() {
     let made = "models:\n  claude-code:\n    judge:\n      model: opus\n      effort: max\n";
@@ -1504,6 +1551,16 @@ fn the_first_model_makes_its_sections() {
         );
         assert_eq!(fs::read_to_string(&file).unwrap(), after, "{name}");
     }
+
+    // The first key of the server, in a file whose folder is missing too.
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("settings").join("config.yaml");
+    let outcome = patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).unwrap();
+    assert!(matches!(outcome, ChangeOutcome::Written(_)), "{outcome:?}");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "server:\n  bind: 0.0.0.0:9000\n"
+    );
 }
 
 #[test]
@@ -1559,6 +1616,16 @@ fn a_change_that_is_not_made_leaves_the_file_as_it_was() {
         }
         assert_eq!(fs::read_to_string(&file).unwrap(), before, "{name}");
     }
+
+    // A change that sets nothing makes no file where none is.
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("settings").join("config.yaml");
+    let outcome = patch_user_file(&file, &change_of_bind(None, None)).unwrap();
+    assert!(
+        matches!(outcome, ChangeOutcome::Unchanged(_)),
+        "{outcome:?}"
+    );
+    assert!(!file.exists());
 }
 
 /// Two threads change two keys of one file at once. Without the lock from
