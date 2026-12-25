@@ -25,9 +25,11 @@ pub enum WorkItemStatus {
     /// the merge withdraws the owner's approval of its pull request.
     Approved,
     /// The owner approved the review of its pull request, or the pull request
-    /// was merged outside the stages.
+    /// was merged outside the stages. The merge stage still has to close the
+    /// ticket of such a work item.
     Reviewed,
-    /// Its pull request landed.
+    /// Its pull request landed, and the merge stage did what follows, such as
+    /// closing its ticket.
     Merged,
 }
 
