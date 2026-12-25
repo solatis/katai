@@ -157,7 +157,7 @@ decided it:
   therefore runs `katai install` once more after the first katai is
   uninstalled ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - An install records no model of a subagent's role. The model is a setting
-  of the user, and `katai models set` records it
+  of the user, and `katai settings set` records it
   ([0019](0019-a-setting-has-a-scope.md)).
 - Codex and any other agent that reads `~/.agents/skills/` see the same
   skills, as before.

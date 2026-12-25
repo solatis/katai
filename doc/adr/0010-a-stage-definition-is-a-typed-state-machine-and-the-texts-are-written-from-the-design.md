@@ -232,9 +232,9 @@ names in record
   when their stage is built: the writers of a reader's task, the linter,
   which is `katai lint`, the list of a change's parts, the watches of
   checks and reviews, and the command that records the model of a
-  subagent's role, which is `katai models set` and writes a key of the
+  subagent's role, which is `katai settings set` and writes a key of the
   settings file
-  ([0005](0005-the-state-is-one-event-log-per-unit.md)).
+  ([0019](0019-a-setting-has-a-scope.md)).
   The command that prepares a check also saves the exact text that the
   check reads, beside the check's task, because a session can change a plan
   between two checks of one step (owner, 2026-12-22). The work item that

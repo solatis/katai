@@ -50,6 +50,9 @@ which only the seed read, or it was asked again and kept nowhere:
     They stand in no section, because the file holds one kind of thing.
   - A linked worktree reads the file of the main checkout, whatever branch
     that checkout is on, because a repository has one set of settings.
+  - The settings belong to the path of the main checkout, so two clones of
+    one repository each have their own: "I could have two checkouts of the
+    same repo with different [katai] settings" (owner, 2026-12-25).
   - The file follows the rules that record
     [0007](0007-one-server-per-user-is-started-by-the-user.md) gives for the
     user's file. An unknown key (owner, 2026-12-24) or a wrong value refuses
@@ -60,6 +63,32 @@ which only the seed read, or it was asked again and kept nowhere:
 
 - **A file is read again at each lookup**, so an edit by hand holds at once
   (owner, 2026-12-24).
+- **One command sets every setting**, `katai settings set <key>=<value>...`,
+  and a session does not edit the file: "We need commands to edit the yaml
+  file, but the agent edits the AGENTS.md itself" (owner, 2026-12-25). The
+  key says which file the setting belongs to.
+  - A key is the path of the setting in its file, with a dot between the
+    levels. A setting of the repository has one level, as `merge_style`, and
+    a model has several, as `models.claude-code.judge.model`. One call takes
+    several pairs, so that a model and its effort are written together
+    (owner, 2026-12-25).
+  - The command checks every value before it writes one. One wrong value of
+    several writes nothing: "the benefit of batching writes is that they're
+    atomic, together" (owner, 2026-12-25).
+  - It replaces the value that is there and prints the old one beside the
+    new one (owner, 2026-12-25). The compare-and-set of record
+    [0007](0007-one-server-per-user-is-started-by-the-user.md) is for a page,
+    which showed a value some time before, and here the owner just gave the
+    new answer.
+  - The file is changed under its lock and written whole
+    ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)), and
+    keeps its comments and each line that did not change.
+  - The command goes through the server, as every other command does. The
+    sandbox of an agent can keep a command from writing outside its folder,
+    such as from a linked worktree into the main checkout. The half of the
+    command that runs in the session finds the main checkout, because the
+    server runs no `git`
+    ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **Each stage declares the typed settings that it reads.** A typed
   setting has a type for its value, such as a branch or one of a list of
   words, which the table of the stages document gives. `start` checks
@@ -105,6 +134,27 @@ which only the seed read, or it was asked again and kept nowhere:
 - **`.katai/settings.yaml`, or a file in JSON.** Rejected by the owner (owner,
   2026-12-24). The first would be a second name for a settings file of katai,
   and JSON holds no comments.
+- **The settings of a repository kept by its identity on its host.** Rejected
+  by the owner (owner, 2026-12-25): two clones of one repository would share
+  one set.
+- **An edit of the settings file by the session.** Rejected by the owner
+  (owner, 2026-12-25): katai would find a mistake only at the next read of
+  the file.
+- **A command of its own for the models**, `katai models set`, beside
+  `katai settings set` for the repository. Rejected by the owner (owner,
+  2026-12-25): two commands would both check and write a setting.
+- **One key and one value per call**, as git has it. Rejected by the owner
+  (owner, 2026-12-25): a model and its effort would take two writes.
+- **The right values of a call written and the wrong ones reported.**
+  Rejected by the owner (owner, 2026-12-25): the session would have to find
+  out which half was written.
+- **A refusal where the setting already has a value**, with an option to go on
+  all the same. Rejected by the owner (owner, 2026-12-25). The owner gives up
+  that two different answers to one missing setting are caught: the later
+  answer wins.
+- **A command that writes the settings file itself.** It would need no running
+  server. Rejected by the session that planned the command: the write fails
+  in the sandbox of an agent that allows no write outside its folder.
 - **The model of a role asked by the first seed.** Rejected by the owner
   with the design (owner, 2026-12-18): it is a fact about the user.
 - **A setting that lists the release lines, which are further branches such
@@ -125,6 +175,27 @@ which only the seed read, or it was asked again and kept nowhere:
 
 - No command sets a setting of the repository yet, so a person or an agent
   edits the file.
+- The command refuses the models until it can write them into the user's
+  file.
+- No command takes a key out of a file or adds a paragraph to a text, and a
+  wrong setting is taken out by hand. The first stage that needs one of the
+  two brings it.
+- A set of a text with one paragraph per answer passes the earlier paragraphs
+  too. The printed old value lets a session put them back, and where the
+  answer of the command never arrives, the old text is lost.
+- A command that ran into the time limit of its request reports a failure,
+  and the server may still write its values.
+- The command changes only a file that reads without an error. A file with an
+  unknown key or a wrong value is repaired by hand first, also where the call
+  would replace that value.
+- The lock file `.katai/config.yaml.lock` lies in the checkout. `git status`
+  shows it where the repository does not ignore `.katai/`, and katai writes
+  no ignore file.
+- A comment on a line of its own between a key and its value goes with the
+  old value.
+- After a set, only the user who runs the server can read the file on Linux
+  and macOS, as every file that katai writes. Another account that shares
+  the checkout cannot.
 - An edit of the file on a branch holds once the main checkout has it.
 - An editor that writes a settings file in place, and not by a rename, can be
   read half-way. That lookup misses values or fails, and the next one reads

@@ -399,7 +399,7 @@ with the session").
   Whether a session outside a stage asks the owner through katai at all is
   the user's own instruction to the agent.
 - The commands of the adapter and of the owner follow the same pattern:
-  `katai session next`, `katai models set`,
+  `katai session next`, `katai settings set`,
   `katai work-item set-status`.
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The
