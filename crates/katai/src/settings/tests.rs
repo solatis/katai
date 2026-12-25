@@ -1188,7 +1188,10 @@ proptest! {
 
         let new_text = match outcome {
             TextChangeOutcome::Changed { text, .. } => text,
-            _ => text,
+            TextChangeOutcome::Unchanged(_) => text,
+            // The change expects the values that the text names, so it
+            // meets no conflict.
+            TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
         };
         for (comment, stays) in drawn.other_comments(&file).iter().chain(&drawn.role_comments(&file)) {
             prop_assert_eq!(new_text.contains(comment), *stays, "{} in {:?}", comment, new_text);
