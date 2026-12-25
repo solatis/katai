@@ -111,8 +111,8 @@ katai work-unit view --work-unit <work-unit> [--repo <path>]
 
 The owner picked the four commands by their names. Every command and option
 writes the words `work-unit` and `work-item` in full (owner, 2026-12-24). The
-options were added after two attacks on the design, because a unit must not be
-reached by mistake
+options were added after two reviews that tried to break the design, because a
+unit must not be reached by mistake
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). One option
 names a unit in every command that names one, `--work-unit <work-unit>`, with
 the unit's number, whether or not the unit holds work items (owner,
@@ -151,7 +151,8 @@ or for `katai work-unit view` the one that `--repo <path>` names (owner,
   of, the units of its own repository only
   ([0022](0022-a-unit-is-held-by-one-session.md)).
 
-Steps, which only the stages use:
+The steps, which the stages and the codebase analysis use, and the status,
+which anyone can print:
 
 ```
 katai step <stage> start [--work-unit <work-unit>] [--<option> <value>]...
@@ -328,7 +329,7 @@ with the session").
   the first line of the parser's message. Rejected by the owner, who
   picked "Keep the parser's block" (2026-12-15): its usage text helps the
   person who mistyped.
-- Two ways to name a unit, `--work-unit` for a unit with work items beside a
+- Two ways to name a unit, an option for a unit with work items beside a
   bare `<thread>` for any other, each a fault where the other was meant,
   and "thread" for the container beside "unit" for a thread with work
   items. Rejected by the owner, who picked one option and then "Docs and
@@ -337,8 +338,10 @@ with the session").
   outside a stage into a unit of a stage.
 - `--unit`, `katai unit list` and `katai unit view`. Rejected by the owner
   (2026-12-24), because "unit" and "item" alone are ambiguous and conflict
-  with other words. `katai state set` went with them, because "state" does
-  not say whose status is set. What he gives up: shorter commands.
+  with other words. `katai state set`, one command for the status of a unit
+  and of a work item, went with them, because "state" does not say whose
+  status is set. `katai work-unit set-status` and `katai work-item set-status`
+  take its place. What he gives up: shorter commands.
 - A later stage's `start` that finds the unit that waits for that stage,
   derives it where one waits, and lists several with the command of each.
   The first katai's `start` asked the owner "which unit" where several
