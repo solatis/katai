@@ -1,11 +1,10 @@
-//! The messages between the running logs and their tasks, and what else they
-//! share: the errors of an append, the messages to a writer, to a projection,
-//! to the unit starter and to the index of the units, the status that a
-//! projection publishes, the channels of a writer and of a projection, the
-//! warning that a writer ends with, the guard that reports a panic, the run
-//! of a blocking call, the sending of a message with a reply, and the join of
-//! the tasks. It uses no task and not the running logs, so the dependencies
-//! point one way (ADR-17).
+//! What the running logs and their tasks share: the errors of an append, the
+//! messages to a writer, to a projection, to the unit starter and to the
+//! index of the units, the status that a projection publishes, the channels
+//! of a writer and of a projection, the warning that a writer ends with, the
+//! guard that reports a panic, the run of a blocking call, the sending of a
+//! message with a reply, and the join of the tasks. It uses no task and not
+//! the running logs, so the dependencies point one way (ADR-17).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -151,9 +150,9 @@ pub enum WorkUnitIndexMessage {
         summary: WorkUnitSummary,
     },
     /// Asks for the units of the repository whose folder is named
-    /// `repository`: the summary of each usable unit, and the error of each
-    /// damaged one. A list is of one repository, so that the answer copies
-    /// only what is asked.
+    /// `repository`: the summary of each unit whose log could be loaded, and
+    /// the error of each damaged one. A list is of one repository, so that
+    /// the answer copies only what is asked.
     List {
         repository: String,
         reply: oneshot::Sender<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>>,
@@ -217,8 +216,8 @@ pub struct WriterChannels<L: Folds> {
 }
 
 /// The function that a projection calls with the state of its log after each
-/// fold that succeeded, before it publishes the offset. A unit's projection
-/// sends the unit's summary to the index in it, and the root log's does
+/// fold that succeeded, before it publishes the offset. For a unit's log it
+/// sends the unit's summary to the index, and for the root log it does
 /// nothing.
 pub type OnFoldFn<L> = Box<dyn Fn(&<L as Folds>::State) + Send>;
 
