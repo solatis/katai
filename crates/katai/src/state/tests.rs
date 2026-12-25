@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::event::tests::{
-    FOLDER_PATH_PATTERN, WorkItem, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
+    FOLDER_PATH_PATTERN, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
     drawn_brief_status, drawn_lessons_status, drawn_root_event, drawn_run_ended,
     drawn_step_invoked, drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
 };
@@ -346,13 +346,14 @@ fn recorded_of(u: &WorkUnitKey, e: Event) -> RecordedEvent {
 
 proptest! {
     #[test]
-    fn a_units_log_folds_its_runs_and_answers_the_unfinished_run_of_a_stage(
+    fn work_unit_log_folds_its_runs_and_finds_the_unfinished_ones(
         runs in drawn_runs(),
         strays in drawn_events_of_no_run(),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test folds one unit's log of drawn runs and checks the runs
-        // of the state and the answer on the unfinished run of a stage.
+        // of the state, the answer on the unfinished run of a stage, and the
+        // run that the unit's summary shows.
         //
         // 1. We mix the events of the drawn runs with events that name a
         //    run which no event started. Those must change nothing, so the
@@ -363,8 +364,8 @@ proptest! {
         //    artifact after any event. At the end it holds the expected
         //    runs in the order of their starts.
         // 3. We apply a second start of the unit, which changes nothing.
-        // 4. We ask for the unfinished run of each stage and check the
-        //    answer against the expected runs.
+        // 4. We ask for the unfinished run of each stage and for the unit's
+        //    summary, and check both against the expected runs.
         // 5. We fold the mix without the unit's start, which gives no
         //    unit.
         let u = work_unit_of_feed(1);
@@ -418,10 +419,10 @@ proptest! {
         let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
         prop_assert_eq!(again.as_ref(), Some(&unit));
 
-        // 4. ask for the unfinished run of each stage
+        // 4. ask for the unfinished runs
         // The test does not search for the expected run, because that
         // search would be the code under test again. It checks what holds
-        // of the answer.
+        // of each answer.
         for stage in RUN_STAGES {
             let unended_of_stage = |r: &Run| r.stage == stage && !r.ended;
             match unit.unfinished_run(stage) {
@@ -435,6 +436,20 @@ proptest! {
                 }
                 None => prop_assert!(!expected.iter().any(unended_of_stage)),
             }
+        }
+        match unit.summary().unfinished_run {
+            // The stage and the step are those of an unended run, and each
+            // run that started after it ended.
+            Some(shown) => {
+                let is_shown = |r: &Run| {
+                    let step = r.current_step.as_ref().map(|s| &s.step);
+                    !r.ended && r.stage == shown.stage && step == shown.current_step.as_ref()
+                };
+                let is_last_unended = |at: usize| expected[at + 1..].iter().all(|r| r.ended);
+                let mut runs = expected.iter().enumerate();
+                prop_assert!(runs.any(|(at, r)| is_shown(r) && is_last_unended(at)), "{shown:?}");
+            }
+            None => prop_assert!(expected.iter().all(|r| r.ended)),
         }
 
         // 5. fold the mix without the unit's start

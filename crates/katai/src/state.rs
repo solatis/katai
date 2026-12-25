@@ -20,7 +20,8 @@ use jiff::Timestamp;
 
 use crate::event::{
     ArtifactManifest, BriefStatus, Event, EventId, LessonsStatus, LineError, Log, RecordedEvent,
-    RootLog, RunId, StepInvoked, WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
+    RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
+    artifact_manifest_of,
 };
 use crate::folders::{
     FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
@@ -110,18 +111,65 @@ pub struct WorkUnit {
     pub artifact_manifest: ArtifactManifest,
 }
 
+/// A run that has not ended, as a list shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnfinishedRun {
+    pub stage: String,
+    /// The name of the step that the run is at, or `None` before its first
+    /// step.
+    pub current_step: Option<String>,
+}
+
+/// What a list shows of a unit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkUnitSummary {
+    /// The work items in landing order, each with its latest status.
+    pub work_items: Vec<WorkItem>,
+    pub brief_status: Option<BriefStatus>,
+    pub lessons_status: Option<LessonsStatus>,
+    /// The unfinished run that started last, or `None` where the unit has no
+    /// run yet or every run ended.
+    pub unfinished_run: Option<UnfinishedRun>,
+}
+
 impl WorkUnit {
+    /// Returns the runs that have not ended, the one that started last first.
+    fn unfinished_runs(&self) -> impl Iterator<Item = &Run> {
+        self.runs.iter().rev().filter(|r| !r.ended)
+    }
+
     /// Returns the run of `stage` that has not ended, or `None` where the
     /// unit has none.
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
-        // The search runs from the end. Where several runs of the stage
-        // have not ended, the one that started last is the run. The fold
-        // keeps every run that the log starts. The `start` of a stage
-        // picks an unfinished run up and starts no second one (ADR-26).
-        self.runs
-            .iter()
-            .rev()
-            .find(|r| r.stage == stage && !r.ended)
+        // Where several runs of the stage have not ended, the one that
+        // started last is the run. The fold keeps every run that the log
+        // starts. The `start` of a stage picks an unfinished run up and
+        // starts no second one (ADR-26).
+        self.unfinished_runs().find(|r| r.stage == stage)
+    }
+
+    /// Returns what a list shows of the unit.
+    pub fn summary(&self) -> WorkUnitSummary {
+        WorkUnitSummary {
+            work_items: self
+                .work_items
+                .iter()
+                .map(|w| WorkItem {
+                    slug: w.slug.clone(),
+                    ticket: w.ticket.clone(),
+                    status: latest_status(&w.statuses),
+                })
+                .collect(),
+            brief_status: latest_status(&self.brief_statuses),
+            lessons_status: latest_status(&self.lessons_statuses),
+            // Where a crash left a run unfinished, the run after it started
+            // later, whatever its stage, so the first one here is the run
+            // that somebody works in.
+            unfinished_run: self.unfinished_runs().next().map(|r| UnfinishedRun {
+                stage: r.stage.clone(),
+                current_step: r.current_step.as_ref().map(|s| s.step.clone()),
+            }),
+        }
     }
 }
 
@@ -568,8 +616,9 @@ pub struct LoadedLogs {
     /// Each unit that was started, with its log, and each damaged unit, with
     /// the error that damaged it. The error names the file, and for a line
     /// that cannot be read, the line and why. A damaged unit takes no command
-    /// (ADR-5). A unit's folder whose log holds no `work_unit_started` is no
-    /// unit here.
+    /// (ADR-5). The error is in an `Arc`, because the server's handles and
+    /// the index of the units both hold it. A unit's folder whose log holds
+    /// no `work_unit_started` is no unit here.
     pub work_units: BTreeMap<WorkUnitKey, Result<LoadedLog<WorkUnitLog>, Arc<LogError>>>,
 }
 

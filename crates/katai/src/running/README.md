@@ -27,5 +27,14 @@
 The comments of `src/running.rs`, `writer.rs` and `messages.rs` describe
 what each does under this rule, so a change of the rule changes them too.
 
+## Report a new state before you publish its offset
+
+- In `run_projection` (`projection.rs`), keep the call of `on_fold` before
+  the publish of the folded offset. The call sends the unit's summary to the
+  index (`work_unit_index.rs`), which answers the lists of units, and a
+  request answers once that offset is published.
+- Otherwise a list that a request asks for after its write can miss the
+  write.
+
 Alternatives and costs:
 [0017](../../../../doc/adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md).

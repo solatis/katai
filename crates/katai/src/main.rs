@@ -3,8 +3,8 @@
 // attributes that allows its dead code, and the reason in the pair says what
 // the module waits for. The module `running`, which holds the event logs of a
 // running server, is in use, and only some of its items wait: the functions
-// that record a repository or start a unit. Each of them carries an
-// attribute of its own that expects dead code outside the tests, in
+// that record a repository, start a unit or list the units. Each of them
+// carries an attribute of its own that expects dead code outside the tests, in
 // `src/running.rs`. When a command uses the last waiting item under an
 // `expect`, the compiler warns that the `expect` finds no dead code. Clippy's
 // `-D warnings` then fails the build until the attributes are removed.

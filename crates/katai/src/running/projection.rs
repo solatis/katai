@@ -22,8 +22,8 @@ fn fold<L: Folds>(c: LogCursor<L>, s: L::State) -> (LogCursor<L>, L::State, Opti
 
 /// Runs the projection task of one log, which begins with `cursor` and
 /// `state` as a load left them. Each time the synced offset moves, it reads
-/// the log to its end, folds the new lines into the state and publishes the
-/// offset. It answers each query of its mailbox with `Folds::answer`. It
+/// the log to its end, folds the new lines into the state, hands the state to
+/// `on_fold` and publishes the offset. It answers each query of its mailbox with `Folds::answer`. It
 /// ends once every sender of the synced offset is gone, it read after the
 /// last publish, and its mailbox is closed and empty. That last read is
 /// not tried again. Where it fails, the state ends short of the last
@@ -39,6 +39,7 @@ pub async fn run_projection<L: Folds>(
         mut synced_offset,
         mut queries,
         projection_status,
+        on_fold,
         guard: _guard,
     } = channels;
     let (mut following, mut answering) = (true, true);
@@ -61,6 +62,12 @@ pub async fn run_projection<L: Folds>(
                 // back, so the fold holds no worker and copies no state.
                 let (c, s, error) = run_blocking(move || fold(cursor, state)).await;
                 (cursor, state) = (c, s);
+                // The state goes out before the offset is published, because a
+                // request answers at that offset, and a list that it asks for
+                // next has to show its write (ADR-17).
+                if error.is_none() {
+                    on_fold(&state);
+                }
                 // A failed read leaves the cursor and the state as they
                 // were, and the failure is published.
                 projection_status.send_replace(ProjectionStatus {

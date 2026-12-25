@@ -69,8 +69,8 @@ And of 2026-12-16:
   owns, and its owner waits for that end through a `JoinSet`. The closed
   channel is the sentinel.
 - **A task of the logs that panics stops the server.** These tasks are
-  each log's writer and projection, which own state, and the unit
-  starter. The server reports every such panic from the tasks' join
+  each log's writer and projection and the index of the units, which own
+  state, and the unit starter. The server reports every such panic from the tasks' join
   errors. A panic in a
   request ends that request alone.
 
@@ -129,7 +129,13 @@ keeps every unit's summary for the lists across units (owner,
 2026-12-16: "an index task keeps every thread's summary for the lists").
 After a fold, a projection sends its unit's new summary to the index
 before the request of the write learns that the fold is done. So a list
-that a request reads after its write shows the write. Each query lands with the route that reads it, and the index task with the first list that reads it.
+that a request reads after its write shows the write.
+
+The index begins with the units that the start loaded: the summary of each,
+or the error of a damaged one. A log that cannot be read later keeps its last
+summary there until a read works again. A summary shows the step of the run
+that started last among those that have not ended. Each query lands with the
+route that reads it.
 
 ## Rejected alternatives
 
@@ -189,6 +195,10 @@ that a request reads after its write shows the write. Each query lands with the 
 - A query waits behind a fold that runs.
 - Each log has two tasks, and the server has one index task and one unit
   starter, for the life of the server.
+- Each fold of a unit's log copies one summary into the index.
+- Where runs of two stages are unfinished and the older one is picked up, as
+  a merge after a build that crashed, a list shows the newer one until it
+  ends.
 - Every write to one log waits behind the one before it, and a request
   waits for the fold of its own event.
 - A mailbox has no bound, by the owner's rule that clients behave.

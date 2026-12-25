@@ -1,13 +1,14 @@
-//! The messages between the running logs and both tasks of each log, and
-//! what else they share: the errors of an append, the messages to a writer,
-//! to a projection and to the unit starter, the status that a projection
-//! publishes, the
-//! channels of each task, the warning that a writer ends with, the guard
-//! that reports a panic, the run of a blocking call, and the join of the
-//! tasks. It uses neither task nor the running logs, so the dependencies
+//! The messages between the running logs and their tasks, and what else they
+//! share: the errors of an append, the messages to a writer, to a projection,
+//! to the unit starter and to the index of the units, the status that a
+//! projection publishes, the channels of a writer and of a projection, the
+//! warning that a writer ends with, the guard that reports a panic, the run
+//! of a blocking call, the sending of a message with a reply, and the join of
+//! the tasks. It uses no task and not the running logs, so the dependencies
 //! point one way (ADR-17).
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::panic;
@@ -21,7 +22,7 @@ use tokio::task::JoinSet;
 use crate::event::RecordedEvent;
 use crate::folders::WorkUnitKey;
 use crate::log::{LogError, OpenLog, Origin};
-use crate::state::{Folds, StateError};
+use crate::state::{Folds, StateError, WorkUnitSummary};
 
 /// An append that did not happen or whose event the projection could not
 /// read, or the claim of a new unit's number that failed before the unit's
@@ -141,6 +142,24 @@ pub struct StartWorkUnitMessage {
     pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
 
+/// A message to the index of the units. Updates and lists share one mailbox,
+/// so a list sees each update that was sent before it (ADR-17).
+pub enum WorkUnitIndexMessage {
+    /// The new summary of a unit.
+    Update {
+        work_unit: WorkUnitKey,
+        summary: WorkUnitSummary,
+    },
+    /// Asks for the units of the repository whose folder is named
+    /// `repository`: the summary of each usable unit, and the error of each
+    /// damaged one. A list is of one repository, so that the answer copies
+    /// only what is asked.
+    List {
+        repository: String,
+        reply: oneshot::Sender<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>>,
+    },
+}
+
 /// The warning that a writer leaves for the user when it ends. A write to
 /// the log at `path` failed, and the writer could not open the log again
 /// at `synced_offset`, at its last message and again at the stop. That open
@@ -197,12 +216,20 @@ pub struct WriterChannels<L: Folds> {
     pub guard: PanicGuard,
 }
 
+/// The function that a projection calls with the state of its log after each
+/// fold that succeeded, before it publishes the offset. A unit's projection
+/// sends the unit's summary to the index in it, and the root log's does
+/// nothing.
+pub type OnFoldFn<L> = Box<dyn Fn(&<L as Folds>::State) + Send>;
+
 /// The channels of a projection: the synced offset it follows, its
-/// mailbox, the status it publishes, and its guard.
+/// mailbox, the status it publishes, the function that takes each new state,
+/// and its guard.
 pub struct ProjectionChannels<L: Folds> {
     pub synced_offset: watch::Receiver<u64>,
     pub queries: mpsc::UnboundedReceiver<QueryMessage<L>>,
     pub projection_status: watch::Sender<ProjectionStatus>,
+    pub on_fold: OnFoldFn<L>,
     pub guard: PanicGuard,
 }
 

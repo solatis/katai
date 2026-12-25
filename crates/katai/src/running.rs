@@ -7,15 +7,19 @@
 //! log's state: no lock and no snapshot (ADR-17). A request checks an
 //! event against the state before it sends the append, and the writer never
 //! does. The request answers once the projection folded past its event, so
-//! the event reaches the state from the disk first (ADR-5). One more task,
-//! the unit starter, makes each new unit's log, starts the unit's two tasks
-//! and appends its first event, one unit at a time. An append reaches only a
+//! the event reaches the state from the disk first (ADR-5). Two more tasks
+//! belong to no log. The unit starter makes each new unit's log, starts the
+//! unit's two tasks and appends its first event, one unit at a time. The
+//! index keeps a summary of every unit, which the unit's projection sends it
+//! after each fold, and answers the lists of units. An append reaches only a
 //! unit whose tasks run. The stop closes every mailbox. Each writer then
-//! ends after the messages before the close, and each projection once it has
-//! read past the writer's last publish.
+//! ends after the messages before the close, each projection once it has
+//! read past the writer's last publish, and the index after the last
+//! projection.
 
 pub mod messages;
 mod projection;
+mod work_unit_index;
 mod writer;
 
 use std::collections::BTreeMap;
@@ -32,14 +36,16 @@ use crate::event::{
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, LogError, OpenLog, Origin};
 use crate::state::{
-    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, claim_work_unit, open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnitSummary,
+    claim_work_unit, open_caught_up,
 };
 use messages::{
-    AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
-    StartWorkUnitMessage, TruncateFailed, WriteFn, WriterChannels, query, request_reply,
-    run_blocking,
+    AppendError, AppendMessage, OnFoldFn, PanicGuard, ProjectionChannels, ProjectionStatus,
+    QueryMessage, StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage, WriteFn,
+    WriterChannels, query, request_reply, run_blocking,
 };
 use projection::run_projection;
+use work_unit_index::run_work_unit_index;
 use writer::run_writer;
 
 #[cfg(test)]
@@ -55,16 +61,19 @@ struct LogHandle<L: Folds> {
     projection_status: watch::Receiver<ProjectionStatus>,
 }
 
-/// The handles of the root log and of every unit, the mailbox of the unit
-/// starter, and every task, which `close` takes out together.
+/// The handles of the root log and of every unit, the mailboxes of the unit
+/// starter and of the index of the units, and every task, which `close` takes
+/// out together.
 struct ServerTasks {
     root_log: LogHandle<RootLog>,
     /// Each unit that the start loaded or the unit starter made, with the
     /// handles of its log, or with the error of a damaged unit, which takes no
-    /// command (ADR-5). The log of a unit with handles may hold no event that
-    /// starts it, as after a start of a unit whose first event failed.
+    /// command (ADR-5). The index holds the same error. The log of a unit with
+    /// handles may hold no event that starts it, as after a start of a unit
+    /// whose first event failed.
     work_units: BTreeMap<WorkUnitKey, Result<LogHandle<WorkUnitLog>, Arc<LogError>>>,
     work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
+    work_unit_index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
     tasks: JoinSet<Option<TruncateFailed>>,
 }
 
@@ -80,11 +89,13 @@ pub struct RunningLogs {
 /// Starts the two tasks of the log `log`, which `l` holds loaded and open,
 /// and returns the log's handles. It makes the log's channels and spawns
 /// the writer and the projection into `tasks`, each with a guard that sends
-/// on `panicked`. The synced offset starts at the loaded cursor's offset.
+/// on `panicked`. The projection calls `on_fold` with the state after each
+/// fold. The synced offset starts at the loaded cursor's offset.
 /// The tasks run on the runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
     log: L,
     l: LoadedLog<L>,
+    on_fold: OnFoldFn<L>,
     tasks: &mut JoinSet<Option<TruncateFailed>>,
     panicked: &mpsc::UnboundedSender<()>,
 ) -> LogHandle<L> {
@@ -115,6 +126,7 @@ fn start_log_tasks<L: Folds>(
             synced_offset: synced_offset_followed,
             queries: queries_received,
             projection_status,
+            on_fold,
             guard: PanicGuard(panicked.clone()),
         },
     ));
@@ -125,22 +137,74 @@ fn start_log_tasks<L: Folds>(
     }
 }
 
+/// Returns the function that the projection of the unit `u` calls after a
+/// fold: it sends the unit's summary to `index`.
+fn index_updater(
+    index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
+    u: WorkUnitKey,
+) -> OnFoldFn<WorkUnitLog> {
+    Box::new(move |state| {
+        // A log without the event that starts the unit holds no unit, and a
+        // list leaves it out.
+        if let Some(unit) = state {
+            // The index ends only after every projection dropped its sender,
+            // so a send fails only after a panic of the index, which stops the
+            // server.
+            index
+                .send(WorkUnitIndexMessage::Update {
+                    work_unit: u.clone(),
+                    summary: unit.summary(),
+                })
+                .ok();
+        }
+    })
+}
+
 /// Starts the writer task and the projection task of each log of `l`
-/// through `start_log_tasks`, and the unit starter, and returns the running
-/// logs of `data_folder` and the receiver of the notice that a task
-/// panicked.
+/// through `start_log_tasks`, the index of the units with what `l` holds of
+/// them, and the unit starter, and returns the running logs of `data_folder`
+/// and the receiver of the notice that a task panicked.
 pub fn start_running(
     l: LoadedLogs,
     data_folder: PathBuf,
 ) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
     let (panicked, notices) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
+    let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
+    // The index is filled before any task starts, so a list right after the
+    // start is complete.
+    let loaded_units = l
+        .work_units
+        .iter()
+        .filter_map(|(u, loaded)| {
+            let summary = match loaded {
+                // The load keeps only a log whose events started a unit, so
+                // `?` leaves no unit out.
+                Ok(log) => Ok(log.state.as_ref()?.summary()),
+                Err(e) => Err(Arc::clone(e)),
+            };
+            Some((u.clone(), summary))
+        })
+        .collect();
     let mut tasks = JoinSet::new();
-    let root_log = start_log_tasks(RootLog, l.root_log, &mut tasks, &panicked);
+    tasks.spawn(run_work_unit_index(
+        loaded_units,
+        work_unit_index_received,
+        PanicGuard(panicked.clone()),
+    ));
+    // Only a unit has a summary, so the root log's projection reports nothing.
+    let root_log = start_log_tasks(RootLog, l.root_log, Box::new(|_| {}), &mut tasks, &panicked);
     let mut work_units = BTreeMap::new();
     for (u, loaded) in l.work_units {
-        let handle =
-            loaded.map(|log| start_log_tasks(WorkUnitLog(u.clone()), log, &mut tasks, &panicked));
+        let handle = loaded.map(|log| {
+            start_log_tasks(
+                WorkUnitLog(u.clone()),
+                log,
+                index_updater(work_unit_index.clone(), u.clone()),
+                &mut tasks,
+                &panicked,
+            )
+        });
         work_units.insert(u, handle);
     }
     let logs = Arc::new(RunningLogs {
@@ -149,6 +213,7 @@ pub fn start_running(
             root_log,
             work_units,
             work_unit_starts,
+            work_unit_index,
             tasks,
         })),
         panicked,
@@ -386,10 +451,12 @@ impl RunningLogs {
         // 2. On a blocking thread, we claim the next number after those
         //    keys and make and open the unit's log.
         // 3. Under the lock again, we start the unit's two tasks on the open
-        //    log and keep their handles. A server that closed since step 1
+        //    log, with a projection that sends the unit's summary to the
+        //    index, and keep their handles. A server that closed since step 1
         //    fails here, and the folder stays.
         // 4. We append the unit's first event through the unit's writer, so
-        //    the event's line is written as every later one is.
+        //    the event's line is written as every later one is. Its fold
+        //    brings the unit into the index.
 
         // 1. copy the known keys
         let known: Vec<WorkUnitKey> = self
@@ -411,7 +478,13 @@ impl RunningLogs {
         {
             let mut locked = self.locked();
             let l = locked.as_mut().ok_or(AppendError::Stopped)?;
-            let handle = start_log_tasks(WorkUnitLog(u.clone()), log, &mut l.tasks, &self.panicked);
+            let handle = start_log_tasks(
+                WorkUnitLog(u.clone()),
+                log,
+                index_updater(l.work_unit_index.clone(), u.clone()),
+                &mut l.tasks,
+                &self.panicked,
+            );
             l.work_units.insert(u.clone(), Ok(handle));
         }
 
@@ -458,9 +531,37 @@ impl RunningLogs {
         replied.await.map_err(|_| AppendError::Stopped)?
     }
 
+    /// Returns the units of the repository whose folder is named `repository`,
+    /// each with its summary or with the error that damaged it. A list that is
+    /// asked after an append returned shows the append. Where a projection
+    /// could not read a new line, the list shows the unit's last summary.
+    /// Fails with `Stopped` after the close.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no command lists the units yet")
+    )]
+    pub async fn list_work_units(
+        &self,
+        repository: &str,
+    ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, AppendError> {
+        let replied = request_reply(
+            &self
+                .locked()
+                .as_ref()
+                .ok_or(AppendError::Stopped)?
+                .work_unit_index,
+            |reply| WorkUnitIndexMessage::List {
+                repository: repository.to_owned(),
+                reply,
+            },
+        )?;
+        replied.await.map_err(|_| AppendError::Stopped)
+    }
+
     /// Takes every handle out of the running logs and returns the set of
     /// every task. A log's two mailboxes each close once no request holds a
-    /// handle of them. The unit starter's mailbox closes at once.
+    /// handle of them. The unit starter's mailbox closes at once, and that of
+    /// the index once every projection of a unit ended.
     pub fn close(&self) -> JoinSet<Option<TruncateFailed>> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }
