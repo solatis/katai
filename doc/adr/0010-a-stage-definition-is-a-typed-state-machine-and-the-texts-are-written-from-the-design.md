@@ -354,7 +354,8 @@ names in record
 - The merge has to tell a small repair from a complicated one, and its
   session decides which one it is.
 - The merge asks the owner where the base is red, CI has an outage or a
-  rebase conflicts, because no change of the pull request repairs those. The
+  rebase conflicts, because the failed check does not say what to do
+  about those, such as which side of a conflict is right. The
   first katai's merge did not ask about a failed check
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The owner sees a plan that a repair amended only through the question of
