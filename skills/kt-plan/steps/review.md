@@ -26,6 +26,14 @@ delivers, then five labeled lists, in this order.
   stands under no "New names:" line, per piece kept beside the new code on
   an `owner:` ground, and per declined finding whose line in its check's
   file reads `owner, <date>`: the decision and the date, nothing else.
+  A rule of the project, a general preference of the owner for it, or a
+  reason of the owner that the plan writes down instead shows the sentence
+  as the plan writes it, in quotes, and the file it goes into, so that the
+  owner can correct it: "New rule in `templates/README.md`: "A template only
+  formats what it is given."" Where another instruction of the repository
+  says the opposite, the line names that text and says that the plan
+  rewrites it. Where one only pulls against the new sentence, the line names
+  it, and it stays as it is until the owner decides.
 - "Proposed here:" one line per decision the plan made that the owner may
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,

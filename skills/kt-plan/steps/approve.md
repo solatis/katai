@@ -15,6 +15,9 @@ the stage does not wait for the owner: it goes on to that step. It is exactly:
   its branch and its plan's path
 - the owner's remarks quoted, if any, with how the plans now honor them and
   the hits of each remark's search that the plans do not fix
+- each rule of the project, general preference and reason written from a
+  remark of the approval, with its file and each instruction that says the
+  opposite or pulls against it
 - the sentences written into the local note, with where
 - one line saying that the build of the unit opens next
 

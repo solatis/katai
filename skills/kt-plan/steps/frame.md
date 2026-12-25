@@ -113,6 +113,29 @@ conversation.
   tables. The stage fixes each hit there and names each other hit in its
   next message. The owner's words beyond the choice that an answer picks
   are a remark too.
+- A remark states a rule of the project where the owner says what a named
+  part of the system does or may not do, such as "a template only formats
+  what it is given", or asks for it to be written down. A remark on how any
+  project writes its code, a name, a comment or a test is about the standards
+  and is no rule of the project. A remark that reads both ways stays with its
+  line.
+- A remark that says why the project does something or leaves it out, such as
+  "the export skips a row without a date, because the importer rejects it",
+  states a reason. A reason is no rule, and where it is true of the code, the
+  code does not show it and a later reader would ask for it, it is written
+  down once, as a fact about the code, as "Knowledge" in the shape of a plan
+  says. A preference that the owner states for more than the case at hand
+  ("in general", "where possible") is written down and shown as a rule of the
+  project is, and it keeps those words. A preference for the case at hand
+  gets no sentence. A condition on accepting one proposal is neither: the
+  work follows it, and no document gets a sentence.
+- A rule of the project keeps the owner's subject and the owner's exceptions,
+  and it says no more than the owner's words. It is an owner row of the
+  Rationale, and it is written down in the same unit, as "Knowledge" in the
+  shape of a plan says. The stage asks nothing about it. It searches the
+  records of the repository's units and the owner's review channel for an
+  earlier remark of the owner that says the opposite. The next review shows
+  the sentence and, under it, quotes such a remark.
 - A stage in another repository never edits katai.
 - A lesson is never committed into a repository, and a memory note holds no
   lesson of its own.

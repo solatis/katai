@@ -7,12 +7,11 @@ the plan is all that crosses over. It lives outside every checkout and is
 never committed. The merge marks it merged once the work item lands, and no
 reader of the code opens it then, so a reason it carries is lost to the code
 unless it lands in a comment, a document or a decision record. Mark
-`plan only` a reason that should die with the plan, such as an owner's
-answer in the conversation or an alternative no reader of the code would
-propose. Where the repository has no tracker, the plan is also the work
-item's ticket. Write for an executor who writes every commit, comment and
-document row from the plan alone, without guessing or asking, and who could
-defend each choice to the owner.
+`plan only` a reason that should die with the plan, such as an alternative
+no reader of the code would propose. Where the repository has no tracker, the
+plan is also the work item's ticket. Write for an executor who writes every
+commit, comment and document row from the plan alone, without guessing or
+asking, and who could defend each choice to the owner.
 
 The plan's comment specifications and homes take the shape of `comments.md`,
 `narrative.md` and `placement.md` from the start, and its Design, names and
@@ -152,11 +151,29 @@ it is never dropped.
    One that shapes a single component lands in the `README.md` of that
    component's directory. A reason about a whole step of a function lands in that step's
    walkthrough item. A reason that explains one line lands as a note at
-   that line. A reason the code will not raise again, such as an owner's
-   answer in the conversation or an alternative no reader would propose,
-   is marked `plan only` and dies with the plan. A row settled by "owner,
-   <date>" keeps that trace in a document or a record, and in a comment it
-   reaches no mark of who decided or when.
+   that line. A reason the code will not raise again, such as an alternative
+   no reader would propose, is marked `plan only` and dies with the plan.
+   A reason that the owner gave is `plan only` where the code shows it or no
+   later reader would ask for it, and otherwise it lands at the thing that it
+   explains, by the places above. A reason for leaving something out is about
+   the component, and it lands at a line only where rule 12 of `comments.md`
+   allows the alternative there. A row settled by "owner, <date>" keeps that
+   trace in a document or a record, and in a comment it reaches no mark of who
+   decided or when.
+
+   A rule of the project is never `plan only`. It has one home: the file that
+   the "Documentation strategy" names for the instructions of the lowest
+   directory that holds everything it concerns, which is the `README.md` there
+   where it names none, or, where it crosses the components, the place that
+   the strategy gives such a decision. A decision record is written beside it
+   only where the row has an alternative that a later reader would propose
+   again, and it links the rule and does not repeat it. One sentence is
+   enough where the rule has no exception. Search the instruction files and
+   the decision records for the things that the rule names; a sentence that
+   says the opposite is a row here and is rewritten in the same commit, as far
+   as "Where a reason lands" lets the change write there. Code that breaks the
+   rule and that the work item does not touch is named in the review and
+   stays.
 
    Two rows accompany these. Where a decision record gives a directory an
    instruction that its code does not show, the `README.md` there gets the

@@ -88,7 +88,9 @@ the owner's own configuration, or a decision record that states a rule the code 
 the requirements below, whoever asks for it: the owner in a review or the
 owner in the chat. The owner's request settles that the rule
 changes. The requirements still hold, because they show the owner what the
-change costs before the owner approves it.
+change costs before the owner approves it. A rule of the project that the
+owner states in a review meets only those that the paragraph on such a rule
+below names.
 
 1. Evidence. The change quotes each remark behind it, with its date and the
    kind of place it was about: a doc comment, the top of a body, a line, a
@@ -97,7 +99,10 @@ change costs before the owner approves it.
    and stay out of every commit.
 2. A class. The remarks come from two reviews or more, or the owner's words
    say that the defect recurs, such as "again", "always" or "you keep". One
-   review without such words is a place. A place gets its fix and no rule.
+   review without such words is a place. A place gets its fix and no rule,
+   unless the owner's words there state a rule of the project or a general
+   preference for it, which is written as the paragraph on such a rule below
+   says.
 3. What failed. It is one of four things. No rule covers the class. A rule
    covers it and is unclear. A rule covers it and was not applied. The rule
    asks for the wrong thing. A rule that was not applied gets a check that
@@ -128,15 +133,26 @@ change costs before the owner approves it.
 
 No stage asks the owner for a rule change. The owner picks the lessons
 of the unit, and then the postmortem drafts them, as "Lessons" says, and
-a rule changes only when the owner asks for it. During a review the work
-fixes what each remark reaches, as "Remarks and rules" in the frame of each
-stage says, and asks for no rule change. When
-the owner writes that a rule changes now, it changes in that build, in a
-commit of its own, except a rule of katai, which changes only from a
-session in katai's own clone. What the owner wants of the work becomes a
-rule only through this section, as a fact or an instruction. A lesson stays
+a rule changes only when the owner asks for it or, for a rule of the
+project or a general preference for it, states it in a review, as the next
+paragraph says. During a review the work fixes what each remark reaches, as
+"Remarks and rules" in the frame of each stage says, and asks for no rule
+change. When the owner writes that a rule changes now, it changes in that
+build, in a commit of its own, except a rule of katai, which changes only
+from a session in katai's own clone. What the owner wants of the work becomes
+a rule only through this section, as a fact or an instruction. A lesson stays
 in the record of its unit. A memory note may point at the rule, and it holds
 no lesson of its own.
+
+The owner's words in a review can be a rule of the project, or a general
+preference for it, as "Remarks and rules" in the frame of the plan tells it.
+Such a rule is the owner's decision about the repository, and it needs no
+further request. The stage writes it into the repository's own files with the
+work item. Of the requirements above the fourth holds for it, and of the
+fifth the search for an earlier remark of the owner that says the opposite;
+where one exists, the review quotes it under the rule. The next review shows
+the owner its sentence. This covers no rule of katai, nothing in the owner's
+own configuration and no lesson of a postmortem.
 
 A lesson leads to a change in one of three homes. A lesson that holds
 unchanged for any repository, such as code standards, planning style or the
