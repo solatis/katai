@@ -135,6 +135,26 @@ pub(crate) const DOCUMENTED: &[DocumentedSetting] = &[
     prose("public_api_consumers", AskPolicy::OnDemand),
 ];
 
+fn may_be_of_repository(d: &DocumentedSetting) -> bool {
+    d.scopes.contains(&SettingScope::Repository)
+}
+
+/// Returns the documented settings that a repository may give.
+pub(crate) fn repository_documented() -> Vec<&'static DocumentedSetting> {
+    DOCUMENTED
+        .iter()
+        .filter(|d| may_be_of_repository(d))
+        .collect()
+}
+
+/// Returns the documented settings that no repository may give.
+pub(crate) fn other_documented() -> Vec<&'static DocumentedSetting> {
+    DOCUMENTED
+        .iter()
+        .filter(|d| !may_be_of_repository(d))
+        .collect()
+}
+
 /// Returns each setting with what the document says of it.
 /// `the_settings_are_those_of_the_stages_document` holds the two lists against
 /// each other.
@@ -461,5 +481,135 @@ proptest! {
         // 4. merge and look up
         let merged = first.merge(second);
         prop_assert_eq!(merged.resolve(&TESTED), expected.as_ref());
+    }
+}
+
+// The assignments of a command
+
+/// What is wrong in the assignments of a drawn call.
+#[derive(Clone, Debug)]
+enum WrongAssignment {
+    /// No repository may give the name.
+    UnknownName { name: String, value: String },
+    /// The call gives the setting two values, which it takes both.
+    SecondValue {
+        name: &'static str,
+        first: &'static str,
+        second: &'static str,
+    },
+    /// The setting does not take the text.
+    WrongValue { name: &'static str, text: String },
+}
+
+/// Draws a call that is right: a part of the settings of a repository, in any
+/// order, each with a text that it takes.
+fn drawn_right_assignments() -> impl Strategy<Value = Vec<(&'static str, &'static str)>> {
+    repository_documented()
+        .into_iter()
+        .map(|d| proptest::option::of((Just(d.name), proptest::sample::select(d.texts))))
+        .collect::<Vec<_>>()
+        .prop_map(|drawn| drawn.into_iter().flatten().collect::<Vec<_>>())
+        .prop_shuffle()
+}
+
+fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
+    let name = prop_oneof![
+        // A name may hold dots, as the path of a model does, and characters
+        // that would break the one line of the error.
+        "[a-z.\n\t]{0,12}",
+        // These are the models, which only the user gives.
+        proptest::sample::select(other_documented()).prop_map(|d| d.name.to_owned()),
+        Just("models.claude-code.judge.model".to_owned()),
+    ]
+    .prop_filter("a repository may give the setting", |name| {
+        repository_documented().iter().all(|d| d.name != name)
+    });
+    let setting = || proptest::sample::select(repository_documented());
+    prop_oneof![
+        (name, "[a-z\n]{0,5}")
+            .prop_map(|(name, value)| WrongAssignment::UnknownName { name, value }),
+        setting()
+            .prop_flat_map(|d| {
+                let text = || proptest::sample::select(d.texts);
+                (Just(d.name), text(), text())
+            })
+            .prop_map(|(name, first, second)| WrongAssignment::SecondValue {
+                name,
+                first,
+                second
+            }),
+        setting()
+            .prop_flat_map(|d| (Just(d.name), d.wrong_text))
+            .prop_map(|(name, text)| WrongAssignment::WrongValue { name, text }),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn one_invalid_assignment_refuses_all_assignments(
+        right in drawn_right_assignments(),
+        wrong in drawn_wrong_assignment(),
+        at in any::<proptest::sample::Index>(),
+        first_at in any::<proptest::sample::Index>(),
+    ) {
+        let pair = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+        // The setting that is wrong stands in the call only where the case
+        // puts it.
+        let wrong_name = match &wrong {
+            WrongAssignment::UnknownName { name, .. } => name.as_str(),
+            WrongAssignment::SecondValue { name, .. }
+            | WrongAssignment::WrongValue { name, .. } => name,
+        };
+        let mut assignments: Vec<_> = right
+            .iter()
+            .filter(|(name, _)| *name != wrong_name)
+            .map(|(name, text)| pair(name, text))
+            .collect();
+        prop_assert!(parse_setting_assignments(&assignments).is_ok());
+
+        let position = at.index(assignments.len() + 1);
+        let (assignment, expected) = match &wrong {
+            WrongAssignment::UnknownName { name, value } => (
+                pair(name, value),
+                SettingAssignmentError::Key(KeyLookupError::UnknownKey {
+                    name: name.clone(),
+                    value: value.clone(),
+                }),
+            ),
+            WrongAssignment::SecondValue { name, second, .. } => (
+                pair(name, second),
+                SettingAssignmentError::Key(KeyLookupError::DuplicateKey {
+                    name: (*name).to_owned(),
+                    value: (*second).to_owned(),
+                }),
+            ),
+            WrongAssignment::WrongValue { name, text } => {
+                let (s, _) = documented_settings()
+                    .find(|(s, _)| s.name == *name)
+                    .expect("the drawn setting is documented");
+                (
+                    pair(name, text),
+                    SettingAssignmentError::Value(SettingValueError::InvalidValue {
+                        setting: s.name,
+                        scope: SettingScope::Repository,
+                        text: text.clone(),
+                        expected: describe_expected_value(s),
+                    }),
+                )
+            }
+        };
+        assignments.insert(position, assignment);
+        if let WrongAssignment::SecondValue { name, first, .. } = &wrong {
+            // The first value stands somewhere before the second.
+            assignments.insert(first_at.index(position + 1), pair(name, first));
+        }
+
+        let error = parse_setting_assignments(&assignments).err();
+        prop_assert_eq!(error.as_ref(), Some(&expected));
+        // A command prints its error as one line.
+        let message = expected.to_string();
+        prop_assert_eq!(message.lines().count(), 1, "{}", &message);
+        let shown_name = escape_control_characters(wrong_name);
+        prop_assert!(message.contains(&format!("`{shown_name}`")), "{}", &message);
     }
 }

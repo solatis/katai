@@ -2,7 +2,8 @@
 //! may give it (ADR-19). A stage lists the settings that it reads in
 //! `StageDefinition::SETTINGS`. `LayeredSettings` holds the values that the
 //! scopes give and looks a setting up, and the narrowest scope that gives a
-//! value wins. No function here reads a file.
+//! value wins. The values that a command sets are parsed here too. No function
+//! here reads a file.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -11,7 +12,9 @@ use std::fmt;
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
 use crate::settings::{RoleModel, is_single_word, parse_subagent_model};
-use crate::typed_key::{DynValue, TextSerializable, TypedKey, UntypedKey};
+use crate::typed_key::{
+    DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
+};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
@@ -436,6 +439,16 @@ pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     PUBLIC_API_CONSUMERS.untyped_key(),
 ];
 
+/// Returns the settings that a repository may give, in the order of
+/// `ALL_SETTINGS`.
+pub fn repository_setting_keys() -> impl Iterator<Item = &'static UntypedKey<SettingDefinition>> {
+    ALL_SETTINGS.iter().copied().filter(|s| {
+        s.attributes
+            .allowed_scopes
+            .contains(&SettingScope::Repository)
+    })
+}
+
 // The values and the lookup
 
 /// Why a value cannot be the value of a setting at a scope.
@@ -574,4 +587,78 @@ impl LayeredSettings {
             .next()
             .map(|(_, v)| s.downcast(&**v))
     }
+
+    /// Returns the value that `scope` gives the setting `key`, as text, or
+    /// `None` where it gives none.
+    pub fn value_as_text(
+        &self,
+        scope: SettingScope,
+        key: &UntypedKey<SettingDefinition>,
+    ) -> Option<String> {
+        self.0.get(&(key.name, scope)).map(|v| v.to_text())
+    }
+}
+
+// The assignments of a command
+
+/// Why the assignments of a call are refused.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SettingAssignmentError {
+    /// The key is no setting of a repository, or the call gives it two values.
+    Key(KeyLookupError),
+    /// The value does not fit its setting.
+    Value(SettingValueError),
+}
+
+impl fmt::Display for SettingAssignmentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Key(KeyLookupError::UnknownKey { name, .. }) => {
+                let known: Vec<&str> = repository_setting_keys().map(|k| k.name).collect();
+                write!(
+                    f,
+                    "a repository has no setting `{}`, and it has `{}`",
+                    // The name was typed, so it may hold any character, and
+                    // the message has to stay on one line.
+                    escape_control_characters(name),
+                    known.join("`, `")
+                )
+            }
+            Self::Key(KeyLookupError::DuplicateKey { name, value }) => write!(
+                f,
+                "the setting `{name}` is given twice, the second time as `{}`",
+                escape_control_characters(value)
+            ),
+            Self::Value(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl Error for SettingAssignmentError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Key(_) => None,
+            Self::Value(e) => Some(e),
+        }
+    }
+}
+
+/// Parses `assignments`, each a setting's name and the text of its value, as
+/// settings of a repository. Fails with the first assignment that is wrong, so
+/// a caller never gets half of them.
+pub fn parse_setting_assignments(
+    assignments: &[(String, String)],
+) -> Result<LayeredSettings, SettingAssignmentError> {
+    // A key is the path of the setting in its file, and only these settings
+    // stand at the top of a repository's file. So the command refuses each key
+    // that the file would refuse, such as a model.
+    let keys: Vec<_> = repository_setting_keys().collect();
+    let mut settings = LayeredSettings::default();
+    for found in find_keys_by_name(&keys, assignments) {
+        let (key, text) = found.map_err(SettingAssignmentError::Key)?;
+        settings
+            .parse_and_insert(SettingScope::Repository, key, text)
+            .map_err(SettingAssignmentError::Value)?;
+    }
+    Ok(settings)
 }

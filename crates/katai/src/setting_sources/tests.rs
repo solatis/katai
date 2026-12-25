@@ -1,6 +1,7 @@
 //! The tests of the sources of the settings. Two properties over drawn texts,
 //! which touch no disk, show that a good settings file of a repository is read
-//! and that a wrong line in it is refused. The other tests are examples with a
+//! and that a wrong line in it is refused. A third one changes a real file in
+//! a temporary folder. The other tests are examples with a
 //! repository of the real `git` and real files. They show where each value
 //! comes from and how the error names a file that is wrong.
 
@@ -14,34 +15,17 @@ use tempfile::TempDir;
 use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
-use crate::folders::FoldersError;
+use crate::folders::{FoldersError, resolve_folder};
 use crate::programs::Git;
 use crate::settings::tests::{DrawnKey, Quotes, drawn_key, find_agent_by_name, join_lines, quoted};
-use crate::stage_settings::MERGE_STYLE;
-use crate::stage_settings::tests::{DOCUMENTED, DocumentedSetting};
-use crate::typed_key::TextSerializable;
+use crate::stage_settings::tests::{DOCUMENTED, other_documented, repository_documented};
+use crate::stage_settings::{
+    ALL_SETTINGS, MERGE_STYLE, SettingDefinition, parse_setting_assignments,
+};
+use crate::state::tests::CASES_ON_DISK;
+use crate::typed_key::{TextSerializable, UntypedKey};
 
 // Drawn files
-
-fn may_be_of_repository(d: &DocumentedSetting) -> bool {
-    d.scopes.contains(&SettingScope::Repository)
-}
-
-/// Returns the documented settings that a repository may give.
-fn repository_documented() -> Vec<&'static DocumentedSetting> {
-    DOCUMENTED
-        .iter()
-        .filter(|d| may_be_of_repository(d))
-        .collect()
-}
-
-/// Returns the documented settings that no repository may give.
-fn other_documented() -> Vec<&'static DocumentedSetting> {
-    DOCUMENTED
-        .iter()
-        .filter(|d| !may_be_of_repository(d))
-        .collect()
-}
 
 /// Returns the setting of the program with the name `name`.
 fn setting_named(name: &str) -> &'static UntypedKey<SettingDefinition> {
@@ -86,15 +70,19 @@ fn line_of_key(name: &str, spelled: &str) -> String {
     format!("{name}: {spelled} # beside {name}")
 }
 
-/// Writes the lines of a file that holds `keys`, with a comment at its top.
-fn lines_of(keys: &[DrawnSetting]) -> Vec<String> {
-    let lines = keys.iter().filter_map(|(name, key)| match key {
+/// Writes the line of a drawn setting, or `None` where the file has none.
+fn line_of_setting((name, key): &DrawnSetting) -> Option<String> {
+    match key {
         DrawnKey::Absent => None,
         DrawnKey::Bare => Some(line_of_key(name, "")),
         DrawnKey::Named(text, q) => Some(line_of_key(name, &spelled(text, *q))),
-    });
+    }
+}
+
+/// Writes the lines of a file that holds `keys`, with a comment at its top.
+fn lines_of(keys: &[DrawnSetting]) -> Vec<String> {
     std::iter::once("# the settings".to_owned())
-        .chain(lines)
+        .chain(keys.iter().filter_map(line_of_setting))
         .collect()
 }
 
@@ -192,6 +180,124 @@ proptest! {
 
         let error = parse_repository_settings(&join_lines(&lines, "\n")).err();
         prop_assert_eq!(error, Some(expected));
+    }
+}
+
+// A change of the file
+
+/// Texts that YAML reads as something else where they stand without quotes,
+/// and texts of several lines.
+const TEXTS_THAT_NEED_QUOTES: [&str; 8] = [
+    "# x",
+    "yes",
+    "null",
+    "a: b",
+    "*a",
+    "12",
+    "two\nlines",
+    "a text\n---\nwith the start of a document",
+];
+
+/// Draws new texts for a part of the settings that a repository may give, in
+/// the order of `ALL_SETTINGS`. Each setting gets a text that it takes.
+fn drawn_new_values() -> impl Strategy<Value = Vec<(&'static str, &'static str)>> {
+    repository_documented()
+        .into_iter()
+        .map(|d| {
+            let key = setting_named(d.name);
+            let need_quotes = TEXTS_THAT_NEED_QUOTES
+                .into_iter()
+                .filter(|text| (key.parse)(text).is_some());
+            let texts: Vec<_> = d.texts.iter().copied().chain(need_quotes).collect();
+            prop::option::of((Just(d.name), select(texts)))
+        })
+        .collect::<Vec<_>>()
+        .prop_map(|drawn| drawn.into_iter().flatten().collect())
+}
+
+/// Returns the text that `file` holds for the setting `name`.
+fn text_in_file(file: &[DrawnSetting], name: &str) -> Option<&'static str> {
+    file.iter().find_map(|(n, key)| match key {
+        DrawnKey::Named(text, _) if *n == name => Some(*text),
+        _ => None,
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn changing_repository_settings_keeps_other_values_and_comments(
+        file in prop::option::of(drawn_repository_file()),
+        new_values in drawn_new_values(),
+    ) {
+        // 1. We write the drawn file, with a comment on a line above each key
+        //    and one beside its value. A missing file has no `.katai` either.
+        // 2. We set the new texts.
+        // 3. We hold the settings, the comments, the lines and the returned
+        //    changes against the draw.
+
+        // 1. write the file
+        let tmp = tempfile::tempdir().unwrap();
+        let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(tmp.path()).unwrap());
+        let path = repository_settings_path(&main_checkout);
+        let exists = file.is_some();
+        let file = file.unwrap_or_default();
+        let comment_above = |name: &str| format!("# above {name}");
+        let lines: Vec<String> = file
+            .iter()
+            .filter_map(|s| Some([comment_above(s.0), line_of_setting(s)?]))
+            .flatten()
+            .collect();
+        if exists {
+            fs::create_dir(path.parent().unwrap()).unwrap();
+            fs::write(&path, join_lines(&lines, "\n")).unwrap();
+        }
+
+        // 2. set the new texts
+        let assignments: Vec<_> = new_values
+            .iter()
+            .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+            .collect();
+        let new = parse_setting_assignments(&assignments).unwrap();
+        let changes = change_repository_settings(&main_checkout, &new).unwrap();
+
+        // 3. compare
+        let mut expected = LayeredSettings::default();
+        let old_values = file.iter().filter_map(|(n, _)| Some((*n, text_in_file(&file, n)?)));
+        for (name, text) in old_values.chain(new_values.iter().copied()) {
+            expected
+                .parse_and_insert(SettingScope::Repository, setting_named(name), text)
+                .expect("a drawn text is a value of its setting");
+        }
+        let read = read_repository_settings(&main_checkout).unwrap();
+        prop_assert_eq!(format!("{read:?}"), format!("{expected:?}"));
+
+        let after = fs::read_to_string(&path).unwrap_or_default();
+        for s in &file {
+            let (name, _) = s;
+            let Some(line) = line_of_setting(s) else {
+                continue;
+            };
+            let above = comment_above(name);
+            prop_assert!(after.lines().any(|l| l == above), "{} in {}", above, after);
+            let beside = format!("# beside {name}");
+            prop_assert!(after.lines().any(|l| l.ends_with(&beside)), "{} in {}", beside, after);
+            let new_text = new_values.iter().find(|(n, _)| n == name).map(|(_, text)| *text);
+            if new_text.is_none() || new_text == text_in_file(&file, name) {
+                prop_assert!(after.lines().any(|l| l == line), "{} in {}", line, after);
+            }
+        }
+
+        let expected_changes: Vec<_> = new_values
+            .iter()
+            .map(|(name, text)| AppliedSettingChange {
+                key: (*name).to_owned(),
+                old_value: text_in_file(&file, name).map(str::to_owned),
+                new_value: (*text).to_owned(),
+            })
+            .collect();
+        prop_assert_eq!(changes, expected_changes);
     }
 }
 
