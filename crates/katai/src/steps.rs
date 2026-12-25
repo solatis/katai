@@ -696,8 +696,9 @@ pub struct StepNotBuiltTemplate<'a> {
 /// The name by which a call names `start`, as `katai step <stage> start`.
 const START: &str = "start";
 
-/// Returns the step of `S` named `name`, as the log may carry the step that
-/// a run printed, or `None` where `S` has no such step.
+/// Returns the step of `S` whose name is `name`, or `None` where `S` has no
+/// such step. The name may come from a log, which holds the name of each step
+/// that a run printed.
 pub fn step_named<S: StageDefinition>(name: &str) -> Option<S::Step> {
     S::STEPS
         .iter()
