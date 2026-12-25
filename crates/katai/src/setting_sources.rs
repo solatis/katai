@@ -81,9 +81,11 @@ pub fn read_repository_settings(c: &MainCheckoutPath) -> Result<LayeredSettings,
     read_settings_file(&repository_settings_path(c), parse_repository_settings)
 }
 
-/// What a call did to one setting. `old_value` is the text that the file held
-/// for `key`, or `None` where it held none, and `new_value` the text that it
-/// holds now.
+/// What a call did to one setting. `old_value` is the value that the file gave
+/// `key`, or `None` where it gave none, and `new_value` the value that it gives
+/// now. Both are texts as `value_as_text` returns them, so whitespace around a
+/// free text of the file is left out, and a call that differs only in it
+/// changes nothing.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppliedSettingChange {
     pub key: String,
