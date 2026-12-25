@@ -943,6 +943,8 @@ fn missing_setting_text_says_what_the_setting_takes_and_holds_a_command_that_the
             .split_once("`katai settings set ")
             .expect("the text holds the command");
         let (assignment, _) = command.split_once('`').expect("the command ends");
+        // The value holds a `=` too, because an answer in prose may, and only
+        // the first `=` ends the setting's name.
         let assignment = assignment.replace("<value>", "a=b");
         let cli = Cli::try_parse_from(["katai", "settings", "set", &assignment])
             .unwrap_or_else(|e| panic!("{assignment}: {e}"));
@@ -1189,9 +1191,10 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 
 // The cases of calls that the property above never sends, since it sends
 // each offered command's own call and calls with no option. The first three
-// rows send options that match no command of the step's content. The test
-// stage has no option that a command leaves to the agent as optional, so the
-// other rows pass `answer_call` a command that the test builds.
+// rows send options that match no command of the step's content, and so does
+// the row on the recorded setting. The test stage has no option that a command
+// leaves to the agent as optional, so the other rows pass `answer_call` a
+// command that the test builds.
 #[test]
 #[expect(
     clippy::too_many_lines,
