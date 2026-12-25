@@ -17,8 +17,11 @@ The owner's answer is one of two.
   something back. Answer what it asks, and fold every point of it into the
   plans it reaches, as the remarks of an approval are folded. A work item it
   adds gets its ticket and its plan. Run the step check again on the plans it
-  changed, and show all of the unit's plans for review again. Never start
-  code on a plan the owner redirected.
+  changed, and show all of the unit's plans for review again, with every list
+  whole as in the first review and each changed line marked "changed". A list
+  that the owner approved as a whole may be one line that says so, followed by
+  only the lines that are new or changed since. Never start code on a plan the
+  owner redirected.
 
 In an approval and in a redirect, a line of the review that the owner
 approved on its own, as "Asking and reviews" in the frame says, becomes the
