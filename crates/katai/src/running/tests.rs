@@ -290,9 +290,13 @@ const MAX_CHECKOUTS: usize = 3;
 const MAX_CALLS: usize = 4;
 
 /// Draws a few main checkouts, each as the paths of the calls for it. The
-/// paths of one checkout differ only in case.
+/// paths of one checkout differ only in case. One checkout's path is that
+/// of another with a letter more, so that a lookup by the start of a path
+/// finds the wrong repository.
 fn drawn_calls_per_checkout() -> impl Strategy<Value = Vec<Vec<MainCheckoutPath>>> {
-    drawn_paths(1..=MAX_CHECKOUTS).prop_flat_map(|paths| {
+    drawn_paths(1..MAX_CHECKOUTS).prop_flat_map(|mut paths| {
+        let longer = paths.first().map(|p| format!("{p}x"));
+        paths.extend(longer);
         paths
             .into_iter()
             .map(|p| prop::collection::vec(a_spelling_of(p), 1..=MAX_CALLS))
