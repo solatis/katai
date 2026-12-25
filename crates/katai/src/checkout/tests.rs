@@ -20,10 +20,16 @@ const SCRATCH_SETTINGS: &[&str] = &[
     "protocol.file.allow=always",
 ];
 
+/// How long one git command that makes a scratch repository may take. The
+/// limit only ends a git that hangs. `READ_TIMEOUT` is too short for
+/// `git submodule add`, which starts more than ten processes and takes longer
+/// than that on a machine under heavy load.
+const SCRATCH_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// Runs git in `folder` to build a scratch repository.
 pub(crate) fn run_git(git: &Git, folder: &Path, arguments: &[&str]) {
     let all = [SCRATCH_SETTINGS, arguments].concat();
-    git.run(folder, &all, READ_TIMEOUT).unwrap();
+    git.run(folder, &all, SCRATCH_TIMEOUT).unwrap();
 }
 
 /// Makes an empty commit. `git worktree add` needs one to check out.
