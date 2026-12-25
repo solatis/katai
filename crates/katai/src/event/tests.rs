@@ -284,34 +284,24 @@ fn a_work_unit_started(i: &str, cause: Option<Cause>) -> RecordedEvent {
     }
 }
 
-#[test]
-fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
-    let rows = [
-        (
-            "after an event without a cause",
-            a_work_unit_started(SECOND_ID, None),
-            Cause {
-                causation: id(SECOND_ID),
-                correlation: id(SECOND_ID),
-            },
+proptest! {
+    #[test]
+    fn a_cause_names_the_earlier_event_and_the_first_of_its_chain(
+        // From the third event on, the event before the earlier one and the
+        // first event of the chain are two events.
+        events in prop::collection::vec(
+            a_recorded(&WorkUnitLog(work_unit_of_feed(1)), drawn_work_unit_event()),
+            3..=5,
         ),
-        (
-            "after an event with a cause",
-            a_work_unit_started(
-                THIRD_ID,
-                Some(Cause {
-                    causation: id(SECOND_ID),
-                    correlation: id(FIRST_ID),
-                }),
-            ),
-            Cause {
-                causation: id(THIRD_ID),
-                correlation: id(FIRST_ID),
-            },
-        ),
-    ];
-    for (name, earlier, expected) in rows {
-        assert_eq!(Cause::after(&earlier), expected, "{name}");
+    ) {
+        let first = events[0].id;
+        let mut cause = None;
+        for mut r in events {
+            r.meta.cause = cause;
+            let after = Cause::after(&r);
+            prop_assert_eq!(after, Cause { causation: r.id, correlation: first });
+            cause = Some(after);
+        }
     }
 }
 
