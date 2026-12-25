@@ -7,8 +7,8 @@
 //! It declares three settings of different kinds: the base branch, which
 //! three scopes may give, the model of the role `judge`, which only the user
 //! gives, and the order of the milestones, which the step that needs it asks
-//! for. The other two are asked in the stage `setup`, which runs before a
-//! stage whose settings are missing. `Ask` asks for the order of the
+//! for. The other two are for the stage `setup` to ask, which katai does not
+//! have yet. `Ask` asks for the order of the
 //! milestones where it is missing. No step looks up one of the other two.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
