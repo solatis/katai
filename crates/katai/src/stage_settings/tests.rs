@@ -501,15 +501,21 @@ enum WrongAssignment {
     WrongValue { name: &'static str, text: String },
 }
 
-/// Draws a call that is right: a part of the settings of a repository, in any
-/// order, each with a text that it takes.
-fn drawn_right_assignments() -> impl Strategy<Value = Vec<(&'static str, &'static str)>> {
-    repository_documented()
-        .into_iter()
-        .map(|d| proptest::option::of((Just(d.name), proptest::sample::select(d.texts))))
+/// Draws a part of the settings of a repository, in the order of
+/// `ALL_SETTINGS`, each with a text that it takes: a documented one, or one of
+/// `more_texts`.
+pub(crate) fn drawn_repository_values(
+    more_texts: &[&'static str],
+) -> impl Strategy<Value = Vec<(&'static str, &'static str)>> + use<> {
+    documented_settings()
+        .filter(|(_, d)| may_be_of_repository(d))
+        .map(|(s, d)| {
+            let more = more_texts.iter().filter(|text| (s.parse)(text).is_some());
+            let texts: Vec<_> = d.texts.iter().chain(more).copied().collect();
+            proptest::option::of((Just(d.name), proptest::sample::select(texts)))
+        })
         .collect::<Vec<_>>()
-        .prop_map(|drawn| drawn.into_iter().flatten().collect::<Vec<_>>())
-        .prop_shuffle()
+        .prop_map(|drawn| drawn.into_iter().flatten().collect())
 }
 
 fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
@@ -547,7 +553,7 @@ fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
 proptest! {
     #[test]
     fn one_invalid_assignment_refuses_all_assignments(
-        right in drawn_right_assignments(),
+        right in drawn_repository_values(&[]).prop_shuffle(),
         wrong in drawn_wrong_assignment(),
         at in any::<proptest::sample::Index>(),
         first_at in any::<proptest::sample::Index>(),
@@ -603,6 +609,9 @@ proptest! {
             // The first value stands somewhere before the second.
             assignments.insert(first_at.index(position + 1), pair(name, first));
         }
+        // A second mistake at the end is not reported, because the first one
+        // of the call is, whichever kind the two are.
+        assignments.push(pair("port", "1"));
 
         let error = parse_setting_assignments(&assignments).err();
         prop_assert_eq!(error.as_ref(), Some(&expected));

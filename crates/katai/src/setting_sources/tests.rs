@@ -18,7 +18,9 @@ use crate::checkout::tests::{add_worktree, make_repository};
 use crate::folders::{FoldersError, resolve_folder};
 use crate::programs::Git;
 use crate::settings::tests::{DrawnKey, Quotes, drawn_key, find_agent_by_name, join_lines, quoted};
-use crate::stage_settings::tests::{DOCUMENTED, other_documented, repository_documented};
+use crate::stage_settings::tests::{
+    DOCUMENTED, drawn_repository_values, other_documented, repository_documented,
+};
 use crate::stage_settings::{
     ALL_SETTINGS, MERGE_STYLE, SettingDefinition, parse_setting_assignments,
 };
@@ -198,23 +200,6 @@ const TEXTS_THAT_NEED_QUOTES: [&str; 8] = [
     "a text\n---\nwith the start of a document",
 ];
 
-/// Draws new texts for a part of the settings that a repository may give, in
-/// the order of `ALL_SETTINGS`. Each setting gets a text that it takes.
-fn drawn_new_values() -> impl Strategy<Value = Vec<(&'static str, &'static str)>> {
-    repository_documented()
-        .into_iter()
-        .map(|d| {
-            let key = setting_named(d.name);
-            let need_quotes = TEXTS_THAT_NEED_QUOTES
-                .into_iter()
-                .filter(|text| (key.parse)(text).is_some());
-            let texts: Vec<_> = d.texts.iter().copied().chain(need_quotes).collect();
-            prop::option::of((Just(d.name), select(texts)))
-        })
-        .collect::<Vec<_>>()
-        .prop_map(|drawn| drawn.into_iter().flatten().collect())
-}
-
 /// Returns the text that `file` holds for the setting `name`.
 fn text_in_file(file: &[DrawnSetting], name: &str) -> Option<&'static str> {
     file.iter().find_map(|(n, key)| match key {
@@ -229,7 +214,7 @@ proptest! {
     #[test]
     fn changing_repository_settings_keeps_other_values_and_comments(
         file in prop::option::of(drawn_repository_file()),
-        new_values in drawn_new_values(),
+        new_values in drawn_repository_values(&TEXTS_THAT_NEED_QUOTES),
     ) {
         // 1. We write the drawn file, with a comment on a line above each key
         //    and one beside its value. A missing file has no `.katai` either.
