@@ -627,6 +627,8 @@ impl fmt::Display for SettingAssignmentError {
             }
             Self::Key(KeyLookupError::DuplicateKey { name, value }) => write!(
                 f,
+                // An unknown name is refused first, so this one is the name of
+                // a setting and needs no escape.
                 "the setting `{name}` is given twice, the second time as `{}`",
                 escape_control_characters(value)
             ),
