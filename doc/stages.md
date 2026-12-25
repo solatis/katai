@@ -295,12 +295,13 @@ request, in the same order.
   pushed by `open-pr`. After the `open-pr`, `at CI` holds, and a session
   that takes over after a crash goes on there.
 - A complicated repair departs from the plan, so the build asks the owner
-  about it at `implement`, as about every deviation. The answer goes into the plan before any code changes, and
-  the plan gets no review of its own. The owner reviews the pull request
-  again.
+  about it at `implement`, as about every deviation. The answer goes into
+  the plan before any code changes, and the plan gets no review of its own.
+  The owner reviews the pull request again.
 - A work item whose pull request is already merged counts as built and
-  reviewed, and its head as green, also where a check had failed. `report` gives it the status `reviewed`, because the unit would
-  else wait for the build without end.
+  reviewed, and its head counts as green, also where a check had failed.
+  `report` gives it the status `reviewed`, because the unit would else wait
+  for the build without end.
 - A restack gives each work item above a new head and takes no approval
   back: a `reviewed` work item stays `reviewed`, and only its CI runs
   again. Whether a new head needs a new review is a rule of the host of
@@ -480,15 +481,15 @@ finds it needs in the middle of a stage is asked at that step, with the
 
 ### Questions about a work item or a pull request
 
-| Question                                                                 | Step                                    | Asked                                                                                                                           |
-| ------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| what to do with changes in the worktree that no commit holds             | build `queue`                           | once per run                                                                                                                    |
-| a deviation from the plan, a missing reason, or a fake that no row names | build `implement`                       | per case, before the commit                                                                                                     |
-| the rows of the checks that only he can close                            | build `verify`                          | one message per work item                                                                                                       |
-| a red base, an outage, a rebase that conflicts                           | build `ci`, merge `fix-failed-checks`   | per case                                                                                                                        |
-| what to do with another reviewer's comment                               | build `review`                          | per comment, before the review is shown                                                                                         |
-| the review of the pull request                                           | build `review`                          | once per pull request, again after changes that he asked for, and again after a repair for which the merge took the review back |
-| whether to close a met milestone, where the setting says to ask          | seed `backlog`, merge `close-milestone` | per milestone, at the step that meets it                                                                                        |
+| Question                                                                 | Step                                    | Asked                                                                                                                                    |
+| ------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| what to do with changes in the worktree that no commit holds             | build `queue`                           | once per run                                                                                                                             |
+| a deviation from the plan, a missing reason, or a fake that no row names | build `implement`                       | per case, before the commit                                                                                                              |
+| the rows of the checks that only he can close                            | build `verify`                          | one message per work item                                                                                                                |
+| a red base, an outage, a rebase that conflicts                           | build `ci`, merge `fix-failed-checks`   | per case                                                                                                                                 |
+| what to do with another reviewer's comment                               | build `review`                          | per comment, before the review is shown                                                                                                  |
+| the review of the pull request                                           | build `review`                          | once per pull request, again after changes that he asked for, and again after a repair for which the merge withdrew the owner's approval |
+| whether to close a met milestone, where the setting says to ask          | seed `backlog`, merge `close-milestone` | per milestone, at the step that meets it                                                                                                 |
 
 The owner is never asked whether to merge. He may overrule a stopped pull
 request in his own words, at `queue`, `wait` and `report` of the merge.
