@@ -269,7 +269,9 @@ impl fmt::Display for NotARepository {
         write!(
             f,
             "{} lies in no git repository, and the settings are those of a repository",
-            self.folder.display()
+            // A folder's name can hold a line feed, and the message has to
+            // stay on one line.
+            escape_control_characters(&self.folder.to_string_lossy())
         )
     }
 }

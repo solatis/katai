@@ -35,6 +35,7 @@ use crate::folders::{
     write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
+use crate::programs::escape_control_characters;
 use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks, run_blocking};
 use crate::running::{RunningLogs, start_running};
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
@@ -177,7 +178,8 @@ impl IntoResponse for ApiError {
             Self::SettingsFileChangeFailed(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let body = ErrorResponse {
-            reason: self.to_string(),
+            // The path of a checkout can hold a line feed.
+            reason: escape_control_characters(&self.to_string()),
         };
         (status, Json(body)).into_response()
     }

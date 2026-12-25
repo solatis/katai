@@ -1016,8 +1016,10 @@ fn a_request_names_its_agent_by_both_headers() {
 #[test]
 fn refused_settings_request_changes_nothing_on_disk() {
     // Each row sends one request for a checkout in a temporary folder, and
-    // expects the status, words of the reason and an unchanged disk. The rows
-    // write the route and the fields out, so a changed name fails the test.
+    // expects the status, words of the reason, an unchanged settings file and
+    // no new checkout. The lock file beside the settings file may appear. The
+    // rows write the route and the fields out, so a changed name fails the
+    // test.
     // A row has its name, the agent's name in the request, the folder of the
     // checkout, the assignments, the text of the settings file, the status and
     // the words.
@@ -1053,7 +1055,8 @@ fn refused_settings_request_changes_nothing_on_disk() {
         (
             "a main checkout that is missing",
             None,
-            "gone",
+            // The reason stays one line although the path has two.
+            "gone\nfolder",
             squash(),
             "merge_style: skill\n",
             400,
@@ -1109,7 +1112,8 @@ fn refused_settings_request_changes_nothing_on_disk() {
             before,
             "{name}"
         );
-        assert!(!tmp.path().join("gone").exists(), "{name}");
+        let entries = fs::read_dir(tmp.path()).unwrap().count();
+        assert_eq!(entries, 1, "{name}: only the checkout is there");
     }
     serving.stop_cleanly();
 }

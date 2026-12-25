@@ -252,8 +252,9 @@ fn settings_set_command_writes_all_values_or_none() {
     // 5. A text of two paragraphs shows on one line.
     // 6. A call from a subfolder of the linked worktree changes the file of
     //    the main checkout.
-    // 7. A folder of no repository has no settings, and an argument without
-    //    `=` gets the parser's own lines.
+    // 7. A folder of no repository and a session id that no header takes fail
+    //    with one line, and an argument without `=` gets the parser's own
+    //    lines.
 
     // 1. set a value without a server
     let home = a_home();
@@ -335,9 +336,19 @@ fn settings_set_command_writes_all_values_or_none() {
     );
     assert!(!folder.join("linked").join(".katai").exists());
 
-    // 7. refuse a folder of no repository and an argument without `=`
-    let outside = set_settings(home.path(), &folder, &["merge_style=squash"]);
-    assert!(failed_with_one_line(&outside), "{outside:?}");
+    // 7. refuse what the command cannot send
+    // Only Windows has no folder whose name holds a line feed.
+    let outside = folder.join(if cfg!(windows) { "out" } else { "out\nside" });
+    fs::create_dir(&outside).unwrap();
+    let refused = set_settings(home.path(), &outside, &["merge_style=squash"]);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    // The request names the calling session, and this id fits in no header.
+    let unsendable = katai_command(home.path(), &["settings", "set", "merge_style=squash"])
+        .env(CLAUDE_CODE_SESSION, "32a2\n0500")
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    assert!(failed_with_one_line(&unsendable), "{unsendable:?}");
     let no_value = set_settings(home.path(), &main, &["merge_style"]);
     assert!(failed_in_the_parser(&no_value), "{no_value:?}");
 }
