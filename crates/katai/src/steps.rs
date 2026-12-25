@@ -28,7 +28,7 @@ use askama::Template;
 
 use crate::adapter::Capabilities;
 use crate::slug::Slug;
-use crate::stage_settings::SettingDefinition;
+use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };
@@ -386,6 +386,9 @@ pub enum StageDefect {
         stage: &'static str,
         name: &'static str,
     },
+    /// A step asks for a missing setting that no repository may give, such as
+    /// a model. The answer to a missing setting is kept for the repository.
+    NotARepositorySetting { setting: &'static str },
 }
 
 impl fmt::Display for StageDefect {
@@ -423,6 +426,10 @@ impl fmt::Display for StageDefect {
             Self::DuplicateKeyName { stage, name } => write!(
                 f,
                 "two keys of the run state of the stage `{stage}` are named `{name}`"
+            ),
+            Self::NotARepositorySetting { setting } => write!(
+                f,
+                "a step asks for the setting `{setting}`, which no repository may give"
             ),
         }
     }
@@ -639,6 +646,33 @@ impl SharedRules {
             Self::OwnerMessage => render_text(&OwnerMessageRulesTemplate),
         }
     }
+}
+
+/// The text by which a step asks for a setting that is missing.
+#[derive(Template)]
+#[template(path = "shared/missing-setting.md")]
+struct MissingSettingTemplate<'a> {
+    setting: &'a str,
+    expected_value: &'a str,
+}
+
+/// Returns the text with which a step asks the owner for the setting `s`, which
+/// a repository may give, and keeps the answer for the repository (ADR-19). A
+/// step that prints it lists both sets of shared rules, because it asks the
+/// owner.
+///
+/// # Panics
+///
+/// Panics with `StageDefect::NotARepositorySetting` where a repository may not
+/// give `s`, because the printed command would be refused.
+pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
+    if !repository_setting_keys().any(|k| k.name == s.name) {
+        panic_with_defect(&StageDefect::NotARepositorySetting { setting: s.name });
+    }
+    render_text(&MissingSettingTemplate {
+        setting: s.name,
+        expected_value: &describe_expected_value(s),
+    })
 }
 
 /// The reason why a stage says no to a call, which the call gets in place

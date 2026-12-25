@@ -7,6 +7,7 @@ The texts that every stage shares.
 | `README.md`                  | What a refusal and an error say, and what a template may hold    | Before you write or change a text here                            |
 | `frame.md`                   | The introduction to a run that every stage shares                | Changing how a session is told to read a step or run its commands |
 | `work-unit-frame.md`         | The part of the introduction on the unit                         | Changing what a session is told of its unit                       |
+| `missing-setting.md`         | How a step asks for a setting that is missing                    | Changing how a missing setting is asked for or kept               |
 | `rules/asking.md`            | The rules for asking the owner                                   | Changing how a step asks a question                               |
 | `rules/owner-message.md`     | The rules for writing to the owner                               | Changing how a review or a report is written                      |
 | `errors/call-not-offered.md` | The refusal of a call that the run's step does not offer         | Changing what a session reads after a call out of turn            |

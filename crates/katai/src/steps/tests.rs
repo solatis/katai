@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 
+use clap::Parser as _;
 use proptest::prelude::*;
 
 use super::format::{FrameValues, Ownership, format_call_error, format_refusal, format_step};
@@ -20,14 +22,19 @@ use super::{
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
     Source, StageDefect, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
-    content, parse_call, parse_run_state, parse_target, render_text, step_named,
+    content, format_missing_setting, parse_call, parse_run_state, parse_target, render_text,
+    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::drawn_value_text;
+use crate::folders::{MainCheckoutPath, repository_settings_path, resolve_folder};
 use crate::slug::drawn_slug;
-use crate::stage_settings::SettingDefinition;
+use crate::stage_settings::{
+    JUDGE_MODEL, SettingDefinition, describe_expected_value, repository_setting_keys,
+};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
+use crate::{Cli, Command, SettingsCommand};
 
 mod stage_templates;
 
@@ -886,6 +893,38 @@ proptest! {
     }
 }
 
+#[test]
+fn missing_setting_text_says_what_the_setting_takes_and_holds_a_command_that_the_cli_parses() {
+    // Any folder that exists serves as the checkout, because only the path
+    // below it counts.
+    let folder = resolve_folder(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let checkout = MainCheckoutPath::from_resolved(folder);
+    let path = repository_settings_path(&checkout);
+    // The text writes the path with `/` on every system.
+    let file = path
+        .strip_prefix(checkout.as_path())
+        .expect("the settings file lies in the checkout")
+        .to_string_lossy()
+        .replace('\\', "/");
+    for s in repository_setting_keys() {
+        let text = format_missing_setting(s);
+        assert!(text.contains(&describe_expected_value(s)), "{text}");
+        assert!(text.contains(&format!("`{file}`")), "{file} in {text}");
+
+        let (_, command) = text
+            .split_once("`katai settings set ")
+            .expect("the text holds the command");
+        let (assignment, _) = command.split_once('`').expect("the command ends");
+        let assignment = assignment.replace("<value>", "a=b");
+        let cli = Cli::try_parse_from(["katai", "settings", "set", &assignment])
+            .unwrap_or_else(|e| panic!("{assignment}: {e}"));
+        let Command::Settings(SettingsCommand::Set { assignments }) = cli.command else {
+            panic!("{assignment} is read as another command");
+        };
+        assert_eq!(assignments, [(s.name.to_owned(), "a=b".to_owned())]);
+    }
+}
+
 // Calls held against the step that the run is at
 
 /// Returns the section "Next" of the printed text `text`, from its heading to
@@ -1443,6 +1482,7 @@ enum BrokenStep {
     ToMixedConflicting,
     ToToldApart,
     ToToldApartReversed,
+    AsksForModel,
     Accepting,
     TakesWord,
     NotBuilt,
@@ -1455,7 +1495,7 @@ enum BrokenStep {
 /// A stage whose definition holds a defect in each step that leads
 /// somewhere, except `ToToldApart` and `ToToldApartReversed`, which pin that
 /// no defect is found, and `NotBuilt`, whose transition its content leaves
-/// out. Its repository state is the initial step of a run.
+/// out. The text of `AsksForModel` holds a defect too. Its repository state is the initial step of a run.
 /// Its list of keys names `word` twice.
 struct BrokenStage;
 
@@ -1673,6 +1713,7 @@ impl StageDefinition for BrokenStage {
         BrokenStep::ToMixedConflicting,
         BrokenStep::ToToldApart,
         BrokenStep::ToToldApartReversed,
+        BrokenStep::AsksForModel,
         BrokenStep::Accepting,
         BrokenStep::TakesWord,
         BrokenStep::NotBuilt,
@@ -1714,6 +1755,13 @@ impl StageDefinition for BrokenStage {
             BrokenStep::ToMixedConflicting => to_mixed_conflicting_definition(),
             BrokenStep::ToToldApart => to_told_apart_definition(),
             BrokenStep::ToToldApartReversed => to_told_apart_reversed_definition(),
+            BrokenStep::AsksForModel => StepDefinition {
+                texts: StepTexts::Built {
+                    own: |_| vec![format_missing_setting(JUDGE_MODEL.untyped_key())],
+                    shared_rules: &[],
+                },
+                ..broken_definition("asks-for-model", None, &[], None)
+            },
             BrokenStep::Accepting => broken_definition("accepting", None, &[], None),
             // The transitions that show `word` lead here, and a target that
             // accepts no option would make the mixed and told-apart cases
@@ -1982,6 +2030,14 @@ fn stage_defects_panic() {
             BrokenStep::ToGated,
             Some(BrokenStep::ToMixedConflicting),
             Some(&mixed_conflict),
+        ),
+        (
+            "a text that asks for a setting which only the user may give",
+            BrokenStep::ToGated,
+            Some(BrokenStep::AsksForModel),
+            Some(&StageDefect::NotARepositorySetting {
+                setting: JUDGE_MODEL.untyped_key().name,
+            }),
         ),
         // The two orders put the transition that fills `word` first and
         // second, so a check that depends on the order of the two commands
