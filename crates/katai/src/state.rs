@@ -126,7 +126,7 @@ pub struct UnfinishedRun {
 pub struct WorkUnitSummary {
     /// The work items in landing order, each with its latest status.
     pub work_items: Vec<WorkItem>,
-    /// This status and that of the lessons say, with those of the work items,
+    /// The statuses of the brief, the lessons and the work items together say
     /// which stage the unit waits for.
     pub brief_status: Option<BriefStatus>,
     pub lessons_status: Option<LessonsStatus>,
@@ -144,10 +144,10 @@ impl WorkUnit {
     /// Returns the run of `stage` that has not ended, or `None` where the
     /// unit has none.
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
-        // Where several runs of the stage have not ended, the one that
-        // started last is the run. The fold keeps every run that the log
-        // starts. The `start` of a stage picks an unfinished run up and
-        // starts no second one (ADR-26).
+        // The `start` of a stage picks an unfinished run up and starts no
+        // second one (ADR-26), so a stage has one at most. The fold does not
+        // check that. Where a log holds several, the one that started last
+        // is the run.
         self.unfinished_runs().find(|r| r.stage == stage)
     }
 
