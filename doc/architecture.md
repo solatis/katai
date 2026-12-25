@@ -122,11 +122,12 @@ The files below `<data>` are laid out the same on each system.
   from the first line at the start and from where it stopped after each
   append. While the server runs, a projection task owns each log's state,
   and a writer task writes the log. Two more tasks belong to no log. The
-  unit starter starts each new unit: it makes the unit's log and starts the
-  log's two tasks. The index keeps a summary of every unit and answers the
-  lists of units
-  ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per unit, which lies in the folder of the
-  unit beside its artifacts. There is no database
+  unit starter makes the log of each new unit and starts the log's two
+  tasks. The index keeps a summary of every unit and answers the lists of
+  units
+  ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)).
+  There is one log per unit, which lies in the folder of the unit beside its
+  artifacts. There is no database
   ([0005](adr/0005-the-state-is-one-event-log-per-unit.md)).
 - **The step engine** answers each call of a step from the definition that
   the stage declares, with the texts of the stage
