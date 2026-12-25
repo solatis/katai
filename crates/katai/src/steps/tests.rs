@@ -1067,8 +1067,9 @@ proptest! {
         // call, and then calls `start` and a drawn step. The drawn values
         // vary the commands that the run offers. A next work item that has a
         // choice skips `Ask`. Without the order of the milestones, `Ask`
-        // offers only the command back to itself. The step that the run showed
-        // last, `Preview` or `Show`, is the one that the owner's changes lead
+        // offers only "the setting is recorded", which leads back to it, or
+        // to `Work` where the work item has a choice. The step that the run
+        // showed last, `Preview` or `Show`, is the one that the owner's changes lead
         // back to. A drawn handover adds a text above the commands of those
         // two steps.
         //
@@ -1195,6 +1196,10 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 // stage has no option that a command leaves to the agent as optional, so the
 // other rows pass `answer_call` a command that the test builds.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a case per call that the property never sends"
+)]
 fn calls_are_held_against_the_run_step() {
     let repo = repo_state(&["a", "b"], None);
     let state = state_at("a", "", "");
@@ -1253,6 +1258,20 @@ fn calls_are_held_against_the_run_step() {
             TestStep::Work,
             call(&[("work-item", "a")]),
             refused("ask", "work --work-item a"),
+        ),
+        // The session sends the command back to `Ask` once it recorded the
+        // order of the milestones. The settings of `cx` then give the order,
+        // and the commands of the run no longer hold that command.
+        (
+            "the command back to a step whose setting is recorded by now is a repeat",
+            TestStep::Ask,
+            content(TestStep::Ask, &cx).next,
+            TestStep::Ask,
+            call(&[("work-item", "a")]),
+            Ok(Answer {
+                step: TestStep::Ask,
+                arrival: Arrival::Repeat,
+            }),
         ),
         (
             "a call of the run's step that matches no transition is a repeat",
@@ -1493,7 +1512,8 @@ proptest! {
 /// somewhere and holds one defect, except `ToToldApart` and
 /// `ToToldApartReversed`, whose transitions can be told apart. The others
 /// are the steps they lead to, except `NotBuilt`, a step that is not built
-/// and that a run starts at. The list of steps lacks `Unlisted`, and
+/// and that a run starts at, and `AsksForModel`, whose text asks for a
+/// setting that no repository may give. The list of steps lacks `Unlisted`, and
 /// `NamedStart` is named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
