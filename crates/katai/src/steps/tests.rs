@@ -1192,9 +1192,9 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 // The cases of calls that the property above never sends, since it sends
 // each offered command's own call and calls with no option. The first three
 // rows send options that match no command of the step's content, and so does
-// the row on the recorded setting. The test stage has no option that a command
-// leaves to the agent as optional, so the other rows pass `answer_call` a
-// command that the test builds.
+// the row on the recorded setting. The other rows pass `answer_call` a command
+// that the test builds, because the test stage has none like it: a command from
+// `Reply` to itself, and one that leaves an option to the agent as optional.
 #[test]
 #[expect(
     clippy::too_many_lines,
