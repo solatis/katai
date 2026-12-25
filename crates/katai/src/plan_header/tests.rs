@@ -3,6 +3,7 @@
 //! `parse_plan_header`. The tests of `setting_sources` read a plan from a file.
 
 use proptest::prelude::*;
+use proptest::sample::Index;
 
 use super::*;
 use crate::programs::escape_control_characters;
@@ -90,176 +91,82 @@ proptest! {
 
 // The errors
 
-/// One line of a header that may have mistakes.
-#[derive(Clone, Debug)]
-enum DrawnLine {
-    Good { key: &'static str, value: String },
-    Wrong { key: &'static str, value: String },
-    Unknown { key: String, value: String },
-    Malformed(String),
-}
-
-impl DrawnLine {
-    fn text(&self) -> String {
-        match self {
-            Self::Good { key, value } | Self::Wrong { key, value } => format!("{key}: {value}"),
-            Self::Unknown { key, value } => format!("{key}:{value}"),
-            Self::Malformed(text) => text.clone(),
-        }
-    }
-
-    /// Returns the key of the header that the line has, if it has one.
-    fn key(&self) -> Option<&'static str> {
-        match self {
-            Self::Good { key, .. } | Self::Wrong { key, .. } => Some(key),
-            Self::Unknown { .. } | Self::Malformed(_) => None,
-        }
-    }
-
-    /// Returns the error of the line on its own, where it stands at `line`.
-    /// The error of a wrong title has an empty `expected`, because what a
-    /// title takes is wording, which the test does not compare.
-    fn error_at(&self, line: usize) -> Option<ParseError> {
-        match self {
-            Self::Good { .. } => None,
-            Self::Wrong { key, value } => Some(ParseError::WrongValue {
-                key: (*key).to_owned(),
-                line,
-                found: value.clone(),
-                expected: if *key == "PR title" {
-                    String::new()
-                } else {
-                    describe_expected_value(BASE_BRANCH.untyped_key())
-                },
-            }),
-            Self::Unknown { key, .. } => Some(ParseError::UnknownKey {
-                key: key.clone(),
-                line,
-                known_keys: KEYS.map(str::to_owned).to_vec(),
-            }),
-            Self::Malformed(text) => Some(ParseError::MalformedLine {
-                line,
-                text: text.clone(),
-            }),
-        }
-    }
-}
-
-/// Draws a line of `key` with a value that the key takes.
-fn drawn_good_line(key: &'static str) -> impl Strategy<Value = DrawnLine> {
-    let value = if key == "PR title" {
-        drawn_title().boxed()
-    } else {
-        drawn_branch().boxed()
+/// Draws a line with a mistake and the errors that it gives, a `DuplicateKey`
+/// first. Each error has the line 0 until the header is written.
+fn drawn_mistake() -> impl Strategy<Value = (String, Vec<ParseError>)> {
+    let duplicate = |key: &str| ParseError::DuplicateKey {
+        key: key.to_owned(),
+        line: 0,
     };
-    value.prop_map(move |value| DrawnLine::Good { key, value })
-}
+    let branch_key = proptest::sample::select(&["Branch", "Base"]);
+    let good_value = prop_oneof![
+        2 => (branch_key.clone(), drawn_branch()),
+        1 => (Just("PR title"), drawn_title()),
+    ];
+    let second =
+        good_value.prop_map(move |(key, value)| (format!("{key}: {value}"), vec![duplicate(key)]));
 
-/// Draws a line of `key` with a value that the key does not take. A title is
-/// wrong only where it is empty. A branch is also wrong with two words or
-/// with `-` in front. The escape and the bell are control characters, which
-/// the text of an error must not print as they are.
-fn drawn_wrong_line(key: &'static str) -> impl Strategy<Value = DrawnLine> {
-    let value = if key == "PR title" {
-        Just(String::new()).boxed()
-    } else {
-        "|[a-z]{1,4}[ \t][a-z\u{1b}\u{7}]{1,4}|-[a-z\u{1b}]{0,4}".boxed()
-    };
-    value.prop_map(move |value| DrawnLine::Wrong { key, value })
-}
+    // A title is wrong only where it is empty. A branch is also wrong with two
+    // words or with `-` in front. The escape and the bell are control
+    // characters, which the text of an error must not print as they are.
+    let wrong_branch = "|[a-z]{1,4}[ \t][a-z\u{1b}\u{7}]{1,4}|-[a-z\u{1b}]{0,4}";
+    let wrong_value = prop_oneof![
+        2 => (branch_key, wrong_branch),
+        1 => (Just("PR title"), Just(String::new())),
+    ];
+    let wrong = (wrong_value, any::<bool>()).prop_map(move |((key, found), is_second)| {
+        let text = format!("{key}: {found}");
+        let expected = match key {
+            "PR title" => describe_expected_field(PlanHeaderField::PrTitle),
+            _ => describe_expected_value(BASE_BRANCH.untyped_key()),
+        };
+        let mut errors = Vec::from_iter(is_second.then(|| duplicate(key)));
+        errors.push(ParseError::WrongValue {
+            key: key.to_owned(),
+            line: 0,
+            found,
+            expected,
+        });
+        (text, errors)
+    });
 
-/// Draws a line of a key that the header does not have, such as a misspelled
-/// one.
-fn drawn_unknown_line() -> impl Strategy<Value = DrawnLine> {
     let near_miss =
         proptest::sample::select(&["branch", "Branch ", " Base", "Bases", "PR Title", "Ticket"]);
-    let key = prop_oneof![
+    let unknown_key = prop_oneof![
         near_miss.prop_map(str::to_owned),
         "[A-Za-z][A-Za-z \u{1b}]{0,8}"
             .prop_filter("the header has the key", |k| !KEYS.contains(&k.as_str())),
     ];
-    (key, "[ -~]{0,8}").prop_map(|(key, value)| DrawnLine::Unknown { key, value })
-}
-
-/// Draws a line without a colon, or with nothing but blanks in front of it. A
-/// `#` after a blank starts no heading.
-fn drawn_malformed_line() -> impl Strategy<Value = DrawnLine> {
-    "[a-z][a-z \u{1b}]{0,12}|[ \t]{1,2}# [a-z]{0,8}|[ \t]{0,2}:[ -~]{0,8}"
-        .prop_map(DrawnLine::Malformed)
-}
-
-/// Draws the lines of a header that may have mistakes, each with the blank
-/// lines before it. Each key has a good line, a wrong one or none. Further
-/// lines come on top, among them second lines of a key, and all are in any
-/// order.
-fn drawn_header_lines() -> impl Strategy<Value = Vec<(Vec<String>, DrawnLine)>> {
-    let line_of_key = |key| {
-        // Each key gets a good line in half of the draws, so that many
-        // headers have only one or two mistakes.
-        prop_oneof![
-            4 => drawn_good_line(key).prop_map(Some),
-            2 => drawn_wrong_line(key).prop_map(Some),
-            2 => Just(None),
-        ]
-    };
-    let further_line = prop_oneof![
-        drawn_unknown_line(),
-        drawn_malformed_line(),
-        proptest::sample::select(&KEYS)
-            .prop_flat_map(|key| prop_oneof![drawn_good_line(key), drawn_wrong_line(key)]),
-    ];
-    (
-        KEYS.map(line_of_key),
-        proptest::collection::vec(further_line, 0..=3),
-    )
-        .prop_map(|(of_keys, further)| {
-            of_keys
-                .into_iter()
-                .flatten()
-                .chain(further)
-                .collect::<Vec<_>>()
-        })
-        .prop_shuffle()
-        .prop_flat_map(|lines| {
-            lines
-                .into_iter()
-                .map(|l| (drawn_blank_lines(), Just(l)))
-                .collect::<Vec<_>>()
-        })
-}
-
-/// Returns `e` with an empty `expected`, unless `expected` is the description
-/// of the setting `BASE_BRANCH`. `DrawnLine::error_at` has that description
-/// for a wrong branch and an empty text for a wrong title. So a title that
-/// gets the description of a branch keeps it here, and the comparison fails.
-fn without_title_wording(e: ParseError) -> ParseError {
-    match e {
-        ParseError::WrongValue {
+    let unknown = (unknown_key, "[ -~]{0,8}").prop_map(|(key, value)| {
+        let text = format!("{key}:{value}");
+        let error = ParseError::UnknownKey {
             key,
-            line,
-            found,
-            expected,
-        } if expected != describe_expected_value(BASE_BRANCH.untyped_key()) => {
-            ParseError::WrongValue {
-                key,
-                line,
-                found,
-                expected: String::new(),
-            }
-        }
-        other => other,
-    }
+            line: 0,
+            known_keys: KEYS.map(str::to_owned).to_vec(),
+        };
+        (text, vec![error])
+    });
+
+    // A malformed line has no colon, or nothing but blanks in front of it. A
+    // `#` after a blank starts no heading.
+    let malformed = "[a-z][a-z \u{1b}]{0,12}|[ \t]{1,2}# [a-z]{0,8}|[ \t]{0,2}:[ -~]{0,8}"
+        .prop_map(|text| {
+            let line = text.clone();
+            (line, vec![ParseError::MalformedLine { line: 0, text }])
+        });
+
+    prop_oneof![1 => second, 2 => wrong, 1 => unknown, 1 => malformed]
 }
 
 /// Returns what the text of `e` has to name for the session to find the
 /// mistake: the line, and the key or the text that is there.
-fn place_of(e: &ParseError) -> (usize, &str) {
+fn place_of(e: &mut ParseError) -> (&mut usize, &str) {
     match e {
-        ParseError::MalformedLine { line, text } => (*line, text),
+        ParseError::MalformedLine { line, text } => (line, text),
         ParseError::UnknownKey { key, line, .. }
         | ParseError::DuplicateKey { key, line }
         | ParseError::WrongValue { key, line, .. }
-        | ParseError::MissingKey { key, line } => (*line, key),
+        | ParseError::MissingKey { key, line } => (line, key),
         other => panic!("a header has no such error: {other:?}"),
     }
 }
@@ -267,54 +174,74 @@ fn place_of(e: &ParseError) -> (usize, &str) {
 proptest! {
     #[test]
     fn every_error_of_a_header_is_reported(
-        drawn in drawn_header_lines(),
-        blank_lines_at_end in drawn_blank_lines(),
-        heading in proptest::option::of(drawn_heading()),
+        (branch, base, title) in (drawn_branch(), drawn_branch(), drawn_title()),
+        order in Just([0, 1, 2]).prop_shuffle(),
+        mistakes in proptest::collection::vec((drawn_mistake(), any::<Index>()), 0..=6),
+        missing in prop_oneof![
+            2 => Just(Vec::new()),
+            1 => proptest::sample::subsequence(KEYS.to_vec(), 1..=3),
+        ],
+        blank_lines in proptest::array::uniform10(drawn_blank_lines()),
         line_end in drawn_line_end(),
+        body in drawn_body(),
     ) {
-        // We write the drawn lines and note the errors of each as it goes in.
-        //
-        // 1. We write each line and note its errors. A second line of a key
-        //    can have two errors, a `DuplicateKey` and then a `WrongValue`.
-        // 2. We end the header and note an error for each key without a line.
-        //    It stands at the line below the header, which is the heading or,
-        //    without one, the line after the last.
-        // 3. We read the text and check that each error names its place and
-        //    prints no control character. Then we compare the errors with
-        //    those that we noted.
+        // 1. We put each drawn mistake into a good header. A wrong line takes
+        //    the place of the first line of its key, a second line goes
+        //    anywhere below that one, and any other line goes anywhere.
+        // 2. We take out every line of the missing keys.
+        // 3. We write the lines and give each error its line. A missing key is
+        //    reported last, at the line below the header, which is the heading
+        //    or, without one, the line after the last.
+        // 4. We read the text and compare the errors. Each one names its place
+        //    and prints no control character.
 
-        // 1. write the lines
-        let mut lines = Vec::new();
-        let mut keys = Vec::new();
-        let mut expected = Vec::new();
-        for (blank_lines, l) in drawn {
-            lines.extend(blank_lines);
-            lines.push(l.text());
-            let line = lines.len();
-            if let Some(key) = l.key() {
-                if keys.contains(&key) {
-                    expected.push(ParseError::DuplicateKey { key: key.to_owned(), line });
+        // 1. put the mistakes in
+        let values = [branch, base, title];
+        let good_line = |i| (format!("{}: {}", KEYS[i], values[i]), Vec::new());
+        let mut lines: Vec<_> = order.into_iter().map(good_line).collect();
+        let has_key = |line: &str, key: &str| line.split(':').next() == Some(key);
+        for ((text, mut errors), place) in mistakes {
+            let (_, key) = place_of(&mut errors[0]);
+            let first = lines.iter().position(|(line, _)| has_key(line, key));
+            let above = match (&errors[0], first) {
+                (ParseError::WrongValue { .. }, Some(first)) => {
+                    lines[first] = (text, errors);
+                    continue;
                 }
-                keys.push(key);
+                (ParseError::DuplicateKey { .. }, Some(first)) => first + 1,
+                _ => 0,
+            };
+            lines.insert(above + place.index(lines.len() + 1 - above), (text, errors));
+        }
+
+        // 2. take the missing keys out
+        lines.retain(|(line, _)| !missing.iter().any(|key| has_key(line, key)));
+
+        // 3. write the lines
+        // The last entry of `blank_lines` stands below the last line.
+        let mut texts = Vec::new();
+        let mut expected = Vec::new();
+        for ((text, errors), blank) in lines.into_iter().zip(&blank_lines) {
+            texts.extend_from_slice(blank);
+            texts.push(text);
+            for mut e in errors {
+                *place_of(&mut e).0 = texts.len();
+                expected.push(e);
             }
-            expected.extend(l.error_at(line));
         }
+        texts.extend_from_slice(&blank_lines[9]);
+        let line = texts.len() + 1;
+        expected.extend(missing.iter().map(|&k| ParseError::MissingKey { key: k.to_owned(), line }));
+        texts.extend(body);
 
-        // 2. end the header
-        lines.extend(blank_lines_at_end);
-        let line = lines.len() + 1;
-        for key in KEYS.into_iter().filter(|k| !keys.contains(k)) {
-            expected.push(ParseError::MissingKey { key: key.to_owned(), line });
-        }
-        lines.extend(heading);
-
-        // 3. read the text
+        // 4. read the text
         // A draw without a mistake reads, and then no error is expected.
-        let errors = parse_plan_header(&join_lines(&lines, line_end)).err().unwrap_or_default();
-        for e in &errors {
+        let errors = parse_plan_header(&join_lines(&texts, line_end)).err().unwrap_or_default();
+        prop_assert_eq!(&errors, &expected);
+        for mut e in errors {
             let shown = e.to_string();
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
-            let (line, name) = place_of(e);
+            let (line, name) = place_of(&mut e);
             let name = escape_control_characters(name);
             prop_assert!(shown.contains(&name), "{:?}", shown);
             // The name can hold the digits of the line too, so the number is
@@ -322,7 +249,10 @@ proptest! {
             let rest = shown.replace(&name, "");
             prop_assert!(rest.contains(&line.to_string()), "{:?}", shown);
         }
-        let errors: Vec<_> = errors.into_iter().map(without_title_wording).collect();
-        prop_assert_eq!(errors, expected);
+        // A wrong title is not said to need a branch.
+        prop_assert_ne!(
+            describe_expected_field(PlanHeaderField::PrTitle),
+            describe_expected_value(BASE_BRANCH.untyped_key())
+        );
     }
 }
