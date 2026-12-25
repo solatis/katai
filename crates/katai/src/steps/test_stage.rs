@@ -398,7 +398,9 @@ fn ask_definition() -> StepDefinition<TestStage> {
         transitions: vec![
             // The text on the missing setting stands in place of the step's
             // own, so the only way on is back to this step, which then prints
-            // its own text (ADR-19).
+            // its own text (ADR-19). By the time of that call the setting is
+            // recorded and this transition is gone, so the step engine answers
+            // the call as a repeat of the step.
             StepTransition {
                 label: "the setting is recorded",
                 to: Destination::Fixed(TestStep::Ask),
