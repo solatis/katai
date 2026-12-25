@@ -697,8 +697,7 @@ pub struct StepNotBuiltTemplate<'a> {
 const START: &str = "start";
 
 /// Returns the step of `S` whose name is `name`, or `None` where `S` has no
-/// such step. The name may come from a log, which holds the name of each step
-/// that a run printed.
+/// such step.
 pub fn step_named<S: StageDefinition>(name: &str) -> Option<S::Step> {
     S::STEPS
         .iter()
