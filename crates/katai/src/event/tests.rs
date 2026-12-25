@@ -904,6 +904,19 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         r#""data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#,
         "\n",
     );
+    // The owner's reply on the web has no session, and its line has no
+    // `agent`.
+    let without_a_session = RecordedEvent {
+        meta: Meta {
+            agent: None,
+            ..seen.meta.clone()
+        },
+        ..seen.clone()
+    };
+    let line_without_a_session = seen_line.replace(
+        r#""agent":{"name":"claude-code","session":"32a20500"},"#,
+        "",
+    );
 
     // Each other event has every part that a line can have.
     let with_every_part = |effort, event| RecordedEvent {
@@ -969,7 +982,11 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
                 .replace("DATA", data);
             (with_every_part(effort, event), line)
         });
-    for (r, line) in std::iter::once((seen.clone(), seen_line.to_owned())).chain(rows) {
+    let with_parts_left_out = [
+        (seen.clone(), seen_line.to_owned()),
+        (without_a_session, line_without_a_session),
+    ];
+    for (r, line) in with_parts_left_out.into_iter().chain(rows) {
         assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), line);
     }
 }
