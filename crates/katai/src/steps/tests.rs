@@ -44,16 +44,13 @@ fn choice() -> impl Strategy<Value = Choice> {
 }
 
 /// Draws the target of a call, `start` or a step of the test stage, with the
-/// word that a call names it by and the names of the options that it
-/// accepts.
-fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str, Vec<&'static str>)> {
-    let names = |ps: &[Parameter]| ps.iter().map(|p| p.key.name).collect::<Vec<_>>();
+/// word that a call names it by.
+fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str)> {
     let steps = TestStage::STEPS
         .iter()
-        .map(|s| (*s, TestStage::definition(*s)))
-        .map(|(s, d)| (Target::Step(s), d.name, names(d.params)));
+        .map(|s| (Target::Step(*s), TestStage::definition(*s).name));
     proptest::sample::select(
-        std::iter::once((Target::Start, "start", names(TestStage::START_PARAMS)))
+        std::iter::once((Target::Start, "start"))
             .chain(steps)
             .collect::<Vec<_>>(),
     )
@@ -213,110 +210,6 @@ proptest! {
             .into_iter()
             .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, Assignment(v)));
         prop_assert_eq!(PerWorkItem::parse(&assignments.to_text()), Some(assignments));
-    }
-
-    #[test]
-    fn unknown_names_are_refused(
-        name in "[a-z-]{1,20}",
-        (target, target_name, accepted) in target(),
-        option in "[a-z-]{1,20}",
-        value in ".*",
-    ) {
-        // `parse_target` takes `start` as the start of a run.
-        prop_assume!(step_named::<TestStage>(&name).is_none() && name != "start");
-        prop_assume!(!accepted.contains(&option.as_str()));
-        prop_assert_eq!(
-            parse_target::<TestStage>(&name).unwrap_err(),
-            CallError::UnknownStep { stage: "test", name: name.clone() }
-        );
-        // The refusal names the target by the word that a call names it by,
-        // `start` or the step's name.
-        prop_assert_eq!(
-            parse_call(target, &call(&[(&option, &value)])).unwrap_err(),
-            CallError::UnknownOption { target: target_name, option: option.clone(), value: value.clone() }
-        );
-    }
-
-    #[test]
-    fn duplicate_options_and_unknown_words_are_refused(
-        (option, first, second) in prop_oneof![
-            (drawn_slug(), drawn_slug()).prop_map(|(a, b)| ("work-item", a.to_text(), b.to_text())),
-            (drawn_slug(), drawn_slug()).prop_map(|(a, b)| ("approved", a.to_text(), b.to_text())),
-            (choice(), choice())
-                .prop_map(|(a, b)| ("choice", a.to_text(), b.to_text())),
-        ],
-        word in "[a-z-]{0,12}",
-    ) {
-        prop_assert_eq!(
-            parse_call(WORK, &call(&[(option, &first), (option, &second)])).unwrap_err(),
-            CallError::DuplicateOption { option: option.to_owned(), value: second.clone() }
-        );
-
-        prop_assume!(Choice::parse(&word).is_none());
-        prop_assert_eq!(
-            parse_call(WORK, &call(&[("work-item", "a"), ("choice", &word)])).unwrap_err(),
-            CallError::InvalidValue {
-                option: "choice",
-                value: word.clone(),
-                choices: vec!["first", "second", "third"],
-            }
-        );
-    }
-
-    #[test]
-    fn a_call_of_a_step_answers_that_step(
-        s in built_step(),
-        work_items in proptest::collection::vec(drawn_slug(), 1..4),
-        selection in proptest::option::of(".*"),
-        current in any::<proptest::sample::Index>(),
-        choices in proptest::collection::vec(proptest::option::of(choice()), 4),
-    ) {
-        // A work item with a choice makes the guard of `Ask` fail, so the
-        // draws where the run's work item has one reach a step that a run
-        // would skip.
-        let run_choices = work_items
-            .iter()
-            .zip(&choices)
-            .filter_map(|(i, c)| c.map(|c| (i.clone(), c)))
-            .fold(PerWorkItem::default(), |m, (i, c)| m.with(i, c));
-        let mut state = RunState::default();
-        state.insert(&WORK_ITEM, current.get(&work_items).clone());
-        state.insert(&CHOICES, run_choices);
-        // The owner's selection is drawn too, because the answer to a call of
-        // a step does not depend on it. Every draw holds a work item, because
-        // the run's work item is one of them.
-        let repo = RepoState { work_items, selection, settings: milestone_order_given() };
-        let none = Capabilities::default();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
-        // No run holds the call, so the step that it names is the answer.
-        prop_assert_eq!(
-            answer_call(None, Target::Step(s), &RunState::default(), &cx),
-            Ok(Answer { step: s, arrival: Arrival::Stateless })
-        );
-    }
-}
-
-#[test]
-fn wrong_calls_are_refused() {
-    let cases: [(&str, Result<(), CallError>, CallError); 2] = [
-        (
-            "open, the word of the first katai",
-            parse_target::<TestStage>("open").map(|_| ()),
-            CallError::UnknownStep {
-                stage: "test",
-                name: "open".to_owned(),
-            },
-        ),
-        (
-            "a required option left out",
-            parse_call(WORK, &call(&[("choice", "first")])).map(|_| ()),
-            CallError::MissingOption {
-                option: "work-item",
-            },
-        ),
-    ];
-    for (name, actual, expected) in cases {
-        assert_eq!(actual, Err(expected), "{name}");
     }
 }
 
@@ -1449,9 +1342,9 @@ proptest! {
 /// is the start of another, and none is another with one letter more.
 fn unknown_target_name() -> impl Strategy<Value = String> {
     let start_of_a_name = (target(), any::<proptest::sample::Index>())
-        .prop_map(|((_, name, _), i)| name[..=i.index(name.len() - 1)].to_owned());
+        .prop_map(|((_, name), i)| name[..=i.index(name.len() - 1)].to_owned());
     let one_letter_more =
-        (target(), "[a-z]").prop_map(|((_, name, _), letter)| format!("{name}{letter}"));
+        (target(), "[a-z]").prop_map(|((_, name), letter)| format!("{name}{letter}"));
     prop_oneof![
         "[a-z]{1,8}[0-9]",
         Just("open".to_owned()),
@@ -1483,7 +1376,7 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
                 parts,
             )
         }),
-        (target(), unknown(), ".{0,8}").prop_map(|((target, name, _), option, value)| {
+        (target(), unknown(), ".{0,8}").prop_map(|((target, name), option, value)| {
             let parts = vec![
                 format!("`{name}`"),
                 format!("`--{option}`"),
@@ -1924,56 +1817,26 @@ impl StageDefinition for BrokenStage {
     }
 }
 
-/// Returns `answer` in a form that the answers of two stages share. A refusal
-/// becomes `Err` with its text and `true` where it has no command. A step
-/// becomes `Ok` with the answer written out for the failure message.
-fn refusal_of<S: StageDefinition>(
-    answer: Result<Answer<S>, Refusal<S>>,
-) -> Result<String, (String, bool)> {
-    answer
-        .map(|a| format!("{a:?}"))
-        .map_err(|r| (r.text, r.next.is_empty()))
-}
-
+// This is a call of `start` whose initial step is not built.
 // `each_printed_command_takes_its_transition_and_others_are_refused` checks
-// two more calls of such a step: one by a command that the run printed, and
-// one that the run does not offer.
+// the calls that name such a step.
 #[test]
 fn a_step_that_is_not_built_is_refused() {
-    let none = Capabilities::default();
     let call = RunState::default();
-    let test_cx = Context::<TestStage> {
-        repo: &repo_state(&["a"], None),
-        state: &call,
-        capabilities: &none,
-    };
-    // The first step of the test stage is built, so the row of `start` runs
-    // on `BrokenStage`, whose repository state is its initial step.
-    let broken_cx = Context::<BrokenStage> {
+    // The first step of the test stage is built, so the test runs on
+    // `BrokenStage`, whose repository state is its initial step.
+    let cx = Context::<BrokenStage> {
         repo: &BrokenStep::NotBuilt,
         state: &call,
-        capabilities: &none,
+        capabilities: &Capabilities::default(),
     };
-    let cases = [
-        (
-            "a call of the step with no run",
-            refusal_of(answer_call(
-                None,
-                Target::Step(TestStep::Inspect),
-                &call,
-                &test_cx,
-            )),
-            not_built_text("test", "inspect"),
-        ),
-        (
-            "a call of start whose initial step is not built",
-            refusal_of(answer_call(None, Target::Start, &call, &broken_cx)),
-            not_built_text("broken", "not-built"),
-        ),
-    ];
-    for (name, actual, expected) in cases {
-        assert_eq!(actual, Err((expected, true)), "{name}");
-    }
+    assert_eq!(
+        answer_call(None, Target::Start, &call, &cx),
+        Err(Refusal {
+            text: not_built_text("broken", "not-built"),
+            next: Vec::new(),
+        })
+    );
 }
 
 #[test]
