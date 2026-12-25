@@ -189,10 +189,10 @@ pub struct PathOverrides {
 /// Drops an empty value, which is how a shell unsets a variable for one
 /// command.
 fn without_empty(g: RawPathOverrides) -> RawPathOverrides {
-    let set = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
+    let non_empty = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
     RawPathOverrides {
-        home: set(g.home),
-        user_settings_file: set(g.user_settings_file),
+        home: non_empty(g.home),
+        user_settings_file: non_empty(g.user_settings_file),
     }
 }
 
