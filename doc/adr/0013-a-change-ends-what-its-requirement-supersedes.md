@@ -24,8 +24,15 @@ checkable class and is cited at the decision.
 
 Rule 13 of `code.md` asks for the end state that the requirement implies,
 with the fewest concepts, and says which pieces the requirement reaches.
-Code that it does not reach keeps its shape, a feature waits, and a piece
-reached only because it fails gets its repair and no new mechanism.
+Code that it does not reach keeps its shape, and a piece reached only
+because it fails gets its repair and no new mechanism. A new piece that
+serves no part of the requirement, that the owner did not ask for and that
+meets no case the rule gives code waits, whether it is a feature, a check
+or a mechanism. A case that the requirement does not name gets no code, one
+refusal or warning, or its handling, by the harm that would follow without
+it. The owner takes users and agents to behave where no data is lost or
+damaged and no security rests on it, so a case that only odd use reaches
+gets no code there, and two calls at once are not odd use.
 
 Rule 15 ends a piece that a change supersedes or repeats, in that change or
 in a stacked work item of the same unit. It is the one home of the four grounds

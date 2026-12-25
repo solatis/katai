@@ -96,10 +96,39 @@ wins.
     gives a wrong answer under it. A piece that it reaches only in this
     last way changes as far as the failure needs, and a new mechanism for
     it is a question to the owner that recommends the smallest repair. Code
-    that the requirement does not reach keeps its shape. A feature that no requirement asks for waits, such as
-    a limit that a new version of a dependency lifts. What the change
-    leaves out on purpose is recorded where the repository records
-    decisions, with the evidence that would bring it back.
+    that the requirement does not reach keeps its shape. Each piece that
+    the change adds, such as a check, a mechanism or a stored value, serves
+    a part of the requirement that can be named, or the owner asked for it,
+    or it meets a case as drawn below. Any other piece waits, such as
+    support for a larger size that a new version of a dependency allows. A
+    limit on a wait, or on the size or number of what comes from outside,
+    needs no further reason, unless a layer below already sets one. Code
+    that nothing calls until a later unit comes with that caller. A name, a
+    field or a version in a file format or a protocol may come now where a
+    planned unit needs it, because a later addition would change what is
+    already written. What the requirement excludes is not built in a
+    smaller form. What the change leaves out on purpose is recorded where
+    the repository records decisions, with the evidence that would bring it
+    back.
+
+    For a case that the requirement does not name, the first of these that
+    fits decides. A case that a user meets in an everyday action, such as a
+    typing mistake, counts as named, unless another part already answers it
+    in words the user can act on.
+    - No code: the operating system, a library or another part of the
+      program already answers the case. Or it arises only where a user or
+      an agent does something odd, which two calls at once are not, and it
+      loses or damages no data and no security rests on it. Or the work can
+      still be done, no data is lost, no wrong result passes for a right
+      one, nobody reaches what is not theirs, and nothing waits or grows
+      without end. A clumsy message or a repeated line is no such harm, and
+      neither is the bare statement that the case can happen.
+    - One error that refuses the case, or one warning where the rest of the
+      work can go on without it: one of these harms would follow, or the
+      work cannot be done in that case, and the plan or a note names it.
+    - Code that handles the case: the requirement cannot be met while the
+      case is refused, or handling it takes little more code than refusing
+      it.
 
 ## Limits
 
