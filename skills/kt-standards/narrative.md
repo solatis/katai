@@ -44,9 +44,9 @@ instead.
 
 ## Sizes and the step check
 
-Rule 10 of `comments.md` gives the size of each kind of comment. A comment
-above its size usually holds a second fact. Split it, and move each fact to
-the step or the line it concerns.
+Rule 10 of `comments.md` gives the size of each kind of comment, and the form
+of a comment whose facts belong together. Any other comment above its size
+usually holds a second fact: move it to the step or the line it concerns.
 
 Run the step check over the source files in scope, in the form for paths
 that "The scripts" in `SKILL.md` gives, with the deny patterns that step 1

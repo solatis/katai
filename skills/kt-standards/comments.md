@@ -92,7 +92,11 @@ walkthrough, and notes at single lines.
     show. A note is one to three lines, and a back-reference is one line. A
     walkthrough item grows past its size only for a worked example that its
     steps use. A note that holds several facts is split, and each fact moves
-    to the line or the step it concerns. No ratio of comment lines to code
+    to the line or the step it concerns. Facts that all concern one line stay
+    in one note, which reads as one connected text and opens with what the
+    line is for where the line does not show it. The header of a file, or
+    another comment too long to read as one paragraph, gives each subject a
+    paragraph or a list item of its own. No ratio of comment lines to code
     lines applies.
 11. Tests follow these rules like any other code. A test that moves the
     system through several states before it checks the result gets a
