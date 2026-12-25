@@ -778,6 +778,7 @@ pub fn parse_call<S: StageDefinition>(
             value: text.to_owned(),
             choices: (key.choices)(),
         })?;
+        // The attributes of a key of the run state are its scope.
         state.0.insert(key.name, (key.attributes, v));
     }
 
