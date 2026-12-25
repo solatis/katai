@@ -54,8 +54,8 @@ This file is a rule file of the standards beside it. These read it whole:
   into candidate lessons, a class or a place each, with a one-sentence
   assessment. The postmortem stage asks the owner which to capture, as a
   checklist. The postmortem then drafts the record: each picked lesson with
-  its evidence and a before and after taken from the work, and for a class
-  also the rule that covers it, what failed and its home. The others are one
+  its evidence, a before and after taken from the work, the rule that covers
+  it and its home, and for a class also what failed. The others are one
   line each. Where the owner picked lessons, the postmortem's draft is the
   record. The draft proposes no rule text.
 - A picked lesson also carries a direction where a clear one exists: one
@@ -71,10 +71,11 @@ This file is a rule file of the standards beside it. These read it whole:
   for none. A lesson is never committed into a repository. It is input for
   a later change of documentation, code or structure, and that change
   states a fact or an instruction. Reading the records of many units
-  together, across repositories, belongs to a later improvement session
-  outside the stages, which katai does not hold yet. One unit's marks are
-  too few to weigh a sentence against its opposite, and a rule rewritten
-  after each unit swings between them.
+  together, across repositories, belongs to a later improvement session,
+  which is any session that the owner starts for it: a katai unit, or a
+  session outside the stages. One unit's marks are too few to weigh a
+  sentence against its opposite, and a rule rewritten after each unit swings
+  between them.
 - A record stays until the owner deletes it. It may quote the owner's words
   and the repository's names, because it stays on this machine. It quotes
   nothing of another unit or another repository.

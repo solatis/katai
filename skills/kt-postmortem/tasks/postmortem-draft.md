@@ -8,9 +8,11 @@ owner in candidates.md` and nothing else.
 Take the sort, the numbers and the two summary lines from your candidates,
 and sort nothing again. Read again only what the draft needs: the marks,
 for their dates, and for each picked lesson its before and after and the
-sentence that covers it. Work each picked lesson out in full. Where the
-owner's words correct an assessment, the owner's version stands, and
-yours follows it as `Earlier assessment:`. Answer in this form:
+sentence that covers it, which "What you read" says where to look for. Take
+what failed and the home from that sentence, also where your candidates say
+otherwise, unless the owner's words name them. Work each picked lesson out in
+full. Where the owner's words correct an assessment, the owner's version
+stands, and yours follows it as `Earlier assessment:`. Answer in this form:
 
 ````
 Unit: <unit>
@@ -31,7 +33,7 @@ Went wrong: <one sentence>
 - Assessment: <one sentence>
 - Owner: "<the owner's words on this lesson>"
 - Marks: "<the owner's words>" (<date>, <review>, <kind of place>); ...
-- Covering rule: "<the sentence>" (<file>, <section>), or none
+- Covering rule: "<the sentence>" (<file>, <section>), in full or for the part <which>; or none in <each file read>
 - What failed: <one of the four>, because <how you can tell>
 - Opposite marks: "<the owner's words>" (<date>, <review>); ...
 - Home: <katai | this repository | the owner's own configuration>, because <reason>
@@ -56,7 +58,8 @@ After (<sha or next review>):
 - Assessment: <one sentence>
 - Owner: "<the owner's words on this lesson>"
 - Mark: "<the owner's words>" (<date>, <review>, <kind of place>)
-- Followed: "<rule sentence>", or no rule
+- Covering rule: as for a class, and "named by the review" where it was
+- Home: as for a class
 - Fixed in: <sha>
 - Direction: <one sentence: what the work would do instead>
 

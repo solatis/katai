@@ -91,14 +91,28 @@ repository:
 4. The commits that answered each reply, with
    `git log --oneline <head the reply marked>..<head of the next review>`.
 5. The file of each rule sentence a review named, at that sentence, to
-   quote it as it stands. Where the reviews of a class named none, read
-   this repository's instruction files: its tracked `AGENTS.md` and
-   `CLAUDE.md` files, and the tracked `README.md` of each directory below the
-   root that the marks are about. The local note is the seed's alone, and its
-   facts are workflow facts, which no review remark is about.
+   quote it as it stands. Where the reviews of a class, or in the `draft`
+   pass those of a picked place, named none, read this repository's
+   instruction files: its tracked `AGENTS.md` and `CLAUDE.md` files, and the
+   tracked `README.md` of each directory below the root that the marks are
+   about. The local note is the seed's alone, and its facts are workflow
+   facts, which no review remark is about.
+6. In the `draft` pass, for each picked lesson whose reviews named no
+   sentence, katai's text on the subject of its marks, and on no other
+   subject:
+   - a name: `{{standards}}/names.md`
+   - a function, a type or a design: `{{standards}}/code.md`
+   - a test: `{{standards}}/tests.md`
+   - a comment: `{{standards}}/comments.md`
+   - the wording of a document: `{{standards}}/prose.md`
+   - the place of a piece of knowledge: `{{standards}}/placement.md`
+   - a message, a question or a review: in
+     `{{standards}}/../kt-<stage>/steps/` of the stage that sent it, the
+     sections of `frame.md` on asking and on output, and the step that gives
+     the message its form, such as `review.md` or `questions.md`
 
-Your look at why a class happened ends there. You read no other rule file
-to find a sentence that might cover a class, no record of an earlier unit,
+Your look at why a lesson happened ends there. You read no other rule file
+to find a sentence that might cover it, no record of an earlier unit,
 and no remark made in another repository. That deeper search belongs to
 the later improvement session.
 
@@ -121,12 +135,20 @@ defect is, and they do not show that it recurs.
 Then say for each class which of four things failed. Quote the rule sentence
 its reviews named, or say that none covers the class.
 
-| What failed                              | How you can tell                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| No rule covers it                        | the reviews named no sentence, and no instruction file of this repository speaks to it |
-| A rule covers it, but it is unclear      | the build quoted the sentence and read it another way than the owner                   |
-| A rule covers it, and it was not applied | the sentence is clear, and the build skipped it                                        |
-| The rule asks for the wrong thing        | the build applied the sentence as written, and the owner marked the result             |
+| What failed                              | How you can tell                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| No rule covers it                        | the reviews named no sentence, and no file that this pass reads for it covers it |
+| A rule covers it, but it is unclear      | the build quoted the sentence and read it another way than the owner             |
+| A rule covers it, and it was not applied | the sentence is clear, and the build skipped it                                  |
+| The rule asks for the wrong thing        | the build applied the sentence as written, and the owner marked the result       |
+
+In the `draft` pass, answer this again for each picked class, because only
+that pass has read katai's text. A sentence covers a lesson where following
+it would have given the after. A sentence on the same subject that would not
+have is no covering rule. Where following it would have given only a part of
+the after, quote it for that part, and answer "No rule covers it" for the
+rest. Where the git history of its file shows that the sentence is newer than
+the marks, name its commit, and answer "No rule covers it".
 
 Where another mark of this unit asks for the opposite of a class, quote it
 as an opposite mark. The search of earlier remarks for the opposite
@@ -135,11 +157,11 @@ says, and you do not run it. A class that open rule work already covers
 says so. Open rule work is an open pull request on a `rules-` branch of
 this repository, as these open pull requests show: {{rule_pulls}}
 
-Name a home for each class: the place where a later change that the lesson
-leads to would land, one of the three homes that "Changing a rule" names for a
-lesson. A class takes the home of the sentence that covers it. Where no
-sentence covers it, name the home that fits. The lesson itself stays in the
-record.
+Name a home for each class, and in the `draft` pass for each picked place: the
+place where a later change that the lesson leads to would land, one of the
+three homes that "Changing a rule" names for a lesson. A lesson takes the home
+of the sentence that covers it. Where no sentence covers it, name the home that
+fits. A home asks for no rule. The lesson itself stays in the record.
 
 ## Before and after
 

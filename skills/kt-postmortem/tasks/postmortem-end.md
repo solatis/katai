@@ -1,7 +1,7 @@
 You are done with the `candidates` pass when every mark has a sort and
 every lesson its assessment, and with the `draft` pass when every picked
-lesson has its before and after and its direction where a clear one exists,
-and every picked class its covering rule, what failed and its home.
+lesson has its before and after, its covering rule, its home and its
+direction where a clear one exists, and every picked class what failed.
 
 ## Examples
 
@@ -33,5 +33,7 @@ draft still gives the class a direction. Or: the after is a comment you wrote
 to show how it should read, and not the one the answering commit holds. Or: to
 see whether a class recurs, you read the records of earlier units or search
 the owner's remarks in other repositories, and the record quotes another
-repository. Or: a review named no sentence, and you read katai's skills and
-the owner's whole configuration to find one.
+repository. Or: a review named no sentence, and you read every rule file of
+katai or the owner's whole configuration to find one. Or: the draft says that
+no rule covers a lesson about a test, and katai's rule file on tests was not
+opened.

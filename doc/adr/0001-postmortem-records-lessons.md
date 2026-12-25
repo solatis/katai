@@ -45,8 +45,9 @@ what went right and what went wrong, and it sorts the lessons that follow.
 It reads the unit's marks, the unit's reviews, the commits that answered
 them, and the file of each rule sentence a review named. A class shows in
 this unit's marks: in two reviews or more, or in the owner's words that it
-recurs. The look at why ends at the sentence the reviews named, and at this
-repository's instruction files where they named none. The postmortem reads
+recurs. The look at why ends at the sentence the reviews named. Where they
+named none, it ends at this repository's instruction files and, for a picked
+lesson, at katai's text on the subject of its marks. The postmortem reads
 no record of another unit and no remark made in another repository.
 
 The postmortem runs in two passes. The first sorts every mark and returns
@@ -59,9 +60,10 @@ assessment in words.
 The second pass takes the sort from the first and drafts the record from
 the owner's pick. Each picked lesson holds its evidence and a before and
 after: the marked excerpt at the reviewed head and the same excerpt after
-the commit that answered it. A picked class also holds the rule sentence
-that covers it, what failed, the opposite marks of the same unit and its
-home. A lesson not picked is one line.
+the commit that answered it, the rule sentence that covers it, or the files
+that were read and hold none, and its home. A picked class also holds what
+failed and the opposite marks of the same unit. A lesson not picked is one
+line.
 
 A picked lesson also holds a direction where a clear one exists: one sentence
 that says what the work would do instead, taken from the owner's words and the
@@ -88,11 +90,12 @@ A lesson stays in the record of its unit and is never committed into a
 repository. It is input for a later change of documentation, code or
 structure, and that change states a fact or an instruction. No stage turns
 a record into a rule change. Reading the records of many units together,
-across repositories, belongs to a later improvement session outside the
-stages, which katai does not hold yet. A katai rule changes only from a
-session in katai's clone. Where the owner asks for a katai change from
-another repository, the request goes into `asked.md` in the unit's folder
-and the postmortem carries it into the record.
+across repositories, belongs to a later improvement session, which is any
+session that the owner starts for it: a katai unit, or a session outside the
+stages (owner, 2026-12-25). A katai rule changes only from a session in
+katai's clone. Where the owner asks for a katai change from another
+repository, the request goes into `asked.md` in the unit's folder and the
+postmortem carries it into the record.
 
 ## Rejected alternatives
 
@@ -113,8 +116,8 @@ and the postmortem carries it into the record.
 - Give every picked lesson a direction. Rejected: where the evidence does
   not point at one change, the direction is a guess, and the later session
   starts from it.
-- A stage that reads the records and proposes a batch. Not built yet. It is
-  the later improvement session.
+- A stage that reads the records and proposes a batch. Not built: the later
+  improvement session is any session that the owner starts for it.
 - Write the record uncurated and let the batch reading weigh it. Rejected:
   the reader of a batch no longer remembers which remark mattered, and the
   owner who made it does, at the end of the unit.
@@ -143,9 +146,11 @@ and the postmortem carries it into the record.
   may be private, and the reading across units belongs to the later
   improvement session.
 - Read every rule file of katai and of the owner's configuration to find
-  the sentence that covers a class. Rejected: the review already names the
-  sentence the build followed, and a search through every rule file is the
-  deep look that belongs to the later session.
+  the sentence that covers a class. Rejected: a search through every rule
+  file is the deep look that belongs to the later session.
+- Read only this repository's instruction files where the reviews named no
+  sentence. Rejected: a lesson that concerns katai then read as covered by no
+  rule, also where a rule of katai covers it.
 - Commit a lesson into the repository's instruction files. Rejected: a
   lesson is the evidence of one unit, and a repository keeps the fact or
   the instruction that a later change draws from it.
