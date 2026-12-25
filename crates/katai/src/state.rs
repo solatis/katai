@@ -120,11 +120,14 @@ pub struct UnfinishedRun {
     pub current_step: Option<String>,
 }
 
-/// What a list shows of a unit.
+/// What a list shows of a unit. It is not the whole unit, because a list
+/// would then copy every run and every artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkUnitSummary {
     /// The work items in landing order, each with its latest status.
     pub work_items: Vec<WorkItem>,
+    /// This status and that of the lessons say, with those of the work items,
+    /// which stage the unit waits for.
     pub brief_status: Option<BriefStatus>,
     pub lessons_status: Option<LessonsStatus>,
     /// The unfinished run that started last, or `None` where the unit has no
