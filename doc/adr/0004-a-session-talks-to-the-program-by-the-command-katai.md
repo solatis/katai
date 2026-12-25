@@ -112,8 +112,7 @@ katai work-unit view --work-unit <work-unit> [--repo <path>]
 
 The owner picked the four commands by their names. Every command and option
 writes the words `work-unit` and `work-item` in full (owner, 2026-12-24). The
-options were added after two reviews that tried to break the design, because a
-unit must not be reached by mistake
+options keep a call from reaching a unit by mistake
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). One option
 names a unit in every command that names one, `--work-unit <work-unit>`, with
 the unit's number, whether or not the unit holds work items (owner,
