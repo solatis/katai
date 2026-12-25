@@ -234,7 +234,22 @@ fn drawn_passing_checks() -> impl Strategy<Value = BTreeSet<Slug>> {
 
 proptest! {
     #[test]
-    fn once_lessons_are_recorded_only_a_withdrawn_approval_leads_to_the_build(
+    fn missing_plan_leads_to_the_plan_whatever_the_lessons_say(
+        unplanned in prop::sample::select(vec![&[], DRAFT]),
+        other in prop::sample::select(vec![APPROVED, REVIEWED, MERGED]),
+        lessons in prop::option::of(drawn_lessons_status()),
+        green in drawn_passing_checks(),
+    ) {
+        let u = seeded_work_unit(
+            PLANNED,
+            &[("a", other), ("b", unplanned)],
+            lessons.as_slice(),
+        );
+        prop_assert_eq!(current_stage(&u, &green), Some(WorkflowStage::Plan));
+    }
+
+    #[test]
+    fn once_lessons_are_recorded_only_an_approved_work_item_leads_to_the_build(
         histories in prop::collection::vec(
             prop::sample::select(vec![APPROVED, REVIEWED, WITHDRAWN, MERGED]),
             1..=4,
