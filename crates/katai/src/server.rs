@@ -30,16 +30,19 @@ use url::{Host, Url};
 
 use crate::event::AgentSession;
 use crate::folders::{
-    FoldersError, HeldLock, KataiPaths, WorkUnitKey, folder_of, server_record_path, try_lock,
-    work_unit_folder, write_atomic,
+    FoldersError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, folder_of,
+    repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
+    write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
-use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks};
+use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks, run_blocking};
 use crate::running::{RunningLogs, start_running};
+use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
     HostName, SettingsError, UserSettings, UserSettingsKey, address_of_url, parse_host_name,
     parse_user_settings, read_settings_file,
 };
+use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
 use crate::state::{
     LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, WorkUnitStatus, load_logs,
 };
@@ -99,6 +102,10 @@ pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
 /// The route of the status below the prefix of its version.
 pub(crate) const STATUS_ROUTE: &str = "/agent/status";
 
+/// The route that sets settings of a repository, below the prefix of its
+/// version.
+pub(crate) const REPOSITORY_SETTINGS_ROUTE: &str = "/agent/repository/settings";
+
 /// The header with the name of the coding agent that calls, as
 /// `claude-code`.
 pub(crate) const AGENT_HEADER: &str = "katai-agent";
@@ -125,6 +132,14 @@ enum ApiError {
         header: &'static str,
         value: Option<HeaderValue>,
     },
+    /// The path that the request gives for the main checkout does not
+    /// resolve, as for a folder that is gone.
+    MainCheckoutNotFound(FoldersError),
+    /// An assignment of the request names no setting of a repository, or its
+    /// value is wrong.
+    InvalidSettingAssignment(SettingAssignmentError),
+    /// The settings file could not be read or changed.
+    SettingsFileChangeFailed(SettingsError),
 }
 
 impl fmt::Display for ApiError {
@@ -146,6 +161,9 @@ impl fmt::Display for ApiError {
                 f,
                 "the request's header {header} is {v:?}, which is empty or not UTF-8"
             ),
+            Self::MainCheckoutNotFound(e) => write!(f, "{e}"),
+            Self::InvalidSettingAssignment(e) => write!(f, "{e}"),
+            Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
         }
     }
 }
@@ -153,7 +171,10 @@ impl fmt::Display for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self {
-            Self::InvalidAgentHeader { .. } => StatusCode::BAD_REQUEST,
+            Self::InvalidAgentHeader { .. }
+            | Self::MainCheckoutNotFound(_)
+            | Self::InvalidSettingAssignment(_) => StatusCode::BAD_REQUEST,
+            Self::SettingsFileChangeFailed(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let body = ErrorResponse {
             reason: self.to_string(),
@@ -218,12 +239,64 @@ async fn status(h: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
     }))
 }
 
+/// The request of `katai settings set`. The command finds the main checkout,
+/// because the server runs no git (ADR-4). The server trusts that the path is
+/// one, as it trusts whoever reaches it (ADR-15), so a request made by hand
+/// can write the settings file into any folder that exists.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct SetRepositorySettingsRequest {
+    pub(crate) main_checkout: PathBuf,
+    /// Each setting's name and the text of its value, as they were typed.
+    pub(crate) assignments: Vec<(String, String)>,
+}
+
+/// The answer to `SetRepositorySettingsRequest`: the text of the path of the
+/// settings file, and what became of each setting.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct SetRepositorySettingsResponse {
+    pub(crate) settings_file: String,
+    pub(crate) changes: Vec<AppliedSettingChange>,
+}
+
+/// Sets the settings of `r` in the file of their repository. Fails with
+/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `MainCheckoutNotFound`,
+/// and then nothing is written, and with `SettingsFileChangeFailed` as
+/// `change_settings_file` fails.
+async fn set_repository_settings(
+    h: HeaderMap,
+    Json(r): Json<SetRepositorySettingsRequest>,
+) -> Result<Json<SetRepositorySettingsResponse>, ApiError> {
+    // Only the refusal is used, because no event records who changed a
+    // setting.
+    parse_calling_session(&h)?;
+    let new =
+        parse_setting_assignments(&r.assignments).map_err(ApiError::InvalidSettingAssignment)?;
+    // The wait for the lock and the work on the file must not hold a worker of
+    // the runtime (ADR-17).
+    run_blocking(move || {
+        // The write makes each folder that is missing, so a checkout that is
+        // gone is refused first.
+        let resolved = resolve_folder(&r.main_checkout).map_err(ApiError::MainCheckoutNotFound)?;
+        let main_checkout = MainCheckoutPath::from_resolved(resolved);
+        let changes = change_repository_settings(&main_checkout, &new)
+            .map_err(ApiError::SettingsFileChangeFailed)?;
+        Ok(Json(SetRepositorySettingsResponse {
+            settings_file: repository_settings_path(&main_checkout)
+                .to_string_lossy()
+                .into_owned(),
+            changes,
+        }))
+    })
+    .await
+}
+
 /// Returns the routes of version 1 of the API, which `router` mounts under
 /// `API_V1_PREFIX`.
 fn v1_routes() -> Router<Arc<RunningLogs>> {
     Router::new()
         .route(HELLO_ROUTE, post(hello))
         .route(STATUS_ROUTE, get(status))
+        .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
 }
 
 /// One host that katai allows: a host in the form of `HostName` and a

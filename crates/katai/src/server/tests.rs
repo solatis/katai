@@ -1013,6 +1013,107 @@ fn a_request_names_its_agent_by_both_headers() {
     serving.stop_cleanly();
 }
 
+#[test]
+fn refused_settings_request_changes_nothing_on_disk() {
+    // Each row sends one request for a checkout in a temporary folder, and
+    // expects the status, words of the reason and an unchanged disk. The rows
+    // write the route and the fields out, so a changed name fails the test.
+    // A row has its name, the agent's name in the request, the folder of the
+    // checkout, the assignments, the text of the settings file, the status and
+    // the words.
+    type Row = (
+        &'static str,
+        Option<&'static str>,
+        &'static str,
+        serde_json::Value,
+        &'static str,
+        u16,
+        &'static [&'static str],
+    );
+    let squash = || serde_json::json!([["merge_style", "squash"]]);
+    let rows: [Row; 4] = [
+        (
+            "an agent without its session",
+            Some("codex"),
+            "checkout",
+            squash(),
+            "merge_style: skill\n",
+            400,
+            &[SESSION_HEADER],
+        ),
+        (
+            "a wrong value beside a right one",
+            None,
+            "checkout",
+            serde_json::json!([["merge_style", "squash"], ["ci_provider", "jenkins"]]),
+            "merge_style: skill\n",
+            400,
+            &["ci_provider", "jenkins"],
+        ),
+        (
+            "a main checkout that is missing",
+            None,
+            "gone",
+            squash(),
+            "merge_style: skill\n",
+            400,
+            &["gone"],
+        ),
+        (
+            "a settings file with an unknown key",
+            None,
+            "checkout",
+            squash(),
+            "merge_style: skill\nport: 1\n",
+            500,
+            &["config.yaml", "line 2", "port"],
+        ),
+    ];
+    let (_home, f) = a_home(BIND_ANY_PORT);
+    let s = start(&f).unwrap();
+    let bound = s.listener.local_addr().unwrap();
+    let serving = serve_in_background(s);
+    let client = reqwest::blocking::Client::builder()
+        // A proxy of the test machine must not carry the request.
+        .no_proxy()
+        .build()
+        .unwrap();
+    for (name, agent, folder, assignments, before, status, words) in rows {
+        let tmp = TempDir::new().unwrap();
+        let katai_folder = tmp.path().join("checkout").join(".katai");
+        fs::create_dir_all(&katai_folder).unwrap();
+        let settings_file = katai_folder.join("config.yaml");
+        fs::write(&settings_file, before).unwrap();
+
+        let mut request = client
+            .post(format!(
+                "http://{bound}{API_V1_PREFIX}/agent/repository/settings"
+            ))
+            .json(&serde_json::json!({
+                "main_checkout": tmp.path().join(folder),
+                "assignments": assignments,
+            }));
+        if let Some(a) = agent {
+            request = request.header(AGENT_HEADER, a);
+        }
+        let response = request.send().unwrap();
+
+        assert_eq!(response.status().as_u16(), status, "{name}");
+        let reason = response.json::<ErrorResponse>().unwrap().reason;
+        assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
+        for word in words {
+            assert!(reason.contains(word), "{name}: `{word}` in {reason}");
+        }
+        assert_eq!(
+            fs::read_to_string(&settings_file).unwrap(),
+            before,
+            "{name}"
+        );
+        assert!(!tmp.path().join("gone").exists(), "{name}");
+    }
+    serving.stop_cleanly();
+}
+
 /// Writes a public URL of `host`, with `https` or `http` and the port
 /// where there is one.
 fn public_url_of(host: &str, https: bool, port: Option<u16>) -> String {
