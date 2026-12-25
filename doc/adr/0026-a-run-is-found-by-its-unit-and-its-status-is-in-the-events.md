@@ -66,8 +66,8 @@ builds where everything stands from them
   named by its number, which it has from its first command. The session names it, and
   katai picks none
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-- **Every command of a step that a session reads in a printed text names the
-  unit by its number**, `--work-unit 41`, so a session that worked on two seeds reaches each, and so
+- **Every printed command of a stage's step names the unit by its number**,
+  `--work-unit 41`, so a session that worked on two seeds reaches each, and so
   does a session that follows another after a clear.
 - **The seed's `start` without `--work-unit` is what `katai-start` runs.** It
   starts a run and makes the unit at once, with a number and no title, and
@@ -80,8 +80,8 @@ builds where everything stands from them
 - **`setup` typed alone makes a unit in the same way, and the program
   archives it when its run ends** (owner, 2026-12-20). `setup` typed alone
   means that the owner typed the skill of `setup` and no other stage led to
-  it. That unit holds no work item. A post and a view name it by its number
-  with `--work-unit`, and a `start` that names it is refused, as below.
+  it. That unit holds no work item. A post of the stage `setup` and a view
+  name it by its number with `--work-unit`, and a `start` that names it is refused, as below.
 - **A seed run without a brief, and a run of `setup` typed alone, also end
   before their last step when their session starts or picks up another
   run**, as a session does after it was cleared, and the program archives
