@@ -42,6 +42,9 @@ builds where everything stands from them
   kind of repair it is. So the withdrawal is a step of its own, and a small
   repair keeps its review
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+- **The build's `report` writes `reviewed` without an approval for a pull
+  request that was merged outside the stages.** Such a work item counts as
+  reviewed, and the unit would else wait for the build without end.
 - **No session edits a status.** Where a status is wrong, the owner sets it
   in a terminal, with `katai work-unit set-status` for the brief or the
   lessons and with `katai work-item set-status` for a work item. Each is an
