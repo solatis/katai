@@ -15,7 +15,7 @@
 //! unit whose tasks run. The stop closes every mailbox. Each writer then
 //! ends after the messages before the close, each projection once it has
 //! read past the writer's last publish, and the index after the last
-//! projection.
+//! projection of a unit.
 
 pub mod messages;
 mod projection;
@@ -147,9 +147,9 @@ fn index_updater(
         // A log without the event that starts the unit holds no unit, and a
         // list leaves it out.
         if let Some(unit) = state {
-            // The index ends only after every projection dropped its sender,
-            // so a send fails only after a panic of the index, which stops the
-            // server.
+            // The index ends only after every unit's projection dropped its
+            // sender, so a send fails only after a panic of the index, which
+            // stops the server.
             index
                 .send(WorkUnitIndexMessage::Update {
                     work_unit: u.clone(),
@@ -310,8 +310,9 @@ impl RunningLogs {
     /// with the others.
     fn locked(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
-        // message to the unit starter and spawns tasks on the runtime that
-        // it runs on, and none of that panics, so a poisoned lock holds handles that are whole.
+        // message to the unit starter or to the index, and spawns tasks on
+        // the runtime that it runs on. None of that panics, so a poisoned
+        // lock holds handles that are whole.
         self.logs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -534,8 +535,9 @@ impl RunningLogs {
     /// Returns the units of the repository whose folder is named `repository`,
     /// each with its summary or with the error that damaged it. A list that is
     /// asked after an append returned shows the append. Where a projection
-    /// could not read a new line, the list shows the unit's last summary.
-    /// Fails with `Stopped` after the close.
+    /// could not read a new line, the list shows the unit's last summary, or
+    /// leaves a new unit out, until a read works again. A unit whose log holds
+    /// no event that starts it is left out too. Fails with `Stopped` after the close.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no command lists the units yet")
