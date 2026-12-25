@@ -74,10 +74,8 @@ fn needs_build(u: &WorkUnit, work_items_with_passing_checks: &BTreeSet<Slug>) ->
             .iter()
             .all(|w| is_ready_to_merge(w, work_items_with_passing_checks)),
         // Once the lessons are recorded, the unit goes to the merge whatever
-        // its checks say. The merge repairs a failed check itself where the
-        // repair keeps the design of the plan. For any other repair it
-        // withdraws the owner's approval of the pull request, so the work
-        // item is `approved` again, and the build makes the repair.
+        // its checks say. Only a work item whose approval the merge withdrew
+        // is `approved` again, and the build repairs it.
         Some(LessonsStatus::Recorded) => u
             .work_items
             .iter()
@@ -94,14 +92,12 @@ fn needs_stage(
 ) -> bool {
     let brief = latest_status(&u.brief_statuses);
     match s {
-        // Only the `start` of a stage that finds a setting missing leads to
-        // `setup`, and no status of a unit does.
+        // No status of a unit leads to `setup`. A `start` that finds a
+        // setting missing does, or the owner types it.
         WorkflowStage::Setup => false,
-        // A unit without a brief in which no seed ran, such as that of
-        // `setup` typed alone, holds no work and waits for no stage. Every
-        // `start` that names it is refused, also the seed's (ADR-26). A
-        // refusal that named the seed would send the session to a `start`
-        // that is refused too.
+        // A unit without a brief in which no seed ran waits for no stage. For
+        // the unit of `setup` typed alone, the seed's `start` is refused too
+        // (ADR-26), so a refusal must not name the seed.
         WorkflowStage::Seed => {
             brief.is_none() && u.runs.iter().any(|r| r.stage == WorkflowStage::Seed.word())
         }
@@ -140,9 +136,10 @@ fn needs_stage(
 /// The caller also puts each work item into `work_items_with_passing_checks`
 /// whose pull request is merged while its status is not `merged` yet. It does
 /// so where a check had failed too, because a merged pull request needs no
-/// repair. A work item with the status `merged` needs no entry. Where the repository's checks are not on GitHub, it holds
-/// every work item with a pull request. A caller that could not read the
-/// checks fails and does not call this.
+/// repair. A work item with the status `merged` needs no entry. Where the
+/// repository's checks are not on GitHub, the caller puts every work item with
+/// a pull request into the set. A caller that could not read the checks fails
+/// and does not call this.
 pub fn current_stage(
     u: &WorkUnit,
     work_items_with_passing_checks: &BTreeSet<Slug>,
