@@ -72,7 +72,12 @@ wins.
 9. A rule, a constant or a conversion has one home. Where a boundary
    between languages or systems forces a second copy, such as a binding or
    a mirrored list of cases, one side is the home, and the other is
-   generated from it or pinned to it by a test.
+   generated from it or pinned to it by a test. Two types that stand for
+   the same thing are one type, also where one of them may change later.
+   They stay two only where one put in the place of the other would be a
+   mistake today, such as the ids of two kinds of things, what a caller
+   asks for and what was done, or an old version of a stored form beside
+   the current one; more or fewer fields alone are no such difference.
 10. Each concern has one convention in a repository. A change that needs a
     second way to do what the tree already does one way, such as a second
     way to report an error or to read configuration, uses the existing way
