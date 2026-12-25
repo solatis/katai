@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use reqwest::StatusCode;
-use reqwest::blocking::{Client, Response};
+use reqwest::blocking::{Client, RequestBuilder, Response};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::de::DeserializeOwned;
 
@@ -24,7 +24,8 @@ use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
 use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
-    SESSION_HEADER, STATUS_ROUTE, ServerRecord, StatusResponse,
+    REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, ServerRecord,
+    SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse,
 };
 use crate::settings::{SettingsError, parse_user_settings, read_settings_file};
 
@@ -528,21 +529,48 @@ fn session_headers(c: &AgentSession) -> Result<HeaderMap, ClientError> {
     ]))
 }
 
-/// Asks the server `s` for its status for the calling session `caller`, and
-/// waits `t` as `http_client` says. Fails with `NoClient`,
+/// Sends the request that `build` makes for the URL of `route` on the server
+/// `s`, with the headers of the calling session `caller`, and returns its
+/// answer. Waits `t` as `http_client` says. Fails with `NoClient`,
 /// `InvalidSessionId` or `RequestFailed`.
+fn send_http_request<T: DeserializeOwned>(
+    s: &DiscoveredServer,
+    route: &str,
+    caller: Option<&AgentSession>,
+    t: Duration,
+    build: impl FnOnce(&Client, &str) -> RequestBuilder,
+) -> Result<T, ClientError> {
+    let headers = caller.map(session_headers).transpose()?.unwrap_or_default();
+    let url = format!("http://{}{API_PREFIX}{route}", s.address);
+    // `DiscoveredServer` carries no HTTP client, so each request builds its
+    // own.
+    let sent = build(&http_client(t)?, &url).headers(headers).send();
+    read_response(sent).map_err(|error| ClientError::RequestFailed {
+        asked: s.address,
+        error,
+    })
+}
+
+/// Asks the server `s` for its status for the calling session `caller`. Waits
+/// `t` and fails as `send_http_request` does.
 pub fn request_status(
     s: &DiscoveredServer,
     caller: Option<&AgentSession>,
     t: Duration,
 ) -> Result<StatusResponse, ClientError> {
-    let headers = caller.map(session_headers).transpose()?.unwrap_or_default();
-    let url = format!("http://{}{API_PREFIX}{STATUS_ROUTE}", s.address);
-    // `DiscoveredServer` carries no HTTP client, so the request builds its
-    // own.
-    let sent = http_client(t)?.get(url).headers(headers).send();
-    read_response(sent).map_err(|error| ClientError::RequestFailed {
-        asked: s.address,
-        error,
+    send_http_request(s, STATUS_ROUTE, caller, t, |c, url| c.get(url))
+}
+
+/// Asks the server `s` to set the settings of `r`, for the calling session
+/// `caller`. Waits `t` and fails as `send_http_request` does. After a
+/// `RequestFailed` without an answer the server may still write the settings.
+pub fn request_repository_settings_change(
+    s: &DiscoveredServer,
+    r: &SetRepositorySettingsRequest,
+    caller: Option<&AgentSession>,
+    t: Duration,
+) -> Result<SetRepositorySettingsResponse, ClientError> {
+    send_http_request(s, REPOSITORY_SETTINGS_ROUTE, caller, t, |c, url| {
+        c.post(url).json(r)
     })
 }

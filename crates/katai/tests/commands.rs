@@ -51,6 +51,15 @@ fn failed_with_one_line(o: &Output) -> bool {
     o.status.code() == Some(2) && stderr.lines().count() == 1 && stderr.starts_with("katai: ")
 }
 
+/// Returns whether the command that gave `o` exited 2 with the lines of the
+/// parser of the command line, and without a line of katai's own.
+fn failed_in_the_parser(o: &Output) -> bool {
+    let stderr = String::from_utf8_lossy(&o.stderr);
+    o.status.code() == Some(2)
+        && stderr.contains("try '--help'")
+        && !stderr.lines().any(|l| l.starts_with("katai: "))
+}
+
 /// Runs the built `katai` with `--home home` and `args` until it exits,
 /// with standard output on a pipe whose reader is closed before the start,
 /// and returns its exit status and standard error.
@@ -191,11 +200,144 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
 
     // 9. a mistyped command
     let mistyped = katai(home.path(), &[], &["stauts"]);
-    let stderr = String::from_utf8_lossy(&mistyped.stderr);
-    assert_eq!(mistyped.status.code(), Some(2), "{stderr}");
-    assert!(stderr.contains("Usage:"), "{stderr}");
-    assert!(
-        !stderr.lines().any(|l| l.starts_with("katai: ")),
-        "{stderr}"
+    assert!(failed_in_the_parser(&mistyped), "{mistyped:?}");
+}
+
+/// Runs git with `args` in `folder`, apart from the settings and the
+/// repository that the environment of the test names.
+fn git(folder: &Path, args: &[&str]) {
+    let mut c = Command::new("git");
+    for variable in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+        c.env_remove(variable);
+    }
+    let o = c
+        .args(["-c", "user.name=a", "-c", "user.email=a@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{o:?}");
+}
+
+/// Runs `katai settings set` with `assignments` in `folder` until it exits,
+/// and returns its exit status and output.
+fn set_settings(home: &Path, folder: &Path, assignments: &[&str]) -> Output {
+    let args = [&["settings", "set"], assignments].concat();
+    katai_command(home, &args)
+        .current_dir(folder)
+        .output()
+        .unwrap()
+}
+
+/// Returns the lines that a successful command printed.
+fn printed_lines(o: &Output) -> Vec<String> {
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    let stdout = String::from_utf8_lossy(&o.stdout);
+    stdout.lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn settings_set_command_writes_all_values_or_none() {
+    // One repository with a linked worktree goes through several calls, and
+    // each call starts from the file that the last one left.
+    //
+    // 1. We make the repository and its settings file, and set a value before
+    //    any server runs. The command fails with its one line.
+    // 2. We start a server and set two values. The file keeps its comments,
+    //    and the command prints each value with the one that it replaced.
+    // 3. The same call again leaves the bytes of the file.
+    // 4. A right value beside a wrong one leaves the bytes too, and the one
+    //    line names the setting and each word that it takes.
+    // 5. A text of two paragraphs shows on one line.
+    // 6. A call from a subfolder of the linked worktree changes the file of
+    //    the main checkout.
+    // 7. A folder of no repository has no settings, and an argument without
+    //    `=` gets the parser's own lines.
+
+    // 1. set a value without a server
+    let home = a_home();
+    let tmp = TempDir::new().unwrap();
+    // The command prints the resolved path, which differs from that of the
+    // temporary folder where a link leads to it, as on macOS.
+    let folder = dunce::canonicalize(tmp.path()).unwrap();
+    let main = folder.join("main");
+    let settings_file = main.join(".katai").join("config.yaml");
+    fs::create_dir_all(settings_file.parent().unwrap()).unwrap();
+    git(&main, &["init", "--quiet"]);
+    git(&main, &["commit", "--quiet", "--allow-empty", "-m", "a"]);
+    git(&main, &["worktree", "add", "--quiet", "../linked"]);
+    let text = |merge_style: &str, rest: &str| {
+        format!("# ours\nmerge_style: {merge_style} # for each pull request\n{rest}")
+    };
+    fs::write(&settings_file, text("merge-commit", "")).unwrap();
+    let file_text = || fs::read_to_string(&settings_file).unwrap();
+    let refused = set_settings(home.path(), &main, &["merge_style=squash"]);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    assert_eq!(file_text(), text("merge-commit", ""));
+
+    // 2. set two values
+    let (_server, _) = start_server(home.path());
+    let two = ["pull_request_reviewer=team=core", "merge_style=squash"];
+    let lines = printed_lines(&set_settings(home.path(), &main, &two));
+    // The path of the file is the server's, which has forward slashes in its
+    // first part on Windows.
+    assert_eq!(Path::new(&lines[0]), settings_file);
+    assert_eq!(
+        lines[1..],
+        [
+            r#"merge_style: "squash" (was "merge-commit")"#,
+            r#"pull_request_reviewer: "team=core" (was not set)"#,
+        ]
     );
+    let after_two = text("squash", "pull_request_reviewer: team=core\n");
+    assert_eq!(file_text(), after_two);
+
+    // 3. set them again
+    let lines = printed_lines(&set_settings(home.path(), &main, &two));
+    assert_eq!(
+        lines[1..],
+        [
+            r#"merge_style: "squash" (unchanged)"#,
+            r#"pull_request_reviewer: "team=core" (unchanged)"#,
+        ]
+    );
+    assert_eq!(file_text(), after_two);
+
+    // 4. set a wrong value beside a right one
+    let one_wrong = ["merge_style=skill", "ci_provider=jenkins"];
+    let refused = set_settings(home.path(), &main, &one_wrong);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    let reason = String::from_utf8_lossy(&refused.stderr);
+    for word in ["ci_provider", "github", "local", "skill", "none"] {
+        assert!(reason.contains(word), "`{word}` in {reason}");
+    }
+    assert_eq!(file_text(), after_two);
+
+    // 5. set two paragraphs
+    let paragraphs = ["milestone_order=the first\n\nthe second"];
+    let lines = printed_lines(&set_settings(home.path(), &main, &paragraphs));
+    assert_eq!(
+        lines[1..],
+        [r#"milestone_order: "the first\n\nthe second" (was not set)"#]
+    );
+
+    // 6. set a value from a linked worktree
+    let below_linked = folder.join("linked").join("src");
+    fs::create_dir(&below_linked).unwrap();
+    let from_linked = set_settings(home.path(), &below_linked, &["merge_style=skill"]);
+    let lines = printed_lines(&from_linked);
+    assert_eq!(Path::new(&lines[0]), settings_file);
+    assert!(
+        file_text().starts_with(&text("skill", "")),
+        "{}",
+        file_text()
+    );
+    assert!(!folder.join("linked").join(".katai").exists());
+
+    // 7. refuse a folder of no repository and an argument without `=`
+    let outside = set_settings(home.path(), &folder, &["merge_style=squash"]);
+    assert!(failed_with_one_line(&outside), "{outside:?}");
+    let no_value = set_settings(home.path(), &main, &["merge_style"]);
+    assert!(failed_in_the_parser(&no_value), "{no_value:?}");
 }

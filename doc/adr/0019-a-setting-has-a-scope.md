@@ -173,8 +173,6 @@ which only the seed read, or it was asked again and kept nowhere:
 
 ## Consequences
 
-- No command sets a setting of the repository yet, so a person or an agent
-  edits the file.
 - The command refuses the models until it can write them into the user's
   file.
 - No command takes a key out of a file or adds a paragraph to a text, and a
@@ -205,7 +203,9 @@ which only the seed read, or it was asked again and kept nowhere:
   checkout, as at `/store/.git`. Asked from a linked worktree, git then takes
   `/store` for the main checkout
   ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)),
-  so a session in that worktree finds no settings of the repository.
+  so a session in that worktree does not find the settings of the main
+  checkout. A set from there writes `/store/.katai/config.yaml`, and that
+  worktree finds this file from then on, while the main checkout does not.
 - The local note stays where record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.

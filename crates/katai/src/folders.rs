@@ -404,7 +404,7 @@ impl MainCheckoutPath {
 /// an exception: `git init --separate-git-dir` can put the git folder at
 /// `/store/.git`, and git then takes `/store` for the main checkout of a
 /// linked worktree (ADR-23). The path lies in `/store` there, so the settings
-/// are not found.
+/// of the main checkout are not found, and a change writes the file there.
 pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
     c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
 }

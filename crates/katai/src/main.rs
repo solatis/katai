@@ -1,5 +1,5 @@
 // Temporary: some modules below have items that no command uses yet, such as
-// the function that reads the checkout. Each such module carries a pair of
+// the function that looks a setting up. Each such module carries a pair of
 // attributes that allows its dead code, and the reason in the pair says what
 // the module waits for. The module `running`, which holds the event logs of a
 // running server, is in use, and only some of its items wait: the functions
@@ -29,11 +29,6 @@ mod adapter;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod artifacts;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command reads its checkout yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod checkout;
 mod client;
 #[cfg_attr(
@@ -49,7 +44,7 @@ mod event;
     not(test),
     expect(
         dead_code,
-        reason = "no command changes a file under its lock or claims a unit yet"
+        reason = "no command names a repository's folder or lists the artifacts of a unit yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
@@ -63,8 +58,6 @@ mod log;
 #[cfg_attr(not(test), expect(dead_code, reason = "no stage reads a plan yet"))]
 #[cfg_attr(test, allow(dead_code))]
 mod plan_header;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command runs git yet"))]
-#[cfg_attr(test, allow(dead_code))]
 mod programs;
 mod running;
 mod server;
@@ -77,7 +70,10 @@ mod session;
 mod setting_sources;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command changes a settings key yet")
+    expect(
+        dead_code,
+        reason = "no command changes the user's settings or reads a plan's header yet"
+    )
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
@@ -107,7 +103,7 @@ mod steps;
     not(test),
     expect(
         dead_code,
-        reason = "only the step engine and the stages' settings have keys, and no command uses either yet"
+        reason = "only the run state and the lookup of a setting give a value its type back, and no command uses either yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
@@ -117,7 +113,9 @@ mod word_enum;
 #[cfg_attr(test, allow(dead_code))]
 mod workflow;
 
+use std::env;
 use std::error::Error;
+use std::fmt;
 use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -125,14 +123,20 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use tokio::runtime::Runtime;
 
+use crate::checkout::read_checkout;
 use crate::client::{
-    API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_status,
+    API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server,
+    request_repository_settings_change, request_status,
 };
+use crate::event::AgentSession;
 use crate::folders::{
     FoldersError, KataiPaths, RawPathOverrides, find_system_folders, katai_paths, read_overrides,
 };
-use crate::programs::escape_control_characters;
-use crate::server::{RunError, StatusResponse, run, start};
+use crate::programs::{Git, escape_control_characters};
+use crate::server::{
+    RunError, SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse, run,
+    start,
+};
 use crate::session::read_calling_session;
 
 /// The command line of katai.
@@ -163,6 +167,32 @@ enum Command {
     /// and its data folder. One more line names the coding agent's session
     /// that ran the command, as the server received it, or `none`.
     Status,
+    /// Changes settings.
+    #[command(subcommand)]
+    Settings(SettingsCommand),
+}
+
+/// The commands on settings.
+#[derive(Subcommand)]
+enum SettingsCommand {
+    /// Sets settings of the repository around the current folder, in
+    /// `.katai/config.yaml` of its main checkout. Checks every value first,
+    /// and where one is wrong it writes none. Prints each value with the one
+    /// that it replaced.
+    Set {
+        /// A setting and its value, as `merge_style=squash`.
+        #[arg(required = true, value_name = "KEY=VALUE", value_parser = parse_assignment)]
+        assignments: Vec<(String, String)>,
+    },
+}
+
+/// Splits `text` at its first `=` into a setting's name and its value. A value
+/// may hold more of them. Fails where there is none, and clap then prints its
+/// own lines.
+fn parse_assignment(text: &str) -> Result<(String, String), String> {
+    text.split_once('=')
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .ok_or_else(|| "it has no `=` between the setting and its value".to_owned())
 }
 
 /// Finds katai's paths from the folders that `o` names, the
@@ -205,18 +235,89 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
     )
 }
 
-/// Runs `katai status` with the folders that `o` names. Fails with the
-/// error of the first step that fails: the read of the calling session, the
-/// search for the folders and for the server, the request, or the write of
-/// the lines.
-fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
+/// Returns the calling session, and the server that the folders of `o` lead
+/// to. Fails with the error of the first step that fails: the read of the
+/// session, the search for the folders, or that for the server.
+fn discover_session_and_server(
+    o: RawPathOverrides,
+) -> Result<(Option<AgentSession>, DiscoveredServer), Box<dyn Error>> {
     // A command with the variables of two agents is refused here, before it
     // asks any server.
     let caller = read_calling_session()?;
     let f = find_katai_paths(o)?;
-    let r = discover_server(&f, REQUEST_TIMEOUT)?;
-    let s = request_status(&r, caller.as_ref(), REQUEST_TIMEOUT)?;
-    write_out(&status_lines(&r, &s))?;
+    Ok((caller, discover_server(&f, REQUEST_TIMEOUT)?))
+}
+
+/// Runs `katai status` with the folders that `o` names. Fails with the
+/// error of the first step that fails: those of `discover_session_and_server`,
+/// the request, or the write of the lines.
+fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
+    let (caller, server) = discover_session_and_server(o)?;
+    let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT)?;
+    write_out(&status_lines(&server, &s))?;
+    Ok(())
+}
+
+/// No repository is around `folder`, so no settings file is there to change.
+#[derive(Debug)]
+struct NotARepository {
+    folder: PathBuf,
+}
+
+impl fmt::Display for NotARepository {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} lies in no git repository, and the settings are those of a repository",
+            self.folder.display()
+        )
+    }
+}
+
+impl Error for NotARepository {}
+
+/// Returns what `katai settings set` prints: the settings file, and a line per
+/// setting with its new value and what it was before, as
+/// `merge_style: "squash" (was "merge-commit")`, `(was not set)` or
+/// `(unchanged)`.
+fn format_setting_changes(r: &SetRepositorySettingsResponse) -> String {
+    let lines = r.changes.iter().map(|c| {
+        // A text can have several lines, and each setting has one line here.
+        // The quotes and the escapes show a line feed apart from a typed
+        // backslash.
+        let new_value = format!("{:?}", c.new_value);
+        let before = match &c.old_value {
+            None => "was not set".to_owned(),
+            Some(old_value) if *old_value == c.new_value => "unchanged".to_owned(),
+            Some(old_value) => format!("was {old_value:?}"),
+        };
+        format!("{}: {new_value} ({before})\n", c.key)
+    });
+    std::iter::once(format!("{}\n", r.settings_file))
+        .chain(lines)
+        .collect()
+}
+
+/// Runs `katai settings set` with the folders that `o` names, for the
+/// repository around the current folder. Fails with the error of the first
+/// step that fails, and with `NotARepository` outside a repository.
+fn set_settings(
+    o: RawPathOverrides,
+    assignments: Vec<(String, String)>,
+) -> Result<(), Box<dyn Error>> {
+    let (caller, server) = discover_session_and_server(o)?;
+    let folder = env::current_dir()?;
+    // A linked worktree has the settings of its main checkout (ADR-19).
+    let main_checkout = read_checkout(&Git::find()?, &folder)?
+        .ok_or(NotARepository { folder })?
+        .main_checkout;
+    let request = SetRepositorySettingsRequest {
+        main_checkout: main_checkout.as_path().to_path_buf(),
+        assignments,
+    };
+    let r =
+        request_repository_settings_change(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
+    write_out(&format_setting_changes(&r))?;
     Ok(())
 }
 
@@ -273,6 +374,7 @@ fn main() -> ExitCode {
     let done = match cli.command {
         Command::Serve => serve(o),
         Command::Status => status(o),
+        Command::Settings(SettingsCommand::Set { assignments }) => set_settings(o, assignments),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
