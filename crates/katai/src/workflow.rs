@@ -95,6 +95,10 @@ fn needs_stage(
     match s {
         // A missing setting leads to `setup`, and no status of a unit does.
         WorkflowStage::Setup => false,
+        // A unit without a brief in which no seed ran, such as that of
+        // `setup` typed alone, waits for no stage. The seed's `start` is
+        // refused for it, and a refusal that named the seed would send the
+        // session back to that `start`.
         WorkflowStage::Seed => {
             brief.is_none() && u.runs.iter().any(|r| r.stage == WorkflowStage::Seed.word())
         }
