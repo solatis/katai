@@ -271,9 +271,9 @@ async fn set_repository_settings(
     h: HeaderMap,
     Json(r): Json<SetRepositorySettingsRequest>,
 ) -> Result<Json<SetRepositorySettingsResponse>, ApiError> {
-    // Every route refuses a request that names half a session. The session
-    // itself is not used, because no event records who changed a setting
-    // (ADR-19).
+    // A request that names half a session is refused, as the status route
+    // refuses it. The session itself is not used, because no event records who
+    // changed a setting (ADR-19).
     parse_calling_session(&h)?;
     let new =
         parse_setting_assignments(&r.assignments).map_err(ApiError::InvalidSettingAssignment)?;
