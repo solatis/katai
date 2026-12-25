@@ -94,9 +94,12 @@ Three checks carry the two standards:
 
 In checks 2 and 3, the answer of the code audit lists each new name that
 crosses the system, with the kind of thing it names, the field's term for
-that kind and a verdict (owner, 2026-12-17). The message that shows a plan
-for review lists the plan's new names before its decisions, each with what
-it stands for and why the word was chosen (owner, 2026-12-17).
+that kind and a verdict (owner, 2026-12-17). A finding on a name proposes the
+field's or the tree's word, or else two candidates, and the session that asked
+for the audit picks. A single proposal was taken over without a comparison.
+The message that shows a plan for review lists the plan's new names before its
+decisions, each with what it stands for and why the word was chosen (owner,
+2026-12-17).
 
 How a language spells a rule, such as the library that draws inputs, is read
 from the tree. The facts of one repository, such as how a live system

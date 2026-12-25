@@ -40,7 +40,10 @@ declined on another ground than a line of the program or a passing test, or a
 finding set aside because nobody takes the step it needs, which the review
 shows as a proposal or under "Not acted on", or a saved answer that is
 missing. What a check fixed, its counts, its searches and its last lines stay
-in its file.
+in its file. The review of a plan makes one exception: a name that the
+audit's second look found poorly chosen says what became of it, also where
+the session replaced it, because the owner wants to see each such name
+(owner, 2026-12-25).
 
 A file is read once, and again only when it changed.
 
@@ -77,7 +80,8 @@ reason.
   and the stage's messages carry it.
 - A message for the owner may repeat a fact from earlier in the session.
   That repetition is wanted.
-- The owner sees a check's finding only when the session declined it or set it
+- Apart from a name that the audit's second look found poorly chosen, the
+  owner sees a check's finding only when the session declined it or set it
   aside because nobody takes the step it needs, and sees no finding of the
   attack that a line of the program or a passing test refutes. A finding fixed
   or refuted wrongly shows in the code and the tests of the review, and not in

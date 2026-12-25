@@ -10,6 +10,9 @@ program or a passing test alone refutes or that was set aside as `test only`,
 the searches, and the counts of pieces. A check reaches the review only
 through what it left for the owner: a decision that the plan keeps although
 the check found against it, which is a proposal until the owner settles it.
+One repair of a check is shown all the same: a name that the audit's second
+look found poorly chosen says under "New names:" what became of it, also
+where a change to the plan closed its row.
 
 The body, per plan in landing order: one line saying what the work item
 delivers, then five labeled lists, in this order.
@@ -19,9 +22,15 @@ delivers, then five labeled lists, in this order.
   thing is in plain words, then its name, and why this word, which is the
   field's term for that kind of thing or, where the field has none, what
   sets the thing apart. A type with its cases is one line. A name that the
-  owner picked says so, with the date. The list comes first, because the
-  owner who does not know what a name stands for cannot rule on a decision
-  that uses it.
+  owner picked says so, with the date. A name with a rival that a reader
+  could expect in its place, such as a second term of the field or a word of
+  the tree that fits this thing too, ends with "instead of `<rival>`, because
+  <reason>", in plain words. A name that the audit's second look found poorly
+  chosen says what became of it: "first `<old name>`, which read alone was
+  taken for <what the auditor took it for>; now `<name>`", or "kept, because
+  <reason>" where the session declined the finding. The list comes first,
+  because the owner who does not know what a name stands for cannot rule on a
+  decision that uses it.
 - "Settled by you:" one line per owner row of the plan's Rationale that
   stands under no "New names:" line, per piece kept beside the new code on
   an `owner:` ground, and per declined finding whose line in its check's
@@ -59,7 +68,7 @@ delivers, then five labeled lists, in this order.
     and the reason as the why.
 
   A row of a new name that crosses the system stands under "New names:" and
-  not here.
+  not here, and so does a declined finding of the audit's second look.
 
   Any line of this list or of "New names:" that adds a type, an interface
   or a memory layout also gets, under it, the sentence that "Output" in the

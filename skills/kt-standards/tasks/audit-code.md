@@ -33,6 +33,35 @@ it, and then hold the name against rule 1. Where a plan is the scope, or is
 named after `plan:`, read its Rationale and mark a listed name `no row`
 where no row of the Rationale names it.
 
+When the list is complete, read its names once more without their
+descriptions, and ask which are poorly chosen: a name that does not tell a
+reader who knows the field and the program what kind of thing it is, or a
+name for something that the tree calls by another word. Such a name that
+breaks a rule of `names.md` is a `finding`, also where you called it ok at
+first. Its row says that the second look found it, and what a reader who sees
+the name alone would take the thing for, or that the name does not tell.
+
+A row about a name says what is wrong with the name, and proposes a new one,
+or, where rule 2 of `names.md` leaves the type out, the type of the language.
+Where the tree or the field has one word for the thing, give that word.
+Otherwise, for a name that crosses the system, give two candidates for the
+same thing, because a single one is taken over without a comparison. Say
+beside each proposed name, also beside a single one, in plain words, what a
+reader who sees that name alone would take the thing for. A word of the field
+that tells the reader something else than what happens here is not the word
+for the thing. Hold each proposed name against `names.md`, as you held the
+name.
+
+Correct: "`names.md` rule 3: `seat_taken` has no verb, and the function keeps
+a seat for ten minutes while the customer pays. Rename it to `hold_seat`: a
+reader expects that nobody else gets the seat for now. Or to
+`reserve_seat`: a reader expects the same, and may think that it lasts until
+the show."
+
+Incorrect: "`names.md` rule 3: `seat_taken` has no verb. Rename it to
+`make_seat_taken`." The proposal is the old name with a verb in front, and
+nothing says what a reader takes from it.
+
 For `tests`, hold each added or rewritten test against each rule of
 `tests.md`. Say for each test what it touches, and from that which kind it
 is: a test that starts a process of the program under test is end-to-end,

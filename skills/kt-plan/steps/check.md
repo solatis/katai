@@ -82,12 +82,16 @@ row marked `proposal` that names the rule the plan departs from and why, so
 that the owner rules on it in the review, or a decline with its reason. The
 answer of the code audit lists under `New names` each new name that crosses
 the system. A name that the list marks `no row` gets its row in the plan's
-Rationale. A
-row that a piece is left beside the new code is declined as rule 15 of
+Rationale. A row about a name proposes one name or two, or that the type
+goes. Weigh them, and any better word that you know, by `names.md`, and take
+the best one. The old name stays only with a decline that says why the
+finding is wrong, or with a `proposal` row where rule 2 of `names.md` leaves
+the rename to the owner. Where the name crosses the system, the "rejected"
+cell of its Rationale row holds the strongest name that lost, with what sank
+it. A row that a piece is left beside the new code is declined as rule 15 of
 `code.md` says. Save each answer verbatim as `<slug>-plan-audit-code.md` and
 `<slug>-plan-audit-tests.md` in {{checks_folder}}, and append one line per
 row, `<row> | changed`, `<row> | proposal` or `<row> | declined: <reason>`.
-The review shows the declined rows as proposals. The
-audits run once per plan, and again after a redirect or an answer of the
-step `questions` only when it changes the Design, the Rationale or the Tests
-part.
+The review shows the declined rows as proposals. The audits run once per
+plan, and again after a redirect or an answer of the step `questions` only
+when it changes the Design, the Rationale or the Tests part.
