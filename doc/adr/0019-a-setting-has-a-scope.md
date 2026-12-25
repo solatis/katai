@@ -70,7 +70,8 @@ which only the seed read, or it was asked again and kept nowhere:
   that of a repository.
   - A key is the path of the setting in its file, with a dot between the
     levels. A setting of the repository has one level, as `merge_style`, and
-    a model has several, as `models.claude-code.judge.model`. One call takes
+    a model has several, as `models.claude-code.judge.model`. A stage looks the
+    same model up as `judge_model`, for the agent that runs it. One call takes
     several pairs, so that a model and its effort are written together
     (owner, 2026-12-25).
   - The command checks every value before it writes one. One wrong value of
@@ -136,9 +137,9 @@ which only the seed read, or it was asked again and kept nowhere:
   be one more thing to answer.
 - **A step that goes on in the same text once the owner answered.** Rejected
   by the session that planned the text: the program wrote the text before the
-  answer, so the text cannot hold the value, such as the name of a skill. The
-  session could also run its last command again to get the step's own text.
-  Where that command was the `start` that made the unit, it would make a
+  answer, so the text cannot hold the value, such as the name of a skill. To
+  run the session's last command again for a new text does not work either:
+  where that command was the `start` that made the unit, it would make a
   second unit.
 - **The local note as the one home of a repository's values**, read by the
   seed only, with the plans carrying its facts to the later stages.
