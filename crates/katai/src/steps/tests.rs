@@ -1325,7 +1325,13 @@ proptest! {
             format!("`{repository_full_name}`"),
             ownership_part.to_owned(),
         ];
-        parts.extend(work_unit_number.map(|n| format!("`--work-unit {n}`")));
+        // The part on the unit names the number twice: in the sentence that says
+        // which unit the run works on, and in the option to pass.
+        parts.extend(
+            work_unit_number
+                .into_iter()
+                .flat_map(|n| [format!("unit {n}."), format!("`--work-unit {n}`")]),
+        );
         parts.extend([TestStage::frame(), title.clone()]);
         parts.extend(content.texts.iter().cloned());
         prop_assert_eq!(first_out_of_order(&framed, &parts), None, "{}", framed);
