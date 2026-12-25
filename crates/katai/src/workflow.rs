@@ -14,8 +14,8 @@ use crate::word_enum::WordEnum;
 mod tests;
 
 /// A stage that a unit passes. `doc/stages.md` says what each does.
-/// The test stage in `steps/test_stage.rs` is no such stage, because no unit
-/// waits for it.
+/// The test stage in `steps/test_stage.rs` is no such stage, because it does
+/// no work of a unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkflowStage {
     Setup,
@@ -125,15 +125,16 @@ fn needs_stage(
 }
 
 /// Returns the stage that the unit `u` waits for. Returns `None` where its
-/// brief is planned, all its work items are merged and its lessons are
-/// recorded, and for a unit without a brief in which no seed ran, such as
+/// brief is planned, it has work items, all of them are merged and its lessons
+/// are recorded, and for a unit without a brief in which no seed ran, such as
 /// that of `setup` typed alone.
-/// A stage that ends hands `u` over to the stage that this returns once its
-/// last status is recorded.
-/// `work_items_with_passing_checks` also holds every work item with a pull
-/// request where the repository's checks are not on GitHub. A merged work
-/// item counts as green whether the set holds it or not. A caller that could
-/// not read the checks fails and does not call this.
+/// A stage that hands `u` over asks this once its last status is recorded, and
+/// the stage that this returns is the next one.
+/// `work_items_with_passing_checks` also holds every work item whose pull
+/// request is merged, also where the work item is not `merged` yet and where a
+/// check had failed. Where the repository's checks are not on GitHub, it holds
+/// every work item with a pull request. A caller that could not read the
+/// checks fails and does not call this.
 pub fn current_stage(
     u: &WorkUnit,
     work_items_with_passing_checks: &BTreeSet<Slug>,
