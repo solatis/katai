@@ -357,8 +357,8 @@ async fn append_changed_step(
         .unwrap();
 }
 
-/// Gives the unit `u` the statuses `g`, by one more event of the step that its
-/// last run is at, as a seed or a merge will.
+/// Gives the unit `u` the statuses `g`, as a seed or a merge will. It appends the
+/// event of the step that the last run is at once more, with these statuses.
 async fn give_statuses(logs: &RunningLogs, u: &WorkUnitKey, g: GivenStatuses) {
     let planned = BriefStatus::Planned;
     let (work_item, brief, lessons) = match g {
@@ -493,13 +493,14 @@ async fn make_posted_unit(logs: &RunningLogs, repository: &str, session: &str) -
 /// What the drawn test did in a unit.
 #[derive(Default)]
 struct UnitHistory {
-    /// Whether the first start in the unit was of `setup`. The unit then counts
-    /// as that of `setup` typed alone, in which no stage starts (ADR-26).
+    /// Whether the first start in the unit was of `setup`. The owner then typed
+    /// `setup` by itself, and every later start in this unit is refused (ADR-26).
     is_of_setup: bool,
     has_run: bool,
     /// The statuses that the test gave the unit.
     given: Option<GivenStatuses>,
-    /// Whether a start that printed a last step finished the unit.
+    /// Whether a start finished the unit, because the work was done and the step
+    /// that it printed has no command.
     is_finished: bool,
 }
 
@@ -561,14 +562,15 @@ fn check_called_unit(
     prop_assert_eq!(&after.holder, &Some(session_of(s.session).key()));
 
     // The start picks the open run of its stage up, and begins one only where
-    // there is none. The run stays open unless the start finishes the unit.
+    // there is none, so a stage never has two open runs in a unit. The run stays
+    // open unless the start finishes the unit.
     let is_own = |r: &&Run| r.stage == s.stage.name();
     let run = after.runs.iter().rfind(is_own).unwrap();
     prop_assert_eq!(open(after, true).len(), usize::from(!finishes));
     prop_assert_eq!(run.ended, finishes);
     let own_before = before.map_or_else(Vec::new, |u| open(u, true));
-    if let [id] = own_before[..] {
-        prop_assert_eq!(run.id, id);
+    if let Some(id) = own_before.first() {
+        prop_assert_eq!(&run.id, id);
     }
     let runs_before = before.map_or(0, |u| u.runs.len());
     prop_assert_eq!(
@@ -747,8 +749,9 @@ proptest! {
             }
             let mut after = states_of(&rt, &logs, &keys);
             let called = after.remove(&u).unwrap();
-            // The first step of the test stage has commands, and the one step of
-            // the other two stages has none.
+            // Only a step without a command finishes a unit. The first step of the
+            // test stage has commands, and the one step of the other two stages
+            // has none.
             let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
             let finishes = is_done && s.stage != DrawnStage::Test;
             check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u), finishes)?;
@@ -763,9 +766,12 @@ proptest! {
 
             // 5. note what was done
             let h = histories.entry(u.clone()).or_default();
+            // A unit of `setup` comes here once, because its later starts are
+            // refused above. So this never takes the mark back.
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
             h.is_finished = finishes;
+            // For the same reason statuses would change nothing in such a unit.
             if named.is_none() && s.stage == DrawnStage::Test {
                 rt.block_on(give_statuses(&logs, &u, s.given));
                 h.given = Some(s.given);
@@ -824,8 +830,8 @@ async fn make_waiting_units(logs: &Arc<RunningLogs>) {
     give_statuses(logs, &key_of("feed", 3), GivenStatuses::Reviewed).await;
 }
 
-/// Makes six more units of `feed`, each held by a session of its own, in which
-/// no run of the test stage goes on by a step. The run of unit 4 ended when
+/// Makes the units 4 to 9 of `feed`. A session of its own holds each, and no
+/// call of a step takes the test stage's run further there. The run of unit 4 ended when
 /// another stage started there. The one of unit 5 was cut short before its first
 /// step. Unit 6 is at a step that the stage does not have, and unit 7 at one
 /// with a value that does not read back. Unit 8 is finished, and its step does
@@ -854,6 +860,7 @@ async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     start(DrawnStage::Test, "s6", None).await;
     append_changed_step(logs, &key_of("feed", 6), to_a_step_of_no_stage).await;
     start(DrawnStage::Test, "s7", None).await;
+    // The value of `choices` is a list of pairs, as `a=yes`, and `a` is none.
     append_changed_step(logs, &key_of("feed", 7), |s| StepInvoked {
         run_values: BTreeMap::from([("choices".to_owned(), "a".to_owned())]),
         ..s
@@ -886,9 +893,13 @@ async fn make_finished_unit_with_two_runs(logs: &Arc<RunningLogs>) {
             .await
             .unwrap();
     };
+    // The start of another stage ends the first run, so the next start of the
+    // test stage begins a second one.
     start(DrawnStage::Test, None, Sent::More).await;
     start(DrawnStage::Later, Some(10), Sent::Least).await;
     start(DrawnStage::Test, Some(10), Sent::Least).await;
+    // The step that the last start prints has no command, so with the work done
+    // that start finishes the unit.
     give_statuses(logs, &key_of("feed", 10), GivenStatuses::AllDone).await;
     start(DrawnStage::Later, Some(10), Sent::Least).await;
 }
@@ -897,7 +908,8 @@ async fn make_finished_unit_with_two_runs(logs: &Arc<RunningLogs>) {
 /// that it gets.
 type RefusedCall = (&'static str, StageCall<TestStage>, String);
 
-/// Returns the calls of a step that get none, in the units of
+/// Returns the calls of a step that get none, and a wrong `start` in a unit with
+/// an open run, whose commands the answer lists. The units are those of
 /// `make_waiting_units` and `make_units_without_a_step`.
 fn refused_step_calls() -> Vec<RefusedCall> {
     let no_unfinished_run = |number| {
@@ -1049,7 +1061,8 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
     format!("{no_work_item}\n\n{current_stage}\n")
 }
 
-/// Returns the starts that get no step, in the units of `make_waiting_units`.
+/// Returns the starts that get no step. One that names a unit names a unit of
+/// `make_waiting_units`.
 fn refused_starts() -> Vec<RefusedCall> {
     let unknown_option = CallError::UnknownOption {
         target: "start",
@@ -1101,8 +1114,8 @@ fn refused_starts() -> Vec<RefusedCall> {
 fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // A panic, an artifact with a wrong name and a run that does not read back
     // give no text, and a repeat in a finished unit gives a step, so they follow
-    // the table. Each calling session holds a unit
-    // and keeps it, because no call changes a byte of the data folder.
+    // the table. Each calling session holds a unit, so a refused call that let go
+    // of it would change the data folder and fail the test.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
@@ -1121,9 +1134,9 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         assert_eq!(files_below(data), before, "{name}");
     }
 
-    // In a finished unit, the last call of the stage's last run gets its step
-    // again. The start of the first run had an option, so a call without one
-    // repeats only the second run.
+    // A finished unit still gives the last step of the stage's last run. The runs
+    // of unit 10 began with a `start`, and a call of the first step repeats it
+    // where it has the same options. Only the second `start` had none.
     let answer = rt.block_on(logs.call_stage(a_step_call("s10", Some(10), "list", &[])));
     let expected = DrawnStage::Test.printed(10, Sent::Least);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
@@ -1157,9 +1170,9 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
             );
             assert_eq!(files_below(data), before, "{target}");
         }
-        fs::remove_file(artifacts.join("a:b.md")).unwrap();
     }
 
+    // This check also repairs the runs, which writes, so it follows the others.
     check_unreadable_runs(&rt, &logs, data);
 
     // The queue still gives a call its turn after the panic and the errors.
@@ -1185,9 +1198,10 @@ struct DrawnTurn {
     command: Index,
     /// Whether the test changes the brief before the call.
     edits_artifact: bool,
-    /// Whether the order of the milestones is recorded before the call. Where it
-    /// is not, a call that leads to `Ask` finds the order missing, also where it
-    /// was recorded before, and every other call finds it as it was.
+    /// Whether the order of the milestones is recorded before the call. If not, a
+    /// call that leads to `Ask` finds no order, even one that was recorded
+    /// earlier, so that a walk often comes to the text on the missing setting.
+    /// Every other call then finds the order as the call before it did.
     records_setting: bool,
     answer: AnswerFate,
 }
@@ -1270,12 +1284,24 @@ impl WalkedRun<'_> {
     /// Sends the printed command `c`, which leads to a step that is built, and
     /// checks the text and the event.
     fn take(&mut self, c: &StepCall) -> Result<(), TestCaseError> {
-        // The one command to itself of the test stage is that of `Ask` where the
-        // order of the milestones is missing. Its call is a repeat where the call
-        // that led to `Ask` had the same options, or where the order is recorded
-        // by now.
+        // The event in the log and the fields of `self` say where the run was, so
+        // what they are needed for comes before the call changes them.
+        //
+        // 1. We work out whether the call is a repeat.
+        // 2. We send the call and count the lines that it wrote.
+        // 3. We note the step that the run is at now and the choices so far.
+        // 4. We check that the text is that of the step.
+        // 5. Where the call is no repeat, we check the event against the call and
+        //    the noted choices.
+
+        // 1. find a repeat
+        // Only `Ask` has a command to itself, which it prints where the order of
+        // the milestones is missing. Its call is a repeat where the call that led
+        // to `Ask` had the same options, or where the order is recorded by now.
         let is_repeat =
             c.target == self.step && (*c == self.recorded_step().call || self.has_order);
+
+        // 2. send the call
         let u = key_of("feed", 1);
         let lines = log_lines(self.data, &u).len();
         self.text = self.call(c).unwrap();
@@ -1289,6 +1315,9 @@ impl WalkedRun<'_> {
         };
         prop_assert_eq!(new_lines.len(), expected);
 
+        // 3. note the step and the choices
+        // A printed command already leads past the steps that the run skips, so
+        // its target is the step that the run gets.
         let is_start = c.target == "start";
         if is_start {
             self.choices.clear();
@@ -1297,10 +1326,15 @@ impl WalkedRun<'_> {
             self.choices.insert(work_item, choice.clone());
         }
         self.step = if is_start { "list" } else { &c.target }.to_owned();
+
+        // 4. check the text
+        // The frame stands above the title at a `start` alone.
         let step = step_named::<TestStage>(&self.step).unwrap();
         let title = format!("# test: {}\n", TestStage::definition(step).title);
         prop_assert!(self.text.contains(&title), "{}", self.text);
         prop_assert_eq!(self.text.starts_with(&title), !is_start);
+
+        // 5. check the event
         if !is_repeat {
             let recorded = self.recorded_step();
             prop_assert_eq!(&recorded.step, &self.step);
@@ -1329,8 +1363,9 @@ impl WalkedRun<'_> {
 
     /// Sends calls of the run's step that disagree with the call that led there,
     /// one with another work item and one without each option that the call can
-    /// leave out. Each is refused with the commands of the run. At `Report` the
-    /// unit is finished and refuses with another text, so nothing is sent there.
+    /// leave out. Each is refused with the commands of the run. Nothing is sent
+    /// after a `start`, which is no call of the step, and nothing at `Report`,
+    /// where the unit is finished and refuses with another text.
     fn check_disagreeing_calls(&self) -> Result<(), TestCaseError> {
         let recorded = self.recorded_step();
         if ["start", "report"].contains(&recorded.call.target.as_str()) {
@@ -1383,8 +1418,9 @@ proptest! {
         // drawn turns go anywhere, and the turns after them lead to `Report`,
         // the last step.
         //
-        // 1. We start the run. A call of its first step repeats the start's text,
-        //    with the frame, and writes nothing.
+        // 1. We make the unit by a start, and start again in it, because the calls
+        //    of the walk name the unit. A call of the first step repeats the
+        //    start's text, with the frame, and writes nothing.
         // 2. In each turn we pick a printed command. After the drawn turns that is
         //    the last one at `Reply`, where the owner approves, and the first one
         //    at every other step. The step `Inspect` is not built, so a call of
@@ -1456,6 +1492,8 @@ proptest! {
                 write_brief(data, &key_of("feed", 1), &text);
                 run.brief = Some(text);
             }
+            // A call that leads to `Ask` loses an earlier order, as
+            // `DrawnTurn::records_setting` says.
             let leads_to_ask = c.target == "ask" && run.step != "ask";
             run.has_order = turn.is_none_or(|t| t.records_setting) || (run.has_order && !leads_to_ask);
             run.take(&c)?;
