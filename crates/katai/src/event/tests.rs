@@ -303,24 +303,24 @@ proptest! {
 /// The case of a `LineError`, without what it carries.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LineErrorKind {
-    NotAnEvent,
+    MalformedLine,
     WrongWorkUnit,
     UnknownKind,
     KindInWrongLog,
     NewerVersion,
     FilesInRootLog,
-    NotTheKindsData,
+    InvalidData,
 }
 
 fn classify_line_error(e: &LineError) -> LineErrorKind {
     match e {
-        LineError::NotAnEvent { .. } => LineErrorKind::NotAnEvent,
+        LineError::MalformedLine { .. } => LineErrorKind::MalformedLine,
         LineError::WrongWorkUnit { .. } => LineErrorKind::WrongWorkUnit,
         LineError::UnknownKind { .. } => LineErrorKind::UnknownKind,
         LineError::KindInWrongLog { .. } => LineErrorKind::KindInWrongLog,
         LineError::NewerVersion { .. } => LineErrorKind::NewerVersion,
         LineError::FilesInRootLog => LineErrorKind::FilesInRootLog,
-        LineError::NotTheKindsData { .. } => LineErrorKind::NotTheKindsData,
+        LineError::InvalidData { .. } => LineErrorKind::InvalidData,
     }
 }
 
@@ -439,9 +439,9 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
     let mut lines = Vec::new();
     for object in objects_in(line, "") {
         let expected = if object.starts_with("/data") {
-            LineErrorKind::NotTheKindsData
+            LineErrorKind::InvalidData
         } else {
-            LineErrorKind::NotAnEvent
+            LineErrorKind::MalformedLine
         };
         let unknown = &wrong.unknown_word;
         lines.push((
@@ -482,7 +482,7 @@ fn lines_with_a_wrong_kind(line: &Value, unknown_kind: &str, above: u64) -> Vec<
             LineErrorKind::UnknownKind,
         ),
         ("v", Value::from(newer), LineErrorKind::NewerVersion),
-        ("v", Value::from(0), LineErrorKind::NotTheKindsData),
+        ("v", Value::from(0), LineErrorKind::InvalidData),
     ]
     .into_iter()
     .map(|(field, value, expected)| {
@@ -552,7 +552,7 @@ proptest! {
             lines.push((
                 format!("the work item `{slug}` twice"),
                 with_field(&line, "/data", "work_items", Some(items)),
-                LineErrorKind::NotTheKindsData,
+                LineErrorKind::InvalidData,
             ));
         }
         for (name, line, expected) in lines {
@@ -569,7 +569,7 @@ proptest! {
         let got = read_line(start, &log);
         prop_assert_eq!(
             got.as_ref().map_err(classify_line_error).err(),
-            Some(LineErrorKind::NotAnEvent),
+            Some(LineErrorKind::MalformedLine),
             "a cut end: {:?}", got
         );
 
@@ -577,7 +577,7 @@ proptest! {
         let got = read_line(wrong.unknown_word.as_bytes(), &log);
         prop_assert_eq!(
             got.as_ref().map_err(classify_line_error).err(),
-            Some(LineErrorKind::NotAnEvent),
+            Some(LineErrorKind::MalformedLine),
             "no JSON: {:?}", got
         );
     }
@@ -1071,13 +1071,13 @@ fn a_log_of_three_versions_reads_as_the_newest() {
         .join("three-versions-of-a-test-kind.jsonl");
     let text = std::fs::read_to_string(path).unwrap();
     // `tally` is no case of the closed list of kinds, so the test reads the
-    // form of each line and calls the walk itself, where the read of a line
-    // of a real kind would call it.
+    // form of each line and calls the upcaster itself, where the read of a
+    // line of a real kind would call it.
     let got: Vec<Tally> = text
         .lines()
         .map(|line| {
             let l: LineIn = serde_json::from_str(line).unwrap();
-            read_newest::<Tally>(TALLY, l.v, l.data).unwrap()
+            upcast::<Tally>(TALLY, l.v, l.data).unwrap()
         })
         .collect();
     // The file holds version 1 with the count 4, version 2 with the count 5
@@ -1122,11 +1122,11 @@ proptest! {
         // conversion that drops or changes a field fails here.
         let unlabelled = Tally { total, label: String::new() };
         let labelled = || Tally { total, label: label.clone() };
-        prop_assert_eq!(read_newest::<Tally>(TALLY, 1, v1.clone()).unwrap(), unlabelled);
-        prop_assert_eq!(read_newest::<Tally>(TALLY, 2, v2.clone()).unwrap(), labelled());
-        prop_assert_eq!(read_newest::<Tally>(TALLY, 3, v3).unwrap(), labelled());
+        prop_assert_eq!(upcast::<Tally>(TALLY, 1, v1.clone()).unwrap(), unlabelled);
+        prop_assert_eq!(upcast::<Tally>(TALLY, 2, v2.clone()).unwrap(), labelled());
+        prop_assert_eq!(upcast::<Tally>(TALLY, 3, v3).unwrap(), labelled());
         // Each refusal carries the version that the line named.
-        let refused_newer = read_newest::<Tally>(TALLY, newer, v2.clone()).unwrap_err();
+        let refused_newer = upcast::<Tally>(TALLY, newer, v2.clone()).unwrap_err();
         prop_assert!(
             matches!(&refused_newer, LineError::NewerVersion { version, .. } if *version == newer),
             "{:?}",
@@ -1135,17 +1135,17 @@ proptest! {
         // Version 0 is the only version below the first. The line holds the
         // data of version 1, so a read that took version 0 for the first
         // version would give a `Tally`.
-        let refused_below = read_newest::<Tally>(TALLY, 0, v1).unwrap_err();
+        let refused_below = upcast::<Tally>(TALLY, 0, v1).unwrap_err();
         prop_assert!(
-            matches!(&refused_below, LineError::NotTheKindsData { version: 0, .. }),
+            matches!(&refused_below, LineError::InvalidData { version: 0, .. }),
             "{:?}",
             refused_below
         );
         // The data of version 2 has no `total`, so it is not the data of
         // version 3.
-        let refused_data = read_newest::<Tally>(TALLY, 3, v2).unwrap_err();
+        let refused_data = upcast::<Tally>(TALLY, 3, v2).unwrap_err();
         prop_assert!(
-            matches!(&refused_data, LineError::NotTheKindsData { version: 3, .. }),
+            matches!(&refused_data, LineError::InvalidData { version: 3, .. }),
             "{:?}",
             refused_data
         );

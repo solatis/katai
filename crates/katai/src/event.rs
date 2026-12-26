@@ -560,7 +560,7 @@ pub enum NoPreviousVersion {}
 
 impl KindVersion for NoPreviousVersion {
     // The version before the first keeps the chain counting down by one. It
-    // is the lowest number that `v` can hold, so the walk of `read_newest`
+    // is the lowest number that `v` can hold, so the upcaster, `upcast`,
     // ends at this type.
     const VERSION: u32 = FIRST_VERSION - 1;
     type Previous = Self;
@@ -583,7 +583,7 @@ pub enum LineError {
     /// The line is no JSON object of the line's form, because a field is
     /// missing, is not known or has a wrong value, such as an id that is
     /// no UUID or a file's path that leaves the folder.
-    NotAnEvent {
+    MalformedLine {
         source: serde_json::Error,
     },
     /// The line names another unit than the log's, or a unit in the
@@ -610,7 +610,7 @@ pub enum LineError {
     /// The object under `data` is not the data of the line's kind at the
     /// line's version. No object is the data of a version below the first,
     /// which no katai writes.
-    NotTheKindsData {
+    InvalidData {
         kind: &'static str,
         version: u32,
         source: serde_json::Error,
@@ -620,7 +620,7 @@ pub enum LineError {
 impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotAnEvent { source } => write!(f, "the line is no event: {source}"),
+            Self::MalformedLine { source } => write!(f, "the line is no event: {source}"),
             Self::WrongWorkUnit { found: Some(u) } => write!(
                 f,
                 "the line names unit {} of {}, which is not the unit of this log",
@@ -638,7 +638,7 @@ impl fmt::Display for LineError {
                 "version {version} of the kind `{kind}` is newer than this katai knows"
             ),
             Self::FilesInRootLog => write!(f, "the line names files, and it lies in the root log"),
-            Self::NotTheKindsData {
+            Self::InvalidData {
                 kind,
                 version,
                 source,
@@ -653,7 +653,7 @@ impl fmt::Display for LineError {
 impl Error for LineError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::NotAnEvent { source } | Self::NotTheKindsData { source, .. } => Some(source),
+            Self::MalformedLine { source } | Self::InvalidData { source, .. } => Some(source),
             Self::WrongWorkUnit { .. }
             | Self::UnknownKind { .. }
             | Self::KindInWrongLog { .. }
@@ -665,23 +665,23 @@ impl Error for LineError {
 
 /// Reads `data`, which a line of the kind `kind` holds at the version `v`,
 /// as the newest version `V` of that kind. Fails with `NewerVersion` where
-/// `v` is above `V`'s version, and with `NotTheKindsData` where `data` is
+/// `v` is above `V`'s version, and with `InvalidData` where `data` is
 /// not the data of version `v`. No data is that of a version below the
 /// first.
-pub(crate) fn read_newest<V: KindVersion>(
+pub(crate) fn upcast<V: KindVersion>(
     kind: &'static str,
     v: u32,
     data: Map<String, Value>,
 ) -> Result<V, LineError> {
     // A chain that skips a version, such as a version 3 that converts from
-    // version 1, fails to build here. The walk compiles this check for
-    // `NoPreviousVersion` too, which names itself as the version before
-    // it, so the check starts above the first version.
+    // version 1, fails to build here. The upcaster is built, with this
+    // check, for `NoPreviousVersion` too, which names itself as the version
+    // before it, so the check starts above the first version.
     const { assert!(V::VERSION <= FIRST_VERSION || V::Previous::VERSION + 1 == V::VERSION) };
     match v.cmp(&V::VERSION) {
         Ordering::Greater => Err(LineError::NewerVersion { kind, version: v }),
         Ordering::Equal => serde_json::from_value::<V>(Value::Object(data)).map_err(|source| {
-            LineError::NotTheKindsData {
+            LineError::InvalidData {
                 kind,
                 version: v,
                 source,
@@ -692,14 +692,14 @@ pub(crate) fn read_newest<V: KindVersion>(
         // through version 2. A line of a version below the first walks down
         // to `NoPreviousVersion`, whose version is 0. That call takes the
         // `Equal` arm, and its read fails, because the type has no value.
-        Ordering::Less => read_newest::<V::Previous>(kind, v, data).map(Into::into),
+        Ordering::Less => upcast::<V::Previous>(kind, v, data).map(Into::into),
     }
 }
 
 /// Reads the data of the kind `K` at the version `v`, from a line of one
 /// of the two logs, as the newest version of `K`. Fails with
 /// `KindInWrongLog` where `K` belongs in the other log, and as
-/// `read_newest` does.
+/// `upcast` does.
 fn read_kind<K: EventKind>(
     which: LogType,
     v: u32,
@@ -710,7 +710,7 @@ fn read_kind<K: EventKind>(
     if K::Log::TYPE != which {
         return Err(LineError::KindInWrongLog { kind: K::NAME });
     }
-    read_newest::<K>(K::NAME, v, data).map(Into::into)
+    upcast::<K>(K::NAME, v, data).map(Into::into)
 }
 
 impl Event {
@@ -858,7 +858,7 @@ impl RecordedEvent {
     /// line is no event of this log.
     pub fn from_line<L: Log>(bytes: &[u8], log: &L) -> Result<Self, LineError> {
         let l: LineIn =
-            serde_json::from_slice(bytes).map_err(|source| LineError::NotAnEvent { source })?;
+            serde_json::from_slice(bytes).map_err(|source| LineError::MalformedLine { source })?;
         // A line of a unit's log names its unit under `meta`, so a log
         // that was copied into the folder of another unit is refused.
         if l.meta.work_unit.as_ref() != log.work_unit() {

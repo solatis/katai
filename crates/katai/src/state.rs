@@ -31,7 +31,7 @@ use crate::folders::{
     work_units_folder,
 };
 use crate::log::{
-    LogError, MissingFile, OpenLog, ReadLines, Truncation, missing_files, open_log, read_after,
+    EventBatch, LogError, MissingFile, OpenLog, Truncation, missing_files, open_log, read_after,
 };
 use crate::slug::Slug;
 
@@ -574,7 +574,7 @@ pub type CatchUpResult<L> = Result<LogCursor<L>, LogError>;
 fn apply_lines<L: Folds>(
     s: L::State,
     c: &LogCursor<L>,
-    lines: &ReadLines,
+    lines: &EventBatch,
 ) -> (L::State, LogCursor<L>) {
     let s = lines.events.iter().fold(s, L::apply);
     let moved = LogCursor {
@@ -673,7 +673,7 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
 /// does.
 fn read_with_missing_files<L: Log>(
     c: &LogCursor<L>,
-) -> Result<(ReadLines, Vec<MissingFileInLog>), LogError> {
+) -> Result<(EventBatch, Vec<MissingFileInLog>), LogError> {
     let lines = read_after(&c.path, &c.log, c.offset, c.line_count)?;
     let missing = missing_at(&c.path, missing_files(folder_of(&c.path), &lines.events));
     Ok((lines, missing))

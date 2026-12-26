@@ -154,7 +154,7 @@ pub struct MissingFile {
 /// lines in the order of the lines, the offset after the last of them, and
 /// how many lines lie before that offset.
 #[derive(Debug)]
-pub struct ReadLines {
+pub struct EventBatch {
     pub events: Vec<RecordedEvent>,
     /// The offset in bytes from the start of the file, after the line feed
     /// of the last whole line that was read, or the offset that the read
@@ -249,7 +249,7 @@ pub fn read_after<L: Log>(
     log: &L,
     offset: u64,
     lines_before: usize,
-) -> Result<ReadLines, LogError> {
+) -> Result<EventBatch, LogError> {
     // We read the bytes after the offset and take only the lines that a
     // line feed ends.
     //
@@ -276,7 +276,7 @@ pub fn read_after<L: Log>(
         line: lines_before + line,
         source,
     })?;
-    Ok(ReadLines {
+    Ok(EventBatch {
         offset: offset + whole.len() as u64,
         line_count: lines_before + events.len(),
         events,

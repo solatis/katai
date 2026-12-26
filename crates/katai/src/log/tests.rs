@@ -60,7 +60,7 @@ fn resolve_log_path(data_folder: &Path, log: &AnyLog) -> PathBuf {
 fn read_and_open<L: Log>(
     path: &Path,
     log: L,
-) -> Result<(ReadLines, OpenLog<L>, Option<Truncation>), LogError> {
+) -> Result<(EventBatch, OpenLog<L>, Option<Truncation>), LogError> {
     let read = read_after(path, &log, 0, 0)?;
     let (open, truncation) = open_log(path, log, read.offset)?;
     Ok((read, open, truncation))
@@ -68,7 +68,10 @@ fn read_and_open<L: Log>(
 
 /// Reads and opens whichever log `log` is, and returns what the read found
 /// and the truncation.
-fn open_any(data_folder: &Path, log: &AnyLog) -> Result<(ReadLines, Option<Truncation>), LogError> {
+fn open_any(
+    data_folder: &Path,
+    log: &AnyLog,
+) -> Result<(EventBatch, Option<Truncation>), LogError> {
     let path = resolve_log_path(data_folder, log);
     match log {
         AnyLog::Root(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r, t)),
@@ -83,7 +86,7 @@ fn read_any(
     log: &AnyLog,
     offset: u64,
     lines_before: usize,
-) -> Result<ReadLines, LogError> {
+) -> Result<EventBatch, LogError> {
     match log {
         AnyLog::Root(l) => read_after(path, l, offset, lines_before),
         AnyLog::WorkUnit(l) => read_after(path, l, offset, lines_before),
@@ -441,7 +444,7 @@ fn append_and_check(
 }
 
 /// What `read_and_open` gives for one log.
-type ReadAndOpened<L> = (ReadLines, OpenLog<L>, Option<Truncation>);
+type ReadAndOpened<L> = (EventBatch, OpenLog<L>, Option<Truncation>);
 
 /// Reads and opens the root log and the log of the unit `u`.
 fn open_both(
