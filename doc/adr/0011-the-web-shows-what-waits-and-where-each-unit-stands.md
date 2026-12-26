@@ -71,6 +71,14 @@ The web has these in its first version:
      3 Tidy the shell profile            One question                  1 h
   ```
 
+- **A unit whose work is done is finished, and not archived** (owner,
+  2026-12-26: "Archive is not the same as finishing."). Every work item of
+  it is merged and its lessons are recorded, while an archived unit was
+  given up. An event of its own finishes it (owner, 2026-12-26, who picked
+  "The merge writes an event of its own"). A finished unit leaves the units
+  in flight. The work item that builds the lists decides in which one a page
+  shows it. The session that holds the unit stays its holder, as with an
+  archived unit, so a reply that is on its way still reaches it.
 - **A unit.** Its messages and the owner's replies in order, as a
   conversation: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
@@ -164,6 +172,11 @@ page can add finished HTML for each new event.
 - The conversation shown verbatim. Rejected by the owner.
 - A view per session as the main one. Rejected: the owner follows units,
   and a unit outlives its sessions.
+- Archiving a unit whose work is done. Rejected by the owner (2026-12-26):
+  the archive would mix what was given up with what was completed.
+- A unit that counts as finished once its statuses say so, without an event.
+  Rejected by the owner, who picked the event (2026-12-26): the last status
+  would finish the unit before the merge reports to the owner.
 
 ## Consequences
 
@@ -186,3 +199,8 @@ page can add finished HTML for each new event.
   that step.
 - What the view of a unit shows of a pull request is what the last step read, with
   the time of that read.
+- A status that the owner sets back later leaves the unit finished. The work
+  item that builds `set-status` settles what happens then.
+- Whether a finished unit may be archived is decided with the button that
+  archives a unit. Taking such a unit back would put it in flight, and its
+  state would no longer say that it was finished.
