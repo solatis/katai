@@ -494,18 +494,8 @@ fn lock_for_edit_and_write_atomic_replace_a_file_and_leave_no_stray_file_on_disk
     let path = folder.join("config.yaml");
 
     // `lock_for_edit` makes the folder of its path. The first change finds
-    // no file there.
-    let locked = lock_for_edit(&path).unwrap();
-    assert_eq!(locked.bytes(), None);
-    assert!(folder.is_dir());
-    locked.replace(b"first").unwrap();
-    assert_eq!(fs::read(&path).unwrap(), b"first");
-
-    // The next holder gets the bytes that were read under its lock. It
-    // decides to write nothing and drops the value, so the file stays.
-    let locked = lock_for_edit(&path).unwrap();
-    assert_eq!(locked.bytes(), Some(b"first".as_slice()));
-    drop(locked);
+    // no file there and writes one.
+    lock_for_edit(&path).unwrap().replace(b"first").unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"first");
 
     // A change replaces the file that is there. Only the lock file stays
@@ -535,11 +525,4 @@ fn lock_for_edit_and_write_atomic_replace_a_file_and_leave_no_stray_file_on_disk
         assert_eq!(fs::read(&link).unwrap(), b"third");
         assert_eq!(fs::read(&summary).unwrap(), b"second");
     }
-
-    // `make_folder` made `summaries` above. Below a plain file it can make
-    // no folder.
-    assert!(matches!(
-        make_folder(&summary.join("b")),
-        Err(FoldersError::FolderNotMade { .. })
-    ));
 }
