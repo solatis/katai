@@ -95,10 +95,6 @@ A session is the pair of an agent and the agent's own id
 - **The event names the session that took the unit or let go of it**, beside
   the session that caused the event. The two can differ: where the owner
   assigns the unit on the web, no session caused the event.
-- **The event does not say yet what made the change.** Only a `start` takes a
-  unit so far, so the field would have one value. The work item that brings
-  another cause, such as a post, the owner's assignment or a clear, adds the
-  field.
 - **Where a session takes another unit**, the unit that it held first gets
   the event that it was let go, and then the other unit gets the event that
   binds it. Where the server ends between the two, the session holds no
@@ -160,3 +156,7 @@ A session is the pair of an agent and the agent's own id
   and forth between them with each post and each `start`. The view of the
   unit names the session that holds it and the session that called the last
   step.
+- The event of a new holder does not say what made the change. Only a `start`
+  takes a unit so far, so a field for it would have one value. The work item
+  that brings another cause, such as a post, the owner's assignment or a
+  clear, adds the field.
