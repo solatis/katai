@@ -752,6 +752,9 @@ pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
 enum Holds {
     /// A log with these bytes.
     Log(Vec<u8>),
+    /// A log with these bytes that may only be read.
+    #[cfg(unix)]
+    ReadOnlyLog(Vec<u8>),
     /// No log.
     Nothing,
     /// A folder where the log should be.
@@ -785,10 +788,14 @@ struct Reports {
 type WorkUnitRow = (&'static str, WorkUnitKey, Holds, WorkUnitOutcome, Reports);
 
 /// Returns the rows of the table of a start, one unit each.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a row per thing that a start finds in the folder of a unit"
+)]
 fn work_unit_rows() -> Vec<WorkUnitRow> {
     let line = |k: &WorkUnitKey| a_work_unit_started(k, Vec::new()).to_line().unwrap();
     let nothing = Reports::default;
-    let gone = FileRef {
+    let gone = || FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
@@ -796,6 +803,8 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
     // `u(n)` is the key of unit n of `feed-518cce`.
     let u = work_unit_of_feed;
     vec![
+        // A log whose whole lines can all be read starts its unit, and the
+        // start reports a file that is gone and an end that it truncated.
         (
             "a good log",
             u(1),
@@ -803,55 +812,31 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
             WorkUnitOutcome::Ok,
             nothing(),
         ),
-        // A log with a line that cannot be read is left as it was found,
-        // its unfinished end included, so the start reports no truncation.
-        (
-            "an unknown kind",
-            u(2),
-            Holds::Log(
-                [
-                    line(&u(2)),
-                    a_changed_line(&u(2), "work_unit_started", "no_such_kind"),
-                    HALF_A_LINE.to_vec(),
-                ]
-                .concat(),
-            ),
-            WorkUnitOutcome::DamagedAtLine(2),
-            nothing(),
-        ),
         (
             "a file that is gone",
-            u(3),
-            Holds::Log(a_work_unit_started(&u(3), vec![gone]).to_line().unwrap()),
+            u(2),
+            Holds::Log(a_work_unit_started(&u(2), vec![gone()]).to_line().unwrap()),
             WorkUnitOutcome::Ok,
             Reports {
                 missing: true,
                 ..nothing()
             },
         ),
-        // No katai writes version 0, which comes before every kind's first
-        // version. Such a line damages its unit, and only a newer version
-        // stops the start.
-        (
-            "a version below the first",
-            u(4),
-            Holds::Log(a_changed_line(&u(4), r#""v":1"#, r#""v":0"#)),
-            WorkUnitOutcome::DamagedAtLine(1),
-            nothing(),
-        ),
         (
             "an unfinished end",
-            u(5),
-            Holds::Log([line(&u(5)), HALF_A_LINE.to_vec()].concat()),
+            u(3),
+            Holds::Log([line(&u(3)), HALF_A_LINE.to_vec()].concat()),
             WorkUnitOutcome::Ok,
             Reports {
                 truncated: true,
                 ..nothing()
             },
         ),
+        // A folder without a log, or with a log that starts no unit, is no
+        // unit, and the start reports the folder.
         (
             "no log",
-            u(6),
+            u(4),
             Holds::Nothing,
             WorkUnitOutcome::Absent,
             Reports {
@@ -861,7 +846,7 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
         ),
         (
             "only an unfinished end",
-            u(7),
+            u(5),
             Holds::Log(HALF_A_LINE.to_vec()),
             WorkUnitOutcome::Absent,
             Reports {
@@ -870,12 +855,102 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
                 ..nothing()
             },
         ),
+        // A log with a line that cannot be read damages its unit. It is
+        // left as it was found, its unfinished end included, so the start
+        // reports no truncation.
+        (
+            "an unknown kind",
+            u(6),
+            Holds::Log(
+                [
+                    line(&u(6)),
+                    a_changed_line(&u(6), "work_unit_started", "no_such_kind"),
+                    HALF_A_LINE.to_vec(),
+                ]
+                .concat(),
+            ),
+            WorkUnitOutcome::DamagedAtLine(2),
+            nothing(),
+        ),
+        // No katai writes version 0, which comes before every kind's first
+        // version. Such a line damages its unit, and only a newer version
+        // stops the start.
+        (
+            "a version below the first",
+            u(7),
+            Holds::Log(a_changed_line(&u(7), r#""v":1"#, r#""v":0"#)),
+            WorkUnitOutcome::DamagedAtLine(1),
+            nothing(),
+        ),
+        // A log that the disk refuses to read or to change damages its unit
+        // too.
         (
             "a log that cannot be opened",
             u(8),
             Holds::FolderForALog,
             WorkUnitOutcome::Damaged,
             nothing(),
+        ),
+        // This log may only be read. The start reads its line and reports
+        // the file that is gone, and then fails to truncate the unfinished
+        // end. A start reports only a truncation that succeeded.
+        #[cfg(unix)]
+        (
+            "a log that cannot be truncated",
+            u(9),
+            Holds::ReadOnlyLog(
+                [
+                    a_work_unit_started(&u(9), vec![gone()]).to_line().unwrap(),
+                    HALF_A_LINE.to_vec(),
+                ]
+                .concat(),
+            ),
+            WorkUnitOutcome::Damaged,
+            Reports {
+                missing: true,
+                ..nothing()
+            },
+        ),
+        // A start reads the units in the order of their numbers, so it reads
+        // these after the damaged ones. A damaged unit takes nothing from
+        // them: the start loads and reports them as it does the first ones.
+        (
+            "a file that is gone and an unfinished end after the damaged units",
+            u(10),
+            Holds::Log(
+                [
+                    a_work_unit_started(&u(10), vec![gone()]).to_line().unwrap(),
+                    HALF_A_LINE.to_vec(),
+                ]
+                .concat(),
+            ),
+            WorkUnitOutcome::Ok,
+            Reports {
+                truncated: true,
+                missing: true,
+                ..nothing()
+            },
+        ),
+        (
+            "no log after the damaged units",
+            u(11),
+            Holds::Nothing,
+            WorkUnitOutcome::Absent,
+            Reports {
+                without_work_unit: true,
+                ..nothing()
+            },
+        ),
+        (
+            "only an unfinished end after the damaged units",
+            u(12),
+            Holds::Log(HALF_A_LINE.to_vec()),
+            WorkUnitOutcome::Absent,
+            Reports {
+                truncated: true,
+                without_work_unit: true,
+                ..nothing()
+            },
         ),
     ]
 }
@@ -903,7 +978,9 @@ fn reports(r: &StartReport, u: &WorkUnitKey, path: &Path) -> Reports {
 }
 
 #[test]
-fn a_start_gives_each_work_unit_folder_its_state_and_a_second_start_agrees_on_disk() {
+fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them_fails_on_disk() {
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     // One data folder holds the units of one repository, one per row.
     //
     // 1. The test makes each unit's folder with what its row says.
@@ -912,19 +989,37 @@ fn a_start_gives_each_work_unit_folder_its_state_and_a_second_start_agrees_on_di
     //    first one truncated each end of a readable log, and the log of a
     //    damaged unit still holds the bytes that it held. It finds each
     //    unit as the first did.
+    // 4. On Unix, it starts without the rights of one folder at a time.
+    //    Without those of the folder of unit 1, whose log is good, that
+    //    unit is damaged, and each other unit is what its row says.
+    //    Without those of the folder of the repository's units, or of the
+    //    folder of all repositories, the start fails.
 
     // 1. make the folders
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let rows = work_unit_rows();
-    for (_, u, holds, _, _) in &rows {
+    let mut rows = Vec::new();
+    for row in work_unit_rows() {
+        let (_, u, holds, _, _) = &row;
         let path = work_unit_log_path(data, u);
         fs::create_dir_all(work_unit_folder(data, u)).unwrap();
         match holds {
             Holds::Log(bytes) => fs::write(&path, bytes).unwrap(),
+            #[cfg(unix)]
+            Holds::ReadOnlyLog(bytes) => {
+                fs::write(&path, bytes).unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+                // A user whom the rights do not stop, as root in a
+                // container, can truncate the log, so its row has nothing
+                // to show and is left out.
+                if fs::OpenOptions::new().write(true).open(&path).is_ok() {
+                    continue;
+                }
+            }
             Holds::Nothing => {}
             Holds::FolderForALog => fs::create_dir(&path).unwrap(),
         }
+        rows.push(row);
     }
 
     // 2. start and compare
@@ -953,9 +1048,43 @@ fn a_start_gives_each_work_unit_folder_its_state_and_a_second_start_agrees_on_di
             (Holds::Log(bytes), WorkUnitOutcome::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&path).unwrap(), bytes, "{name}");
             }
+            #[cfg(unix)]
+            (Holds::ReadOnlyLog(bytes), _) => {
+                assert_eq!(&fs::read(&path).unwrap(), bytes, "{name}");
+            }
             // A start makes no log in a folder that has none.
             (Holds::Nothing, _) => assert!(!path.exists(), "{name}"),
             _ => {}
+        }
+    }
+
+    // 4. start without the rights of a folder
+    #[cfg(unix)]
+    {
+        let good = work_unit_of_feed(1);
+        // The start cannot look for the log of unit 1, which damages the
+        // unit as a log that cannot be read does.
+        without_permissions(&work_unit_folder(data, &good), || {
+            let (third, _) = load_logs(data).unwrap();
+            for (name, u, _, expected, _) in &rows {
+                let expected = if *u == good {
+                    &WorkUnitOutcome::Damaged
+                } else {
+                    expected
+                };
+                assert_eq!(&classify_work_unit(&third, u), expected, "{name}");
+            }
+        });
+        // Without the rights of the folder of a repository's units, or of
+        // the folder of all repositories, the units behind it cannot be
+        // listed, so the start fails.
+        let work_units = work_units_folder(data, &good.repository);
+        for folder in [work_units, data.join("repos")] {
+            without_permissions(&folder, || {
+                let stopped = load_logs(data);
+                let folder = folder.display();
+                assert!(matches!(stopped, Err(StateError::Folders(_))), "{folder}");
+            });
         }
     }
 }
