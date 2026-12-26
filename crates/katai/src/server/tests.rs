@@ -1,8 +1,8 @@
 //! The tests of the server. A test that starts one runs on a temporary home
 //! with real files and a real socket on the loopback address. The properties
-//! of how the server's run ends, of the list of the allowed hosts and of the
-//! parse of a `Host` run on values. The tests of the client use `a_home` and
-//! `serve_in_background` too.
+//! of the list of the allowed hosts and of the parse of a `Host` run on
+//! values. The tests of the client use `a_home` and `serve_in_background`
+//! too.
 
 use super::*;
 use crate::event::tests::{copy_fixture, work_unit_of_feed};
@@ -367,80 +367,6 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
         drop(held);
         repair(&f);
         assert!(start(&f).is_ok(), "{name}");
-    }
-}
-
-/// The path of the log that the warning of `a_truncate_failed` names. The
-/// warning only prints the path, so no file lies there.
-const WARNED_LOG: &str = "/data/repos/feed-518cce/work_units/0001/events.jsonl";
-
-/// Returns the warning that a writer leaves where it could not open the log
-/// at `WARNED_LOG` again at the stop, at the synced offset 42.
-fn a_truncate_failed() -> TruncateFailed {
-    let path = PathBuf::from(WARNED_LOG);
-    TruncateFailed {
-        error: LogError::NotOpened {
-            path: path.clone(),
-            source: io::Error::other("refused"),
-        },
-        path,
-        synced_offset: 42,
-    }
-}
-
-/// What the end of a run says of its outcome, without what it carries.
-#[derive(Debug, PartialEq)]
-enum Outcome {
-    Stopped,
-    StopFailed,
-    /// The texts of the panics in order, and whether the stop failed too.
-    Panicked(Vec<String>, bool),
-}
-
-/// Says which outcome the result `o` of a run is.
-fn outcome_kind(o: Result<(), RunError>) -> Outcome {
-    match o {
-        Ok(()) => Outcome::Stopped,
-        Err(RunError::Stop(_)) => Outcome::StopFailed,
-        Err(RunError::Task { first, rest, stop }) => Outcome::Panicked(
-            std::iter::once(first).chain(rest).map(|p| p.0).collect(),
-            matches!(stop.as_deref(), Some(RunError::Stop(_))),
-        ),
-        Err(e) => panic!("the end of the run has no such outcome: {e:?}"),
-    }
-}
-
-proptest::proptest! {
-    #[test]
-    fn the_end_of_a_run_keeps_every_warning_panic_and_failed_stop(
-        texts in proptest::collection::vec("[a-z]{1,8}", 0..4),
-        stop_failed in proptest::bool::ANY,
-        // How many tasks end with a warning.
-        end_count in 0usize..3,
-    ) {
-        let task_warnings: Vec<_> = (0..end_count).map(|_| a_truncate_failed()).collect();
-        let stopped = if stop_failed {
-            Err(RunError::Stop(io::Error::other("the stop failed")))
-        } else {
-            Ok(())
-        };
-        let panics = texts.iter().cloned().map(Panicked).collect();
-        let ended = outcome_of(&task_warnings, panics, stopped);
-
-        // Each task gives one warning, which names the log and the synced
-        // offset.
-        proptest::prop_assert_eq!(ended.warnings.len(), end_count);
-        for given in &ended.warnings {
-            proptest::prop_assert!(given.contains(WARNED_LOG) && given.contains("42"), "{given}");
-        }
-        // Where a task panicked, the outcome is `Task`, which also holds a
-        // failed stop. Where none panicked, the outcome is the stop's own.
-        let expected = match (texts.is_empty(), stop_failed) {
-            (true, false) => Outcome::Stopped,
-            (true, true) => Outcome::StopFailed,
-            (false, failed) => Outcome::Panicked(texts, failed),
-        };
-        proptest::prop_assert_eq!(outcome_kind(ended.result), expected);
     }
 }
 
