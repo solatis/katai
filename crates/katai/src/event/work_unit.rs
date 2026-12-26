@@ -33,8 +33,8 @@ impl From<WorkUnitStarted> for Event {
 }
 
 /// A session became the holder of the unit, the one session that the owner's
-/// replies go to. An earlier holder is no longer one from this event on,
-/// also without a `WorkUnitReleased` (ADR-22).
+/// replies go to. It replaces an earlier holder, also where no
+/// `WorkUnitReleased` came before (ADR-22).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitAcquired {
@@ -98,7 +98,8 @@ impl From<WorkUnitReleased> for Event {
 }
 
 /// The unit was given up: by the owner, or by the program where a run ended
-/// without work. It keeps everything that it holds (ADR-11).
+/// without work, such as a seed that wrote no brief. It keeps everything that
+/// it holds (ADR-11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitArchived {}
@@ -125,7 +126,8 @@ impl From<WorkUnitArchived> for Event {
     }
 }
 
-/// An archived unit is in flight again (ADR-11).
+/// An archived unit was taken back, so work on it goes on or waits again. The
+/// documents call such a unit one in flight (ADR-11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitRestored {}
@@ -154,8 +156,9 @@ impl From<WorkUnitRestored> for Event {
 
 /// The last stage of the unit printed its last step, and at that moment every
 /// work item was merged and the lessons were recorded. The unit stays finished
-/// where a later event sets a status back. A finished unit is no archived one,
-/// which was given up (ADR-11).
+/// where a later event gives a work item or the lessons an earlier status
+/// again, such as `approved` after `merged`. A finished unit is no archived
+/// one, which was given up (ADR-11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitFinished {}
