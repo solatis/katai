@@ -173,8 +173,7 @@ impl WorkUnit {
     /// unit has none.
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
         // The `start` of a stage picks an unfinished run of the stage up and
-        // starts no second one, and it ends the runs of the other stages, except
-        // where `setup` starts (ADR-26). So a stage has one at most, with two
+        // starts no second one (ADR-26). So a stage has one at most, with two
         // exceptions. The event that starts a run can reach the disk and then
         // fail to be read back, and the same `start` run again begins another.
         // The fold checks nothing, so a log that a person edited can hold
@@ -693,9 +692,7 @@ pub struct LoadedLogs {
     pub work_units: BTreeMap<WorkUnitKey, Result<LoadedLog<WorkUnitLog>, Arc<LogError>>>,
 }
 
-/// What a start found that the user should know: each end that it
-/// truncated, each file that an event names and that is gone, and each
-/// unit's folder that holds no started unit. Only the server's start
+/// What a start found that the user should know. Only the server's start
 /// reads it, once, to print its warnings. The first append makes it stale,
 /// so it stays apart from the logs that the server runs on.
 #[derive(Debug, Default)]

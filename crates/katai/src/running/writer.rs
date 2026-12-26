@@ -198,8 +198,7 @@ pub async fn run_writer<L: Folds>(
     }
     // A stop must not leave a line after the synced offset without a word,
     // so a truncation that is still pending is tried once more, and a
-    // failure is the writer's warning. An open log has none pending and
-    // gives no warning.
+    // failure is the writer's warning.
     let synced_offset = *channels.synced_offset.borrow();
     ensure_open(&path, &log, file, synced_offset)
         .await

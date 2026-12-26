@@ -101,9 +101,6 @@ impl ProjectionStatus {
         // An error ends every wait, whatever offset the waiter wants. The
         // writer writes only while no error is present, so an error that a
         // request meets came from a read of its own event or of a later one.
-        // The writer's own wait meets an error of the read toward the synced
-        // offset, and `wait_for_projection` then publishes the synced offset
-        // again, which makes the projection read once more.
         self.error.is_some() || self.offset >= target
     }
 }
@@ -122,22 +119,19 @@ pub type WriteFn<L> =
     Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
 /// A message to a writer. It carries the write and the oneshot on which the
-/// writer replies the event and the offset after it. An event that has to
-/// be checked against the state is checked before its message is sent
-/// (ADR-17). The writer finishes a message also where its caller left, so
-/// the next write starts only once this one is done.
+/// writer replies the event and the offset after it. The writer finishes a
+/// message also where its caller left, so the next write starts only once
+/// this one is done.
 pub struct AppendMessage<L: Folds> {
     pub write: WriteFn<L>,
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
 }
 
 /// Asks the unit starter for a new unit. `repository` names the folder of
-/// the unit's repository, `origin` is what the caller knows of the unit's
-/// first event, and `reply` takes that event as it was recorded. A message
-/// whose
-/// caller left is served all the same. A message that still waits in the
-/// mailbox at the close is answered with `Stopped`, and its start makes no
-/// folder.
+/// the unit's repository, and `origin` is what the caller knows of the
+/// unit's first event. A message whose caller left is served all the same.
+/// A message that still waits in the mailbox at the close is answered with
+/// `Stopped`.
 pub struct StartWorkUnitMessage {
     pub repository: String,
     pub origin: Origin,
