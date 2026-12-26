@@ -520,13 +520,12 @@ fn convert_parser_error(e: YamlError) -> ParseError {
 /// Parses `text` as one YAML document. Fails with `NotYaml` or
 /// `SeveralDocuments`.
 pub(crate) fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
-    // The library's parser is lenient, so the text passes three checks.
-    //
     // 1. We parse the text.
     // 2. We run the library's strict check. The parser accepts a tab as
     //    indentation and a key given twice, and reads the first of two
     //    equal keys, so a second `bind` would be ignored without a word.
-    // 3. We refuse a second document, which neither check reports.
+    // 3. We refuse a second document, which neither the parser nor the
+    //    strict check reports.
 
     // 1. parse the text
     let f = YamlFile::from_str(text).map_err(convert_parser_error)?;
@@ -895,9 +894,6 @@ pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
 /// on as it is. The file itself need not exist. Fails with
 /// `PathUnresolved`.
 fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
-    // We resolve the part of the path that exists and put the rest back
-    // behind it.
-    //
     // 1. We walk from the file up to the first part that has an entry on
     //    the disk. A user's whole settings folder can be a link into
     //    dotfiles that are not there yet, and the file then has no entry.
@@ -1339,8 +1335,6 @@ fn change_settings_text<T, K>(
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
 ) -> Result<TextChangeOutcome<T, K>, TextChangeError> {
-    // We read the text, change its tree and read the new text back.
-    //
     // 1. We parse the text into its tree and into its settings, so that a
     //    file with a parse error is refused before anything changes.
     // 2. We let the caller change the tree. A conflict ends the change here.
@@ -1404,9 +1398,6 @@ pub(crate) fn change_settings_file<T, K>(
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
 ) -> Result<ChangeOutcome<T, K>, SettingsFileError> {
-    // We change the text of the file under its lock, and write the file only
-    // where the text changed.
-    //
     // 1. We resolve a link first, so that the lock, the read and the write
     //    name the file that it points to. The write replaces a file by a
     //    rename, which would put a plain file where the link was.

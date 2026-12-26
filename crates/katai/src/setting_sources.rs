@@ -35,14 +35,12 @@ mod tests;
 /// with an unknown key, and then with the first invalid value in the order of
 /// `ALL_SETTINGS`.
 fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSettings, ParseError> {
-    // Only the list of the settings says how the text of a value is parsed, so
-    // we go through that list and look each setting up in the file.
-    //
     // 1. We read the keys at the top of the file. Only a setting that a
     //    repository may give is a known key, so a model in this file is an
     //    unknown key.
-    // 2. We parse the value of each setting that the file names, and put it
-    //    in.
+    // 2. We go through the list of the settings and parse the value of each
+    //    one that the file names, because only that list says how the text
+    //    of a value is parsed.
 
     // 1. read the keys
     let known_keys: Vec<&str> = repository_setting_keys().map(|s| s.name).collect();
