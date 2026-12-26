@@ -94,8 +94,10 @@ builds where everything stands from them
   writes an event of its own" (owner, 2026-12-26). The program writes it where
   a call prints a step that offers no command, the unit has a brief and it
   waits for no stage. This holds for every stage, and the program names none
-  for it. The finish is written before the end of the runs. A crash between the two leaves the run
-  open, so the last call run again finds the run and ends it.
+  for it. The finish is
+  written before the end of the runs. A crash between the two leaves the run
+  open. The last call run again then finds the run and ends it, unless that
+  call was a `start`, which a finished unit refuses.
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs.
 - **A seed whose run ends without a brief keeps its unit and its number**,
@@ -151,15 +153,16 @@ builds where everything stands from them
 - **The last call of a run, sent again, prints what it printed before**, with
   the frame where that held it, and writes no event of a step. So a command
   whose answer was lost can be run again. A `start` run again picks the run up
-  instead, and writes the event of its step each time. Record
+  instead where it names the unit, and writes the event of its step each time.
+  Record
   [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
   says which other calls of the step that the run is at count as a repeat, and
   which are refused. A step that asked for a missing setting
   ([0019](0019-a-setting-has-a-scope.md)) is the exception: where the setting
   was recorded meanwhile, the call prints the step's own text. The event of a
   step says that its text was given, and not that a session read it.
-- **A repeat writes the finish of the unit where a crash cut it off**, and
-  nothing else. In a finished unit a call that repeats the last step of the
+- **A repeat writes the finish of the unit and the end of its runs where a
+  crash cut them off**, and nothing else. In a finished unit a call that repeats the last step of the
   called stage's last run still gets that step, because its answer can be lost
   too. Every other call is refused there.
 - **A call of a step is refused where the unit has no unfinished run of the
