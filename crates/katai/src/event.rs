@@ -225,8 +225,8 @@ impl AgentSession {
     }
 
     /// Returns which session this is, without what may change while it runs.
-    pub fn key(&self) -> SessionKey {
-        SessionKey {
+    pub fn key(&self) -> AgentSessionKey {
+        AgentSessionKey {
             name: self.name.clone(),
             session: self.session.clone(),
         }
@@ -238,7 +238,7 @@ impl AgentSession {
 /// whatever version, model or effort each names (ADR-22).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SessionKey {
+pub struct AgentSessionKey {
     /// The agent's name, as `claude-code`.
     pub name: String,
     /// The id of the session in that agent.

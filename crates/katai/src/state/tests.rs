@@ -520,10 +520,10 @@ const HOLDERS: [(&str, &str); 3] = [("claude-code", "a"), ("claude-code", "b"), 
 /// with the key of that session. The event gets its key from
 /// `AgentSession::key`, and the key beside it is made without that function,
 /// so a test that compares the two fails where the function gives a wrong key.
-fn drawn_holder_event() -> impl Strategy<Value = (Event, SessionKey)> {
+fn drawn_holder_event() -> impl Strategy<Value = (Event, AgentSessionKey)> {
     (prop::sample::select(HOLDERS.to_vec()), any::<bool>()).prop_map(
         |((name, session), acquires)| {
-            let key = SessionKey {
+            let key = AgentSessionKey {
                 name: name.to_owned(),
                 session: session.to_owned(),
             };

@@ -854,7 +854,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
 /// each with the name of its kind and the object under `data`, both written
 /// out by hand.
 fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
-    let holder = SessionKey {
+    let holder = AgentSessionKey {
         name: "claude-code".to_owned(),
         session: "32a20500".to_owned(),
     };

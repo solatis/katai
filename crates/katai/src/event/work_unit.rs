@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, SessionKey, WorkUnitLog};
+use super::{
+    AgentSessionKey, Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, WorkUnitLog,
+};
 
 /// A unit was made. Its line says which unit and who made it under
 /// `meta`, so the kind has no data of its own.
@@ -41,7 +43,7 @@ pub struct WorkUnitAcquired {
     /// The session that took the unit. The event names it itself, because
     /// `meta` says only which session caused the event, and none did where the
     /// owner assigns the unit on the web.
-    pub holder: SessionKey,
+    pub holder: AgentSessionKey,
 }
 
 impl KindVersion for WorkUnitAcquired {
@@ -72,7 +74,7 @@ impl From<WorkUnitAcquired> for Event {
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitReleased {
     /// The session that let go.
-    pub holder: SessionKey,
+    pub holder: AgentSessionKey,
 }
 
 impl KindVersion for WorkUnitReleased {

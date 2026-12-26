@@ -19,8 +19,8 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use crate::event::{
-    ArtifactManifest, BriefStatus, Event, EventId, LessonsStatus, LineError, Log, RecordedEvent,
-    RootLog, RunId, SessionKey, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
+    AgentSessionKey, ArtifactManifest, BriefStatus, Event, EventId, LessonsStatus, LineError, Log,
+    RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
     artifact_manifest_of,
 };
 use crate::folders::{
@@ -110,7 +110,7 @@ pub struct WorkUnit {
     pub start_event_id: EventId,
     /// The session that holds the unit, which gets the owner's replies in it, or
     /// `None` where no session does.
-    pub holder: Option<SessionKey>,
+    pub holder: Option<AgentSessionKey>,
     /// Whether the unit is in flight, archived or finished.
     pub lifecycle_state: WorkUnitLifecycleState,
     /// The unit's runs, in the order in which the log started them.
@@ -143,7 +143,7 @@ pub struct UnfinishedRun {
 pub struct WorkUnitSummary {
     /// The session that holds the unit, which gets the owner's replies in it, or
     /// `None` where no session does.
-    pub holder: Option<SessionKey>,
+    pub holder: Option<AgentSessionKey>,
     /// Whether the unit is in flight, archived or finished.
     pub lifecycle_state: WorkUnitLifecycleState,
     /// The work items in landing order, each with its latest status.
