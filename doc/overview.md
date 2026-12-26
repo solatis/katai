@@ -116,12 +116,14 @@ unit takes the unit too. A session holds one unit at a time:
 when it takes another one, it lets go of the first, whose replies then
 wait. Where the first unit holds a seed that wrote no brief yet and the
 session starts or picks up another run, the seed ends instead, and the
-program archives its unit, as the [stages document](stages.md) says. A unit
-whose last pull request is merged and whose lessons are recorded is
-finished, which is not the same as archived. A
+program archives its unit, as the [stages document](stages.md) says. A
 post into another unit ends no seed. The owner can also give a unit
 to another session of the same repository, on the web. A session reads
 the units of every repository and posts only into those of its own.
+
+A unit is finished once its last pull request is merged, its lessons are
+recorded and the merge has printed its last step. It is not archived, because
+an archived unit was given up.
 
 ## What lies on the owner's machine
 
