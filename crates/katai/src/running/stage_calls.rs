@@ -1,13 +1,18 @@
 //! The calls of a stage, as the server takes them. A call is answered by the
 //! step engine first, and only an answer that is a step is written into the
-//! logs. The calls of all units are served one at a time, because each checks
-//! the state and then writes what it checked (ADR-17). A start always writes the
-//! event of its step, and every other event only where the state lacks it. So a
-//! call that names its unit and that a crash cut short can be run again. A start
-//! that names none makes a new unit each time (ADR-26). A call of a step writes
-//! the event of the step, except where it only repeats the step that the run is
-//! at. A call that prints the last step of finished work also finishes the unit,
-//! as far as the state lacks that.
+//! logs.
+//!
+//! The calls of all units are served one at a time, because each checks the
+//! state and then writes what it checked (ADR-17).
+//!
+//! A start always writes the event of its step, and every other event only where
+//! the state lacks it. So a call that names its unit and that a crash cut short
+//! can be run again. A start that names none makes a new unit each time
+//! (ADR-26). A call of a step writes the event of the step, except where it only
+//! repeats the step that the run is at.
+//!
+//! A call that prints the last step of finished work also finishes the unit, as
+//! far as the state lacks that.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -418,9 +423,10 @@ fn read_current_step<'a, S: StageDefinition>(
     unit: &WorkUnit,
 ) -> Result<ReadStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
-    // The event does not hold the repository state yet, so the content is made
-    // from that of `c`. It differs from what the step printed before where the
-    // repository changed meanwhile.
+    // Temporary: the content is made from the repository state of `c`, so it
+    // differs from what the step printed before where the repository changed
+    // meanwhile. Once `StepInvoked` holds the repository state, that one takes
+    // its place (ADR-5).
     let content = content(step, &context_of(c, &state, Some(unit)));
     Ok(ReadStep {
         recorded,
@@ -675,10 +681,10 @@ async fn serve_step_call<S: StageDefinition>(
     c: StageCall<S>,
     t: Result<Target<S>, CallError>,
 ) -> Result<String, StageCallError> {
-    // The call is held against the step that the run is at. The session does not
-    // take the unit by it, and we do not check who holds the unit, because only a
-    // `start` changes the holder (ADR-22). For the same reason the call does not
-    // take back a unit that the owner archived meanwhile (ADR-11).
+    // The call is held against the step that the run is at. A call of a step
+    // changes no holder, so we do not check who holds the unit (ADR-22). It does
+    // not take back a unit that the owner archived meanwhile either, because only
+    // a post or a `start` does (ADR-11).
     //
     // 1. We find the run of the stage that has not ended. In a finished unit we
     //    take the last run of the stage, because the answer of its last step
