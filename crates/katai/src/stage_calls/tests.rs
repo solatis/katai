@@ -136,7 +136,7 @@ fn a_start<S: StageDefinition>(
         work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
-        folder: resolved_path_of(FOLDER),
+        working_folder: resolved_path_of(FOLDER),
         checkout: resolved_path_of(CHECKOUT),
         repository_full_name: FULL_NAME.to_owned(),
         ownership: Ownership::Own,
@@ -527,7 +527,7 @@ fn expected_refusal(
         }
         (Some(n), Some(h)) if h.is_finished => Some(refused_in_finished(n)),
         (Some(n), Some(h)) if h.is_of_setup => {
-            let text = render_text(&SetupWorkUnitTemplate {
+            let text = render_text(&SetupAloneTemplate {
                 work_unit_number: n,
             });
             Some(format!("{text}\n"))
@@ -582,7 +582,7 @@ fn check_called_unit(
     prop_assert_eq!(step.step.as_str(), s.stage.first_step());
     prop_assert!(step.with_frame);
     prop_assert_eq!(&step.run_values, &s.sent.run_values(s.stage));
-    let call = StepCall {
+    let call = RecordedCall {
         target: "start".to_owned(),
         options: s.sent.run_values(s.stage),
     };
@@ -872,7 +872,7 @@ async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     start(DrawnStage::Test, "s9", None).await;
     append_changed_step(logs, &key_of("feed", 9), |s| StepInvoked {
         step: "ask".to_owned(),
-        call: StepCall {
+        call: RecordedCall {
             target: "ask".to_owned(),
             options: BTreeMap::new(),
         },
@@ -1253,7 +1253,7 @@ struct WalkedRun<'a> {
 }
 
 impl WalkedRun<'_> {
-    fn call(&self, c: &StepCall) -> Result<String, StageCallError> {
+    fn call(&self, c: &RecordedCall) -> Result<String, StageCallError> {
         let settings = if self.has_order {
             milestone_order_given()
         } else {
@@ -1287,7 +1287,7 @@ impl WalkedRun<'_> {
 
     /// Sends the printed command `c`, which leads to a step that is built, and
     /// checks the text and the event.
-    fn take(&mut self, c: &StepCall) -> Result<(), TestCaseError> {
+    fn take(&mut self, c: &RecordedCall) -> Result<(), TestCaseError> {
         // The event in the log and the fields of `self` say where the run was, so
         // whether the call is a repeat is worked out before the call changes them.
 
@@ -1434,11 +1434,11 @@ proptest! {
             choices: BTreeMap::new(),
             brief: None,
         };
-        run.take(&StepCall { target: "start".to_owned(), options: BTreeMap::new() })?;
+        run.take(&RecordedCall { target: "start".to_owned(), options: BTreeMap::new() })?;
         // A call of the first step repeats the start's text, with the frame, and
         // writes nothing.
         let before = files_below(data);
-        let list = StepCall { target: "list".to_owned(), options: BTreeMap::new() };
+        let list = RecordedCall { target: "list".to_owned(), options: BTreeMap::new() };
         prop_assert_eq!(&run.call(&list).unwrap(), &run.text);
         prop_assert_eq!(files_below(data), before);
 
@@ -1457,7 +1457,7 @@ proptest! {
                 break;
             };
             let (target, options) = read_command(command, Some(1), &Slug::parse("a").unwrap());
-            let c = StepCall { target, options: options.into_iter().collect() };
+            let c = RecordedCall { target, options: options.into_iter().collect() };
             // The step `Inspect` is not built, so a call of it is refused and
             // writes nothing.
             if c.target == "inspect" {

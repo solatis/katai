@@ -66,7 +66,7 @@ impl From<RunStarted> for Event {
 /// count as a repeat, because every `start` writes its step.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StepCall {
+pub struct RecordedCall {
     // A `start` and a call of the first step print one step, and only the
     // target tells the two calls apart.
     /// `start`, or the name of the step that the call named.
@@ -97,14 +97,14 @@ pub struct StepInvoked {
     /// The step's name, as a command line carries it.
     pub step: String,
     /// The call that led to the step.
-    pub call: StepCall,
+    pub call: RecordedCall,
     /// Each command from the step to itself that the step printed for this call,
     /// where it leaves no option to the agent. A step that asks for a missing
     /// setting prints one, for the session to run once the setting is recorded.
     /// By then the step no longer offers it, and a call of it prints the step
     /// again (ADR-10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub commands_to_itself: Vec<StepCall>,
+    pub commands_to_itself: Vec<RecordedCall>,
     /// The text of each value that the run keeps after the step, by the
     /// name of its key. After a restart, the next step starts from `step`
     /// and these values.
@@ -225,9 +225,9 @@ fn drawn_run_id() -> impl proptest::strategy::Strategy<Value = RunId> {
 
 /// Draws a call of a step or of `start`. Its target is any word.
 #[cfg(test)]
-fn drawn_step_call() -> impl proptest::strategy::Strategy<Value = StepCall> {
+fn drawn_recorded_call() -> impl proptest::strategy::Strategy<Value = RecordedCall> {
     use proptest::prelude::*;
-    (drawn_name(), drawn_values()).prop_map(|(target, options)| StepCall { target, options })
+    (drawn_name(), drawn_values()).prop_map(|(target, options)| RecordedCall { target, options })
 }
 
 /// Draws a `StepInvoked` event of any run.
@@ -239,8 +239,8 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
         drawn_run_id(),
         drawn_name(),
         drawn_name(),
-        drawn_step_call(),
-        prop::collection::vec(drawn_step_call(), 0..=2),
+        drawn_recorded_call(),
+        prop::collection::vec(drawn_recorded_call(), 0..=2),
         drawn_values(),
         drawn_values(),
         any::<bool>(),

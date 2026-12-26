@@ -2,8 +2,8 @@
 //! them a unit waits for (ADR-10). The statuses come from the state of the
 //! unit. Which pull requests have passing checks comes from the caller,
 //! because no event holds it. The module also says when the work of a unit is
-//! done, which unit is that of `setup` typed alone, and which runs and units a
-//! start ends (ADR-26).
+//! done, which unit is that of `setup` typed alone, which runs a start ends and
+//! which unit is archived once its session leaves it (ADR-26).
 
 use std::collections::BTreeSet;
 
@@ -183,11 +183,12 @@ pub fn runs_ended_by_start<'a>(u: &'a WorkUnit, stage: &'a str) -> impl Iterator
         .filter(move |r| !is_setup && r.stage != stage)
 }
 
-/// Says whether the unit `u` ends once its session goes on to another one. Such
-/// a unit is in flight, holds a run and has no brief, so no next stage can take
+/// Says whether the caller archives the unit `u`, after it ends the open runs
+/// of the unit, once the session of the unit goes on to another one. Such a
+/// unit is in flight, holds a run and has no brief, so no next stage can take
 /// it up. A unit without a run, such as that of a post, keeps waiting for its
 /// replies (ADR-26).
-pub fn ends_when_left(u: &WorkUnit) -> bool {
+pub fn is_archived_when_left(u: &WorkUnit) -> bool {
     u.lifecycle_state == WorkUnitLifecycleState::InFlight
         && !u.runs.is_empty()
         && latest_status(&u.brief_statuses).is_none()

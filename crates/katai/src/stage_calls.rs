@@ -22,7 +22,7 @@ use jiff::Timestamp;
 use crate::adapter::Capability;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
-    AgentSession, AgentSessionKey, RunEnded, RunId, RunStarted, StepCall, StepInvoked,
+    AgentSession, AgentSessionKey, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked,
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
 };
 use crate::folders::{
@@ -38,13 +38,13 @@ use crate::steps::format::{
 };
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, CurrentStep, NextCommand,
-    NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupWorkUnitTemplate,
+    NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
     StageDefinition, StateScope, StepContent, WorkUnitFinishedTemplate, WorkUnitUpdate,
-    answer_call, build_step_call, commands_to_itself, parse_call_options, parse_recorded_step,
+    answer_call, build_recorded_call, commands_to_itself, parse_call_options, parse_recorded_step,
     parse_target, render_text, run_state_for_call, step_content,
 };
 use crate::workflow::{
-    current_stage, ends_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
+    current_stage, is_archived_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
 };
 
 pub mod queue;
@@ -74,7 +74,7 @@ pub struct StageCall<S: StageDefinition> {
     /// The capabilities of that session.
     pub capabilities: BTreeSet<Capability>,
     /// The folder that the session works in.
-    pub folder: ResolvedPath,
+    pub working_folder: ResolvedPath,
     /// The checkout that the session works in, which may be a linked worktree.
     /// The frame, which is the introduction to a run above its first step,
     /// names it, and a run that this call begins keeps it.
@@ -146,7 +146,7 @@ fn missing_work_unit<S: StageDefinition>() -> StageCallError {
 
 /// Refuses a start in the unit `unit`, whose number is `number`, where it is
 /// finished or is that of `setup` typed alone. No stage starts in either.
-fn check_takes_starts<S: StageDefinition>(
+fn check_work_unit_takes_start<S: StageDefinition>(
     unit: &WorkUnit,
     number: u32,
 ) -> Result<(), StageCallError> {
@@ -154,7 +154,7 @@ fn check_takes_starts<S: StageDefinition>(
         return Err(refuse_finished::<S>(number));
     }
     if is_setup_alone(unit) {
-        return Err(refuse::<S>(render_text(&SetupWorkUnitTemplate {
+        return Err(refuse::<S>(render_text(&SetupAloneTemplate {
             work_unit_number: number,
         })));
     }
@@ -179,9 +179,9 @@ async fn end_run(
 }
 
 /// Makes the session `session` let go of the unit `u`, which it holds. Where
-/// `ends_when_left` holds for the unit, its open runs end and it is archived
-/// first (ADR-26). `o` describes each event. Fails as `find_work_unit` and
-/// `append_work_unit` do.
+/// `is_archived_when_left` holds for the unit, its open runs end and it is
+/// archived first (ADR-26). `o` describes each event. Fails as `find_work_unit`
+/// and `append_work_unit` do.
 async fn leave_work_unit(
     logs: &RunningLogs,
     u: &WorkUnitKey,
@@ -189,7 +189,7 @@ async fn leave_work_unit(
     o: &EventOrigin,
 ) -> Result<(), AppendError> {
     let unit = logs.find_work_unit(u).await?;
-    if ends_when_left(&unit) {
+    if is_archived_when_left(&unit) {
         for r in unit.unfinished_runs() {
             end_run(logs, u, r, o).await?;
         }
@@ -260,7 +260,7 @@ async fn finish_work_unit(
 /// Finishes the unit `u` after a call that prints `content`, where that step has
 /// no command and the work of the unit is done. `o` describes each event. Fails
 /// as `find_work_unit` and `append_work_unit` do.
-async fn finish_if_done<S: StageDefinition>(
+async fn finish_work_unit_if_work_done<S: StageDefinition>(
     logs: &RunningLogs,
     u: &WorkUnitKey,
     content: &StepContent<S>,
@@ -285,7 +285,7 @@ async fn finish_if_done<S: StageDefinition>(
 fn build_step_invoked<S: StageDefinition>(
     run: RunId,
     step: S::Step,
-    call: StepCall,
+    call: RecordedCall,
     next_commands: &[NextCommand<S>],
     state: &RunState,
     update: WorkUnitUpdate,
@@ -310,7 +310,7 @@ fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> EventOrigin {
     EventOrigin {
         at: c.at,
         agent: Some(c.session.clone()),
-        folder: Some(c.folder.clone()),
+        folder: Some(c.working_folder.clone()),
         cause: None,
     }
 }
@@ -493,7 +493,7 @@ async fn serve_stage_start<S: StageDefinition>(
 
     // 2. ask for the answer
     if let Some((u, unit)) = &named {
-        check_takes_starts::<S>(unit, u.number)?;
+        check_work_unit_takes_start::<S>(unit, u.number)?;
     }
     let named_unit = named.as_ref().map(|(_, unit)| unit);
     let call = parse_call_options::<S>(CallTarget::Start, &c.options).map_err(|e| {
@@ -570,7 +570,7 @@ async fn serve_stage_start<S: StageDefinition>(
         ..build_step_invoked::<S>(
             run,
             answer.step,
-            build_step_call::<S>(CallTarget::Start, &call),
+            build_recorded_call::<S>(CallTarget::Start, &call),
             &content.next_commands,
             &state,
             S::derive_work_unit_update(answer.step, &unit, &cx),
@@ -581,7 +581,7 @@ async fn serve_stage_start<S: StageDefinition>(
         .map_err(StageCallError::Append)?;
 
     // 7. finish the unit where its work is done
-    finish_if_done(logs, &u, &content, &o)
+    finish_work_unit_if_work_done(logs, &u, &content, &o)
         .await
         .map_err(StageCallError::Append)?;
     Ok(format_step(
@@ -591,11 +591,11 @@ async fn serve_stage_start<S: StageDefinition>(
     ))
 }
 
-/// The answer of a call of a step: where it leads and which way it took, the
-/// call as the event of the step keeps it, and the run state that it sees.
-struct StepAnswer<S: StageDefinition> {
-    answer: AcceptedCall<S>,
-    call: StepCall,
+/// An accepted call of a step: where it leads and which way it took, the call
+/// as the event of the step keeps it, and the run state that it sees.
+struct AcceptedStepCall<S: StageDefinition> {
+    accepted_call: AcceptedCall<S>,
+    call: RecordedCall,
     state: RunState,
 }
 
@@ -637,7 +637,7 @@ fn answer_step_call<S: StageDefinition>(
     c: &StageCall<S>,
     t: Result<CallTarget<S>, CallError>,
     unit: &WorkUnit,
-) -> Result<StepAnswer<S>, StageCallError> {
+) -> Result<AcceptedStepCall<S>, StageCallError> {
     let next_commands = &current.content.next_commands;
     let refuse_wrong = |e: CallError| StageCallError::Refused {
         text: format_call_error(&e, next_commands, c.work_unit_number),
@@ -659,27 +659,28 @@ fn answer_step_call<S: StageDefinition>(
         answer_call(Some(current_step), t, &call, &cx).map_err(|r| StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
         })?;
-    Ok(StepAnswer {
-        answer,
-        call: build_step_call(t, &call),
+    Ok(AcceptedStepCall {
+        accepted_call: answer,
+        call: build_recorded_call(t, &call),
         state,
     })
 }
 
 /// Returns the content of the step to which `a` brings the run `run` of the unit
-/// `unit`, and the event that records it. `c` is the call that `a` answers.
+/// `unit`, and the event that records it. `c` is the call that was accepted as
+/// `a`.
 fn build_transition<S: StageDefinition>(
     run: RunId,
     c: &StageCall<S>,
-    a: StepAnswer<S>,
+    a: AcceptedStepCall<S>,
     unit: &WorkUnit,
 ) -> (StepContent<S>, StepInvoked) {
     let cx = context_of(c, &a.state, Some(unit));
-    let content = step_content(a.answer.step, &cx);
-    let update = S::derive_work_unit_update(a.answer.step, unit, &cx);
+    let content = step_content(a.accepted_call.step, &cx);
+    let update = S::derive_work_unit_update(a.accepted_call.step, unit, &cx);
     let event = build_step_invoked(
         run,
-        a.answer.step,
+        a.accepted_call.step,
         a.call,
         &content.next_commands,
         &a.state,
@@ -736,14 +737,15 @@ async fn serve_step_call<S: StageDefinition>(
             let a = answer_step_call(&current, &c, t, &unit)?;
             Ok((current, a))
         });
-    let is_repeat = matches!(&answered, Ok((_, a)) if a.answer.call_kind == CallKind::Repeat);
+    let is_repeat =
+        matches!(&answered, Ok((_, a)) if a.accepted_call.call_kind == CallKind::Repeat);
     if unit.lifecycle_state == WorkUnitLifecycleState::Finished && !is_repeat {
         return Err(refuse_finished::<S>(u.number));
     }
     let (current, a) = answered?;
 
     // 3. repeat the step or record the new one
-    let (content, with_frame) = match a.answer.call_kind {
+    let (content, with_frame) = match a.accepted_call.call_kind {
         CallKind::Repeat => (current.content, recorded.with_frame),
         CallKind::Transition { .. } => {
             let (content, event) = build_transition(run, &c, a, &unit);
@@ -759,7 +761,7 @@ async fn serve_step_call<S: StageDefinition>(
     };
 
     // 4. finish the unit where its work is done
-    finish_if_done(logs, &u, &content, &origin_of(&c))
+    finish_work_unit_if_work_done(logs, &u, &content, &origin_of(&c))
         .await
         .map_err(StageCallError::Append)?;
     let frame = with_frame.then(|| frame_values(&c));

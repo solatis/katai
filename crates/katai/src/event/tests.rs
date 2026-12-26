@@ -753,7 +753,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
     let run = serde_json::from_value(Value::from(SECOND_ID)).unwrap();
     let stage = "build".to_owned();
     let values = |name: &str| BTreeMap::from([(name.to_owned(), "retry-backoff".to_owned())]);
-    let call = StepCall {
+    let call = RecordedCall {
         target: "show".to_owned(),
         options: values("work-item"),
     };

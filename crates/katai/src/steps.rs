@@ -31,7 +31,7 @@ use std::fmt;
 use askama::Template;
 
 use crate::adapter::Capability;
-use crate::event::{BriefStatus, LessonsStatus, StepCall, StepInvoked, WorkItems};
+use crate::event::{BriefStatus, LessonsStatus, RecordedCall, StepInvoked, WorkItems};
 use crate::slug::Slug;
 use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
 use crate::state::WorkUnit;
@@ -680,8 +680,8 @@ pub struct WorkUnitFinishedTemplate {
 /// The text of the refusal of a `start` in the unit of `setup` typed alone,
 /// which every stage shares.
 #[derive(Template)]
-#[template(path = "shared/refusals/setup-work-unit.md")]
-pub struct SetupWorkUnitTemplate {
+#[template(path = "shared/refusals/setup-alone.md")]
+pub struct SetupAloneTemplate {
     pub work_unit_number: u32,
 }
 
@@ -1062,8 +1062,8 @@ fn unfilled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static
 /// Returns the call of target `t` in the form in which the event of a step
 /// keeps it. `call` holds the call's options as `parse_call_options` returned
 /// them.
-pub fn build_step_call<S: StageDefinition>(t: CallTarget<S>, call: &RunState) -> StepCall {
-    StepCall {
+pub fn build_recorded_call<S: StageDefinition>(t: CallTarget<S>, call: &RunState) -> RecordedCall {
+    RecordedCall {
         target: target_name(t).to_owned(),
         options: call
             .0
@@ -1079,13 +1079,13 @@ pub fn build_step_call<S: StageDefinition>(t: CallTarget<S>, call: &RunState) ->
 pub fn commands_to_itself<S: StageDefinition>(
     s: S::Step,
     next_commands: &[NextCommand<S>],
-) -> Vec<StepCall> {
+) -> Vec<RecordedCall> {
     // A command that leaves an option to the agent stands for many calls, so no
     // single call can be kept for it.
     next_commands
         .iter()
         .filter(|c| c.target == CallTarget::Step(s) && unfilled_options(c).is_empty())
-        .map(|c| StepCall {
+        .map(|c| RecordedCall {
             target: target_name(c.target).to_owned(),
             options: filled_options(c),
         })
@@ -1199,9 +1199,9 @@ pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
     pub next_commands: &'a [NextCommand<S>],
     /// The call that led to this step.
-    pub last_call: &'a StepCall,
+    pub last_call: &'a RecordedCall,
     /// The commands to itself that this step printed, as its event holds them.
-    pub commands_to_itself: &'a [StepCall],
+    pub commands_to_itself: &'a [RecordedCall],
 }
 
 /// Returns the option `name` with the value `text` as a command line carries
@@ -1249,8 +1249,8 @@ fn refuse_not_built<S: StageDefinition>(
 /// - The step printed the call as a command to itself, and the run no longer
 ///   offers it. A step that asked for a missing setting prints such a command,
 ///   and offers it no more once the setting is recorded.
-fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> bool {
-    let of_the_start = StepCall {
+fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &RecordedCall) -> bool {
+    let of_the_start = RecordedCall {
         target: S::step_definition(r.step).name.to_owned(),
         options: r.last_call.options.clone(),
     };
@@ -1259,7 +1259,10 @@ fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepC
 
 /// Returns the refusal of the call `sent`, which the run's step `r` does not
 /// offer, with the commands of the run.
-fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> Refusal<S> {
+fn refuse_not_offered<S: StageDefinition>(
+    r: &CurrentStep<'_, S>,
+    sent: &RecordedCall,
+) -> Refusal<S> {
     // The values are quoted, so the text shows the call as a shell takes it,
     // and a value with a space reads as one value.
     let options = sent
@@ -1317,7 +1320,7 @@ pub fn answer_call<S: StageDefinition>(
     //    every way to a step passes it.
 
     // 1. compare with the last call and the commands
-    let sent = build_step_call(t, call);
+    let sent = build_recorded_call(t, call);
     let taken = current_step.and_then(|r| {
         if t != CallTarget::Start && sent == *r.last_call {
             return Some(CallKind::Repeat);

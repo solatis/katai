@@ -13,7 +13,7 @@ The texts that every stage shares.
 | `refusals/current-stage.md`      | The sentence of a refusal at `start` that names the stage which the unit waits for | Changing how a session is sent to another stage                   |
 | `refusals/work-unit-finished.md` | The refusal of a call in a finished unit                                           | Changing what a session reads of a finished unit                  |
 | `refusals/no-unfinished-run.md`  | The refusal of a step in a unit where no unfinished run of the stage is at a step  | Changing how a session is sent to `start`                         |
-| `refusals/setup-work-unit.md`    | The refusal of a `start` in the unit of `setup` typed alone                        | Changing what a session reads of such a unit                      |
+| `refusals/setup-alone.md`        | The refusal of a `start` in the unit of `setup` typed alone                        | Changing what a session reads of such a unit                      |
 | `errors/missing-work-unit.md`    | The error of a call that has to name its unit and does not                         | Changing how a session is told to name a unit                     |
 | `errors/unreadable-run.md`       | The error of a call whose run is at a step that cannot be read back                | Changing how a session repairs such a run                         |
 | `errors/call-not-offered.md`     | The refusal of a call that the run's step does not offer                           | Changing what a session reads after a call out of turn            |

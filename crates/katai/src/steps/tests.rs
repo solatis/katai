@@ -25,7 +25,7 @@ use super::{
     render_text, run_state_for_call, step_content,
 };
 use crate::adapter::Capability;
-use crate::event::StepCall;
+use crate::event::RecordedCall;
 use crate::event::tests::{checkout_path_of, drawn_value_text};
 use crate::folders::repository_settings_path;
 use crate::slug::drawn_slug;
@@ -126,8 +126,8 @@ fn call(options: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// Returns the call of `target` with `options`, as the event of a step keeps it.
-fn step_call(target: &str, options: &[(&str, &str)]) -> StepCall {
-    StepCall {
+fn recorded_call(target: &str, options: &[(&str, &str)]) -> RecordedCall {
+    RecordedCall {
         target: target.to_owned(),
         options: call(options).into_iter().collect(),
     }
@@ -720,9 +720,9 @@ proptest! {
         let work_item = current.get(&repo.work_items).as_str();
         let at_name = TestStage::step_definition(at).name;
         let last_call = if at == TestStep::List {
-            step_call("start", &[])
+            recorded_call("start", &[])
         } else {
-            step_call(at_name, &[("work-item", work_item), ("approved", work_item)])
+            recorded_call(at_name, &[("work-item", work_item), ("approved", work_item)])
         };
         let current_step = CurrentStep {
             step: at,
@@ -896,8 +896,8 @@ proptest! {
 struct RunAt {
     step: TestStep,
     next_commands: Vec<NextCommand<TestStage>>,
-    last_call: StepCall,
-    commands_to_itself: Vec<StepCall>,
+    last_call: RecordedCall,
+    commands_to_itself: Vec<RecordedCall>,
 }
 
 /// Returns a run at `step`, which offers `next_commands` and which `last_call`
@@ -905,7 +905,7 @@ struct RunAt {
 fn run_at(
     step: TestStep,
     next_commands: Vec<NextCommand<TestStage>>,
-    last_call: StepCall,
+    last_call: RecordedCall,
 ) -> RunAt {
     RunAt {
         step,
@@ -1013,7 +1013,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         run_at(
             TestStep::Ask,
             step_content(TestStep::Ask, &cx).next_commands,
-            step_call("ask", &[("work-item", "a"), ("approved", "b")]),
+            recorded_call("ask", &[("work-item", "a"), ("approved", "b")]),
         )
     };
     let cases: Vec<HeldCase> = vec![
@@ -1023,7 +1023,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         (
             "the command back to a step whose setting is recorded by now is a repeat",
             RunAt {
-                commands_to_itself: vec![step_call("ask", &of_a)],
+                commands_to_itself: vec![recorded_call("ask", &of_a)],
                 ..at_ask()
             },
             TestStep::Ask,
@@ -1046,7 +1046,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             run_at(
                 TestStep::Reply,
                 review_again.clone(),
-                step_call("reply", &of_a),
+                recorded_call("reply", &of_a),
             ),
             TestStep::Reply,
             call(&[("work-item", "b")]),
@@ -1059,7 +1059,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             run_at(
                 TestStep::Reply,
                 review_again.clone(),
-                step_call("reply", &of_a),
+                recorded_call("reply", &of_a),
             ),
             TestStep::Reply,
             call(&of_a),
@@ -1067,21 +1067,21 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         ),
         (
             "the command of a step to itself, after a start with its options",
-            run_at(TestStep::Reply, review_again, step_call("start", &of_a)),
+            run_at(TestStep::Reply, review_again, recorded_call("start", &of_a)),
             TestStep::Reply,
             call(&of_a),
             transition(TestStep::Reply, "review again"),
         ),
         (
             "the step that a start printed, with the options of the start",
-            at_reply(step_call("start", &of_a)),
+            at_reply(recorded_call("start", &of_a)),
             TestStep::Reply,
             call(&of_a),
             repeat(TestStep::Reply),
         ),
         (
             "the step that a start printed, with an option that the start had not",
-            at_reply(step_call("start", &[])),
+            at_reply(recorded_call("start", &[])),
             TestStep::Reply,
             call(&of_a),
             refused("reply", "reply --work-item a"),
@@ -1092,7 +1092,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             run_at(
                 TestStep::Reply,
                 show_with_a_note.clone(),
-                step_call("reply", &of_a),
+                recorded_call("reply", &of_a),
             ),
             TestStep::Show,
             call(&[("work-item", "a"), ("approved", "b")]),
@@ -1103,7 +1103,11 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         // an option although the command says that it is optional.
         (
             "an option that the command leaves to the agent as optional, left out",
-            run_at(TestStep::Reply, show_with_a_note, step_call("reply", &of_a)),
+            run_at(
+                TestStep::Reply,
+                show_with_a_note,
+                recorded_call("reply", &of_a),
+            ),
             TestStep::Show,
             call(&[("work-item", "a")]),
             transition(TestStep::Show, "show with a note"),
@@ -1727,7 +1731,7 @@ proptest! {
         let at_accepting = CurrentStep {
             step: BrokenStep::Accepting,
             next_commands: &[],
-            last_call: &step_call("start", &[]),
+            last_call: &recorded_call("start", &[]),
             commands_to_itself: &[],
         };
         let refusal =

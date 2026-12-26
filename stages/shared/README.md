@@ -11,7 +11,7 @@ back.
 
 - `refusals/` holds the texts that refuse a call because of the state of its
   unit, in the same words for every stage. At `start` the program prints `work-unit-finished.md` and
-  `setup-work-unit.md` before it asks the stage whether it can run. For a step
+  `setup-alone.md` before it asks the stage whether it can run. For a step
   it prints `work-unit-finished.md` or `no-unfinished-run.md`. A stage's own
   reason lies in `<stage>/refusals/`. Do not name another stage there. The
   stage prints `refusals/current-stage.md` below its reason, and the program
