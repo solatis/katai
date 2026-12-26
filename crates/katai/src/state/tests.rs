@@ -141,7 +141,7 @@ pub(crate) fn interleaved(streams: Vec<Vec<RecordedEvent>>, picks: &[Index]) -> 
 
 /// Returns `s` sorted by path. The drawn order of the events decides the
 /// order of a state's list, so two lists are compared sorted.
-pub(crate) fn sorted_by_path(mut s: Repositories) -> Repositories {
+pub(crate) fn sorted_by_path(mut s: Vec<Repository>) -> Vec<Repository> {
     s.sort_by(|a, b| a.checkout.as_path().cmp(b.checkout.as_path()));
     s
 }
@@ -168,7 +168,7 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
 
 /// Returns the repositories that the root log's state holds after the
 /// streams of events, sorted by path: the first event of each stream counts.
-pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
+pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Vec<Repository> {
     sorted_by_path(streams.iter().map(|s| first_seen(s)).collect())
 }
 
@@ -1317,7 +1317,7 @@ fn next_work_unit_number_at_its_boundaries() {
 }
 
 #[test]
-fn claim_work_unit_takes_the_number_after_the_highest_known_in_work_units_on_disk() {
+fn claim_work_unit_number_takes_the_number_after_the_highest_known_in_work_units_on_disk() {
     let tmp = TempDir::new().unwrap();
     // Units 1 and 2 are known, and the disk holds no folder of them, so
     // a claim that started at 1 would return unit 1.
@@ -1325,7 +1325,7 @@ fn claim_work_unit_takes_the_number_after_the_highest_known_in_work_units_on_dis
     // The disk holds the folder of unit 3, which a claim made before a
     // crash, and that folder keeps its number.
     fs::create_dir_all(work_unit_folder(tmp.path(), &work_unit_of_feed(3))).unwrap();
-    let u = claim_work_unit(tmp.path(), &known, "feed-518cce").unwrap();
+    let u = claim_work_unit_number(tmp.path(), &known, "feed-518cce").unwrap();
     assert_eq!(u, work_unit_of_feed(4));
     assert!(work_unit_folder(tmp.path(), &u).is_dir());
     // The path is written out, so that it pins the stored folder `work_units/`,

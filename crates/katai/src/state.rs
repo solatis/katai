@@ -286,13 +286,9 @@ fn set_lifecycle_state(s: &mut Option<WorkUnit>, l: WorkUnitLifecycleState) {
     }
 }
 
-/// The repositories that the root log names, in the order of their first
-/// lines. No answer depends on that order.
-pub type Repositories = Vec<Repository>;
-
 /// Returns the repository whose main checkout is `c`, or `None` where the
 /// root log names none.
-fn repository_at<'a>(s: &'a Repositories, c: &MainCheckoutPath) -> Option<&'a Repository> {
+fn repository_at<'a>(s: &'a [Repository], c: &MainCheckoutPath) -> Option<&'a Repository> {
     s.iter()
         .find(|r| paths_eq_ignore_case(r.checkout.as_path(), c.as_path()))
 }
@@ -329,15 +325,17 @@ pub enum RootQuery {
 #[derive(Debug)]
 pub enum WorkUnitQuery {
     /// The unit, where an event started it.
-    Started,
+    WholeWorkUnit,
 }
 
 impl Folds for RootLog {
-    type State = Repositories;
+    /// The repositories that the root log names, in the order of their first
+    /// lines. No answer depends on that order.
+    type State = Vec<Repository>;
     type Query = RootQuery;
     type Answer = Option<Repository>;
 
-    fn apply(mut s: Repositories, e: &RecordedEvent) -> Repositories {
+    fn apply(mut s: Vec<Repository>, e: &RecordedEvent) -> Vec<Repository> {
         match &e.event {
             // Two requests at one moment can both record a checkout. The
             // first line counts, so that both get one repository.
@@ -366,7 +364,7 @@ impl Folds for RootLog {
         s
     }
 
-    fn answer(s: &Repositories, q: &RootQuery) -> Option<Repository> {
+    fn answer(s: &Vec<Repository>, q: &RootQuery) -> Option<Repository> {
         match q {
             RootQuery::RepositoryAt(c) => repository_at(s, c).cloned(),
         }
@@ -476,7 +474,7 @@ impl Folds for WorkUnitLog {
 
     fn answer(s: &Option<WorkUnit>, q: &WorkUnitQuery) -> Option<WorkUnit> {
         match q {
-            WorkUnitQuery::Started => s.clone(),
+            WorkUnitQuery::WholeWorkUnit => s.clone(),
         }
     }
 }
@@ -518,7 +516,7 @@ pub fn next_work_unit_number<'a>(
 /// # Panics
 ///
 /// Panics as `next_work_unit_number` and `claim_work_unit_folder` do.
-pub fn claim_work_unit<'a>(
+pub fn claim_work_unit_number<'a>(
     data_folder: &Path,
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
     repository: &str,
@@ -610,23 +608,23 @@ pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpRe
 pub struct LoadedLog<L: Folds> {
     pub cursor: LogCursor<L>,
     pub state: L::State,
-    pub open: OpenLog<L>,
+    pub writable_log: OpenLog<L>,
 }
 
 /// Opens the log of the cursor `c` for writes at the offset that `c`
 /// reached, and returns it with `c` and its state `s`, and with what the
 /// open truncated after that offset, or `None` where nothing followed it.
 /// Fails as `open_log` does.
-pub(crate) fn open_caught_up<L: Folds>(
+pub(crate) fn open_log_at_cursor<L: Folds>(
     c: LogCursor<L>,
     s: L::State,
 ) -> Result<(LoadedLog<L>, Option<Truncation>), LogError> {
-    let (open, truncation) = open_log(&c.path, c.log.clone(), c.offset)?;
+    let (writable_log, truncation) = open_log(&c.path, c.log.clone(), c.offset)?;
     Ok((
         LoadedLog {
             cursor: c,
             state: s,
-            open,
+            writable_log,
         },
         truncation,
     ))
@@ -811,7 +809,7 @@ fn load_work_unit(
     let (state, moved) = apply_lines(None, &unread, &lines);
 
     // 3. open for writes
-    let truncation = match open_caught_up(moved, state) {
+    let truncation = match open_log_at_cursor(moved, state) {
         // A log whose events start no unit, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
@@ -870,12 +868,12 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     // 1. the root log's cursor
     let root_log_error = |source| StateError::RootLog { source };
     let path = root_log_path(data_folder);
-    let (state, caught_up) = catch_up(Repositories::new(), &LogCursor::new(path.clone(), RootLog));
+    let (state, caught_up) = catch_up(Vec::new(), &LogCursor::new(path.clone(), RootLog));
     let cursor = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
-    let (root_log, truncation) = open_caught_up(cursor, state).map_err(root_log_error)?;
+    let (root_log, truncation) = open_log_at_cursor(cursor, state).map_err(root_log_error)?;
     let report = StartReport {
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
         // A line of the root log names no file (`LineError::FilesInRootLog`),

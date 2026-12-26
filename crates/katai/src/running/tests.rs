@@ -130,7 +130,10 @@ fn check_work_units(
     for (u, stream) in streams {
         if let Some(first) = stream.first() {
             let answer = rt
-                .block_on(query(&work_unit_queries(logs, u), WorkUnitQuery::Started))
+                .block_on(query(
+                    &work_unit_queries(logs, u),
+                    WorkUnitQuery::WholeWorkUnit,
+                ))
                 .unwrap();
             prop_assert_eq!(answer.map(|s| s.start_event_id), Some(first.id));
         }
@@ -1299,7 +1302,7 @@ async fn append_step_with_artifacts(
     run: RunId,
     at: Timestamp,
 ) -> Vec<FileRef> {
-    let unit = query(&work_unit_queries(logs, u), WorkUnitQuery::Started)
+    let unit = query(&work_unit_queries(logs, u), WorkUnitQuery::WholeWorkUnit)
         .await
         .unwrap()
         .expect("the test started the unit");
@@ -1414,7 +1417,7 @@ proptest! {
         let u = first.meta.work_unit.clone().unwrap();
         let folder = work_unit_folder(data, &u);
         let unit = |logs: &RunningLogs| {
-            rt.block_on(query(&work_unit_queries(logs, &u), WorkUnitQuery::Started))
+            rt.block_on(query(&work_unit_queries(logs, &u), WorkUnitQuery::WholeWorkUnit))
                 .unwrap()
                 .expect("the test started the unit")
         };

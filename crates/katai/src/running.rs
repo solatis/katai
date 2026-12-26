@@ -53,7 +53,7 @@ use crate::log::{EventFile, EventOrigin, LogError, OpenLog};
 use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
 use crate::state::{
     Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
-    WorkUnitSummary, claim_work_unit, open_caught_up,
+    WorkUnitSummary, claim_work_unit_number, open_log_at_cursor,
 };
 use messages::{
     AppendError, AppendMessage, FailedTruncation, OnFoldFn, ProjectionChannels, ProjectionStatus,
@@ -120,7 +120,7 @@ fn start_log_tasks<L: Folds>(
     tasks: &mut JoinSet<Option<FailedTruncation>>,
     panicked: &mpsc::UnboundedSender<()>,
 ) -> LogHandle<L> {
-    let path = l.open.path().to_path_buf();
+    let path = l.writable_log.path().to_path_buf();
     let offset = l.cursor.offset();
     let (appends, appends_received) = mpsc::unbounded_channel();
     let (queries, queries_received) = mpsc::unbounded_channel();
@@ -137,7 +137,7 @@ fn start_log_tasks<L: Folds>(
     spawn_guarded(
         tasks,
         panicked,
-        run_writer(path, log, l.open, writer_channels),
+        run_writer(path, log, l.writable_log, writer_channels),
     );
     let projection_channels = ProjectionChannels {
         synced_offset: synced_offset_followed,
@@ -282,12 +282,12 @@ fn open_new_work_unit(
     known: &[WorkUnitKey],
     repository: &str,
 ) -> Result<(WorkUnitKey, LoadedLog<WorkUnitLog>), AppendError> {
-    let u = claim_work_unit(data_folder, known, repository).map_err(AppendError::Claim)?;
+    let u = claim_work_unit_number(data_folder, known, repository).map_err(AppendError::Claim)?;
     let cursor = LogCursor::new(work_unit_log_path(data_folder, &u), WorkUnitLog(u.clone()));
     // The state is `None`, because no event of the new log started the unit
     // yet. The open made the log, so nothing followed offset 0, and it
     // reports no truncation.
-    let (log, _) = open_caught_up(cursor, None).map_err(AppendError::Append)?;
+    let (log, _) = open_log_at_cursor(cursor, None).map_err(AppendError::Append)?;
     Ok((u, log))
 }
 
@@ -454,7 +454,7 @@ impl RunningLogs {
         // The query needs the projection's mailbox alone, as in
         // `find_repository`.
         let queries = self.work_unit(u)?.queries;
-        query(&queries, WorkUnitQuery::Started)
+        query(&queries, WorkUnitQuery::WholeWorkUnit)
             .await?
             .ok_or_else(|| AppendError::UnknownWorkUnit {
                 work_unit: u.clone(),
