@@ -752,59 +752,57 @@ async fn serve_step_call<S: StageDefinition>(
     Ok(format_step(&content, Some(u.number), frame.as_ref()))
 }
 
-impl RunningLogs {
-    /// Does what `katai step <stage> <target>` asks for, and returns the text of
-    /// the step that the call gets. Fails with a `StageCallError` where the call
-    /// gets no step or a write fails.
-    /// A `start` begins a run or picks up the open one, and its text has the
-    /// frame above the first step. The session then holds the unit, and lets go
-    /// of the one that it held before. A call of a step brings the run to that
-    /// step, or prints the run's step again where its answer was lost, and moves
-    /// no unit. A call that prints a step without a command finishes the unit
-    /// and ends its runs where the work of the unit is done.
-    /// The calls are served in the order in which they are polled first. Each
-    /// runs to its end also where this caller leaves, unless the server stops.
-    ///
-    /// # Panics
-    ///
-    /// Panics where the definition of `S` has a defect, and the next call gets
-    /// its turn. Most defects panic before anything is written. A NUL byte in a
-    /// value that the stage puts into a command panics after the first write, and
-    /// so does a defect at a `start` in the frame or in what the step changes
-    /// about the unit.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
-    pub async fn call_stage<S: StageDefinition>(
-        self: &Arc<Self>,
-        c: StageCall<S>,
-    ) -> Result<String, StageCallError> {
-        // The turn is asked for before the spawn, because two spawned tasks can
-        // reach the mailbox in either order. The message is the sender of the
-        // permit alone.
-        let turn = request_reply(
-            &self
-                .locked()
-                .as_ref()
-                .ok_or(StageCallError::Append(AppendError::Stopped))?
-                .stage_calls,
-            |reply| reply,
-        )
-        .map_err(StageCallError::Append)?;
-        let logs = Arc::clone(self);
-        // The call has a task of its own, so it runs to its end also where this
-        // caller leaves. If the call ended with its caller, an event could still
-        // be on its way to the disk, and the next call would not see it. The
-        // permit is the turn, and its drop at the end of the task ends the turn.
-        let served = tokio::spawn(async move {
-            let _permit = turn
-                .await
-                .map_err(|_| StageCallError::Append(AppendError::Stopped))?;
-            match parse_target::<S>(&c.target) {
-                Ok(Target::Start) => serve_stage_start(&logs, c).await,
-                // The commands of the run belong below an error of the target,
-                // so the error goes to where the run is found.
-                t => serve_step_call(&logs, c, t).await,
-            }
-        });
-        await_task(served).await
-    }
+/// Does what `katai step <stage> <target>` asks for, and returns the text of
+/// the step that the call gets. Fails with a `StageCallError` where the call
+/// gets no step or a write fails.
+/// A `start` begins a run or picks up the open one, and its text has the
+/// frame above the first step. The session then holds the unit, and lets go
+/// of the one that it held before. A call of a step brings the run to that
+/// step, or prints the run's step again where its answer was lost, and moves
+/// no unit. A call that prints a step without a command finishes the unit
+/// and ends its runs where the work of the unit is done.
+/// The calls are served in the order in which they are polled first. Each
+/// runs to its end also where this caller leaves, unless the server stops.
+///
+/// # Panics
+///
+/// Panics where the definition of `S` has a defect, and the next call gets
+/// its turn. Most defects panic before anything is written. A NUL byte in a
+/// value that the stage puts into a command panics after the first write, and
+/// so does a defect at a `start` in the frame or in what the step changes
+/// about the unit.
+#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
+pub async fn call_stage<S: StageDefinition>(
+    logs: &Arc<RunningLogs>,
+    c: StageCall<S>,
+) -> Result<String, StageCallError> {
+    // The turn is asked for before the spawn, because two spawned tasks can
+    // reach the mailbox in either order. The message is the sender of the
+    // permit alone.
+    let turn = request_reply(
+        &logs
+            .locked()
+            .as_ref()
+            .ok_or(StageCallError::Append(AppendError::Stopped))?
+            .stage_calls,
+        |reply| reply,
+    )
+    .map_err(StageCallError::Append)?;
+    let logs = Arc::clone(logs);
+    // The call has a task of its own, so it runs to its end also where this
+    // caller leaves. If the call ended with its caller, an event could still
+    // be on its way to the disk, and the next call would not see it. The
+    // permit is the turn, and its drop at the end of the task ends the turn.
+    let served = tokio::spawn(async move {
+        let _permit = turn
+            .await
+            .map_err(|_| StageCallError::Append(AppendError::Stopped))?;
+        match parse_target::<S>(&c.target) {
+            Ok(Target::Start) => serve_stage_start(&logs, c).await,
+            // The commands of the run belong below an error of the target,
+            // so the error goes to where the run is found.
+            t => serve_step_call(&logs, c, t).await,
+        }
+    });
+    await_task(served).await
 }

@@ -1,6 +1,6 @@
-//! The tests of the calls of a stage. Each runs `RunningLogs::call_stage` on
-//! real logs in a temporary data folder. The starts are of the test stage and
-//! of `PlainStage`, and the calls of a step are of the test stage.
+//! The tests of the calls of a stage. Each runs `call_stage` on real logs in a
+//! temporary data folder. The starts are of the test stage and of `PlainStage`,
+//! and the calls of a step are of the test stage.
 
 use super::super::tests::{an_origin, started};
 use super::*;
@@ -300,19 +300,22 @@ impl DrawnStage {
             Self::Test => {
                 let c = a_start::<TestStage>(repository, session, number, repo_state(&["a"]));
                 let options = sent.run_values(self).into_iter().collect();
-                logs.call_stage(StageCall {
-                    options,
-                    ..sent.put_into(c)
-                })
+                call_stage(
+                    logs,
+                    StageCall {
+                        options,
+                        ..sent.put_into(c)
+                    },
+                )
                 .await
             }
             Self::Later => {
                 let c = a_start::<Later>(repository, session, number, only);
-                logs.call_stage(sent.put_into(c)).await
+                call_stage(logs, sent.put_into(c)).await
             }
             Self::Setup => {
                 let c = a_start::<Setup>(repository, session, number, only);
-                logs.call_stage(sent.put_into(c)).await
+                call_stage(logs, sent.put_into(c)).await
             }
         }
     }
@@ -1027,7 +1030,7 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
     for (name, number, session, expected) in cases {
         let before = files_below(data);
         let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
-        let answer = rt.block_on(logs.call_stage(c));
+        let answer = rt.block_on(call_stage(logs, c));
         let Err(StageCallError::UnreadableRun {
             stage,
             work_unit_number,
@@ -1045,7 +1048,7 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
 
         for (target, options) in [("start", vec![]), ("ask", vec![("work-item", "a")])] {
             let c = a_step_call(session, Some(number), target, &options);
-            let answer = rt.block_on(logs.call_stage(c));
+            let answer = rt.block_on(call_stage(logs, c));
             assert!(answer.is_ok(), "{name}, {target}: {answer:?}");
         }
     }
@@ -1130,7 +1133,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
 
     let before = files_below(data);
     for (name, c, expected) in refused_starts().into_iter().chain(refused_step_calls()) {
-        let answer = rt.block_on(logs.call_stage(c));
+        let answer = rt.block_on(call_stage(&logs, c));
         let Err(StageCallError::Refused { text }) = answer else {
             panic!("{name}: {answer:?}");
         };
@@ -1141,14 +1144,16 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // A finished unit still gives the last step of the stage's last run. The runs
     // of unit 10 began with a `start`, and a call of the first step repeats it
     // where it has the same options. Only the second `start` had none.
-    let answer = rt.block_on(logs.call_stage(a_step_call("s10", Some(10), "list", &[])));
+    let answer = rt.block_on(call_stage(&logs, a_step_call("s10", Some(10), "list", &[])));
     let expected = DrawnStage::Test.printed(10, Sent::Least);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
     assert_eq!(files_below(data), before, "a repeat in a finished unit");
 
     // A defect of the stage panics in the caller.
     let defective = a_start::<Setup>("feed", "x", None, PlainStep::Unlisted);
-    let outcome = catch_unwind(AssertUnwindSafe(|| rt.block_on(logs.call_stage(defective))));
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        rt.block_on(call_stage(&logs, defective))
+    }));
     assert!(outcome.is_err(), "{outcome:?}");
     assert_eq!(files_below(data), before);
 
@@ -1164,7 +1169,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         let before = files_below(data);
         for (target, options) in [("start", vec![]), ("ask", vec![("work-item", "a")])] {
             let c = a_step_call("y", Some(1), target, &options);
-            let answer = rt.block_on(logs.call_stage(c));
+            let answer = rt.block_on(call_stage(&logs, c));
             assert!(
                 matches!(
                     answer,
@@ -1263,15 +1268,18 @@ impl WalkedRun<'_> {
         } else {
             LayeredSettings::default()
         };
-        self.rt.block_on(self.logs.call_stage(StageCall {
-            target: c.target.clone(),
-            options: c.options.clone().into_iter().collect(),
-            repo: RepoState {
-                settings,
-                ..repo_state(self.work_items)
+        self.rt.block_on(call_stage(
+            &self.logs,
+            StageCall {
+                target: c.target.clone(),
+                options: c.options.clone().into_iter().collect(),
+                repo: RepoState {
+                    settings,
+                    ..repo_state(self.work_items)
+                },
+                ..a_step_call("x", Some(1), "start", &[])
             },
-            ..a_step_call("x", Some(1), "start", &[])
-        }))
+        ))
     }
 
     /// Returns the step that the run is at, as its event holds it.
@@ -1554,7 +1562,7 @@ proptest! {
             ("another step", "list", vec![]),
             ("an unknown option", "report", vec![("nothing", "v")]),
         ] {
-            let answer = rt.block_on(run.logs.call_stage(a_step_call("x", Some(1), target, &options)));
+            let answer = rt.block_on(call_stage(&run.logs, a_step_call("x", Some(1), target, &options)));
             prop_assert!(
                 matches!(&answer, Err(StageCallError::Refused { text }) if *text == refused_in_finished(1)),
                 "{}: {:?}", name, answer

@@ -78,7 +78,7 @@ struct LogHandle<L: Folds> {
 /// their tasks, which `close` takes out together. The task of a running call of
 /// a stage is not among them. The queue waits for it, so it ends before the
 /// queue does.
-struct ServerTasks {
+pub(crate) struct ServerTasks {
     root_log: LogHandle<RootLog>,
     /// Each unit that the start loaded or the unit starter made, with the
     /// handles of its log, or with the error of a damaged unit, which takes no
@@ -89,7 +89,7 @@ struct ServerTasks {
     work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     work_unit_index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
     /// Takes the sender on which a call of a stage gets its turn.
-    stage_calls: mpsc::UnboundedSender<oneshot::Sender<StageCallPermit>>,
+    pub(crate) stage_calls: mpsc::UnboundedSender<oneshot::Sender<StageCallPermit>>,
     tasks: JoinSet<Option<TruncateFailed>>,
 }
 
@@ -345,7 +345,7 @@ impl RunningLogs {
     /// alone and never a log's state. No caller holds it across an await or
     /// touches the disk under it, and a task that starts under it is closed
     /// with the others.
-    fn locked(&self) -> MutexGuard<'_, Option<ServerTasks>> {
+    pub(crate) fn locked(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
         // message to the unit starter, the index or the queue, and spawns
         // tasks on the runtime that it runs on. None of that panics, so a
@@ -446,7 +446,7 @@ impl RunningLogs {
     /// Returns the state of the unit `u`. Fails with `UnknownWorkUnit` where the
     /// server runs no such unit, or its log holds no event that starts it, with
     /// `WorkUnitDamaged` for a damaged unit, and with `Stopped` after the close.
-    async fn find_work_unit(&self, u: &WorkUnitKey) -> Result<WorkUnit, AppendError> {
+    pub(crate) async fn find_work_unit(&self, u: &WorkUnitKey) -> Result<WorkUnit, AppendError> {
         // The query needs the projection's mailbox alone, as in
         // `find_repository`.
         let queries = self.work_unit(u)?.queries;
@@ -578,7 +578,7 @@ impl RunningLogs {
     /// Returns the units that the session `s` holds, in all repositories,
     /// without the damaged ones. The answer includes the event of every append
     /// that returned before the call. Fails with `Stopped` after the close.
-    async fn find_held_work_units(
+    pub(crate) async fn find_held_work_units(
         &self,
         s: &AgentSessionKey,
     ) -> Result<Vec<WorkUnitKey>, AppendError> {
