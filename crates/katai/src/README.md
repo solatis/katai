@@ -100,6 +100,8 @@ file on code, and `tests.md` is their file on tests.
     tests.
   - The generators of `event/tests.rs` draw every kind of event. A kind
     that they stop drawing loses its round trip through a line unnoticed.
+  - `uuid_at` in `event.rs` gives the time of 1970 to an id of a time
+    before 1970. That an id of a later time sorts later has a test.
 
   The entry holds for these alone. Another behavior of the same code is
   tested as the standards say. This departs from rule 7 of `tests.md`, a

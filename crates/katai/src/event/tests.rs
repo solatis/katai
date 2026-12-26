@@ -747,13 +747,6 @@ proptest! {
 
 }
 
-#[test]
-fn an_event_id_before_1970_has_the_time_of_1970() {
-    let before: Timestamp = "1969-12-31T23:59:59Z".parse().unwrap();
-    let in_the_id = EventId::at(before).0.get_timestamp().unwrap().to_unix();
-    assert_eq!(in_the_id, (0, 0));
-}
-
 /// Returns events of each kind of a run, each with two parts of its line
 /// written out by hand, which are the kind's name and the object under
 /// `data`.

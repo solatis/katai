@@ -78,16 +78,12 @@ impl From<EventId> for Uuid {
 
 /// Makes a UUID version 7 of the time `t`, a new one at each call.
 fn uuid_at(t: Timestamp) -> Uuid {
-    // The time of a UUID has no sign, so a time before 1970 counts as 1970.
-    // Only a clock that is set wrong gives one, and the random bits still
-    // make the UUID unique.
-    let (seconds, nanoseconds) = match (
-        u64::try_from(t.as_second()),
-        u32::try_from(t.subsec_nanosecond()),
-    ) {
-        (Ok(s), Ok(n)) => (s, n),
-        _ => (0, 0),
-    };
+    // The time of a UUID has no sign. `jiff` gives the seconds and the
+    // nanoseconds of a time the same sign, so before 1970 each conversion
+    // fails or gives 0, and such a time counts as 1970. Only a clock that is
+    // set wrong gives one, and the random bits still make the UUID unique.
+    let seconds = u64::try_from(t.as_second()).unwrap_or(0);
+    let nanoseconds = u32::try_from(t.subsec_nanosecond()).unwrap_or(0);
     // The random bits come from the system, through the `uuid` crate. They
     // only keep two UUIDs of one millisecond apart, and no code reads their
     // value.
