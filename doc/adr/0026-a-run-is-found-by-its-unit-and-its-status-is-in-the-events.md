@@ -119,7 +119,8 @@ builds where everything stands from them
   and prints the replies that wait in it
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - **A `start` of a stage that names the unit of `setup` typed alone is
-  refused.**
+  refused**, also one of `setup`. Where such a `setup` broke off, the owner
+  types it again, and it gets a new unit.
 - **A `start` of a stage that names a finished unit is refused.** Nothing is
   left to do in it, and new work gets a unit of its own. A unit is finished
   once its log says so, and not where its statuses alone do

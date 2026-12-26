@@ -210,8 +210,8 @@ that started last among those that have not ended.
 - Each fold of a unit's log copies one summary into the index.
 - A list shows only the unfinished run that started last. A unit has
   two while `setup` runs for another stage, and the list then shows `setup`.
-  When work goes on in the older one, the list still shows the newer one
-  until that ends.
+  The next `start` of the older stage ends the run of `setup`, and the list
+  shows the older one again from then on.
 - Every write to one log waits behind the one before it, and a request
   waits for the fold of its own event.
 - A mailbox has no bound, by the owner's rule that clients behave.

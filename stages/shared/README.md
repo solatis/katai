@@ -9,13 +9,14 @@ that names no unit where it has to, or whose step or options do not parse.
 
 - `refusals/` holds what the refusal of every stage can say at `start`. The
   program prints `work-unit-finished.md` and `setup-work-unit.md` before it
-  asks the stage. A stage's own reason lies in `<stage>/refusals/`. Do not
+  asks the stage whether it can run. A stage's own reason lies in `<stage>/refusals/`. Do not
   name another stage there. The stage prints `refusals/current-stage.md`
   below its reason, and the program fills in the stage that the unit waits
   for. Otherwise the text names a wrong stage once the workflow changes.
 - A text in `errors/` says what was wrong with the call and how the session
-  goes on. Do not write the run's commands into it. The program prints them
-  below the text where a run exists, so a session would read them twice.
+  goes on. Do not write the run's commands into it. `format_call_error` puts
+  the commands that it is given below the text, so a session would read them
+  twice.
 - Keep `errors/step-not-built.md` on one line, because the design makes this
   refusal one line and a wrapped text would print as two. The program prints
   no command below it, because the run's commands would send the session to
