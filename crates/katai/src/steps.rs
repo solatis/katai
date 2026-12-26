@@ -496,17 +496,15 @@ pub struct WorkUnitUpdate {
     pub lessons_status: Option<LessonsStatus>,
 }
 
-/// The definition of one stage: its steps in the order that a run passes
-/// them, the definition of each step, the options of `start`, whether a `start`
-/// that names no unit makes one, the step that
-/// a run starts at or its refusal, every key of its run state, the settings
-/// that it reads, the values of the run state that the stage's code
-/// derives, and what a step changes about the unit (ADR-10).
+/// The definition of one stage (ADR-10). It holds the steps and their order, the
+/// options of `start`, the keys of the run state and the settings that the stage
+/// reads. Its functions choose the step that a run starts at, derive values of
+/// the run state, and say what a step changes about the unit.
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
-/// engine requires no repository. Only `derive_work_unit_update` names a unit,
-/// and the step engine never calls it, so a stage that runs without a unit
-/// keeps its default.
+/// engine requires no repository. Only `derive_work_unit_update` is given a
+/// unit, and the step engine never calls it, so a stage that runs without a
+/// unit keeps its default.
 pub trait StageDefinition: Sized + 'static {
     // Both types cross threads, because the server serves a call of a stage
     // in a task of its own.
@@ -566,10 +564,10 @@ pub trait StageDefinition: Sized + 'static {
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 
     /// Returns what the call that `cx` describes changes about the unit `u` by
-    /// reaching step `s`. A list of the work items starts from the one that `u`
-    /// holds, because what the caller read can be older. The program calls this
-    /// once for each step that it records, and not for a repeat. A stage
-    /// without such a step keeps this default (ADR-26).
+    /// reaching step `s`. A stage that changes the work items changes the list in
+    /// `u`, because the list that the caller read can be older. The program calls
+    /// this once for each step that it records, and not for a repeat. A stage
+    /// whose steps change nothing about a unit keeps this default (ADR-26).
     fn derive_work_unit_update(
         _s: Self::Step,
         _u: &WorkUnit,
@@ -1216,11 +1214,11 @@ impl<S: StageDefinition> PartialEq for NextCommand<S> {
 
 /// Returns the name and the text of each option that command `c` filled.
 /// They tell `c` apart from another command to the same target.
-fn filled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static str, String> {
+fn filled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<String, String> {
     c.options
         .iter()
         .filter_map(|o| match &o.value {
-            OptionValue::Filled(text) => Some((o.name, text.clone())),
+            OptionValue::Filled(text) => Some((o.name.to_owned(), text.clone())),
             OptionValue::Unfilled(_) => None,
         })
         .collect()
@@ -1258,14 +1256,13 @@ pub fn commands_to_itself<S: StageDefinition>(
     s: S::Step,
     next: &[NextCommand<S>],
 ) -> Vec<StepCall> {
+    // A command that leaves an option to the agent stands for many calls, so no
+    // single call can be kept for it.
     next.iter()
         .filter(|c| c.target == Target::Step(s) && unfilled_options(c).is_empty())
         .map(|c| StepCall {
             target: target_name(c.target).to_owned(),
-            options: filled_options(c)
-                .into_iter()
-                .map(|(name, text)| (name.to_owned(), text))
-                .collect(),
+            options: filled_options(c),
         })
         .collect()
 }
@@ -1278,19 +1275,19 @@ pub fn commands_to_itself<S: StageDefinition>(
 /// It takes texts, not a `RunState`, so that `commands_conflict` can build
 /// a candidate call from the texts of two commands without a value of a
 /// key's type.
-fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<&str, String>) -> bool {
+fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<String, String>) -> bool {
     let unfilled = unfilled_options(c);
     // An option that the agent fills may hold any value, so its text tells
     // no two commands apart and is left out of the comparison.
     let sent: BTreeMap<_, _> = texts
         .iter()
-        .filter(|(name, _)| !unfilled.contains_key(*name))
-        .map(|(name, text)| (*name, text.clone()))
+        .filter(|(name, _)| !unfilled.contains_key(name.as_str()))
+        .map(|(name, text)| (name.clone(), text.clone()))
         .collect();
     sent == filled_options(c)
         && unfilled
             .iter()
-            .all(|(name, need)| *need == Need::Optional || texts.contains_key(name))
+            .all(|(name, need)| *need == Need::Optional || texts.contains_key(*name))
 }
 
 /// Says whether one call can match both `a` and `b`, two commands to the
@@ -1304,7 +1301,7 @@ fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>)
     let mut call = filled_options(a);
     for (name, text) in filled_options(b) {
         // Two texts for one option: no call holds both.
-        if call.get(name).is_some_and(|other| *other != text) {
+        if call.get(&name).is_some_and(|other| *other != text) {
             return false;
         }
         call.insert(name, text);
@@ -1312,7 +1309,7 @@ fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>)
     for c in [a, b] {
         for (name, need) in unfilled_options(c) {
             if need == Need::Required {
-                call.entry(name).or_default();
+                call.entry(name.to_owned()).or_default();
             }
         }
     }
@@ -1441,8 +1438,15 @@ fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, 
 }
 
 /// Says whether the call `sent`, which matches no command of the run, prints the
-/// run's step `r` again. It does where it names the step with the options of
-/// the `start` that led there, or is a command to itself that the step printed.
+/// run's step `r` again. It does in two cases, and in neither does the call
+/// disagree with the run (ADR-10):
+///
+/// - A `start` led to the step, and the call names the step with the options of
+///   that `start`. A session can do so because the text of a `start` shows the
+///   step and not the `start`.
+/// - The step printed the call as a command to itself, and the run no longer
+///   offers it. A step that asked for a missing setting prints such a command,
+///   and offers it no more once the setting is recorded.
 fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> bool {
     let of_the_start = StepCall {
         target: S::definition(r.step).name.to_owned(),
@@ -1485,10 +1489,10 @@ fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCal
 /// returned for it.
 /// A call of `start` gets the stage's refusal, or the stage's initial step
 /// or the first step after it whose guard passes. A call of a step gets
-/// that step where it is the run's last call again, where it holds the options
-/// of a command of the run that leads to the step (`call_matches`), or where it
-/// prints the run's own step again (`repeats_current_step`). Where
-/// there is no run, it gets the step that it names, and otherwise a refusal
+/// that step where there is no run. In a run it gets the step where it is the
+/// run's last call again, where it holds the options of a command of the run
+/// that leads to the step (`call_matches`), or where it prints the run's own
+/// step again (`repeats_current_step`). Any other call in a run gets a refusal
 /// with the text of `CallNotOfferedTemplate` and the commands of the run.
 /// A call that leads to a step that is not built is refused, whichever way it
 /// took, with the text of `StepNotBuiltTemplate` and no command.
@@ -1523,18 +1527,13 @@ pub fn answer_call<S: StageDefinition>(
     // Where `next` came from `content`, `check_distinct` lets at most one
     // command to a target match a call, so the first match is the only one.
     let sent = build_step_call(t, call);
-    let texts: BTreeMap<&str, String> = sent
-        .options
-        .iter()
-        .map(|(name, text)| (name.as_str(), text.clone()))
-        .collect();
     let taken = current_step.and_then(|r| {
         if t != Target::Start && sent == *r.last_call {
             return Some(Arrival::Repeat);
         }
         r.next
             .iter()
-            .find(|c| c.target == t && call_matches(c, &texts))
+            .find(|c| c.target == t && call_matches(c, &sent.options))
             .map(|c| Arrival::Transition { label: c.label })
     });
 
