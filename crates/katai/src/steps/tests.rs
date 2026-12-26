@@ -678,8 +678,10 @@ fn printed_commands(text: &str, labels: &[&str]) -> Vec<String> {
 /// as its target and its options. For the open options, the session picks the
 /// choice `first` and starts at `start_at`.
 /// Panics where the command does not name the test stage, where it lacks
-/// `--work-unit` with the number that `work_unit_number` gives, and where it
-/// has `--work-unit` although `work_unit_number` is `None`.
+/// `--work-unit` with the number that `work_unit_number` gives, where it has
+/// `--work-unit` although `work_unit_number` is `None`, and where an open
+/// option shows another text than `<first|second|third>` or `<start-at>`,
+/// or shows it in quotes.
 fn sent_call(
     command: &str,
     work_unit_number: Option<u32>,
@@ -702,9 +704,19 @@ fn sent_call(
                 panic!("an option without a value: {command}")
             };
             let name = name.strip_prefix("--").expect("an option has two dashes");
+            // The frame tells a session to fill a form only where it stands
+            // outside quotes, so the command has to hold the form as it is,
+            // before a shell splits it.
+            let bare = command.contains(&format!(" --{name} {value}"));
             let value = match (name, value.as_str()) {
-                ("choice", "<first|second|third>") => "first".to_owned(),
-                ("start-at", "<start-at>") => start_at.to_text(),
+                ("choice", "<first|second|third>") if bare => "first".to_owned(),
+                ("start-at", "<start-at>") if bare => start_at.to_text(),
+                // No command of the test stage fills these two options, and
+                // a session takes any other text, and a form in quotes, for
+                // a value that is filled.
+                ("choice" | "start-at", shown) => {
+                    panic!("an option that the session fills shows {shown} or quotes it: {command}")
+                }
                 _ => value.clone(),
             };
             (name.to_owned(), value)
@@ -727,7 +739,7 @@ fn drawn_selection() -> impl Strategy<Value = String> {
 
 proptest! {
     #[test]
-    fn each_printed_command_takes_its_transition_and_others_are_refused(
+    fn each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts(
         at in built_step(),
         work_items in proptest::collection::vec(drawn_slug(), 1..4),
         current in any::<proptest::sample::Index>(),
@@ -755,6 +767,9 @@ proptest! {
         //
         // 1. We print the step and find one entry under "Next" for each
         //    label, in the order of its transitions, and nothing beside them.
+        //    `Report` offers no command, and its text has no heading "Next":
+        //    it ends after the last of its texts, and after its title where
+        //    we print it without them.
         // 2. We split each command as a shell does, fill its open options and
         //    answer the call. Each takes the transition of its label, since
         //    no two commands to one step match one call. The call to
@@ -793,6 +808,14 @@ proptest! {
 
         // 1. print and read back
         let printed = format_step(&content, work_unit_number, None);
+        prop_assert_eq!(next_section(&printed).is_some(), !next.is_empty());
+        if next.is_empty() {
+            let title = format!("# test: {}\n", content.title);
+            prop_assert_eq!(&printed, &format!("{title}\n{}\n", content.texts.join("\n\n")));
+            let title_alone: StepContent<TestStage> =
+                StepContent { title: content.title, texts: Vec::new(), next: Vec::new() };
+            prop_assert_eq!(format_step(&title_alone, work_unit_number, None), title);
+        }
         let labels: Vec<_> = next.iter().map(|c| c.label).collect();
         let commands = printed_commands(&printed, &labels);
 
@@ -864,10 +887,11 @@ proptest! {
     }
 }
 
-/// One case of `calls_are_held_against_the_run_step`: its name, the step
-/// that the run is at with the commands that it offers, the step that the
-/// call names with its options, and the expected answer. For a refusal, the
-/// case holds only the refusal's text.
+/// One case of
+/// `calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_square_brackets`:
+/// its name, the step that the run is at with the commands that it offers,
+/// the step that the call names with its options, and the expected answer.
+/// For a refusal, the case holds only the refusal's text.
 type HeldCase = (
     &'static str,
     TestStep,
@@ -899,7 +923,7 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
     clippy::too_many_lines,
     reason = "one table holds a case per call that the property never sends"
 )]
-fn calls_are_held_against_the_run_step() {
+fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_square_brackets() {
     let repo = repo_state(&["a", "b"], None);
     let state = state_at("a", "", "");
     let none = Capabilities::default();
@@ -927,6 +951,18 @@ fn calls_are_held_against_the_run_step() {
             },
         ],
     )];
+    // A session reads the option in square brackets, behind the unit and
+    // the option that the transition filled. No command of the test stage
+    // leaves an option to the agent as optional, so the test prints this one.
+    let a_step = StepContent {
+        title: "Title",
+        texts: Vec::new(),
+        next: show_with_a_note.clone(),
+    };
+    assert_eq!(
+        format_step(&a_step, Some(41), None),
+        "# test: Title\n\n## Next\n\n- show with a note: `katai step test show --work-unit 41 --work-item a [--approved <approved>]`\n"
+    );
     let transition = |step, label| {
         Ok(Answer {
             step,
@@ -1608,8 +1644,8 @@ impl StageDefinition for BrokenStage {
 }
 
 // This is a call of `start` whose initial step is not built.
-// `each_printed_command_takes_its_transition_and_others_are_refused` checks
-// the calls that name such a step.
+// `each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts`
+// checks the calls that name such a step.
 #[test]
 fn a_step_that_is_not_built_is_refused() {
     let call = RunState::default();
