@@ -260,21 +260,41 @@ const THIRD_ID: &str = "0193a1e0-7b1e-7000-8000-000000000003";
 
 proptest! {
     #[test]
-    fn a_cause_names_the_earlier_event_and_the_first_of_its_chain(
-        // From the third event on, the event before the earlier one and the
-        // first event of the chain are two events.
-        events in prop::collection::vec(
-            a_recorded(&WorkUnitLog(work_unit_of_feed(1)), drawn_work_unit_event()),
+    fn a_cause_names_the_earlier_event_and_the_first_of_its_chain_and_an_id_made_later_sorts_later(
+        // Each event of the chain comes with a gap in milliseconds. The test
+        // makes one more id that long after the event's time. From the third
+        // event on, the event before the earlier one and the first event of
+        // the chain are two events.
+        chain in prop::collection::vec(
+            (
+                a_recorded(&WorkUnitLog(work_unit_of_feed(1)), drawn_work_unit_event()),
+                // The smallest gap is one millisecond, and half of the other
+                // gaps are below one second. An id that held its time in
+                // coarser steps by mistake would fail only for such a gap,
+                // and `1..MAX_GAP_MS` alone draws a gap below one second in
+                // about one draw of 86400.
+                prop_oneof![Just(1i64), 1..1_000i64, 1..MAX_GAP_MS],
+            ),
             3..=5,
         ),
     ) {
-        let first = events[0].id;
+        let first = chain[0].0.id;
         let mut cause = None;
-        for mut r in events {
+        for (mut r, gap) in chain {
+            // The cause of the event that follows names this event and the
+            // first event of the chain. The events have drawn times of their
+            // own, so the first event of a chain does not always have the
+            // smallest id, and a cause that took the smallest id of the
+            // chain fails here.
             r.meta.cause = cause;
             let after = Cause::after(&r);
             prop_assert_eq!(after, Cause { causation: r.id, correlation: first });
             cause = Some(after);
+
+            // `a_recorded` made the id of this event at the event's time. An
+            // id that is made a gap after that time sorts after it.
+            let later = r.at + jiff::SignedDuration::from_millis(gap);
+            prop_assert!(r.id < EventId::at(later));
         }
     }
 }
