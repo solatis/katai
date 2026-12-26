@@ -58,6 +58,13 @@ fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
     run_git(git, &renamed, &["worktree", "repair"]);
 }
 
+/// The origin of `main` and of the submodule of the layouts. The scheme and
+/// the host are made up, so that no rule in the user's own settings matches
+/// them.
+const ORIGIN: &str = "scratch://host.invalid/feed";
+/// The URL that git uses for `ORIGIN` in `main`, by a rule in its settings.
+const REWRITTEN_ORIGIN: &str = "scratch://other.invalid/feed";
+
 /// Makes a repository of each layout in the folder `root`. A layout is where
 /// the git folder, the main checkout and the linked worktrees lie.
 fn make_layouts(git: &Git, root: &Path) {
@@ -65,6 +72,11 @@ fn make_layouts(git: &Git, root: &Path) {
     make_repository(git, &main);
     fs::create_dir(main.join("sub")).unwrap();
     add_worktree(git, &main, "../linked");
+    run_git(git, &main, &["remote", "add", "origin", ORIGIN]);
+    // With this rule git reads a URL that starts with `scratch://host.invalid/`
+    // as one that starts with `scratch://other.invalid/`.
+    let rule = "url.scratch://other.invalid/.insteadOf";
+    run_git(git, &main, &["config", rule, "scratch://host.invalid/"]);
 
     let parent = root.join("parent");
     make_repository(git, &parent);
@@ -74,7 +86,11 @@ fn make_layouts(git: &Git, root: &Path) {
         &parent,
         &["submodule", "--quiet", "add", url, "module"],
     );
-    add_worktree(git, &parent.join("module"), "../../module-linked");
+    let module = parent.join("module");
+    add_worktree(git, &module, "../../module-linked");
+    // git added the submodule from the path of `main`, which differs in each
+    // run, so its origin becomes a URL that a row can name.
+    run_git(git, &module, &["remote", "set-url", "origin", ORIGIN]);
 
     let split = root.join("split");
     fs::create_dir(&split).unwrap();
@@ -123,6 +139,7 @@ enum Expected {
     Checkout {
         path: &'static str,
         main_checkout: &'static str,
+        remote: Option<&'static str>,
     },
     NoMainCheckout,
     InsideGitFolder,
@@ -135,41 +152,45 @@ enum Expected {
     clippy::too_many_lines,
     reason = "two tables hold a case per layout, on one set of scratch repositories"
 )]
-fn each_layout_gives_its_checkout_or_its_refusal() {
+fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_refusal() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
     make_layouts(&git, tmp.path());
     make_unreadable_folders(&git, tmp.path());
 
-    let checkout = |path, main_checkout| Expected::Checkout {
+    let checkout = |path, main_checkout, remote| Expected::Checkout {
         path,
         main_checkout,
+        remote,
     };
+    let of_main = |path| checkout(path, "main", Some(REWRITTEN_ORIGIN));
+    let of_module = |path| checkout(path, "parent/module", Some(ORIGIN));
     #[cfg_attr(windows, expect(unused_mut))]
     let mut rows = vec![
-        ("a main checkout", at("main"), checkout("main", "main")),
-        ("a subfolder", at("main/sub"), checkout("main", "main")),
-        (
-            "a linked worktree",
-            at("linked"),
-            checkout("linked", "main"),
-        ),
+        // Each checkout of a repository has the origin of that repository. A
+        // rule rewrites the origin of `main`, and none that of the submodule.
+        ("a main checkout", at("main"), of_main("main")),
+        ("a subfolder", at("main/sub"), of_main("main")),
+        ("a linked worktree", at("linked"), of_main("linked")),
         (
             "a submodule",
             at("parent/module"),
-            checkout("parent/module", "parent/module"),
+            of_module("parent/module"),
         ),
         (
             "a linked worktree of a submodule",
             at("module-linked"),
-            checkout("module-linked", "parent/module"),
+            of_module("module-linked"),
         ),
+        // `split` has no remote, and so no origin.
         (
             "a main checkout whose git folder was split off",
             at("split"),
-            checkout("split", "split"),
+            checkout("split", "split", None),
         ),
+        // git names no main checkout for a git folder that was split off, and
+        // a bare clone has none.
         (
             "a linked worktree of a split off git folder",
             at("split-linked"),
@@ -186,6 +207,8 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
             at("dotted-linked"),
             Expected::NoMainCheckout,
         ),
+        // A git folder lies in no checkout, and a plain folder in no
+        // repository, which is no refusal.
         ("a git folder", at("main/.git"), Expected::InsideGitFolder),
         ("a plain folder", at("plain"), Expected::NoRepository),
         ("a subfolder of it", at("plain/sub"), Expected::NoRepository),
@@ -228,12 +251,14 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
                 Expected::Checkout {
                     path,
                     main_checkout,
+                    remote,
                 },
             ) => {
                 let resolve = |p| resolve_folder(&at(p)).unwrap();
                 assert_eq!(c.path, resolve(path), "{name}");
                 let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
                 assert_eq!(c.main_checkout, main_checkout, "{name}");
+                assert_eq!(c.remote.as_deref(), remote, "{name}");
             }
             (Ok(None), Expected::NoRepository)
             | (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
@@ -242,6 +267,29 @@ fn each_layout_gives_its_checkout_or_its_refusal() {
             (Err(CheckoutError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {}
             (got, _) => panic!("{name}: got {got:?}"),
         }
+    }
+
+    let main = at("main");
+    let origin_of = |folder| read_checkout(&git, &at(folder)).unwrap().unwrap().remote;
+    // Without its remote `main` has no origin, and its linked worktree reads
+    // the same.
+    run_git(&git, &main, &["remote", "remove", "origin"]);
+    assert_eq!((origin_of("main"), origin_of("linked")), (None, None));
+    // git prints the name `origin` for a remote that has a key and no URL,
+    // which is no origin either.
+    run_git(&git, &main, &["config", "remote.origin.prune", "true"]);
+    assert_eq!((origin_of("main"), origin_of("linked")), (None, None));
+    // A clone of a folder has the path of that folder as its origin. `main`
+    // and the submodule read such an origin as it is set, and so do their
+    // linked worktrees.
+    let source = at("split");
+    let path = source.to_str().unwrap();
+    let set = ["config", "remote.origin.url", path];
+    let origin = Some(path.to_owned());
+    for (repository, linked) in [("main", "linked"), ("parent/module", "module-linked")] {
+        run_git(&git, &at(repository), &set);
+        let got = (origin_of(repository), origin_of(linked));
+        assert_eq!(got, (origin.clone(), origin.clone()), "{repository}");
     }
 
     // git ends with an error in each folder of these rows. The rows above read
