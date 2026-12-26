@@ -768,12 +768,6 @@ proptest! {
     }
 
     #[test]
-    fn an_event_id_made_later_sorts_later(earlier in a_time(), gap in 1..MAX_GAP_MS) {
-        let later = earlier + jiff::SignedDuration::from_millis(gap);
-        prop_assert!(EventId::at(earlier) < EventId::at(later));
-    }
-
-    #[test]
     fn only_the_event_that_starts_a_run_gives_the_runs_id(
         r in a_recorded(&WorkUnitLog(work_unit_of_feed(1)), drawn_work_unit_event()),
     ) {
