@@ -320,8 +320,8 @@ fn set_settings(
 
 /// Runs `katai serve` with the folders that `o` names: starts the server,
 /// prints the warnings of the start and the address, serves until Ctrl-C or
-/// until a task that writes katai's logs panics, and prints the warnings of
-/// the serving. Fails with the error of the first step that fails.
+/// until a task of the event store panics, and prints the warnings of the
+/// serving. Fails with the error of the first step that fails.
 fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // 1. We find katai's paths.
     // 2. We start the server, and print a line for each warning of the

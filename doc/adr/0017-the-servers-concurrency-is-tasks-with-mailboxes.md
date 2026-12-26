@@ -68,7 +68,7 @@ And of 2026-12-16:
   The task handles what came before the close, ends and drops what it
   owns, and its owner waits for that end through a `JoinSet`. The closed
   channel is the sentinel.
-- **A task of the logs that panics stops the server.** These tasks are
+- **A task of the event store that panics stops the server.** These tasks are
   the writer and the projection of each log, which "The logs" describes, the
   index of the units, which keeps a summary of each unit for the lists, the
   unit starter and the queue of the stage calls. All but the last two own

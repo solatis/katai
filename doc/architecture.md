@@ -126,7 +126,8 @@ The files below `<data>` are laid out the same on each system.
   model, and a writer task writes the log. Three more tasks belong to no log.
   The unit starter makes the log of each new unit and starts the log's two
   tasks. The index keeps a summary of every unit and answers the lists of
-  units. The queue of the stage calls lets one call of a stage run at a time
+  units. The queue of the stage calls lets one call of a stage run at a time.
+  The logs and all these tasks together are the event store of the server
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)).
   There is one log per unit, which lies in the folder of the unit beside its
   artifacts. There is no database

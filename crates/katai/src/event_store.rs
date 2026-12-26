@@ -109,12 +109,10 @@ pub struct EventStore {
 }
 
 /// Starts the two tasks of the log `log`, which `l` holds loaded and open,
-/// and returns the log's handles. It makes the log's channels and spawns
-/// the writer and the projection into `tasks` through `spawn_guarded`, so a
-/// panic of either sends a notice on `panic_notices`. The projection calls
-/// `on_fold` with the read model after each fold. The synced offset starts at
-/// the loaded cursor's offset.
-/// The tasks run on the runtime whose context the caller runs in.
+/// and returns the log's handles. It spawns the writer and the projection
+/// into `tasks`, and a panic of either sends a notice on `panic_notices`.
+/// The projection calls `on_fold` with the read model after each fold. The
+/// tasks run on the runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
     log: L,
     l: LoadedLog<L>,
@@ -191,8 +189,6 @@ pub fn start_event_store(
     l: LoadedLogs,
     data_folder: PathBuf,
 ) -> (Arc<EventStore>, mpsc::UnboundedReceiver<()>) {
-    // Each task needs something that an earlier step made.
-    //
     // 1. We fill the index with the loaded units and start it. It is filled
     //    before any other task runs, so a list right after the start is
     //    complete.
@@ -306,16 +302,13 @@ fn open_new_work_unit(
 /// `Write` where the write failed, with `Read` where the projection could
 /// not read the log, and with `Stopped` where the server stopped.
 async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEvent, AppendError> {
-    // We hand the write to the writer and answer only once the projection
-    // folded the event, so the event reaches the read model from the disk
-    // first (ADR-5).
-    //
     // 1. We send the write with a oneshot for its reply. A closed mailbox
     //    means that the server stopped. The writer runs the message to its
     //    end also where this caller leaves.
     // 2. We wait for the writer's reply, the event and the offset after it.
-    // 3. We wait until the projection's status reached that offset, and
-    //    take a failure of its read that stands.
+    // 3. We wait until the projection reached that offset, or fail where
+    //    its read failed before it. We answer only then, so the event
+    //    reaches the read model from the disk first (ADR-5).
 
     // 1. send the write
     let LogHandle {
@@ -515,10 +508,11 @@ impl EventStore {
     }
 
     /// Serves one start of a unit of the repository whose folder is named
-    /// `repository_folder_name`, for the unit starter: takes the next free
-    /// number, makes the unit's log, starts the unit's two tasks, records the
-    /// unit's first event as `o` describes it, and returns that event. Fails
-    /// with `Claim` where the number cannot be taken, with `Stopped` where
+    /// `repository_folder_name`, for the unit starter, and returns the unit's
+    /// first event, recorded as `o` describes it.
+    ///
+    /// Fails with `Claim` where the unit's number cannot be taken, with
+    /// `Write` where its log cannot be made or opened, with `Stopped` where
     /// the server closed, and with `Write` or `Read` as an append does. A
     /// failure after the claim leaves the claimed folder. The folder holds
     /// a unit only where the first event's line reached the disk, as it has
@@ -528,24 +522,20 @@ impl EventStore {
         repository_folder_name: String,
         o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
-        // We make the unit's folder and log on the disk before its tasks
-        // start, so that the tasks begin with an open log, as the tasks of a
-        // unit that the server's start loaded do.
-        //
         // 1. We copy the keys of the units that the server knows, under the
-        //    lock. A closed server fails here, before any folder is made.
-        //    The lock is given back before the claim, because no caller
+        //    lock. The lock is given back before the claim, because no caller
         //    touches the disk under it. The unit starter serves one start at
         //    a time, so no other start adds a key meanwhile.
         // 2. On a blocking thread, we claim the next number after those
-        //    keys and make and open the unit's log.
-        // 3. Under the lock again, we start the unit's two tasks on the open
-        //    log, with a projection that sends the unit's summary to the
-        //    index, and keep their handles. A server that closed since step 1
-        //    fails here, and the folder stays.
-        // 4. We append the unit's first event through the unit's writer, so
-        //    the event's line is written as every later one is. Its fold
-        //    brings the unit into the index.
+        //    keys and make and open the unit's log. The folder and the log
+        //    are made before the unit's tasks start, so that the tasks begin
+        //    with an open log, as the tasks of a unit that the server's start
+        //    loaded do.
+        // 3. Under the lock again, we start the unit's two tasks, with a
+        //    projection that sends the unit's summary to the index, and keep
+        //    their handles.
+        // 4. We append the unit's first event through the unit's writer. Its
+        //    fold brings the unit into the index.
 
         // 1. copy the known keys
         let known: Vec<WorkUnitKey> = self
@@ -589,10 +579,14 @@ impl EventStore {
     /// `repository_folder_name`, with a first event as `o` describes it, and
     /// returns that event, whose `meta` names the unit. The unit starter
     /// serves the start, one start at a time, also where this caller leaves,
-    /// unless the server closes before the start's turn. No other call starts a
-    /// unit's tasks while the server runs. A later append to the unit finds
-    /// its tasks, and a restart finds the unit in its log. Fails as
-    /// `serve_work_unit_start` does.
+    /// unless the server closes before the start's turn.
+    ///
+    /// Fails with `Claim` where the unit's number cannot be taken, with
+    /// `Write` where its log cannot be made or opened, with `Write` or `Read`
+    /// as an append does, and with `Stopped` where the server stopped. A
+    /// failure after the claim leaves the claimed folder, which holds a unit
+    /// only where the first event's line reached the disk, as it has after
+    /// `Read`.
     pub async fn start_work_unit(
         &self,
         repository_folder_name: &str,

@@ -1,7 +1,7 @@
 //! `katai serve`: the start of the server, which takes the data folder's
 //! lock, reads the logs and binds the listener, and the serving on the
-//! listener until the user stops it or a task of a log panics. One server
-//! serves one data folder (ADR-7, ADR-17).
+//! listener until the user stops it or a task of the event store panics. One
+//! server serves one data folder (ADR-7, ADR-17).
 //!
 //! This file also has the router and the types of the requests and
 //! responses.
@@ -747,10 +747,10 @@ pub enum ServeError {
     /// The stop resolved to an error, as where the signal of Ctrl-C could
     /// not be set up.
     Stop(io::Error),
-    /// A task of the logs panicked, which stopped the server. `first` is the
-    /// first panic that the join of the tasks met, and `rest` holds the
-    /// others in order. `other_error` holds the error that the serving or
-    /// the stop signal gave beside the panics, where there is one.
+    /// A task of the event store panicked, which stopped the server. `first`
+    /// is the first panic that the join of the tasks met, and `rest` holds
+    /// the others in order. `other_error` holds the error that the serving
+    /// or the stop signal gave beside the panics, where there is one.
     TasksPanicked {
         first: TaskPanic,
         rest: Vec<TaskPanic>,
@@ -790,7 +790,7 @@ impl Error for ServeError {
 }
 
 /// What the serving ended with: a warning for each thing that the tasks of
-/// the logs left for the user, and the result of the stop.
+/// the event store left for the user, and the result of the stop.
 #[derive(Debug)]
 pub struct ServeOutcome {
     pub warnings: Vec<String>,
@@ -830,9 +830,9 @@ fn outcome_of(
     ServeOutcome { warnings, result }
 }
 
-/// Serves the started server until `stop` resolves or a task of the logs
-/// panics, then closes every log, waits for its tasks and gives the lock
-/// back. A connection that cannot be accepted is tried again and ends
+/// Serves the started server until `stop` resolves or a task of the event
+/// store panics, then closes every log, waits for its tasks and gives the
+/// lock back. A connection that cannot be accepted is tried again and ends
 /// nothing. Returns the warnings of the tasks beside the result, which is
 /// `Listener` where the listener cannot be handed to the runtime,
 /// `TasksPanicked` where a task panicked, and `Stop` where `stop` resolves
@@ -843,7 +843,7 @@ pub async fn serve(
 ) -> ServeOutcome {
     // 1. We hand the listener to tokio, which takes a listener of the
     //    standard library only in non-blocking mode.
-    // 2. We start the tasks of the logs: the writer of each log, its
+    // 2. We start the tasks of the event store: the writer of each log, its
     //    projection, which owns the log's read model, the unit starter, which
     //    starts each new unit, the index, which answers the lists of units,
     //    and the queue, which gives each call of a stage its turn. They
@@ -882,7 +882,7 @@ pub async fn serve(
         }
     };
 
-    // 2. start the tasks of the logs
+    // 2. start the tasks of the event store
     let (store, mut panic_notices) = start_event_store(loaded, data_folder);
 
     // 3. serve until the stop or a panic
