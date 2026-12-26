@@ -1,8 +1,9 @@
 //! The workflow: the stages that a unit passes, in their order, and which of
 //! them a unit waits for (ADR-10). The statuses come from the state of the
 //! unit. Which pull requests have passing checks comes from the caller,
-//! because no event holds it. The module also says which unit is that of
-//! `setup` typed alone, and which runs and units a start ends (ADR-26).
+//! because no event holds it. The module also says when the work of a unit is
+//! done, which unit is that of `setup` typed alone, and which runs and units a
+//! start ends (ADR-26).
 
 use std::collections::BTreeSet;
 
@@ -151,6 +152,15 @@ pub fn current_stage(
         .iter()
         .copied()
         .find(|s| needs_stage(u, *s, work_items_with_passing_checks))
+}
+
+/// Says whether the work of the unit `u` is done: it has a work item, and it
+/// waits for no stage, as `current_stage` says. The unit of `setup` typed alone
+/// waits for no stage either, and it has no work item.
+pub fn is_work_done(u: &WorkUnit) -> bool {
+    // No checks are handed over, because they only choose between the build and
+    // the retrospective, and a unit that waits for either is not done.
+    !u.work_items.is_empty() && current_stage(u, &BTreeSet::new()).is_none()
 }
 
 /// Says whether `u` is the unit of `setup` typed alone. That is a `setup` that

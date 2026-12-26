@@ -5,7 +5,9 @@
 //! event of its step, and every other event only where the state lacks it. So a
 //! call that names its unit and that a crash cut short can be run again. A start
 //! that names none makes a new unit each time (ADR-26). A call of a step writes
-//! one event, and none where it is the last call again.
+//! the event of the step, and not where it is the last call again. A call that
+//! prints the last step of finished work also finishes the unit, as far as the
+//! state lacks that.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -18,7 +20,7 @@ use crate::adapter::Capabilities;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
     AgentSession, AgentSessionKey, RunEnded, RunId, RunStarted, StepCall, StepInvoked,
-    WorkUnitAcquired, WorkUnitArchived, WorkUnitReleased, WorkUnitRestored,
+    WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
 };
 use crate::folders::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
@@ -36,7 +38,9 @@ use crate::steps::{
     call_state, commands_to_itself, content, parse_call, parse_recorded_step, parse_target,
     render_text,
 };
-use crate::workflow::{current_stage, ends_when_left, is_setup_alone, runs_ended_by_start};
+use crate::workflow::{
+    current_stage, ends_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
+};
 
 #[cfg(test)]
 mod tests;
@@ -219,6 +223,48 @@ async fn prepare_work_unit<S: StageDefinition>(
         };
         logs.append_work_unit(u, acquired, o.clone(), Vec::new())
             .await?;
+    }
+    Ok(())
+}
+
+/// Marks the unit `u`, whose state is `unit` and whose work is done, as
+/// finished, and ends its open runs. It writes an event only for what is not so
+/// yet. `o` describes each event. Fails as `append_work_unit` does.
+async fn finish_work_unit(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    unit: &WorkUnit,
+    o: &Origin,
+) -> Result<(), AppendError> {
+    // The finish comes first. The run is still open after a crash between the
+    // two, and the last call run again finds it and ends it.
+    if unit.lifecycle_state != WorkUnitLifecycleState::Finished {
+        logs.append_work_unit(u, WorkUnitFinished {}, o.clone(), Vec::new())
+            .await?;
+    }
+    for r in unit.unfinished_runs() {
+        end_run(logs, u, r, o).await?;
+    }
+    Ok(())
+}
+
+/// Finishes the unit `u` where the step with the content `content`, which a
+/// call in it prints, has no command and the work of the unit is done. `o`
+/// describes each event. Fails as `find_work_unit` and `append_work_unit` do.
+async fn finish_if_done<S: StageDefinition>(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    content: &StepContent<S>,
+    o: &Origin,
+) -> Result<(), AppendError> {
+    if !content.next.is_empty() {
+        return Ok(());
+    }
+    // The unit is read here, because the event of the step can have changed its
+    // statuses.
+    let unit = logs.find_work_unit(u).await?;
+    if is_work_done(&unit) {
+        finish_work_unit(logs, u, &unit, o).await?;
     }
     Ok(())
 }
@@ -423,6 +469,8 @@ async fn serve_stage_start<S: StageDefinition>(
     // 6. We begin a run, or take the open one of the stage, and record the
     //    step (ADR-10). Step 5 ended no run of this stage, so the state from
     //    before it still shows the open one.
+    // 7. We finish the unit where the first step is also the last one and the
+    //    work is done.
     let session = c.session.key();
 
     // 1. find the named unit
@@ -503,7 +551,12 @@ async fn serve_stage_start<S: StageDefinition>(
             S::derive_work_unit_update(answer.step, &unit, &cx),
         )
     };
-    logs.append_work_unit(&u, step, o, files)
+    logs.append_work_unit(&u, step, o.clone(), files)
+        .await
+        .map_err(StageCallError::Append)?;
+
+    // 7. finish the unit where its work is done
+    finish_if_done(logs, &u, &content, &o)
         .await
         .map_err(StageCallError::Append)?;
     Ok(format_step(
@@ -597,9 +650,12 @@ async fn serve_step_call<S: StageDefinition>(
     //    the answer. A finished unit prints its last step again and refuses
     //    every other call, also where the step cannot be read back, because no
     //    command and no `start` goes on there.
-    // 3. For a repeat we print the content of step 2 and write nothing. The
+    // 3. For a repeat we print the content of step 2 and record no step. The
     //    frame stands above it where it did before. For a transition we record
     //    the new step.
+    // 4. We finish the unit where the printed step is the last one and the work
+    //    is done. A repeat does this too, because a crash can have come between
+    //    the step and the finish.
 
     // 1. find the run
     let Some((u, unit)) = find_named_unit(logs, &c).await? else {
@@ -649,6 +705,11 @@ async fn serve_step_call<S: StageDefinition>(
             unreachable!("the call names a step, and a run holds it")
         }
     };
+
+    // 4. finish the unit where its work is done
+    finish_if_done(logs, &u, &content, &origin_of(&c))
+        .await
+        .map_err(StageCallError::Append)?;
     let frame = with_frame.then(|| frame_values(&c));
     Ok(format_step(&content, Some(u.number), frame.as_ref()))
 }
@@ -661,7 +722,8 @@ impl RunningLogs {
     /// frame above the first step. The session then holds the unit, and lets go
     /// of the one that it held before. A call of a step brings the run to that
     /// step, or prints the run's step again where its answer was lost, and moves
-    /// no unit.
+    /// no unit. A call that prints a step without a command finishes the unit
+    /// and ends its runs where the work of the unit is done.
     /// The calls are served in the order in which they are polled first. Each
     /// runs to its end also where this caller leaves, unless the server stops.
     ///

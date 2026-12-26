@@ -337,6 +337,8 @@ enum GivenStatuses {
     Brief,
     /// A reviewed work item and lessons that wait to be recorded.
     Reviewed,
+    /// Every status of finished work, except that the work item is not merged.
+    Unmerged,
     /// Every status of finished work, without the event that finishes the unit.
     AllDone,
 }
@@ -364,6 +366,12 @@ async fn give_statuses(logs: &RunningLogs, u: &WorkUnitKey, g: GivenStatuses) {
             work_items: work_items(WorkItemStatus::Reviewed),
             brief_status: Some(BriefStatus::Planned),
             lessons_status: Some(LessonsStatus::Waiting),
+            ..step
+        },
+        GivenStatuses::Unmerged => StepInvoked {
+            work_items: work_items(WorkItemStatus::Reviewed),
+            brief_status: Some(BriefStatus::Planned),
+            lessons_status: Some(LessonsStatus::Recorded),
             ..step
         },
         GivenStatuses::AllDone => StepInvoked {
@@ -427,6 +435,7 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
         prop::sample::select(vec![
             GivenStatuses::Nothing,
             GivenStatuses::Brief,
+            GivenStatuses::Unmerged,
             GivenStatuses::AllDone,
         ]),
     )
@@ -477,7 +486,18 @@ struct UnitHistory {
     /// as that of `setup` typed alone, in which no stage starts (ADR-26).
     is_of_setup: bool,
     has_run: bool,
-    has_brief: bool,
+    /// The statuses that the test gave the unit.
+    given: Option<GivenStatuses>,
+    /// Whether a start that printed a last step finished the unit.
+    is_finished: bool,
+}
+
+/// Returns the text of the refusal of a call in the finished unit `number`.
+fn refused_in_finished(number: u32) -> String {
+    let text = render_text(&WorkUnitFinishedTemplate {
+        work_unit_number: number,
+    });
+    format!("{text}\n")
 }
 
 /// Returns the text of the refusal or the error that the start `s` has to get,
@@ -493,6 +513,7 @@ fn expected_refusal(
             let error = CallError::MissingWorkUnit { stage: "later" };
             Some(format_call_error::<Later>(&error, &[], None))
         }
+        (Some(n), Some(h)) if h.is_finished => Some(refused_in_finished(n)),
         (Some(n), Some(h)) if h.is_of_setup => {
             let text = render_text(&SetupWorkUnitTemplate {
                 work_unit_number: n,
@@ -505,12 +526,14 @@ fn expected_refusal(
 
 /// Checks the unit `after` that the start `s` was served in. `before` is its
 /// state before the start, or `None` where the start made it, and `artifact` is
-/// the text of its artifact on the disk, where it has one.
+/// the text of its artifact on the disk, where it has one. `finishes` says
+/// whether the start has to finish the unit.
 fn check_called_unit(
     s: &DrawnStart,
     before: Option<&WorkUnit>,
     after: &WorkUnit,
     artifact: Option<&String>,
+    finishes: bool,
 ) -> Result<(), TestCaseError> {
     let open = |u: &WorkUnit, is_own: bool| -> Vec<RunId> {
         u.unfinished_runs()
@@ -518,23 +541,29 @@ fn check_called_unit(
             .map(|r| r.id)
             .collect()
     };
-    prop_assert_eq!(after.lifecycle_state, WorkUnitLifecycleState::InFlight);
+    let lifecycle_state = if finishes {
+        WorkUnitLifecycleState::Finished
+    } else {
+        WorkUnitLifecycleState::InFlight
+    };
+    prop_assert_eq!(after.lifecycle_state, lifecycle_state);
     prop_assert_eq!(&after.holder, &Some(session_of(s.session).key()));
 
     // The start picks the open run of its stage up, and begins one only where
-    // there is none.
-    let own = open(after, true);
-    prop_assert_eq!(own.len(), 1);
+    // there is none. The run stays open unless the start finishes the unit.
+    let is_own = |r: &&Run| r.stage == s.stage.name();
+    let run = after.runs.iter().rfind(is_own).unwrap();
+    prop_assert_eq!(open(after, true).len(), usize::from(!finishes));
+    prop_assert_eq!(run.ended, finishes);
     let own_before = before.map_or_else(Vec::new, |u| open(u, true));
-    if let [run] = own_before[..] {
-        prop_assert_eq!(own[0], run);
+    if let [id] = own_before[..] {
+        prop_assert_eq!(run.id, id);
     }
     let runs_before = before.map_or(0, |u| u.runs.len());
     prop_assert_eq!(
         after.runs.len(),
         runs_before + usize::from(own_before.is_empty())
     );
-    let run = after.unfinished_run(s.stage.name()).unwrap();
     prop_assert_eq!(run.checkout.as_str(), CHECKOUT);
     let step = run.current_step.as_ref().unwrap();
     prop_assert_eq!(step.step.as_str(), s.stage.first_step());
@@ -546,8 +575,9 @@ fn check_called_unit(
     };
     prop_assert_eq!(&step.call, &call);
 
-    // Only a start of `setup` leaves the open runs of other stages.
-    let others = if s.stage == DrawnStage::Setup {
+    // Only a start of `setup` leaves the open runs of other stages, and only
+    // where it does not finish the unit.
+    let others = if s.stage == DrawnStage::Setup && !finishes {
         before.map_or_else(Vec::new, |u| open(u, false))
     } else {
         Vec::new()
@@ -611,7 +641,8 @@ fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
     let mut left = WorkUnit { holder: None, ..u };
     // The next stage works from the brief, so a run without one leaves nothing
     // to go on with. A unit without a run still waits for replies.
-    if h.has_run && !h.has_brief {
+    let has_brief = !matches!(h.given, None | Some(GivenStatuses::Nothing));
+    if h.has_run && !has_brief {
         left.lifecycle_state = WorkUnitLifecycleState::Archived;
         for r in &mut left.runs {
             r.ended = true;
@@ -705,7 +736,11 @@ proptest! {
             }
             let mut after = states_of(&rt, &logs, &keys);
             let called = after.remove(&u).unwrap();
-            check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u))?;
+            // The first step of the test stage has commands, and the one step of
+            // the other two stages has none.
+            let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
+            let finishes = is_done && s.stage != DrawnStage::Test;
+            check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u), finishes)?;
             let expected: BTreeMap<_, _> = before
                 .into_iter()
                 .map(|(u, b)| {
@@ -719,9 +754,10 @@ proptest! {
             let h = histories.entry(u.clone()).or_default();
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
+            h.is_finished = finishes;
             if named.is_none() && s.stage == DrawnStage::Test {
                 rt.block_on(give_statuses(&logs, &u, s.given));
-                h.has_brief = !matches!(s.given, GivenStatuses::Nothing);
+                h.given = Some(s.given);
             }
         }
 
@@ -831,14 +867,6 @@ async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     logs.append_work_unit(&u, WorkUnitFinished {}, an_origin(), Vec::new())
         .await
         .unwrap();
-}
-
-/// Returns the text of the refusal of a call in the finished unit `number`.
-fn refused_in_finished(number: u32) -> String {
-    let text = render_text(&WorkUnitFinishedTemplate {
-        work_unit_number: number,
-    });
-    format!("{text}\n")
 }
 
 /// One call of the test stage that gets no step, with its name and the text
@@ -1204,7 +1232,13 @@ impl WalkedRun<'_> {
         let lines = log_lines(self.data, &u).len();
         self.text = self.call(c).unwrap();
         let added = log_lines(self.data, &u).len() - lines;
-        prop_assert_eq!(added, usize::from(!is_repeat));
+        // `Report` also finishes the unit and ends the run.
+        let expected = match (is_repeat, c.target.as_str()) {
+            (true, _) => 0,
+            (false, "report") => 3,
+            (false, _) => 1,
+        };
+        prop_assert_eq!(added, expected);
 
         let is_start = c.target == "start";
         self.step = if is_start { "list" } else { &c.target }.to_owned();
@@ -1225,10 +1259,11 @@ impl WalkedRun<'_> {
 
     /// Sends calls of the run's step that disagree with the call that led there,
     /// one with another work item and one without each option that the call can
-    /// leave out. Each is refused with the commands of the run.
+    /// leave out. Each is refused with the commands of the run. At `Report` the
+    /// unit is finished and refuses with another text, so nothing is sent there.
     fn check_disagreeing_calls(&self) -> Result<(), TestCaseError> {
         let recorded = self.recorded_step();
-        if recorded.call.target == "start" {
+        if ["start", "report"].contains(&recorded.call.target.as_str()) {
             return Ok(());
         }
         let mut other_work_item = recorded.call.clone();
@@ -1272,6 +1307,7 @@ proptest! {
         work_item_count in 1..=3usize,
         has_order in any::<bool>(),
         turns in prop::collection::vec(drawn_turn(), 0..=10),
+        cut_line_count in 0..=2usize,
     ) {
         // The session reads each command from the text that it got last. The
         // drawn turns go anywhere, and the turns after them lead to `Report`,
@@ -1287,7 +1323,11 @@ proptest! {
         //    restart, and get the same text. A `start` is not run again, because
         //    it writes its step each time.
         // 5. We send calls that disagree with the run.
-        // 6. At `Report` the unit has every status of finished work.
+        // 6. At `Report` the unit has every status of finished work. We stop the
+        //    server and cut the drawn number of lines off the log, as a crash
+        //    after the step or after the finish leaves it. The last call run
+        //    again gives the same text and writes the lines that are missing.
+        // 7. Every other call gets the text on the finished unit.
         let work_items = &["a", "b", "c"][..work_item_count];
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
@@ -1358,14 +1398,48 @@ proptest! {
             run.check_disagreeing_calls()?;
         }
 
-        // 6. check the end
+        // 6. cut the end and repeat the last call
         prop_assert_eq!(&run.step, "report");
-        let unit = rt.block_on(run.logs.find_work_unit(&key_of("feed", 1))).unwrap().summary();
+        let u = key_of("feed", 1);
+        let last_call = run.recorded_step().call;
+        rt.block_on(join_all_tasks(run.logs.close()));
+        let lines = log_lines(data, &u);
+        let kept = lines[..lines.len() - cut_line_count].join("\n");
+        fs::write(work_unit_log_path(data, &u), kept + "\n").unwrap();
+        run.logs = started(&rt, data).0;
+        prop_assert_eq!(&run.call(&last_call).unwrap(), &run.text);
+        let kinds: Vec<_> = log_lines(data, &u)[lines.len() - 3..]
+            .iter()
+            .map(|l| {
+                let line: serde_json::Value = serde_json::from_str(l).unwrap();
+                line["kind"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        prop_assert_eq!(kinds, ["step_invoked", "work_unit_finished", "run_ended"]);
+        prop_assert_eq!(log_lines(data, &u).len(), lines.len());
+        let unit = rt.block_on(run.logs.find_work_unit(&u)).unwrap();
+        prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::Finished);
+        prop_assert_eq!(unit.unfinished_runs().count(), 0);
+        let unit = unit.summary();
         let merged: Vec<_> = unit.work_items.iter().map(|w| (w.slug.as_str(), w.status)).collect();
         let expected: Vec<_> = work_items.iter().map(|w| (*w, Some(WorkItemStatus::Merged))).collect();
         prop_assert_eq!(merged, expected);
         prop_assert_eq!(unit.brief_status, Some(BriefStatus::Planned));
         prop_assert_eq!(unit.lessons_status, Some(LessonsStatus::Recorded));
+
+        // 7. send other calls
+        let before = files_below(data);
+        for c in [
+            a_step_call("x", Some(1), "list", &[]),
+            a_step_call("x", Some(1), "report", &[("nothing", "v")]),
+        ] {
+            let answer = rt.block_on(run.logs.call_stage(c));
+            prop_assert!(
+                matches!(&answer, Err(StageCallError::Refused { text }) if *text == refused_in_finished(1)),
+                "{:?}", answer
+            );
+            prop_assert_eq!(files_below(data), before.clone());
+        }
         rt.block_on(join_all_tasks(run.logs.close()));
     }
 }
