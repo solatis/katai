@@ -169,8 +169,9 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
     ];
     for (name, options, variables, system_folders, expected) in rows {
         let combined = combine(options, variables);
-        // `read_overrides` would make each path absolute, which puts a drive
-        // before it on Windows. So the test hands on what `combine` returned.
+        // `path_overrides_from_options_and_variables` would make each path
+        // absolute, which puts a drive before it on Windows. So the test hands
+        // on what `combine` returned.
         let o = PathOverrides {
             home: combined.home,
             user_settings_file: combined.user_settings_file,

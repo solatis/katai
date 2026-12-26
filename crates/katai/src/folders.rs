@@ -220,7 +220,9 @@ fn make_absolute(p: &Path) -> Result<PathBuf, FoldersError> {
 /// Reads `KATAI_HOME` and `KATAI_CONFIG`, combines them with the values of
 /// `--home` and `--config`, and makes each absolute against the current
 /// folder. Fails with `Io` where the current folder cannot be read.
-pub fn read_overrides(options: RawPathOverrides) -> Result<PathOverrides, FoldersError> {
+pub fn path_overrides_from_options_and_variables(
+    options: RawPathOverrides,
+) -> Result<PathOverrides, FoldersError> {
     let variables = RawPathOverrides {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
         user_settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
@@ -309,9 +311,10 @@ pub fn katai_paths(
     // be one, as `~/.x/katai/config.yaml` inside `~/.x/katai`, and
     // `--config` can name a file inside it. The check compares the texts of
     // the paths and reads no disk. So it misses a link into the data
-    // folder, and on Linux and macOS a `..`, which `read_overrides` keeps.
-    // Only the user who names the path can cause that, and the user starts
-    // the server that reads the settings (ADR-7).
+    // folder, and on Linux and macOS a `..`, which
+    // `path_overrides_from_options_and_variables` keeps. Only the user who
+    // names the path can cause that, and the user starts the server that reads
+    // the settings (ADR-7).
     if user_settings_file.starts_with(&data_folder) {
         return Err(FoldersError::SettingsInsideData {
             user_settings_file,

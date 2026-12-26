@@ -6,7 +6,8 @@
 use super::*;
 use crate::event::tests::{copy_fixture, work_unit_of_feed};
 use crate::folders::{
-    RawPathOverrides, katai_paths, read_overrides, root_log_path, work_unit_log_path,
+    RawPathOverrides, katai_paths, path_overrides_from_options_and_variables, root_log_path,
+    work_unit_log_path,
 };
 use crate::settings::parse_user_settings;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
@@ -31,7 +32,11 @@ pub(crate) fn a_home(settings: &str) -> (TempDir, KataiPaths) {
         home: Some(tmp.path().to_path_buf()),
         user_settings_file: None,
     };
-    let f = katai_paths(&read_overrides(given).unwrap(), None).unwrap();
+    let f = katai_paths(
+        &path_overrides_from_options_and_variables(given).unwrap(),
+        None,
+    )
+    .unwrap();
     fs::write(f.user_settings_file(), settings).unwrap();
     (tmp, f)
 }

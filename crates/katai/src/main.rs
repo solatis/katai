@@ -132,7 +132,8 @@ use crate::client::{
 };
 use crate::event::AgentSession;
 use crate::folders::{
-    FoldersError, KataiPaths, RawPathOverrides, find_system_folders, katai_paths, read_overrides,
+    FoldersError, KataiPaths, RawPathOverrides, find_system_folders, katai_paths,
+    path_overrides_from_options_and_variables,
 };
 use crate::programs::{Git, escape_control_characters};
 use crate::server::{
@@ -146,7 +147,7 @@ struct Cli {
     /// The folder that katai keeps its data and its settings file below,
     /// in place of the folders of the system.
     // Every command takes `--home` and `--config` the same way, and passes
-    // them to `read_overrides` (ADR-7).
+    // them to `path_overrides_from_options_and_variables` (ADR-7).
     #[arg(long, global = true)]
     home: Option<PathBuf>,
     /// The settings file, in place of the one below the home or the
@@ -197,10 +198,13 @@ fn parse_assignment(text: &str) -> Result<(String, String), String> {
 }
 
 /// Finds katai's paths from the folders that `o` names, the variables
-/// `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails as `read_overrides`
-/// and `katai_paths` do.
+/// `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails as
+/// `path_overrides_from_options_and_variables` and `katai_paths` do.
 fn find_katai_paths(o: RawPathOverrides) -> Result<KataiPaths, FoldersError> {
-    katai_paths(&read_overrides(o)?, find_system_folders().as_ref())
+    katai_paths(
+        &path_overrides_from_options_and_variables(o)?,
+        find_system_folders().as_ref(),
+    )
 }
 
 /// Prints each of `warnings` as one line `warning: <text>` on stderr.
