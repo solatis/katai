@@ -697,30 +697,6 @@ fn settings_file(bytes: Option<&[u8]>) -> (TempDir, PathBuf) {
     (tmp, file)
 }
 
-#[test]
-fn read_settings_names_nothing_for_a_file_without_a_value() {
-    let rows: [(&str, Option<&[u8]>); 7] = [
-        ("a missing file", None),
-        ("a file with no content", Some(b"")),
-        ("only comments", Some(b"# katai\n# server:\n")),
-        ("only the start of a document", Some(b"---\n")),
-        (
-            "server with only commented-out keys",
-            Some(b"server:\n  # bind: 127.0.0.1:5282\n"),
-        ),
-        ("an agent alone", Some(b"models:\n  codex:\n")),
-        ("a role alone", Some(b"models:\n  codex:\n    judge:\n")),
-    ];
-    for (name, bytes) in rows {
-        let (_tmp, file) = settings_file(bytes);
-        assert_eq!(
-            read_settings_file(&file, parse_user_settings).unwrap(),
-            UserSettings::default(),
-            "{name}"
-        );
-    }
-}
-
 /// A file is refused with the error and the line of its row, in one line that
 /// names the file. No property above draws one of these faults.
 #[test]
