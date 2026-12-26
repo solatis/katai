@@ -215,33 +215,28 @@ proptest! {
     ) {
         // We change a drawn file by a drawn call, and check what the file
         // holds after it.
-        //
-        // 1. We write the drawn file, with a comment on a line above each key
-        //    and one beside its value. A missing file has no `.katai` either.
-        // 2. We set the new texts. Some equal the text of the file, and some
-        //    belong to a setting that the file does not have.
-        // 3. We hold the settings, the comments, the lines and the returned
-        //    changes against the draw. A line stays whole where the call does
-        //    not name its setting, or gives it the text that it has.
 
-        // 1. write the file
         let tmp = tempfile::tempdir().unwrap();
         let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(tmp.path()).unwrap());
         let path = repository_settings_path(&main_checkout);
         let exists = file.is_some();
         let file = file.unwrap_or_default();
+        // The drawn file has a comment on a line above each key and one
+        // beside its value.
         let comment_above = |name: &str| format!("# above {name}");
         let lines: Vec<String> = file
             .iter()
             .filter_map(|s| Some([comment_above(s.0), line_of_setting(s)?]))
             .flatten()
             .collect();
+        // A missing file has no `.katai` either.
         if exists {
             fs::create_dir(path.parent().unwrap()).unwrap();
             fs::write(&path, join_lines(&lines, "\n")).unwrap();
         }
 
-        // 2. set the new texts
+        // The call sets the new texts. Some equal the text of the file, and
+        // some belong to a setting that the file does not have.
         let assignments: Vec<_> = new_values
             .iter()
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
@@ -249,7 +244,7 @@ proptest! {
         let new = parse_setting_assignments(&assignments).unwrap();
         let changes = change_repository_settings(&main_checkout, &new).unwrap();
 
-        // 3. hold the file and the changes against the draw
+        // The settings of the file after the call are held against the draw.
         let mut expected = LayeredSettings::default();
         let old_values = file.iter().filter_map(|(n, _)| Some((*n, text_in_file(&file, n)?)));
         // The new values come last, so each replaces the old one of its setting.
@@ -263,6 +258,9 @@ proptest! {
 
         // A call without values makes no file where none was.
         let after = fs::read_to_string(&path).unwrap_or_default();
+        // The comments and the lines of the file are held against the draw.
+        // A line stays whole where the call does not name its setting, or
+        // gives it the text that it has.
         for s in &file {
             let (name, _) = s;
             let Some(line) = line_of_setting(s) else {
@@ -278,8 +276,8 @@ proptest! {
             }
         }
 
-        // The draw and the returned changes are both in the order of
-        // `ALL_SETTINGS`.
+        // The returned changes are held against the draw, and both are in the
+        // order of `ALL_SETTINGS`.
         let expected_changes: Vec<_> = new_values
             .iter()
             .map(|(name, text)| AppliedSettingChange {

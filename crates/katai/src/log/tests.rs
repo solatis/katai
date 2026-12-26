@@ -562,34 +562,7 @@ proptest! {
         // The test records the drawn events in the two logs of a data
         // folder, has the log of the unit refuse an event before them and
         // one more after them, and reads both logs back.
-        //
-        // 1. It makes the data folder. The log of one unit does not open
-        //    while the unit has no folder, and the failed open makes
-        //    nothing. The test then opens the root log and claims the
-        //    folder of that unit. The log of the next unit does not open
-        //    either, although only its own folder is missing by then, and
-        //    that open makes nothing. The test opens the log of the claimed
-        //    unit.
-        // 2. It appends to the unit's log, which holds no event, an event
-        //    that brings a file to a drawn place where the log cannot write
-        //    it. The log refuses the event, and the log's file gets no byte
-        //    of the event. The failed append took the log, so the test
-        //    opens it again.
-        // 3. It records each event through the `append` of its own log,
-        //    and checks after each that the log's end is the length of its
-        //    file. At a drawn index it reads and opens both logs again, as a
-        //    restart of the server does, and records the remaining events
-        //    in the logs that it then holds.
-        // 4. It appends to the unit's log, which holds the recorded events
-        //    of the unit, one more event that brings a file to the drawn
-        //    place. The log refuses that event too, and the log's file gets
-        //    no byte of that event.
-        // 5. It reads both logs once more and compares what they hold
-        //    with what each `append` returned. The log of the unit holds no
-        //    line of a refused event, and each file that lay in the unit's
-        //    folder before such an event holds its bytes.
 
-        // 1. open the two logs
         let tmp = TempDir::new().unwrap();
         let data = tmp.path().join("data");
         let u = work_unit_of_feed(1);
@@ -619,28 +592,34 @@ proptest! {
         prop_assert_eq!(paths_in(&work_units_folder(&data, &u.repository)), [folder.clone()]);
         let work_unit = read_and_open(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone())).unwrap().1;
 
-        // 2. append an event whose file cannot be written, before any event
-        // The log writes the files of an event before its line, so the log's
-        // file is as empty after the refused event as before it. No drawn
-        // file comes to lie at `before` or below it, because the name of a
-        // drawn folder has four letters at most.
+        // The unit's log, which holds no event, refuses an event that brings
+        // a file to a drawn place where the log cannot write it. The log
+        // writes the files of an event before its line, so the log's file
+        // is as empty after the refused event as before it. No drawn file
+        // comes to lie at `before` or below it, because the name of a drawn
+        // folder has four letters at most.
         let mut on_disk = Vec::new();
         append_refused(work_unit, &refused_file, "before", &mut on_disk)?;
         prop_assert_eq!(fs::read(work_unit_log_path(&data, &u)).unwrap(), b"");
+        // The failed append took the log, so the log is opened again.
         let mut work_unit = read_and_open(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone())).unwrap().1;
 
-        // 3. record each event
         // An index after the last event means that the logs are not opened
         // again before the end.
         let reopen_at = reopen.index(drawn.len() + 1);
         let (mut in_root, mut in_work_unit) = (Vec::new(), Vec::new());
         for (i, (event, origin, files)) in drawn.iter().enumerate() {
+            // At the drawn index both logs are read and opened again, as a
+            // restart of the server does, and the remaining events are
+            // recorded in the logs that the test then holds.
             if i == reopen_at {
                 let (root_opened, work_unit_opened) = open_both(&data, &u);
                 (root, work_unit) = (root_opened.1, work_unit_opened.1);
             }
-            // The match has no catch-all, so a new kind does not compile
-            // until this test records it through its log.
+            // Each event is recorded through the `append` of its own log,
+            // and after each the log's end is the length of its file. The
+            // match has no catch-all, so a new kind does not compile until
+            // this test records it through its log.
             let appended = match event.clone() {
                 // An event of the root log names no file, so
                 // its drawn files go unused.
@@ -671,14 +650,14 @@ proptest! {
             in_work_unit.push(r);
         }
 
-        // 4. append an event whose file cannot be written, after the events
-        // The log holds the same bytes after the refused event as before
-        // it. `after` is free for the same reason as `before`.
+        // The unit's log, which holds the recorded events of the unit,
+        // refuses one more event that brings a file to the drawn place. The
+        // log holds the same bytes after the refused event as before it.
+        // `after` is free for the same reason as `before`.
         let log_before = fs::read(work_unit.path()).unwrap();
         append_refused(work_unit, &refused_file, "after", &mut on_disk)?;
         prop_assert_eq!(fs::read(work_unit_log_path(&data, &u)).unwrap(), log_before);
 
-        // 5. read both logs back
         let ((root, _, root_truncation), (work_unit, _, work_unit_truncation)) = open_both(&data, &u);
         // An event of the root log names no file, and the append wrote each
         // file that an event of the unit's log names, so none is missing.
@@ -686,9 +665,13 @@ proptest! {
             (missing_files(&data, &root.events), missing_files(&folder, &work_unit.events)),
             (Vec::new(), Vec::new())
         );
+        // Both logs hold what each `append` returned. The log of the unit
+        // holds no line of a refused event.
         prop_assert_eq!(root.events, in_root);
         prop_assert_eq!(work_unit.events, in_work_unit);
         prop_assert_eq!((root_truncation, work_unit_truncation), (None, None));
+        // Each file that lay in the unit's folder before a refused event
+        // holds its bytes.
         for (path, bytes) in on_disk {
             prop_assert_eq!(fs::read(path.below(&folder)).unwrap(), bytes);
         }
@@ -714,19 +697,15 @@ fn a_work_unit_log() -> (TempDir, WorkUnitKey, OpenLog<WorkUnitLog>) {
 #[test]
 fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     // A file that was written for an event that was then refused takes
-    // its path. A failed append takes the log with it, so each further
-    // append opens the log again.
-    //
-    // 1. An event brings one path twice. Its first file is written before
-    //    the second is refused, and no event names it.
-    // 2. An event that brings the path again is refused.
+    // its path.
 
-    // 1. bring one path twice
     let (tmp, u, log) = a_work_unit_log();
     let brings = || EventFile::New {
         path: file_path("messages/b.md"),
         bytes: b"second".to_vec(),
     };
+    // An event brings one path twice. Its first file is written before
+    // the second is refused, and no event names it.
     let refused = log.append(
         WorkUnitStarted {},
         at_a_fixed_time(),
@@ -734,10 +713,11 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     );
     assert!(matches!(refused, Err(LogError::FileExists { .. })));
 
-    // 2. bring the path again
+    // A failed append takes the log with it, so the log is opened again.
     let log = read_and_open(&work_unit_log_path(tmp.path(), &u), WorkUnitLog(u))
         .unwrap()
         .1;
+    // An event that brings the path again is refused.
     let again = log.append(WorkUnitStarted {}, at_a_fixed_time(), vec![brings()]);
     assert!(matches!(again, Err(LogError::FileExists { .. })));
 }

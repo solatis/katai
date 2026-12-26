@@ -154,20 +154,9 @@ proptest! {
         line_end in drawn_line_end(),
         body in drawn_body(),
     ) {
-        // 1. We write a good header and read it. It gives the drawn values,
-        //    whatever whitespace stands around a value and whatever blank
-        //    lines stand around a line.
-        // 2. We put each drawn mistake into the good header. A wrong line takes
-        //    the place of the first line of its key, a second line goes
-        //    anywhere below that one, and any other line goes anywhere.
-        // 3. We take out every line of the missing keys.
-        // 4. We write the lines and give each error its line. A missing key is
-        //    reported last, at the line below the header, which is the heading
-        //    or, without one, the line after the last.
-        // 5. We read the text and compare the errors. Each one names its place
-        //    and prints no control character.
+        // The test reads a good header, and then the same header with the
+        // drawn mistakes in it and without the lines of the missing keys.
 
-        // 1. read the good header
         let values = [&branch, &base, &title];
         // `around` has the whitespace before and after the value of each line.
         // Half of the lines have the usual form, one space before the value
@@ -190,16 +179,21 @@ proptest! {
             base: BranchName::parse(&base).expect("a drawn base is a branch"),
             pr_title: FreeText::parse(&title).expect("a drawn title is a text"),
         };
+        // The good header gives the drawn values, whatever whitespace stands
+        // around a value and whatever blank lines stand around a line.
         prop_assert_eq!(parse_plan_header(&join_lines(&good, line_end)), Ok(header));
 
-        // 2. put the mistakes in
-        // `lines` keeps each line of the header beside the errors that it
-        // gives. A good line gives none.
+        // Each drawn mistake goes into the good header. `lines` keeps each
+        // line of the header beside the errors that it gives. A good line
+        // gives none.
         let mut lines: Vec<_> = good_lines.into_iter().map(|line| (line, Vec::new())).collect();
         let has_key = |line: &str, key: &str| line.split(':').next() == Some(key);
         for ((text, mut errors), place) in mistakes {
             let (_, key) = place_of(&mut errors[0]);
             let first = lines.iter().position(|(line, _)| has_key(line, key));
+            // A wrong line takes the place of the first line of its key, a
+            // second line goes anywhere below that one, and any other line
+            // goes anywhere.
             let above = match (&errors[0], first) {
                 (ParseError::WrongValue { .. }, Some(first)) => {
                     lines[first] = (text, errors);
@@ -211,10 +205,10 @@ proptest! {
             lines.insert(above + place.index(lines.len() + 1 - above), (text, errors));
         }
 
-        // 3. take the missing keys out
+        // Every line of the missing keys is taken out.
         lines.retain(|(line, _)| !missing.iter().any(|key| has_key(line, key)));
 
-        // 4. write the lines
+        // The lines are written, and each error gets its line.
         let mut texts = Vec::new();
         let mut expected = Vec::new();
         for ((text, errors), blank) in lines.into_iter().zip(&blank_lines) {
@@ -226,14 +220,16 @@ proptest! {
             }
         }
         texts.extend_from_slice(&blank_lines[9]);
+        // A missing key is reported last, at the line below the header, which
+        // is the heading or, without one, the line after the last.
         let line = texts.len() + 1;
         expected.extend(missing.iter().map(|&k| ParseError::MissingKey { key: k.to_owned(), line }));
         texts.extend(body);
 
-        // 5. read the text
         // A draw without a mistake reads, and then no error is expected.
         let errors = parse_plan_header(&join_lines(&texts, line_end)).err().unwrap_or_default();
         prop_assert_eq!(&errors, &expected);
+        // Each error names its place and prints no control character.
         for mut e in errors {
             let shown = e.to_string();
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
