@@ -99,6 +99,11 @@ A session is the pair of an agent and the agent's own id
   the event that it was let go, and then the other unit gets the event that
   binds it. Where the server ends between the two, the session holds no
   unit, and the command, which got no answer, is run again.
+- **Where the run of the unit that is left ends and the unit is archived**
+  ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)),
+  the event that it was let go comes after those two. Until then the session
+  holds the unit, so a `start` that is run again after a crash finds the unit
+  and writes what is missing.
 - **A clear is one event of the root log and then one event of the unit**,
   which binds the unit to the session that follows. Where the server ends in
   between, it writes the second event at its next start, if the earlier
@@ -132,6 +137,9 @@ A session is the pair of an agent and the agent's own id
   session.** Rejected after Codex's attack on the design: a waiting
   assignment is a state of its own that has to survive a restart, and a reply
   that an agent already holds can be called back in neither agent.
+- **The event that a unit was let go, before the end of its run and its
+  archiving.** Rejected by the session that wrote the record: after a crash
+  between them no session would hold the unit, and nothing would end its run.
 - **A clear as one event**, with the units that follow it worked out from the
   order of the numbers, which record 0005 held for an hour. Rejected after an
   attack: the log of a unit would not say who held it after a clear.

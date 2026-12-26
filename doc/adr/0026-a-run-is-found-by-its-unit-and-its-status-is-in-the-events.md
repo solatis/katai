@@ -84,6 +84,13 @@ builds where everything stands from them
   starts a run and makes the unit at once, with a number and no title, and
   the session titles it at the step where the work is understood
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+- **A run ends when another stage starts for its unit**, and not when its last
+  step is printed (owner, 2026-12-26, who picked "When the unit moves on").
+  His reason is that this "allows for any interactions with katai in between
+  the last step of a stage and the first step of the next stage to map to a
+  stage", and that it "ensures a stage is always open".
+- **The start of `setup` ends no run**, because the stage that led to it goes
+  on after it. A unit then has two unfinished runs.
 - **A seed whose run ends without a brief keeps its unit and its number**,
   and the program archives the unit when the run ends (owner, 2026-12-20).
   The unit then stands only among the archived units, until the owner takes
@@ -93,11 +100,16 @@ builds where everything stands from them
   means that the owner typed the skill of `setup` and no other stage led to
   it. That unit holds no work item. A post of the stage `setup` and a view
   name it by its number with `--work-unit`, and a `start` that names it is refused, as below.
-- **A seed run without a brief, and a run of `setup` typed alone, also end
-  before their last step when their session starts or picks up another
-  run**, as a session does after it was cleared, and the program archives
-  their unit (owner, 2026-12-20). Neither run ends when the session posts
-  into another unit or when the owner gives the session another unit.
+- **A seed run without a brief, and a run of `setup` typed alone, end when
+  their session starts or picks up another run**, as a session does after it
+  was cleared, and the program archives their unit (owner, 2026-12-20). No
+  other stage can start for such a unit, so nothing else ends them. Neither
+  run ends when the session posts into another unit or when the owner gives
+  the session another unit.
+- **The program knows such a unit by what it holds, and not by the name of
+  the stage**: it is in flight, holds a run and has no brief. A unit that
+  holds no run is that of a post outside a stage. It is not archived when its
+  session leaves it, and its replies wait.
 - **A seed whose run ended without a brief is no work in flight and no
   unfinished seed.** An unfinished seed is a seed run without a brief that
   has not ended.
@@ -108,6 +120,11 @@ builds where everything stands from them
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 - **A `start` of a stage that names the unit of `setup` typed alone is
   refused.**
+- **A `start` of a stage that names a finished unit is refused.** Nothing is
+  left to do in it, and new work gets a unit of its own. A unit is finished
+  once its log says so, and not where its statuses alone do
+  ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)). So a
+  merge that stopped before its last step is still picked up.
 - **A seed's `start` that names an archived seed unit without a brief begins
   a new seed run there** and takes the unit back from the archived units.
 - **A `setup` that the `start` of another stage led to runs in that stage's
@@ -164,6 +181,10 @@ builds where everything stands from them
   names it to the session.** Rejected by the owner (2026-12-22). What he
   gives up: a cleared session no longer learns of the seed that it left,
   unless the owner tells it in words.
+- **A run that ends when its last step is printed.** Rejected by the owner
+  (2026-12-26): what a session does after that step would belong to no stage.
+- **A command by which a session reports that its run ended.** Rejected by the
+  session that wrote the record, because a session can forget it.
 - **"Issue" for the piece of a unit that gets one plan and one pull request,
   and "item" for its entry in the tracker.** Rejected by the owner on
   2026-12-17: "i don't think that's particularly the right term, because
@@ -211,6 +232,12 @@ builds where everything stands from them
   lessons. This record moves the states out of the files and renames one of
   those lines, `Review channel:`, to `Messages:`. Asked, he picked the
   program as the home of the state (owner, 2026-12-08).
+- Between two stages, a unit shows the last step of the earlier one, because
+  its run has not ended.
+- A `start` that names no unit makes a new unit each time, also where it is
+  run again because its answer was lost. Where the first one took its unit
+  and began its run, the second one ends that run and the program archives
+  the unit.
 - Two seeds in one checkout each have a unit and a run of their own, where
   the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id that

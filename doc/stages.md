@@ -107,18 +107,22 @@ it up. Only a session types it. It computes the first step from the status
 of the unit that `--work-unit` names, its files and its events:
 
 - Without `--work-unit`, the seed starts a run and makes its unit at once,
-  as a numbered unit with no title. A seed that ends without a brief
-  keeps its unit, and the program archives it. `setup` typed alone
-  makes a unit in the same way, which the program archives when its run
-  ends, and a `setup` that another stage led to runs in that stage's
-  unit. A seed run without a brief, and a run of `setup` typed alone,
-  also end when their session starts or picks up another run. A seed's
-  `start` with `--work-unit` takes up the seed of that unit. A later stage's
-  `start` without `--work-unit` is an error of the call. No `start` finds a
-  unit that waits or offers a list of them.
+  as a numbered unit with no title. `setup` typed alone makes a unit in the
+  same way, and a `setup` that another stage led to runs in that stage's
+  unit. A seed's `start` with `--work-unit` takes up the seed of that unit. A
+  later stage's `start` without `--work-unit` is an error of the call. No
+  `start` finds a unit that waits or offers a list of them.
+- It ends the unfinished runs of the other stages in its unit. A run goes on
+  after its last step until then, so what a session does between two stages
+  belongs to the earlier one. Only the `start` of `setup` ends no run, because
+  the stage that led to it goes on afterwards.
+- It makes the session let go of the unit that it held before. Where that is
+  the unit of a seed without a brief or of `setup` typed alone, its run ends
+  and the program archives it.
 - Where the stage cannot run, it refuses with a template of its refusals,
-  which gives the reason and the stage that the unit waits for. A refusal
-  is not a step.
+  which gives the reason and the stage that the unit waits for. A finished
+  unit and the unit of `setup` typed alone take no stage, and a text that all
+  stages share says so. A refusal is not a step.
 - Where a setting that is asked at `setup` is missing, it runs `setup`
   first. It records the start of its own run before that of `setup`, so
   the events of a unit that a seed made show the seed's run while `setup`
