@@ -556,15 +556,16 @@ pub trait KindVersion: DeserializeOwned {
     type Previous: KindVersion + Into<Self>;
 }
 
-/// The version before a kind's first version, which no line holds. It has
-/// no value, so no conversion into a first version ever runs.
+/// The version before a kind's first version, which no katai writes. It has
+/// no value, so no data reads as it, and no conversion into a first version
+/// ever runs.
 #[derive(Deserialize)]
 pub enum NoPreviousVersion {}
 
 impl KindVersion for NoPreviousVersion {
-    // The trait asks for a number. No read compares a line with it,
-    // because the walk stops at a first version. The version before the
-    // first keeps the chain counting down by one.
+    // The version before the first keeps the chain counting down by one. It
+    // is the lowest number that `v` can hold, so the walk of `read_newest`
+    // ends at this type.
     const VERSION: u32 = FIRST_VERSION - 1;
     type Previous = Self;
 }
@@ -616,17 +617,12 @@ pub enum LineError {
         kind: &'static str,
         version: u32,
     },
-    /// The line names a version of its kind below the first version, which
-    /// no katai writes, so the kind has no type to read it as.
-    VersionBelowFirst {
-        kind: &'static str,
-        version: u32,
-    },
     /// A line of the root log names files, which only a
     /// unit's event does.
     FilesInRootLog,
     /// The object under `data` is not the data of the line's kind at the
-    /// line's version.
+    /// line's version. No object is the data of a version below the first,
+    /// which no katai writes.
     NotTheKindsData {
         kind: &'static str,
         version: u32,
@@ -654,10 +650,6 @@ impl fmt::Display for LineError {
                 f,
                 "version {version} of the kind `{kind}` is newer than this katai knows"
             ),
-            Self::VersionBelowFirst { kind, version } => write!(
-                f,
-                "version {version} of the kind `{kind}` comes before its first version"
-            ),
             Self::FilesInRootLog => write!(f, "the line names files, and it lies in the root log"),
             Self::NotTheKindsData {
                 kind,
@@ -679,7 +671,6 @@ impl Error for LineError {
             | Self::UnknownKind { .. }
             | Self::KindInWrongLog { .. }
             | Self::NewerVersion { .. }
-            | Self::VersionBelowFirst { .. }
             | Self::FilesInRootLog => None,
         }
     }
@@ -687,9 +678,9 @@ impl Error for LineError {
 
 /// Reads `data`, which a line of the kind `kind` holds at the version `v`,
 /// as the newest version `V` of that kind. Fails with `NewerVersion` where
-/// `v` is above `V`'s version, with `VersionBelowFirst` where `v` is below
-/// the first version, and with `NotTheKindsData` where `data` is not the
-/// data of version `v`.
+/// `v` is above `V`'s version, and with `NotTheKindsData` where `data` is
+/// not the data of version `v`. No data is that of a version below the
+/// first.
 pub(crate) fn read_newest<V: KindVersion>(
     kind: &'static str,
     v: u32,
@@ -709,14 +700,11 @@ pub(crate) fn read_newest<V: KindVersion>(
                 source,
             }
         }),
-        // Below the first version the chain has no type to read the line
-        // as, so the walk stops here and never reads `NoPreviousVersion`.
-        Ordering::Less if V::VERSION <= FIRST_VERSION => {
-            Err(LineError::VersionBelowFirst { kind, version: v })
-        }
         // Reads the line as the version before `V` and converts the result
         // one version up, so a line of version 1 read as version 3 passes
-        // through version 2.
+        // through version 2. A line of a version below the first walks down
+        // to `NoPreviousVersion`, whose version is 0. That call takes the
+        // `Equal` arm, and its read fails, because the type has no value.
         Ordering::Less => read_newest::<V::Previous>(kind, v, data).map(Into::into),
     }
 }

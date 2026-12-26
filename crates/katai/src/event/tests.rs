@@ -316,7 +316,6 @@ enum LineErrorKind {
     UnknownKind,
     KindInWrongLog,
     NewerVersion,
-    VersionBelowFirst,
     FilesInRootLog,
     NotTheKindsData,
 }
@@ -328,7 +327,6 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
         LineError::UnknownKind { .. } => LineErrorKind::UnknownKind,
         LineError::KindInWrongLog { .. } => LineErrorKind::KindInWrongLog,
         LineError::NewerVersion { .. } => LineErrorKind::NewerVersion,
-        LineError::VersionBelowFirst { .. } => LineErrorKind::VersionBelowFirst,
         LineError::FilesInRootLog => LineErrorKind::FilesInRootLog,
         LineError::NotTheKindsData { .. } => LineErrorKind::NotTheKindsData,
     }
@@ -492,7 +490,7 @@ fn lines_with_a_wrong_kind(line: &Value, unknown_kind: &str, above: u64) -> Vec<
             LineErrorKind::UnknownKind,
         ),
         ("v", Value::from(newer), LineErrorKind::NewerVersion),
-        ("v", Value::from(0), LineErrorKind::VersionBelowFirst),
+        ("v", Value::from(0), LineErrorKind::NotTheKindsData),
     ]
     .into_iter()
     .map(|(field, value, expected)| {
@@ -1136,7 +1134,7 @@ proptest! {
         // conversion that drops or changes a field fails here.
         let unlabelled = Tally { total, label: String::new() };
         let labelled = || Tally { total, label: label.clone() };
-        prop_assert_eq!(read_newest::<Tally>(TALLY, 1, v1).unwrap(), unlabelled);
+        prop_assert_eq!(read_newest::<Tally>(TALLY, 1, v1.clone()).unwrap(), unlabelled);
         prop_assert_eq!(read_newest::<Tally>(TALLY, 2, v2.clone()).unwrap(), labelled());
         prop_assert_eq!(read_newest::<Tally>(TALLY, 3, v3).unwrap(), labelled());
         // Each refusal carries the version that the line named.
@@ -1146,10 +1144,12 @@ proptest! {
             "{:?}",
             refused_newer
         );
-        // Version 0 is the only version below the first.
-        let refused_below = read_newest::<Tally>(TALLY, 0, v2.clone()).unwrap_err();
+        // Version 0 is the only version below the first. The line holds the
+        // data of version 1, so a read that took version 0 for the first
+        // version would give a `Tally`.
+        let refused_below = read_newest::<Tally>(TALLY, 0, v1).unwrap_err();
         prop_assert!(
-            matches!(&refused_below, LineError::VersionBelowFirst { version: 0, .. }),
+            matches!(&refused_below, LineError::NotTheKindsData { version: 0, .. }),
             "{:?}",
             refused_below
         );

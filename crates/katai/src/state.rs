@@ -834,10 +834,9 @@ fn with_work_unit(
                 source,
             });
         }
-        // An unknown kind, a version below the first, or a log that cannot
-        // be read, truncated or opened. ADR-5 stops a start only for a newer
-        // version of a kind, so that the user runs the newer katai, which
-        // reads the unit.
+        // An unknown kind, or a log that cannot be read, truncated or opened.
+        // ADR-5 stops a start only for a newer version of a kind, so that
+        // the user runs the newer katai, which reads the unit.
         WorkUnitLoad::Failed(LogLoadError { error, missing }) => {
             l.work_units.insert(u, Err(Arc::new(error)));
             // The files that a read found missing are still reported.
