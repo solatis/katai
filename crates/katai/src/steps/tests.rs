@@ -1348,6 +1348,7 @@ enum BrokenStep {
 /// `NotBuilt`, whose transition its content leaves out. The text of
 /// `AsksForModel` holds a defect too. The stage's repository state is the
 /// initial step of a run, and its list of keys names `word` twice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");

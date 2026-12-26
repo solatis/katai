@@ -256,6 +256,7 @@ const START_AT_OPTIONS: &[CommandOption] = &[
 ];
 
 /// The test stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TestStage;
 
 /// Returns run state that holds only work item `i`.

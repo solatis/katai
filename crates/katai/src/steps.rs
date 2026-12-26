@@ -505,7 +505,10 @@ pub struct WorkUnitUpdate {
 /// engine requires no repository. Only `derive_work_unit_update` is given a
 /// unit, and the step engine never calls it, so a stage that runs without a
 /// unit keeps its default.
-pub trait StageDefinition: Sized + 'static {
+// The types that take the stage as a parameter, such as `Target`, derive
+// their traits, and a derive requires its trait of each parameter, so the
+// stage type is `Copy`, `Eq` and `Debug`.
+pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     // Both types cross threads, because the server serves a call of a stage
     // in a task of its own.
     type Step: Copy + Eq + fmt::Debug + Send + Sync + 'static;
@@ -660,42 +663,11 @@ pub struct StepDefinition<S: StageDefinition> {
 }
 
 /// Where a call leads: a step of the stage, or `start`, which starts a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target<S: StageDefinition> {
     Step(S::Step),
     Start,
 }
-
-// A derive would require the stage type `S` itself to be `Clone`, `Debug`
-// and `PartialEq`, and `StageDefinition` does not ask for them, so these
-// impls bound only `S::Step`.
-impl<S: StageDefinition> Clone for Target<S> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<S: StageDefinition> Copy for Target<S> {}
-
-impl<S: StageDefinition> fmt::Debug for Target<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Step(s) => f.debug_tuple("Step").field(s).finish(),
-            Self::Start => f.write_str("Start"),
-        }
-    }
-}
-
-impl<S: StageDefinition> PartialEq for Target<S> {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Step(a), Self::Step(b)) => a == b,
-            (Self::Start, Self::Start) => true,
-            _ => false,
-        }
-    }
-}
-
-impl<S: StageDefinition> Eq for Target<S> {}
 
 /// Returns the text of template `t` with its values filled in.
 ///
@@ -763,29 +735,13 @@ pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
 /// of a step (ADR-10).
 /// A refusal is no step and has no step definition. It has one text and the
 /// commands with which the session can go on.
+#[derive(Debug, PartialEq)]
 pub struct Refusal<S: StageDefinition> {
     /// The finished text, which gives the reason.
     pub text: String,
     /// The commands with which the session can go on. The text does not list
     /// them.
     pub next: Vec<NextCommand<S>>,
-}
-
-// `Debug` and `PartialEq` of `Refusal` are written by hand for the reason
-// that the impls of `Target` give.
-impl<S: StageDefinition> fmt::Debug for Refusal<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Refusal")
-            .field("text", &self.text)
-            .field("next", &self.next)
-            .finish()
-    }
-}
-
-impl<S: StageDefinition> PartialEq for Refusal<S> {
-    fn eq(&self, other: &Self) -> bool {
-        self.text == other.text && self.next == other.next
-    }
 }
 
 /// The text of the refusal of a call that the run's step does not offer,
@@ -1177,39 +1133,11 @@ fn fill_options<S: StageDefinition>(
 
 /// The command of one transition that the run offers: its label, the step
 /// that it leads to after the skipped steps, or `start`, and its options.
+#[derive(Clone, Debug, PartialEq)]
 pub struct NextCommand<S: StageDefinition> {
     pub label: &'static str,
     pub target: Target<S>,
     pub options: Vec<NextOption>,
-}
-
-// `Clone`, `Debug` and `PartialEq` of `NextCommand`, and the impls of
-// `StepContent`, are written by hand for the reason that the impls of
-// `Target` give.
-impl<S: StageDefinition> Clone for NextCommand<S> {
-    fn clone(&self) -> Self {
-        Self {
-            label: self.label,
-            target: self.target,
-            options: self.options.clone(),
-        }
-    }
-}
-
-impl<S: StageDefinition> fmt::Debug for NextCommand<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("NextCommand")
-            .field("label", &self.label)
-            .field("target", &self.target)
-            .field("options", &self.options)
-            .finish()
-    }
-}
-
-impl<S: StageDefinition> PartialEq for NextCommand<S> {
-    fn eq(&self, other: &Self) -> bool {
-        self.label == other.label && self.target == other.target && self.options == other.options
-    }
 }
 
 /// Returns the name and the text of each option that command `c` filled.
@@ -1356,26 +1284,10 @@ pub enum Arrival {
 
 /// What a call answers where the stage does not refuse it: the step that
 /// the call prints, and which way the call took.
+#[derive(Debug, PartialEq)]
 pub struct Answer<S: StageDefinition> {
     pub step: S::Step,
     pub arrival: Arrival,
-}
-
-// `Debug` and `PartialEq` of `Answer` are written by hand for the reason that
-// the impls of `Target` give.
-impl<S: StageDefinition> fmt::Debug for Answer<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Answer")
-            .field("step", &self.step)
-            .field("arrival", &self.arrival)
-            .finish()
-    }
-}
-
-impl<S: StageDefinition> PartialEq for Answer<S> {
-    fn eq(&self, other: &Self) -> bool {
-        self.step == other.step && self.arrival == other.arrival
-    }
 }
 
 /// The step that a run is at, with the commands that the run offers there,
@@ -1385,6 +1297,7 @@ impl<S: StageDefinition> PartialEq for Answer<S> {
 /// The run state of a call of `start` is another one. It holds the options of
 /// that call and what the stage derives from them, and it can lack the work
 /// item, so `content` can panic when it gets that state for `step`.
+#[derive(Clone, Copy)]
 pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
@@ -1393,16 +1306,6 @@ pub struct CurrentStep<'a, S: StageDefinition> {
     /// The commands to itself that this step printed, as its event holds them.
     pub commands_to_itself: &'a [StepCall],
 }
-
-// `Clone` and `Copy` of `CurrentStep` are written by hand for the reason that
-// the impls of `Target` give.
-impl<S: StageDefinition> Clone for CurrentStep<'_, S> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<S: StageDefinition> Copy for CurrentStep<'_, S> {}
 
 /// Returns the option `name` with the value `text` as a command line carries
 /// it, as `--selection 'a and b'`, with the value quoted for a POSIX shell.
@@ -1632,26 +1535,11 @@ fn next_command<S: StageDefinition>(
 /// the order in which a session reads them, and the command of each
 /// transition that the run offers, in the order of the definition's
 /// transitions.
+#[derive(Debug, PartialEq)]
 pub struct StepContent<S: StageDefinition> {
     pub title: &'static str,
     pub texts: Vec<String>,
     pub next: Vec<NextCommand<S>>,
-}
-
-impl<S: StageDefinition> fmt::Debug for StepContent<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("StepContent")
-            .field("title", &self.title)
-            .field("texts", &self.texts)
-            .field("next", &self.next)
-            .finish()
-    }
-}
-
-impl<S: StageDefinition> PartialEq for StepContent<S> {
-    fn eq(&self, other: &Self) -> bool {
-        self.title == other.title && self.texts == other.texts && self.next == other.next
-    }
 }
 
 /// Returns the content of step `s` for the context: its title, its own texts

@@ -35,6 +35,7 @@ use tokio::task::JoinSet;
 /// A stage with one step and no transition. The text of the step names the
 /// capabilities that the stage was given. The one named `setup` makes a unit,
 /// and the one named `later` makes none, as the later stages of the workflow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PlainStage<const IS_SETUP: bool>;
 
 type Setup = PlainStage<true>;
