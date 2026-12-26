@@ -1,8 +1,10 @@
 # The rules of the source
 
-- Before you change the append of `log.rs`, read `running/README.md`. The
-  log's writer runs the append, and that file says where a check of an
-  event goes.
+- Before you change the append of `log.rs`, what a call of a stage checks in
+  `stage_calls.rs`, or which calls wait for each other in
+  `stage_calls/queue.rs`, read `running/README.md`. The log's writer runs the
+  append, and that file says where a check of an event goes and when a
+  command waits for its turn before it checks.
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their

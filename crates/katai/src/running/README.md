@@ -21,12 +21,12 @@
   are then written, also where the first one should have made the check
   refuse the second. For example, two starts of a stage both find no run, and
   both begin one. So a command that writes what it checked waits for its turn
-  before it checks, as `call_stage` in `stage_calls.rs` does. A command needs
-  no turn where a second copy of its one event does no harm.
+  before it checks, as `call_stage` in `src/stage_calls.rs` does. A command
+  needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/running.rs`, `writer.rs`, `messages.rs`,
-`stage_calls.rs` and `stage_call_queue.rs` describe what each does under this
-rule, so a change of the rule changes them too.
+`src/stage_calls.rs` and `src/stage_calls/queue.rs` describe what each does
+under this rule, so a change of the rule changes them too.
 
 ## Report a new state before you publish its offset
 

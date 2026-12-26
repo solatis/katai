@@ -44,7 +44,7 @@ use tokio::runtime::Runtime;
 /// Loads the logs of `data` and starts the running logs on them, in the
 /// context of `rt`, which spawns their tasks. Returns them with the receiver of
 /// the notice that a task panicked, which a test keeps so that it stays open.
-pub(super) fn started(
+pub(crate) fn started(
     rt: &Runtime,
     data: &Path,
 ) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
@@ -55,7 +55,7 @@ pub(super) fn started(
 
 /// Returns what the caller of an append knows of an event in these tests:
 /// a fixed time, and no session, folder or cause.
-pub(super) fn an_origin() -> Origin {
+pub(crate) fn an_origin() -> Origin {
     Origin {
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         agent: None,

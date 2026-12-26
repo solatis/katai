@@ -253,9 +253,9 @@ pub struct CommandOption {
 }
 
 /// Why what a session's call sent is wrong. The step engine finds every case but
-/// `MissingWorkUnit`, which the running logs find. Each case carries the name
-/// that caused it, or the stage where the unit is missing, and the value where
-/// the call sent one.
+/// `MissingWorkUnit`, which the code that serves a call of a stage finds
+/// (`src/stage_calls.rs`). Each case carries the name that caused it, or the
+/// stage where the unit is missing, and the value where the call sent one.
 /// `format::format_call_error` gives the text that the session reads.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {

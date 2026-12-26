@@ -1,14 +1,15 @@
 // Temporary: some modules below have items that no command uses yet, such as
 // the function that looks a setting up. Each such module carries a pair of
 // attributes that allows its dead code, and the reason in the pair says what
-// the module waits for. The module `running`, which holds the event logs of a
-// running server, is in use, and only some of its items wait: the functions
-// that call a stage or list the units, and the error of a call. Each of them
-// carries an attribute of its own that expects dead code outside the tests, in
-// `src/running.rs` and `src/running/stage_calls.rs`. When a command uses the
-// last waiting item under an `expect`, the compiler warns that the `expect`
-// finds no dead code. Clippy's `-D warnings` then fails the build until the
-// attributes are removed.
+// the module waits for. In two modules that are in use, only some items wait.
+// In `running`, which holds the event logs of a running server, that is the
+// function that lists the units. In `stage_calls`, whose queue the running
+// logs start, it is the function that calls a stage and the error of a call.
+// Each of them carries an attribute of its own that expects dead code outside
+// the tests, in `src/running.rs` and `src/stage_calls.rs`. When a command uses
+// the last waiting item under an `expect`, the compiler warns that the
+// `expect` finds no dead code. Clippy's `-D warnings` then fails the build
+// until the attributes are removed.
 #[cfg_attr(
     not(test),
     expect(
@@ -79,6 +80,7 @@ mod setting_sources;
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
 mod slug;
+mod stage_calls;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command looks a setting up yet")

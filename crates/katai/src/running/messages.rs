@@ -1,11 +1,11 @@
 //! What the running logs and their tasks share: the errors of an append, the
 //! messages to a writer, to a projection, to the unit starter and to the
-//! index of the units, the permit of a call of a stage, the status that a
-//! projection publishes, the channels of a writer and of a projection, the
-//! warning that a writer ends with, the spawn of a task with the guard that
-//! reports its panic, the wait for a task, the run of a blocking call, the
-//! sending of a message with a reply, and the join of the tasks. It uses no
-//! task and not the running logs, so the dependencies point one way (ADR-17).
+//! index of the units, the status that a projection publishes, the channels
+//! of a writer and of a projection, the warning that a writer ends with, the
+//! spawn of a task with the guard that reports its panic, the wait for a
+//! task, the run of a blocking call, the sending of a message with a reply,
+//! and the join of the tasks. It uses no task and not the running logs, so
+//! the dependencies point one way (ADR-17).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -161,12 +161,6 @@ pub enum WorkUnitIndexMessage {
         reply: oneshot::Sender<Vec<WorkUnitKey>>,
     },
 }
-
-/// The turn of one call of a stage. The next call gets its turn once this one
-/// is dropped, also where the call panicked.
-pub struct StageCallPermit(
-    #[expect(dead_code, reason = "the sender acts only when it drops")] pub oneshot::Sender<()>,
-);
 
 /// The warning that the writer of the log at `path` leaves for the user
 /// when it ends and the log may still hold bytes of a failed write. After

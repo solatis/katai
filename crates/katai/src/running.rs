@@ -28,8 +28,6 @@
 
 pub mod messages;
 mod projection;
-mod stage_call_queue;
-pub mod stage_calls;
 mod work_unit_index;
 mod writer;
 
@@ -46,22 +44,22 @@ use crate::event::{
 };
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, LogError, OpenLog, Origin};
+use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
 use crate::state::{
     Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
     WorkUnitSummary, claim_work_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, OnFoldFn, ProjectionChannels, ProjectionStatus, QueryMessage,
-    StageCallPermit, StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage, WriteFn,
-    WriterChannels, query, request_reply, run_blocking, spawn_guarded,
+    StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage, WriteFn, WriterChannels, query,
+    request_reply, run_blocking, spawn_guarded,
 };
 use projection::run_projection;
-use stage_call_queue::run_stage_call_queue;
 use work_unit_index::run_work_unit_index;
 use writer::run_writer;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The handles of one log while the server runs: the writer's mailbox, the
 /// projection's mailbox and the status the projection publishes. Every

@@ -19,8 +19,6 @@ use std::sync::Arc;
 
 use jiff::Timestamp;
 
-use super::RunningLogs;
-use super::messages::{AppendError, await_task, request_reply, run_blocking};
 use crate::adapter::Capability;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
@@ -31,6 +29,8 @@ use crate::folders::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, Origin};
+use crate::running::RunningLogs;
+use crate::running::messages::{AppendError, await_task, request_reply, run_blocking};
 use crate::slug::Slug;
 use crate::state::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::steps::format::{
@@ -47,6 +47,7 @@ use crate::workflow::{
     current_stage, ends_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
 };
 
+pub mod queue;
 #[cfg(test)]
 mod tests;
 

@@ -2,7 +2,6 @@
 //! temporary data folder. The starts are of the test stage and of `PlainStage`,
 //! and the calls of a step are of the test stage.
 
-use super::super::tests::{an_origin, started};
 use super::*;
 use crate::adapter::Capability;
 use crate::event::tests::checkout_path_of;
@@ -11,6 +10,7 @@ use crate::event::{
 };
 use crate::folders::work_unit_log_path;
 use crate::running::messages::join_all_tasks;
+use crate::running::tests::{an_origin, started};
 use crate::stage_settings::{LayeredSettings, SettingDefinition};
 use crate::state::tests::CASES_ON_DISK;
 use crate::steps::format::format_unreadable_run;

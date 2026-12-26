@@ -3,7 +3,13 @@
 
 use tokio::sync::{mpsc, oneshot};
 
-use super::messages::{StageCallPermit, TruncateFailed};
+use crate::running::messages::TruncateFailed;
+
+/// The turn of one call of a stage. The next call gets its turn once this one
+/// is dropped, also where the call panicked.
+pub struct StageCallPermit(
+    #[expect(dead_code, reason = "the sender acts only when it drops")] pub oneshot::Sender<()>,
+);
 
 /// Keeps the waiting line of the calls of stages. The next call begins only
 /// when the one before it is done. So no two calls both see that a unit has no
