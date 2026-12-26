@@ -375,6 +375,128 @@ fn base_branch_from(s: SettingSources) -> Option<String> {
     text_of_setting(&load_settings(s).unwrap(), &BASE_BRANCH)
 }
 
+/// Checks that a lookup from `s` finds the base branch `base`, the merge style
+/// `style` and `models`, the models of the roles explore, trace, judge and
+/// developer in this order, each as text.
+#[track_caller]
+fn assert_found(
+    s: SettingSources,
+    base: Option<&str>,
+    style: Option<&str>,
+    models: [Option<&str>; 4],
+) {
+    let settings = load_settings(s).unwrap();
+    assert_eq!(text_of_setting(&settings, &BASE_BRANCH).as_deref(), base);
+    assert_eq!(text_of_setting(&settings, &MERGE_STYLE).as_deref(), style);
+    let found = [EXPLORE_MODEL, TRACE_MODEL, JUDGE_MODEL, DEVELOPER_MODEL]
+        .map(|key| text_of_setting(&settings, &key));
+    assert_eq!(found.each_ref().map(Option::as_deref), models);
+}
+
+#[test]
+fn a_lookup_finds_the_value_of_each_scope_the_models_of_the_calling_agent_and_an_edit_by_hand() {
+    let scratch = Scratch::new();
+    let repository_text =
+        |style: &str| format!("base_branch: of-the-repository\nmerge_style: {style}\n");
+
+    // No file gives no value.
+    assert_found(scratch.sources(), None, None, [None; 4]);
+
+    // The repository's file gives its values, and an edit of the file holds
+    // at the next lookup. The first edit makes the file longer. The second
+    // keeps its length, as those of the plan and of the user's file below do.
+    // A lookup that took a file for unchanged while its size is the same, or
+    // that read it only up to its first length, would not find the new value.
+    let of_repository = Some("of-the-repository");
+    fs::write(&scratch.repository_file, repository_text("squash")).unwrap();
+    assert_found(scratch.sources(), of_repository, Some("squash"), [None; 4]);
+    fs::write(&scratch.repository_file, repository_text("fast-forward")).unwrap();
+    let style = Some("fast-forward");
+    assert_found(scratch.sources(), of_repository, style, [None; 4]);
+    fs::write(&scratch.repository_file, repository_text("merge-commit")).unwrap();
+    let style = Some("merge-commit");
+    assert_found(scratch.sources(), of_repository, style, [None; 4]);
+
+    // The unit's values come from no file. The caller hands them in, and they
+    // win over those of the repository.
+    let with_unit = || {
+        let mut work_unit_settings = LayeredSettings::default();
+        let unit = SettingScope::WorkUnit;
+        work_unit_settings
+            .parse_and_insert(unit, BASE_BRANCH.untyped_key(), "of-the-unit")
+            .unwrap();
+        SettingSources {
+            work_unit_settings,
+            ..scratch.sources()
+        }
+    };
+    assert_found(with_unit(), Some("of-the-unit"), style, [None; 4]);
+
+    // The plan of the work item wins over the unit and the repository, and
+    // an edit of the plan holds.
+    let with_unit_and_plan = || SettingSources {
+        plan_file: Some(&scratch.plan_file),
+        ..with_unit()
+    };
+    fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
+    assert_found(with_unit_and_plan(), Some("main"), style, [None; 4]);
+    fs::write(&scratch.plan_file, plan_with_base("next")).unwrap();
+    assert_found(with_unit_and_plan(), Some("next"), style, [None; 4]);
+
+    // The user's file gives the models of the calling agent, and none of
+    // those that it names for another agent.
+    let user_text = "\
+models:
+  claude-code:
+    explore: {model: a}
+    trace: {model: b, effort: low}
+    judge: {model: c}
+    developer: {model: d}
+  codex:
+    judge: {model: e}
+";
+    fs::write(&scratch.user_file, user_text).unwrap();
+    // `b low` is how `RoleModel::to_text` writes the model `b` with the
+    // effort `low`.
+    let models = [Some("a"), Some("b low"), Some("c"), Some("d")];
+    assert_found(with_unit_and_plan(), Some("next"), style, models);
+    let of_codex = SettingSources {
+        coding_agent: find_agent_by_name("codex"),
+        ..with_unit_and_plan()
+    };
+    assert_found(of_codex, Some("next"), style, [None, None, Some("e"), None]);
+
+    // An edit of one model holds at the next lookup too.
+    let edited = user_text.replace("model: c", "model: x");
+    fs::write(&scratch.user_file, edited).unwrap();
+    let models = [Some("a"), Some("b low"), Some("x"), Some("d")];
+    assert_found(with_unit_and_plan(), Some("next"), style, models);
+
+    // Each source gives its values without the others. The plan needs no
+    // value of the unit, and an edit of the plan and of the user's file holds
+    // without one.
+    assert_found(scratch.sources_with_plan(), Some("next"), style, models);
+    fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
+    fs::write(&scratch.user_file, user_text).unwrap();
+    let models = [Some("a"), Some("b low"), Some("c"), Some("d")];
+    assert_found(scratch.sources_with_plan(), Some("main"), style, models);
+
+    // A repository's file that names no base branch gives its merge style.
+    fs::write(&scratch.repository_file, "merge_style: squash\n").unwrap();
+    let style = Some("squash");
+    assert_found(scratch.sources_with_plan(), Some("main"), style, models);
+    // The merge style and the models need no plan.
+    assert_found(scratch.sources(), None, style, models);
+    // The user's file alone gives the models, for a session of each agent.
+    fs::remove_file(&scratch.repository_file).unwrap();
+    assert_found(scratch.sources(), None, None, models);
+    let of_codex = SettingSources {
+        coding_agent: find_agent_by_name("codex"),
+        ..scratch.sources()
+    };
+    assert_found(of_codex, None, None, [None, None, Some("e"), None]);
+}
+
 #[test]
 fn each_scope_gives_its_value_from_its_file() {
     let scratch = Scratch::new();
