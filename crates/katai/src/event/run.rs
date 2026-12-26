@@ -105,9 +105,9 @@ pub struct StepInvoked {
     /// The call that led to the step.
     pub call: StepCall,
     /// Each command from the step to itself that the step printed for this call,
-    /// where it leaves no option to the agent. The step can lose such a command
-    /// later. For example, the command that leads back after a missing setting is
-    /// recorded goes once the setting is there. A call of it then prints the step
+    /// where it leaves no option to the agent. A step that asks for a missing
+    /// setting prints one, for the session to run once the setting is recorded.
+    /// By then the step no longer offers it, and a call of it prints the step
     /// again (ADR-10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands_to_itself: Vec<StepCall>,
