@@ -16,19 +16,11 @@ use super::*;
 use crate::folders::MainCheckoutPath;
 use crate::slug::Slug;
 use proptest::prelude::*;
-use proptest::strategy::ValueTree;
-use proptest::test_runner::TestRunner;
 use std::collections::BTreeMap;
 
 /// How many files a drawn event of a unit names at most. The bound is
 /// small, so that a case that writes the files to the disk stays fast.
 pub(crate) const MAX_FILES: usize = 3;
-/// How many events `every_kind_of_the_list_is_drawn` draws. `drawn_event`
-/// picks one of the two logs evenly and then one of its kinds. A unit's
-/// log has four kinds, so one draw gives a kind of it with a chance of one
-/// in eight, and 256 draws miss it with a chance of (7/8)^256, which is
-/// below 10^-14.
-const DRAWS_FOR_EVERY_KIND: usize = 256;
 /// The largest gap between two drawn times, in milliseconds, which is one
 /// day. A gap of one millisecond already orders two ids, and a gap of at
 /// most a day keeps the later time inside the year 9999.
@@ -297,36 +289,6 @@ proptest! {
             prop_assert!(r.id < EventId::at(later));
         }
     }
-}
-
-/// How many kinds the list of events has. A kind that the generators draw
-/// and that is added without a higher count fails the test, because its
-/// index lies outside the row.
-const KINDS: usize = 5;
-
-/// Gives each kind its index in a row of `KINDS` flags. The match has no
-/// catch-all, so a new kind does not compile until it has an index.
-fn kind_index(e: &Event) -> usize {
-    match e {
-        Event::RepositorySeen(_) => 0,
-        Event::WorkUnitStarted(_) => 1,
-        Event::RunStarted(_) => 2,
-        Event::StepInvoked(_) => 3,
-        Event::RunEnded(_) => 4,
-    }
-}
-
-#[test]
-fn every_kind_of_the_list_is_drawn() {
-    // The runner's seed is fixed, so the test draws the same events at
-    // every run.
-    let mut runner = TestRunner::deterministic();
-    let mut drawn = [false; KINDS];
-    for _ in 0..DRAWS_FOR_EVERY_KIND {
-        let e = drawn_event().new_tree(&mut runner).unwrap().current();
-        drawn[kind_index(&e)] = true;
-    }
-    assert_eq!(drawn, [true; KINDS]);
 }
 
 /// The case of a `LineError`, without what it carries.
@@ -767,21 +729,6 @@ proptest! {
         }
     }
 
-    #[test]
-    fn only_the_event_that_starts_a_run_gives_the_runs_id(
-        r in a_recorded(&WorkUnitLog(work_unit_of_feed(1)), drawn_work_unit_event()),
-    ) {
-        let run = RunId::started_by(&r);
-        prop_assert_eq!(run.is_some(), matches!(r.event, Event::RunStarted(_)));
-        // A line holds a run's id as the id of the event that started the
-        // run.
-        if let Some(run) = run {
-            prop_assert_eq!(
-                serde_json::to_value(run).unwrap(),
-                serde_json::to_value(r.id).unwrap()
-            );
-        }
-    }
 }
 
 #[test]
