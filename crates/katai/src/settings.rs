@@ -252,8 +252,8 @@ impl PublicUrl {
 /// for `ftp://x.example` or `http://./`.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
     // `ParseError::WrongValue` says what the key takes, so this parse drops the
-    // reason of a failure, as `parse_host_name` and `parse_bind_address`
-    // do.
+    // reason of a failure, as `parse_host_name` does, and as `parse_bind_key`
+    // does with the error of `SocketAddr::from_str`.
     let url = Url::parse(text)
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`.
@@ -262,22 +262,6 @@ pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
     // one.
     let (host, port) = address_of_url(&url)?;
     Some(PublicUrl { url, host, port })
-}
-
-/// The address that the server binds: an IPv4 or IPv6 address with a port.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BindAddress(SocketAddr);
-
-impl BindAddress {
-    pub fn socket_addr(self) -> SocketAddr {
-        self.0
-    }
-}
-
-/// Parses `text` as an address to bind, or returns `None` where it is
-/// none, as for a name such as `localhost:5282`.
-pub fn parse_bind_address(text: &str) -> Option<BindAddress> {
-    SocketAddr::from_str(text).ok().map(BindAddress)
 }
 
 /// The names of `hosts`, each once, in the order of the file.
@@ -294,7 +278,8 @@ impl HostNames {
 /// the file names no address.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UserSettings {
-    pub bind: Option<BindAddress>,
+    /// The address that the server binds.
+    pub bind: Option<SocketAddr>,
     pub public_url: Option<PublicUrl>,
     pub hosts: HostNames,
     /// The model of each role that the file names, per coding agent.
@@ -304,7 +289,7 @@ pub struct UserSettings {
 impl UserSettings {
     /// Returns the address that the file names, or the default.
     pub fn bind_or_default(&self) -> SocketAddr {
-        self.bind.map_or(DEFAULT_BIND, BindAddress::socket_addr)
+        self.bind.unwrap_or(DEFAULT_BIND)
     }
 }
 
@@ -723,7 +708,7 @@ pub(crate) fn parse_key<T>(
         .transpose()
 }
 
-fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, ParseError> {
+fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<SocketAddr>, ParseError> {
     let key = UserSettingsKey::Bind;
     parse_key(
         text,
@@ -731,7 +716,9 @@ fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, P
         key.name(),
         &key.name_with_section(),
         &format!("a socket address such as `{DEFAULT_BIND}`"),
-        parse_bind_address,
+        // A name such as `localhost:5282` is refused (ADR-7), because this
+        // parse resolves no name.
+        |t| SocketAddr::from_str(t).ok(),
     )
 }
 
@@ -1006,7 +993,7 @@ pub struct HostsChange {
 /// choice: a new model with the old effort is a pair that nobody chose.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UserSettingsPatch {
-    pub bind: Option<CompareAndSet<Option<BindAddress>>>,
+    pub bind: Option<CompareAndSet<Option<SocketAddr>>>,
     pub public_url: Option<CompareAndSet<Option<PublicUrl>>>,
     pub hosts: Option<HostsChange>,
     pub role_models: BTreeMap<(CodingAgent, SubagentRole), CompareAndSet<Option<RoleModel>>>,
@@ -1251,7 +1238,7 @@ fn apply_server_change(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettin
             UserSettingsKey::Bind.name(),
             change.new.as_ref(),
             in_file.bind.as_ref(),
-            |b| b.socket_addr().to_string(),
+            SocketAddr::to_string,
         );
     }
     if let Some(change) = &p.public_url {

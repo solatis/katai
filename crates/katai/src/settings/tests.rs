@@ -399,7 +399,7 @@ fn plain_settings_of(s: &UserSettings) -> PlainSettings {
         (words, (model, m.effort.map(Effort::word)))
     });
     (
-        s.bind.map(BindAddress::socket_addr),
+        s.bind,
         s.public_url.as_ref().map(|u| u.as_str().to_owned()),
         s.hosts
             .as_slice()
@@ -687,8 +687,8 @@ fn host(name: &str) -> HostName {
     parse_host_name(name).unwrap()
 }
 
-fn bind(text: &str) -> BindAddress {
-    parse_bind_address(text).unwrap()
+fn bind(text: &str) -> SocketAddr {
+    text.parse().unwrap()
 }
 
 /// Makes a temporary folder and the path of a settings file in it, which
@@ -936,9 +936,7 @@ impl DrawnChange {
             Some((key, new.compare_and_set(expected, role_model)?))
         });
         UserSettingsPatch {
-            bind: self
-                .bind
-                .compare_and_set(read.bind, |a| bind(&a.to_string())),
+            bind: self.bind.compare_and_set(read.bind, |a| *a),
             public_url: self
                 .public_url
                 .compare_and_set(read.public_url.clone(), |u| parse_public_url(u).unwrap()),
