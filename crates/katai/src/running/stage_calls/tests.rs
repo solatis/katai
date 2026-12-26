@@ -771,7 +771,8 @@ proptest! {
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
             h.is_finished = finishes;
-            // For the same reason statuses would change nothing in such a unit.
+            // A unit of `setup` gets no statuses, because they matter only to a
+            // later start.
             if named.is_none() && s.stage == DrawnStage::Test {
                 rt.block_on(give_statuses(&logs, &u, s.given));
                 h.given = Some(s.given);
@@ -830,8 +831,9 @@ async fn make_waiting_units(logs: &Arc<RunningLogs>) {
     give_statuses(logs, &key_of("feed", 3), GivenStatuses::Reviewed).await;
 }
 
-/// Makes the units 4 to 9 of `feed`. A session of its own holds each, and no
-/// call of a step takes the test stage's run further there. The run of unit 4 ended when
+/// Makes the units 4 to 9 of `feed`. A session of its own holds each, and every
+/// call of a step there gets no step until a `start` repairs the run, where one
+/// can. The run of unit 4 ended when
 /// another stage started there. The one of unit 5 was cut short before its first
 /// step. Unit 6 is at a step that the stage does not have, and unit 7 at one
 /// with a value that does not read back. Unit 8 is finished, and its step does
@@ -908,8 +910,9 @@ async fn make_finished_unit_with_two_runs(logs: &Arc<RunningLogs>) {
 /// that it gets.
 type RefusedCall = (&'static str, StageCall<TestStage>, String);
 
-/// Returns the calls of a step that get none, and a wrong `start` in a unit with
-/// an open run, whose commands the answer lists. The units are those of
+/// Returns the calls of a step that are refused. One row is a `start` with a
+/// wrong option instead, in a unit with an open run, because its refusal also
+/// lists the commands of that run. The units are those of
 /// `make_waiting_units` and `make_units_without_a_step`.
 fn refused_step_calls() -> Vec<RefusedCall> {
     let no_unfinished_run = |number| {
@@ -1198,10 +1201,11 @@ struct DrawnTurn {
     command: Index,
     /// Whether the test changes the brief before the call.
     edits_artifact: bool,
-    /// Whether the order of the milestones is recorded before the call. If not, a
-    /// call that leads to `Ask` finds no order, even one that was recorded
-    /// earlier, so that a walk often comes to the text on the missing setting.
-    /// Every other call then finds the order as the call before it did.
+    /// Whether the order of the milestones is recorded before the call. If it is
+    /// not, a call that leads from another step to `Ask` finds the order missing.
+    /// The test then also drops an order that an earlier turn recorded, so that a
+    /// walk often comes to the text on the missing setting. Any other call leaves
+    /// the order as it is.
     records_setting: bool,
     answer: AnswerFate,
 }
@@ -1492,8 +1496,9 @@ proptest! {
                 write_brief(data, &key_of("feed", 1), &text);
                 run.brief = Some(text);
             }
-            // A call that leads to `Ask` loses an earlier order, as
-            // `DrawnTurn::records_setting` says.
+            // `DrawnTurn::records_setting` says when an earlier order is dropped. A
+            // call from `Ask` to itself keeps it, because the session makes that
+            // call after it recorded the order.
             let leads_to_ask = c.target == "ask" && run.step != "ask";
             run.has_order = turn.is_none_or(|t| t.records_setting) || (run.has_order && !leads_to_ask);
             run.take(&c)?;
