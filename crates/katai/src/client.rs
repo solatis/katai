@@ -282,43 +282,6 @@ fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result
     r.json().map_err(RequestError::NoValidResponse)
 }
 
-/// What came of the greeting at one address: a response with the data
-/// folder that it names, in its canonical form where that can be resolved,
-/// the status 404, or no valid response.
-enum HelloOutcome {
-    Response(HelloResponse, PathBuf),
-    NotServed,
-    NoValidResponse,
-}
-
-/// Sends the greeting with this katai's version to the server at
-/// `address`, and returns what came of it.
-fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
-    let url = format!("http://{address}{API_PREFIX}{HELLO_ROUTE}");
-    let request = HelloRequest {
-        version: KATAI_VERSION.to_owned(),
-    };
-    match read_response::<HelloResponse>(c.post(url).json(&request).send()) {
-        Ok(r) => {
-            // The response's data folder is resolved here, where the command
-            // reads the disk, so that `classify_hello` only compares the
-            // texts of two canonical paths.
-            let d = canonical_or_given(Path::new(&r.data_folder));
-            HelloOutcome::Response(r, d)
-        }
-        // The server there serves no greeting of this API version, which is
-        // an outcome of its own.
-        Err(RequestError::Refused {
-            status: StatusCode::NOT_FOUND,
-            ..
-        }) => HelloOutcome::NotServed,
-        // A refused connection, a timeout, another error status and a body
-        // that is no response to the greeting all mean that no katai server
-        // answers there (ADR-29).
-        Err(_) => HelloOutcome::NoValidResponse,
-    }
-}
-
 /// Returns the record in `data_folder`, with the address and the version of
 /// the server that wrote it, or `None` where there is no record. Fails with
 /// `Folders` where the file cannot be read, and with `RecordUnreadable`
@@ -366,18 +329,38 @@ enum AddressStatus {
     NoValidResponse,
 }
 
-/// Classifies the outcome `h` of the greeting at `address` against the
-/// command's canonical data folder `ours`.
-fn classify_hello(h: HelloOutcome, address: SocketAddr, ours: &Path) -> AddressStatus {
-    match h {
-        // katai counts two paths that differ only in case as one folder,
-        // on every system.
-        HelloOutcome::Response(response, d) if paths_eq_ignore_case(&d, ours) => {
-            AddressStatus::Ours(DiscoveredServer { address, response })
+/// Sends the greeting with this katai's version to the server at
+/// `address`, and returns what the command learned there. `ours` is the
+/// command's data folder in its canonical form.
+fn send_hello(c: &Client, address: SocketAddr, ours: &Path) -> AddressStatus {
+    let url = format!("http://{address}{API_PREFIX}{HELLO_ROUTE}");
+    let request = HelloRequest {
+        version: KATAI_VERSION.to_owned(),
+    };
+    match read_response::<HelloResponse>(c.post(url).json(&request).send()) {
+        Ok(response) => {
+            // A server names its data folder as it was given, also through
+            // a link, so the response's folder is resolved before the
+            // comparison.
+            let theirs = canonical_or_given(Path::new(&response.data_folder));
+            // katai counts two paths that differ only in case as one folder,
+            // on every system.
+            if paths_eq_ignore_case(&theirs, ours) {
+                AddressStatus::Ours(DiscoveredServer { address, response })
+            } else {
+                AddressStatus::WrongDataFolder(response.data_folder)
+            }
         }
-        HelloOutcome::Response(response, _) => AddressStatus::WrongDataFolder(response.data_folder),
-        HelloOutcome::NotServed => AddressStatus::NotServed,
-        HelloOutcome::NoValidResponse => AddressStatus::NoValidResponse,
+        // The server there serves no greeting of this API version, which is
+        // an outcome of its own.
+        Err(RequestError::Refused {
+            status: StatusCode::NOT_FOUND,
+            ..
+        }) => AddressStatus::NotServed,
+        // A refused connection, a timeout, another error status and a body
+        // that is no response to the greeting all mean that no katai server
+        // answers there (ADR-29).
+        Err(_) => AddressStatus::NoValidResponse,
     }
 }
 
@@ -485,7 +468,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());
     let asked = address_to_ask(settings.bind_or_default());
-    let at_settings = classify_hello(send_hello(&c, asked), asked, &ours);
+    let at_settings = send_hello(&c, asked, &ours);
 
     // 2. test the lock and greet the record
     let lock = match at_settings {
@@ -495,12 +478,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
                 // The server may have bound every address of the machine,
                 // and its record then names `0.0.0.0` or `[::]`.
                 let at_record = address_to_ask(r.address);
-                let outcome = send_hello(&c, at_record);
-                (
-                    at_record,
-                    r.version,
-                    classify_hello(outcome, at_record, &ours),
-                )
+                (at_record, r.version, send_hello(&c, at_record, &ours))
             }))
         }
         _ => LockFound::NotHeld,
