@@ -193,8 +193,8 @@ pub(crate) fn drawn_lifecycle_event() -> impl Strategy<Value = Event> {
     ]
 }
 
-/// Draws an event of a unit's log. The choice has one line per kind too, or
-/// one for a few kinds that a generator of their own draws.
+/// Draws an event of a unit's log. Each kind of that log has a line here or in
+/// `drawn_lifecycle_event`.
 pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         drawn_work_unit_started().prop_map(Event::from),
@@ -851,7 +851,8 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
 }
 
 /// Returns an event of each kind about the holder or the lifecycle of a unit,
-/// with the same two parts of its line as `lines_of_a_run`.
+/// each with the name of its kind and the object under `data`, both written
+/// out by hand.
 fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
     let holder = SessionKey {
         name: "claude-code".to_owned(),
