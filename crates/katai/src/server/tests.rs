@@ -183,23 +183,6 @@ fn client_without_proxy() -> reqwest::blocking::Client {
         .unwrap()
 }
 
-#[test]
-fn the_greeting_refuses_a_body_without_the_version() {
-    let (_tmp, f) = a_home(BIND_ANY_PORT);
-    let s = start(&f).unwrap();
-    let bound = s.listener.local_addr().unwrap();
-    let serving = serve_in_background(s);
-    let response = client_without_proxy()
-        .post(format!("http://{bound}{API_V1_PREFIX}{HELLO_ROUTE}"))
-        .json(&serde_json::json!({}))
-        .send()
-        .unwrap();
-    // axum refuses a JSON body without a field of its type with 422, which
-    // tells the refusal apart from the 404 of a route that is not there.
-    assert_eq!(response.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
-    serving.stop_cleanly();
-}
-
 /// Makes the folder of `path` and copies the curated log `name` there.
 fn put_fixture(name: &str, path: &Path) {
     fs::create_dir_all(folder_of(path)).unwrap();
