@@ -28,7 +28,7 @@ use crate::event::{
 use crate::folders::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
-use crate::log::{EventFile, Origin};
+use crate::log::{EventFile, EventOrigin};
 use crate::running::RunningLogs;
 use crate::running::messages::{AppendError, await_task, request_reply, run_blocking};
 use crate::slug::Slug;
@@ -167,7 +167,7 @@ async fn end_run(
     logs: &RunningLogs,
     u: &WorkUnitKey,
     r: &Run,
-    o: &Origin,
+    o: &EventOrigin,
 ) -> Result<(), AppendError> {
     let ended = RunEnded {
         run: r.id,
@@ -186,7 +186,7 @@ async fn leave_work_unit(
     logs: &RunningLogs,
     u: &WorkUnitKey,
     session: &AgentSessionKey,
-    o: &Origin,
+    o: &EventOrigin,
 ) -> Result<(), AppendError> {
     let unit = logs.find_work_unit(u).await?;
     if ends_when_left(&unit) {
@@ -216,7 +216,7 @@ async fn prepare_work_unit<S: StageDefinition>(
     u: &WorkUnitKey,
     unit: &WorkUnit,
     session: &AgentSessionKey,
-    o: &Origin,
+    o: &EventOrigin,
 ) -> Result<(), AppendError> {
     if unit.lifecycle_state == WorkUnitLifecycleState::Archived {
         logs.append_work_unit(u, WorkUnitRestored {}, o.clone(), Vec::new())
@@ -242,7 +242,7 @@ async fn finish_work_unit(
     logs: &RunningLogs,
     u: &WorkUnitKey,
     unit: &WorkUnit,
-    o: &Origin,
+    o: &EventOrigin,
 ) -> Result<(), AppendError> {
     // The finish comes first. The run is still open after a crash between the
     // two, and the last call of a step run again finds it and ends it. A `start`
@@ -264,7 +264,7 @@ async fn finish_if_done<S: StageDefinition>(
     logs: &RunningLogs,
     u: &WorkUnitKey,
     content: &StepContent<S>,
-    o: &Origin,
+    o: &EventOrigin,
 ) -> Result<(), AppendError> {
     if !content.next.is_empty() {
         return Ok(());
@@ -306,8 +306,8 @@ fn build_step_invoked<S: StageDefinition>(
 }
 
 /// Returns how the events of the call `c` came about.
-fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> Origin {
-    Origin {
+fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> EventOrigin {
+    EventOrigin {
         at: c.at,
         agent: Some(c.session.clone()),
         folder: Some(c.folder.clone()),
@@ -378,7 +378,7 @@ async fn find_named_unit<S: StageDefinition>(
 async fn make_work_unit(
     logs: &RunningLogs,
     c: &MainCheckoutPath,
-    o: &Origin,
+    o: &EventOrigin,
 ) -> Result<(WorkUnitKey, WorkUnit), AppendError> {
     let repository = logs.find_or_record_repository(c, o.clone()).await?;
     let started = logs

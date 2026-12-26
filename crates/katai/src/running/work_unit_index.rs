@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
-use super::messages::{TruncateFailed, WorkUnitIndexMessage};
+use super::messages::{FailedTruncation, WorkUnitIndexMessage};
 use crate::folders::WorkUnitKey;
 use crate::log::LogError;
 use crate::state::WorkUnitSummary;
@@ -22,7 +22,7 @@ use crate::state::WorkUnitSummary;
 pub async fn run_work_unit_index(
     mut units: BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>,
     mut messages: mpsc::UnboundedReceiver<WorkUnitIndexMessage>,
-) -> Option<TruncateFailed> {
+) -> Option<FailedTruncation> {
     while let Some(m) = messages.recv().await {
         match m {
             WorkUnitIndexMessage::Update { work_unit, summary } => {

@@ -698,7 +698,7 @@ pub struct LoadedLogs {
 #[derive(Debug, Default)]
 pub struct StartReport {
     pub truncations: Vec<LogTruncation>,
-    pub missing: Vec<MissingFileInLog>,
+    pub missing_files: Vec<MissingFileInLog>,
     /// Each unit's folder that has no log, or a log whose events start no
     /// unit, as after a crash at its first event.
     pub folders_without_work_unit: Vec<WorkUnitKey>,
@@ -829,7 +829,7 @@ fn load_work_unit(
 
     // 4. report the truncation and the missing files
     r.truncations.extend(attach_log_path(&path, truncation));
-    r.missing.extend(missing);
+    r.missing_files.extend(missing);
     Ok((l, r))
 }
 
@@ -876,7 +876,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
         // A line of the root log names no file (`LineError::FilesInRootLog`),
         // so only the logs of the units have files to look for.
-        missing: Vec::new(),
+        missing_files: Vec::new(),
         folders_without_work_unit: Vec::new(),
     };
     let loaded = LoadedLogs {

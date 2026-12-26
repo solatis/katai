@@ -3,7 +3,7 @@
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::running::messages::TruncateFailed;
+use crate::running::messages::FailedTruncation;
 
 /// The turn of one call of a stage. The next call gets its turn once this one
 /// is dropped, also where the call panicked.
@@ -19,7 +19,7 @@ pub struct StageCallPermit(
 /// too. It leaves no warning.
 pub async fn run_stage_call_queue(
     mut requests: mpsc::UnboundedReceiver<oneshot::Sender<StageCallPermit>>,
-) -> Option<TruncateFailed> {
+) -> Option<FailedTruncation> {
     while let Some(request) = requests.recv().await {
         let (permit, ended) = oneshot::channel();
         // The send fails where the task of the call is gone, as where the

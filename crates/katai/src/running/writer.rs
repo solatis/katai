@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::watch;
 
 use super::messages::{
-    AppendError, AppendMessage, ProjectionStatus, TruncateFailed, WriteFn, WriterChannels,
+    AppendError, AppendMessage, FailedTruncation, ProjectionStatus, WriteFn, WriterChannels,
     run_blocking,
 };
 use crate::event::RecordedEvent;
@@ -191,7 +191,7 @@ pub async fn run_writer<L: Folds>(
     log: L,
     open: OpenLog<L>,
     mut channels: WriterChannels<L>,
-) -> Option<TruncateFailed> {
+) -> Option<FailedTruncation> {
     let mut file = WriterLog::Open(open);
     while let Some(m) = channels.appends.recv().await {
         file = serve_append(&path, &log, file, m, &mut channels).await;
@@ -203,7 +203,7 @@ pub async fn run_writer<L: Folds>(
     ensure_open(&path, &log, file, synced_offset)
         .await
         .err()
-        .map(|error| TruncateFailed {
+        .map(|error| FailedTruncation {
             path,
             synced_offset,
             error,

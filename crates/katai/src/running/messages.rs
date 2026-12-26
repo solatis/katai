@@ -21,7 +21,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use crate::event::{AgentSessionKey, RecordedEvent};
 use crate::folders::{FoldersError, WorkUnitKey};
-use crate::log::{LogError, OpenLog, Origin};
+use crate::log::{EventOrigin, LogError, OpenLog};
 use crate::state::{Folds, WorkUnitSummary};
 
 /// An append that did not happen or whose event the projection could not
@@ -134,7 +134,7 @@ pub struct AppendMessage<L: Folds> {
 /// `Stopped`.
 pub struct StartWorkUnitMessage {
     pub repository: String,
-    pub origin: Origin,
+    pub origin: EventOrigin,
     pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
 
@@ -169,7 +169,7 @@ pub enum WorkUnitIndexMessage {
 /// message and when the writer ended, and `error` is its last error. The
 /// next start reads what the write left after `synced_offset`.
 #[derive(Debug)]
-pub struct TruncateFailed {
+pub struct FailedTruncation {
     pub path: PathBuf,
     pub synced_offset: u64,
     pub error: LogError,
@@ -212,9 +212,9 @@ impl Drop for PanicGuard {
 /// dropped without a panic sends none. The task runs on the runtime whose
 /// context the caller runs in.
 pub fn spawn_guarded(
-    tasks: &mut JoinSet<Option<TruncateFailed>>,
+    tasks: &mut JoinSet<Option<FailedTruncation>>,
     panicked: &mpsc::UnboundedSender<()>,
-    task: impl Future<Output = Option<TruncateFailed>> + Send + 'static,
+    task: impl Future<Output = Option<FailedTruncation>> + Send + 'static,
 ) {
     let guard = PanicGuard(panicked.clone());
     tasks.spawn(async move {
@@ -309,8 +309,8 @@ fn panic_text(p: &(dyn Any + Send)) -> String {
 /// Joins every task of `tasks` and returns each warning that a task left
 /// and every panic's text.
 pub async fn join_all_tasks(
-    mut tasks: JoinSet<Option<TruncateFailed>>,
-) -> (Vec<TruncateFailed>, Vec<Panicked>) {
+    mut tasks: JoinSet<Option<FailedTruncation>>,
+) -> (Vec<FailedTruncation>, Vec<Panicked>) {
     let (mut warnings, mut panics) = (Vec::new(), Vec::new());
     // `JoinSet::join_all` panics where a task panicked, so each task is
     // joined on its own and its panic kept.

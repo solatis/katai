@@ -37,7 +37,7 @@ pub struct Checkout {
     /// of the user's settings. It can hold a password, from the repository or
     /// from such a rule, so a caller removes it before it stores or prints the
     /// URL.
-    pub remote: Option<String>,
+    pub origin_url: Option<String>,
 }
 
 /// Why katai cannot say which checkout a folder lies in.
@@ -325,6 +325,6 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     Ok(Some(Checkout {
         path: resolve(&top)?,
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),
-        remote: read_origin(git, folder)?,
+        origin_url: read_origin(git, folder)?,
     }))
 }

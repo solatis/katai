@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::messages::{ProjectionChannels, ProjectionStatus, TruncateFailed, run_blocking};
+use super::messages::{FailedTruncation, ProjectionChannels, ProjectionStatus, run_blocking};
 use crate::log::LogError;
 use crate::state::{Folds, LogCursor, catch_up};
 
@@ -31,7 +31,7 @@ pub async fn run_projection<L: Folds>(
     mut cursor: LogCursor<L>,
     mut state: L::State,
     channels: ProjectionChannels<L>,
-) -> Option<TruncateFailed> {
+) -> Option<FailedTruncation> {
     let ProjectionChannels {
         mut synced_offset,
         mut queries,

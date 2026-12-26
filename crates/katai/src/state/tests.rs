@@ -13,7 +13,7 @@ use crate::event::{
     WorkUnitReleased, WorkUnitStarted,
 };
 use crate::folders::work_unit_folder;
-use crate::log::Origin;
+use crate::log::EventOrigin;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::collections::{BTreeSet, VecDeque};
@@ -781,7 +781,7 @@ proptest! {
         // is missing, and each drawn unit's log starts its unit, so
         // every folder holds one.
         prop_assert!(
-            first_report.missing.is_empty() && first_report.folders_without_work_unit.is_empty()
+            first_report.missing_files.is_empty() && first_report.folders_without_work_unit.is_empty()
         );
 
         // The first start truncated each unfinished end, so the second one
@@ -824,8 +824,8 @@ pub(crate) fn a_changed_line(u: &WorkUnitKey, from: &str, to: &str) -> Vec<u8> {
 /// Returns what the caller of an append knew of the recorded event `r`:
 /// all of it but its id, its unit, its files and katai's version, which
 /// the log adds.
-pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
-    Origin {
+pub(crate) fn origin_of(r: &RecordedEvent) -> EventOrigin {
+    EventOrigin {
         at: r.at,
         agent: r.meta.agent.clone(),
         folder: r.meta.folder.clone(),
@@ -1077,7 +1077,7 @@ fn classify_work_unit(l: &LoadedLogs, u: &WorkUnitKey) -> WorkUnitOutcome {
 fn reports(r: &StartReport, u: &WorkUnitKey, path: &Path) -> Reports {
     Reports {
         truncated: r.truncations.iter().any(|c| c.path == path),
-        missing: r.missing.iter().any(|m| m.log_path == path),
+        missing: r.missing_files.iter().any(|m| m.log_path == path),
         without_work_unit: r.folders_without_work_unit.contains(u),
     }
 }
@@ -1274,7 +1274,7 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");
     assert!(l.root_log.state.is_empty() && l.work_units.is_empty() && r.truncations.is_empty());
-    assert!(r.missing.is_empty() && r.folders_without_work_unit.is_empty());
+    assert!(r.missing_files.is_empty() && r.folders_without_work_unit.is_empty());
 }
 
 /// Returns the keys of the units `numbers` of `repository`.

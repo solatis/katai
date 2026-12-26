@@ -140,7 +140,7 @@ pub struct OpenLog<L> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Truncation {
     pub offset: u64,
-    pub length: u64,
+    pub removed_bytes: u64,
 }
 
 /// A file that an event names and that is not in the folder of the log.
@@ -182,7 +182,7 @@ pub enum EventFile {
 /// worked in, where one is known, and the event's cause, where it follows
 /// another event. The log adds the unit and katai's version.
 #[derive(Clone, Debug)]
-pub struct Origin {
+pub struct EventOrigin {
     pub at: Timestamp,
     pub agent: Option<AgentSession>,
     pub folder: Option<ResolvedPath>,
@@ -355,7 +355,7 @@ fn truncate_after(path: &Path, offset: u64) -> Result<Option<Truncation>, LogErr
     truncate_file(path, offset)?;
     Ok(Some(Truncation {
         offset,
-        length: length - offset,
+        removed_bytes: length - offset,
     }))
 }
 
@@ -440,7 +440,7 @@ fn append_line(file: &mut File, line: &[u8]) -> io::Result<()> {
 /// Puts together what a line holds under `meta`: the log's unit, what
 /// the caller knows of the session and of the cause, and this katai's
 /// version.
-fn meta_of<L: Log>(log: &L, o: Origin) -> Meta {
+fn meta_of<L: Log>(log: &L, o: EventOrigin) -> Meta {
     Meta {
         work_unit: log.work_unit().cloned(),
         agent: o.agent,
@@ -476,7 +476,7 @@ impl<L: Log> OpenLog<L> {
     fn append_event<K: EventKind<Log = L>>(
         mut self,
         k: K,
-        o: Origin,
+        o: EventOrigin,
         files: Vec<EventFile>,
     ) -> Result<(Self, RecordedEvent), LogError> {
         // An event is on the disk before the caller learns of it, and its
@@ -540,7 +540,7 @@ impl OpenLog<RootLog> {
     pub fn append(
         self,
         k: impl EventKind<Log = RootLog>,
-        o: Origin,
+        o: EventOrigin,
     ) -> Result<(Self, RecordedEvent), LogError> {
         self.append_event(k, o, Vec::new())
     }
@@ -552,7 +552,7 @@ impl OpenLog<WorkUnitLog> {
     pub fn append(
         self,
         k: impl EventKind<Log = WorkUnitLog>,
-        o: Origin,
+        o: EventOrigin,
         files: Vec<EventFile>,
     ) -> Result<(Self, RecordedEvent), LogError> {
         self.append_event(k, o, files)

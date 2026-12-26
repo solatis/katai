@@ -43,15 +43,15 @@ use crate::event::{
     WorkUnitStarted,
 };
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
-use crate::log::{EventFile, LogError, OpenLog, Origin};
+use crate::log::{EventFile, EventOrigin, LogError, OpenLog};
 use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
 use crate::state::{
     Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
     WorkUnitSummary, claim_work_unit, open_caught_up,
 };
 use messages::{
-    AppendError, AppendMessage, OnFoldFn, ProjectionChannels, ProjectionStatus, QueryMessage,
-    StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage, WriteFn, WriterChannels, query,
+    AppendError, AppendMessage, FailedTruncation, OnFoldFn, ProjectionChannels, ProjectionStatus,
+    QueryMessage, StartWorkUnitMessage, WorkUnitIndexMessage, WriteFn, WriterChannels, query,
     request_reply, run_blocking, spawn_guarded,
 };
 use projection::run_projection;
@@ -88,7 +88,7 @@ pub(crate) struct ServerTasks {
     work_unit_index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
     /// Takes the sender on which a call of a stage gets its turn.
     pub(crate) stage_calls: mpsc::UnboundedSender<oneshot::Sender<StageCallPermit>>,
-    tasks: JoinSet<Option<TruncateFailed>>,
+    tasks: JoinSet<Option<FailedTruncation>>,
 }
 
 /// Every log of the running server.
@@ -111,7 +111,7 @@ fn start_log_tasks<L: Folds>(
     log: L,
     l: LoadedLog<L>,
     on_fold: OnFoldFn<L>,
-    tasks: &mut JoinSet<Option<TruncateFailed>>,
+    tasks: &mut JoinSet<Option<FailedTruncation>>,
     panicked: &mpsc::UnboundedSender<()>,
 ) -> LogHandle<L> {
     let path = l.open.path().to_path_buf();
@@ -390,7 +390,7 @@ impl RunningLogs {
     pub async fn append_root(
         &self,
         k: impl EventKind<Log = RootLog> + Send + 'static,
-        o: Origin,
+        o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
         let write = Box::new(move |open: OpenLog<RootLog>| open.append(k, o));
         append(self.root_log()?, write).await
@@ -421,7 +421,7 @@ impl RunningLogs {
     pub async fn find_or_record_repository(
         &self,
         c: &MainCheckoutPath,
-        o: Origin,
+        o: EventOrigin,
     ) -> Result<Repository, AppendError> {
         if let Some(r) = self.find_repository(c).await? {
             return Ok(r);
@@ -463,7 +463,7 @@ impl RunningLogs {
         &self,
         u: &WorkUnitKey,
         k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
-        o: Origin,
+        o: EventOrigin,
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {
         let l = self.work_unit(u)?;
@@ -483,7 +483,7 @@ impl RunningLogs {
     async fn serve_work_unit_start(
         &self,
         repository: String,
-        o: Origin,
+        o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
         // We make the unit's folder and log on the disk before its tasks
         // start, so that the tasks begin with an open log, as the tasks of a
@@ -552,7 +552,7 @@ impl RunningLogs {
     pub async fn start_work_unit(
         &self,
         repository: &str,
-        o: Origin,
+        o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
         // The message is sent under the lock, where the unit starter's
         // mailbox lies, and a closed server has none.
@@ -627,7 +627,7 @@ impl RunningLogs {
     /// handle of them. The mailboxes of the unit starter and of the queue of the
     /// stage calls close at once, and that of the index once every projection of
     /// a unit ended.
-    pub fn close(&self) -> JoinSet<Option<TruncateFailed>> {
+    pub fn close(&self) -> JoinSet<Option<FailedTruncation>> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }
 }
@@ -639,7 +639,7 @@ impl RunningLogs {
 pub async fn run_work_unit_starter(
     logs: Arc<RunningLogs>,
     mut starts: mpsc::UnboundedReceiver<StartWorkUnitMessage>,
-) -> Option<TruncateFailed> {
+) -> Option<FailedTruncation> {
     // The task holds the running logs, which hold its mailbox. The close
     // drops the mailbox, the loop then ends, and the task drops the running
     // logs.

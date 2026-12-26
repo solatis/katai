@@ -130,7 +130,7 @@ proptest! {
         prop_assert_eq!((read.line_count, read.offset), (whole_lines, whole_bytes as u64));
         let expected_truncation = (unfinished > 0).then_some(Truncation {
             offset: whole_bytes as u64,
-            length: unfinished as u64,
+            removed_bytes: unfinished as u64,
         });
         prop_assert_eq!(truncation, expected_truncation);
         prop_assert_eq!(fs::read(&path).unwrap(), &bytes[..whole_bytes]);
@@ -283,7 +283,7 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
                 // The truncation names the rest of what the file held.
                 let rest = Truncation {
                     offset: after.len() as u64,
-                    length: (before.len() - after.len()) as u64,
+                    removed_bytes: (before.len() - after.len()) as u64,
                 };
                 assert_eq!(truncation.is_some(), truncated, "{name}");
                 assert!(truncation.is_none_or(|t| t == rest), "{name}");
@@ -309,7 +309,7 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
 
 /// What the caller of an append knows of an event, as a test draws it: the
 /// time, the agent, the folder that the session worked in and the cause.
-/// The append takes an `Origin`, which cannot be copied, so the test
+/// The append takes an `EventOrigin`, which cannot be copied, so the test
 /// builds one from the tuple and keeps the tuple to compare.
 type DrawnOrigin = (
     Timestamp,
@@ -327,9 +327,9 @@ fn an_origin() -> impl Strategy<Value = DrawnOrigin> {
     )
 }
 
-fn origin_of(d: &DrawnOrigin) -> Origin {
+fn origin_of(d: &DrawnOrigin) -> EventOrigin {
     let (at, agent, folder, cause) = d.clone();
-    Origin {
+    EventOrigin {
         at,
         agent,
         folder,
@@ -465,8 +465,8 @@ fn paths_in(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn at_a_fixed_time() -> Origin {
-    Origin {
+fn at_a_fixed_time() -> EventOrigin {
+    EventOrigin {
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         agent: None,
         folder: None,

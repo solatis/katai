@@ -171,7 +171,7 @@ enum Expected {
     Checkout {
         path: &'static str,
         main_checkout: &'static str,
-        remote: Option<&'static str>,
+        origin_url: Option<&'static str>,
     },
     NoMainCheckout,
     InsideGitFolder,
@@ -191,10 +191,10 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
     make_layouts(&git, tmp.path());
     make_unreadable_folders(&git, tmp.path());
 
-    let checkout = |path, main_checkout, remote| Expected::Checkout {
+    let checkout = |path, main_checkout, origin_url| Expected::Checkout {
         path,
         main_checkout,
-        remote,
+        origin_url,
     };
     let of_main = |path| checkout(path, "main", Some(REWRITTEN_ORIGIN));
     let of_module = |path| checkout(path, "parent/module", Some(ORIGIN));
@@ -302,14 +302,14 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
                 Expected::Checkout {
                     path,
                     main_checkout,
-                    remote,
+                    origin_url,
                 },
             ) => {
                 let resolve = |p| resolve_folder(&at(p)).unwrap();
                 assert_eq!(c.path, resolve(path), "{name}");
                 let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
                 assert_eq!(c.main_checkout, main_checkout, "{name}");
-                assert_eq!(c.remote.as_deref(), remote, "{name}");
+                assert_eq!(c.origin_url.as_deref(), origin_url, "{name}");
             }
             (Ok(None), Expected::NoRepository)
             | (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
@@ -321,7 +321,12 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
     }
 
     let main = at("main");
-    let origin_of = |folder| read_checkout(&git, &at(folder)).unwrap().unwrap().remote;
+    let origin_of = |folder| {
+        read_checkout(&git, &at(folder))
+            .unwrap()
+            .unwrap()
+            .origin_url
+    };
     // Without its remote `main` has no origin, and its linked worktree reads
     // the same.
     run_git(&git, &main, &["remote", "remove", "origin"]);

@@ -55,8 +55,8 @@ pub(crate) fn started(
 
 /// Returns what the caller of an append knows of an event in these tests:
 /// a fixed time, and no session, folder or cause.
-pub(crate) fn an_origin() -> Origin {
-    Origin {
+pub(crate) fn an_origin() -> EventOrigin {
+    EventOrigin {
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         agent: None,
         folder: None,
@@ -1322,7 +1322,7 @@ async fn append_step_with_artifacts(
         brief_status: None,
         lessons_status: None,
     };
-    let origin = Origin { at, ..an_origin() };
+    let origin = EventOrigin { at, ..an_origin() };
     let recorded = logs.append_work_unit(u, step, origin, files).await.unwrap();
     recorded.files
 }

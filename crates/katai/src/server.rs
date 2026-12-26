@@ -36,7 +36,7 @@ use crate::folders::{
 };
 use crate::log::{KATAI_VERSION, LogError};
 use crate::programs::escape_control_characters;
-use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks, run_blocking};
+use crate::running::messages::{FailedTruncation, Panicked, join_all_tasks, run_blocking};
 use crate::running::{RunningLogs, start_running};
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
@@ -578,7 +578,7 @@ impl Error for StartError {
 fn format_truncation_warning(t: &LogTruncation) -> String {
     format!(
         "truncated {} bytes without a line feed from the end of {}",
-        t.truncation.length,
+        t.truncation.removed_bytes,
         t.path.display()
     )
 }
@@ -610,7 +610,7 @@ fn damaged_warning(u: &WorkUnitKey, e: &LogError) -> String {
 /// each event that names it.
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
-    let missing = r.missing.iter().map(missing_warning);
+    let missing = r.missing_files.iter().map(missing_warning);
     let damaged = l
         .work_units
         .iter()
@@ -793,7 +793,7 @@ pub struct RunOutcome {
 }
 
 /// Returns the warning of `w`.
-fn task_warning(w: &TruncateFailed) -> String {
+fn task_warning(w: &FailedTruncation) -> String {
     format!(
         "the log {} may hold bytes that a failed write left after offset {}, the end of its last synced line, and the next start reads them as a line or truncates them: {}",
         w.path.display(),
@@ -802,13 +802,13 @@ fn task_warning(w: &TruncateFailed) -> String {
     )
 }
 
-/// Returns the outcome of a run. Each `TruncateFailed` that a task left in
+/// Returns the outcome of a run. Each `FailedTruncation` that a task left in
 /// `task_warnings` gives a warning. Where the tasks panicked, `panics`
 /// holds their texts, and the result is `Task` with every panic, and with
 /// `stopped` beside them where the serve or the stop failed. Otherwise the
 /// result is `stopped`.
 fn outcome_of(
-    task_warnings: &[TruncateFailed],
+    task_warnings: &[FailedTruncation],
     panics: Vec<Panicked>,
     stopped: Result<(), RunError>,
 ) -> RunOutcome {
