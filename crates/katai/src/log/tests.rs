@@ -461,16 +461,107 @@ fn paths_in(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn at_a_fixed_time() -> Origin {
+    Origin {
+        at: "2026-12-08T10:41:07Z".parse().unwrap(),
+        agent: None,
+        folder: None,
+        cause: None,
+    }
+}
+
+fn file_path(text: &str) -> FilePath {
+    FilePath::try_from(text.to_owned()).unwrap()
+}
+
+/// Where an event brings a file that the log cannot write.
+#[derive(Clone, Debug)]
+enum RefusedFile {
+    /// To the path of the log.
+    AtTheLog,
+    /// To the path of the file at this index among those that the earlier
+    /// events brought, or to the path of the log where they brought none.
+    AtAnEarlierFile(Index),
+    /// To a free path, to which the event brings a second file.
+    TwiceAtOnePath,
+    /// Below a plain file.
+    BelowAPlainFile,
+}
+
+/// Draws where the refused file goes. The path of an earlier file is drawn
+/// twice as often as each other place, because only a case in which an
+/// event brought a file has one.
+fn a_refused_file() -> impl Strategy<Value = RefusedFile> {
+    prop_oneof![
+        1 => Just(RefusedFile::AtTheLog),
+        2 => any::<Index>().prop_map(RefusedFile::AtAnEarlierFile),
+        1 => Just(RefusedFile::TwiceAtOnePath),
+        1 => Just(RefusedFile::BelowAPlainFile),
+    ]
+}
+
+/// Appends to `log` an event that brings a file to `r`, and checks that the
+/// log refuses the event with the error of that place. `free` is a name
+/// that nothing in the log's folder has, and a place that needs a free path
+/// takes one below it. `on_disk` holds the files that the earlier events
+/// brought, and a plain file that this function writes joins them. The
+/// failed append takes the log with it.
+fn append_refused(
+    log: OpenLog<WorkUnitLog>,
+    r: &RefusedFile,
+    free: &str,
+    on_disk: &mut Vec<(FilePath, Vec<u8>)>,
+) -> Result<(), TestCaseError> {
+    let folder = log.folder().to_path_buf();
+    // The paths that the event brings a file to, and whether the last of
+    // them holds something when its file is written.
+    let (paths, held) = match r {
+        // An earlier file where an event brought one, and the log itself
+        // otherwise. Each path holds something.
+        RefusedFile::AtAnEarlierFile(e) if !on_disk.is_empty() => {
+            (vec![e.get(on_disk).0.clone()], true)
+        }
+        RefusedFile::AtTheLog | RefusedFile::AtAnEarlierFile(_) => {
+            (vec![file_path("events.jsonl")], true)
+        }
+        // The first file is written, so the second finds it at its path.
+        RefusedFile::TwiceAtOnePath => (vec![file_path(&format!("{free}/b.md")); 2], true),
+        // The path is free, and the folder of the file cannot be made.
+        RefusedFile::BelowAPlainFile => {
+            fs::write(folder.join(free), b"first").unwrap();
+            on_disk.push((file_path(free), b"first".to_vec()));
+            (vec![file_path(&format!("{free}/a.md"))], false)
+        }
+    };
+    let brings = |p: &FilePath| EventFile::New {
+        path: p.clone(),
+        bytes: b"second".to_vec(),
+    };
+    let files = paths.iter().map(brings).collect();
+    let refused = log.append(WorkUnitStarted {}, at_a_fixed_time(), files);
+    // The refusal names the path that holds something. Where the folder
+    // cannot be made, the append fails with the error of the folders code.
+    let as_expected = match &refused {
+        Err(LogError::FileExists { path }) => held && *path == paths[0].below(&folder),
+        Err(LogError::Folders(_)) => !held,
+        _ => false,
+    };
+    prop_assert!(as_expected, "{r:?}: {refused:?}");
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn a_work_unit_log_without_its_folder_is_not_opened_and_appended_events_and_their_files_are_read_back_on_disk(
+    fn a_work_unit_log_needs_its_folder_reads_back_its_events_and_files_and_keeps_no_line_of_a_refused_event_on_disk(
         drawn in prop::collection::vec((drawn_event(), an_origin(), event_files()), 0..MAX_APPENDS),
         reopen in any::<Index>(),
+        refused_file in a_refused_file(),
     ) {
         // The test records the drawn events in the two logs of a data
-        // folder and reads both logs back.
+        // folder, has the log of the unit refuse an event before them and
+        // one more after them, and reads both logs back.
         //
         // 1. It makes the data folder. The log of one unit does not open
         //    while the unit has no folder, and the failed open makes
@@ -479,13 +570,24 @@ proptest! {
         //    either, although only its own folder is missing by then, and
         //    that open makes nothing. The test opens the log of the claimed
         //    unit.
-        // 2. It records each event through the `append` of its own log,
+        // 2. It appends to the unit's log, which holds no event, an event
+        //    that brings a file to a drawn place where the log cannot write
+        //    it. The log refuses the event, and the log's file gets no byte
+        //    of the event. The failed append took the log, so the test
+        //    opens it again.
+        // 3. It records each event through the `append` of its own log,
         //    and checks after each that the log's end is the length of its
         //    file. At a drawn index it reads and opens both logs again, as a
         //    restart of the server does, and records the remaining events
         //    in the logs that it then holds.
-        // 3. It reads both logs once more and compares what they hold
-        //    with what each `append` returned.
+        // 4. It appends to the unit's log, which holds the recorded events
+        //    of the unit, one more event that brings a file to the drawn
+        //    place. The log refuses that event too, and the log's file gets
+        //    no byte of that event.
+        // 5. It reads both logs once more and compares what they hold
+        //    with what each `append` returned. The log of the unit holds no
+        //    line of a refused event, and each file that lay in the unit's
+        //    folder before such an event holds its bytes.
 
         // 1. open the two logs
         let tmp = TempDir::new().unwrap();
@@ -514,13 +616,23 @@ proptest! {
         let next_unclaimed = open_log(&work_unit_log_path(&data, &next), WorkUnitLog(next), 0);
         prop_assert!(matches!(next_unclaimed, Err(LogError::NotOpened { .. })), "{next_unclaimed:?}");
         prop_assert_eq!(paths_in(&work_units_folder(&data, &u.repository)), [folder.clone()]);
+        let work_unit = read_and_open(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone())).unwrap().1;
+
+        // 2. append an event whose file cannot be written, before any event
+        // The log writes the files of an event before its line, so the log's
+        // file is as empty after the refused event as before it. No drawn
+        // file comes to lie at `before` or below it, because the name of a
+        // drawn folder has four letters at most.
+        let mut on_disk = Vec::new();
+        append_refused(work_unit, &refused_file, "before", &mut on_disk)?;
+        prop_assert_eq!(fs::read(work_unit_log_path(&data, &u)).unwrap(), b"");
         let mut work_unit = read_and_open(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone())).unwrap().1;
 
-        // 2. record each event
+        // 3. record each event
         // An index after the last event means that the logs are not opened
         // again before the end.
         let reopen_at = reopen.index(drawn.len() + 1);
-        let (mut in_root, mut in_work_unit, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut in_root, mut in_work_unit) = (Vec::new(), Vec::new());
         for (i, (event, origin, files)) in drawn.iter().enumerate() {
             if i == reopen_at {
                 let (root_opened, work_unit_opened) = open_both(&data, &u);
@@ -558,7 +670,14 @@ proptest! {
             in_work_unit.push(r);
         }
 
-        // 3. read both logs back
+        // 4. append an event whose file cannot be written, after the events
+        // The log holds the same bytes after the refused event as before
+        // it. `after` is free for the same reason as `before`.
+        let log_before = fs::read(work_unit.path()).unwrap();
+        append_refused(work_unit, &refused_file, "after", &mut on_disk)?;
+        prop_assert_eq!(fs::read(work_unit_log_path(&data, &u)).unwrap(), log_before);
+
+        // 5. read both logs back
         let ((root, _, root_truncation), (work_unit, _, work_unit_truncation)) = open_both(&data, &u);
         prop_assert_eq!(root.events, in_root);
         prop_assert_eq!(work_unit.events, in_work_unit);
@@ -587,19 +706,6 @@ fn a_work_unit_log() -> (TempDir, WorkUnitKey, OpenLog<WorkUnitLog>) {
     .unwrap()
     .0;
     (tmp, u, log)
-}
-
-fn at_a_fixed_time() -> Origin {
-    Origin {
-        at: "2026-12-08T10:41:07Z".parse().unwrap(),
-        agent: None,
-        folder: None,
-        cause: None,
-    }
-}
-
-fn file_path(text: &str) -> FilePath {
-    FilePath::try_from(text.to_owned()).unwrap()
 }
 
 /// What a unit's folder holds before the append of a row, beside the
