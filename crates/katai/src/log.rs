@@ -250,9 +250,6 @@ pub fn read_after<L: Log>(
     offset: u64,
     lines_before: usize,
 ) -> Result<EventBatch, LogError> {
-    // We read the bytes after the offset and take only the lines that a
-    // line feed ends.
-    //
     // 1. We read the file from the offset to its end. The read takes no lock
     //    and never meets a truncation. In the server the log's writer task
     //    truncates only bytes that the projection task has not read, and
@@ -370,16 +367,13 @@ pub fn open_log<L: Log>(
     log: L,
     offset: u64,
 ) -> Result<(OpenLog<L>, Option<Truncation>), LogError> {
-    // We truncate the log at the offset, and then open it to append.
-    //
     // 1. We truncate the file at `offset`, which drops the end without a
     //    line feed that a load stopped before, or what a failed write left
     //    after the synced offset. No caller got a success for that event,
     //    so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
-    //    `claim_work_unit_folder` makes a unit's folder when the unit gets
-    //    its number. The open makes no folder, so for a log whose folder
-    //    is missing it fails with `NotOpened`.
+    //    The open makes no folder, so for a log whose folder is missing it
+    //    fails with `NotOpened`.
 
     // 1. truncate at the offset
     let truncation = truncate_after(path, offset)?;
@@ -483,13 +477,11 @@ impl<L: Log> OpenLog<L> {
         // files are there before the event (ADR-5).
         //
         // 1. We write each file that the event brings below the log's
-        //    folder. A file that an earlier event brought is there already,
-        //    so the event only names it. A crash or a failure after a file
-        //    is written leaves a file that no event names. The file stays at
-        //    its path, and `FileExists` refuses that path, so a caller that
-        //    tries the event again has to choose another path for its file.
-        // 2. We make the event's id from the time that the caller passed,
-        //    and fill in what the line holds under `meta`.
+        //    folder. A crash or a failure after a file is written leaves a
+        //    file that no event names. The file stays at its path, and
+        //    `FileExists` refuses that path, so a caller that tries the
+        //    event again has to choose another path for its file.
+        // 2. We make the id and fill in `meta`.
         // 3. We append the whole line and have the system write the log to
         //    the disk, and only then move the log's end past the line. A
         //    crash in this step leaves a part of the line, which the next
