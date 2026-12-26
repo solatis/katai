@@ -438,11 +438,11 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     rt.block_on(join_all_tasks(logs.close()));
 }
 
-/// Appends to the unit `u` of `logs` an event whose file goes to a path
-/// where a file already lies, `messages/taken-<n>.md`, which
-/// `event_file_at_existing_path` puts there, and checks that the append fails there with `FileExists`, before its
-/// line. Each call takes its own `n`, so that no step depends on a file
-/// that an earlier step left.
+/// Puts a file below the folder of the unit `u` in `data`, appends to
+/// that unit of `logs` an event whose file goes to the same path, and
+/// checks that the append fails there with `FileExists`, before its line.
+/// The path holds `n`, and each call takes its own, so that no step
+/// depends on a file that an earlier step left.
 #[cfg(unix)]
 fn fail_on_an_existing_path(
     rt: &Runtime,
@@ -695,9 +695,8 @@ struct DrawnStarts {
     count: u32,
 }
 
-/// Draws the starts of one to three repositories. Each has no unit on the
-/// disk, or one with a number from 1 to 5 that is started or damaged, and
-/// gets one to four units to start.
+/// Draws the starts of a few repositories. Each has no unit on the disk, or
+/// one that is started or damaged, and gets a few units to start.
 fn drawn_starts_per_repository() -> impl Strategy<Value = Vec<DrawnStarts>> {
     let names = vec!["feed-518cce", "mill-0a1b2c", "quay-ffee00"];
     let logs = prop::sample::select(vec![LogOnDisk::Started, LogOnDisk::Damaged]);
@@ -1241,8 +1240,7 @@ impl DrawnArtifactStep {
     }
 
     /// Writes the artifacts of the step into the folder `artifacts` of the
-    /// unit whose folder is `folder`, and deletes the others. The first
-    /// artifact makes the folder.
+    /// unit whose folder is `folder`, and deletes the others.
     fn write(&self, folder: &Path) {
         for ((path, _), text) in ARTIFACT_PATHS.iter().zip(&self.texts) {
             let path = folder.join("artifacts").join(path);

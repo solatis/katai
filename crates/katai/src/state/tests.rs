@@ -305,8 +305,7 @@ fn drawn_events_of_no_run() -> impl Strategy<Value = Vec<Event>> {
     )
 }
 
-/// Returns `e` as a recorded event of the unit `u`. Its id is new, because
-/// `a_work_unit_started` makes an id at each call.
+/// Returns `e` as a recorded event of the unit `u`. Its id is new.
 fn recorded_of(u: &WorkUnitKey, e: Event) -> RecordedEvent {
     RecordedEvent {
         event: e,

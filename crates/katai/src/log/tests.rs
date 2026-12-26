@@ -269,10 +269,7 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
         match (opened, expected) {
             (Ok((read, _, truncation)), Expected::Events { events, truncated }) => {
                 assert_eq!(read.events.len(), events, "{name}");
-                // What stays in the file are the lines of the events: one
-                // piece per event when the file is split after each line
-                // feed, and no byte after the last line feed. The
-                // truncation names the rest of what the file held.
+                // What stays in the file are the lines of the events.
                 assert!(before.starts_with(&after), "{name}");
                 assert_eq!(
                     after.split_inclusive(|b| *b == b'\n').count(),
@@ -280,6 +277,7 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
                     "{name}"
                 );
                 assert!(after.last().is_none_or(|b| *b == b'\n'), "{name}");
+                // The truncation names the rest of what the file held.
                 let rest = Truncation {
                     offset: after.len() as u64,
                     length: (before.len() - after.len()) as u64,
