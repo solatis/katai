@@ -333,17 +333,6 @@ fn claim_work_unit_folder_makes_work_units_and_skips_a_taken_number_on_disk() {
     assert_eq!((n, folder), (2, work_units.join("0002")));
 }
 
-#[test]
-fn claim_work_unit_folder_fails_when_no_number_is_left_on_disk() {
-    let tmp = tempfile::tempdir().unwrap();
-    let work_units = tmp.path().join("work_units");
-    fs::create_dir_all(work_units.join(work_unit_folder_name(u32::MAX))).unwrap();
-    assert!(matches!(
-        claim_work_unit_folder(&work_units, u32::MAX),
-        Err(FoldersError::NoWorkUnitNumberLeft { .. })
-    ));
-}
-
 /// Draws a few repository names, each with a few unit numbers. A number
 /// lies near 1, the first number of a unit, or on either side of 10000,
 /// where a folder's name gets a fifth digit.

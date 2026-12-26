@@ -1307,13 +1307,6 @@ fn next_work_unit_number_at_its_boundaries() {
             [keys_of("feed-518cce", [4]), keys_of("shop-0a1b2c", [9])].concat(),
             5,
         ),
-        // No number follows the highest one, so the next number stays at
-        // it, and the claim of its folder then fails.
-        (
-            "the highest number there is",
-            keys_of("feed-518cce", [u32::MAX]),
-            u32::MAX,
-        ),
     ];
     for (name, known, expected) in rows {
         assert_eq!(

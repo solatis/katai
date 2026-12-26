@@ -70,10 +70,6 @@ pub enum FoldersError {
     PathNotUtf8 {
         path: PathBuf,
     },
-    /// Every number from the one asked for up to `u32::MAX` has a folder.
-    NoWorkUnitNumberLeft {
-        work_units: PathBuf,
-    },
     Write {
         path: PathBuf,
         source: io::Error,
@@ -109,9 +105,6 @@ impl fmt::Display for FoldersError {
             ),
             Self::PathNotUtf8 { path } => {
                 write!(f, "the path {} is not UTF-8", path.display())
-            }
-            Self::NoWorkUnitNumberLeft { work_units } => {
-                write!(f, "no unit number is left in {}", work_units.display())
             }
             Self::Write { path, source } => {
                 write!(f, "cannot write {}: {source}", path.display())
@@ -149,10 +142,9 @@ impl Error for FoldersError {
             Self::Write { source, .. }
             | Self::Unreadable { source, .. }
             | Self::Io { source, .. } => Some(source),
-            Self::NoUserHomeFolder
-            | Self::SettingsInsideData { .. }
-            | Self::PathNotUtf8 { .. }
-            | Self::NoWorkUnitNumberLeft { .. } => None,
+            Self::NoUserHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => {
+                None
+            }
         }
     }
 }
@@ -744,8 +736,12 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 /// where a folder that holds a new one cannot be synced after it
 /// (`SyncParentFolder`). After a failed sync the new folder stays and may
 /// not survive a crash, and where it is the unit's, a later call skips its
-/// number. Fails with `NoWorkUnitNumberLeft` where every number from `from`
-/// on is taken.
+/// number.
+///
+/// # Panics
+///
+/// Panics where every number from `from` up to `u32::MAX` has a folder. The
+/// numbers start at 1, and no repository holds four billion units.
 pub fn claim_work_unit_folder(
     work_units: &Path,
     from: u32,
@@ -769,11 +765,11 @@ pub fn claim_work_unit_folder(
             // fails for the second of two writers that make the same folder,
             // so only one of them takes the number.
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                // A release build does not check a plain `+` and would go on
+                // from number 0 after the highest one.
                 n = n
                     .checked_add(1)
-                    .ok_or_else(|| FoldersError::NoWorkUnitNumberLeft {
-                        work_units: work_units.to_path_buf(),
-                    })?;
+                    .expect("no unit's folder has the highest number there is");
             }
             Err(source) => return Err(io_error(Operation::MakeFolder, &folder)(source)),
         }

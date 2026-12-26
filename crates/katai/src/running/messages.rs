@@ -49,7 +49,7 @@ pub enum AppendError {
     UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or
-    /// synced, or says that no number is left.
+    /// synced.
     Claim(StateError),
     /// The server stopped before the append, the start of a unit, the turn of a
     /// call of a stage, or the answer to a query or a list.

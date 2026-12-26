@@ -480,6 +480,11 @@ impl Folds for WorkUnitLog {
 /// Returns the number that the next unit of `repository` asks for: one
 /// more than the highest of the `known` units, the usable ones and the
 /// damaged ones, and 1 for a repository without a unit.
+///
+/// # Panics
+///
+/// Panics where a known unit of `repository` has the number `u32::MAX`. The
+/// numbers start at 1, and no repository holds four billion units.
 pub fn next_work_unit_number<'a>(
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
     repository: &str,
@@ -489,9 +494,13 @@ pub fn next_work_unit_number<'a>(
         .filter(|u| u.repository == repository)
         .map(|u| u.number)
         .max()
-        // The addition stops at the highest number there is, and the claim
-        // of the folder then fails with `NoWorkUnitNumberLeft`.
-        .map_or(1, |highest| highest.saturating_add(1))
+        // A release build does not check a plain `+` and would give number 0
+        // after the highest one.
+        .map_or(1, |highest| {
+            highest
+                .checked_add(1)
+                .expect("no known unit has the highest number there is")
+        })
 }
 
 /// What failed at a start, or at the claim of a unit's number.
@@ -543,6 +552,10 @@ impl Error for StateError {
 /// folder that no known unit names, which a claim leaves when the program
 /// ends before the unit's first event. Fails with `Folders`, as
 /// `claim_work_unit_folder` does.
+///
+/// # Panics
+///
+/// Panics as `next_work_unit_number` and `claim_work_unit_folder` do.
 pub fn claim_work_unit<'a>(
     data_folder: &Path,
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
