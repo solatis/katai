@@ -187,6 +187,8 @@ fn repository_folder_name_of_known_paths_and_none_for_a_path_not_utf8() {
     let mut rows = vec![
         ("a checkout", "/Users/a/feed", "feed-887c83"),
         ("the root", "/", "root-8a5eda"),
+        // A name keeps its ending, which the drawn test seldom draws.
+        ("an ending .git", "/srv/feed15.git", "feed15.git-7f0234"),
     ];
     // On Linux and macOS `\` belongs to the name `a\b`, so the hash is
     // that of `/srv/a\b/feed` as written, and no `\` turns into `/`.
