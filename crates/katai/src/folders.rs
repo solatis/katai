@@ -40,6 +40,23 @@ const ARTIFACTS_FOLDER: &str = "artifacts";
 /// component, as `/` or `C:\`, where a session can run too.
 const ROOT_NAME: &str = "root";
 
+/// What katai was doing with a path when the system refused it.
+#[derive(Debug)]
+pub enum Operation {
+    /// Making a given path absolute, for which the system reads the current
+    /// folder.
+    MakeAbsolute,
+    /// Resolving the path of a checkout through each link.
+    ResolveCheckout,
+    MakeFolder,
+    /// Syncing the folder that holds a folder that was just made. The path
+    /// is the new folder's.
+    SyncParentFolder,
+    /// Opening or locking the lock file beside a file. The path is the lock
+    /// file's.
+    TakeLock,
+}
+
 /// What failed while katai found or wrote one of its paths.
 #[derive(Debug)]
 pub enum FoldersError {
@@ -50,28 +67,8 @@ pub enum FoldersError {
         user_settings_file: PathBuf,
         data_folder: PathBuf,
     },
-    CurrentFolderUnreadable {
-        given: PathBuf,
-        source: io::Error,
-    },
-    CheckoutUnreadable {
-        path: PathBuf,
-        source: io::Error,
-    },
     PathNotUtf8 {
         path: PathBuf,
-    },
-    FolderNotMade {
-        path: PathBuf,
-        source: io::Error,
-    },
-    /// A folder was made, and the folder that holds it could not be
-    /// synced after it, so the new folder stays and may not survive a
-    /// crash. Where the new folder is a unit's, a later call of
-    /// `claim_work_unit_folder` skips its number.
-    FolderNotSynced {
-        path: PathBuf,
-        source: io::Error,
     },
     /// Every number from the one asked for up to `u32::MAX` has a folder.
     NoWorkUnitNumberLeft {
@@ -81,13 +78,14 @@ pub enum FoldersError {
         path: PathBuf,
         source: io::Error,
     },
-    /// The lock file beside a file could not be opened or locked.
-    LockNotTaken {
-        lock_file: PathBuf,
-        source: io::Error,
-    },
     /// A file or a folder is there and could not be read.
     Unreadable {
+        path: PathBuf,
+        source: io::Error,
+    },
+    /// The system refused what katai was `doing` with `path`.
+    Io {
+        doing: Operation,
         path: PathBuf,
         source: io::Error,
     },
@@ -109,40 +107,37 @@ impl fmt::Display for FoldersError {
                 user_settings_file.display(),
                 data_folder.display()
             ),
-            Self::CurrentFolderUnreadable { given, source } => write!(
-                f,
-                "cannot make {} absolute, because the current folder cannot be read: {source}",
-                given.display()
-            ),
-            Self::CheckoutUnreadable { path, source } => {
-                write!(
-                    f,
-                    "cannot resolve the checkout {}: {source}",
-                    path.display()
-                )
-            }
             Self::PathNotUtf8 { path } => {
                 write!(f, "the path {} is not UTF-8", path.display())
             }
-            Self::FolderNotMade { path, source } => {
-                write!(f, "cannot make the folder {}: {source}", path.display())
-            }
-            Self::FolderNotSynced { path, source } => write!(
-                f,
-                "made the folder {} and cannot sync its parent folder: {source}",
-                path.display()
-            ),
             Self::NoWorkUnitNumberLeft { work_units } => {
                 write!(f, "no unit number is left in {}", work_units.display())
             }
             Self::Write { path, source } => {
                 write!(f, "cannot write {}: {source}", path.display())
             }
-            Self::LockNotTaken { lock_file, source } => {
-                write!(f, "cannot take the lock {}: {source}", lock_file.display())
-            }
             Self::Unreadable { path, source } => {
                 write!(f, "cannot read {}: {source}", path.display())
+            }
+            Self::Io {
+                doing,
+                path,
+                source,
+            } => {
+                let p = path.display();
+                match doing {
+                    Operation::MakeAbsolute => write!(
+                        f,
+                        "cannot make {p} absolute, because the current folder cannot be read"
+                    ),
+                    Operation::ResolveCheckout => write!(f, "cannot resolve the checkout {p}"),
+                    Operation::MakeFolder => write!(f, "cannot make the folder {p}"),
+                    Operation::SyncParentFolder => {
+                        write!(f, "made the folder {p} and cannot sync its parent folder")
+                    }
+                    Operation::TakeLock => write!(f, "cannot take the lock {p}"),
+                }?;
+                write!(f, ": {source}")
             }
         }
     }
@@ -151,18 +146,23 @@ impl fmt::Display for FoldersError {
 impl Error for FoldersError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::CurrentFolderUnreadable { source, .. }
-            | Self::CheckoutUnreadable { source, .. }
-            | Self::FolderNotMade { source, .. }
-            | Self::FolderNotSynced { source, .. }
-            | Self::Write { source, .. }
-            | Self::LockNotTaken { source, .. }
-            | Self::Unreadable { source, .. } => Some(source),
+            Self::Write { source, .. }
+            | Self::Unreadable { source, .. }
+            | Self::Io { source, .. } => Some(source),
             Self::NoUserHomeFolder
             | Self::SettingsInsideData { .. }
             | Self::PathNotUtf8 { .. }
             | Self::NoWorkUnitNumberLeft { .. } => None,
         }
+    }
+}
+
+/// Wraps a system error of `doing` with `path` as `FoldersError::Io`.
+fn io_error(doing: Operation, path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::Io {
+        doing,
+        path: path.to_path_buf(),
+        source,
     }
 }
 
@@ -219,16 +219,15 @@ fn combine(options: RawPathOverrides, variables: RawPathOverrides) -> RawPathOve
 
 /// Makes a given path absolute against the current folder, without touching
 /// the disk, because the folder may not exist yet. Fixing it once lets the
-/// process find the same files after it changes its folder. Fails with
-/// `CurrentFolderUnreadable` where the current folder cannot be read.
-fn make_absolute(p: PathBuf) -> Result<PathBuf, FoldersError> {
-    path::absolute(&p).map_err(|source| FoldersError::CurrentFolderUnreadable { given: p, source })
+/// process find the same files after it changes its folder. Fails with `Io`
+/// where the current folder cannot be read.
+fn make_absolute(p: &Path) -> Result<PathBuf, FoldersError> {
+    path::absolute(p).map_err(io_error(Operation::MakeAbsolute, p))
 }
 
 /// Reads `KATAI_HOME` and `KATAI_CONFIG`, combines them with the values of
 /// `--home` and `--config`, and makes each absolute against the current
-/// folder. Fails with `CurrentFolderUnreadable` where the current folder
-/// cannot be read.
+/// folder. Fails with `Io` where the current folder cannot be read.
 pub fn read_overrides(options: RawPathOverrides) -> Result<PathOverrides, FoldersError> {
     let variables = RawPathOverrides {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
@@ -237,9 +236,10 @@ pub fn read_overrides(options: RawPathOverrides) -> Result<PathOverrides, Folder
     let g = combine(options, variables);
     // A path that was not given stays unset, and a given one fails the call
     // where it cannot be made absolute.
+    let absolute = |p: Option<PathBuf>| p.as_deref().map(make_absolute).transpose();
     Ok(PathOverrides {
-        home: g.home.map(make_absolute).transpose()?,
-        user_settings_file: g.user_settings_file.map(make_absolute).transpose()?,
+        home: absolute(g.home)?,
+        user_settings_file: absolute(g.user_settings_file)?,
     })
 }
 
@@ -367,19 +367,15 @@ impl ResolvedPath {
 }
 
 /// Resolves the path of a folder, through each link and to its full form.
-/// Fails with `CheckoutUnreadable` where the path does not resolve, as for a
-/// folder that is gone, and with `PathNotUtf8` where its resolved path is not
-/// UTF-8. The first error speaks of a checkout, because every caller passes
-/// one.
+/// Fails with `Io` where the path does not resolve, as for a folder that is
+/// gone, and with `PathNotUtf8` where its resolved path is not UTF-8. The
+/// first error speaks of a checkout, because every caller passes one.
 pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
     // the same text at every call, and the repository's folder name comes
     // from that text.
-    let resolved = dunce::canonicalize(p).map_err(|source| FoldersError::CheckoutUnreadable {
-        path: p.to_path_buf(),
-        source,
-    })?;
+    let resolved = dunce::canonicalize(p).map_err(io_error(Operation::ResolveCheckout, p))?;
     to_slash(&resolved).map(ResolvedPath)
 }
 
@@ -698,30 +694,13 @@ pub fn sync_folder(f: &Path) -> io::Result<()> {
     fs::File::open(f)?.sync_all()
 }
 
-/// Wraps a system error of making `path` as `FoldersError::FolderNotMade`.
-fn not_made(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::FolderNotMade {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
-/// Wraps a system error of the sync after `path` was made as
-/// `FoldersError::FolderNotSynced`.
-#[cfg(unix)]
-fn not_synced(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::FolderNotSynced {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
 /// Makes `folder` with each parent that is missing, so that the folders
 /// that this call makes survive a crash once it returns. A folder that is
 /// already there is not synced again, also where an earlier call made it
-/// and was killed before its sync. Fails with `FolderNotMade` where a
-/// folder cannot be made, and on Linux and macOS with `FolderNotSynced`
-/// where the folder that holds a new one cannot be synced.
+/// and was killed before its sync. Fails with `Io` where a folder cannot be
+/// made, and on Linux and macOS where the folder that holds a new one
+/// cannot be synced. After a failed sync the new folder stays and may not
+/// survive a crash.
 pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
     // A folder survives a crash once the folder that holds it is synced.
     //
@@ -743,12 +722,12 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
         .collect();
 
     // 2. make them
-    fs::create_dir_all(folder).map_err(not_made(folder))?;
+    fs::create_dir_all(folder).map_err(io_error(Operation::MakeFolder, folder))?;
 
     // 3. sync each parent
     #[cfg(unix)]
     for m in missing {
-        sync_folder(folder_of(m)).map_err(not_synced(m))?;
+        sync_folder(folder_of(m)).map_err(io_error(Operation::SyncParentFolder, m))?;
     }
     Ok(())
 }
@@ -760,11 +739,13 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 /// earlier claim made it and the caller did not learn of it, as after a
 /// crash, so the claim steps past each folder that exists.
 ///
-/// Fails with `FolderNotMade` where `work_units` or the unit's folder
-/// cannot be made, other than because the folder exists. Fails with
-/// `NoWorkUnitNumberLeft` where every number from `from` on is taken. Fails
-/// with `FolderNotSynced` where a folder that holds a new one cannot be
-/// synced after it.
+/// Fails with `Io` where `work_units` or the unit's folder cannot be made,
+/// other than because the folder exists (`doing` is `MakeFolder`), and
+/// where a folder that holds a new one cannot be synced after it
+/// (`SyncParentFolder`). After a failed sync the new folder stays and may
+/// not survive a crash, and where it is the unit's, a later call skips its
+/// number. Fails with `NoWorkUnitNumberLeft` where every number from `from`
+/// on is taken.
 pub fn claim_work_unit_folder(
     work_units: &Path,
     from: u32,
@@ -781,7 +762,7 @@ pub fn claim_work_unit_folder(
                 // An event that names the unit is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                sync_folder(work_units).map_err(not_synced(&folder))?;
+                sync_folder(work_units).map_err(io_error(Operation::SyncParentFolder, &folder))?;
                 return Ok((n, folder));
             }
             // A folder that exists means its number is taken. `create_dir`
@@ -794,7 +775,7 @@ pub fn claim_work_unit_folder(
                         work_units: work_units.to_path_buf(),
                     })?;
             }
-            Err(source) => return Err(not_made(&folder)(source)),
+            Err(source) => return Err(io_error(Operation::MakeFolder, &folder)(source)),
         }
     }
 }
@@ -911,18 +892,10 @@ pub fn lock_file_of(path: &Path) -> PathBuf {
     PathBuf::from(lock_file)
 }
 
-/// Wraps a system error of opening or locking `lock_file` as
-/// `FoldersError::LockNotTaken`.
-fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::LockNotTaken {
-        lock_file: lock_file.to_path_buf(),
-        source,
-    }
-}
-
 /// Makes the folder of `path` and opens the lock file beside it, and
 /// returns the lock file's path and its open handle, which holds no lock
-/// yet. Fails with `FolderNotMade`, `FolderNotSynced` or `LockNotTaken`.
+/// yet. Fails with `Io` where the folder cannot be made or synced, or the
+/// lock file cannot be opened.
 fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FoldersError> {
     // The lock file lies in the folder of the path, which may not exist
     // yet, as on a first start. The folder must survive a crash, because
@@ -940,13 +913,14 @@ fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FoldersError> {
         .truncate(false)
         .write(true)
         .open(&lock_file)
-        .map_err(lock_not_taken(&lock_file))?;
+        .map_err(io_error(Operation::TakeLock, &lock_file))?;
     Ok((lock_file, f))
 }
 
 /// Takes the lock of the file at `path` where no other process holds it,
 /// and returns `None` where one does. It does not wait and reads nothing.
-/// Fails with `FolderNotMade`, `FolderNotSynced` or `LockNotTaken`.
+/// Fails with `Io` where the folder of `path` cannot be made or synced, or
+/// the lock file cannot be opened or locked.
 pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FoldersError> {
     let (lock_file, f) = open_lock_file(path)?;
     match f.try_lock() {
@@ -954,7 +928,7 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FoldersError> {
         // Another process holds the lock, which is an answer and no
         // failure.
         Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(source)) => Err(lock_not_taken(&lock_file)(source)),
+        Err(TryLockError::Error(source)) => Err(io_error(Operation::TakeLock, &lock_file)(source)),
     }
 }
 
@@ -962,8 +936,9 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FoldersError> {
 /// file that another process may change too. The file need not exist. The
 /// caller decides on the returned bytes and then replaces the file or
 /// drops the value. `path` must hold no link, because the write would
-/// replace the link by a file. Fails with `FolderNotMade`,
-/// `FolderNotSynced`, `LockNotTaken` or `Unreadable`.
+/// replace the link by a file. Fails with `Io` where the folder of `path`
+/// cannot be made or synced, or the lock file cannot be opened or locked,
+/// and with `Unreadable`.
 pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FoldersError> {
     // We take the lock and read the file under it.
     //
@@ -975,7 +950,8 @@ pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FoldersError> {
 
     // 1. open and lock the lock file
     let (lock_file, f) = open_lock_file(path)?;
-    f.lock().map_err(lock_not_taken(&lock_file))?;
+    f.lock()
+        .map_err(io_error(Operation::TakeLock, &lock_file))?;
     let lock = HeldLock { _file: f };
 
     // 2. read under the lock

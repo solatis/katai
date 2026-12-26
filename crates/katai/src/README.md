@@ -93,8 +93,8 @@ file on code, and `tests.md` is their file on tests.
     panic has a test.
   - A start of a unit whose folder cannot be made, `start_work_unit` in
     `running.rs`, fails with `AppendError::Claim` and starts no task.
-  - `make_folder` in `folders.rs` fails with `FolderNotMade` below a plain
-    file.
+  - `make_folder` in `folders.rs` fails below a plain file, with
+    `FoldersError::Io` whose `doing` is `Operation::MakeFolder`.
   - `RunId::started_by` in `event/run.rs` gives no id for an event that
     starts no run. That the start of a run gives the id of its event has
     tests.
