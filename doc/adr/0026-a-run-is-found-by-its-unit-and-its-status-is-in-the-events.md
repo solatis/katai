@@ -93,8 +93,8 @@ builds where everything stands from them
   runs**, because no stage starts there any more. The owner picked "The merge
   writes an event of its own" (owner, 2026-12-26). The program writes it where
   a call prints a step that offers no command, the unit has a brief and it
-  waits for no stage. It asks that of every stage and names none. The finish is
-  written before the end of the runs. A crash between the two leaves the run
+  waits for no stage. This holds for every stage, and the program names none
+  for it. The finish is written before the end of the runs. A crash between the two leaves the run
   open, so the last call run again finds the run and ends it.
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs.
@@ -150,7 +150,8 @@ builds where everything stands from them
   names the stage that the unit waits for, as record 0010 says.
 - **The last call of a run, sent again, prints what it printed before**, with
   the frame where that held it, and writes no event of a step. So a command
-  whose answer was lost can be run again. Record
+  whose answer was lost can be run again. A `start` run again picks the run up
+  instead, and writes the event of its step each time. Record
   [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
   says which other calls of the step that the run is at count as a repeat, and
   which are refused. A step that asked for a missing setting
@@ -158,9 +159,9 @@ builds where everything stands from them
   was recorded meanwhile, the call prints the step's own text. The event of a
   step says that its text was given, and not that a session read it.
 - **A repeat writes the finish of the unit where a crash cut it off**, and
-  nothing else. A finished unit still answers the last call of the last run of
-  the stage that is called, because the answer of its last step can be lost
-  too. It refuses every other call.
+  nothing else. In a finished unit a call that repeats the last step of the
+  called stage's last run still gets that step, because its answer can be lost
+  too. Every other call is refused there.
 - **A call of a step is refused where the unit has no unfinished run of the
   stage**, or where a crash left that run before its first step. The refusal
   names the `start` of the stage. The call is not taken as a `start`, because a
@@ -257,10 +258,11 @@ builds where everything stands from them
   program as the home of the state (owner, 2026-12-08).
 - Between two stages, a unit shows the last step of the earlier one, because
   its run has not ended.
-- A `start` that itself finished the unit is refused when it is run again, so
-  its text is lost where the answer was. No stage has a first step that is
-  also its last one. Where a crash came between the finish and the end of the
-  run, that run stays open.
+- A `start` that itself finished the unit is refused when it is run again. Its
+  text can then be had only by a call of the step with the options of the
+  `start`, which the refusal does not say. Where a crash came between the
+  finish and the end of the run, the refused `start` leaves that run open. No
+  stage has a first step that is also its last one.
 - A `start` that names no unit makes a new unit each time, also where it is
   run again because its answer was lost. Where the first one took its unit
   and began its run, the second one ends that run and the program archives
