@@ -1,6 +1,5 @@
 //! The tests of the reader of a checkout, on scratch repositories that the
-//! real `git` makes. The tests of `src/running.rs` use the helpers that make
-//! a scratch repository too.
+//! real `git` makes.
 
 use super::*;
 use proptest::prelude::*;
