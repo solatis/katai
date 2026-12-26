@@ -12,7 +12,7 @@ use crate::event::{
     AgentSession, EventFilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
     WorkUnitReleased, WorkUnitStarted,
 };
-use crate::folders::work_unit_folder;
+use crate::files::work_unit_folder;
 use crate::log::EventOrigin;
 use proptest::prelude::*;
 use proptest::sample::Index;

@@ -25,7 +25,7 @@ use crate::event::{
     RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
     artifact_manifest_of,
 };
-use crate::folders::{
+use crate::files::{
     FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
     list_work_units, make_folder, parent_folder, paths_eq_ignore_case, root_log_path,
     work_unit_log_path, work_units_folder,
@@ -720,7 +720,7 @@ pub enum StateError {
         work_unit: WorkUnitKey,
         source: LogError,
     },
-    /// The folders code could not list the units.
+    /// The units could not be listed.
     Folders(FoldersError),
 }
 

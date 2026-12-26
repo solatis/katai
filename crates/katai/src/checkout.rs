@@ -6,7 +6,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::folders::{FoldersError, MainCheckoutPath, ResolvedPath, resolve_folder};
+use crate::files::{FoldersError, MainCheckoutPath, ResolvedPath, resolve_folder};
 use crate::programs::{Git, ProgramError, escape_control_characters};
 
 #[cfg(test)]

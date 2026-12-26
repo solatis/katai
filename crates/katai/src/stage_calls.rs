@@ -25,7 +25,7 @@ use crate::event::{
     AgentSession, AgentSessionKey, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked,
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
 };
-use crate::folders::{
+use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};

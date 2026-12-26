@@ -6,7 +6,7 @@ use super::{
     BriefStatus, Event, EventId, EventKind, FIRST_VERSION, KindVersion, LessonsStatus,
     NoPreviousVersion, RecordedEvent, WorkItems, WorkUnitLog,
 };
-use crate::folders::ResolvedPath;
+use crate::files::ResolvedPath;
 
 /// The id of a run. A run is named by the id of the event that started it
 /// (ADR-5), and this type keeps that id apart from the id of any other

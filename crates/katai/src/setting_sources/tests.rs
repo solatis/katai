@@ -15,7 +15,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
-use crate::folders::{FoldersError, resolve_folder};
+use crate::files::{FoldersError, resolve_folder};
 use crate::programs::Git;
 use crate::settings::tests::{DrawnKey, Quotes, drawn_key, find_agent_by_name, join_lines, quoted};
 use crate::stage_settings::tests::{

@@ -6,7 +6,7 @@ use crate::event::tests::{
     copy_fixture, drawn_event, drawn_root_event, drawn_work_unit_event, work_unit_of_feed,
 };
 use crate::event::{Event, WorkUnitStarted};
-use crate::folders::{
+use crate::files::{
     WorkUnitKey, claim_work_unit_folder, root_log_path, work_unit_folder, work_unit_log_path,
     work_units_folder,
 };
@@ -548,7 +548,7 @@ fn append_refused(
     let files = paths.iter().map(brings).collect();
     let refused = log.append(WorkUnitStarted {}, at_a_fixed_time(), files);
     // The refusal names the path that holds something. Where the folder
-    // cannot be made, the append fails with the error of the folders code.
+    // cannot be made, the append fails with the error of making it.
     let as_expected = match &refused {
         Err(LogError::FileExists { path }) => held && *path == paths[0].resolve_against(&folder),
         Err(LogError::Folders(_)) => !held,

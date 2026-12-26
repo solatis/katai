@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use super::messages::{FailedTruncation, WorkUnitIndexMessage};
-use crate::folders::WorkUnitKey;
+use crate::files::WorkUnitKey;
 use crate::log::LogError;
 use crate::state::WorkUnitSummary;
 

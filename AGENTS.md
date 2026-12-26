@@ -217,7 +217,7 @@ that repository's instruction file.
   - A unit's folder on disk with the number `u32::MAX` comes from outside
     and ends in a panic. It leaves no number for the next unit, so
     `next_work_unit_number` in `crates/katai/src/state.rs` and
-    `claim_work_unit_folder` in `crates/katai/src/folders.rs` panic. They
+    `claim_work_unit_folder` in `crates/katai/src/files.rs` panic. They
     return no error for it, because the numbers start at 1 and no
     repository holds four billion units.
   - A new text of a settings file that does not read back is an error

@@ -13,7 +13,7 @@ use jiff::Timestamp;
 use crate::event::{
     ArtifactManifest, ArtifactPath, ArtifactVersionId, FileRef, NotAnEventFilePath, Sha256Hex,
 };
-use crate::folders::{FoldersError, artifacts_folder, list_artifacts, read_file};
+use crate::files::{FoldersError, artifacts_folder, list_artifacts, read_file};
 use crate::log::EventFile;
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use super::work_unit::{
     drawn_work_unit_released, drawn_work_unit_restored,
 };
 use super::*;
-use crate::folders::MainCheckoutPath;
+use crate::files::MainCheckoutPath;
 use crate::slug::Slug;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -82,7 +82,7 @@ pub(crate) fn an_event_id() -> impl Strategy<Value = EventId> {
 }
 
 /// Draws a unit's key. The repository's folder name has the form that the
-/// folders code gives a repository's folder, as `feed-518cce`.
+/// function `repository_folder_name` gives it, as `feed-518cce`.
 pub(crate) fn a_work_unit_key() -> impl Strategy<Value = WorkUnitKey> {
     (REPOSITORY_FOLDER_PATTERN, any::<u32>()).prop_map(|(repository_folder_name, number)| {
         WorkUnitKey {

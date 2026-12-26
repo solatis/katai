@@ -48,7 +48,7 @@ use crate::event::{
     AgentSessionKey, EventKind, RecordedEvent, RepositorySeen, RootLog, WorkUnitLog,
     WorkUnitStarted,
 };
-use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
+use crate::files::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, EventOrigin, LogError, OpenLog};
 use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
 use crate::state::{

@@ -16,7 +16,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::de::DeserializeOwned;
 
 use crate::event::AgentSession;
-use crate::folders::{
+use crate::files::{
     FoldersError, KataiPaths, canonical_or_given, lock_file_path, paths_eq_ignore_case, read_file,
     server_record_path, try_lock,
 };

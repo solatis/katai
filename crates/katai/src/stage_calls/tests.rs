@@ -8,7 +8,7 @@ use crate::event::tests::checkout_path_of;
 use crate::event::{
     BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitFinished,
 };
-use crate::folders::work_unit_log_path;
+use crate::files::work_unit_log_path;
 use crate::running::messages::join_all_tasks;
 use crate::running::tests::{an_origin, started};
 use crate::stage_settings::{LayeredSettings, SettingDefinition};

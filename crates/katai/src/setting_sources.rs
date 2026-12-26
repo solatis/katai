@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use yaml_edit::YamlFile;
 
 use crate::adapter::CodingAgent;
-use crate::folders::{MainCheckoutPath, repository_settings_path};
+use crate::files::{MainCheckoutPath, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
     ChangeOutcome, ParseError, RoleModel, SettingsFileError, SubagentRole, UserSettings,

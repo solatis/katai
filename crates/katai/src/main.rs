@@ -50,7 +50,7 @@ mod event;
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
-mod folders;
+mod files;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command appends an event yet")
@@ -131,7 +131,7 @@ use crate::client::{
     request_repository_settings_change, request_status,
 };
 use crate::event::AgentSession;
-use crate::folders::{
+use crate::files::{
     FoldersError, KataiPaths, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
 };

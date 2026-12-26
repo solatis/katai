@@ -28,8 +28,8 @@ use crate::event::{
     RecordedEvent, RootLog, Sha256Hex, WorkUnitLog,
 };
 #[cfg(unix)]
-use crate::folders::sync_folder;
-use crate::folders::{
+use crate::files::sync_folder;
+use crate::files::{
     FoldersError, ResolvedPath, make_folder, parent_folder, read_from_offset, write_atomic,
 };
 
@@ -44,8 +44,8 @@ pub(crate) const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What failed while katai read or wrote a log.
 #[derive(Debug)]
 pub enum LogError {
-    /// The folders code failed. It could not read the log, or it could
-    /// not make a folder or a file of an event.
+    /// katai could not read the log, or it could not make a folder or a
+    /// file of an event.
     Folders(FoldersError),
     /// A line that ends with its line feed cannot be read. `line` counts
     /// from 1. The read leaves the file as it was, so that whoever repairs

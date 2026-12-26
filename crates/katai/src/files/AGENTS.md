@@ -1,6 +1,6 @@
-# crates/katai/src/folders/
+# crates/katai/src/files/
 
-The tests of `src/folders.rs`.
+The tests of `src/files.rs`.
 
 | File       | What                                     | When to open                       |
 | ---------- | ---------------------------------------- | ---------------------------------- |

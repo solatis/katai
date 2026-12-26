@@ -19,7 +19,7 @@ use crate::event::{
     Event, FileRef, RecordedCall, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitAcquired,
     WorkUnitReleased, WorkUnitStarted,
 };
-use crate::folders::{root_log_path, work_unit_folder};
+use crate::files::{root_log_path, work_unit_folder};
 use crate::programs::Git;
 #[cfg(unix)]
 use crate::state::tests::HALF_A_LINE;

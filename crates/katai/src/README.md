@@ -13,9 +13,9 @@ file on code, and `tests.md` is their file on tests.
 - **A part keeps its logic and its input and output in one file.**
   `settings.rs`, `log.rs`, `state.rs`, `plan_header.rs` and
   `setting_sources.rs` hold both, and `event.rs` uses two types of
-  `folders.rs`. Keep the dependencies in one direction: the state
+  `files.rs`. Keep the dependencies in one direction: the state
   uses the log, the log uses the events, each of them and the settings use
-  `folders.rs`, and `folders.rs` uses none of them. The settings also use
+  `files.rs`, and `files.rs` uses none of them. The settings also use
   `adapter.rs`, `event.rs` for the effort, `programs.rs` for the escape of
   control characters, and `word_enum.rs`, and none of these four uses the
   settings. The step engine, `steps.rs`, uses the stages' settings,
@@ -27,10 +27,10 @@ file on code, and `tests.md` is their file on tests.
   settings and no step engine. The reader of a plan's header,
   `plan_header.rs`, uses `settings.rs` for `ParseError`, the error that a
   settings file and a plan's header share, `stage_settings.rs` for the types
-  of the values, `folders.rs` for the read of the file, `typed_key.rs` and
+  of the values, `files.rs` for the read of the file, `typed_key.rs` and
   `word_enum.rs`, and none of them uses it. The sources of the settings,
   `setting_sources.rs`, use `settings.rs`, `stage_settings.rs`,
-  `plan_header.rs`, `adapter.rs`, `folders.rs` and `word_enum.rs`, and none
+  `plan_header.rs`, `adapter.rs`, `files.rs` and `word_enum.rs`, and none
   of them uses the sources. The workflow, `workflow.rs`, uses the state, the
   events, `slug.rs` and `word_enum.rs`, and none of them uses it. The step
   engine uses the workflow for the stage that a unit waits for, the
@@ -95,7 +95,7 @@ file on code, and `tests.md` is their file on tests.
     panic has a test.
   - A start of a unit whose folder cannot be made, `start_work_unit` in
     `running.rs`, fails with `AppendError::Claim` and starts no task.
-  - `make_folder` in `folders.rs` fails below a plain file, with
+  - `make_folder` in `files.rs` fails below a plain file, with
     `FoldersError::Io` whose `doing` is `Operation::MakeFolder`.
   - `RunId::started_by` in `event/run.rs` gives no id for an event that
     starts no run. That the start of a run gives the id of its event has

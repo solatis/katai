@@ -27,8 +27,8 @@ can imagine this to be come our standard way to apply edits to files"
   removed. The change holds the lock from before its read until after its
   rename, and the system gives it back when the process ends. So two
   processes that change one file do not lose each other's change.
-- **One utility of the folders code does this**, and it is the way to change
-  such a file (owner, 2026-12-11).
+- **One utility of the module `files` does this**, and it is the way to
+  change such a file (owner, 2026-12-11).
 - **A read that no write follows takes no lock and looks at none**, because
   the file is replaced by a rename and is never half written (owner,
   2026-12-11).

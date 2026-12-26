@@ -29,7 +29,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::event::AgentSession;
-use crate::folders::{
+use crate::files::{
     FoldersError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
     repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
     write_atomic,

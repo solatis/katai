@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use uuid::{NoContext, Uuid};
 
-use crate::folders::{ResolvedPath, WorkUnitKey};
+use crate::files::{ResolvedPath, WorkUnitKey};
 use crate::word_enum::WordEnum;
 
 mod repository;

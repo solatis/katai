@@ -5,7 +5,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::folders::{self, FoldersError};
+use crate::files::{self, FoldersError};
 use crate::settings::{ParseError, decode_utf8};
 use crate::stage_settings::{BASE_BRANCH, BranchName, FreeText, describe_expected_value};
 use crate::typed_key::TextSerializable;
@@ -236,7 +236,7 @@ impl Error for PlanReadError {
 /// Reads the header of the plan at `file`. Fails with each case of
 /// `PlanReadError`.
 pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
-    let bytes = folders::read_file(file)
+    let bytes = files::read_file(file)
         .map_err(PlanReadError::Unreadable)?
         .ok_or_else(|| PlanReadError::MissingFile {
             file: file.to_path_buf(),

@@ -27,7 +27,7 @@ use super::{
 use crate::adapter::Capability;
 use crate::event::RecordedCall;
 use crate::event::tests::{checkout_path_of, drawn_value_text};
-use crate::folders::repository_settings_path;
+use crate::files::repository_settings_path;
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
     JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, describe_expected_value,

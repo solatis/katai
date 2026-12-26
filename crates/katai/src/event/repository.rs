@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Event, EventKind, FIRST_VERSION, KindVersion, NoPreviousVersion, RootLog};
-use crate::folders::MainCheckoutPath;
+use crate::files::MainCheckoutPath;
 
 /// A command started something in a repository for the first time (ADR-23).
 /// Where the root log has several of these events for one main checkout, the

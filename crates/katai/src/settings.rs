@@ -23,7 +23,7 @@ use yaml_edit::{
 
 use crate::adapter::CodingAgent;
 use crate::event::Effort;
-use crate::folders::{self, FoldersError};
+use crate::files::{self, FoldersError};
 use crate::programs::escape_control_characters;
 use crate::word_enum::WordEnum;
 
@@ -947,7 +947,7 @@ pub fn read_settings_file<T>(
     let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock. katai replaces the file by a rename, and an
     // editor that writes the file takes no lock of katai's.
-    let bytes = folders::read_file(&path).map_err(SettingsFileError::Folders)?;
+    let bytes = files::read_file(&path).map_err(SettingsFileError::Folders)?;
     decode_utf8(bytes.as_deref())
         .and_then(parse)
         .map_err(|error| SettingsFileError::Parse {
@@ -1427,7 +1427,7 @@ pub(crate) fn change_settings_file<T, K>(
     let path = canonicalize_existing_prefix(file)?;
 
     // 2. lock and read
-    let locked = folders::lock_for_edit(&path).map_err(SettingsFileError::Folders)?;
+    let locked = files::lock_for_edit(&path).map_err(SettingsFileError::Folders)?;
     let text = decode_utf8(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text

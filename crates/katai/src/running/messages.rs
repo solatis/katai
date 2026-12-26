@@ -20,7 +20,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::event::{AgentSessionKey, RecordedEvent};
-use crate::folders::{FoldersError, WorkUnitKey};
+use crate::files::{FoldersError, WorkUnitKey};
 use crate::log::{EventOrigin, LogError, OpenLog};
 use crate::state::{Folds, WorkUnitSummary};
 

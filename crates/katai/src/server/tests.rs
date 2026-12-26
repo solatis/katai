@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::event::tests::{copy_fixture, work_unit_of_feed};
-use crate::folders::{
+use crate::files::{
     RawPathOverrides, katai_paths, path_overrides_from_options_and_variables, root_log_path,
     work_unit_log_path,
 };
