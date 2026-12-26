@@ -1,11 +1,12 @@
 //! What the event store and its tasks share: the error of a stop, the errors
-//! of an append, the messages to a writer, to a projection, to the unit
-//! starter and to the index of the units, the status that a projection
-//! publishes, the channels of a writer and of a projection, the warning that
-//! a writer ends with, the spawn of a task with the guard that reports its
-//! panic, the wait for a task, the run of a blocking call, the sending of a
-//! message with a reply, and the join of the tasks. It uses no task and not
-//! the event store, so the dependencies point one way (ADR-17).
+//! of an append and of the read of a unit, the messages to a writer, to a
+//! projection, to the unit starter and to the index of the units, the status
+//! that a projection publishes, the channels of a writer and of a projection,
+//! the warning that a writer ends with, the spawn of a task with the guard
+//! that reports its panic, the wait for a task, the run of a blocking call,
+//! the sending of a message with a reply, and the join of the tasks. It uses
+//! no task and not the event store, so the dependencies point one way
+//! (ADR-17).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -37,6 +38,12 @@ impl fmt::Display for Stopped {
 
 impl Error for Stopped {}
 
+/// Writes to `f` that the server runs no unit `u`, in the words that an
+/// append and a read share.
+fn write_unknown_work_unit(f: &mut fmt::Formatter<'_>, u: &WorkUnitKey) -> fmt::Result {
+    write!(f, "{u} is no unit that the server runs")
+}
+
 /// An append that did not happen or whose event the projection could not
 /// read, or the claim of a new unit's number that failed before the unit's
 /// first append.
@@ -57,8 +64,7 @@ pub enum AppendError {
     /// The server runs no tasks for the unit, because its start did not
     /// load it and no start of a unit made it since. That holds also where a start
     /// of a unit made the unit's folder and then failed before it started
-    /// the unit's tasks. A question for the unit's state fails with it too
-    /// where the unit's log holds no event that starts the unit.
+    /// the unit's tasks.
     UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or
@@ -77,9 +83,7 @@ impl fmt::Display for AppendError {
             Self::WorkUnitDamaged { work_unit } => {
                 write!(f, "{work_unit} is damaged and takes no event")
             }
-            Self::UnknownWorkUnit { work_unit } => {
-                write!(f, "{work_unit} is no unit that the server runs")
-            }
+            Self::UnknownWorkUnit { work_unit } => write_unknown_work_unit(f, work_unit),
             Self::Claim(e) => write!(f, "{e}"),
             Self::Stopped => fmt::Display::fmt(&Stopped, f),
         }
@@ -96,6 +100,37 @@ impl Error for AppendError {
         }
     }
 }
+
+/// The read of a unit that failed: the lookup of the handles of its log, or
+/// the question for its state.
+#[derive(Debug)]
+pub enum FindWorkUnitError {
+    /// The server runs no tasks for the unit, for the reasons that
+    /// `AppendError::UnknownWorkUnit` names. A question for the unit's state
+    /// fails with it too where the unit's log holds no event that starts
+    /// the unit.
+    UnknownWorkUnit { work_unit: WorkUnitKey },
+    /// The start of the server found the unit damaged, as
+    /// `AppendError::WorkUnitDamaged` says, so the unit has no state to read
+    /// while the server runs.
+    WorkUnitDamaged { work_unit: WorkUnitKey },
+    /// The server stopped before the answer.
+    Stopped,
+}
+
+impl fmt::Display for FindWorkUnitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownWorkUnit { work_unit } => write_unknown_work_unit(f, work_unit),
+            Self::WorkUnitDamaged { work_unit } => {
+                write!(f, "{work_unit} is damaged and cannot be read")
+            }
+            Self::Stopped => fmt::Display::fmt(&Stopped, f),
+        }
+    }
+}
+
+impl Error for FindWorkUnitError {}
 
 /// What a projection publishes after each read: the offset that it folded
 /// the log to, and the error of its last read, where it failed. It holds no

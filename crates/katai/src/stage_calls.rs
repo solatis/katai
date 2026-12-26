@@ -26,7 +26,9 @@ use crate::event::{
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
 };
 use crate::event_store::EventStore;
-use crate::event_store::messages::{AppendError, Stopped, await_task, request_reply, run_blocking};
+use crate::event_store::messages::{
+    AppendError, FindWorkUnitError, Stopped, await_task, request_reply, run_blocking,
+};
 use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
@@ -87,7 +89,8 @@ pub struct StageCall<S: StageDefinition> {
 
 /// Why a call of a stage got no step.
 // The test that reads the error of an artifact runs on Unix alone, so nothing
-// reads that field in the tests on Windows.
+// reads that field in the tests on Windows. No test reads the error of an
+// append, so that field allows dead code in the tests.
 #[cfg_attr(
     any(not(test), not(unix)),
     expect(dead_code, reason = "no command prints why a call got no step yet")
@@ -109,14 +112,21 @@ pub enum StageCallError {
     },
     /// An artifact of the unit cannot be read or named. Nothing was written.
     Artifact(ArtifactError),
-    /// The unit is unknown or damaged, and nothing was written. Or a write
-    /// failed or the server stopped: events of the call may then be in the
-    /// logs. The same call goes on from them where it names its unit, and makes
-    /// another unit where it names none. Where the last event reached the disk
-    /// and the read after it failed, the same call writes that event again.
+    /// A write failed, or the server stopped before a write was done. Events
+    /// of the call may then be in the logs. The same call goes on from them
+    /// where it names its unit, and makes another unit where it names none.
+    /// Where the last event reached the disk and the read after it failed, the
+    /// same call writes that event again.
+    #[cfg_attr(test, allow(dead_code))]
     Append(AppendError),
+    /// A unit could not be read. An unknown or a damaged unit is the one that
+    /// the call names, which is read before the first write, so nothing was
+    /// written. Where the server stopped, events of the call may be in the
+    /// logs, as with `Append`.
+    FindWorkUnit(FindWorkUnitError),
     /// The server stopped before the call got its turn, or before the answer
-    /// to a read that comes before the first write. Nothing was written.
+    /// on the repository or on the units that the session holds. Nothing was
+    /// written.
     Stopped,
 }
 
@@ -182,18 +192,18 @@ async fn end_run(
     Ok(())
 }
 
-/// Makes the session `session` let go of the unit `u`, which it holds. Where
-/// `is_archived_when_left` holds for the unit, its open runs end and it is
-/// archived first (ADR-26). `o` describes each event. Fails as `find_work_unit`
-/// and `append_to_work_unit_log` do.
-async fn leave_work_unit(
+/// Releases the unit `u`, whose state is `unit`, from the session `session`,
+/// which holds it. Where `is_archived_when_left` holds for the unit, its open
+/// runs end and it is archived first (ADR-26). `o` describes each event. Fails
+/// as `append_to_work_unit_log` does.
+async fn release_work_unit(
     store: &EventStore,
     u: &WorkUnitKey,
+    unit: &WorkUnit,
     session: &AgentSessionKey,
     o: &EventOrigin,
 ) -> Result<(), AppendError> {
-    let unit = store.find_work_unit(u).await?;
-    if is_archived_when_left(&unit) {
+    if is_archived_when_left(unit) {
         for r in unit.unfinished_runs() {
             end_run(store, u, r, o).await?;
         }
@@ -210,6 +220,25 @@ async fn leave_work_unit(
         .append_to_work_unit_log(u, released, o.clone(), Vec::new())
         .await?;
     Ok(())
+}
+
+/// Makes the session `session` let go of the unit `u`, which it holds, as
+/// `release_work_unit` does it. `o` describes each event. Fails with
+/// `FindWorkUnit` as `find_work_unit` does, and with `Append` as
+/// `release_work_unit` does.
+async fn leave_work_unit(
+    store: &EventStore,
+    u: &WorkUnitKey,
+    session: &AgentSessionKey,
+    o: &EventOrigin,
+) -> Result<(), StageCallError> {
+    let unit = store
+        .find_work_unit(u)
+        .await
+        .map_err(StageCallError::FindWorkUnit)?;
+    release_work_unit(store, u, &unit, session, o)
+        .await
+        .map_err(StageCallError::Append)
 }
 
 /// Brings the unit `u`, whose state is `unit`, into the state in which a run of
@@ -268,21 +297,27 @@ async fn finish_work_unit(
 
 /// Finishes the unit `u` after a call that prints `content`, where that step has
 /// no command and the work of the unit is done. `o` describes each event. Fails
-/// as `find_work_unit` and `append_to_work_unit_log` do.
+/// with `FindWorkUnit` as `find_work_unit` does, and with `Append` as
+/// `append_to_work_unit_log` does.
 async fn finish_work_unit_if_work_done<S: StageDefinition>(
     store: &EventStore,
     u: &WorkUnitKey,
     content: &StepContent<S>,
     o: &EventOrigin,
-) -> Result<(), AppendError> {
+) -> Result<(), StageCallError> {
     if !content.next_commands.is_empty() {
         return Ok(());
     }
     // The unit is read here, because the event of the step can have changed its
     // statuses.
-    let unit = store.find_work_unit(u).await?;
+    let unit = store
+        .find_work_unit(u)
+        .await
+        .map_err(StageCallError::FindWorkUnit)?;
     if is_work_done(&unit) {
-        finish_work_unit(store, u, &unit, o).await?;
+        finish_work_unit(store, u, &unit, o)
+            .await
+            .map_err(StageCallError::Append)?;
     }
     Ok(())
 }
@@ -351,9 +386,9 @@ async fn read_artifacts(
 }
 
 /// Finds the unit that the call `c` names, and returns its key and its state,
-/// or `None` where the call names none. Fails with `Append` where the unit is
-/// unknown or damaged or the server stopped before the answer on the unit, and
-/// with `Stopped` where it stopped before the answer on the repository.
+/// or `None` where the call names none. Fails with `Stopped` where the server
+/// stopped before the answer on the repository, and with `FindWorkUnit` as
+/// `find_work_unit` does.
 async fn find_named_unit<S: StageDefinition>(
     store: &EventStore,
     c: &StageCall<S>,
@@ -377,28 +412,45 @@ async fn find_named_unit<S: StageDefinition>(
     let unit = store
         .find_work_unit(&u)
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(StageCallError::FindWorkUnit)?;
     Ok(Some((u, unit)))
 }
 
-/// Makes a unit in the repository whose main checkout is `c`, which it records
-/// where katai has not seen it, and returns the unit's key and its state. `o`
-/// describes each event. Fails as `find_or_record_repository` and
-/// `start_work_unit` do.
-async fn make_work_unit(
+/// Starts a unit in the repository whose main checkout is `c`, which it records
+/// where katai has not seen it, and returns the unit's key. `o` describes each
+/// event. Fails as `find_or_record_repository` and `start_work_unit` do.
+async fn start_work_unit_in_repository(
     store: &EventStore,
     c: &MainCheckoutPath,
     o: &EventOrigin,
-) -> Result<(WorkUnitKey, WorkUnit), AppendError> {
+) -> Result<WorkUnitKey, AppendError> {
     let repository = store.find_or_record_repository(c, o.clone()).await?;
     let started = store
         .start_work_unit(&repository.folder_name, o.clone())
         .await?;
-    let u = started
+    Ok(started
         .meta
         .work_unit
-        .expect("the log adds the unit to each event of a unit");
-    let unit = store.find_work_unit(&u).await?;
+        .expect("the log adds the unit to each event of a unit"))
+}
+
+/// Makes a unit in the repository whose main checkout is `c`, as
+/// `start_work_unit_in_repository` does it, and returns the unit's key and its
+/// state. `o` describes each event. Fails with `Append` as
+/// `start_work_unit_in_repository` does, and with `FindWorkUnit` as
+/// `find_work_unit` does.
+async fn make_work_unit(
+    store: &EventStore,
+    c: &MainCheckoutPath,
+    o: &EventOrigin,
+) -> Result<(WorkUnitKey, WorkUnit), StageCallError> {
+    let u = start_work_unit_in_repository(store, c, o)
+        .await
+        .map_err(StageCallError::Append)?;
+    let unit = store
+        .find_work_unit(&u)
+        .await
+        .map_err(StageCallError::FindWorkUnit)?;
     Ok((u, unit))
 }
 
@@ -540,17 +592,13 @@ async fn serve_stage_start<S: StageDefinition>(
         .map_err(|Stopped| StageCallError::Stopped)?;
     let called = named.as_ref().map(|(u, _)| u);
     for u in held.iter().filter(|u| Some(*u) != called) {
-        leave_work_unit(store, u, &session, &o)
-            .await
-            .map_err(StageCallError::Append)?;
+        leave_work_unit(store, u, &session, &o).await?;
     }
 
     // 5. prepare the unit for the run
     let (u, unit) = match named {
         Some(found) => found,
-        None => make_work_unit(store, &c.main_checkout, &o)
-            .await
-            .map_err(StageCallError::Append)?,
+        None => make_work_unit(store, &c.main_checkout, &o).await?,
     };
     prepare_work_unit::<S>(store, &u, &unit, &session, &o)
         .await
@@ -589,9 +637,7 @@ async fn serve_stage_start<S: StageDefinition>(
         .map_err(StageCallError::Append)?;
 
     // 7. finish the unit where its work is done
-    finish_work_unit_if_work_done(store, &u, &content, &o)
-        .await
-        .map_err(StageCallError::Append)?;
+    finish_work_unit_if_work_done(store, &u, &content, &o).await?;
     Ok(format_step(
         &content,
         Some(u.number),
@@ -768,9 +814,7 @@ async fn serve_step_call<S: StageDefinition>(
     };
 
     // 4. finish the unit where its work is done
-    finish_work_unit_if_work_done(store, &u, &content, &origin_of(&c))
-        .await
-        .map_err(StageCallError::Append)?;
+    finish_work_unit_if_work_done(store, &u, &content, &origin_of(&c)).await?;
     let frame = with_frame.then(|| frame_values(&c));
     Ok(format_step(&content, Some(u.number), frame.as_ref()))
 }

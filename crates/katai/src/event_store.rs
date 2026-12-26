@@ -57,9 +57,9 @@ use crate::state::{
     WorkUnitSummary, claim_work_unit_number, open_log_at_cursor,
 };
 use messages::{
-    AppendError, AppendMessage, FailedTruncation, OnFoldFn, ProjectionChannels, ProjectionStatus,
-    QueryMessage, StartWorkUnitMessage, Stopped, WorkUnitIndexMessage, WriteFn, WriterChannels,
-    query, request_reply, run_blocking, spawn_guarded,
+    AppendError, AppendMessage, FailedTruncation, FindWorkUnitError, OnFoldFn, ProjectionChannels,
+    ProjectionStatus, QueryMessage, StartWorkUnitMessage, Stopped, WorkUnitIndexMessage, WriteFn,
+    WriterChannels, query, request_reply, run_blocking, spawn_guarded,
 };
 use projection::run_projection;
 use work_unit_index::run_work_unit_index;
@@ -347,6 +347,19 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
     }
 }
 
+/// Returns the error of an append to a unit whose lookup failed with `e`.
+fn to_append_error(e: FindWorkUnitError) -> AppendError {
+    match e {
+        FindWorkUnitError::UnknownWorkUnit { work_unit } => {
+            AppendError::UnknownWorkUnit { work_unit }
+        }
+        FindWorkUnitError::WorkUnitDamaged { work_unit } => {
+            AppendError::WorkUnitDamaged { work_unit }
+        }
+        FindWorkUnitError::Stopped => AppendError::Stopped,
+    }
+}
+
 impl EventStore {
     /// Returns the data folder that the server serves. The event store
     /// keeps it to create a new unit's log, and the route of the greeting
@@ -379,22 +392,22 @@ impl EventStore {
     /// Returns the handles of the unit `u`. Fails with `UnknownWorkUnit`
     /// where no tasks run for it, with `WorkUnitDamaged` where the start
     /// found it damaged, and with `Stopped` after the close.
-    fn work_unit_log(&self, u: &WorkUnitKey) -> Result<LogHandle<WorkUnitLog>, AppendError> {
+    fn work_unit_log(&self, u: &WorkUnitKey) -> Result<LogHandle<WorkUnitLog>, FindWorkUnitError> {
         let locked = self.lock();
         match locked
             .as_ref()
-            .ok_or(AppendError::Stopped)?
+            .ok_or(FindWorkUnitError::Stopped)?
             .work_units
             .get(u)
         {
             // Only the server's start and the unit starter start a unit's
             // tasks, so a unit that has none is no unit of the running
             // server, whatever its folder holds.
-            None => Err(AppendError::UnknownWorkUnit {
+            None => Err(FindWorkUnitError::UnknownWorkUnit {
                 work_unit: u.clone(),
             }),
             Some(Ok(l)) => Ok(l.clone()),
-            Some(Err(_)) => Err(AppendError::WorkUnitDamaged {
+            Some(Err(_)) => Err(FindWorkUnitError::WorkUnitDamaged {
                 work_unit: u.clone(),
             }),
         }
@@ -468,14 +481,17 @@ impl EventStore {
     /// Returns the state of the unit `u`. Fails with `UnknownWorkUnit` where the
     /// server runs no such unit, or its log holds no event that starts it, with
     /// `WorkUnitDamaged` for a damaged unit, and with `Stopped` after the close.
-    pub(crate) async fn find_work_unit(&self, u: &WorkUnitKey) -> Result<WorkUnit, AppendError> {
+    pub(crate) async fn find_work_unit(
+        &self,
+        u: &WorkUnitKey,
+    ) -> Result<WorkUnit, FindWorkUnitError> {
         // The query needs the projection's mailbox alone, as in
         // `find_repository`.
         let queries = self.work_unit_log(u)?.queries;
         query(&queries, WorkUnitQuery::WholeWorkUnit)
             .await
-            .map_err(|Stopped| AppendError::Stopped)?
-            .ok_or_else(|| AppendError::UnknownWorkUnit {
+            .map_err(|Stopped| FindWorkUnitError::Stopped)?
+            .ok_or_else(|| FindWorkUnitError::UnknownWorkUnit {
                 work_unit: u.clone(),
             })
     }
@@ -491,7 +507,7 @@ impl EventStore {
         o: EventOrigin,
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {
-        let l = self.work_unit_log(u)?;
+        let l = self.work_unit_log(u).map_err(to_append_error)?;
         let write = Box::new(move |open: OpenLog<WorkUnitLog>| open.append(k, o, files));
         append(l, write).await
     }

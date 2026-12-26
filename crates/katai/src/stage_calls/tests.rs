@@ -722,7 +722,7 @@ proptest! {
                     (Err(StageCallError::Refused { text }), Some(expected)) => {
                         prop_assert_eq!(text, expected);
                     }
-                    (Err(StageCallError::Append(AppendError::UnknownWorkUnit { work_unit })), None) => {
+                    (Err(StageCallError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { work_unit })), None) => {
                         prop_assert_eq!(work_unit, key_of(s.repository, 999));
                     }
                     (answer, _) => prop_assert!(false, "{answer:?}"),
