@@ -44,7 +44,7 @@ pub enum ProgramError {
         timeout: Duration,
     },
     /// The program ended with a status other than success.
-    Exited {
+    UnsuccessfulExit {
         program: PathBuf,
         arguments: Vec<OsString>,
         folder: PathBuf,
@@ -122,7 +122,7 @@ impl fmt::Display for ProgramError {
                 "{} did not end and close its output within {timeout:?}",
                 describe_call(program, arguments, folder)
             ),
-            Self::Exited {
+            Self::UnsuccessfulExit {
                 program,
                 arguments,
                 folder,
@@ -156,7 +156,7 @@ impl Error for ProgramError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::NotStarted { source, .. } | Self::OutputUnreadable { source, .. } => Some(source),
-            Self::NotFound { .. } | Self::TimedOut { .. } | Self::Exited { .. } => None,
+            Self::NotFound { .. } | Self::TimedOut { .. } | Self::UnsuccessfulExit { .. } => None,
         }
     }
 }
@@ -393,7 +393,7 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
     };
     match wait_for_output(&mut child, deadline) {
         Ok(Some(output)) if output.status.success() => Ok(output.stdout),
-        Ok(Some(output)) => Err(ProgramError::Exited {
+        Ok(Some(output)) => Err(ProgramError::UnsuccessfulExit {
             program,
             arguments,
             folder,

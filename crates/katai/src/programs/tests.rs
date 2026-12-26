@@ -350,7 +350,7 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
             }
             (Ok(got), ExpectedRun::PrintsBytes(count)) => assert_eq!(got.len(), count, "{name}"),
             (
-                Err(ref e @ ProgramError::Exited { status, .. }),
+                Err(ref e @ ProgramError::UnsuccessfulExit { status, .. }),
                 ExpectedRun::Exits(code, reason),
             ) => {
                 assert_eq!(status.code(), Some(code), "{name}");
@@ -479,7 +479,7 @@ fn a_late_program_that_closed_its_output_is_ended() {
     // `kill -0` sends no signal, and fails where no process has the id.
     let alive = run_script(&format!("kill -0 {}", id.trim()), tmp.path(), AMPLE_TIMEOUT);
     assert!(
-        matches!(alive, Err(ProgramError::Exited { .. })),
+        matches!(alive, Err(ProgramError::UnsuccessfulExit { .. })),
         "got {alive:?}"
     );
 }

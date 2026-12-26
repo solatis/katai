@@ -361,7 +361,10 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
     ];
     for (name, folder) in failing {
         let got = read_checkout(&git, &at(folder));
-        let is_git_error = matches!(got, Err(CheckoutError::Git(ProgramError::Exited { .. })));
+        let is_git_error = matches!(
+            got,
+            Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { .. }))
+        );
         assert!(is_git_error, "{name}: got {got:?}");
     }
 }

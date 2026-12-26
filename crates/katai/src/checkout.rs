@@ -172,12 +172,12 @@ fn parse_location(
         // git exits with 128 for the two cases below and for every other
         // fault, so only the message tells them apart. `Git` keeps the
         // message in English.
-        Err(CheckoutError::Git(ProgramError::Exited { stderr, .. }))
+        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { stderr, .. }))
             if stderr.lines().any(|l| l.starts_with(NOT_A_REPOSITORY)) =>
         {
             return Ok(None);
         }
-        Err(CheckoutError::Git(ProgramError::Exited { stderr, .. }))
+        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { stderr, .. }))
             if stderr.lines().any(|l| l.starts_with(NOT_IN_A_WORK_TREE)) =>
         {
             return Ok(Some(Location::GitFolder));
@@ -260,7 +260,7 @@ fn read_origin(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError
         // git prints the name of a remote that has no URL. A remote whose URL
         // is the relative path `origin` prints the same and reads as none too.
         Ok(url) => Ok(Some(url).filter(|u| u != "origin")),
-        Err(CheckoutError::Git(ProgramError::Exited { status, .. }))
+        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { status, .. }))
             if status.code() == Some(NO_SUCH_REMOTE) =>
         {
             Ok(None)
