@@ -780,12 +780,7 @@ pub fn parse_call_options<S: StageDefinition>(
     t: CallTarget<S>,
     options: &[(String, String)],
 ) -> Result<RunState, CallError> {
-    // The call's options are checked one by one against what `t` accepts,
-    // and the run state is complete only when every required option is
-    // there.
-    //
-    // 1. We parse each option of the call through the key that `t` accepts
-    //    under its name.
+    // 1. We parse each option through the key of its name.
     // 2. We refuse the call where an option that `t` requires is missing,
     //    which only the whole call shows.
     let params = params_of(t);
@@ -1300,16 +1295,13 @@ pub fn answer_call<S: StageDefinition>(
     call: &RunState,
     cx: &Context<S>,
 ) -> Result<AcceptedCall<S>, Refusal<S>> {
-    // The function compares the call with the last one and with the commands of
-    // the run, answers by the target, and then refuses a step that katai does
-    // not have yet.
-    //
     // 1. We compare the call with the last one, and then find the command of
     //    the run that it matches, if any. The last call comes first, because a
     //    review can lead to the next review, and a call whose answer was lost
     //    would else count as a second review. A `start` is not compared with
     //    the last call, because it begins the stage's steps again each time.
-    // 2. We answer `start` with the stage's initial step or its refusal.
+    // 2. We answer `start` with the first step from the stage's initial step
+    //    on whose guard passes, or with the stage's refusal.
     // 3. We answer a step by the first case that applies: the last call or a
     //    matching command, no run, or a call that prints the run's own step
     //    again. We refuse any other call, also one of the run's own step, so
@@ -1378,21 +1370,14 @@ fn next_command<S: StageDefinition>(
     t: &StepTransition<S>,
     cx: &Context<S>,
 ) -> Option<NextCommand<S>> {
-    // A transition's command is found from its values: they decide where the
-    // command leads and fill its options.
-    //
-    // 1. We ask the transition for its values, and leave the transition out
-    //    where it gives none.
+    // 1. We ask the transition for its values.
     // 2. We lay those values over the run state, so that the destination and
     //    the guards see them, such as the work item that the transition is
-    //    for. The values are therefore computed before the destination is
-    //    found.
+    //    for.
     // 3. We find the target: `start`, or the first step from the
     //    destination's step on whose guard passes. A step named `start`
     //    there is a defect, because no call can name it.
-    // 4. We give each option that the command shows the transition's value
-    //    or the need that it declares, against the options that the target
-    //    accepts.
+    // 4. We fill the options of the command.
 
     // 1. ask for the values
     let values = (t.values)(cx)?;
