@@ -437,7 +437,7 @@ finds it needs in the middle of a stage is asked at that step, with the
 `missing-setting` template, and `start` does not check it. The step then
 prints this template in place of its own text, and its only transition leads
 back to itself. The session records the setting and then calls the step
-again, by the command that the template printed. That second call prints the
+again, by the command that the step printed. That second call prints the
 step's own text. It adds no line to the unit's log, because the run is at this
 step already and the step printed that call.
 
