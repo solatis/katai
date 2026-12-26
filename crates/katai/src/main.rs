@@ -117,7 +117,6 @@ mod workflow;
 use std::env;
 use std::error::Error;
 use std::fmt;
-use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -203,16 +202,6 @@ fn find_katai_paths(o: RawPathOverrides) -> Result<KataiPaths, FoldersError> {
     katai_paths(&read_overrides(o)?, find_system_folders().as_ref())
 }
 
-/// Writes `text` to standard output. Fails where the write fails, as where
-/// the reader closed the pipe.
-fn write_out(text: &str) -> io::Result<()> {
-    // `println!` panics where the write fails, and a failure here goes to
-    // the one line of `main` instead.
-    let mut out = io::stdout().lock();
-    out.write_all(text.as_bytes())?;
-    out.flush()
-}
-
 /// Prints each of `warnings` as one line `warning: <text>` on stderr.
 fn print_warnings(warnings: &[String]) {
     for w in warnings {
@@ -250,12 +239,11 @@ fn discover_session_and_server(
 }
 
 /// Runs `katai status` with the folders that `o` names. Fails as
-/// `discover_session_and_server` does, and where the request or the write of
-/// the lines fails.
+/// `discover_session_and_server` does, and where the request fails.
 fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     let (caller, server) = discover_session_and_server(o)?;
     let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT)?;
-    write_out(&status_lines(&server, &s))?;
+    print!("{}", status_lines(&server, &s));
     Ok(())
 }
 
@@ -321,7 +309,7 @@ fn set_settings(
     };
     let r =
         request_repository_settings_change(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
-    write_out(&format_setting_changes(&r))?;
+    print!("{}", format_setting_changes(&r));
     Ok(())
 }
 
@@ -337,8 +325,7 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
     //    after `start` wrote `server.json`, so the record already exists
-    //    when the user sees the line. A failed write of the address, as on
-    //    a closed pipe, fails the command.
+    //    when the user sees the line.
     // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a task
     //    of the running logs, and print a line for each warning of the run on stderr
     //    before its outcome. Only this step builds the runtime, so that the
@@ -352,7 +339,7 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // 2. start and print
     let s = start(&f)?;
     print_warnings(&s.warnings);
-    write_out(&format!("{}\n", s.advertised_url))?;
+    println!("{}", s.advertised_url);
 
     // 3. run until Ctrl-C or a panic
     let ended = Runtime::new()
@@ -363,7 +350,7 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The exit code of a command that cannot do its work. clap exits with the
+/// The exit code of a command that returns an error. clap exits with the
 /// same code on a mistake of the command line.
 const FAILED: u8 = 2;
 
@@ -382,8 +369,11 @@ fn main() -> ExitCode {
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
-        // Every command that cannot do its work prints one line
-        // `katai: <reason>` on stderr and exits 2 (ADR-4).
+        // A command that returns an error prints one line
+        // `katai: <reason>` on stderr and exits 2 (ADR-4). A command whose
+        // write to stdout fails, as on a closed pipe, returns no error. It
+        // prints with `print!` or `println!`, which panics there, and the
+        // record says that this panic ends the command.
         Err(e) => {
             eprintln!("katai: {e}");
             ExitCode::from(FAILED)

@@ -3,7 +3,7 @@
 //! temporary home folder of the user.
 
 use std::fs;
-use std::io::{self, BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
@@ -134,17 +134,6 @@ fn failed_in_the_parser(o: &Output) -> bool {
         && !stderr.lines().any(|l| l.starts_with("katai: "))
 }
 
-/// Runs the built `katai` with `--home home` and `args` until it exits,
-/// with standard output on a pipe whose reader is closed before the start,
-/// and returns its exit status and standard error.
-fn katai_to_closed_pipe(home: &Path, args: &[&str]) -> Output {
-    let (reader, writer) = io::pipe().unwrap();
-    // The reader is dropped before the child starts, so every write of the
-    // child fails, whatever the timing of the child.
-    drop(reader);
-    katai_command(home, args).stdout(writer).output().unwrap()
-}
-
 /// A `katai serve` that the test started, which is killed when the value
 /// drops, also when the test panics.
 struct RunningServer {
@@ -204,9 +193,7 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     //    fails with its one line and prints no status without the session.
     // 7. With the session variables of two agents the command cannot tell
     //    which one calls, and fails with its one line (ADR-6).
-    // 8. `katai status` with standard output on a closed pipe fails with
-    //    its one line and does not panic.
-    // 9. A command that does not exist gets the parser's own lines.
+    // 8. A command that does not exist gets the parser's own lines.
 
     // 1. status before a server
     let home = a_home();
@@ -292,11 +279,7 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     assert!(failed_with_one_line(&ambiguous), "{ambiguous:?}");
     assert!(ambiguous.stdout.is_empty(), "{ambiguous:?}");
 
-    // 8. status to a closed pipe
-    let unwritten = katai_to_closed_pipe(home.path(), &["status"]);
-    assert!(failed_with_one_line(&unwritten), "{unwritten:?}");
-
-    // 9. a mistyped command
+    // 8. a mistyped command
     let mistyped = katai(home.path(), &[], &["stauts"]);
     assert!(failed_in_the_parser(&mistyped), "{mistyped:?}");
 }

@@ -205,7 +205,10 @@ A command that a session or a person runs and that cannot do its work exits
 `katai: <reason>`, or for a refused call of a step the text of the refusal
 or the error. A mistake on the
 command line, such as an unknown command, gets the parser's own lines with
-the usage text, and exits 2 too. What an adapter runs
+the usage text, and exits 2 too. A command whose write to standard output
+fails ends with a panic and exits 101
+([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+What an adapter runs
 stays silent where it fails, so that no error becomes a prompt of a
 session.
 

@@ -249,7 +249,9 @@ with the session").
   such as an unknown command, gets the parser's own lines with the usage
   text, and exits 2 too (owner, 2026-12-15). A command also exits 2
   with one line where no whole answer comes in time, and where it cannot read
-  the answer. A call whose answer is lost on
+  the answer. A command whose write to standard output fails, as where the
+  reader closed the pipe, has no line of its own: the print panics, and the
+  command exits 101 (owner, 2026-12-26). A call whose answer is lost on
   the way back may have done its work
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - A later stage's `start` without `--work-unit` is an error of the call, which
@@ -315,6 +317,12 @@ with the session").
   putting a message into a unit.
 - Short verbs, `katai post`, `katai units`. Rejected by the owner for
   one pattern in every command.
+- One line `katai: <reason>` and the exit code 2 where a write to standard
+  output fails, as where `head` closes the pipe early. Rejected by the
+  owner (2026-12-26): the case is rare, and the line needed a write
+  function of katai's own in place of the standard print. What he gives up:
+  such a command prints the four lines of a panic of Rust, also where the
+  write fails for another reason, such as a full disk behind a redirect.
 - A post only inside a stage, and refused elsewhere. Rejected by the
   owner. What he gives up: the narrow scope of the first brief, in which
   katai's web view served katai's units and nothing else
