@@ -11,8 +11,8 @@ write events and pages read the state
 [0009](0009-pages-are-rendered-on-the-server.md)), and one server holds the
 data folder's lock
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)). Before this
-record, the server's start read the logs, and the function that serves,
-`run`, held them until the stop and read none of them.
+record, the server's start read the logs, and `server::serve` held them
+until the stop and read none of them.
 
 The owner asked for a record of the concurrency model as a whole, to which
 the other records refer: "i think we should have an adr for concurrency

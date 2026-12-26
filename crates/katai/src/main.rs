@@ -136,8 +136,7 @@ use crate::folders::{
 };
 use crate::programs::{Git, escape_control_characters};
 use crate::server::{
-    RunError, SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse, run,
-    start,
+    ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse, start,
 };
 use crate::session::read_calling_session;
 
@@ -318,9 +317,9 @@ fn set_settings(
 /// Runs `katai serve` with the folders that `o` names: starts the server,
 /// prints the warnings of the start and the address, serves until Ctrl-C or
 /// until a task that writes katai's logs panics, and prints the warnings of
-/// the run. Fails with the error of the first step that fails.
+/// the serving. Fails with the error of the first step that fails.
 fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
-    // We find katai's paths, start the server and then run it on a runtime
+    // We find katai's paths, start the server and then serve on a runtime
     // until Ctrl-C.
     //
     // 1. We find katai's paths.
@@ -329,11 +328,11 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     //    after `start` wrote `server.json`, so the record already exists
     //    when the user sees the line.
     // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a task
-    //    of the running logs, and print a line for each warning of the run on stderr
-    //    before its outcome. Only this step builds the runtime, so that the
-    //    start does its file work without one. A `kill` or a closed console
-    //    ends the process without this stop. The system then gives the lock
-    //    back all the same.
+    //    of the running logs, and print a line for each warning of the
+    //    serving on stderr before its outcome. Only this step builds the
+    //    runtime, so that the start does its file work without one. A `kill`
+    //    or a closed console ends the process without this stop. The system
+    //    then gives the lock back all the same.
 
     // 1. find katai's paths
     let f = find_katai_paths(o)?;
@@ -343,10 +342,10 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     print_warnings(&s.warnings);
     println!("{}", s.advertised_url);
 
-    // 3. run until Ctrl-C or a panic
+    // 3. serve until Ctrl-C or a panic
     let ended = Runtime::new()
-        .map_err(RunError::Runtime)?
-        .block_on(run(s, tokio::signal::ctrl_c()));
+        .map_err(ServeError::Runtime)?
+        .block_on(server::serve(s, tokio::signal::ctrl_c()));
     print_warnings(&ended.warnings);
     ended.result?;
     Ok(())

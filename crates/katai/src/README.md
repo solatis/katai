@@ -89,7 +89,7 @@ file on code, and `tests.md` is their file on tests.
     the shared texts of `steps.rs` and the errors of a call of
     `steps/format.rs` with each other, so two templates that name one file
     print one text unnoticed.
-  - The end of a server's run, `outcome_of` in `server.rs`, keeps every
+  - The end of the serving, `outcome_of` in `server.rs`, keeps every
     warning of a task with its log and its offset, every panic of a task,
     and a stop that failed beside a panic. A stop that failed without a
     panic has a test.

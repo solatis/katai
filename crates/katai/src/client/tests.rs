@@ -585,7 +585,7 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
             after(&f);
         }
         // Each row stops its servers here. A row that panics never gets
-        // here, and its servers end their runs when the panic drops them.
+        // here, and its servers stop serving when the panic drops them.
         for s in p.servers {
             s.stop_cleanly();
         }

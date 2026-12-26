@@ -679,7 +679,7 @@ fn read_with_missing_files<L: Log>(
     Ok((lines, missing))
 }
 
-/// Every log as the start leaves it. `run` hands each to its tasks.
+/// Every log as the start leaves it. `server::serve` hands each to its tasks.
 #[derive(Debug)]
 pub struct LoadedLogs {
     pub root_log: LoadedLog<RootLog>,

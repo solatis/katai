@@ -1,5 +1,5 @@
 //! `katai serve`: the start of the server, which takes the data folder's
-//! lock, reads the logs and binds the listener, and the run of the
+//! lock, reads the logs and binds the listener, and the serving on the
 //! listener until the user stops it or a task of a log panics. One server
 //! serves one data folder (ADR-7, ADR-17). This file also has the router:
 //! the check of the allowed hosts before any route, the routes of each API
@@ -639,22 +639,22 @@ fn advertised_url(s: &UserSettings, bound: SocketAddr) -> String {
 }
 
 /// A server that took its lock, read the logs, bound its listener and
-/// wrote its record, and that does not serve yet. `run` serves it.
-pub struct Started {
+/// wrote its record, and that does not serve yet. `serve` serves it.
+pub struct BoundServer {
     /// The lock lives as long as this value, so that no second server
     /// starts while this one runs.
     lock: HeldLock,
     listener: TcpListener,
-    /// Every log as the start loaded it, which `run` hands to the tasks of
+    /// Every log as the start loaded it, which `serve` hands to the tasks of
     /// the logs (ADR-17).
-    loaded: LoadedLogs,
+    loaded_logs: LoadedLogs,
     /// The data folder that the server serves, where the running logs
     /// create a new unit's log and which the greeting names.
     data_folder: PathBuf,
     /// The hosts that katai allows, which it built at its start, so
     /// that an edit of the settings file changes them only at the next
     /// start (ADR-7).
-    hosts: AllowedHosts,
+    allowed_hosts: AllowedHosts,
     pub advertised_url: String,
     pub warnings: Vec<String>,
 }
@@ -666,7 +666,7 @@ pub struct Started {
 /// fails. A failed start writes no record, except where the sync of the
 /// data folder after the record's rename fails, which leaves the new
 /// record in place.
-pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
+pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // The start reads and checks everything before it listens, so that a
     // server that answers has its lock, its state and its allowed hosts.
     //
@@ -723,23 +723,23 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     // failing, so the encoding cannot fail.
     let bytes = serde_json::to_vec(&record).expect("a server record encodes as JSON");
     write_atomic(&record_path, &bytes).map_err(StartError::Folders)?;
-    Ok(Started {
+    Ok(BoundServer {
         lock,
         listener,
         warnings: warnings_of(data_folder, &loaded, &report),
-        loaded,
+        loaded_logs: loaded,
         data_folder: data_folder.clone(),
-        hosts,
+        allowed_hosts: hosts,
         advertised_url: advertised_url(&s, bound),
     })
 }
 
-/// What failed while the server ran.
+/// What failed while the server was serving.
 #[derive(Debug)]
-pub enum RunError {
+pub enum ServeError {
     /// The runtime that runs the listener could not be built. `serve` of
-    /// `main.rs` builds it before it calls `run`, and reports this failure
-    /// as one of the run.
+    /// `main.rs` builds it before it calls `server::serve`, and reports this
+    /// failure as a `ServeError` too.
     Runtime(io::Error),
     /// The listener could not be handed to the runtime.
     Listener(io::Error),
@@ -748,48 +748,52 @@ pub enum RunError {
     Stop(io::Error),
     /// A task of the logs panicked, which stopped the server. `first` is the
     /// first panic that the join of the tasks met, and `rest` holds the
-    /// others in order. `stop` holds the error of the run beside the
-    /// panics, where it failed too.
-    Task {
+    /// others in order. `other_error` holds the error that the serving or
+    /// the stop signal gave beside the panics, where there is one.
+    TasksPanicked {
         first: Panicked,
         rest: Vec<Panicked>,
-        stop: Option<Box<RunError>>,
+        other_error: Option<Box<ServeError>>,
     },
 }
 
-impl fmt::Display for RunError {
+impl fmt::Display for ServeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Runtime(e) => write!(f, "cannot build the runtime of the server: {e}"),
             Self::Listener(e) => write!(f, "cannot hand the listener to the runtime: {e}"),
             Self::Stop(e) => write!(f, "cannot wait for the signal to stop: {e}"),
-            Self::Task { first, rest, stop } => {
-                // One line per panic, and the line of a failed stop last.
+            Self::TasksPanicked {
+                first,
+                rest,
+                other_error,
+            } => {
+                // One line per panic, and the line of another error last.
                 let lines = std::iter::once(first)
                     .chain(rest)
                     .map(|p| format!("a task of the logs panicked: {p}"))
-                    .chain(stop.iter().map(ToString::to_string));
+                    .chain(other_error.iter().map(ToString::to_string));
                 write!(f, "{}", lines.collect::<Vec<_>>().join("\n"))
             }
         }
     }
 }
 
-impl Error for RunError {
+impl Error for ServeError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Runtime(e) | Self::Listener(e) | Self::Stop(e) => Some(e),
-            Self::Task { first, .. } => Some(first),
+            Self::TasksPanicked { first, .. } => Some(first),
         }
     }
 }
 
-/// What a run ended with: a warning for each thing that the tasks of the
-/// logs left for the user, and the result of the stop.
+/// What the serving ended with: a warning for each thing that the tasks of
+/// the logs left for the user, and the result of the stop.
 #[derive(Debug)]
-pub struct RunOutcome {
+pub struct ServeOutcome {
     pub warnings: Vec<String>,
-    pub result: Result<(), RunError>,
+    pub result: Result<(), ServeError>,
 }
 
 /// Returns the warning of `w`.
@@ -802,39 +806,40 @@ fn task_warning(w: &FailedTruncation) -> String {
     )
 }
 
-/// Returns the outcome of a run. Each `FailedTruncation` that a task left in
-/// `task_warnings` gives a warning. Where the tasks panicked, `panics`
-/// holds their texts, and the result is `Task` with every panic, and with
-/// `stopped` beside them where the serve or the stop failed. Otherwise the
-/// result is `stopped`.
+/// Returns the outcome of the serving. Each `FailedTruncation` that a task
+/// left in `task_warnings` gives a warning. Where the tasks panicked,
+/// `panics` holds their texts, and the result is `TasksPanicked` with every
+/// panic, and with `stopped` beside them where the serve or the stop failed.
+/// Otherwise the result is `stopped`.
 fn outcome_of(
     task_warnings: &[FailedTruncation],
     panics: Vec<Panicked>,
-    stopped: Result<(), RunError>,
-) -> RunOutcome {
+    stopped: Result<(), ServeError>,
+) -> ServeOutcome {
     let warnings = task_warnings.iter().map(task_warning).collect();
     let mut panics = panics.into_iter();
     let result = match panics.next() {
         None => stopped,
-        Some(first) => Err(RunError::Task {
+        Some(first) => Err(ServeError::TasksPanicked {
             first,
             rest: panics.collect(),
-            stop: stopped.err().map(Box::new),
+            other_error: stopped.err().map(Box::new),
         }),
     };
-    RunOutcome { warnings, result }
+    ServeOutcome { warnings, result }
 }
 
 /// Serves the started server until `stop` resolves or a task of the logs
 /// panics, then closes every log, waits for its tasks and gives the lock
 /// back. A connection that cannot be accepted is tried again and ends
 /// nothing. Returns the warnings of the tasks beside the result, which is
-/// `Listener` where the listener cannot be handed to the runtime, `Task`
-/// where a task panicked, and `Stop` where `stop` resolves to an error.
-pub async fn run(
-    s: Started,
+/// `Listener` where the listener cannot be handed to the runtime,
+/// `TasksPanicked` where a task panicked, and `Stop` where `stop` resolves
+/// to an error.
+pub async fn serve(
+    s: BoundServer,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
-) -> RunOutcome {
+) -> ServeOutcome {
     // We start the tasks of the logs, serve until `stop` resolves or one of
     // those tasks panics, and let a new server in only once every task
     // ended and so closed its log.
@@ -845,24 +850,24 @@ pub async fn run(
     //    projection, which owns the log's state, the unit starter, which
     //    starts each new unit, the index, which answers the lists of units,
     //    and the queue, which gives each call of a stage its turn. They
-    //    start here and not in `start`, because only `run` has a runtime.
+    //    start here and not in `start`, because only `serve` has a runtime.
     // 3. We serve until `stop` resolves or a task's panic notice comes,
     //    whichever comes first. A stop that fails, as a signal handler that
-    //    could not be set up does at once, still ends the run, and the
-    //    shutdown keeps its error for the end of the run.
+    //    could not be set up does at once, still ends the serving, and the
+    //    shutdown keeps its error for the end of the serving.
     // 4. We close the mailboxes of the tasks and join every task, and only
     //    then give the data folder's lock back (ADR-7). After the serve, a
     //    connection's task may still hold a copy of the router's state, and
     //    an append that it makes then gets `Stopped`.
-    // 5. We return the outcome of the run, with the warnings that the tasks
-    //    left and every panic.
+    // 5. We return the outcome of the serving, with the warnings that the
+    //    tasks left and every panic.
 
-    let Started {
+    let BoundServer {
         lock,
         listener,
-        loaded,
+        loaded_logs: loaded,
         data_folder,
-        hosts,
+        allowed_hosts: hosts,
         ..
     } = s;
 
@@ -873,9 +878,9 @@ pub async fn run(
     let listener = match handed {
         Ok(l) => l,
         Err(e) => {
-            return RunOutcome {
+            return ServeOutcome {
                 warnings: Vec::new(),
-                result: Err(RunError::Listener(e)),
+                result: Err(ServeError::Listener(e)),
             };
         }
     };
@@ -887,7 +892,7 @@ pub async fn run(
     let (outcome, mut stopped) = oneshot::channel();
     let shutdown = async move {
         tokio::select! {
-            // The receiver lives until the end of `run`, so the send cannot
+            // The receiver lives until the end of `serve`, so the send cannot
             // fail.
             s = stop => {
                 outcome.send(s).ok();
@@ -908,12 +913,15 @@ pub async fn run(
     let (task_warnings, panics) = join_all_tasks(logs.close()).await;
     drop(lock);
 
-    // 5. return the outcome of the run
+    // 5. return the outcome of the serving
     // A stop by a panic sends no outcome, and it counts as a stop without
     // error. A failed serve would drop the outcome of `stop`, but the serve
     // returns no error on tokio's listener.
-    let stopped = served
-        .map_err(RunError::Listener)
-        .and_then(|()| stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop));
+    let stopped = served.map_err(ServeError::Listener).and_then(|()| {
+        stopped
+            .try_recv()
+            .unwrap_or(Ok(()))
+            .map_err(ServeError::Stop)
+    });
     outcome_of(&task_warnings, panics, stopped)
 }

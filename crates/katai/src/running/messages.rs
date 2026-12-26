@@ -190,7 +190,7 @@ impl Error for Panicked {}
 
 /// The guard that `spawn_guarded` puts into the future of a task of the
 /// logs: where it drops while its thread panics, it sends a notice on its
-/// channel. The server's `run` waits for that notice, and stops the server
+/// channel. `server::serve` waits for that notice, and stops the server
 /// when it comes.
 struct PanicGuard(mpsc::UnboundedSender<()>);
 
@@ -199,7 +199,7 @@ impl Drop for PanicGuard {
         // The guard drops while the panic of its task's poll unwinds, on the
         // thread that polls it, so only a panic sends.
         if thread::panicking() {
-            // A closed channel means that `run` no longer waits for a
+            // A closed channel means that `serve` no longer waits for a
             // notice, and the join of the close reads the panic from the
             // task's join error.
             self.0.send(()).ok();

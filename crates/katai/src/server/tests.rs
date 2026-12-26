@@ -40,17 +40,17 @@ pub(crate) fn a_home(settings: &str) -> (TempDir, KataiPaths) {
 /// is called.
 pub(crate) struct Serving {
     // The fields drop in their order. Where a panic drops a `Serving`, the
-    // sender drops first, which ends the stop future and so the run. The
+    // sender drops first, which ends the stop future and so the serving. The
     // runtime drops last and waits for its blocking tasks, which can then
     // finish, so the test does not hang.
     send_stop: std::sync::mpsc::Sender<io::Result<()>>,
-    served: tokio::task::JoinHandle<RunOutcome>,
+    served: tokio::task::JoinHandle<ServeOutcome>,
     runtime: Runtime,
 }
 
 /// Serves the started server `s` on a runtime of its own, and returns the
 /// handle that stops it.
-pub(crate) fn serve_in_background(s: Started) -> Serving {
+pub(crate) fn serve_in_background(s: BoundServer) -> Serving {
     let runtime = Runtime::new().unwrap();
     let (send_stop, stop_sent) = std::sync::mpsc::channel::<io::Result<()>>();
     // The stop waits for the test's message on a thread of its own, so
@@ -58,14 +58,14 @@ pub(crate) fn serve_in_background(s: Started) -> Serving {
     let stop = async move {
         tokio::task::spawn_blocking(move || {
             // A sender that dropped without a message counts as a stop
-            // without error, which ends the run of a `Serving` that a
-            // panic dropped.
+            // without error, which lets a `Serving` that a panic dropped
+            // stop serving.
             stop_sent.recv().unwrap_or(Ok(()))
         })
         .await
         .unwrap()
     };
-    let served = runtime.spawn(run(s, stop));
+    let served = runtime.spawn(serve(s, stop));
     Serving {
         send_stop,
         served,
@@ -75,8 +75,8 @@ pub(crate) fn serve_in_background(s: Started) -> Serving {
 
 impl Serving {
     /// Stops the server with the outcome `o` that the stop future gives,
-    /// and returns what `run` returned.
-    pub(crate) fn stop(self, o: io::Result<()>) -> RunOutcome {
+    /// and returns what `serve` returned.
+    pub(crate) fn stop(self, o: io::Result<()>) -> ServeOutcome {
         let Self {
             send_stop,
             served,
@@ -86,8 +86,9 @@ impl Serving {
         runtime.block_on(served).unwrap()
     }
 
-    /// Stops the server as Ctrl-C does, and checks that the run ended with
-    /// no warning and no error, so that no warning of a run is dropped.
+    /// Stops the server as Ctrl-C does, and checks that the serving ended
+    /// with no warning and no error, so that no warning of the serving is
+    /// dropped.
     pub(crate) fn stop_cleanly(self) {
         let ended = self.stop(Ok(()));
         assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
@@ -145,12 +146,12 @@ fn start_holds_the_data_folder_until_the_server_stops() {
 
     // The stop of the first server resolves to an error, as
     // `tokio::signal::ctrl_c` does where it cannot set up its handler, and
-    // the run returns that error.
+    // `serve` returns that error.
     let refused = io::Error::from(io::ErrorKind::Unsupported);
     let ended = serving.stop(Err(refused));
     assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
     assert!(
-        matches!(&ended.result, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
+        matches!(&ended.result, Err(ServeError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
         "{ended:?}"
     );
 
