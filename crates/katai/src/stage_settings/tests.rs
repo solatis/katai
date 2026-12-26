@@ -439,7 +439,7 @@ fn branch_at(i: usize) -> BranchName {
 proptest! {
     #[test]
     fn the_narrowest_scope_that_gives_a_value_wins(given in drawn_given()) {
-        // 1. fill the neighbours
+        // The neighbours of `TESTED` get a value at every scope.
         let mut first = LayeredSettings::default();
         let mut second = LayeredSettings::default();
         for scope in EVERY_SCOPE {
@@ -448,7 +448,8 @@ proptest! {
             }
         }
 
-        // 2. put the drawn values in
+        // The drawn values go into their sets, in their order, and every
+        // insert succeeds.
         for (i, g) in given.iter().enumerate() {
             let set = if g.in_second { &mut second } else { &mut first };
             let done = if g.as_text {
@@ -459,7 +460,6 @@ proptest! {
             prop_assert_eq!(done, Ok(()));
         }
 
-        // 3. work out the winner
         // `EVERY_SCOPE` lists the scopes from the narrowest to the widest, so
         // the first scope with a value is the one that wins. Within one scope
         // the second set wins, and within one set the value put in last.
@@ -473,7 +473,8 @@ proptest! {
             .find_map(|scope| last_at(scope, true).or_else(|| last_at(scope, false)))
             .map(branch_at);
 
-        // 4. merge and look up
+        // The merge adds the second set to the first, and the lookup gives
+        // the value that wins, or none where the draw is empty.
         let merged = first.merge(second);
         prop_assert_eq!(merged.resolve(&TESTED), expected.as_ref());
     }
@@ -553,17 +554,11 @@ proptest! {
         at in any::<proptest::sample::Index>(),
         first_at in any::<proptest::sample::Index>(),
     ) {
-        // We build one call with a drawn mistake among right assignments, and
-        // expect the error of that mistake.
-        //
-        // 1. We take the right assignments without the setting of the
-        //    mistake, and check that they parse.
-        // 2. We put the mistake at a drawn position. For a second value, the
-        //    first one goes to a drawn position before it.
-        // 3. We add an unknown name at the end. The error is still that of the
-        //    drawn mistake, because the first one of a call is reported.
+        // One call has a drawn mistake among right assignments, and its error
+        // is that of the mistake.
 
-        // 1. take the right assignments
+        // The call holds the right assignments without the setting of the
+        // mistake, and these parse by themselves.
         let pair = |name: &str, text: &str| (name.to_owned(), text.to_owned());
         let wrong_name = match &wrong {
             WrongAssignment::UnknownName { name, .. } => name.as_str(),
@@ -577,7 +572,7 @@ proptest! {
             .collect();
         prop_assert!(parse_setting_assignments(&assignments).is_ok());
 
-        // 2. put the mistake in
+        // The mistake goes to a drawn position among the right assignments.
         let position = at.index(assignments.len() + 1);
         let (assignment, expected) = match &wrong {
             WrongAssignment::UnknownName { name, value } => (
@@ -610,12 +605,15 @@ proptest! {
             }
         };
         assignments.insert(position, assignment);
+        // For a second value, the first one goes to a drawn position before
+        // it.
         if let WrongAssignment::SecondValue { name, first, .. } = &wrong {
             assignments.insert(first_at.index(position + 1), pair(name, first));
         }
 
-        // 3. add an unknown name and compare
-        // No setting has the name `port`.
+        // The call ends with a second mistake, the name `port`, which no
+        // setting has. The error is still that of the drawn mistake, because
+        // the first one of a call is reported.
         assignments.push(pair("port", "1"));
         let error = parse_setting_assignments(&assignments).err();
         prop_assert_eq!(error.as_ref(), Some(&expected));
