@@ -1,17 +1,20 @@
 //! The read model is what the logs say, folded in memory. It says where
-//! everything stands, and the program builds it from the logs alone. Each
-//! log has a read model of its own and a `LogCursor`, which holds the offset
-//! up to which the log is folded into that read model. The
-//! root log folds into the repositories, each known by the path of its
-//! main checkout, and a unit's log into its unit, and no log reads the
-//! read model of another (ADR-5). `catch_up` reads the lines after the
-//! cursor's offset and applies each event through its log's `Folds::apply`,
-//! and `Folds::answer` answers a query on the read model with a copy of only
-//! what it asks. The server's start is one call of `load_logs`, which
-//! catches each log up from its first line and opens it for writes.
-//! `load_work_unit` does this for one unit, looks whether each file that the
-//! unit's events name is there, and puts what it finds into the logs and the
-//! report of that start.
+//! everything stands, and the program builds it from the logs alone.
+//!
+//! Each log is folded into a read model of its own, without a look at the
+//! read model of another (ADR-5):
+//! - The root log folds into the repositories, each known by the path of
+//!   its main checkout.
+//! - A unit's log folds into its unit.
+//!
+//! Each log also has a `LogCursor`, which holds the offset up to which the
+//! log is folded into its read model. A read takes the lines after that
+//! offset and applies each event to the read model. A query on the read
+//! model is answered with a copy of only what it asks.
+//!
+//! The server's start catches each log up from its first line and opens it
+//! for writes. For a unit it also looks whether each file that the unit's
+//! events name is there.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -509,12 +512,9 @@ pub fn next_work_unit_number<'a>(
 
 /// Takes the number of a new unit of the repository whose folder is named
 /// `repository_folder_name`, by making the unit's folder, and returns the
-/// unit's key, whose folder `work_unit_folder` names. The number starts
-/// after the highest of the `known` units, and the claim skips a number
-/// whose folder is already there. That holds also for a
-/// folder that no known unit names, which a claim leaves when the program
-/// ends before the unit's first event. Fails as `claim_work_unit_folder`
-/// does.
+/// unit's key, whose folder `work_unit_folder` names. The number is the
+/// first free one after the highest of the `known` units. Fails as
+/// `claim_work_unit_folder` does.
 ///
 /// # Panics
 ///
@@ -760,18 +760,16 @@ fn load_work_unit(
     (mut l, mut r): (LoadedLogs, StartReport),
     u: WorkUnitKey,
 ) -> Result<(LoadedLogs, StartReport), ReadModelError> {
-    // We read the unit's log into its read model and only then open it for
-    // writes, so that the truncation of an unfinished end drops only what
-    // the read model did not apply.
-    //
     // 1. We look whether the log is there. A folder without one is
     //    reported.
     // 2. We read the log from its first line, look whether each file that
     //    its events name is there, and catch a cursor of the log up. A newer
     //    version ends the start, and any other failure damages this unit
     //    alone.
-    // 3. We open the log for writes at the cursor's offset. A failure
-    //    damages this unit alone, and a folder whose log starts no unit is
+    // 3. We open the log for writes at the cursor's offset. The open comes
+    //    only after the read, so that the truncation of an unfinished end
+    //    drops only what the read model did not apply. A failure damages
+    //    this unit alone, and a folder whose log starts no unit is
     //    reported.
     // 4. We report the truncation and the missing files of the log.
 
@@ -846,24 +844,20 @@ fn load_work_unit(
 /// end, so a second call on the same files writes nothing.
 ///
 /// Fails with `RootLog` where the root log cannot be read or opened for
-/// writes, or the data folder that holds it cannot be made. Fails with
-/// `NewerVersion` where a unit's log has a line that
-/// cannot be read, and the first such line names a version of its kind
-/// that only a newer katai knows. Fails with `File` where the units
-/// cannot be listed.
+/// writes, or the data folder cannot be made, with `NewerVersion` where
+/// a unit's log has a line that cannot be read and the first such line
+/// names a version of its kind that only a newer katai knows, and with
+/// `File` where the units cannot be listed.
 pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), ReadModelError> {
-    // We catch a cursor of each log up from its first line, and only then
-    // open the log for writes, so that the truncation of an unfinished end
-    // drops only what no read model applied.
-    //
     // 1. We catch the root log's cursor up. A line that cannot be read there
     //    ends the call, as ADR-5 rules for that log. A root log that is not
     //    there reads as one without lines, so the read can come before its
     //    folder is made.
-    // 2. We open the root log for writes at the cursor's offset, which
-    //    truncates an unfinished end. The first start of a user finds no
-    //    data folder, so we make it first, and the log is the first file in
-    //    it.
+    // 2. We open the root log for writes at the cursor's offset. The open
+    //    comes only after the read, so that the truncation of an unfinished
+    //    end drops only what the read model did not apply. The first start
+    //    of a user finds no data folder, so we make it first, and the log
+    //    is the first file in it.
     // 3. We list the folders of the units.
     // 4. We load each unit's log through `load_work_unit`. No log refers to
     //    an event of another, so the order of the units changes nothing.
