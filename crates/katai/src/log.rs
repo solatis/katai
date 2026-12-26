@@ -25,7 +25,7 @@ use jiff::Timestamp;
 
 use crate::event::{
     AgentSession, Cause, EventFilePath, EventId, EventKind, FileRef, LineError, Log, Meta,
-    RecordedEvent, RootLog, RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
+    RecordedEvent, RootLog, Sha256Hex, WorkUnitLog,
 };
 #[cfg(unix)]
 use crate::folders::sync_folder;
@@ -537,7 +537,11 @@ impl OpenLog<RootLog> {
     /// Records an event of the root log, as `append_event`
     /// does. Such an event names no file, because files lie in a unit's
     /// folder. The compiler refuses a kind of a unit's log here.
-    pub fn append(self, k: impl RootLogKind, o: Origin) -> Result<(Self, RecordedEvent), LogError> {
+    pub fn append(
+        self,
+        k: impl EventKind<Log = RootLog>,
+        o: Origin,
+    ) -> Result<(Self, RecordedEvent), LogError> {
         self.append_event(k, o, Vec::new())
     }
 }
@@ -547,7 +551,7 @@ impl OpenLog<WorkUnitLog> {
     /// compiler refuses a kind of the root log here.
     pub fn append(
         self,
-        k: impl WorkUnitLogKind,
+        k: impl EventKind<Log = WorkUnitLog>,
         o: Origin,
         files: Vec<EventFile>,
     ) -> Result<(Self, RecordedEvent), LogError> {

@@ -571,18 +571,11 @@ impl KindVersion for NoPreviousVersion {
 /// kind is written as a JSON object, under `data`, in its newest version.
 pub trait EventKind: KindVersion + Serialize + Into<Event> {
     const NAME: &'static str;
+    /// The log that the kind belongs in, which a kind names here alone, so
+    /// that a bound such as `EventKind<Log = RootLog>` takes the kinds of
+    /// that log.
     type Log: Log;
 }
-
-/// A kind of the root log. Every kind whose `Log` is
-/// `RootLog` is one, so a kind names its log in one place.
-pub trait RootLogKind: EventKind<Log = RootLog> {}
-impl<K: EventKind<Log = RootLog>> RootLogKind for K {}
-
-/// A kind of a unit's log. Every kind whose `Log` is `WorkUnitLog` is one,
-/// so a kind names its log in one place.
-pub trait WorkUnitLogKind: EventKind<Log = WorkUnitLog> {}
-impl<K: EventKind<Log = WorkUnitLog>> WorkUnitLogKind for K {}
 
 /// Why a line of a log cannot be read as an event.
 #[derive(Debug)]

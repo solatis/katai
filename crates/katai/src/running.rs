@@ -39,8 +39,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::{
-    AgentSessionKey, RecordedEvent, RepositorySeen, RootLog, RootLogKind, WorkUnitLog,
-    WorkUnitLogKind, WorkUnitStarted,
+    AgentSessionKey, EventKind, RecordedEvent, RepositorySeen, RootLog, WorkUnitLog,
+    WorkUnitStarted,
 };
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, LogError, OpenLog, Origin};
@@ -389,7 +389,7 @@ impl RunningLogs {
     /// `Append`, `Read` or `Stopped`.
     pub async fn append_root(
         &self,
-        k: impl RootLogKind + Send + 'static,
+        k: impl EventKind<Log = RootLog> + Send + 'static,
         o: Origin,
     ) -> Result<RecordedEvent, AppendError> {
         let write = Box::new(move |open: OpenLog<RootLog>| open.append(k, o));
@@ -462,7 +462,7 @@ impl RunningLogs {
     pub async fn append_work_unit(
         &self,
         u: &WorkUnitKey,
-        k: impl WorkUnitLogKind + Send + 'static,
+        k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
         o: Origin,
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {

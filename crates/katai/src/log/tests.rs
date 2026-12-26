@@ -414,7 +414,7 @@ type Appended = (
 /// the files that the disk now holds for it.
 fn append_and_check(
     log: OpenLog<WorkUnitLog>,
-    k: impl WorkUnitLogKind,
+    k: impl EventKind<Log = WorkUnitLog>,
     u: &WorkUnitKey,
     i: usize,
     origin: &DrawnOrigin,
