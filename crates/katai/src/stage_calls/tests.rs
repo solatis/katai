@@ -618,13 +618,13 @@ fn check_artifacts(unit: &WorkUnit, artifact: Option<&String>) -> Result<(), Tes
 }
 
 /// Checks that each event in `lines`, lines of a log, names the session
-/// `session` and the folder that it works in.
+/// `session` and its working folder.
 fn check_origin(lines: &[String], session: &str) -> Result<(), TestCaseError> {
     let agent = serde_json::to_value(session_of(session)).unwrap();
     for l in lines {
         let line: serde_json::Value = serde_json::from_str(l).unwrap();
         prop_assert_eq!(&line["meta"]["agent"], &agent, "{}", l);
-        prop_assert_eq!(&line["meta"]["folder"], FOLDER, "{}", l);
+        prop_assert_eq!(&line["meta"]["working_folder"], FOLDER, "{}", l);
     }
     Ok(())
 }

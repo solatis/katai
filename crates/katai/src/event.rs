@@ -263,10 +263,10 @@ pub struct Meta {
     /// reply on the web has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentSession>,
-    /// The folder that the session worked in, where one is known, which
+    /// The session's working folder, where one is known, which
     /// tells a worktree from the main checkout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub folder: Option<ResolvedPath>,
+    pub working_folder: Option<ResolvedPath>,
     /// What the event answers, where it answers one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,

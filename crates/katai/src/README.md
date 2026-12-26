@@ -55,7 +55,7 @@ file on code, and `tests.md` is their file on tests.
   departs from rule 3 of `code.md`, a function gets what it uses as a
   parameter, because no result of the program depends on those bits (owner,
   2026-12-12 for the id of an event, 2026-12-22 for the id of a copy).
-- **A checkout's path, the folder that a session worked in and the name of a
+- **A checkout's path, a session's working folder and the name of a
   repository's folder are read from a line of a log as text**, without a
   check of their form. The path of a file that an event names is checked.
   This departs from rule 8 of `code.md`, a value is checked where it enters the

@@ -54,12 +54,12 @@ pub(crate) fn started(
 }
 
 /// Returns what the caller of an append knows of an event in these tests:
-/// a fixed time, and no session, folder or cause.
+/// a fixed time, and no session, working folder or cause.
 pub(crate) fn an_origin() -> EventOrigin {
     EventOrigin {
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         agent: None,
-        folder: None,
+        working_folder: None,
         cause: None,
     }
 }
@@ -751,7 +751,7 @@ proptest! {
     fn started_work_units_get_unique_numbers_and_are_listed_after_a_restart_on_disk(
         starts in drawn_starts_per_repository(),
         // A drawn event. The starts after the restart pass its time,
-        // session, folder and cause as their origin.
+        // session, working folder and cause as their origin.
         described in a_recorded(
             &WorkUnitLog(work_unit_of_feed(1)),
             Just(Event::WorkUnitStarted(WorkUnitStarted {})),
@@ -958,8 +958,8 @@ proptest! {
             // The event holds what the caller of the start knew of it.
             prop_assert_eq!(next.at, described.at);
             prop_assert_eq!(
-                (&next.meta.agent, &next.meta.folder, &next.meta.cause),
-                (&described.meta.agent, &described.meta.folder, &described.meta.cause)
+                (&next.meta.agent, &next.meta.working_folder, &next.meta.cause),
+                (&described.meta.agent, &described.meta.working_folder, &described.meta.cause)
             );
         }
         // What a close leaves is checked at the first close. This join only

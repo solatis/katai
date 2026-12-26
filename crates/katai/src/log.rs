@@ -180,14 +180,14 @@ pub enum EventFile {
 }
 
 /// What the caller knows of an event beside its kind: when it happened,
-/// which session caused it, where one did, the folder that the session
-/// worked in, where one is known, and the event's cause, where it follows
+/// which session caused it, where one did, the session's working folder,
+/// where one is known, and the event's cause, where it follows
 /// another event. The log adds the unit and katai's version.
 #[derive(Clone, Debug)]
 pub struct EventOrigin {
     pub at: Timestamp,
     pub agent: Option<AgentSession>,
-    pub folder: Option<ResolvedPath>,
+    pub working_folder: Option<ResolvedPath>,
     pub cause: Option<Cause>,
 }
 
@@ -440,7 +440,7 @@ fn meta_of<L: Log>(log: &L, o: EventOrigin) -> Meta {
     Meta {
         work_unit: log.work_unit().cloned(),
         agent: o.agent,
-        folder: o.folder,
+        working_folder: o.working_folder,
         cause: o.cause,
         katai_version: KATAI_VERSION.to_owned(),
     }

@@ -145,10 +145,10 @@ fn a_meta(work_unit: Option<WorkUnitKey>) -> impl Strategy<Value = Meta> {
         prop::option::of(a_cause()),
         "[0-9.]{1,8}",
     )
-        .prop_map(move |(agent, folder, cause, katai_version)| Meta {
+        .prop_map(move |(agent, working_folder, cause, katai_version)| Meta {
             work_unit: work_unit.clone(),
             agent,
-            folder,
+            working_folder,
             cause,
             katai_version,
         })
@@ -333,7 +333,6 @@ const OPTIONAL_FIELDS: [&str; 14] = [
     "commands_to_itself",
     "effort",
     "files",
-    "folder",
     "lessons_status",
     "model",
     "status",
@@ -341,6 +340,7 @@ const OPTIONAL_FIELDS: [&str; 14] = [
     "version",
     "work_items",
     "work_unit",
+    "working_folder",
 ];
 
 /// The objects of a line whose field names come from a stage, so that no
@@ -890,7 +890,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         meta: Meta {
             work_unit: None,
             agent: Some(agent.clone()),
-            folder: None,
+            working_folder: None,
             cause: None,
             katai_version: "0.0.0".to_owned(),
         },
@@ -933,7 +933,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
             }),
             // The path is read from JSON, because `resolve_folder` needs a
             // folder that exists.
-            folder: Some(serde_json::from_value(Value::from("/Users/a/feed")).unwrap()),
+            working_folder: Some(serde_json::from_value(Value::from("/Users/a/feed")).unwrap()),
             cause: Some(Cause {
                 causation: id(SECOND_ID),
                 correlation: id(THIRD_ID),
@@ -957,7 +957,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         r#""kind":"KIND","v":1,"#,
         r#""meta":{"work_unit":{"repository":"feed-518cce","number":41},"#,
         r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"EFFORT"},"#,
-        r#""folder":"/Users/a/feed","#,
+        r#""working_folder":"/Users/a/feed","#,
         r#""cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"#,
         r#""katai_version":"0.0.0"},"#,
         r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"#,

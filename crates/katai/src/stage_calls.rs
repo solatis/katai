@@ -310,7 +310,7 @@ fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> EventOrigin {
     EventOrigin {
         at: c.at,
         agent: Some(c.session.clone()),
-        folder: Some(c.working_folder.clone()),
+        working_folder: Some(c.working_folder.clone()),
         cause: None,
     }
 }

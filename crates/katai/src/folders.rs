@@ -346,8 +346,8 @@ fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
 }
 
 /// The path of a folder, resolved through every link to its full form, as
-/// UTF-8 with forward slashes. An event holds the folder that a session
-/// worked in as a `ResolvedPath`, and that folder may be a linked worktree
+/// UTF-8 with forward slashes. An event holds a session's working folder as
+/// a `ResolvedPath`, and that folder may be a linked worktree
 /// (ADR-5). `resolve_folder` builds one from a folder on the disk. The read
 /// of a log takes any text as one and does not check its form, because only
 /// katai writes a log.

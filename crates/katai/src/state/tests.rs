@@ -804,7 +804,7 @@ pub(crate) fn a_work_unit_started(u: &WorkUnitKey, files: Vec<FileRef>) -> Recor
         meta: Meta {
             work_unit: Some(u.clone()),
             agent: None,
-            folder: None,
+            working_folder: None,
             cause: None,
             katai_version: "0.0.0".to_owned(),
         },
@@ -828,7 +828,7 @@ pub(crate) fn origin_of(r: &RecordedEvent) -> EventOrigin {
     EventOrigin {
         at: r.at,
         agent: r.meta.agent.clone(),
-        folder: r.meta.folder.clone(),
+        working_folder: r.meta.working_folder.clone(),
         cause: r.meta.cause,
     }
 }
