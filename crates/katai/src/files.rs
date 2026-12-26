@@ -1,10 +1,9 @@
 //! Where katai keeps its files: the data folder and the user's settings file,
 //! which lie where each system puts such files or below a home folder, the
 //! settings file of a repository, and the folder of a repository and of a
-//! unit. It also holds the read of a file from an offset to its end, the
-//! write that replaces a file whole, the change of a file under a lock, for a
-//! file that another process may change too, and a lock that is taken without
-//! waiting, as the server's.
+//! unit.
+//!
+//! It also has the reads, the atomic writes and the locks of a file.
 
 use std::env;
 use std::error::Error;
@@ -47,7 +46,8 @@ pub enum Operation {
     /// Making a given path absolute, for which the system reads the current
     /// folder.
     MakeAbsolute,
-    /// Resolving the path of a checkout through each link.
+    /// Resolving the path of a checkout through each link. The error speaks
+    /// of a checkout, because every caller of `resolve_folder` passes one.
     ResolveCheckout,
     MakeFolder,
     /// Syncing the folder that holds a folder that was just made. The path
@@ -309,13 +309,12 @@ pub fn katai_paths(
             .join(SETTINGS_FILE),
     };
     // Sessions may write the data folder. On Linux the two XDG folders can
-    // be one, as `~/.x/katai/config.yaml` inside `~/.x/katai`, and
-    // `--config` can name a file inside it. The check compares the texts of
-    // the paths and reads no disk. So it misses a link into the data
-    // folder, and on Linux and macOS a `..`, which
-    // `path_overrides_from_options_and_variables` keeps. Only the user who
-    // names the path can cause that, and the user starts the server that reads
-    // the settings (ADR-7).
+    // be one, and `--config` can name a file inside the data folder. The
+    // check compares the texts of the paths and reads no disk. So it misses
+    // a link into the data folder, and on Linux and macOS a `..`, which
+    // stays there in a given path that is made absolute. Only the user who
+    // names the path can cause that, and the user starts the server that
+    // reads the settings (ADR-7).
     if user_settings_file.starts_with(&data_folder) {
         return Err(FileError::SettingsInsideData {
             user_settings_file,
@@ -346,11 +345,9 @@ fn to_slash(resolved: &Path) -> Result<String, FileError> {
 }
 
 /// The path of a folder, resolved through every link to its full form, as
-/// UTF-8 with forward slashes. An event holds a session's working folder as
-/// a `ResolvedPath`, and that folder may be a linked worktree
-/// (ADR-5). `resolve_folder` builds one from a folder on the disk. The read
-/// of a log takes any text as one and does not check its form, because only
-/// katai writes a log.
+/// UTF-8 with forward slashes. `resolve_folder` builds one from a folder on
+/// the disk. The read of a log takes any text as one and does not check its
+/// form, because only katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ResolvedPath(String);
@@ -364,8 +361,8 @@ impl ResolvedPath {
 
 /// Resolves the path of a folder, through each link and to its full form.
 /// Fails with `Io` where the path does not resolve, as for a folder that is
-/// gone, and with `PathNotUtf8` where its resolved path is not UTF-8. The
-/// first error speaks of a checkout, because every caller passes one.
+/// gone (`doing` is `ResolveCheckout`), and with `PathNotUtf8` where its
+/// resolved path is not UTF-8.
 pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
@@ -399,11 +396,10 @@ impl MainCheckoutPath {
 
 /// Returns the path of the settings file of the repository with the main
 /// checkout `c`, `.katai/config.yaml` in it. A linked worktree has the same
-/// one, because a repository has one set of settings (ADR-19). One layout is
-/// an exception: `git init --separate-git-dir` can put the git folder at
-/// `/store/.git`, and git then takes `/store` for the main checkout of a
-/// linked worktree (ADR-23). The path lies in `/store` there, so the settings
-/// of the main checkout are not found, and a change writes the file there.
+/// one, because a repository has one set of settings (ADR-19). Where
+/// `git init --separate-git-dir` makes git take another folder for the main
+/// checkout of a linked worktree (ADR-23), the settings of the main checkout
+/// are not found, and a change writes the file into that folder.
 pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
     c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
 }
@@ -428,9 +424,7 @@ pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
 /// Names a unit's folder by its number in at least four digits, as `0041`.
 pub fn work_unit_folder_name(n: u32) -> String {
     // Four digits make the names sort as their numbers below 10000, so a
-    // person who lists `work_units/` sees the units in order. No code reads
-    // that order, and from unit 10000 on a name has five digits and sorts
-    // apart in a plain listing.
+    // person who lists `work_units/` sees the units in order.
     format!("{n:04}")
 }
 
@@ -586,17 +580,14 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
 /// without `repos/` and a repository without `work_units/` have none. Fails
 /// with `Unreadable` where a folder is there and cannot be listed.
 pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FileError> {
-    // A data folder without `repos/` has no unit yet, which is how a
-    // first start finds it. Only a folder in `repos/` is a repository, so
-    // a file that a file browser leaves there, such as `.DS_Store`, is
-    // passed over.
+    // Only a folder in `repos/` is a repository, so a file that a file
+    // browser leaves there, such as `.DS_Store`, is passed over.
     let repositories = subfolder_names(&data_folder.join(REPOSITORIES_FOLDER))?.unwrap_or_default();
     let mut work_units = Vec::new();
     for repository in repositories {
         // A repository has no `work_units/` until its first unit is
-        // claimed, so only a missing one counts as none. Anything else
-        // that cannot be listed fails the listing, because the units
-        // behind it could not be shown.
+        // claimed. One that is there and cannot be listed fails the
+        // listing, because the units behind it could not be shown.
         let names =
             subfolder_names(&work_units_folder(data_folder, &repository))?.unwrap_or_default();
         // Only a folder whose name `work_unit_number_of` takes is a unit's,
@@ -693,17 +684,14 @@ pub fn sync_folder(f: &Path) -> io::Result<()> {
 /// cannot be synced. After a failed sync the new folder stays and may not
 /// survive a crash.
 pub fn make_folder(folder: &Path) -> Result<(), FileError> {
-    // A folder survives a crash once the folder that holds it is synced.
-    //
-    // 1. We list the folders that are missing, from `folder` up to the
-    //    first parent that exists.
+    // 1. We list the folders that are missing.
     // 2. We make them all.
     // 3. On Linux and macOS we sync the parent of each folder that we
-    //    made. Windows logs a new folder by itself.
+    //    made, because a folder survives a crash once the folder that
+    //    holds it is synced. Windows logs a new folder by itself.
 
     // 1. list the missing folders
-    // Only Linux and macOS use the list, so Windows does not build it, and
-    // no variable goes unused there.
+    // Only Linux and macOS use the list, so Windows does not build it.
     // The parents of a relative path such as `a/b` end with the empty
     // path, which stands for the current folder and is not missing.
     #[cfg(unix)]
@@ -935,11 +923,8 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
 /// cannot be made or synced, or the lock file cannot be opened or locked,
 /// and with `Unreadable`.
 pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FileError> {
-    // We take the lock and read the file under it.
-    //
-    // 1. We open the lock file beside the path and wait for its lock. A
-    //    thread that still holds the lock of this path would wait for
-    //    itself here.
+    // 1. We open the lock file and wait for its lock. A thread that still
+    //    holds the lock of this path would wait for itself here.
     // 2. We read the file under the lock, so that the caller decides on
     //    what the last writer left.
 
