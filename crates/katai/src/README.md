@@ -91,6 +91,11 @@ file on code, and `tests.md` is their file on tests.
     `running.rs`, fails with `AppendError::Claim` and starts no task.
   - `make_folder` in `folders.rs` fails with `FolderNotMade` below a plain
     file.
+  - `RunId::started_by` in `event/run.rs` gives no id for an event that
+    starts no run. That the start of a run gives the id of its event has
+    tests.
+  - The generators of `event/tests.rs` draw every kind of event. A kind
+    that they stop drawing loses its round trip through a line unnoticed.
 
   The entry holds for these alone. Another behavior of the same code is
   tested as the standards say. This departs from rule 7 of `tests.md`, a
