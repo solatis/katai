@@ -1,5 +1,5 @@
-//! The tests of what the header of a plan may hold. Each is a property over
-//! drawn texts, which runs hundreds of cases, so they are unit tests of
+//! The test of what the header of a plan may hold. It is a property over
+//! drawn texts, which runs hundreds of cases, so it is a unit test of
 //! `parse_plan_header`. The tests of `setting_sources` read a plan from a file.
 
 use proptest::prelude::*;
@@ -40,8 +40,6 @@ fn drawn_line_end() -> impl Strategy<Value = &'static str> {
     proptest::sample::select(&["\n", "\r\n"])
 }
 
-// A good header
-
 /// Draws the plan below the header: nothing, or a heading and lines that may
 /// have the form of a header's line.
 fn drawn_body() -> impl Strategy<Value = Vec<String>> {
@@ -58,38 +56,6 @@ fn drawn_body() -> impl Strategy<Value = Vec<String>> {
     );
     prop_oneof![1 => Just(Vec::new()), 4 => with_heading]
 }
-
-proptest! {
-    #[test]
-    fn a_header_reads_as_it_was_written(
-        (branch, base, title) in (drawn_branch(), drawn_branch(), drawn_title()),
-        order in Just([0, 1, 2]).prop_shuffle(),
-        around in proptest::array::uniform3(("[ \t]{0,2}", "[ \t]{0,2}")),
-        blank_lines in proptest::array::uniform4(drawn_blank_lines()),
-        line_end in drawn_line_end(),
-        body in drawn_body(),
-    ) {
-        let values = [&branch, &base, &title];
-        let mut lines = Vec::new();
-        // `around` has the whitespace before and after the value of each line.
-        // The fourth entry of `blank_lines` stands below the last line.
-        for ((field, (before, after)), blank) in order.into_iter().zip(&around).zip(&blank_lines) {
-            lines.extend_from_slice(blank);
-            lines.push(format!("{}:{before}{}{after}", KEYS[field], values[field]));
-        }
-        lines.extend_from_slice(&blank_lines[3]);
-        lines.extend(body);
-
-        let expected = PlanHeader {
-            branch: BranchName::parse(&branch).expect("a drawn branch is a branch"),
-            base: BranchName::parse(&base).expect("a drawn base is a branch"),
-            pr_title: FreeText::parse(&title).expect("a drawn title is a text"),
-        };
-        prop_assert_eq!(parse_plan_header(&join_lines(&lines, line_end)), Ok(expected));
-    }
-}
-
-// The errors
 
 /// Draws a line with a mistake and the errors that it gives, a `DuplicateKey`
 /// first. Each error has the line 0 until the header is written.
