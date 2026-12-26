@@ -79,15 +79,15 @@ pub struct StepCall {
 }
 
 /// A session invoked a step of a run, and the run is at that step from
-/// this event on. The server writes the event before it puts the step's
-/// text together. The event says that the text was given, and not that a
+/// this event on. The server makes the step's texts and commands before it
+/// writes the event, and joins them with the frame after it. The event says that the text was given, and not that a
 /// session read it (ADR-26).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
 /// name of its key. After a restart, the next step starts from `step` and
 /// `run_values`. To print this step again, the server also needs `call`,
-/// `with_frame` and `step_values`. The last holds the values that only this call
-/// had.
+/// `commands_to_itself`, `with_frame` and `step_values`. The last holds the
+/// values that only this call had.
 /// `work_items`, `brief_status` and `lessons_status` say what the step
 /// changed about the unit. They are in this event, so that a step and the
 /// statuses that it gave are one line, which a crash cannot separate.
