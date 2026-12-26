@@ -4,18 +4,20 @@
 //! projection owns the log's state and folds the lines up to that offset into
 //! it. It publishes the offset it folded to, and answers typed queries from
 //! its mailbox with a copy of only what each asks. Nothing else reaches a
-//! log's state: no lock and no snapshot (ADR-17). A request checks an
-//! event against the state before it sends the append, and the writer never
-//! does. The request answers once the projection folded past its event, so
-//! the event reaches the state from the disk first (ADR-5). Two more tasks
-//! belong to no log. The unit starter makes each new unit's log, starts the
-//! unit's two tasks and appends its first event, one unit at a time. The
-//! index keeps a summary of every unit and answers the lists of units. A
-//! summary says which session holds the unit, whether the unit is in flight,
-//! archived or finished, and what its work items, statuses and unfinished run
-//! are. The unit's projection sends the summary after each fold. A damaged
-//! unit, whose log the start could not load, has no tasks, so the index holds
-//! its error from the start on. An append reaches only a unit whose tasks run.
+//! log's state: no lock and no snapshot (ADR-17).
+//!
+//! A request checks an event against the state before it sends the append, and
+//! the writer never does. The request answers once the projection folded past
+//! its event, so the event reaches the state from the disk first (ADR-5).
+//!
+//! Two more tasks belong to no log. The unit starter makes each new unit's
+//! log, starts the unit's two tasks and appends its first event, one unit at a
+//! time. The index keeps the `WorkUnitSummary` of every unit and answers the
+//! lists of units. The unit's projection sends the summary after each fold. A
+//! damaged unit, whose log the start could not load, has no tasks, so the
+//! index holds its error from the start on. An append reaches only a unit
+//! whose tasks run.
+//!
 //! The stop closes every mailbox. Each writer then ends after the messages
 //! before the close, each projection once it has read past the writer's last
 //! publish, and the index after the last projection of a unit.
