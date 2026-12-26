@@ -2,10 +2,10 @@
 //! messages to a writer, to a projection, to the unit starter and to the
 //! index of the units, the permit of a call of a stage, the status that a
 //! projection publishes, the channels of a writer and of a projection, the
-//! warning that a writer ends with, the guard that reports a panic, the wait
-//! for a task, the run of a blocking call, the sending of a message with a
-//! reply, and the join of the tasks. It uses no task and not the running logs,
-//! so the dependencies point one way (ADR-17).
+//! warning that a writer ends with, the spawn of a task with the guard that
+//! reports its panic, the wait for a task, the run of a blocking call, the
+//! sending of a message with a reply, and the join of the tasks. It uses no
+//! task and not the running logs, so the dependencies point one way (ADR-17).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -199,15 +199,16 @@ impl fmt::Display for Panicked {
 
 impl Error for Panicked {}
 
-/// A guard that each task of the logs holds: where it drops while its
-/// thread panics, it sends a notice on its channel. The server's `run`
-/// waits for that notice, and stops the server when it comes.
-pub struct PanicGuard(pub mpsc::UnboundedSender<()>);
+/// The guard that `spawn_guarded` puts into the future of a task of the
+/// logs: where it drops while its thread panics, it sends a notice on its
+/// channel. The server's `run` waits for that notice, and stops the server
+/// when it comes.
+struct PanicGuard(mpsc::UnboundedSender<()>);
 
 impl Drop for PanicGuard {
     fn drop(&mut self) {
-        // tokio drops a task's future while the panic of its poll unwinds,
-        // on the thread that polls it, so only a panic sends.
+        // The guard drops while the panic of its task's poll unwinds, on the
+        // thread that polls it, so only a panic sends.
         if thread::panicking() {
             // A closed channel means that `run` no longer waits for a
             // notice, and the join of the close reads the panic from the
@@ -217,17 +218,31 @@ impl Drop for PanicGuard {
     }
 }
 
+/// Spawns `task` into `tasks` with a `PanicGuard` in its future, so that a
+/// panic of the task sends a notice on `panicked`. A task that ends or is
+/// dropped without a panic sends none. The task runs on the runtime whose
+/// context the caller runs in.
+pub fn spawn_guarded(
+    tasks: &mut JoinSet<Option<TruncateFailed>>,
+    panicked: &mpsc::UnboundedSender<()>,
+    task: impl Future<Output = Option<TruncateFailed>> + Send + 'static,
+) {
+    let guard = PanicGuard(panicked.clone());
+    tasks.spawn(async move {
+        // The binding keeps the guard in the spawned future for as long as
+        // `task` runs. A panic of `task` unwinds through this block and
+        // drops the guard on its way.
+        let _guard = guard;
+        task.await
+    });
+}
+
 /// The channels of a writer: its mailbox, the synced offset it publishes,
-/// the projection's status, and its guard.
+/// and the projection's status.
 pub struct WriterChannels<L: Folds> {
     pub appends: mpsc::UnboundedReceiver<AppendMessage<L>>,
     pub synced_offset: watch::Sender<u64>,
     pub projection_status: watch::Receiver<ProjectionStatus>,
-    #[expect(
-        dead_code,
-        reason = "the guard acts only when it drops. The projection binds its own guard by name, and the writer keeps its guard in its channels"
-    )]
-    pub guard: PanicGuard,
 }
 
 /// The function that a projection calls with the state of its log after each
@@ -237,14 +252,13 @@ pub struct WriterChannels<L: Folds> {
 pub type OnFoldFn<L> = Box<dyn Fn(&<L as Folds>::State) + Send>;
 
 /// The channels of a projection: the synced offset it follows, its
-/// mailbox, the status it publishes, the function that takes each new state,
-/// and its guard.
+/// mailbox, the status it publishes, and the function that takes each new
+/// state.
 pub struct ProjectionChannels<L: Folds> {
     pub synced_offset: watch::Receiver<u64>,
     pub queries: mpsc::UnboundedReceiver<QueryMessage<L>>,
     pub projection_status: watch::Sender<ProjectionStatus>,
     pub on_fold: OnFoldFn<L>,
-    pub guard: PanicGuard,
 }
 
 /// Waits for `task` and returns what it returned. A panic of the task goes on

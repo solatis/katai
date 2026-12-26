@@ -51,9 +51,9 @@ use crate::state::{
     WorkUnitSummary, claim_work_unit, open_caught_up,
 };
 use messages::{
-    AppendError, AppendMessage, OnFoldFn, PanicGuard, ProjectionChannels, ProjectionStatus,
-    QueryMessage, StageCallPermit, StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage,
-    WriteFn, WriterChannels, query, request_reply, run_blocking,
+    AppendError, AppendMessage, OnFoldFn, ProjectionChannels, ProjectionStatus, QueryMessage,
+    StageCallPermit, StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage, WriteFn,
+    WriterChannels, query, request_reply, run_blocking, spawn_guarded,
 };
 use projection::run_projection;
 use stage_call_queue::run_stage_call_queue;
@@ -104,9 +104,10 @@ pub struct RunningLogs {
 
 /// Starts the two tasks of the log `log`, which `l` holds loaded and open,
 /// and returns the log's handles. It makes the log's channels and spawns
-/// the writer and the projection into `tasks`, each with a guard that sends
-/// on `panicked`. The projection calls `on_fold` with the state after each
-/// fold. The synced offset starts at the loaded cursor's offset.
+/// the writer and the projection into `tasks` through `spawn_guarded`, so a
+/// panic of either sends a notice on `panicked`. The projection calls
+/// `on_fold` with the state after each fold. The synced offset starts at the
+/// loaded cursor's offset.
 /// The tasks run on the runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
     log: L,
@@ -124,28 +125,27 @@ fn start_log_tasks<L: Folds>(
         offset,
         error: None,
     });
-    tasks.spawn(run_writer(
-        path,
-        log,
-        l.open,
-        WriterChannels {
-            appends: appends_received,
-            synced_offset,
-            projection_status: projection_status_followed.clone(),
-            guard: PanicGuard(panicked.clone()),
-        },
-    ));
-    tasks.spawn(run_projection(
-        l.cursor,
-        l.state,
-        ProjectionChannels {
-            synced_offset: synced_offset_followed,
-            queries: queries_received,
-            projection_status,
-            on_fold,
-            guard: PanicGuard(panicked.clone()),
-        },
-    ));
+    let writer_channels = WriterChannels {
+        appends: appends_received,
+        synced_offset,
+        projection_status: projection_status_followed.clone(),
+    };
+    spawn_guarded(
+        tasks,
+        panicked,
+        run_writer(path, log, l.open, writer_channels),
+    );
+    let projection_channels = ProjectionChannels {
+        synced_offset: synced_offset_followed,
+        queries: queries_received,
+        projection_status,
+        on_fold,
+    };
+    spawn_guarded(
+        tasks,
+        panicked,
+        run_projection(l.cursor, l.state, projection_channels),
+    );
     LogHandle {
         appends,
         queries,
@@ -214,11 +214,11 @@ pub fn start_running(
         })
         .collect();
     let mut tasks = JoinSet::new();
-    tasks.spawn(run_work_unit_index(
-        loaded_units,
-        work_unit_index_received,
-        PanicGuard(panicked.clone()),
-    ));
+    spawn_guarded(
+        &mut tasks,
+        &panicked,
+        run_work_unit_index(loaded_units, work_unit_index_received),
+    );
 
     // 2. start the tasks of each log
     // Only a unit has a summary, so the root log's projection reports nothing.
@@ -239,10 +239,11 @@ pub fn start_running(
 
     // 3. start the queue and the unit starter
     let (stage_calls, stage_calls_received) = mpsc::unbounded_channel();
-    tasks.spawn(run_stage_call_queue(
-        stage_calls_received,
-        PanicGuard(panicked.clone()),
-    ));
+    spawn_guarded(
+        &mut tasks,
+        &panicked,
+        run_stage_call_queue(stage_calls_received),
+    );
     let logs = Arc::new(RunningLogs {
         data_folder,
         logs: Mutex::new(Some(ServerTasks {
@@ -258,11 +259,11 @@ pub fn start_running(
     // No caller holds the `Arc` yet, so the logs cannot be closed here, and
     // the case of closed logs has nothing to do.
     if let Some(l) = logs.locked().as_mut() {
-        l.tasks.spawn(run_work_unit_starter(
-            Arc::clone(&logs),
-            work_unit_starts_received,
-            PanicGuard(logs.panicked.clone()),
-        ));
+        spawn_guarded(
+            &mut l.tasks,
+            &logs.panicked,
+            run_work_unit_starter(Arc::clone(&logs), work_unit_starts_received),
+        );
     }
     (logs, notices)
 }
@@ -640,7 +641,6 @@ impl RunningLogs {
 pub async fn run_work_unit_starter(
     logs: Arc<RunningLogs>,
     mut starts: mpsc::UnboundedReceiver<StartWorkUnitMessage>,
-    _guard: PanicGuard,
 ) -> Option<TruncateFailed> {
     // The task holds the running logs, which hold its mailbox. The close
     // drops the mailbox, the loop then ends, and the task drops the running

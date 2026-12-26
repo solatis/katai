@@ -3,7 +3,7 @@
 
 use tokio::sync::{mpsc, oneshot};
 
-use super::messages::{PanicGuard, StageCallPermit, TruncateFailed};
+use super::messages::{StageCallPermit, TruncateFailed};
 
 /// Keeps the waiting line of the calls of stages. The next call begins only
 /// when the one before it is done. So no two calls both see that a unit has no
@@ -13,7 +13,6 @@ use super::messages::{PanicGuard, StageCallPermit, TruncateFailed};
 /// too. It leaves no warning.
 pub async fn run_stage_call_queue(
     mut requests: mpsc::UnboundedReceiver<oneshot::Sender<StageCallPermit>>,
-    _guard: PanicGuard,
 ) -> Option<TruncateFailed> {
     while let Some(request) = requests.recv().await {
         let (permit, ended) = oneshot::channel();

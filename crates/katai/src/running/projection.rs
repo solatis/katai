@@ -42,7 +42,6 @@ pub async fn run_projection<L: Folds>(
         mut queries,
         projection_status,
         on_fold,
-        guard: _guard,
     } = channels;
     let (mut following, mut answering) = (true, true);
     // A fold and a query never run at once, because the task owns the state

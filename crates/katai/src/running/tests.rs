@@ -1173,7 +1173,6 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
     // The projection ends only once its mailbox is closed too, so the sender
     // of the queries goes at once.
     let (_, queries_received) = mpsc::unbounded_channel();
-    let (panicked, _notices) = mpsc::unbounded_channel();
     let (calls, calls_received) = std::sync::mpsc::channel();
     let published = projection_status_followed.clone();
     let channels = ProjectionChannels {
@@ -1185,7 +1184,6 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
                 .send((state.is_some(), published.borrow().offset))
                 .unwrap();
         }),
-        guard: PanicGuard(panicked),
     };
     // The projection ends after the read for this offset, because the sender
     // goes.
