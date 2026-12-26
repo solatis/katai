@@ -93,7 +93,8 @@ pub enum StageCallError {
     /// The last step of the run cannot be read back, as after an update that
     /// renamed a value. Nothing was written. `format_unreadable_run` gives the
     /// text, which names the `start` of the stage. That call drops the recorded
-    /// values and so repairs the run.
+    /// values and so repairs the run. In the unit of `setup` typed alone it is
+    /// refused, and the owner types `setup` again (ADR-26).
     UnreadableRun {
         stage: &'static str,
         work_unit_number: u32,
@@ -237,7 +238,8 @@ async fn finish_work_unit(
     o: &Origin,
 ) -> Result<(), AppendError> {
     // The finish comes first. The run is still open after a crash between the
-    // two, and the last call run again finds it and ends it.
+    // two, and the last call of a step run again finds it and ends it. A `start`
+    // run again is refused in a finished unit, so the run then stays open.
     if unit.lifecycle_state != WorkUnitLifecycleState::Finished {
         logs.append_work_unit(u, WorkUnitFinished {}, o.clone(), Vec::new())
             .await?;
@@ -639,7 +641,9 @@ async fn serve_step_call<S: StageDefinition>(
     c: StageCall<S>,
 ) -> Result<String, StageCallError> {
     // The call is held against the step that the run is at. It moves no unit
-    // and asks for no holder, because only a `start` moves one (ADR-22).
+    // and asks for no holder, because only a `start` moves one (ADR-22). For the
+    // same reason a unit that the owner archived meanwhile stays archived
+    // (ADR-11).
     //
     // 1. We find the run of the stage that has not ended. In a finished unit we
     //    take the last run of the stage, because the answer of its last step
@@ -647,9 +651,10 @@ async fn serve_step_call<S: StageDefinition>(
     //    where a crash left it before its first step.
     // 2. We read the step that the run is at back and make its content, because
     //    the call is held against its commands. Then we ask the step engine for
-    //    the answer. A finished unit prints its last step again and refuses
-    //    every other call, also where the step cannot be read back, because no
-    //    command and no `start` goes on there.
+    //    the answer. In a finished unit only a repeat gets its step, also where
+    //    the run is one of an earlier stage. Every other call is refused, also
+    //    where the step cannot be read back, because no command and no `start`
+    //    goes on there.
     // 3. For a repeat we print the content of step 2 and record no step. The
     //    frame stands above it where it did before. For a transition we record
     //    the new step.

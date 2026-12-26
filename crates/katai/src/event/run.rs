@@ -62,7 +62,8 @@ impl From<RunStarted> for Event {
 }
 
 /// The call that led to a step, as the session sent it. A call that equals it
-/// is the same call run again, because its answer was lost (ADR-26).
+/// counts as the same call run again, because its answer can have been lost. A
+/// real second pass with the same options cannot be told from that (ADR-10).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepCall {
@@ -81,8 +82,9 @@ pub struct StepCall {
 /// session read it (ADR-26).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
-/// name of its key. `step` and `run_values` are enough to restore the run
-/// after a restart, and `step_values` holds the values that only this call had.
+/// name of its key. After a restart, the next step starts from `step` and
+/// `run_values`. A repeat of this step also needs `step_values`, which holds the
+/// values that only this call had, the call itself and `with_frame`.
 /// `work_items`, `brief_status` and `lessons_status` say what the step
 /// changed about the unit. They are in this event, so that a step and the
 /// statuses that it gave are one line, which a crash cannot separate.
@@ -99,8 +101,8 @@ pub struct StepInvoked {
     pub step: String,
     /// The call that led to the step.
     pub call: StepCall,
-    /// Each command from the step to itself that the step printed, where it
-    /// leaves no option to the agent. The run can stop offering such a command,
+    /// Each command from the step to itself that the step printed for this call,
+    /// where it leaves no option to the agent. The run can stop offering such a command,
     /// as once a missing setting is recorded, and a call of it then prints the
     /// step again (ADR-10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -349,11 +349,18 @@ impl fmt::Display for RecordedValueError {
 impl Error for RecordedValueError {}
 
 /// Why the step that an event recorded cannot be read back for a stage, as
-/// after an update of katai that renamed a step or a value.
+/// after an update of katai that renamed a step or a value, or that made a step
+/// require one more option.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RecordedStepError {
     /// The stage has no step of this name.
     UnknownStep { stage: &'static str, name: String },
+    /// The step requires this option, and the recorded call lacks it.
+    MissingOption {
+        stage: &'static str,
+        step: String,
+        option: &'static str,
+    },
     /// A value of the step cannot be read back.
     RecordedValue(RecordedValueError),
 }
@@ -364,6 +371,14 @@ impl fmt::Display for RecordedStepError {
             Self::UnknownStep { stage, name } => write!(
                 f,
                 "the stage `{stage}` has no step `{name}`, at which the run is recorded"
+            ),
+            Self::MissingOption {
+                stage,
+                step,
+                option,
+            } => write!(
+                f,
+                "the step `{step}` of the stage `{stage}` requires the option `{option}`, which the recorded call lacks"
             ),
             Self::RecordedValue(e) => e.fmt(f),
         }
@@ -1022,8 +1037,9 @@ pub fn parse_run_state<S: StageDefinition>(
 
 /// Reads the step of stage `S` that the event `e` recorded back, and returns it
 /// with the run state that it was printed with. That state has the values of
-/// both scopes. Fails with `UnknownStep` for a step that `S` lacks, and with
-/// `RecordedValue` as `parse_run_state` fails.
+/// both scopes. Fails with `UnknownStep` for a step that `S` lacks, with
+/// `MissingOption` where the recorded call of the step lacks an option that the
+/// step requires, and with `RecordedValue` as `parse_run_state` fails.
 ///
 /// # Panics
 ///
@@ -1035,6 +1051,21 @@ pub fn parse_recorded_step<S: StageDefinition>(
         stage: S::NAME,
         name: e.step.clone(),
     })?;
+    // The text of a step can rely on each option that the step requires, and
+    // would panic without it. A `start` carries none of these options, so
+    // nothing is required of it.
+    let missing = S::definition(step).params.iter().find(|p| {
+        e.call.target == e.step
+            && p.need == Need::Required
+            && !e.call.options.contains_key(p.key.name)
+    });
+    if let Some(p) = missing {
+        return Err(RecordedStepError::MissingOption {
+            stage: S::NAME,
+            step: e.step.clone(),
+            option: p.key.name,
+        });
+    }
     let state = parse_run_state::<S>(&e.run_values, &e.step_values)
         .map_err(RecordedStepError::RecordedValue)?;
     Ok((step, state))
@@ -1313,8 +1344,8 @@ pub enum Arrival {
     Start,
     /// The step that the run is at is printed again. The call is the last one
     /// again, names the run's step with the options of the `start` that led
-    /// there, or is a command to itself that the step printed and that the run
-    /// offers no more.
+    /// there, or is a command to itself that the event of the step keeps and that
+    /// the run offers no more.
     Repeat,
     /// The call matched the command of the transition with this label.
     Transition { label: &'static str },

@@ -316,5 +316,10 @@ proptest! {
         // No status leads to `setup`, so it is never the stage that the unit
         // has.
         prop_assert_ne!(stage, Some(WorkflowStage::Setup));
+
+        // Without the run of the seed, a unit without a brief waits for no
+        // stage, and its work is still not done.
+        prop_assert_eq!(is_work_done(&u), is_finished);
+        prop_assert_eq!(is_work_done(&WorkUnit { runs: Vec::new(), ..u }), is_finished);
     }
 }

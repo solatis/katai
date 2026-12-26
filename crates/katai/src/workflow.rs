@@ -154,13 +154,13 @@ pub fn current_stage(
         .find(|s| needs_stage(u, *s, work_items_with_passing_checks))
 }
 
-/// Says whether the work of the unit `u` is done: it has a work item, and it
-/// waits for no stage, as `current_stage` says. The unit of `setup` typed alone
-/// waits for no stage either, and it has no work item.
+/// Says whether the work of the unit `u` is done: it has a brief, and it waits
+/// for no stage, as `current_stage` says. A unit without a brief can wait for no
+/// stage either, such as that of `setup` typed alone, and its work is not done.
 pub fn is_work_done(u: &WorkUnit) -> bool {
     // No checks are handed over, because they only choose between the build and
     // the retrospective, and a unit that waits for either is not done.
-    !u.work_items.is_empty() && current_stage(u, &BTreeSet::new()).is_none()
+    latest_status(&u.brief_statuses).is_some() && current_stage(u, &BTreeSet::new()).is_none()
 }
 
 /// Says whether `u` is the unit of `setup` typed alone. That is a `setup` that

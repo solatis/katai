@@ -343,47 +343,58 @@ enum GivenStatuses {
     AllDone,
 }
 
+/// Records once more the step that the last run of the unit `u` is at, as
+/// `change` returns it.
+async fn append_changed_step(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    change: impl FnOnce(StepInvoked) -> StepInvoked,
+) {
+    let unit = logs.find_work_unit(u).await.unwrap();
+    let step = unit.runs.last().unwrap().current_step.clone().unwrap();
+    logs.append_work_unit(u, change(step), an_origin(), Vec::new())
+        .await
+        .unwrap();
+}
+
 /// Gives the unit `u` the statuses `g`, by one more event of the step that its
 /// last run is at, as a seed or a merge will.
 async fn give_statuses(logs: &RunningLogs, u: &WorkUnitKey, g: GivenStatuses) {
-    let unit = logs.find_work_unit(u).await.unwrap();
-    let step = unit.runs.last().unwrap().current_step.clone().unwrap();
-    let work_items = |status: WorkItemStatus| {
+    let planned = BriefStatus::Planned;
+    let (work_item, brief, lessons) = match g {
+        GivenStatuses::Nothing => return,
+        GivenStatuses::Brief => (None, BriefStatus::Seeded, None),
+        GivenStatuses::Reviewed => (
+            Some(WorkItemStatus::Reviewed),
+            planned,
+            Some(LessonsStatus::Waiting),
+        ),
+        GivenStatuses::Unmerged => (
+            Some(WorkItemStatus::Reviewed),
+            planned,
+            Some(LessonsStatus::Recorded),
+        ),
+        GivenStatuses::AllDone => (
+            Some(WorkItemStatus::Merged),
+            planned,
+            Some(LessonsStatus::Recorded),
+        ),
+    };
+    let work_items = work_item.map(|status| {
         let work_item = WorkItem {
             slug: Slug::parse("a").unwrap(),
             ticket: None,
             status: Some(status),
         };
-        Some(WorkItems::try_from(vec![work_item]).unwrap())
-    };
-    let step = match g {
-        GivenStatuses::Nothing => return,
-        GivenStatuses::Brief => StepInvoked {
-            brief_status: Some(BriefStatus::Seeded),
-            ..step
-        },
-        GivenStatuses::Reviewed => StepInvoked {
-            work_items: work_items(WorkItemStatus::Reviewed),
-            brief_status: Some(BriefStatus::Planned),
-            lessons_status: Some(LessonsStatus::Waiting),
-            ..step
-        },
-        GivenStatuses::Unmerged => StepInvoked {
-            work_items: work_items(WorkItemStatus::Reviewed),
-            brief_status: Some(BriefStatus::Planned),
-            lessons_status: Some(LessonsStatus::Recorded),
-            ..step
-        },
-        GivenStatuses::AllDone => StepInvoked {
-            work_items: work_items(WorkItemStatus::Merged),
-            brief_status: Some(BriefStatus::Planned),
-            lessons_status: Some(LessonsStatus::Recorded),
-            ..step
-        },
-    };
-    logs.append_work_unit(u, step, an_origin(), Vec::new())
-        .await
-        .unwrap();
+        WorkItems::try_from(vec![work_item]).unwrap()
+    });
+    append_changed_step(logs, u, |s| StepInvoked {
+        work_items,
+        brief_status: Some(brief),
+        lessons_status: lessons,
+        ..s
+    })
+    .await;
 }
 
 /// The unit that a drawn start names.
@@ -813,26 +824,13 @@ async fn make_waiting_units(logs: &Arc<RunningLogs>) {
     give_statuses(logs, &key_of("feed", 3), GivenStatuses::Reviewed).await;
 }
 
-/// Records once more the step that the last run of the unit `u` is at, as
-/// `change` returns it.
-async fn append_changed_step(
-    logs: &RunningLogs,
-    u: &WorkUnitKey,
-    change: impl FnOnce(StepInvoked) -> StepInvoked,
-) {
-    let unit = logs.find_work_unit(u).await.unwrap();
-    let step = unit.runs.last().unwrap().current_step.clone().unwrap();
-    logs.append_work_unit(u, change(step), an_origin(), Vec::new())
-        .await
-        .unwrap();
-}
-
-/// Makes five more units of `feed`, each held by a session of its own, in which
+/// Makes six more units of `feed`, each held by a session of its own, in which
 /// no run of the test stage goes on by a step. The run of unit 4 ended when
 /// another stage started there. The one of unit 5 was cut short before its first
 /// step. Unit 6 is at a step that the stage does not have, and unit 7 at one
 /// with a value that does not read back. Unit 8 is finished, and its step does
-/// not read back.
+/// not read back. Unit 9 is at a step whose call lacks an option that the step
+/// requires.
 async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     let start = async |s: DrawnStage, session: &str, number| {
         s.start(logs, "feed", session, number).await.unwrap();
@@ -867,6 +865,16 @@ async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     logs.append_work_unit(&u, WorkUnitFinished {}, an_origin(), Vec::new())
         .await
         .unwrap();
+    start(DrawnStage::Test, "s9", None).await;
+    append_changed_step(logs, &key_of("feed", 9), |s| StepInvoked {
+        step: "ask".to_owned(),
+        call: StepCall {
+            target: "ask".to_owned(),
+            options: BTreeMap::new(),
+        },
+        ..s
+    })
+    .await;
 }
 
 /// One call of the test stage that gets no step, with its name and the text
@@ -949,7 +957,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     ]
 }
 
-/// Checks the calls in the units 6 and 7 of `make_units_without_a_step`, whose
+/// Checks the calls in the units 6, 7 and 9 of `make_units_without_a_step`, whose
 /// runs are at a step that does not read back. Such a call writes nothing, and
 /// after the `start` that its text names, the run goes on.
 fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
@@ -970,6 +978,15 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
                 name: "choices",
                 text: "a".to_owned(),
             }),
+        ),
+        (
+            9,
+            "s9",
+            RecordedStepError::MissingOption {
+                stage: "test",
+                step: "ask".to_owned(),
+                option: "work-item",
+            },
         ),
     ];
     for (number, session, expected) in cases {
@@ -1133,6 +1150,37 @@ enum AnswerFate {
     LostInRestart,
 }
 
+#[test]
+fn a_finished_unit_repeats_only_the_last_run_of_a_stage_on_disk() {
+    // This test is an example, because its case is one order of starts. The
+    // unit has two runs of the test stage, whose starts differ in an option. A
+    // call of the first step without options repeats only the second one. The
+    // start of another stage then finishes the unit.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+    let start = |s: DrawnStage, number, sent| {
+        rt.block_on(s.start_sending(&logs, "feed", "x", number, sent))
+            .unwrap()
+    };
+    start(DrawnStage::Test, None, Sent::More);
+    start(DrawnStage::Later, Some(1), Sent::Least);
+    start(DrawnStage::Test, Some(1), Sent::Least);
+    rt.block_on(give_statuses(
+        &logs,
+        &key_of("feed", 1),
+        GivenStatuses::AllDone,
+    ));
+    start(DrawnStage::Later, Some(1), Sent::Least);
+
+    let before = files_below(data);
+    let answer = rt.block_on(logs.call_stage(a_step_call("x", Some(1), "list", &[])));
+    assert_eq!(answer.unwrap(), DrawnStage::Test.printed(1, Sent::Least));
+    assert_eq!(files_below(data), before);
+    rt.block_on(join_all_tasks(logs.close()));
+}
+
 /// One drawn turn of a run: which printed command the session takes, and what
 /// happens around the call.
 #[derive(Clone, Debug)]
@@ -1140,8 +1188,9 @@ struct DrawnTurn {
     command: Index,
     /// Whether the test changes the brief before the call.
     edits_artifact: bool,
-    /// Whether the order of the milestones is recorded before the call, where it
-    /// is missing.
+    /// Whether the order of the milestones is recorded before the call. Where it
+    /// is not, a call that leads to `Ask` finds the order missing, also where it
+    /// was recorded before, and every other call finds it as it was.
     records_setting: bool,
     answer: AnswerFate,
 }
@@ -1185,6 +1234,8 @@ struct WalkedRun<'a> {
     text: String,
     /// The step that the run is at.
     step: String,
+    /// The choice that the calls since the last `start` gave each work item.
+    choices: BTreeMap<String, String>,
     /// The text of the brief, where the test wrote one.
     brief: Option<String>,
 }
@@ -1231,16 +1282,23 @@ impl WalkedRun<'_> {
         let u = key_of("feed", 1);
         let lines = log_lines(self.data, &u).len();
         self.text = self.call(c).unwrap();
-        let added = log_lines(self.data, &u).len() - lines;
+        let new_lines = &log_lines(self.data, &u)[lines..];
+        check_origin(new_lines, "x")?;
         // `Report` also finishes the unit and ends the run.
         let expected = match (is_repeat, c.target.as_str()) {
             (true, _) => 0,
             (false, "report") => 3,
             (false, _) => 1,
         };
-        prop_assert_eq!(added, expected);
+        prop_assert_eq!(new_lines.len(), expected);
 
         let is_start = c.target == "start";
+        if is_start {
+            self.choices.clear();
+        } else if let Some(choice) = c.options.get("choice") {
+            let work_item = c.options["work-item"].clone();
+            self.choices.insert(work_item, choice.clone());
+        }
         self.step = if is_start { "list" } else { &c.target }.to_owned();
         let step = step_named::<TestStage>(&self.step).unwrap();
         let title = format!("# test: {}\n", TestStage::definition(step).title);
@@ -1251,6 +1309,21 @@ impl WalkedRun<'_> {
             prop_assert_eq!(&recorded.step, &self.step);
             prop_assert_eq!(&recorded.call, c);
             prop_assert_eq!(recorded.with_frame, is_start);
+            // The run keeps the choices of the earlier calls, and no value that
+            // held for one of them only.
+            let choices: Vec<_> = self
+                .choices
+                .iter()
+                .map(|(i, v)| format!("{i}={v}"))
+                .collect();
+            let kept = recorded.run_values.get("choices").cloned();
+            prop_assert_eq!(kept.unwrap_or_default(), choices.join(","));
+            let is_of_call = |name: &String| c.options.contains_key(name);
+            prop_assert!(
+                recorded.step_values.keys().all(is_of_call),
+                "{:?}",
+                recorded
+            );
             let unit = self.rt.block_on(self.logs.find_work_unit(&u)).unwrap();
             check_artifacts(&unit, self.brief.as_ref())?;
         }
@@ -1313,7 +1386,8 @@ proptest! {
         // drawn turns go anywhere, and the turns after them lead to `Report`,
         // the last step.
         //
-        // 1. We start the run.
+        // 1. We start the run. A call of its first step repeats the start's text,
+        //    with the frame, and writes nothing.
         // 2. In each turn we pick a printed command. After the drawn turns that is
         //    the last one at `Reply`, where the owner approves, and the first one
         //    at every other step. The step `Inspect` is not built, so a call of
@@ -1344,9 +1418,14 @@ proptest! {
             has_order,
             text: String::new(),
             step: "list".to_owned(),
+            choices: BTreeMap::new(),
             brief: None,
         };
         run.take(&StepCall { target: "start".to_owned(), options: BTreeMap::new() })?;
+        let before = files_below(data);
+        let list = StepCall { target: "list".to_owned(), options: BTreeMap::new() };
+        prop_assert_eq!(&run.call(&list).unwrap(), &run.text);
+        prop_assert_eq!(files_below(data), before);
 
         // Each work item takes at most five turns on the way to `Report`.
         for i in 0..=turns.len() + 5 * work_item_count {
@@ -1380,7 +1459,8 @@ proptest! {
                 write_brief(data, &key_of("feed", 1), &text);
                 run.brief = Some(text);
             }
-            run.has_order |= turn.is_none_or(|t| t.records_setting);
+            let leads_to_ask = c.target == "ask" && run.step != "ask";
+            run.has_order = turn.is_none_or(|t| t.records_setting) || (run.has_order && !leads_to_ask);
             run.take(&c)?;
 
             // 4. repeat a lost answer
@@ -1472,8 +1552,9 @@ fn outcome_of(logs: &RunningLogs, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
 fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_disk() {
     // The session holds a unit with an open run and no brief, and starts in an
     // archived unit with an open run of another stage. So the start writes every
-    // event that a start in a named unit can write. It writes them into the two
-    // logs in a known order, first all into the log of the unit that it leaves.
+    // event that a start in a named unit can write, except the finish of a unit
+    // whose work is done. It writes them into the two logs in a known order,
+    // first all into the log of the unit that it leaves.
     //
     // 1. We make the two units and keep the files as they were before the
     //    start.
