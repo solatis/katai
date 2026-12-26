@@ -860,7 +860,7 @@ async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     start(DrawnStage::Test, "s6", None).await;
     append_changed_step(logs, &key_of("feed", 6), to_a_step_of_no_stage).await;
     start(DrawnStage::Test, "s7", None).await;
-    // The value of `choices` is a list of pairs, as `a=yes`, and `a` is none.
+    // The value of `choices` is a list of pairs, as `a=first`, and `a` is none.
     append_changed_step(logs, &key_of("feed", 7), |s| StepInvoked {
         run_values: BTreeMap::from([("choices".to_owned(), "a".to_owned())]),
         ..s
