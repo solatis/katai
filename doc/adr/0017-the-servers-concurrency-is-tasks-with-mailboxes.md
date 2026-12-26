@@ -197,6 +197,9 @@ that started last among those that have not ended.
   start of a stage. Rejected by the session that wrote the record: a start
   writes into more than one log, and a task in front of one of them cannot
   keep another call out of the others.
+- A queue of the stage calls for each unit. Rejected by the session that
+  wrote the record: a start writes into two units, the one that the session
+  leaves and the one that it takes, so two starts could wait for each other.
 
 ## Consequences
 

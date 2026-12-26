@@ -107,9 +107,9 @@ builds where everything stands from them
   run ends when the session posts into another unit or when the owner gives
   the session another unit.
 - **The program knows such a unit by what it holds, and not by the name of
-  the stage**: it is in flight, holds a run and has no brief. A unit that
-  holds no run is that of a post outside a stage. It is not archived when its
-  session leaves it, and its replies wait.
+  the stage.** It is in flight, holds a run and has no brief. A unit that
+  holds no run, such as that of a post outside a stage, is not archived when
+  its session leaves it, and its replies wait.
 - **A seed whose run ended without a brief is no work in flight and no
   unfinished seed.** An unfinished seed is a seed run without a brief that
   has not ended.

@@ -30,8 +30,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   `stages/<stage>/steps/<template>.md`,
   `stages/<stage>/tasks/<task>.md` and
   `stages/<stage>/refusals/<refusal>.md`. One more folder,
-  `stages/shared/`, holds what the stages share, and its folder `errors/`
-  holds the texts of a wrong call that any stage gives a session. The test
+  `stages/shared/`, holds what the stages share. Its folder `errors/`
+  holds the texts of a wrong call that any stage gives a session, and its
+  folder `refusals/` what the refusal of every stage can say. The test
   stage is no real stage, and its texts lie in `stages/test/` beside the
   others, because it is part of the program and `katai serve` is to offer
   it (owner, 2026-12-22). It is a small stage with one step for each
@@ -100,7 +101,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   says what a defect does.
 - **A stage's refusals are templates in `stages/<stage>/refusals/`**, and
   the texts of a wrong call, which any stage gives a session, are
-  templates in `stages/shared/errors/` (owner, 2026-12-21). Record
+  templates in `stages/shared/errors/` (owner, 2026-12-21). A refusal that
+  does not depend on the stage, such as that of a finished unit, is a
+  template in `stages/shared/refusals/`. Record
   [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
   says which call gets which text.
 - **The build of the binary checks every text.** A text that names a value
