@@ -864,82 +864,123 @@ fn katai_answers_only_at_its_allowed_hosts() {
     }
 }
 
+/// What a request carries under one of the two headers that name the calling
+/// agent: nothing, an empty value, bytes that are not UTF-8, or a text, which
+/// `Text` holds.
+#[derive(Clone, Copy, Debug)]
+enum AgentHeaderValue {
+    Missing,
+    Empty,
+    NotUtf8,
+    Text(&'static str),
+}
+
 #[test]
-fn a_request_names_its_agent_by_both_headers() {
-    // Each row sends one raw request for the status with the bytes of its
-    // headers. The rows write the names of the headers out, so a changed name
-    // fails the test. A row expects the agent of the answer, or the header
-    // that the reason of the refusal is about.
-    type Expected = Result<serde_json::Value, &'static str>;
-    let rows: [(&str, &[u8], Expected); 8] = [
-        (
-            "both headers",
-            b"Katai-Agent: claude-code\r\nKatai-Session: 32a20500\r\n",
-            Ok(serde_json::json!({"name": "claude-code", "session": "32a20500"})),
-        ),
-        ("neither header", b"", Ok(serde_json::Value::Null)),
-        (
-            "the agent alone",
-            b"katai-agent: codex\r\n",
-            Err(SESSION_HEADER),
-        ),
-        (
-            "the session alone",
-            b"katai-session: 1\r\n",
-            Err(AGENT_HEADER),
-        ),
-        (
-            "an empty agent",
-            b"katai-agent: \r\nkatai-session: 1\r\n",
-            Err(AGENT_HEADER),
-        ),
-        (
-            "an empty session",
-            b"katai-agent: codex\r\nkatai-session: \r\n",
-            Err(SESSION_HEADER),
-        ),
-        (
-            "an agent that is not UTF-8",
-            b"katai-agent: \x80\r\nkatai-session: 1\r\n",
-            Err(AGENT_HEADER),
-        ),
-        (
-            "a session that is not UTF-8",
-            b"katai-agent: codex\r\nkatai-session: \x80\r\n",
-            Err(SESSION_HEADER),
-        ),
-    ];
+fn the_greeting_refuses_a_body_without_the_version_and_a_request_names_its_agent_by_both_headers() {
+    use AgentHeaderValue::{Empty, Missing, NotUtf8, Text};
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let s = start(&f).unwrap();
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
-    for (name, headers, expected) in rows {
-        let request = [
-            format!("GET {API_V1_PREFIX}{STATUS_ROUTE} HTTP/1.1\r\nHost: {bound}\r\n").as_bytes(),
-            headers,
-            // The server closes the connection after its answer, so
-            // `send_raw` can read to the end.
-            b"Connection: close\r\n\r\n",
-        ]
-        .concat();
-        let (status, body) = send_raw(bound, &request);
-        let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
-        match expected {
-            Ok(agent) => {
-                assert_eq!(status, 200, "{name}: {body}");
-                assert_eq!(answer, serde_json::json!({ "agent": agent }), "{name}");
-            }
-            Err(header) => {
-                assert_eq!(status, 400, "{name}: {body}");
-                let reason = answer["reason"].as_str().unwrap();
-                assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
-                // The reason names the header that is wrong and not the other.
-                let named = [AGENT_HEADER, SESSION_HEADER].map(|h| reason.contains(h));
-                assert_eq!(
-                    named,
-                    [header == AGENT_HEADER, header == SESSION_HEADER],
-                    "{name}: {reason}"
-                );
+
+    // The greeting refuses a body without the command's version. axum
+    // refuses a JSON body without a field of its type with 422, which tells
+    // the refusal apart from the 404 of a route that is not there. The
+    // request names its content type, because axum answers a body without
+    // one with 415 and reads none of its fields.
+    let without_version = "{}";
+    let greeting = [
+        format!("POST {API_V1_PREFIX}{HELLO_ROUTE} HTTP/1.1\r\nHost: {bound}\r\n"),
+        "Content-Type: application/json\r\n".to_owned(),
+        format!("Content-Length: {}\r\n", without_version.len()),
+        // The server closes the connection after its answer, so `send_raw`
+        // can read to the end.
+        "Connection: close\r\n\r\n".to_owned(),
+        without_version.to_owned(),
+    ]
+    .concat();
+    let (status, body) = send_raw(bound, greeting.as_bytes());
+    assert_eq!(status, 422, "{body}");
+
+    // The status answers with the calling agent, which a request names by
+    // two headers. Each header is missing, empty, not UTF-8 or a text, and
+    // one raw request asks the status for each pair of a line of the agent
+    // and a line of the session. The lines write the names of the headers
+    // out, so a changed name fails the test.
+    //
+    // Each table has two lines with a text, because the server takes any
+    // text as an agent's name and any text as a session's id, and one text
+    // alone would not show that. The line of the first text spells the name
+    // of the header with capitals and every other line spells it in lower
+    // case. The server reads both, because HTTP compares the name of a
+    // header without case.
+    //
+    // The missing header is the last line of each table, so the request
+    // with neither header comes after the requests that named an agent, and
+    // an agent that the server kept from an earlier request would show.
+    let agent_lines: [(AgentHeaderValue, &[u8]); 5] = [
+        (Text("claude-code"), b"Katai-Agent: claude-code\r\n"),
+        (Text("codex"), b"katai-agent: codex\r\n"),
+        (Empty, b"katai-agent: \r\n"),
+        (NotUtf8, b"katai-agent: \x80\r\n"),
+        (Missing, b""),
+    ];
+    let session_lines: [(AgentHeaderValue, &[u8]); 5] = [
+        (Text("32a20500"), b"Katai-Session: 32a20500\r\n"),
+        (Text("1"), b"katai-session: 1\r\n"),
+        (Empty, b"katai-session: \r\n"),
+        (NotUtf8, b"katai-session: \x80\r\n"),
+        (Missing, b""),
+    ];
+    for (agent, agent_line) in agent_lines {
+        for (session, session_line) in session_lines {
+            let name = format!("agent {agent:?}, session {session:?}");
+            let request = [
+                format!("GET {API_V1_PREFIX}{STATUS_ROUTE} HTTP/1.1\r\nHost: {bound}\r\n")
+                    .as_bytes(),
+                agent_line,
+                session_line,
+                // The server closes the connection after its answer, so
+                // `send_raw` can read to the end.
+                b"Connection: close\r\n\r\n",
+            ]
+            .concat();
+            let (status, body) = send_raw(bound, &request);
+            let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+            // A pair expects the agent of the answer, or the header that the
+            // reason of the refusal is about.
+            let expected = match (agent, session) {
+                // A call from a plain terminal carries neither header and
+                // has no agent.
+                (Missing, Missing) => Ok(serde_json::Value::Null),
+                // Two texts are the agent's name and the id of its session.
+                (Text(agent_name), Text(session_id)) => {
+                    Ok(serde_json::json!({"name": agent_name, "session": session_id}))
+                }
+                // Every other pair is refused. The server reads the agent's
+                // header first, so the reason is about it wherever it is no
+                // text, also where the session's header is no text either.
+                (Missing | Empty | NotUtf8, _) => Err(AGENT_HEADER),
+                (Text(_), _) => Err(SESSION_HEADER),
+            };
+            match expected {
+                Ok(caller) => {
+                    assert_eq!(status, 200, "{name}: {body}");
+                    assert_eq!(answer, serde_json::json!({ "agent": caller }), "{name}");
+                }
+                Err(header) => {
+                    assert_eq!(status, 400, "{name}: {body}");
+                    let reason = answer["reason"].as_str().unwrap();
+                    assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
+                    // The reason names the header that is wrong and not the
+                    // other.
+                    let named = [AGENT_HEADER, SESSION_HEADER].map(|h| reason.contains(h));
+                    assert_eq!(
+                        named,
+                        [header == AGENT_HEADER, header == SESSION_HEADER],
+                        "{name}: {reason}"
+                    );
+                }
             }
         }
     }
