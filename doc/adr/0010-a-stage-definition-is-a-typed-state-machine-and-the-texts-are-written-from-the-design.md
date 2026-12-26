@@ -104,8 +104,9 @@ names in record
   2026-12-20).
   1. The call equals the last one, which led to the step. It is a repeat. This
      case comes before the commands, because a step can have a transition to
-     itself. The step `backlog` of the seed has one, which it takes after it
-     closed a milestone. With the commands first, a call whose answer was lost
+     itself. The stage `seed` has one at `backlog`, the step that looks for work
+     in the lowest open milestone. After it closed a milestone, `backlog` leads
+     to itself, to look in the next one. With the commands first, a call whose answer was lost
      would count as a second pass. A real second pass with exactly the options
      of the first counts as a repeat too. So the command of such a transition
      carries an option whose value differs on each pass, which at `backlog` is
