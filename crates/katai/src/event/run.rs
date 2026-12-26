@@ -61,9 +61,11 @@ impl From<RunStarted> for Event {
     }
 }
 
-/// The call that led to a step, as the session sent it. A call that equals it
-/// counts as the same call run again, because its answer can have been lost. A
-/// real second pass with the same options cannot be told from that (ADR-10).
+/// The call that led to a step, with each value in the form in which its key
+/// writes it. A call of a step that equals it counts as the same call run again,
+/// because its answer can have been lost. A real second pass with the same
+/// options cannot be told from that (ADR-10). A `start` that equals it does not
+/// count as a repeat, because every `start` writes its step.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepCall {
@@ -83,8 +85,9 @@ pub struct StepCall {
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
 /// name of its key. After a restart, the next step starts from `step` and
-/// `run_values`. A repeat of this step also needs `step_values`, which holds the
-/// values that only this call had, the call itself and `with_frame`.
+/// `run_values`. To print this step again, the server also needs `call`,
+/// `with_frame` and `step_values`. The last holds the values that only this call
+/// had.
 /// `work_items`, `brief_status` and `lessons_status` say what the step
 /// changed about the unit. They are in this event, so that a step and the
 /// statuses that it gave are one line, which a crash cannot separate.
@@ -102,9 +105,10 @@ pub struct StepInvoked {
     /// The call that led to the step.
     pub call: StepCall,
     /// Each command from the step to itself that the step printed for this call,
-    /// where it leaves no option to the agent. The run can stop offering such a command,
-    /// as once a missing setting is recorded, and a call of it then prints the
-    /// step again (ADR-10).
+    /// where it leaves no option to the agent. The step can lose such a command
+    /// later. For example, the command that leads back after a missing setting is
+    /// recorded goes once the setting is there. A call of it then prints the step
+    /// again (ADR-10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands_to_itself: Vec<StepCall>,
     /// The text of each value that the run keeps after the step, by the
