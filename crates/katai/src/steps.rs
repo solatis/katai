@@ -1,24 +1,28 @@
 //! The step engine, and the types by which a stage declares its definition
-//! (ADR-10). A stage's definition is a state machine, and the step engine is
-//! the code that reads it and answers a call.
-//! A run is the calls that a session makes of the steps of one stage, from a
-//! call of `start` on.
+//! (ADR-10).
+//!
+//! A stage's definition is a state machine, and the step engine is the code
+//! that reads it and answers a call. A run is the calls that a session makes
+//! of the steps of one stage, from a call of `start` on.
+//!
 //! A stage names its steps as one enum and declares each option that a
-//! session reports as a typed key. For each step it gives the step's texts,
-//! its transitions and a guard. Each text is filled in from a template of its
-//! own. A transition is a way the step can end, and has the command that the
-//! session runs next. A run skips the step where its guard fails.
+//! session reports as a typed key. For each step it gives:
+//! - The step's texts. Each text is filled in from a template of its own.
+//! - Its transitions. A transition is a way the step can end, and has the
+//!   command that the session runs next.
+//! - A guard. A run skips the step where its guard fails.
+//!
 //! A call names a step, or `start`, which starts a run. A call whose step
 //! and options parse answers with a step or with a refusal, the reason why
-//! the stage says no to it, and any other call fails with a `CallError`. A
-//! call of `start` answers with the step that a run starts at, which the
-//! stage computes.
+//! the stage says no to it.
+//!
 //! The step engine answers which texts a step has and which commands end it,
 //! for the run state and the capabilities of the calling session. The module
 //! `format` writes such an answer as the text that a session reads.
+//!
 //! A run keeps each value under the name of its key, in a map of the same
-//! form, `RunState`, whatever its stage. The module `typed_key` says what a
-//! key is.
+//! form, `RunState`, whatever its stage.
+//!
 //! A definition that breaks a rule of the step engine, such as two keys of
 //! one name, is a defect of katai's code, which no session can mend. The step
 //! engine returns no error for it and panics with one sentence that names the
@@ -834,6 +838,7 @@ fn check_key_names<S: StageDefinition>() {
 /// `run_values` holds the texts of the values of run scope by the name of
 /// each key, and `step_values` those of step scope, as a `StepInvoked`
 /// event holds them.
+///
 /// Fails with `UnknownKey` or `InvalidValue` as `RecordedValueError` says,
 /// and with `WrongScope` for a value in the map of the scope that its key
 /// does not have.
@@ -1282,11 +1287,13 @@ fn refuse_not_offered<S: StageDefinition>(
 
 /// Returns what a call of target `t` answers: a step with the way that the
 /// call took, or the stage's refusal (ADR-10).
+///
 /// `current_step` is the step that the run is at with its commands and the
 /// call that led there, or `None` where no run holds the call.
 /// `call` holds the call's options as `parse_call_options` returned them.
 /// `cx` is the context of the call, whose run state is what
 /// `run_state_for_call` returned for it.
+///
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
 pub fn answer_call<S: StageDefinition>(
@@ -1425,9 +1432,11 @@ pub struct StepContent<S: StageDefinition> {
 /// and after them those of its shared rules, and the command of each
 /// transition that the run offers. A step that is not built has no text and
 /// no command here.
+///
 /// Panics as `next_command` does for a transition that the run offers, and
 /// where two of the step's commands lead to one target and one call can
 /// match both. A transition that the run does not offer is not checked.
+///
 /// A text can also panic where the run state lacks a value that the text
 /// names. The caller passes a state that has each value which the step
 /// requires: what a call of `s` sees after `parse_call_options` checked it, or
