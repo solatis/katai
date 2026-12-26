@@ -605,7 +605,7 @@ fn drawn_calling_session() -> impl Strategy<Value = Option<AgentSession>> {
     )
 }
 
-/// How many sessions the property of the status draws. It is lower than the
+/// How many sessions the step of the status draws. It is lower than the
 /// default of proptest, because each opens a connection.
 const STATUS_CASES: u32 = 64;
 
@@ -655,7 +655,22 @@ struct FailingRow {
 }
 
 #[test]
-fn a_request_that_fails_says_why_in_one_line() {
+fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_why_in_one_line() {
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let (serving, bound) = serve_on(&f);
+
+    // The status gives back each drawn session, and none where no session
+    // calls. One server serves every case, because a status changes nothing.
+    // Each case passes `REQUEST_TIMEOUT`, the command's own time limit. This
+    // server always answers, so no case waits all of it. The short
+    // `TEST_TIMEOUT` is for the rows below whose listener never answers.
+    proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
+        let s = request_status(&discovered_at(bound), caller.as_ref(), REQUEST_TIMEOUT).unwrap();
+        prop_assert_eq!(s.agent, caller);
+    });
+
+    // Each row asks an address where the request fails, and gets the row's
+    // error with one line that names the row's values.
     let silent = TcpListener::bind("127.0.0.1:0").unwrap();
     let silent_address = silent.local_addr().unwrap();
     // The handles keep the connections open, so the body of `endless` never
@@ -664,9 +679,8 @@ fn a_request_that_fails_says_why_in_one_line() {
         answering_listener("HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\n".to_owned());
     let (unreadable, _unreadable_answers) = answering_listener(raw_response("200 OK", "no JSON"));
     let (broken, _broken_answers) = answering_listener(server_error());
-    let (_tmp, f) = a_home(BIND_ANY_PORT);
-    let (serving, bound) = serve_on(&f);
     let rows = [
+        // No whole response comes within the time limit.
         FailingRow {
             name: "a listener that never answers",
             address: silent_address,
@@ -681,6 +695,7 @@ fn a_request_that_fails_says_why_in_one_line() {
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_timeout()),
             named: vec![endless.to_string()],
         },
+        // A whole response whose body is no answer.
         FailingRow {
             name: "a body that is no JSON",
             address: unreadable,
@@ -688,6 +703,7 @@ fn a_request_that_fails_says_why_in_one_line() {
             is_expected: |e| matches!(e, RequestError::NoValidResponse(e) if e.is_decode()),
             named: vec![unreadable.to_string()],
         },
+        // An error status, without a reason and with the server's own.
         FailingRow {
             name: "an error status without a reason",
             address: broken,
