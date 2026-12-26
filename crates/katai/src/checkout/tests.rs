@@ -64,6 +64,10 @@ fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
 const ORIGIN: &str = "scratch://host.invalid/feed";
 /// The URL that git uses for `ORIGIN` in `main`, by a rule in its settings.
 const REWRITTEN_ORIGIN: &str = "scratch://other.invalid/feed";
+/// The name of the folder of a main checkout of the layouts, with a space
+/// and an accent. git prints a path as it is, and does not quote or escape
+/// it.
+const SPACED: &str = "caf\u{e9} feed";
 
 /// Makes a repository of each layout in the folder `root`. A layout is where
 /// the git folder, the main checkout and the linked worktrees lie.
@@ -91,6 +95,14 @@ fn make_layouts(git: &Git, root: &Path) {
     // git added the submodule from the path of `main`, which differs in each
     // run, so its origin becomes a URL that a row can name.
     run_git(git, &module, &["remote", "set-url", "origin", ORIGIN]);
+
+    let spaced = root.join(SPACED);
+    make_repository(git, &spaced);
+    add_worktree(git, &spaced, "../spaced-linked");
+    // git marks a linked worktree whose folder is gone as prunable in its
+    // list.
+    add_worktree(git, &spaced, "../spaced-gone");
+    fs::remove_dir_all(root.join("spaced-gone")).unwrap();
 
     let split = root.join("split");
     fs::create_dir(&split).unwrap();
@@ -130,6 +142,27 @@ fn make_unreadable_folders(git: &Git, root: &Path) {
 
     fs::create_dir(at("link")).unwrap();
     fs::write(at("link/.git"), "gitdir: ../missing\n").unwrap();
+}
+
+/// Makes in the folder `root` the repository `entries` with the linked
+/// worktree `entries-linked`, and two more linked worktrees whose paths katai
+/// cannot read from git's list.
+#[cfg(unix)]
+fn make_unreadable_entries(git: &Git, root: &Path) {
+    let entries = root.join("entries");
+    make_repository(git, &entries);
+    add_worktree(git, &entries, "../entries-linked");
+    // An empty line ends an entry of git's list, so this name splits its own
+    // entry in two.
+    add_worktree(git, &entries, "../entries-empty");
+    rename_worktree(git, &root.join("entries-empty"), "empty\n\nline".as_ref());
+    // macOS allows no name that is not UTF-8, so the byte goes into the path
+    // that git recorded for the worktree, which git prints in its list.
+    add_worktree(git, &entries, "../entries-bytes");
+    let record = entries.join(".git/worktrees/entries-bytes/gitdir");
+    let recorded = fs::read(&record).unwrap();
+    let path = recorded.strip_suffix(b"/.git\n").unwrap();
+    fs::write(&record, [path, b"\xff/.git\n"].concat()).unwrap();
 }
 
 /// What the read of a layout gives. The two paths start at the folder that
@@ -189,6 +222,14 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
             at("split"),
             checkout("split", "split", None),
         ),
+        // The main checkout of a linked worktree is read from the first entry
+        // of git's list. Here its path has a space and an accent, and a later
+        // entry is prunable. The repository has no remote.
+        (
+            "a linked worktree whose main checkout has a space and an accent in its name, beside a prunable worktree",
+            at("spaced-linked"),
+            checkout("spaced-linked", SPACED, None),
+        ),
         // git names no main checkout for a git folder that was split off, and
         // a bare clone has none.
         (
@@ -219,6 +260,17 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
         let folder = at("line\nend");
         make_repository(&git, &folder);
         rows.push(("a name with a line end", folder, Expected::UnexpectedOutput));
+    }
+    // A later entry of git's list that katai cannot read does not stop the
+    // read of the first one. Windows allows no line end in a name.
+    #[cfg(unix)]
+    {
+        make_unreadable_entries(&git, tmp.path());
+        rows.push((
+            "a linked worktree beside one named with an empty line and one whose path is not UTF-8",
+            at("entries-linked"),
+            checkout("entries-linked", "entries", None),
+        ));
     }
     // macOS and Windows allow only a name that is Unicode.
     #[cfg(target_os = "linux")]
