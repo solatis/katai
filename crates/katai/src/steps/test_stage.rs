@@ -3,7 +3,8 @@
 //! destination computed from the run, a transition back to `start`, two
 //! transitions to one step that a value of their commands tells apart, a
 //! text that a capability adds, and `Inspect`, a step that is not built. It
-//! also refuses a run for a unit that has no work item.
+//! also refuses a run for a unit that has no work item, and its last step gives
+//! the unit every status of finished work.
 //! It declares three settings of different kinds: the base branch, which
 //! three scopes may give, the model of the role `judge`, which only the user
 //! gives, and the order of the milestones, which the repository gives. `Ask`
@@ -22,13 +23,15 @@ use askama::Template;
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
     SharedRules, Slug, Source, StageDefinition, StateKey, StateScope, StepDefinition, StepTexts,
-    StepTransition, Target, Token, format_current_stage, format_missing_setting, render_text,
-    step_named,
+    StepTransition, Target, Token, WorkUnitUpdate, format_current_stage, format_missing_setting,
+    render_text, step_named,
 };
 use crate::adapter::Capability;
+use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::stage_settings::{
     BASE_BRANCH, JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition,
 };
+use crate::state::WorkUnit;
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
@@ -565,6 +568,27 @@ fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
     }
 }
 
+/// Returns the work items of the unit `u`, each with the status `merged`. Where
+/// `u` has none yet, they are those that the stage read from the repository.
+fn merged_work_items(u: &WorkUnit, repo: &RepoState) -> WorkItems {
+    let mut work_items = u.summary().work_items;
+    if work_items.is_empty() {
+        work_items = repo
+            .work_items
+            .iter()
+            .map(|i| WorkItem {
+                slug: i.clone(),
+                ticket: None,
+                status: None,
+            })
+            .collect();
+    }
+    for w in &mut work_items {
+        w.status = Some(WorkItemStatus::Merged);
+    }
+    WorkItems::try_from(work_items).expect("a unit has no two work items of one slug")
+}
+
 impl StageDefinition for TestStage {
     type Step = TestStep;
     type RepoState = RepoState;
@@ -721,5 +745,19 @@ impl StageDefinition for TestStage {
             }
         }
         state
+    }
+
+    /// Gives the unit every status of finished work at `Report`. No step of a
+    /// real stage earns all of them. This one does, so that a run of the test
+    /// stage alone reaches a finished unit.
+    fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context<Self>) -> WorkUnitUpdate {
+        match s {
+            TestStep::Report => WorkUnitUpdate {
+                work_items: Some(merged_work_items(u, cx.repo)),
+                brief_status: Some(BriefStatus::Planned),
+                lessons_status: Some(LessonsStatus::Recorded),
+            },
+            _ => WorkUnitUpdate::default(),
+        }
     }
 }

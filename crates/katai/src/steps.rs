@@ -27,9 +27,10 @@ use std::fmt;
 use askama::Template;
 
 use crate::adapter::Capabilities;
-use crate::event::StepCall;
+use crate::event::{BriefStatus, LessonsStatus, StepCall, WorkItems};
 use crate::slug::Slug;
 use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
+use crate::state::WorkUnit;
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };
@@ -447,15 +448,26 @@ impl fmt::Display for StageDefect {
 
 // A stage's definition
 
+/// What a step changed about its unit, each `None` where it changed nothing. A
+/// `StepInvoked` event holds the same three.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkUnitUpdate {
+    pub work_items: Option<WorkItems>,
+    pub brief_status: Option<BriefStatus>,
+    pub lessons_status: Option<LessonsStatus>,
+}
+
 /// The definition of one stage: its steps in the order that a run passes
 /// them, the definition of each step, the options of `start`, whether a `start`
 /// that names no unit makes one, the step that
 /// a run starts at or its refusal, every key of its run state, the settings
-/// that it reads, and the values of the run state that the stage's code
-/// derives (ADR-10).
+/// that it reads, the values of the run state that the stage's code
+/// derives, and what a step changes about the unit (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
-/// engine requires no unit, no work item and no repository.
+/// engine requires no repository. Only `derive_work_unit_update` names a unit,
+/// and the step engine never calls it, so a stage that runs without a unit
+/// keeps its default.
 pub trait StageDefinition: Sized + 'static {
     // Both types cross threads, because the server serves a call of a stage
     // in a task of its own.
@@ -513,6 +525,19 @@ pub trait StageDefinition: Sized + 'static {
     /// A stage derives, for example, the values per work item again from the
     /// unit's files that it read, at a `start` that picks a run up.
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
+
+    /// Returns what the call that `cx` describes changes about the unit `u` by
+    /// reaching step `s`. A list of the work items starts from the one that `u`
+    /// holds, because what the caller read can be older. The program calls this
+    /// once for each step that it records, and not for a repeat. A stage
+    /// without such a step keeps this default (ADR-26).
+    fn derive_work_unit_update(
+        _s: Self::Step,
+        _u: &WorkUnit,
+        _cx: &Context<Self>,
+    ) -> WorkUnitUpdate {
+        WorkUnitUpdate::default()
+    }
 }
 
 /// What `answer_call`, `content` and the other functions of the step engine
