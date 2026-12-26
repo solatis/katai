@@ -1233,8 +1233,10 @@ pub enum Arrival {
     /// The call named `start` and matched no command that leads there, as
     /// the first call of a run does.
     Start,
-    /// The call named the step that the run is at and matched none of its
-    /// commands, so the step is printed again.
+    /// The step that the run is at is printed again. The call is the last one
+    /// again, names the run's step with the options of the `start` that led
+    /// there, or is a command to itself that the step printed and that the run
+    /// offers no more.
     Repeat,
     /// The call matched the command of the transition with this label.
     Transition { label: &'static str },
@@ -1277,6 +1279,10 @@ impl<S: StageDefinition> PartialEq for Answer<S> {
 pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
+    /// The call that led to this step.
+    pub last_call: &'a StepCall,
+    /// The commands to itself that this step printed, as its event holds them.
+    pub commands_to_itself: &'a [StepCall],
 }
 
 // `Clone` and `Copy` of `CurrentStep` are written by hand for the reason that
@@ -1322,20 +1328,57 @@ fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, 
     }
 }
 
+/// Says whether the call `sent`, which matches no command of the run, prints the
+/// run's step `r` again. It does where it names the step with the options of
+/// the `start` that led there, or is a command to itself that the step printed.
+fn prints_again<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> bool {
+    let of_the_start = StepCall {
+        target: S::definition(r.step).name.to_owned(),
+        options: r.last_call.options.clone(),
+    };
+    (r.last_call.target == START && *sent == of_the_start) || r.commands_to_itself.contains(sent)
+}
+
+/// Returns the refusal of a call of target `t` with the options `texts`, which
+/// the run's step `r` does not offer, with the commands of the run.
+fn refuse_not_offered<S: StageDefinition>(
+    r: &CurrentStep<'_, S>,
+    t: Target<S>,
+    texts: &BTreeMap<&'static str, String>,
+) -> Refusal<S> {
+    // The values are quoted, so the text shows the call as a shell takes it,
+    // and a value with a space reads as one value.
+    let options = texts
+        .iter()
+        .map(|(name, text)| format_shell_option(name, text));
+    // A call without options is the step's name alone, so the sentence of the
+    // refusal has no gap where they would stand.
+    let call_text = std::iter::once(target_name(t).to_owned())
+        .chain(options)
+        .collect::<Vec<_>>()
+        .join(" ");
+    Refusal {
+        text: render_text(&CallNotOfferedTemplate {
+            stage: S::NAME,
+            current_step: S::definition(r.step).name,
+            call: &call_text,
+        }),
+        next: r.next.to_vec(),
+    }
+}
+
 /// Returns what a call of target `t` answers: a step with the way that the
 /// call took, or the stage's refusal (ADR-10).
-/// `current_step` is the step that the run is at with its commands, or
-/// `None` where no run holds the call.
+/// `current_step` is the step that the run is at with its commands and the
+/// call that led there, or `None` where no run holds the call.
 /// `call` holds the call's options as `parse_call` returned them.
 /// `cx` is the context of the call, whose run state is what `call_state`
 /// returned for it.
-/// A repeated call of a transition from the run's step to itself is answered
-/// as that transition again, so a caller that keeps the last call compares
-/// with it first.
 /// A call of `start` gets the stage's refusal, or the stage's initial step
 /// or the first step after it whose guard passes. A call of a step gets
-/// that step where it is the run's own step, or where the call holds the
-/// options of a command of the run that leads to it (`call_matches`). Where
+/// that step where it is the run's last call again, where it holds the options
+/// of a command of the run that leads to the step (`call_matches`), or where it
+/// prints the run's own step again (`prints_again`). Where
 /// there is no run, it gets the step that it names, and otherwise a refusal
 /// with the text of `CallNotOfferedTemplate` and the commands of the run.
 /// A call that leads to a step that is not built is refused, whichever way it
@@ -1348,21 +1391,26 @@ pub fn answer_call<S: StageDefinition>(
     call: &RunState,
     cx: &Context<S>,
 ) -> Result<Answer<S>, Refusal<S>> {
-    // The function finds the command of the run that the call matches, answers
-    // by the target, and then refuses a step that katai does not have yet.
+    // The function compares the call with the last one and with the commands of
+    // the run, answers by the target, and then refuses a step that katai does
+    // not have yet.
     //
-    // 1. We find the command of the run that the call matches, if any. This
-    //    comes first, because a transition back to `start` and a transition of
-    //    a step to itself, as a review that leads to the next review, each
-    //    have a label that the call must report.
+    // 1. We compare the call with the last one, and then find the command of
+    //    the run that it matches, if any. The last call comes first, because a
+    //    review can lead to the next review, and a call whose answer was lost
+    //    would else count as a second review. A `start` is not compared with
+    //    the last call, because it begins the stage's steps again each time.
     // 2. We answer `start` with the stage's initial step or its refusal.
-    // 3. We answer a step by the first case that applies: a matching command,
-    //    no run, or the run's own step. We refuse any other call.
+    // 3. We answer a step by the first case that applies: the last call or a
+    //    matching command, no run, or a call that prints the run's own step
+    //    again. We refuse any other call, also one of the run's own step, so
+    //    that a session never believes that a value counted which katai
+    //    dropped.
     // 4. We refuse the answer where its step is not built. This comes last, so
     //    that a call that the run does not offer gets that reason, and so that
     //    every way to a step passes it.
 
-    // 1. find the matching command
+    // 1. compare with the last call and the commands
     // Where `next` came from `content`, `check_distinct` lets at most one
     // command to a target match a call, so the first match is the only one.
     // `texts` holds the text of each option of `call` that the target
@@ -1372,13 +1420,16 @@ pub fn answer_call<S: StageDefinition>(
         .iter()
         .filter_map(|p| call.text_of(p.key.name).map(|text| (p.key.name, text)))
         .collect();
-    let taken = current_step
-        .and_then(|r| {
-            r.next
-                .iter()
-                .find(|c| c.target == t && call_matches(c, &texts))
-        })
-        .map(|c| Arrival::Transition { label: c.label });
+    let sent = build_step_call(t, call);
+    let taken = current_step.and_then(|r| {
+        if t != Target::Start && sent == *r.last_call {
+            return Some(Arrival::Repeat);
+        }
+        r.next
+            .iter()
+            .find(|c| c.target == t && call_matches(c, &texts))
+            .map(|c| Arrival::Transition { label: c.label })
+    });
 
     let answer = match t {
         // 2. answer start
@@ -1399,34 +1450,14 @@ pub fn answer_call<S: StageDefinition>(
                 step: s,
                 arrival: Arrival::Stateless,
             },
-            // A call of the run's own step prints it again, whatever its
-            // options, because it writes no event (ADR-10). Only a call of
-            // another step has to match a command.
-            (None, Some(r)) if r.step == s => Answer {
+            // The commands come before this case. A `start` can print a step
+            // that leads to itself, and the first call of that command then
+            // takes the transition, although it has the options of the `start`.
+            (None, Some(r)) if prints_again(&r, &sent) => Answer {
                 step: s,
                 arrival: Arrival::Repeat,
             },
-            (None, Some(r)) => {
-                // The values are quoted, so the text shows the call as a shell
-                // takes it, and a value with a space reads as one value.
-                let options = texts
-                    .iter()
-                    .map(|(name, text)| format_shell_option(name, text));
-                // A call without options is the step's name alone, so the
-                // sentence of the refusal has no gap where they would stand.
-                let call_text = std::iter::once(target_name(t).to_owned())
-                    .chain(options)
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                return Err(Refusal {
-                    text: render_text(&CallNotOfferedTemplate {
-                        stage: S::NAME,
-                        current_step: S::definition(r.step).name,
-                        call: &call_text,
-                    }),
-                    next: r.next.to_vec(),
-                });
-            }
+            (None, Some(r)) => return Err(refuse_not_offered(&r, t, &texts)),
         },
     };
 

@@ -95,16 +95,35 @@ names in record
   the step that the run is at, and with each call that the run offers
   (owner, 2026-12-21). A call of the codebase analysis is answered from its
   step's definition alone, because the analysis keeps no run (owner,
-  2026-12-20). A call of the step that the run is at prints its text again
-  and writes no event
+  2026-12-20).
+- **A call of the step that the run is at is answered by the first of these
+  cases that fits.** A repeat prints the step again and writes no event
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)),
   so a command whose answer was lost can be run again. The owner kept that
   call, because the stages are to stay somewhat dynamic (owner,
-  2026-12-20). A step can have a transition to itself, as a review that
-  leads to the next review. A call that matches that transition's command
-  takes the transition and writes an event. The same call run again repeats
-  the run's last call, so the program compares a call with the last one
-  first, and the repeat writes no event.
+  2026-12-20).
+  1. The call equals the last one, which led to the step. It is a repeat. A
+     step can have a transition to itself, as a review that leads to the next
+     review, so a lost answer would count as a second review if the commands
+     came first. A second review with exactly the options of the first counts
+     as a repeat too.
+  2. The call matches a command that the run offers. It takes that transition
+     and writes an event.
+  3. The last call was a `start`, and the call names the step with the options
+     of that `start`. Or the call is a command from the step to itself that the
+     step printed and that the run no longer offers, as the way back to a step
+     that asked for a setting which is recorded by now. Nothing in such a call
+     disagrees with the run, so it is a repeat.
+  4. Any other call is refused, with the refusal of a call that the run does
+     not offer (owner, 2026-12-26: "Refuse the call"). This holds also for a
+     call that leaves out an option of the last call (owner, 2026-12-26).
+
+  The event of a step keeps the call that led to it and the commands to itself
+  that the step printed, because the recorded values do not show either
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)). A command to itself
+  that leaves an option to the agent is not kept, so it is refused once the run
+  stops offering it. No stage has one.
+
 - A transition has a label, the step it leads to, the options of its
   command and its values. A transition's `values` is the one function that
   says whether the run offers the transition and gives the values that
@@ -283,6 +302,13 @@ names in record
 - The calls that the run offers as a loop inside the text of a refusal.
   Rejected by the owner (owner, 2026-12-22): one function prints the
   commands below a step and below a refusal.
+- The step again for each call of the step that the run is at, whatever its
+  options. Rejected by the owner (2026-12-26): a session whose value katai
+  dropped would believe that it counted.
+- The comparison of a call with the recorded values, and not with the last
+  call. Rejected by the session that wrote the rule: the values also hold what
+  earlier calls passed and what the stage derived, so a repeat would look like
+  another call.
 - A normal answer, which moves the run, for a call that leads to a step that
   is not built. Rejected by the owner (owner, 2026-12-23): the log would then
   say that a session did a step that does not exist.

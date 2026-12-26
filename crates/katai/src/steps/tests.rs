@@ -21,9 +21,11 @@ use super::{
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
     Source, StageDefect, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
-    content, format_missing_setting, parse_call, parse_run_state, parse_target, render_text,
+    commands_to_itself, content, format_missing_setting, parse_call, parse_run_state, parse_target,
+    render_text,
 };
 use crate::adapter::{Capabilities, Capability};
+use crate::event::StepCall;
 use crate::event::tests::{checkout_path_of, drawn_value_text};
 use crate::folders::repository_settings_path;
 use crate::slug::drawn_slug;
@@ -115,6 +117,14 @@ fn call(options: &[(&str, &str)]) -> Vec<(String, String)> {
         .iter()
         .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
         .collect()
+}
+
+/// Returns the call of `target` with `options`, as the event of a step keeps it.
+fn step_call(target: &str, options: &[(&str, &str)]) -> StepCall {
+    StepCall {
+        target: target.to_owned(),
+        options: call(options).into_iter().collect(),
+    }
 }
 
 const WORK: Target<TestStage> = Target::Step(TestStep::Work);
@@ -782,9 +792,11 @@ proptest! {
         //    command led to, although a run exists. It answers `List`, the
         //    initial step for the drawn work items, which are never empty.
         // 4. We call the drawn step with no option. Each command that leads
-        //    to a step carries the work item, so the call matches none. The
-        //    run's own step is answered again by way of `Repeat`, and any other
-        //    step is refused with the commands that the step itself prints.
+        //    to a step carries the work item, so the call matches none. `List`
+        //    is answered again by way of `Repeat` where the run is at it,
+        //    because the last call was then a `start` without options. Any
+        //    other call is refused with the commands that the step itself
+        //    prints, also one of the run's own step.
         // 5. We call the drawn step where no run holds the call. A call names
         //    the step by its name, also `List`, which no command leads to.
         //    The step is the answer, also where the run's work item has a
@@ -805,7 +817,21 @@ proptest! {
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
         let content = content(at, &cx);
         let next = &content.next;
-        let current_step = CurrentStep { step: at, next };
+        // No command to a step itself shows `approved`, so none of those that
+        // the test sends is the last call.
+        let work_item = current.get(&repo.work_items).as_str();
+        let last_call = if at == TestStep::List {
+            step_call("start", &[])
+        } else {
+            let name = TestStage::definition(at).name;
+            step_call(name, &[("work-item", work_item), ("approved", work_item)])
+        };
+        let current_step = CurrentStep {
+            step: at,
+            next,
+            last_call: &last_call,
+            commands_to_itself: &commands_to_itself(at, next),
+        };
 
         // 1. print and read back
         let printed = format_step(&content, work_unit_number, None);
@@ -850,7 +876,7 @@ proptest! {
         );
 
         // 4. call the drawn step
-        let expected = if named == at {
+        let expected = if named == at && at == TestStep::List {
             Ok(Answer { step: at, arrival: Arrival::Repeat })
         } else {
             let text = render_text(&CallNotOfferedTemplate {
@@ -888,6 +914,25 @@ proptest! {
     }
 }
 
+/// The step that a run is at, with what `CurrentStep` borrows.
+struct RunAt {
+    step: TestStep,
+    next: Vec<NextCommand<TestStage>>,
+    last_call: StepCall,
+    commands_to_itself: Vec<StepCall>,
+}
+
+/// Returns a run at `step`, which offers `next` and which `last_call` led to.
+/// The step printed no command to itself.
+fn run_at(step: TestStep, next: Vec<NextCommand<TestStage>>, last_call: StepCall) -> RunAt {
+    RunAt {
+        step,
+        next,
+        last_call,
+        commands_to_itself: Vec::new(),
+    }
+}
+
 /// One case of
 /// `calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_square_brackets`:
 /// its name, the step that the run is at with the commands that it offers,
@@ -895,8 +940,7 @@ proptest! {
 /// For a refusal, the case holds only the refusal's text.
 type HeldCase = (
     &'static str,
-    TestStep,
-    Vec<NextCommand<TestStage>>,
+    RunAt,
     TestStep,
     Vec<(String, String)>,
     Result<Answer<TestStage>, String>,
@@ -915,10 +959,11 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 
 // The cases of calls that the property above never sends, since it sends
 // each offered command's own call and calls with no option. The first three
-// rows send options that match no command of the step's content, and so does
-// the row on the recorded setting. The other rows pass `answer_call` a command
-// that the test builds, because the test stage has none like it: a command from
-// `Reply` to itself, and one that leaves an option to the agent as optional.
+// rows call a step that the run is not at, with options that match no command
+// of the content. The rows after them call the run's own step. Where a row
+// needs a command that the test stage has not, the test builds it: a command
+// from `Reply` to itself, and one that leaves an option to the agent as
+// optional.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -971,27 +1016,45 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             arrival: Arrival::Transition { label },
         })
     };
+    let repeat = |step| {
+        Ok(Answer {
+            step,
+            arrival: Arrival::Repeat,
+        })
+    };
+    let of_a = [("work-item", "a")];
+    let at_reply = |last_call| {
+        run_at(
+            TestStep::Reply,
+            content(TestStep::Reply, &cx).next,
+            last_call,
+        )
+    };
+    let at_ask = || {
+        run_at(
+            TestStep::Ask,
+            content(TestStep::Ask, &cx).next,
+            step_call("ask", &[("work-item", "a"), ("approved", "b")]),
+        )
+    };
     let cases: Vec<HeldCase> = vec![
         (
             "an offered step with values of no command",
-            TestStep::Reply,
-            content(TestStep::Reply, &cx).next,
+            at_reply(step_call("reply", &of_a)),
             TestStep::Show,
             call(&[("work-item", "b")]),
             refused("reply", "show --work-item b"),
         ),
         (
             "a refused call with two options names both, in the order of the names",
-            TestStep::Reply,
-            content(TestStep::Reply, &cx).next,
+            at_reply(step_call("reply", &of_a)),
             TestStep::Show,
             call(&[("work-item", "b"), ("approved", "b")]),
             refused("reply", "show --approved b --work-item b"),
         ),
         (
             "a call that leaves out the answer that the command requires",
-            TestStep::Ask,
-            content(TestStep::Ask, &cx).next,
+            at_ask(),
             TestStep::Work,
             call(&[("work-item", "a")]),
             refused("ask", "work --work-item a"),
@@ -1001,30 +1064,73 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         // and the commands of the run no longer hold that command.
         (
             "the command back to a step whose setting is recorded by now is a repeat",
+            RunAt {
+                commands_to_itself: vec![step_call("ask", &of_a)],
+                ..at_ask()
+            },
             TestStep::Ask,
-            content(TestStep::Ask, &cx).next,
-            TestStep::Ask,
-            call(&[("work-item", "a")]),
-            Ok(Answer {
-                step: TestStep::Ask,
-                arrival: Arrival::Repeat,
-            }),
+            call(&of_a),
+            repeat(TestStep::Ask),
         ),
         (
-            "a call of the run's step that matches no transition is a repeat",
-            TestStep::Reply,
-            review_again,
+            "a call of the run's step that leaves out an option of the last call",
+            at_ask(),
+            TestStep::Ask,
+            call(&of_a),
+            refused("ask", "ask --work-item a"),
+        ),
+        (
+            "a call of the run's step with another value than the last call",
+            run_at(
+                TestStep::Reply,
+                review_again.clone(),
+                step_call("reply", &of_a),
+            ),
             TestStep::Reply,
             call(&[("work-item", "b")]),
-            Ok(Answer {
-                step: TestStep::Reply,
-                arrival: Arrival::Repeat,
-            }),
+            refused("reply", "reply --work-item b"),
+        ),
+        // The call of the two rows below matches the command from `Reply` to
+        // itself. Only the last call tells a lost answer from the next review.
+        (
+            "the command of a step to itself, where it was the last call",
+            run_at(
+                TestStep::Reply,
+                review_again.clone(),
+                step_call("reply", &of_a),
+            ),
+            TestStep::Reply,
+            call(&of_a),
+            repeat(TestStep::Reply),
+        ),
+        (
+            "the command of a step to itself, after a start with its options",
+            run_at(TestStep::Reply, review_again, step_call("start", &of_a)),
+            TestStep::Reply,
+            call(&of_a),
+            transition(TestStep::Reply, "review again"),
+        ),
+        (
+            "the step that a start printed, with the options of the start",
+            at_reply(step_call("start", &of_a)),
+            TestStep::Reply,
+            call(&of_a),
+            repeat(TestStep::Reply),
+        ),
+        (
+            "the step that a start printed, with an option that the start had not",
+            at_reply(step_call("start", &[])),
+            TestStep::Reply,
+            call(&of_a),
+            refused("reply", "reply --work-item a"),
         ),
         (
             "an option that the command leaves to the agent, given",
-            TestStep::Reply,
-            show_with_a_note.clone(),
+            run_at(
+                TestStep::Reply,
+                show_with_a_note.clone(),
+                step_call("reply", &of_a),
+            ),
             TestStep::Show,
             call(&[("work-item", "a"), ("approved", "b")]),
             transition(TestStep::Show, "show with a note"),
@@ -1034,19 +1140,20 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         // case above, where the text is not the command's.
         (
             "an option that the command leaves to the agent as optional, left out",
-            TestStep::Reply,
-            show_with_a_note,
+            run_at(TestStep::Reply, show_with_a_note, step_call("reply", &of_a)),
             TestStep::Show,
             call(&[("work-item", "a")]),
             transition(TestStep::Show, "show with a note"),
         ),
     ];
-    for (name, at, offered, target, options, expected) in cases {
+    for (name, at, target, options, expected) in cases {
         let sent = parse_call(Target::<TestStage>::Step(target), &options)
             .expect("a test sends a valid call");
         let current_step = CurrentStep {
-            step: at,
-            next: &offered,
+            step: at.step,
+            next: &at.next,
+            last_call: &at.last_call,
+            commands_to_itself: &at.commands_to_itself,
         };
         let actual =
             answer_call(Some(current_step), Target::Step(target), &sent, &cx).map_err(|r| r.text);
@@ -1654,7 +1761,12 @@ proptest! {
             current_stage: None,
         };
         // `Accepting` offers no command, so the run refuses the call.
-        let at_accepting = CurrentStep { step: BrokenStep::Accepting, next: &[] };
+        let at_accepting = CurrentStep {
+            step: BrokenStep::Accepting,
+            next: &[],
+            last_call: &step_call("start", &[]),
+            commands_to_itself: &[],
+        };
         let refusal =
             answer_call(Some(at_accepting), Target::Step(BrokenStep::TakesWord), &call, &cx)
                 .unwrap_err();
