@@ -113,7 +113,7 @@ fn server_error() -> String {
 /// `response`, and returns its address and the thread that answers. A real
 /// server gives none of the answers of these tests on demand, such as one
 /// that never ends. The connection stays open while the thread's handle
-/// lives, because the thread returns its stream.
+/// lives.
 fn answering_listener(response: String) -> (SocketAddr, thread::JoinHandle<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -174,7 +174,8 @@ impl Prepared {
 /// prepared.
 type Prepare = fn(&KataiPaths) -> Prepared;
 
-/// Returns the outcome that `discover_server` gave as a value of `Outcome`.
+/// Returns the outcome that `discover_server` gave as a value of `Outcome`,
+/// or `None` for an error that no row expects.
 fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
     match r {
         Ok(r) => Some(Outcome::Discovered(r.address)),
@@ -341,8 +342,7 @@ fn folders_through_link(f: &KataiPaths) -> (tempfile::TempDir, KataiPaths) {
     (links, through_link)
 }
 
-/// Returns the rows where a home is given through a link. A link to a
-/// folder needs rights of its own on Windows, so the rows run elsewhere.
+/// Returns the rows where a home is given through a link.
 #[cfg(unix)]
 fn rows_through_links() -> Vec<Row> {
     vec![

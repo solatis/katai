@@ -290,12 +290,11 @@ proptest::proptest! {
         shift in 1u8..26,
         after in "[A-Za-z0-9/._-]{0,20}",
     ) {
-        // `shift` moves the letter by 1 to 25 positions around the alphabet,
-        // so that the other letter differs from it in more than case, as
-        // `c` and `x`, and both texts keep their length. The other letter
-        // is upper case, so that the texts also differ in case, and the
-        // test shows that a comparison without case still tells two
-        // letters apart.
+        // `shift` moves the letter around the alphabet, so that the other
+        // letter differs from it in more than case, as `c` and `x`. The
+        // other letter is upper case, so that the texts also differ in
+        // case, and the test shows that a comparison without case still
+        // tells two letters apart.
         let other = char::from(b'a' + (letter as u8 - b'a' + shift) % 26);
         let a = format!("{before}{letter}{after}");
         let b = format!("{before}{}{after}", other.to_ascii_uppercase());
@@ -323,9 +322,7 @@ fn claim_work_unit_folder_makes_work_units_and_skips_a_taken_number_on_disk() {
     assert!(work_units.join("0002").is_dir());
 }
 
-/// Draws a few repository names, each with a few unit numbers. A number
-/// lies near 1, the first number of a unit, or on either side of 10000,
-/// where a folder's name gets a fifth digit.
+/// Draws a few repository names, each with a few unit numbers.
 fn drawn_work_unit_numbers_by_repository() -> impl Strategy<Value = BTreeMap<String, BTreeSet<u32>>>
 {
     proptest::collection::btree_map(
@@ -333,6 +330,8 @@ fn drawn_work_unit_numbers_by_repository() -> impl Strategy<Value = BTreeMap<Str
         proptest::collection::btree_set(
             proptest::prop_oneof![
                 1..NUMBERS_BESIDE_A_BOUND,
+                // On either side of 10000, where a folder's name gets a
+                // fifth digit.
                 FIRST_FIVE_DIGITS - NUMBERS_BESIDE_A_BOUND
                     ..FIRST_FIVE_DIGITS + NUMBERS_BESIDE_A_BOUND
             ],

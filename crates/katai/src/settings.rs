@@ -1,14 +1,9 @@
 //! The user's settings file, as typed values: the keys of the server, and the
 //! model of each role of a subagent. A role is what a stage starts a subagent
-//! for, such as to judge a plan. A change of single keys keeps the user's
-//! comments. A removal takes comments along: the one beside the removed
-//! key or host name, and those inside a removed role. A comment on the line
-//! above stays. A new value takes a comment along that stands on a line of
-//! its own between the key and the old value.
-//! The settings file of a repository is read and changed by this module too,
-//! with a parse of its own in the module `setting_sources`. Both files are
-//! read strictly: a key that is unknown or given twice, for example, is an
-//! error.
+//! for, such as to judge a plan. The settings file of a repository is read and
+//! changed by this module too, with a parse of its own in the module
+//! `setting_sources`. Both files are read strictly: a key that is unknown or
+//! given twice, for example, is an error.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -338,7 +333,8 @@ pub enum ParseError {
     /// A section or the header of a plan lacks `key`, which it needs. For a
     /// section, `line` is the line of its first key, or of its `{` in flow
     /// style, and `key` is the key's name with its section. For a header,
-    /// `parse_plan_header` says which line it is.
+    /// `line` is that of the first heading, above which the key can go, or
+    /// the one after the last line where the text has no heading.
     MissingKey { key: String, line: usize },
     /// A line of a plan's header has no colon, or only whitespace in front of
     /// it.
@@ -1377,15 +1373,28 @@ fn change_settings_text<T, K>(
     }
 }
 
-/// Changes the settings file at `file` with `apply`. Its comments stay, except
-/// those that `apply` removes and one that stands on a line of its own between
-/// a changed key and its old value. Makes the file where it is missing.
-/// `parse` and `apply` are those of `change_settings_text`. Returns
-/// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`, with
-/// `RoundTripFailed`, with `PathUnresolved` where a link of the path points at
-/// nothing, and with `Folders` where the file cannot be locked, read or
-/// written. After `Folders` the file may already have its new text, where only
-/// the sync of its folder failed.
+/// Changes the settings file at `file` with `apply`. Makes the file where it
+/// is missing. `parse` and `apply` are those of `change_settings_text`.
+///
+/// The comments of the file stay, except these:
+///
+/// - A removal by `apply` takes comments along: the one beside the key or
+///   host name that it removes, and those inside a role that it removes. A
+///   comment on the line above stays, and so does one below the last key of
+///   a removed role.
+/// - A new value takes along the comments of an old value that stands on a
+///   line below its key: those on lines of their own between the key and
+///   the old value, and the one beside the old value. A removal takes them
+///   along too.
+/// - Where a host name stands on a line below its dash, a new name takes
+///   along the comment beside the old name, and a removal takes along every
+///   comment from the dash to the name.
+///
+/// Returns `Conflict` or `Unchanged` where it wrote nothing. Fails with
+/// `Parse`, with `RoundTripFailed`, with `PathUnresolved` where a link of the
+/// path points at nothing, and with `Folders` where the file cannot be locked,
+/// read or written. After `Folders` the file may already have its new text,
+/// where only the sync of its folder failed.
 pub(crate) fn change_settings_file<T, K>(
     file: &Path,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,

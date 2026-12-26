@@ -191,10 +191,9 @@ fn put_fixture(name: &str, path: &Path) {
 #[test]
 fn start_gives_one_warning_per_finding_of_the_logs() {
     // One data folder holds one finding of each kind. The table of the
-    // kinds of findings is in the test of the state
-    // `two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them_fails_on_disk`,
-    // so this test checks only that each finding gives one line that names
-    // its path, and never the wording of the line.
+    // kinds of findings is in the tests of the state, so this test checks
+    // only that each finding gives one line that names its path, and never
+    // the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let data = f.data_folder();
     // The root log was truncated in the middle of its last line.
@@ -750,8 +749,7 @@ fn header_bytes(h: HeaderOf, port: u16) -> Vec<u8> {
     }
 }
 
-/// Returns the raw HTTP request of the row `r` for a server on `port`. A
-/// request with an unsafe method carries the body of a greeting.
+/// Returns the raw HTTP request of the row `r` for a server on `port`.
 fn raw_request(r: &AllowedHostRow, port: u16) -> Vec<u8> {
     let version = if r.host.is_some() {
         "HTTP/1.1"
@@ -1079,8 +1077,7 @@ fn public_url_of(host: &str, https: bool, port: Option<u16>) -> String {
     format!("{scheme}://{host}{port}/")
 }
 
-/// Returns the name of `ip` as a `Host` carries it, `{ip}` for IPv4 and
-/// `[{ip}]` for IPv6.
+/// Returns the name of `ip` as a `Host` carries it.
 fn ip_text(ip: IpAddr) -> String {
     match ip {
         IpAddr::V4(a) => a.to_string(),

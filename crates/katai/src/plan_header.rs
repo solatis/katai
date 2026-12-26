@@ -110,9 +110,7 @@ fn split_line(line: &str) -> Option<(&str, &str)> {
 /// Reads the header at the top of the text of a plan, which ends at the first
 /// heading. Any line with `#` at its start is a heading, also `#12`. Fails
 /// with every error of the header, in the order of the lines, and the missing
-/// keys last. The line of a missing key is that of the first heading, above
-/// which the key can go, or the one after the last line where the text has no
-/// heading.
+/// keys last.
 pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
     // We read each line on its own and gather every error, so that a session
     // can mend the header in one pass.

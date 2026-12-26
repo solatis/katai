@@ -210,9 +210,7 @@ fn agent_header_text(
 /// Reads the calling session, its agent's name and its id, from the two
 /// headers in `h`. Returns none where neither is there. Fails with
 /// `InvalidAgentHeader` where one is missing beside the other, is empty or is
-/// not UTF-8. The agent's name is not checked against the agents that katai
-/// supports, because an event takes it as text too and whoever reaches the
-/// server is trusted (ADR-15).
+/// not UTF-8.
 fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError> {
     let (name, session) = (h.get(AGENT_HEADER), h.get(SESSION_HEADER));
     // A call from a plain terminal has no agent and is allowed (ADR-4).
@@ -222,6 +220,9 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
     // One header alone is refused. Taken for no agent, the call would be
     // recorded without the agent that made it.
     Ok(Some(AgentSession::new(
+        // The agent's name is not checked against the agents that katai
+        // supports, because an event takes it as text too and whoever reaches
+        // the server is trusted (ADR-15).
         agent_header_text(AGENT_HEADER, name)?,
         agent_header_text(SESSION_HEADER, session)?,
     )))
@@ -907,8 +908,7 @@ pub async fn run(
     // 5. return the outcome of the run
     // A stop by a panic sends no outcome, and it counts as a stop without
     // error. A failed serve would drop the outcome of `stop`, but the serve
-    // returns no error on tokio's listener, as the note above the serve
-    // says.
+    // returns no error on tokio's listener.
     let stopped = served
         .map_err(RunError::Listener)
         .and_then(|()| stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop));

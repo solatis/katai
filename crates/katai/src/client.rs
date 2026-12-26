@@ -78,20 +78,15 @@ pub enum ClientError {
     },
     /// A katai server answered at `asked`, and it serves
     /// `other_data_folder`, another folder than this command's data folder
-    /// (ADR-7). Example: a build from a clone with `--home /tmp/k` asks the
-    /// default port, where the installed server answers for the user's own
-    /// data folder. A server of the same data folder, also one that names
-    /// it through a link or in another case, counts as this command's
-    /// server and never gives this error.
+    /// (ADR-7).
     WrongDataFolder {
         asked: SocketAddr,
         other_data_folder: String,
     },
-    /// Another process holds the lock of `data_folder`, which the command
-    /// tried to take and give back at once, and no server that serves this
-    /// command's API version and data folder answered at `asked`. `asked`
-    /// is the address that the record names, or the address of the
-    /// settings where there is no record.
+    /// Another process holds the lock of `data_folder`, and no server that
+    /// serves this command's API version and data folder answered at
+    /// `asked`. `asked` is the address that the record names, or the
+    /// address of the settings where there is no record.
     ServerSilent {
         data_folder: PathBuf,
         asked: SocketAddr,
@@ -304,9 +299,8 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     let record_path = server_record_path(data_folder);
     // Taking the lock would make the data folder and the lock file, so a
     // home where no server ever ran is not tested and stays as it was. A
-    // server makes the lock file at its start, before it reads the logs of
-    // the data folder, so where the file is missing no server holds the
-    // lock.
+    // server makes the lock file at its start, so where the file is
+    // missing no server holds the lock.
     if !lock_file_of(&record_path).exists() {
         return Ok(false);
     }
@@ -386,20 +380,13 @@ fn server_or_reason(
     lock: LockFound,
     data_folder: &Path,
 ) -> Result<DiscoveredServer, ClientError> {
-    // The first case that applies decides. An address that does not serve
-    // this API version comes after a server of ours and before a held lock,
-    // and the record's address is checked before the settings' address. A
-    // held lock comes before another data folder, and another data folder
-    // comes before no server.
     match (at_settings, lock) {
         // A server of this data folder answered at the settings' address or
         // at the record's address, and either one is the server.
         (AddressStatus::Ours(r), _)
         | (_, LockFound::Held(Some((_, _, AddressStatus::Ours(r))))) => Ok(r),
         // A server answered at the record's address, most likely an older
-        // katai, as after an update while the old server still runs. The
-        // server's version comes from the record, so the error's line names
-        // both versions.
+        // katai, as after an update while the old server still runs.
         (_, LockFound::Held(Some((at_record, server_version, AddressStatus::NotServed)))) => {
             Err(ClientError::UnsupportedApiVersion {
                 asked: at_record,
@@ -442,9 +429,21 @@ fn server_or_reason(
 /// Finds the server of the data folder of `f`, greets it and returns where
 /// it responded and its response. Waits `t` for each response as
 /// `http_client` says.
-/// Fails with the error that `server_or_reason` gives, with `Settings`,
-/// `Folders` or `NoClient` where a step cannot run, and with
-/// `RecordUnreadable` where the record is there and is no record.
+///
+/// Fails with `Settings`, `Folders` or `NoClient` where a step cannot run.
+/// Where no server of this data folder answers, it fails with the first of
+/// these that applies:
+///
+/// - `RecordUnreadable` where a process holds the lock of the data folder
+///   and the server's record in it is no record.
+/// - `UnsupportedApiVersion` where a server answers that does not serve
+///   this command's API version, at the address of the record or at the
+///   address of the settings. Where both do, the error names the address
+///   of the record.
+/// - `ServerSilent` where a process holds the lock of the data folder.
+/// - `WrongDataFolder` where a katai server of another data folder answers
+///   at the address of the settings.
+/// - `NoServer` otherwise.
 pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, ClientError> {
     // We ask the address of the settings first, and the address of the
     // record only where a process holds the data folder's lock.

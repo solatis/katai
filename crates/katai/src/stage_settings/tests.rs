@@ -384,9 +384,8 @@ proptest! {
 
 // The lookup
 
-/// Returns the key of a setting that only the test has and that every scope
-/// may give. Among the settings of the stages, none has all four scopes
-/// today.
+/// Returns the key of a setting that every scope may give. Only the test has
+/// such a key, because no setting of the stages has all four scopes.
 const fn at_every_scope<T: TextSerializable>(name: &'static str) -> SettingKey<T> {
     SettingKey::new(
         name,
@@ -440,12 +439,6 @@ fn branch_at(i: usize) -> BranchName {
 proptest! {
     #[test]
     fn the_narrowest_scope_that_gives_a_value_wins(given in drawn_given()) {
-        // 1. We give both neighbours of the tested name a value at each
-        //    scope.
-        // 2. We put the drawn values into two sets.
-        // 3. We work out from the draw which value wins.
-        // 4. We merge the sets and look the setting up.
-
         // 1. fill the neighbours
         let mut first = LayeredSettings::default();
         let mut second = LayeredSettings::default();

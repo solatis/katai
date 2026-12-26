@@ -300,13 +300,13 @@ const fn of_repository<T: TextSerializable>(
 /// named takes the step, also where `MERGE_STYLE`, `CI_PROVIDER` or
 /// `TICKET_TRACKER` has another word than `skill`. That word only makes the
 /// step ask for a skill where none is named.
-/// A unit may give the setting, because the owner may name a skill in the
-/// words that start the unit.
 const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
     SettingKey::new(
         name,
         SettingDefinition {
             value_description: "the name of a skill, or `none`",
+            // A unit may give the setting, because the owner may name a skill
+            // in the words that start the unit.
             allowed_scopes: &[SettingScope::WorkUnit, SettingScope::Repository],
             ask_policy: AskPolicy::UpFront,
         },
