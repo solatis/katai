@@ -5,8 +5,8 @@
   event goes.
 
 Each entry below departs from a rule of the standards, for the code that it
-names. The root `AGENTS.md` says what the standards are, and `code.md` is
-their file on code.
+names. The root `AGENTS.md` says what the standards are. `code.md` is their
+file on code, and `tests.md` is their file on tests.
 
 - **A part keeps its logic and its input and output in one file.**
   `settings.rs`, `log.rs`, `state.rs`, `plan_header.rs` and
@@ -76,3 +76,24 @@ their file on code.
   from rule 6 of `code.md`, a caller tells errors apart by their type or
   their code, because git exits with 128 for each failure (owner,
   2026-12-23).
+- **Five behaviors have no test, and none is added for them**, also where a
+  check of a stage reports that one has none:
+  - Each step and each refusal of the test stage, `steps/test_stage.rs`,
+    prints its own text with the values of its run. Two templates that name
+    one file would print one text.
+  - The end of a server's run, `outcome_of` in `server.rs`, keeps every
+    warning of a task with its log and its offset, every panic of a task
+    and a stop that failed.
+  - A start of a unit whose folder cannot be made, `start_work_unit` in
+    `running.rs`, fails with `AppendError::Claim` and starts no task.
+  - `make_folder` in `folders.rs` fails with `FolderNotMade` below a plain
+    file.
+  - `lock_for_edit` in `folders.rs` gives its holder the bytes that it read
+    under the lock, or none where no file lies, and a holder that drops
+    the value writes nothing.
+
+  The entry holds for these five alone. Another behavior of the same code
+  is tested as the standards say, as a change of a file through
+  `lock_for_edit` is. This departs from rule 7 of `tests.md`, a behavior
+  gets a test where a mistake in it costs someone, because the owner judged
+  a mistake in each of the five not worth a test (owner, 2026-12-26).
