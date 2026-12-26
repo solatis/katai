@@ -27,6 +27,7 @@ use std::fmt;
 use askama::Template;
 
 use crate::adapter::Capabilities;
+use crate::event::StepCall;
 use crate::slug::Slug;
 use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
 use crate::typed_key::{
@@ -1118,6 +1119,38 @@ fn unfilled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static
         .filter_map(|o| match &o.value {
             OptionValue::Filled(_) => None,
             OptionValue::Unfilled(need) => Some((o.name, *need)),
+        })
+        .collect()
+}
+
+/// Returns the call of target `t` in the form in which the event of a step
+/// keeps it. `call` holds the call's options as `parse_call` returned them.
+pub fn build_step_call<S: StageDefinition>(t: Target<S>, call: &RunState) -> StepCall {
+    StepCall {
+        target: target_name(t).to_owned(),
+        options: call
+            .0
+            .iter()
+            .map(|(name, (_, v))| ((*name).to_owned(), v.to_text()))
+            .collect(),
+    }
+}
+
+/// Returns each command of `next` that leads from step `s` to itself and leaves
+/// no option to the agent, as the call that a session makes of it. `next` holds
+/// the commands that `s` prints.
+pub fn commands_to_itself<S: StageDefinition>(
+    s: S::Step,
+    next: &[NextCommand<S>],
+) -> Vec<StepCall> {
+    next.iter()
+        .filter(|c| c.target == Target::Step(s) && unfilled_options(c).is_empty())
+        .map(|c| StepCall {
+            target: target_name(c.target).to_owned(),
+            options: filled_options(c)
+                .into_iter()
+                .map(|(name, text)| (name.to_owned(), text))
+                .collect(),
         })
         .collect()
 }

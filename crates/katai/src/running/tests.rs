@@ -16,8 +16,8 @@ use crate::event::tests::{
     drawn_step_invoked, work_unit_of_feed,
 };
 use crate::event::{
-    Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitAcquired, WorkUnitReleased,
-    WorkUnitStarted,
+    Event, FileRef, RunId, RunStarted, Sha256Hex, StepCall, StepInvoked, WorkUnitAcquired,
+    WorkUnitReleased, WorkUnitStarted,
 };
 use crate::folders::{root_log_path, work_unit_folder};
 use crate::programs::Git;
@@ -1349,6 +1349,11 @@ async fn append_step_with_artifacts(
         // run's start, so one stage serves the steps of both runs.
         stage: "build".to_owned(),
         step: "show".to_owned(),
+        call: StepCall {
+            target: "show".to_owned(),
+            options: BTreeMap::new(),
+        },
+        commands_to_itself: Vec::new(),
         run_values: BTreeMap::new(),
         step_values: BTreeMap::new(),
         with_frame: false,

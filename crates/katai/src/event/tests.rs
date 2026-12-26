@@ -336,10 +336,11 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 13] = [
+const OPTIONAL_FIELDS: [&str; 14] = [
     "agent",
     "brief_status",
     "cause",
+    "commands_to_itself",
     "effort",
     "files",
     "folder",
@@ -354,7 +355,7 @@ const OPTIONAL_FIELDS: [&str; 13] = [
 
 /// The objects of a line whose field names come from a stage, so that no
 /// field of them is unknown.
-const VALUE_MAPS: [&str; 2] = ["run_values", "step_values"];
+const VALUE_MAPS: [&str; 3] = ["options", "run_values", "step_values"];
 
 /// The texts that a test writes into a line that reads, so that it no longer
 /// does.
@@ -766,10 +767,16 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
     let run = serde_json::from_value(Value::from(SECOND_ID)).unwrap();
     let stage = "build".to_owned();
     let values = |name: &str| BTreeMap::from([(name.to_owned(), "retry-backoff".to_owned())]);
+    let call = StepCall {
+        target: "show".to_owned(),
+        options: values("work-item"),
+    };
     let step = StepInvoked {
         run,
         stage: stage.clone(),
         step: "show".to_owned(),
+        call: call.clone(),
+        commands_to_itself: Vec::new(),
         run_values: values("work-item"),
         step_values: values("approved"),
         with_frame: true,
@@ -789,7 +796,8 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         work_item("d", Some("ABC-12"), Some(WorkItemStatus::Merged)),
         work_item("e", Some("#118"), None),
     ];
-    let with_work_items = StepInvoked {
+    let with_a_command_and_work_items = StepInvoked {
+        commands_to_itself: vec![call],
         work_items: Some(WorkItems::try_from(of_each_status_and_one_without).unwrap()),
         brief_status: Some(BriefStatus::Seeded),
         lessons_status: Some(LessonsStatus::Waiting),
@@ -815,15 +823,18 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""call":{"target":"show","options":{"work-item":"retry-backoff"}},"#,
                 r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
                 r#""with_frame":true}"#,
             ),
         ),
         (
-            Event::StepInvoked(with_work_items),
+            Event::StepInvoked(with_a_command_and_work_items),
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""call":{"target":"show","options":{"work-item":"retry-backoff"}},"#,
+                r#""commands_to_itself":[{"target":"show","options":{"work-item":"retry-backoff"}}],"#,
                 r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
                 r#""with_frame":true,"work_items":[{"slug":"a","status":"draft"},"#,
                 r##"{"slug":"b","ticket":"#116","status":"approved"},"##,
@@ -837,6 +848,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""call":{"target":"show","options":{"work-item":"retry-backoff"}},"#,
                 r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
                 r#""with_frame":true,"work_items":[],"#,
                 r#""brief_status":"planned","lessons_status":"recorded"}"#,

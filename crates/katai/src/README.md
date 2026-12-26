@@ -31,8 +31,9 @@ file on code, and `tests.md` is their file on tests.
   `plan_header.rs`, `adapter.rs`, `folders.rs` and `word_enum.rs`, and none
   of them uses the sources. The workflow, `workflow.rs`, uses the state, the
   events, `slug.rs` and `word_enum.rs`, and none of them uses it. The step
-  engine uses the workflow for the stage that a unit waits for, and the
-  workflow does not use the step engine. The server, `server.rs`, uses
+  engine uses the workflow for the stage that a unit waits for and the
+  events for the call that led to a step, and neither uses the step engine.
+  The server, `server.rs`, uses
   `setting_sources.rs` and `stage_settings.rs`, and neither uses the server.
   This departs from rule 12 of `code.md`, a
   module of logic does not depend on a module of input and output, because

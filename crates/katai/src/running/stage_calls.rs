@@ -16,8 +16,8 @@ use super::messages::{AppendError, await_task, request_reply, run_blocking};
 use crate::adapter::Capabilities;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
-    AgentSession, AgentSessionKey, RunEnded, RunId, RunStarted, StepInvoked, WorkUnitAcquired,
-    WorkUnitArchived, WorkUnitReleased, WorkUnitRestored,
+    AgentSession, AgentSessionKey, RunEnded, RunId, RunStarted, StepCall, StepInvoked,
+    WorkUnitAcquired, WorkUnitArchived, WorkUnitReleased, WorkUnitRestored,
 };
 use crate::folders::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
@@ -29,8 +29,9 @@ use crate::steps::format::{
     FrameValues, Ownership, format_call_error, format_refusal, format_step,
 };
 use crate::steps::{
-    CallError, Context, Refusal, RunState, SetupWorkUnitTemplate, StageDefinition, StateScope,
-    Target, WorkUnitFinishedTemplate, answer_call, call_state, content, parse_call, render_text,
+    CallError, Context, NextCommand, Refusal, RunState, SetupWorkUnitTemplate, StageDefinition,
+    StateScope, Target, WorkUnitFinishedTemplate, answer_call, build_step_call, call_state,
+    commands_to_itself, content, parse_call, render_text,
 };
 use crate::workflow::{current_stage, ends_when_left, is_setup_alone, runs_ended_by_start};
 
@@ -195,18 +196,23 @@ async fn prepare_work_unit<S: StageDefinition>(
     Ok(())
 }
 
-/// Returns the event that says that the run `run` of the stage `S` is at `step`
-/// with the values of `state`. It has no frame and changes nothing about the
-/// unit, and the caller sets each field that has to differ.
+/// Returns the event that says that `call` brought the run `run` of the stage
+/// `S` to `step` with the values of `state`. `next` holds the commands that the
+/// step prints. The event has no frame and changes nothing about the unit, and
+/// the caller sets each field that has to differ.
 fn build_step_invoked<S: StageDefinition>(
     run: RunId,
     step: S::Step,
+    call: StepCall,
+    next: &[NextCommand<S>],
     state: &RunState,
 ) -> StepInvoked {
     StepInvoked {
         run,
         stage: S::NAME.to_owned(),
         step: S::definition(step).name.to_owned(),
+        call,
+        commands_to_itself: commands_to_itself(step, next),
         run_values: state.to_texts(StateScope::Run),
         step_values: state.to_texts(StateScope::Step),
         with_frame: false,
@@ -391,7 +397,13 @@ async fn serve_stage_start<S: StageDefinition>(
     };
     let step = StepInvoked {
         with_frame: true,
-        ..build_step_invoked::<S>(run, answer.step, &state)
+        ..build_step_invoked::<S>(
+            run,
+            answer.step,
+            build_step_call::<S>(Target::Start, &call),
+            &content.next,
+            &state,
+        )
     };
     logs.append_work_unit(&u, step, o, files)
         .await

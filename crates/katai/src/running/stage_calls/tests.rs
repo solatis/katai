@@ -516,6 +516,11 @@ fn check_called_unit(
     prop_assert_eq!(step.step.as_str(), s.stage.first_step());
     prop_assert!(step.with_frame);
     prop_assert_eq!(&step.run_values, &s.sent.run_values(s.stage));
+    let call = StepCall {
+        target: "start".to_owned(),
+        options: s.sent.run_values(s.stage),
+    };
+    prop_assert_eq!(&step.call, &call);
 
     // Only a start of `setup` leaves the open runs of other stages.
     let others = if s.stage == DrawnStage::Setup {

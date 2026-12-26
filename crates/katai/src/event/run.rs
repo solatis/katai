@@ -61,6 +61,20 @@ impl From<RunStarted> for Event {
     }
 }
 
+/// The call that led to a step, as the session sent it. A call that equals it
+/// is the same call run again, because its answer was lost (ADR-26).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepCall {
+    // A `start` and a call of the first step print one step, and only the
+    // target tells the two calls apart.
+    /// `start`, or the name of the step that the call named.
+    pub target: String,
+    /// The text of each option of the stage that the call carried, by its name.
+    /// `--work-unit` is none of them.
+    pub options: BTreeMap<String, String>,
+}
+
 /// A session invoked a step of a run, and the run is at that step from
 /// this event on. The server writes the event before it puts the step's
 /// text together. The event says that the text was given, and not that a
@@ -83,6 +97,14 @@ pub struct StepInvoked {
     pub stage: String,
     /// The step's name, as a command line carries it.
     pub step: String,
+    /// The call that led to the step.
+    pub call: StepCall,
+    /// Each command from the step to itself that the step printed, where it
+    /// leaves no option to the agent. The run can stop offering such a command,
+    /// as once a missing setting is recorded, and a call of it then prints the
+    /// step again (ADR-10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands_to_itself: Vec<StepCall>,
     /// The text of each value that the run keeps after the step, by the
     /// name of its key.
     pub run_values: BTreeMap<String, String>,
@@ -201,6 +223,13 @@ fn drawn_run_id() -> impl proptest::strategy::Strategy<Value = RunId> {
     super::tests::an_event_id().prop_map(RunId)
 }
 
+/// Draws a call of a step or of `start`. Its target is any word.
+#[cfg(test)]
+fn drawn_step_call() -> impl proptest::strategy::Strategy<Value = StepCall> {
+    use proptest::prelude::*;
+    (drawn_name(), drawn_values()).prop_map(|(target, options)| StepCall { target, options })
+}
+
 /// Draws a `StepInvoked` event of any run.
 #[cfg(test)]
 pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInvoked> {
@@ -210,6 +239,8 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
         drawn_run_id(),
         drawn_name(),
         drawn_name(),
+        drawn_step_call(),
+        prop::collection::vec(drawn_step_call(), 0..=2),
         drawn_values(),
         drawn_values(),
         any::<bool>(),
@@ -222,6 +253,8 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
                 run,
                 stage,
                 step,
+                call,
+                commands_to_itself,
                 run_values,
                 step_values,
                 with_frame,
@@ -232,6 +265,8 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
                 run,
                 stage,
                 step,
+                call,
+                commands_to_itself,
                 run_values,
                 step_values,
                 with_frame,
