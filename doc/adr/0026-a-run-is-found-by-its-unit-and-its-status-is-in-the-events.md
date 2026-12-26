@@ -89,6 +89,13 @@ builds where everything stands from them
   His reason is that this "allows for any interactions with katai in between
   the last step of a stage and the first step of the next stage to map to a
   stage", and that it "ensures a stage is always open".
+- **The last step of finished work also finishes the unit and ends its
+  runs**, because no stage starts there any more. The owner picked "The merge
+  writes an event of its own" (owner, 2026-12-26). The program writes it where
+  a call prints a step that offers no command, the unit has a work item and it
+  waits for no stage. It asks that of every stage and names none. The finish is
+  written before the end of the runs. A crash between the two leaves the run
+  open, so the last call run again finds the run and ends it.
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs.
 - **A seed whose run ends without a brief keeps its unit and its number**,
@@ -141,13 +148,27 @@ builds where everything stands from them
 - **A number reaches its unit for good.** Where the stage cannot run for the
   unit, `start` answers with a refusal, a template that gives the reason and
   names the stage that the unit waits for, as record 0010 says.
-- **A call that names the step that the run is already at, with the same
-  options, prints what the first call printed**, with the frame where that
-  held it, and writes no event. So a command whose answer was lost can be
-  run again. A step that asked for a missing setting
+- **The last call of a run, sent again, prints what it printed before**, with
+  the frame where that held it, and writes no event of a step. So a command
+  whose answer was lost can be run again. Record
+  [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
+  says which other calls of the step that the run is at count as a repeat, and
+  which are refused. A step that asked for a missing setting
   ([0019](0019-a-setting-has-a-scope.md)) is the exception: where the setting
   was recorded meanwhile, the call prints the step's own text. The event of a
   step says that its text was given, and not that a session read it.
+- **A repeat writes the finish of the unit where a crash cut it off**, and
+  nothing else. A finished unit still answers the last call of the last run of
+  the stage that is called, because the answer of its last step can be lost
+  too. It refuses every other call.
+- **A call of a step is refused where the unit has no unfinished run of the
+  stage**, or where a crash left that run before its first step. The refusal
+  names the `start` of the stage. The call is not taken as a `start`, because a
+  step moves no unit and a `start` does
+  ([0022](0022-a-unit-is-held-by-one-session.md)).
+- **Where the recorded step of a run cannot be read back**, as after an update
+  that renamed a value, a call of a step is an error that names the `start` of
+  the stage. That `start` drops the recorded values, so it repairs the run.
 
 ### The headers
 
@@ -235,6 +256,10 @@ builds where everything stands from them
   program as the home of the state (owner, 2026-12-08).
 - Between two stages, a unit shows the last step of the earlier one, because
   its run has not ended.
+- A `start` that itself finished the unit is refused when it is run again, so
+  its text is lost where the answer was. No stage has a first step that is
+  also its last one. Where a crash came between the finish and the end of the
+  run, that run stays open.
 - A `start` that names no unit makes a new unit each time, also where it is
   run again because its answer was lost. Where the first one took its unit
   and began its run, the second one ends that run and the program archives

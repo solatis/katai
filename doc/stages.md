@@ -115,7 +115,8 @@ of the unit that `--work-unit` names, its files and its events:
 - It ends the unfinished runs of the other stages in its unit. A run goes on
   after its last step until then, so what a session does between two stages
   belongs to the earlier one. Only the `start` of `setup` ends no run, because
-  the stage that led to it goes on afterwards.
+  the stage that led to it goes on afterwards. The run of the last stage ends
+  with its last step, where the work of the unit is done.
 - It makes the session let go of the unit that it held before. Where that is
   the unit of a seed without a brief or of `setup` typed alone, its run ends
   and the program archives it.
@@ -151,7 +152,8 @@ step needs, and they forbid nothing. A step refuses to go on where an
 artifact that it requires is missing (owner, 2026-12-22).
 
 The frame of a stage is the introduction to a run, and stands above its first
-step. A repeated call of that step prints it again. So does a `start` that
+step. A call of that step with the options of the `start` that led there
+prints it again. So does a `start` that
 picks the run up, where the program cannot tell that the session still holds
 the frame
 ([0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
@@ -357,7 +359,7 @@ that is ready.
 | `fix-failed-checks` | Finds why a check failed. It makes a small repair itself, which is one that keeps the design of the plan, runs the linter, pushes, and puts the branches above it back on top. For a complicated repair it changes no code and no plan. | the failed check, the plan, the code        | commits; the heads of the branches above                                                                | what to do where the base is red, CI has an outage or a rebase conflicts                  | `the repair is a complicated one -> withdraw-approval`; `repaired, or the checks run again -> wait`; `the owner leaves it for now -> report`                                                                 |
 | `withdraw-approval` | Takes the owner's approval of the pull request back, so that the build makes the repair. The session collects which check failed, the cause, and why the repair is a complicated one, for the handover note.                            | the failed check, the plan                  | status `approved` for the work item                                                                     | nothing                                                                                   | `withdrawn -> next stage`                                                                                                                                                                                    |
 | `wait`              | Reports what landed so far and starts the watches of the pull requests that wait.                                                                                                                                                       | the pull requests                           | a message; the watches                                                                                  | nothing                                                                                   | `a watch reported -> start`; `he overruled a stop -> start`                                                                                                                                                  |
-| `report`            | Tells the owner what landed, what waits, and what is stopped.                                                                                                                                                                           | the pull requests, the plans                | a message                                                                                               | nothing                                                                                   | `he overruled a stop -> start`; `otherwise -> ends`                                                                                                                                                          |
+| `report`            | Tells the owner what landed, what waits, and what is stopped. Where the work of the unit is done, nothing is stopped, so the step offers no command and the program finishes the unit.                                                  | the pull requests, the plans                | a message                                                                                               | nothing                                                                                   | `he overruled a stop -> start`; `otherwise -> ends`                                                                                                                                                          |
 
 - Input: the `reviewed` work items of one unit, which the `start` names.
 - Output: each work item `merged`, its ticket closed, the worktree gone.
@@ -435,8 +437,9 @@ finds it needs in the middle of a stage is asked at that step, with the
 `missing-setting` template, and `start` does not check it. The step then
 prints this template in place of its own text, and its only transition leads
 back to itself. The session records the setting and then calls the step
-again. That second call prints the step's own text. It adds no line to the unit's
-log, because the run is at this step already.
+again, by the command that the template printed. That second call prints the
+step's own text. It adds no line to the unit's log, because the run is at this
+step already and the step printed that call.
 
 | Setting                                                                             | Key                                                                                               | Type                                                                 | Scopes                      | Asked at                                                                                                                     | Read by                                        |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |

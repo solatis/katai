@@ -241,7 +241,9 @@ no run, because the stage that led to it goes on after it. A session holds one
 unit at a time, so a `start` also lets go of the unit that the session held
 before. Where that unit has a run and no brief, as after a seed without a
 brief or `setup` typed alone, no next stage can take it up. The program then
-ends its runs and archives it.
+ends its runs and archives it. The last step of the last stage ends the runs
+too, because the work of the unit is then done and the program finishes the
+unit.
 
 ## One step, from the call to the print
 
@@ -252,7 +254,11 @@ ends its runs and archives it.
    calling session to `POST /api/v1/agent/step`.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions
-   leads to, and a call of the codebase analysis skips that check. For both, it
+   leads to. It refuses a call of the step that the run is at where the options
+   differ from those of the call that led there, unless the step printed that
+   call
+   ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+   A call of the codebase analysis skips these checks. For both, it
    checks that each option has the type the step takes, and refuses a call
    that leads to a step that is not built. Where the step earns a status, such as
    `approved`, and the stages ask on the web, it checks what the status
@@ -274,12 +280,16 @@ ends its runs and archives it.
    that named the unit's artifacts, which a step or a post of a stage
    wrote. Then it
    appends one event to the log of the run's unit, which names these
-   versions, with the values that
+   versions, with the call as it was sent, the values that
    the run keeps after the step, the values that held for that call only,
    the repository state where the command read it, each status that the step
    earned and, where the step changed anything about them, all work items of
-   the unit. The server applies the event to its state. A call of the step that the run is at writes no event, except
-   where it takes a transition of that step to itself, and a
+   the unit. The server applies the event to its state. Where the step offers
+   no command and the work of the unit is done, the server then finishes the
+   unit and ends its runs, by an event each
+   ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
+   A call that repeats the last one writes no event of a step, and only what a
+   crash cut off of the finish. A
    call of the codebase analysis keeps no version and writes no event.
 5. It puts the step's text together: the frame, the templates that the
    repository state, the run state and the session's capabilities call for,
