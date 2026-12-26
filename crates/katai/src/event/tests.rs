@@ -81,18 +81,22 @@ pub(crate) fn an_event_id() -> impl Strategy<Value = EventId> {
     a_time().prop_map(EventId::at)
 }
 
-/// Draws a unit's key. The repository's name has the form that the
+/// Draws a unit's key. The repository's folder name has the form that the
 /// folders code gives a repository's folder, as `feed-518cce`.
 pub(crate) fn a_work_unit_key() -> impl Strategy<Value = WorkUnitKey> {
-    (REPOSITORY_FOLDER_PATTERN, any::<u32>())
-        .prop_map(|(repository, number)| WorkUnitKey { repository, number })
+    (REPOSITORY_FOLDER_PATTERN, any::<u32>()).prop_map(|(repository_folder_name, number)| {
+        WorkUnitKey {
+            repository_folder_name,
+            number,
+        }
+    })
 }
 
 /// Names the unit `number` of a repository whose folder is named
 /// `feed-518cce`, which the curated logs of `fixtures/logs/` name.
 pub(crate) fn work_unit_of_feed(number: u32) -> WorkUnitKey {
     WorkUnitKey {
-        repository: "feed-518cce".to_owned(),
+        repository_folder_name: "feed-518cce".to_owned(),
         number,
     }
 }
@@ -600,7 +604,7 @@ proptest! {
                     ..u.clone()
                 };
                 let other_repository = WorkUnitKey {
-                    repository: format!("{}0", u.repository),
+                    repository_folder_name: format!("{}0", u.repository_folder_name),
                     ..u.clone()
                 };
                 let other_logs = vec![
@@ -955,7 +959,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     let line_with_every_part = concat!(
         r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
         r#""kind":"KIND","v":1,"#,
-        r#""meta":{"work_unit":{"repository":"feed-518cce","number":41},"#,
+        r#""meta":{"work_unit":{"repository_folder_name":"feed-518cce","number":41},"#,
         r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"EFFORT"},"#,
         r#""working_folder":"/Users/a/feed","#,
         r#""cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"#,

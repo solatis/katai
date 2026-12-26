@@ -358,7 +358,7 @@ async fn find_named_unit<S: StageDefinition>(
     let u = WorkUnitKey {
         // A repository that katai has not seen has no unit, so the search for
         // the unit fails and names this key.
-        repository: recorded.map_or_else(
+        repository_folder_name: recorded.map_or_else(
             || repository_folder_name(&c.main_checkout),
             |r| r.folder_name,
         ),

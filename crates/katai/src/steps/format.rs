@@ -40,8 +40,9 @@ pub struct FrameValues<'a> {
     /// The path of the checkout's folder.
     pub checkout: &'a str,
     /// The repository as GitHub names it, such as `octocat/hello-world`. The
-    /// field `repository` of a `WorkUnitKey` is another name, that of the
-    /// repository's folder in the data folder, such as `feed-518cce`.
+    /// field `repository_folder_name` of a `WorkUnitKey` holds another name,
+    /// that of the repository's folder in the data folder, such as
+    /// `feed-518cce`.
     pub repository_full_name: &'a str,
     pub ownership: Ownership,
 }

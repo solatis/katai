@@ -436,18 +436,18 @@ pub fn work_unit_folder_name(n: u32) -> String {
 
 /// Names one unit: the name of its repository's folder in the data
 /// folder, as `feed-518cce`, and its number in that repository. A line of
-/// a unit's log holds one (ADR-5). The repository's name is taken as it
-/// is given or read, and is not checked.
+/// a unit's log holds one (ADR-5). The repository's folder name is taken as
+/// it is given or read, and is not checked.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitKey {
-    pub repository: String,
+    pub repository_folder_name: String,
     pub number: u32,
 }
 
 impl fmt::Display for WorkUnitKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "unit {} of {}", self.number, self.repository)
+        write!(f, "unit {} of {}", self.number, self.repository_folder_name)
     }
 }
 
@@ -468,7 +468,7 @@ pub fn work_units_folder(data_folder: &Path, repository: &str) -> PathBuf {
 /// Returns the folder of the unit `u`, as
 /// `repos/feed-518cce/work_units/0041/`.
 pub fn work_unit_folder(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
-    work_units_folder(data_folder, &u.repository).join(work_unit_folder_name(u.number))
+    work_units_folder(data_folder, &u.repository_folder_name).join(work_unit_folder_name(u.number))
 }
 
 /// The name of a log's file, in a unit's folder and in the data folder
@@ -606,7 +606,7 @@ pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FoldersEr
                 .iter()
                 .filter_map(|n| work_unit_number_of(n))
                 .map(|number| WorkUnitKey {
-                    repository: repository.clone(),
+                    repository_folder_name: repository.clone(),
                     number,
                 }),
         );

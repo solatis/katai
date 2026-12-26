@@ -624,7 +624,7 @@ impl fmt::Display for LineError {
             Self::WrongWorkUnit { found: Some(u) } => write!(
                 f,
                 "the line names unit {} of {}, which is not the unit of this log",
-                u.number, u.repository
+                u.number, u.repository_folder_name
             ),
             Self::WrongWorkUnit { found: None } => {
                 write!(f, "the line names no unit, and it lies in a unit's log")

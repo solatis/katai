@@ -726,7 +726,8 @@ fn check_lists<T: Clone + PartialEq + std::fmt::Debug>(
     expected: &BTreeMap<WorkUnitKey, T>,
     of_listed: fn(Result<WorkUnitSummary, Arc<LogError>>) -> T,
 ) -> Result<(), TestCaseError> {
-    let repositories: BTreeSet<&String> = expected.keys().map(|u| &u.repository).collect();
+    let repositories: BTreeSet<&String> =
+        expected.keys().map(|u| &u.repository_folder_name).collect();
     for name in repositories {
         let listed: BTreeMap<WorkUnitKey, T> = rt
             .block_on(logs.list_work_units(name))
@@ -736,7 +737,7 @@ fn check_lists<T: Clone + PartialEq + std::fmt::Debug>(
             .collect();
         let expected_of_repository: BTreeMap<WorkUnitKey, T> = expected
             .iter()
-            .filter(|(u, _)| u.repository == *name)
+            .filter(|(u, _)| u.repository_folder_name == *name)
             .map(|(u, t)| (u.clone(), t.clone()))
             .collect();
         prop_assert_eq!(listed, expected_of_repository);
@@ -767,7 +768,7 @@ proptest! {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let key = |repository: &str, number: u32| WorkUnitKey {
-            repository: repository.to_owned(),
+            repository_folder_name: repository.to_owned(),
             number,
         };
         // `expected` holds the id that a read of the disk gives for each
@@ -820,7 +821,7 @@ proptest! {
             let numbers: BTreeSet<u32> = events
                 .iter()
                 .filter_map(|r| r.meta.work_unit.as_ref())
-                .filter(|u| u.repository == s.repository)
+                .filter(|u| u.repository_folder_name == s.repository)
                 .map(|u| u.number)
                 .collect();
             // Two starts with one number would leave the set a number

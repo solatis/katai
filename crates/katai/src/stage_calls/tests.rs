@@ -326,7 +326,7 @@ fn folder_name_of(repository: &str) -> String {
 
 fn key_of(repository: &str, number: u32) -> WorkUnitKey {
     WorkUnitKey {
-        repository: folder_name_of(repository),
+        repository_folder_name: folder_name_of(repository),
         number,
     }
 }
@@ -689,7 +689,7 @@ proptest! {
                 keys.push(u);
             }
             let of_repository: Vec<_> =
-                keys.iter().filter(|u| u.repository == folder_name_of(s.repository)).collect();
+                keys.iter().filter(|u| u.repository_folder_name == folder_name_of(s.repository)).collect();
             let number = match s.named {
                 NamedUnit::None => None,
                 NamedUnit::Earlier(_) if of_repository.is_empty() => None,

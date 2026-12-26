@@ -272,17 +272,19 @@ pub fn start_running(
     (logs, notices)
 }
 
-/// Claims the next number of a new unit of `repository` in `data_folder`
-/// after the `known` units, makes the unit's log and opens it, and returns
-/// the unit's key with its log, which holds no event. Fails with `Claim`
+/// Claims the next number of a new unit of the repository whose folder is
+/// named `repository_folder_name`, in `data_folder` after the `known` units,
+/// makes the unit's log and opens it, and returns the unit's key with its
+/// log, which holds no event. Fails with `Claim`
 /// where the number cannot be taken, and with `Append` where the log cannot
 /// be made or opened. The claimed folder then stays.
 fn open_new_work_unit(
     data_folder: &Path,
     known: &[WorkUnitKey],
-    repository: &str,
+    repository_folder_name: &str,
 ) -> Result<(WorkUnitKey, LoadedLog<WorkUnitLog>), AppendError> {
-    let u = claim_work_unit_number(data_folder, known, repository).map_err(AppendError::Claim)?;
+    let u = claim_work_unit_number(data_folder, known, repository_folder_name)
+        .map_err(AppendError::Claim)?;
     let cursor = LogCursor::new(work_unit_log_path(data_folder, &u), WorkUnitLog(u.clone()));
     // The state is `None`, because no event of the new log started the unit
     // yet. The open made the log, so nothing followed offset 0, and it
@@ -478,17 +480,17 @@ impl RunningLogs {
     }
 
     /// Serves one start of a unit of the repository whose folder is named
-    /// `repository`, for the unit starter: takes the next free number, makes
-    /// the unit's log, starts the unit's two tasks, records the unit's
-    /// first event as `o` describes it, and returns that event. Fails with
-    /// `Claim` where the number cannot be taken, with `Stopped` where the
-    /// server closed, and with `Append` or `Read` as an append does. A
+    /// `repository_folder_name`, for the unit starter: takes the next free
+    /// number, makes the unit's log, starts the unit's two tasks, records the
+    /// unit's first event as `o` describes it, and returns that event. Fails
+    /// with `Claim` where the number cannot be taken, with `Stopped` where
+    /// the server closed, and with `Append` or `Read` as an append does. A
     /// failure after the claim leaves the claimed folder. The folder holds
     /// a unit only where the first event's line reached the disk, as it has
     /// after `Read`.
     async fn serve_work_unit_start(
         &self,
-        repository: String,
+        repository_folder_name: String,
         o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
         // We make the unit's folder and log on the disk before its tasks
@@ -523,7 +525,8 @@ impl RunningLogs {
         // 2. claim the number and open the log
         let data_folder = self.data_folder.clone();
         let (u, log) =
-            run_blocking(move || open_new_work_unit(&data_folder, &known, &repository)).await?;
+            run_blocking(move || open_new_work_unit(&data_folder, &known, &repository_folder_name))
+                .await?;
 
         // 3. start the tasks
         // The block gives the lock back before the append awaits.
@@ -548,16 +551,16 @@ impl RunningLogs {
     }
 
     /// Starts a new unit of the repository whose folder is named
-    /// `repository`, with a first event as `o` describes it, and returns
-    /// that event, whose `meta` names the unit. The unit starter serves the
-    /// start, one start at a time, also where this caller leaves, unless
-    /// the server closes before the start's turn. No other call starts a
+    /// `repository_folder_name`, with a first event as `o` describes it, and
+    /// returns that event, whose `meta` names the unit. The unit starter
+    /// serves the start, one start at a time, also where this caller leaves,
+    /// unless the server closes before the start's turn. No other call starts a
     /// unit's tasks while the server runs. A later append to the unit finds
     /// its tasks, and a restart finds the unit in its log. Fails as
     /// `serve_work_unit_start` does.
     pub async fn start_work_unit(
         &self,
-        repository: &str,
+        repository_folder_name: &str,
         o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
         // The message is sent under the lock, where the unit starter's
@@ -569,7 +572,7 @@ impl RunningLogs {
                 .ok_or(AppendError::Stopped)?
                 .work_unit_starts,
             |reply| StartWorkUnitMessage {
-                repository: repository.to_owned(),
+                repository_folder_name: repository_folder_name.to_owned(),
                 origin: o,
                 reply,
             },
@@ -650,7 +653,9 @@ pub async fn run_work_unit_starter(
     // drops the mailbox, the loop then ends, and the task drops the running
     // logs.
     while let Some(m) = starts.recv().await {
-        let started = logs.serve_work_unit_start(m.repository, m.origin).await;
+        let started = logs
+            .serve_work_unit_start(m.repository_folder_name, m.origin)
+            .await;
         // A closed oneshot means the caller left, and the start has done its
         // work all the same.
         m.reply.send(started).ok();

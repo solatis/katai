@@ -120,10 +120,10 @@ how a file is written.
   can take the name of a field that katai adds.
 
   ```
-  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"working_folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
-  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
-  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_delivered","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
-  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"work_unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"work_unit":{"repository_folder_name":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"working_folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
+  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"work_unit":{"repository_folder_name":"feed-518cce","number":41},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
+  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_delivered","v":1,"meta":{"work_unit":{"repository_folder_name":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"work_unit":{"repository_folder_name":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   ```
 
 - **An event describes itself.** Under `meta`, a line of a unit's log

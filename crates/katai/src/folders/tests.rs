@@ -350,7 +350,7 @@ fn work_units_in_order(
         .iter()
         .flat_map(|(repository, numbers)| {
             numbers.iter().map(|number| WorkUnitKey {
-                repository: repository.clone(),
+                repository_folder_name: repository.clone(),
                 number: *number,
             })
         })

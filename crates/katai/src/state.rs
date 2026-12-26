@@ -479,21 +479,22 @@ impl Folds for WorkUnitLog {
     }
 }
 
-/// Returns the number that the next unit of `repository` asks for: one
-/// more than the highest of the `known` units, the usable ones and the
-/// damaged ones, and 1 for a repository without a unit.
+/// Returns the number that the next unit of the repository whose folder is
+/// named `repository_folder_name` asks for: one more than the highest of the
+/// `known` units, the usable ones and the damaged ones, and 1 for a
+/// repository without a unit.
 ///
 /// # Panics
 ///
-/// Panics where a known unit of `repository` has the number `u32::MAX`. The
-/// numbers start at 1, and no repository holds four billion units.
+/// Panics where a known unit of that repository has the number `u32::MAX`.
+/// The numbers start at 1, and no repository holds four billion units.
 pub fn next_work_unit_number<'a>(
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
-    repository: &str,
+    repository_folder_name: &str,
 ) -> u32 {
     known
         .into_iter()
-        .filter(|u| u.repository == repository)
+        .filter(|u| u.repository_folder_name == repository_folder_name)
         .map(|u| u.number)
         .max()
         // A release build does not check a plain `+` and would give number 0
@@ -505,10 +506,11 @@ pub fn next_work_unit_number<'a>(
         })
 }
 
-/// Takes the number of a new unit of `repository` by making its folder,
-/// and returns the unit's key, whose folder `work_unit_folder` names. The
-/// number starts after the highest of the `known` units, and the claim
-/// skips a number whose folder is already there. That holds also for a
+/// Takes the number of a new unit of the repository whose folder is named
+/// `repository_folder_name`, by making the unit's folder, and returns the
+/// unit's key, whose folder `work_unit_folder` names. The number starts
+/// after the highest of the `known` units, and the claim skips a number
+/// whose folder is already there. That holds also for a
 /// folder that no known unit names, which a claim leaves when the program
 /// ends before the unit's first event. Fails as `claim_work_unit_folder`
 /// does.
@@ -519,14 +521,14 @@ pub fn next_work_unit_number<'a>(
 pub fn claim_work_unit_number<'a>(
     data_folder: &Path,
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
-    repository: &str,
+    repository_folder_name: &str,
 ) -> Result<WorkUnitKey, FoldersError> {
     let number = claim_work_unit_folder(
-        &work_units_folder(data_folder, repository),
-        next_work_unit_number(known, repository),
+        &work_units_folder(data_folder, repository_folder_name),
+        next_work_unit_number(known, repository_folder_name),
     )?;
     Ok(WorkUnitKey {
-        repository: repository.to_owned(),
+        repository_folder_name: repository_folder_name.to_owned(),
         number,
     })
 }
@@ -731,7 +733,7 @@ impl fmt::Display for StateError {
             Self::NewerVersion { work_unit, source } => write!(
                 f,
                 "a newer katai wrote the log of unit {} of {}: {source}",
-                work_unit.number, work_unit.repository
+                work_unit.number, work_unit.repository_folder_name
             ),
             Self::Folders(e) => write!(f, "{e}"),
         }

@@ -190,7 +190,11 @@ proptest! {
 fn a_claimed_work_unit() -> (TempDir, WorkUnitKey) {
     let tmp = TempDir::new().unwrap();
     let u = work_unit_of_feed(41);
-    claim_work_unit_folder(&work_units_folder(tmp.path(), &u.repository), u.number).unwrap();
+    claim_work_unit_folder(
+        &work_units_folder(tmp.path(), &u.repository_folder_name),
+        u.number,
+    )
+    .unwrap();
     (tmp, u)
 }
 
@@ -578,7 +582,7 @@ proptest! {
         prop_assert!(matches!(unclaimed, Err(LogError::NotOpened { .. })), "{unclaimed:?}");
         prop_assert_eq!(paths_in(&data), Vec::<PathBuf>::new());
         let mut root = read_and_open(&root_log_path(&data), RootLog).unwrap().1;
-        let claimed = claim_work_unit_folder(&work_units_folder(&data, &u.repository), u.number).unwrap();
+        let claimed = claim_work_unit_folder(&work_units_folder(&data, &u.repository_folder_name), u.number).unwrap();
         prop_assert_eq!(claimed, u.number);
         // The claim made the unit's folder below `work_units_folder`, and
         // the open looks for the log below `work_unit_folder`. The two
@@ -593,7 +597,7 @@ proptest! {
         let next = work_unit_of_feed(u.number + 1);
         let next_unclaimed = open_log(&work_unit_log_path(&data, &next), WorkUnitLog(next), 0);
         prop_assert!(matches!(next_unclaimed, Err(LogError::NotOpened { .. })), "{next_unclaimed:?}");
-        prop_assert_eq!(paths_in(&work_units_folder(&data, &u.repository)), [folder.clone()]);
+        prop_assert_eq!(paths_in(&work_units_folder(&data, &u.repository_folder_name)), [folder.clone()]);
         let work_unit = read_and_open(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone())).unwrap().1;
 
         // The unit's log, which holds no event, refuses an event that brings

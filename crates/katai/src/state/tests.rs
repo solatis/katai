@@ -1183,7 +1183,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
         // Without the rights of the folder of a repository's units, or of
         // the folder of all repositories, the units behind it cannot be
         // listed, so the start fails.
-        let work_units = work_units_folder(data, &good.repository);
+        let work_units = work_units_folder(data, &good.repository_folder_name);
         for folder in [work_units, data.join("repos")] {
             without_permissions(&folder, || {
                 let stopped = load_logs(data);
@@ -1282,7 +1282,7 @@ fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<Work
     numbers
         .into_iter()
         .map(|number| WorkUnitKey {
-            repository: repository.to_owned(),
+            repository_folder_name: repository.to_owned(),
             number,
         })
         .collect()

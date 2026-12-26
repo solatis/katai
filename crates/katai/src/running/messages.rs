@@ -127,13 +127,13 @@ pub struct AppendMessage<L: Folds> {
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
 }
 
-/// Asks the unit starter for a new unit. `repository` names the folder of
-/// the unit's repository, and `origin` is what the caller knows of the
-/// unit's first event. A message whose caller left is served all the same.
+/// Asks the unit starter for a new unit. `repository_folder_name` names the
+/// folder of the unit's repository, and `origin` is what the caller knows of
+/// the unit's first event. A message whose caller left is served all the same.
 /// A message that still waits in the mailbox at the close is answered with
 /// `Stopped`.
 pub struct StartWorkUnitMessage {
-    pub repository: String,
+    pub repository_folder_name: String,
     pub origin: EventOrigin,
     pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
