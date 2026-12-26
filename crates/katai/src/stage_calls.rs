@@ -37,11 +37,11 @@ use crate::steps::format::{
     FrameValues, Ownership, format_call_error, format_refusal, format_step,
 };
 use crate::steps::{
-    Answer, Arrival, CallError, Context, CurrentStep, NextCommand, NoUnfinishedRunTemplate,
-    RecordedStepError, Refusal, RunState, SetupWorkUnitTemplate, StageDefinition, StateScope,
-    StepContent, Target, WorkUnitFinishedTemplate, WorkUnitUpdate, answer_call, build_step_call,
-    call_state, commands_to_itself, content, parse_call, parse_recorded_step, parse_target,
-    render_text,
+    AcceptedCall, CallError, CallKind, CallTarget, Context, CurrentStep, NextCommand,
+    NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupWorkUnitTemplate,
+    StageDefinition, StateScope, StepContent, WorkUnitFinishedTemplate, WorkUnitUpdate,
+    answer_call, build_step_call, commands_to_itself, parse_call_options, parse_recorded_step,
+    parse_target, render_text, run_state_for_call, step_content,
 };
 use crate::workflow::{
     current_stage, ends_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
@@ -418,7 +418,7 @@ struct ReadStep<'a, S: StageDefinition> {
 
 /// Reads back `recorded`, the event of the step that a run in the unit `unit` is
 /// at, and makes the content of that step for the call `c`. Fails as
-/// `parse_recorded_step` does, and panics as it and `content` do.
+/// `parse_recorded_step` does, and panics as it and `step_content` do.
 fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
     c: &StageCall<S>,
@@ -429,7 +429,7 @@ fn read_current_step<'a, S: StageDefinition>(
     // differs from what the step printed before where the repository changed
     // meanwhile. Once `StepInvoked` holds the repository state, that one takes
     // its place (ADR-5).
-    let content = content(step, &context_of(c, &state, Some(unit)));
+    let content = step_content(step, &context_of(c, &state, Some(unit)));
     Ok(ReadStep {
         recorded,
         step,
@@ -497,21 +497,28 @@ async fn serve_stage_start<S: StageDefinition>(
         check_takes_starts::<S>(unit, u.number)?;
     }
     let named_unit = named.as_ref().map(|(_, unit)| unit);
-    let call = parse_call::<S>(Target::Start, &c.options).map_err(|e| StageCallError::Refused {
-        text: format_call_error(
-            &e,
-            &unfinished_run_commands(named_unit, &c),
-            c.work_unit_number,
-        ),
+    let call = parse_call_options::<S>(CallTarget::Start, &c.options).map_err(|e| {
+        StageCallError::Refused {
+            text: format_call_error(
+                &e,
+                &unfinished_run_commands(named_unit, &c),
+                c.work_unit_number,
+            ),
+        }
     })?;
-    let state = call_state::<S>(Target::Start, &c.repo, RunState::default(), call.clone());
+    let state = run_state_for_call::<S>(
+        CallTarget::Start,
+        &c.repo,
+        RunState::default(),
+        call.clone(),
+    );
     let cx = context_of(&c, &state, named_unit);
     // A start is answered as where no run exists, so no step of a run is given.
     let answer =
-        answer_call(None, Target::Start, &call, &cx).map_err(|r| StageCallError::Refused {
+        answer_call(None, CallTarget::Start, &call, &cx).map_err(|r| StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
         })?;
-    let content = content(answer.step, &cx);
+    let content = step_content(answer.step, &cx);
 
     // 3. read the artifacts
     let files = match &named {
@@ -564,7 +571,7 @@ async fn serve_stage_start<S: StageDefinition>(
         ..build_step_invoked::<S>(
             run,
             answer.step,
-            build_step_call::<S>(Target::Start, &call),
+            build_step_call::<S>(CallTarget::Start, &call),
             &content.next_commands,
             &state,
             S::derive_work_unit_update(answer.step, &unit, &cx),
@@ -588,7 +595,7 @@ async fn serve_stage_start<S: StageDefinition>(
 /// The answer of a call of a step: where it leads and which way it took, the
 /// call as the event of the step keeps it, and the run state that it sees.
 struct StepAnswer<S: StageDefinition> {
-    answer: Answer<S>,
+    answer: AcceptedCall<S>,
     call: StepCall,
     state: RunState,
 }
@@ -629,7 +636,7 @@ fn find_run<S: StageDefinition>(
 fn answer_step_call<S: StageDefinition>(
     current: &ReadStep<'_, S>,
     c: &StageCall<S>,
-    t: Result<Target<S>, CallError>,
+    t: Result<CallTarget<S>, CallError>,
     unit: &WorkUnit,
 ) -> Result<StepAnswer<S>, StageCallError> {
     let next_commands = &current.content.next_commands;
@@ -637,11 +644,11 @@ fn answer_step_call<S: StageDefinition>(
         text: format_call_error(&e, next_commands, c.work_unit_number),
     };
     let t = t.map_err(refuse_wrong)?;
-    let call = parse_call::<S>(t, &c.options).map_err(refuse_wrong)?;
+    let call = parse_call_options::<S>(t, &c.options).map_err(refuse_wrong)?;
     // The values that held for the last call alone, such as an approval, say
     // nothing about this call.
     let kept = current.state.clone().after_step();
-    let state = call_state::<S>(t, &c.repo, kept, call.clone());
+    let state = run_state_for_call::<S>(t, &c.repo, kept, call.clone());
     let current_step = CurrentStep {
         step: current.step,
         next_commands,
@@ -669,7 +676,7 @@ fn build_transition<S: StageDefinition>(
     unit: &WorkUnit,
 ) -> (StepContent<S>, StepInvoked) {
     let cx = context_of(c, &a.state, Some(unit));
-    let content = content(a.answer.step, &cx);
+    let content = step_content(a.answer.step, &cx);
     let update = S::derive_work_unit_update(a.answer.step, unit, &cx);
     let event = build_step_invoked(
         run,
@@ -688,7 +695,7 @@ fn build_transition<S: StageDefinition>(
 async fn serve_step_call<S: StageDefinition>(
     logs: &RunningLogs,
     c: StageCall<S>,
-    t: Result<Target<S>, CallError>,
+    t: Result<CallTarget<S>, CallError>,
 ) -> Result<String, StageCallError> {
     // The call is held against the step that the run is at. A call of a step
     // changes no holder, so we do not check who holds the unit (ADR-22). It does
@@ -730,16 +737,16 @@ async fn serve_step_call<S: StageDefinition>(
             let a = answer_step_call(&current, &c, t, &unit)?;
             Ok((current, a))
         });
-    let is_repeat = matches!(&answered, Ok((_, a)) if a.answer.arrival == Arrival::Repeat);
+    let is_repeat = matches!(&answered, Ok((_, a)) if a.answer.call_kind == CallKind::Repeat);
     if unit.lifecycle_state == WorkUnitLifecycleState::Finished && !is_repeat {
         return Err(refuse_finished::<S>(u.number));
     }
     let (current, a) = answered?;
 
     // 3. repeat the step or record the new one
-    let (content, with_frame) = match a.answer.arrival {
-        Arrival::Repeat => (current.content, recorded.with_frame),
-        Arrival::Transition { .. } => {
+    let (content, with_frame) = match a.answer.call_kind {
+        CallKind::Repeat => (current.content, recorded.with_frame),
+        CallKind::Transition { .. } => {
             let (content, event) = build_transition(run, &c, a, &unit);
             let files = read_artifacts(logs, &u, &unit, c.at).await?;
             logs.append_work_unit(&u, event, origin_of(&c), files)
@@ -747,7 +754,7 @@ async fn serve_step_call<S: StageDefinition>(
                 .map_err(StageCallError::Append)?;
             (content, false)
         }
-        Arrival::Start | Arrival::Stateless => {
+        CallKind::Start | CallKind::WithoutRun => {
             unreachable!("the call names a step, and a run holds it")
         }
     };
@@ -806,7 +813,7 @@ pub async fn call_stage<S: StageDefinition>(
             .await
             .map_err(|_| StageCallError::Append(AppendError::Stopped))?;
         match parse_target::<S>(&c.target) {
-            Ok(Target::Start) => serve_stage_start(&logs, c).await,
+            Ok(CallTarget::Start) => serve_stage_start(&logs, c).await,
             // The commands of the run belong below an error of the target,
             // so the error goes to where the run is found.
             t => serve_step_call(&logs, c, t).await,

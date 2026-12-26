@@ -86,7 +86,7 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
         Ok(*cx.repo)
     }
 
-    fn derive_state(_: Target<Self>, _: &PlainStep, state: RunState) -> RunState {
+    fn derive_state(_: CallTarget<Self>, _: &PlainStep, state: RunState) -> RunState {
         state
     }
 }
@@ -231,7 +231,7 @@ fn printed_step<S: StageDefinition>(
         repository_full_name: FULL_NAME,
         ownership: sent.ownership(),
     };
-    format_step(&content(s, &cx), Some(number), Some(&frame))
+    format_step(&step_content(s, &cx), Some(number), Some(&frame))
 }
 
 /// Which stage a drawn start is of.
@@ -933,7 +933,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         capabilities: &BTreeSet::new(),
         current_stage: None,
     };
-    let next_commands = content(TestStep::List, &cx).next_commands;
+    let next_commands = step_content(TestStep::List, &cx).next_commands;
     let error = |e: CallError| format_call_error::<TestStage>(&e, &next_commands, Some(1));
     vec![
         (

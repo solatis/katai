@@ -143,8 +143,8 @@ impl<T: TextSerializable> TypedKey<T, StateScope> {
 
 /// The run state: the typed value of each key that a call reported or that
 /// the stage's code derived, with the key's scope. The options of one call,
-/// once `parse_call` has checked them, and a transition's values are partial
-/// run states of this type.
+/// once `parse_call_options` has checked them, and a transition's values are
+/// partial run states of this type.
 #[derive(Debug, Default)]
 pub struct RunState(BTreeMap<&'static str, (StateScope, Box<dyn DynValue>)>);
 
@@ -404,7 +404,7 @@ pub struct WorkUnitUpdate {
 /// engine requires no repository. Only `derive_work_unit_update` is given a
 /// unit, and the step engine never calls it, so a stage that runs without a
 /// unit keeps its default.
-// The types that take the stage as a parameter, such as `Target`, derive
+// The types that take the stage as a parameter, such as `CallTarget`, derive
 // their traits, and a derive requires its trait of each parameter, so the
 // stage type is `Copy`, `Eq` and `Debug`.
 pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
@@ -463,7 +463,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// call's options laid over it, or the call's options alone for `start`.
     /// A stage derives, for example, the values per work item again from the
     /// unit's files that it read, at a `start` that picks a run up.
-    fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
+    fn derive_state(t: CallTarget<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 
     /// Returns what the call that `cx` describes changes about the unit `u` by
     /// reaching step `s`. A stage that changes the work items changes the list in
@@ -479,10 +479,10 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     }
 }
 
-/// What `answer_call`, `content` and the other functions of the step engine
-/// read of a run: what the stage read from the repository, the run state, the
-/// capabilities of the calling session, which decide the texts that a step
-/// has, and the stage that the unit waits for.
+/// What `answer_call`, `step_content` and the other functions of the step
+/// engine read of a run: what the stage read from the repository, the run
+/// state, the capabilities of the calling session, which decide the texts that
+/// a step has, and the stage that the unit waits for.
 pub struct Context<'a, S: StageDefinition> {
     pub repo: &'a S::RepoState,
     pub state: &'a RunState,
@@ -563,7 +563,7 @@ pub struct StepDefinition<S: StageDefinition> {
 
 /// Where a call leads: a step of the stage, or `start`, which starts a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target<S: StageDefinition> {
+pub enum CallTarget<S: StageDefinition> {
     Step(S::Step),
     Start,
 }
@@ -730,12 +730,12 @@ pub fn step_named<S: StageDefinition>(name: &str) -> Option<S::Step> {
 /// Returns the target that a call names by `name`: `start`, or a step of
 /// `S`. Fails with `CallError::UnknownStep` for any other name.
 /// Whether the run allows the target is `answer_call`'s answer.
-pub fn parse_target<S: StageDefinition>(name: &str) -> Result<Target<S>, CallError> {
+pub fn parse_target<S: StageDefinition>(name: &str) -> Result<CallTarget<S>, CallError> {
     if name == START {
-        return Ok(Target::Start);
+        return Ok(CallTarget::Start);
     }
     step_named::<S>(name)
-        .map(Target::Step)
+        .map(CallTarget::Step)
         .ok_or_else(|| CallError::UnknownStep {
             stage: S::NAME,
             name: name.to_owned(),
@@ -743,18 +743,18 @@ pub fn parse_target<S: StageDefinition>(name: &str) -> Result<Target<S>, CallErr
 }
 
 /// Returns the name of target `t`, as a command line carries it.
-fn target_name<S: StageDefinition>(t: Target<S>) -> &'static str {
+fn target_name<S: StageDefinition>(t: CallTarget<S>) -> &'static str {
     match t {
-        Target::Step(s) => S::step_definition(s).name,
-        Target::Start => START,
+        CallTarget::Step(s) => S::step_definition(s).name,
+        CallTarget::Start => START,
     }
 }
 
 /// Returns the options that a call of target `t` accepts.
-fn params_of<S: StageDefinition>(t: Target<S>) -> &'static [Parameter] {
+fn params_of<S: StageDefinition>(t: CallTarget<S>) -> &'static [Parameter] {
     match t {
-        Target::Step(s) => S::step_definition(s).params,
-        Target::Start => S::START_PARAMS,
+        CallTarget::Step(s) => S::step_definition(s).params,
+        CallTarget::Start => S::START_PARAMS,
     }
 }
 
@@ -776,8 +776,8 @@ fn find_missing_option(
 /// Fails with the `CallError` of the first option that `t` does not accept,
 /// that comes twice or whose value does not parse, and then with the first
 /// option that `t` requires and the call left out.
-pub fn parse_call<S: StageDefinition>(
-    t: Target<S>,
+pub fn parse_call_options<S: StageDefinition>(
+    t: CallTarget<S>,
     options: &[(String, String)],
 ) -> Result<RunState, CallError> {
     // The call's options are checked one by one against what `t` accepts,
@@ -995,7 +995,7 @@ fn fill_options<S: StageDefinition>(
     let mut options = Vec::new();
     // Only the options that the command shows are checked. A command that
     // leaves out an option its target requires fails at the next call, in
-    // `parse_call`.
+    // `parse_call_options`.
     for declaration in t.options {
         assert!(
             params.iter().any(|p| p.key.name == declaration.key.name),
@@ -1031,7 +1031,7 @@ fn fill_options<S: StageDefinition>(
 #[derive(Clone, Debug, PartialEq)]
 pub struct NextCommand<S: StageDefinition> {
     pub label: &'static str,
-    pub target: Target<S>,
+    pub target: CallTarget<S>,
     pub options: Vec<NextCommandOption>,
 }
 
@@ -1060,8 +1060,9 @@ fn unfilled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static
 }
 
 /// Returns the call of target `t` in the form in which the event of a step
-/// keeps it. `call` holds the call's options as `parse_call` returned them.
-pub fn build_step_call<S: StageDefinition>(t: Target<S>, call: &RunState) -> StepCall {
+/// keeps it. `call` holds the call's options as `parse_call_options` returned
+/// them.
+pub fn build_step_call<S: StageDefinition>(t: CallTarget<S>, call: &RunState) -> StepCall {
     StepCall {
         target: target_name(t).to_owned(),
         options: call
@@ -1083,7 +1084,7 @@ pub fn commands_to_itself<S: StageDefinition>(
     // single call can be kept for it.
     next_commands
         .iter()
-        .filter(|c| c.target == Target::Step(s) && unfilled_options(c).is_empty())
+        .filter(|c| c.target == CallTarget::Step(s) && unfilled_options(c).is_empty())
         .map(|c| StepCall {
             target: target_name(c.target).to_owned(),
             options: filled_options(c),
@@ -1163,7 +1164,7 @@ fn check_distinct<S: StageDefinition>(s: S::Step, next_commands: &[NextCommand<S
 
 /// Which way a call that the stage did not refuse took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Arrival {
+pub enum CallKind {
     /// The call named `start` and matched no command that leads there, as
     /// the first call of a run does.
     Start,
@@ -1176,23 +1177,23 @@ pub enum Arrival {
     Transition { label: &'static str },
     /// The call named a step, and no run held it, as a call of the
     /// codebase analysis, which keeps no run.
-    Stateless,
+    WithoutRun,
 }
 
 /// What a call answers where the stage does not refuse it: the step that
 /// the call prints, and which way the call took.
 #[derive(Debug, PartialEq)]
-pub struct Answer<S: StageDefinition> {
+pub struct AcceptedCall<S: StageDefinition> {
     pub step: S::Step,
-    pub arrival: Arrival,
+    pub call_kind: CallKind,
 }
 
 /// The step that a run is at, which `answer_call` holds a call against.
-/// `next_commands` holds the commands that the run offers there, as `content`
-/// returned them for `step` and the recorded run state, which has what the run
-/// kept, such as its work item. Never make `next_commands` from the run state
-/// of a call of `start`: it can lack the work item, and a text that names the
-/// work item then panics.
+/// `next_commands` holds the commands that the run offers there, as
+/// `step_content` returned them for `step` and the recorded run state, which
+/// has what the run kept, such as its work item. Never make `next_commands`
+/// from the run state of a call of `start`: it can lack the work item, and a
+/// text that names the work item then panics.
 #[derive(Clone, Copy)]
 pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
@@ -1219,7 +1220,9 @@ fn format_shell_option(name: &str, text: &str) -> String {
 }
 
 /// Returns `answer`, or the refusal of its step where the step is not built.
-fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>> {
+fn refuse_not_built<S: StageDefinition>(
+    answer: AcceptedCall<S>,
+) -> Result<AcceptedCall<S>, Refusal<S>> {
     let definition = S::step_definition(answer.step);
     match definition.texts {
         StepTexts::Built { .. } => Ok(answer),
@@ -1283,17 +1286,17 @@ fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCal
 /// call took, or the stage's refusal (ADR-10).
 /// `current_step` is the step that the run is at with its commands and the
 /// call that led there, or `None` where no run holds the call.
-/// `call` holds the call's options as `parse_call` returned them.
-/// `cx` is the context of the call, whose run state is what `call_state`
-/// returned for it.
+/// `call` holds the call's options as `parse_call_options` returned them.
+/// `cx` is the context of the call, whose run state is what
+/// `run_state_for_call` returned for it.
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
 pub fn answer_call<S: StageDefinition>(
     current_step: Option<CurrentStep<'_, S>>,
-    t: Target<S>,
+    t: CallTarget<S>,
     call: &RunState,
     cx: &Context<S>,
-) -> Result<Answer<S>, Refusal<S>> {
+) -> Result<AcceptedCall<S>, Refusal<S>> {
     // The function compares the call with the last one and with the commands of
     // the run, answers by the target, and then refuses a step that katai does
     // not have yet.
@@ -1316,43 +1319,43 @@ pub fn answer_call<S: StageDefinition>(
     // 1. compare with the last call and the commands
     let sent = build_step_call(t, call);
     let taken = current_step.and_then(|r| {
-        if t != Target::Start && sent == *r.last_call {
-            return Some(Arrival::Repeat);
+        if t != CallTarget::Start && sent == *r.last_call {
+            return Some(CallKind::Repeat);
         }
-        // Where `next_commands` came from `content`, `check_distinct` lets at
-        // most one command to a target match a call, so the first match is the
-        // only one.
+        // Where `next_commands` came from `step_content`, `check_distinct` lets
+        // at most one command to a target match a call, so the first match is
+        // the only one.
         r.next_commands
             .iter()
             .find(|c| c.target == t && call_matches(c, &sent.options))
-            .map(|c| Arrival::Transition { label: c.label })
+            .map(|c| CallKind::Transition { label: c.label })
     });
 
     let answer = match t {
         // 2. answer start
-        Target::Start => {
+        CallTarget::Start => {
             // A refusal is no step, so no guard skips it and no step name is
             // checked.
             let s = first_enabled(S::initial_step(cx)?, cx);
             check_name::<S>(s);
-            Answer {
+            AcceptedCall {
                 step: s,
-                arrival: taken.unwrap_or(Arrival::Start),
+                call_kind: taken.unwrap_or(CallKind::Start),
             }
         }
         // 3. answer a step
-        Target::Step(s) => match (taken, current_step) {
-            (Some(arrival), _) => Answer { step: s, arrival },
-            (None, None) => Answer {
+        CallTarget::Step(s) => match (taken, current_step) {
+            (Some(call_kind), _) => AcceptedCall { step: s, call_kind },
+            (None, None) => AcceptedCall {
                 step: s,
-                arrival: Arrival::Stateless,
+                call_kind: CallKind::WithoutRun,
             },
             // The commands come before this case. A `start` can print a step
             // that leads to itself, and the first call of that command then
             // takes the transition, although it has the options of the `start`.
-            (None, Some(r)) if repeats_current_step(&r, &sent) => Answer {
+            (None, Some(r)) if repeats_current_step(&r, &sent) => AcceptedCall {
                 step: s,
-                arrival: Arrival::Repeat,
+                call_kind: CallKind::Repeat,
             },
             (None, Some(r)) => return Err(refuse_not_offered(&r, &sent)),
         },
@@ -1402,11 +1405,11 @@ fn next_command<S: StageDefinition>(
 
     // 3. find the target
     let target = match t.to {
-        Destination::Start => Target::Start,
-        Destination::Fixed(s) => Target::Step(first_enabled(s, &next)),
-        Destination::Computed(to) => Target::Step(first_enabled(to(&next), &next)),
+        Destination::Start => CallTarget::Start,
+        Destination::Fixed(s) => CallTarget::Step(first_enabled(s, &next)),
+        Destination::Computed(to) => CallTarget::Step(first_enabled(to(&next), &next)),
     };
-    if let Target::Step(s) = target {
+    if let CallTarget::Step(s) = target {
         check_name::<S>(s);
     }
 
@@ -1439,9 +1442,9 @@ pub struct StepContent<S: StageDefinition> {
 /// match both. A transition that the run does not offer is not checked.
 /// A text can also panic where the run state lacks a value that the text
 /// names. The caller passes a state that has each value which the step
-/// requires: what a call of `s` sees after `parse_call` checked it, or the
-/// recorded run state where the run is at `s`.
-pub fn content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
+/// requires: what a call of `s` sees after `parse_call_options` checked it, or
+/// the recorded run state where the run is at `s`.
+pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::step_definition(s);
     let StepTexts::Built { own, shared_rules } = definition.texts else {
         // `answer_call` refuses each call that leads to a step that is not
@@ -1474,8 +1477,8 @@ pub fn content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S
 /// `call` alone. The stage then adds what it derives from that state and
 /// from `repo`. At a `start` that picks a run up, `repo` is what the unit's
 /// files and events hold now.
-pub fn call_state<S: StageDefinition>(
-    t: Target<S>,
+pub fn run_state_for_call<S: StageDefinition>(
+    t: CallTarget<S>,
     repo: &S::RepoState,
     recorded: RunState,
     call: RunState,
@@ -1484,8 +1487,8 @@ pub fn call_state<S: StageDefinition>(
         // The recorded state is dropped, so that a stale work item or stale
         // choices cannot steer the initial step and its skips. What still
         // holds comes back only through the stage's derivation.
-        Target::Start => call,
-        Target::Step(_) => recorded.with_call(call),
+        CallTarget::Start => call,
+        CallTarget::Step(_) => recorded.with_call(call),
     };
     S::derive_state(t, repo, seen)
 }

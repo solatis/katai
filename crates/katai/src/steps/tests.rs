@@ -16,13 +16,13 @@ use super::test_stage::{
     START_AT, ShowTemplate, TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
-    Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommaFree, Context,
-    CurrentStep, Destination, FilledBy, Need, NextCommand, NextCommandOption, OptionDeclaration,
-    OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal,
-    RunState, Slug, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
-    StepNotBuiltTemplate, StepTexts, StepTransition, Target, answer_call, call_state,
-    commands_to_itself, content, format_missing_setting, parse_call, parse_run_state, parse_target,
-    render_text,
+    AcceptedCall, AskingRulesTemplate, CallError, CallKind, CallNotOfferedTemplate, CallTarget,
+    CommaFree, Context, CurrentStep, Destination, FilledBy, Need, NextCommand, NextCommandOption,
+    OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem,
+    RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey, StateScope,
+    StepContent, StepDefinition, StepNotBuiltTemplate, StepTexts, StepTransition, answer_call,
+    commands_to_itself, format_missing_setting, parse_call_options, parse_run_state, parse_target,
+    render_text, run_state_for_call, step_content,
 };
 use crate::adapter::Capability;
 use crate::event::StepCall;
@@ -45,12 +45,12 @@ fn choice() -> impl Strategy<Value = Choice> {
 
 /// Draws the target of a call, `start` or a step of the test stage, with the
 /// word that a call names it by.
-fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str)> {
+fn target() -> impl Strategy<Value = (CallTarget<TestStage>, &'static str)> {
     let steps = TestStage::STEPS
         .iter()
-        .map(|s| (Target::Step(*s), TestStage::step_definition(*s).name));
+        .map(|s| (CallTarget::Step(*s), TestStage::step_definition(*s).name));
     proptest::sample::select(
-        std::iter::once((Target::Start, "start"))
+        std::iter::once((CallTarget::Start, "start"))
             .chain(steps)
             .collect::<Vec<_>>(),
     )
@@ -133,7 +133,7 @@ fn step_call(target: &str, options: &[(&str, &str)]) -> StepCall {
     }
 }
 
-const WORK: Target<TestStage> = Target::Step(TestStep::Work);
+const WORK: CallTarget<TestStage> = CallTarget::Step(TestStep::Work);
 
 /// Returns settings in which the repository gives the order of the milestones,
 /// the one setting that a step of the test stage asks for.
@@ -200,7 +200,7 @@ fn filled(name: &'static str, text: &str) -> NextCommandOption {
 /// Returns the command `label` to `target` with `options`.
 fn command(
     label: &'static str,
-    target: Target<TestStage>,
+    target: CallTarget<TestStage>,
     options: Vec<NextCommandOption>,
 ) -> NextCommand<TestStage> {
     NextCommand {
@@ -242,8 +242,8 @@ struct GivenRun {
 /// where `run` has a choice for that work item, because a run skips `Ask`
 /// then, and else `Ask`. The work item is the one that the command carries,
 /// which can be another than the run's own.
-fn ask_unless_chosen(run: &GivenRun, work_item: &Slug) -> Target<TestStage> {
-    Target::Step(if run.choices.contains_key(work_item) {
+fn ask_unless_chosen(run: &GivenRun, work_item: &Slug) -> CallTarget<TestStage> {
+    CallTarget::Step(if run.choices.contains_key(work_item) {
         TestStep::Work
     } else {
         TestStep::Ask
@@ -279,7 +279,7 @@ fn expected_list_commands(repo: &RepoState, run: &GivenRun) -> Vec<NextCommand<T
         options.extend(selection.map(|words| filled("selection", words)));
         next_commands.push(command(
             "the owner picked the work item to start at",
-            Target::Start,
+            CallTarget::Start,
             options,
         ));
     }
@@ -328,7 +328,7 @@ fn expected_reply_commands(
     // The changes lead back to the step that the run showed last for its
     // work item, and to `Show` where it showed none yet.
     let shown = run.last_shown.get(work_item);
-    let back = Target::Step(if shown.is_some_and(|s| s.as_str() == "preview") {
+    let back = CallTarget::Step(if shown.is_some_and(|s| s.as_str() == "preview") {
         TestStep::Preview
     } else {
         TestStep::Show
@@ -346,14 +346,14 @@ fn expected_reply_commands(
         ),
         None => command(
             "the owner approved the last work item",
-            Target::Step(TestStep::Report),
+            CallTarget::Step(TestStep::Report),
             vec![of_work_item(), approved()],
         ),
     };
     vec![
         // The changes and the remarks lead to one step with one work item.
-        // `content` panics where one call could match two commands, and it
-        // does not here, because only one of the two shows `approved`.
+        // `step_content` panics where one call could match two commands, and
+        // it does not here, because only one of the two shows `approved`.
         command("the owner asked for changes", back, vec![of_work_item()]),
         command(
             "the owner approved with remarks",
@@ -375,7 +375,7 @@ fn expected_reply_commands(
 /// whether a scope gives the order of the milestones. It reads no transition,
 /// guard or destination of the stage's definition and no run state, so that a
 /// mistake in one of them, or in a lookup of the run state, shows as a
-/// difference to `content`.
+/// difference to `step_content`.
 /// The texts come from the templates themselves, so a comparison shows that a
 /// step uses its own template with the right values, and not how the text is
 /// worded.
@@ -395,7 +395,7 @@ fn expected_content(
     };
     let to_reply = || {
         let of_work_item = filled("work-item", work_item().as_str());
-        let reply = Target::Step(TestStep::Reply);
+        let reply = CallTarget::Step(TestStep::Reply);
         vec![command("the owner answered", reply, vec![of_work_item])]
     };
     // A step that shows the owner the work has the text on the handover below
@@ -425,13 +425,13 @@ fn expected_content(
             let of_work_item = || filled("work-item", work_item.as_str());
             let done = command(
                 "the work is done",
-                Target::Step(TestStep::Show),
+                CallTarget::Step(TestStep::Show),
                 vec![of_work_item()],
             );
             // `Work` offers `Inspect` although the step is not built.
             let inspection = command(
                 "the work needs an inspection",
-                Target::Step(TestStep::Inspect),
+                CallTarget::Step(TestStep::Inspect),
                 vec![of_work_item()],
             );
             ("Work on the work item", vec![text], vec![done, inspection])
@@ -611,12 +611,12 @@ fn sent_call(
     command: &str,
     work_unit_number: Option<u32>,
     start_at: &Slug,
-) -> (Target<TestStage>, RunState) {
+) -> (CallTarget<TestStage>, RunState) {
     let (target, options) = read_command(command, work_unit_number, start_at);
     let target = parse_target(&target).expect("the command names a step");
     // `--work-unit` is no option of the stage, so this fails for a command
     // that carries one where the run has no unit.
-    let call = parse_call(target, &options).expect("a command shows a valid call");
+    let call = parse_call_options(target, &options).expect("a command shows a valid call");
     (target, call)
 }
 
@@ -699,7 +699,7 @@ proptest! {
         let capabilities: BTreeSet<Capability> =
             has_handover.then_some(Capability::Handover).into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
-        let content = content(at, &cx);
+        let content = step_content(at, &cx);
 
         // The content equals the one that `expected_content` works out from
         // the drawn values: the title, each text, and each command with its
@@ -755,8 +755,8 @@ proptest! {
             prop_assert_eq!(target, c.target);
             let answer = answer_call(Some(current_step), target, &call, &cx);
             let step = match target {
-                Target::Step(s) => s,
-                Target::Start => TestStep::List,
+                CallTarget::Step(s) => s,
+                CallTarget::Start => TestStep::List,
             };
             if step == TestStep::Inspect {
                 // The call to `Inspect` is refused with one line and no
@@ -771,7 +771,7 @@ proptest! {
                 // two commands to one step match one call.
                 prop_assert_eq!(
                     answer,
-                    Ok(Answer { step, arrival: Arrival::Transition { label: c.label } })
+                    Ok(AcceptedCall { step, call_kind: CallKind::Transition { label: c.label } })
                 );
             }
         }
@@ -789,7 +789,7 @@ proptest! {
         // No `start` is refused with the commands of the run, so no command to
         // `start` is sent with a change.
         let to_a_step =
-            next_commands.iter().zip(&commands).filter(|(c, _)| c.target != Target::Start);
+            next_commands.iter().zip(&commands).filter(|(c, _)| c.target != CallTarget::Start);
         for (c, command) in to_a_step {
             let (word, options) = read_command(command, work_unit_number, &start_at);
             // Each option that a command to a step fills holds the run's work
@@ -813,7 +813,8 @@ proptest! {
                 // The call carries the last name first, and the refusal has to
                 // write the options in the order of their names.
                 sent.sort_by(|a, b| b.cmp(a));
-                let call = parse_call(c.target, &sent).expect("a changed command is a valid call");
+                let call =
+                    parse_call_options(c.target, &sent).expect("a changed command is a valid call");
                 let written = sent
                     .iter()
                     .rev()
@@ -831,19 +832,19 @@ proptest! {
         // exists. The answer is `List`, the initial step for the drawn work
         // items, which are never empty.
         let call = RunState::default();
-        let started = Ok(Answer { step: TestStep::List, arrival: Arrival::Start });
-        prop_assert_eq!(&answer_call(Some(current_step), Target::Start, &call, &cx), &started);
+        let started = Ok(AcceptedCall { step: TestStep::List, call_kind: CallKind::Start });
+        prop_assert_eq!(&answer_call(Some(current_step), CallTarget::Start, &call, &cx), &started);
         // A `start` that no run holds sees only the state of its own call, and
         // is answered with `List` too.
         let fresh = Context::<TestStage> { state: &call, ..cx };
-        prop_assert_eq!(&answer_call(None, Target::Start, &call, &fresh), &started);
+        prop_assert_eq!(&answer_call(None, CallTarget::Start, &call, &fresh), &started);
         // Where the stage read no work item, the `start` is refused with the
         // stage's reason alone and no command. The unit waits for no stage
         // here, so the refusal has no second paragraph that names one.
         let no_work_items = repo_state(&[], None);
         let without_work_items = Context::<TestStage> { repo: &no_work_items, ..fresh };
         prop_assert_eq!(
-            answer_call(None, Target::Start, &call, &without_work_items),
+            answer_call(None, CallTarget::Start, &call, &without_work_items),
             Err(Refusal { text: render_text(&NoWorkItemTemplate), next_commands: Vec::new() })
         );
 
@@ -852,7 +853,7 @@ proptest! {
         let expected = if named == at && at == TestStep::List {
             // `List` is answered again by way of `Repeat` where the run is at
             // it, because the last call is then a `start` without options.
-            Ok(Answer { step: at, arrival: Arrival::Repeat })
+            Ok(AcceptedCall { step: at, call_kind: CallKind::Repeat })
         } else {
             // Any other call is refused with the commands that the run's step
             // itself prints, also one of the run's own step.
@@ -868,24 +869,24 @@ proptest! {
             Err(refusal)
         };
         prop_assert_eq!(
-            answer_call(Some(current_step), Target::Step(named), &RunState::default(), &cx),
+            answer_call(Some(current_step), CallTarget::Step(named), &RunState::default(), &cx),
             expected
         );
 
         // The drawn step is called where no run holds the call. A call names
         // the step by its name, also `List`, which no command leads to.
         let name = TestStage::step_definition(named).name;
-        prop_assert_eq!(parse_target::<TestStage>(name), Ok(Target::Step(named)));
+        prop_assert_eq!(parse_target::<TestStage>(name), Ok(CallTarget::Step(named)));
         let expected = if named == TestStep::Inspect {
             // The call of `Inspect` is refused, because the step is not built.
             Err(Refusal { text: not_built_text("test", "inspect"), next_commands: Vec::new() })
         } else {
             // The step is the answer, also where the run's work item has a
             // choice and a run would skip `Ask`.
-            Ok(Answer { step: named, arrival: Arrival::Stateless })
+            Ok(AcceptedCall { step: named, call_kind: CallKind::WithoutRun })
         };
         prop_assert_eq!(
-            answer_call(None, Target::Step(named), &RunState::default(), &cx),
+            answer_call(None, CallTarget::Step(named), &RunState::default(), &cx),
             expected
         );
     }
@@ -924,13 +925,13 @@ type HeldCase = (
     RunAt,
     TestStep,
     Vec<(String, String)>,
-    Result<Answer<TestStage>, String>,
+    Result<AcceptedCall<TestStage>, String>,
 );
 
 /// Returns the answer that a refused `call` gets where the run is at
 /// `current_step`: an `Err` with the refusal's text. `call` is a step's name
 /// and the options after it.
-fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> {
+fn refused(current_step: &str, call: &str) -> Result<AcceptedCall<TestStage>, String> {
     Err(render_text(&CallNotOfferedTemplate {
         stage: "test",
         current_step,
@@ -959,14 +960,14 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
     // an option to the agent as optional, so the test builds both.
     let review_again = vec![command(
         "review again",
-        Target::Step(TestStep::Reply),
+        CallTarget::Step(TestStep::Reply),
         vec![filled("work-item", "a")],
     )];
     // The option `approved` is the agent's, and the command does not
     // require it.
     let show_with_a_note = vec![command(
         "show with a note",
-        Target::Step(TestStep::Show),
+        CallTarget::Step(TestStep::Show),
         vec![
             filled("work-item", "a"),
             NextCommandOption {
@@ -989,29 +990,29 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         "# test: Title\n\n## Next\n\n- show with a note: `katai step test show --work-unit 41 --work-item a [--approved <approved>]`\n"
     );
     let transition = |step, label| {
-        Ok(Answer {
+        Ok(AcceptedCall {
             step,
-            arrival: Arrival::Transition { label },
+            call_kind: CallKind::Transition { label },
         })
     };
     let repeat = |step| {
-        Ok(Answer {
+        Ok(AcceptedCall {
             step,
-            arrival: Arrival::Repeat,
+            call_kind: CallKind::Repeat,
         })
     };
     let of_a = [("work-item", "a")];
     let at_reply = |last_call| {
         run_at(
             TestStep::Reply,
-            content(TestStep::Reply, &cx).next_commands,
+            step_content(TestStep::Reply, &cx).next_commands,
             last_call,
         )
     };
     let at_ask = || {
         run_at(
             TestStep::Ask,
-            content(TestStep::Ask, &cx).next_commands,
+            step_content(TestStep::Ask, &cx).next_commands,
             step_call("ask", &[("work-item", "a"), ("approved", "b")]),
         )
     };
@@ -1109,7 +1110,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         ),
     ];
     for (name, at, target, options, expected) in cases {
-        let sent = parse_call(Target::<TestStage>::Step(target), &options)
+        let sent = parse_call_options(CallTarget::<TestStage>::Step(target), &options)
             .expect("a test sends a valid call");
         let current_step = CurrentStep {
             step: at.step,
@@ -1118,8 +1119,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             commands_to_itself: &at.commands_to_itself,
         };
         // Only a `start` reads the context, so one serves every case.
-        let actual =
-            answer_call(Some(current_step), Target::Step(target), &sent, &cx).map_err(|r| r.text);
+        let actual = answer_call(Some(current_step), CallTarget::Step(target), &sent, &cx)
+            .map_err(|r| r.text);
         assert_eq!(actual, expected, "{name}");
     }
 }
@@ -1141,7 +1142,7 @@ proptest! {
         // With the handover, `Preview` and `Show` have two texts of their own.
         let handover: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover, current_stage: None };
-        let content = content(s, &cx);
+        let content = step_content(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
             repository_full_name: &repository_full_name,
@@ -1200,15 +1201,15 @@ fn unknown_target_name() -> impl Strategy<Value = String> {
 }
 
 /// Draws a call that does not parse. Returns what `parse_target` or
-/// `parse_call` gives for it, the error that it has to give, and the parts
-/// that the text of that error has to hold, in their order. The parts are the
-/// values of the error and, for an option with listed words, those words.
+/// `parse_call_options` gives for it, the error that it has to give, and the
+/// parts that the text of that error has to hold, in their order. The parts are
+/// the values of the error and, for an option with listed words, those words.
 fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError, Vec<String>)> {
     // No option of the test stage has a digit in its name. No slug and no
     // choice has an uppercase letter, and neither is empty.
     let unknown = || "[a-z]{1,8}[0-9]";
     let junk = || "[A-Z]{0,8}";
-    let parse_work = |options: &[(&str, &str)]| parse_call(WORK, &call(options)).map(|_| ());
+    let parse_work = |o: &[(&str, &str)]| parse_call_options(WORK, &call(o)).map(|_| ());
     prop_oneof![
         unknown_target_name().prop_map(|name| {
             let parts = vec!["`test`".to_owned(), format!("`{name}`")];
@@ -1228,7 +1229,7 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
                 format!("`--{option}`"),
                 format!("`{value}`"),
             ];
-            let actual = parse_call(target, &call(&[(&option, &value)])).map(|_| ());
+            let actual = parse_call_options(target, &call(&[(&option, &value)])).map(|_| ());
             (
                 actual,
                 CallError::UnknownOption {
@@ -1286,9 +1287,9 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
         // parse is refused all the same.
         junk().prop_map(|value| {
             let parts = vec!["`--start-at`".to_owned(), format!("`{value}`")];
-            let start = Target::<TestStage>::Start;
+            let start = CallTarget::<TestStage>::Start;
             (
-                parse_call(start, &call(&[("start-at", &value)])).map(|_| ()),
+                parse_call_options(start, &call(&[("start-at", &value)])).map(|_| ()),
                 CallError::InvalidValue {
                     option: "start-at",
                     value,
@@ -1326,7 +1327,7 @@ proptest! {
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none, current_stage: None };
-        let content = at.map(|s| content(s, &cx));
+        let content = at.map(|s| step_content(s, &cx));
         let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
 
         let text = format_call_error(&error, next_commands, work_unit_number);
@@ -1657,7 +1658,7 @@ impl StageDefinition for BrokenStage {
         Ok(*cx.repo)
     }
 
-    fn derive_state(_: Target<Self>, _: &BrokenStep, state: RunState) -> RunState {
+    fn derive_state(_: CallTarget<Self>, _: &BrokenStep, state: RunState) -> RunState {
         state
     }
 }
@@ -1677,7 +1678,7 @@ fn a_step_that_is_not_built_is_refused() {
         current_stage: None,
     };
     assert_eq!(
-        answer_call(None, Target::Start, &call, &cx),
+        answer_call(None, CallTarget::Start, &call, &cx),
         Err(Refusal {
             text: not_built_text("broken", "not-built"),
             next_commands: Vec::new(),
@@ -1696,7 +1697,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
     // The definition of this step has a transition, which its content leaves
     // out.
     assert_eq!(
-        content(BrokenStep::NotBuilt, &cx),
+        step_content(BrokenStep::NotBuilt, &cx),
         StepContent {
             title: "not-built",
             texts: Vec::new(),
@@ -1730,7 +1731,7 @@ proptest! {
             commands_to_itself: &[],
         };
         let refusal =
-            answer_call(Some(at_accepting), Target::Step(BrokenStep::TakesWord), &call, &cx)
+            answer_call(Some(at_accepting), CallTarget::Step(BrokenStep::TakesWord), &call, &cx)
                 .unwrap_err();
 
         // We render the template with a marker as the call and split the text
@@ -1813,7 +1814,7 @@ fn stage_defects_panic() {
             Some(&reserved_name),
         ),
         // From this case on, each case asks for a content and gives
-        // `ToGated` as its initial step, which `content` does not read.
+        // `ToGated` as its initial step, which `step_content` does not read.
         (
             "a destination from which no step has a passing guard",
             BrokenStep::ToGated,
@@ -1883,7 +1884,7 @@ fn stage_defects_panic() {
         // The transition that fills `word` stands first. `Reply` of the test
         // stage has two such transitions in the other order, so a check that
         // depends on the order of the two commands fails here or there. The
-        // case expects the labels of both commands in `content`.
+        // case expects the labels of both commands in `step_content`.
         (
             "two transitions told apart by a value, the one with the value first",
             BrokenStep::ToGated,
@@ -1901,14 +1902,14 @@ fn stage_defects_panic() {
             current_stage: None,
         };
         // The closure only reads the context, which a panic leaves as it was.
-        // It returns the labels of the commands that `content` answers,
+        // It returns the labels of the commands that `step_content` answers,
         // which only a case that expects no defect reads.
         let outcome = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
-                let _ = answer_call(None, Target::Start, &RunState::default(), &cx);
+                let _ = answer_call(None, CallTarget::Start, &RunState::default(), &cx);
                 Vec::new()
             }
-            Some(s) => content(s, &cx)
+            Some(s) => step_content(s, &cx)
                 .next_commands
                 .iter()
                 .map(|c| c.label)
@@ -1938,9 +1939,9 @@ fn state_of_call(
     recorded: RunState,
     options: &[(&str, &str)],
 ) -> RunState {
-    let t = Target::<TestStage>::Step(step);
-    let call = parse_call(t, &call(options)).expect("a test sends a valid call");
-    call_state(t, repo, recorded, call)
+    let t = CallTarget::<TestStage>::Step(step);
+    let call = parse_call_options(t, &call(options)).expect("a test sends a valid call");
+    run_state_for_call(t, repo, recorded, call)
 }
 
 proptest! {
@@ -2018,14 +2019,15 @@ proptest! {
         if let Some(s) = &selection {
             options.push(("selection", s.as_str()));
         }
-        let named = parse_call::<TestStage>(Target::Start, &call(&options))
+        let named = parse_call_options::<TestStage>(CallTarget::Start, &call(&options))
             .expect("a test sends a valid call");
-        // The first three assertions pin that `call_state` drops the kept
+        // The first three assertions pin that `run_state_for_call` drops the kept
         // work item, choices and step shown last at `start`. The other four
         // pin that the test stage derives nothing there, also from the
         // options that the call names. A selection comes back as the call
         // gave it, also the empty text and a text with a space at an end.
-        let started = call_state::<TestStage>(Target::Start, &repo, kept.clone(), named);
+        let started =
+            run_state_for_call::<TestStage>(CallTarget::Start, &repo, kept.clone(), named);
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);
         prop_assert_eq!(started.get(&LAST_SHOWN), None);
@@ -2035,9 +2037,9 @@ proptest! {
         prop_assert_eq!(started.get(&APPROVED), None);
         // A call of `start` without options parses, and sees no value of any
         // key, so a derivation of any of them at `start` fails the property.
-        let empty = parse_call::<TestStage>(Target::Start, &call(&[]))
+        let empty = parse_call_options::<TestStage>(CallTarget::Start, &call(&[]))
             .expect("`start` takes a call without options");
-        let bare = call_state::<TestStage>(Target::Start, &repo, kept, empty);
+        let bare = run_state_for_call::<TestStage>(CallTarget::Start, &repo, kept, empty);
         prop_assert_eq!(bare.get(&WORK_ITEM), None);
         prop_assert_eq!(bare.get(&START_AT), None);
         prop_assert_eq!(bare.get(&SELECTION), None);

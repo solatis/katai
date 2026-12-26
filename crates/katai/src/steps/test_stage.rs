@@ -14,9 +14,9 @@
 use askama::Template;
 
 use super::{
-    CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration, Parameter, PerWorkItem,
-    Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey, StateScope, StepDefinition,
-    StepTexts, StepTransition, Target, WorkUnitUpdate, format_current_stage,
+    CallTarget, CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration, Parameter,
+    PerWorkItem, Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey, StateScope,
+    StepDefinition, StepTexts, StepTransition, WorkUnitUpdate, format_current_stage,
     format_missing_setting, render_text, step_named,
 };
 use crate::adapter::Capability;
@@ -358,7 +358,7 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
 /// the run has no work item.
 fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
     // Each step whose text names the work item requires the option, so a
-    // call without it fails in `parse_call`.
+    // call without it fails in `parse_call_options`.
     cx.state
         .get(&WORK_ITEM)
         .expect("a step whose text names the work item requires it")
@@ -714,13 +714,13 @@ impl StageDefinition for TestStage {
     /// Keeps the call's choice under the call's work item for a call of a
     /// step, and records `Preview` or `Show` as the step shown last for the
     /// work item. A call of `start` gets nothing derived.
-    fn derive_state(t: Target<Self>, _repo: &RepoState, mut state: RunState) -> RunState {
+    fn derive_state(t: CallTarget<Self>, _repo: &RepoState, mut state: RunState) -> RunState {
         match t {
             // A real stage derives the values per work item again from the
             // unit's files here. The test stage reads no files, so it has
             // nothing to derive.
-            Target::Start => {}
-            Target::Step(s) => {
+            CallTarget::Start => {}
+            CallTarget::Step(s) => {
                 // The two blocks below each derive one value, and neither
                 // reads what the other wrote, so their order is free.
                 let work_item = state.get(&WORK_ITEM).cloned();
