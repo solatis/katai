@@ -1593,8 +1593,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     // The session holds a unit with an open run and no brief, and starts in an
     // archived unit with an open run of another stage. So the start writes every
     // event that a start in a named unit can write, except the finish of a unit
-    // whose work is done. It writes them into the two logs in a known order,
-    // first all into the log of the unit that it leaves.
+    // whose work is done.
     //
     // 1. We make the two units and keep the files as they were before the
     //    start.
@@ -1644,6 +1643,8 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
             line["kind"].as_str().unwrap().to_owned()
         })
         .collect();
+    // The start writes all its events in the unit that it leaves before the first
+    // one in the unit that it takes. So a cut of this list is what a crash leaves.
     assert_eq!(
         kinds,
         [
