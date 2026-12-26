@@ -68,8 +68,10 @@ pub struct StageCall<S: StageDefinition> {
 }
 
 /// Why a call of a stage got no step.
+// The test that reads the error of an artifact runs on Unix alone, so nothing
+// reads that field in the tests on Windows.
 #[cfg_attr(
-    not(test),
+    any(not(test), not(unix)),
     expect(dead_code, reason = "no command prints why a call got no step yet")
 )]
 #[derive(Debug)]
