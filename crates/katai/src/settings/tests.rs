@@ -537,6 +537,9 @@ fn drawn_file() -> impl Strategy<Value = DrawnFile> {
 }
 
 // The read
+//
+// What a read finds in a file without a mistake is checked together with the
+// change, below.
 
 /// The keys of the section `server` as an error lists them.
 const SERVER_KEY_NAMES: [&str; 3] = ["server.bind", "server.public_url", "server.hosts"];
@@ -684,6 +687,119 @@ proptest! {
         let expected = ParseError::HostListedTwice { name: host(name), line: last + 1 };
         prop_assert_eq!(error, expected);
     }
+
+    #[test]
+    fn a_wrong_value_an_unknown_key_and_a_host_listed_twice_are_each_refused_with_its_line(
+        file in drawn_file(),
+        // The line that gets a wrong value, and which of the values that its
+        // key refuses.
+        target in any::<Index>(),
+        wrong in any::<Index>(),
+        // The name of the unknown key, and the place that it goes to.
+        name in "[a-z]{3,10}".prop_filter("a known name", |n| {
+            // The pattern has no `_`, so it never draws `public_url`.
+            let known = ["server", "bind", "hosts", "models", "model", "effort"];
+            !known.iter().chain(&AGENT_WORDS).chain(&ROLE_WORDS).any(|k| k == n)
+        }),
+        place in any::<Index>(),
+        // The host that is listed a second time.
+        twice in any::<Index>(),
+    ) {
+        // Each step puts its mistake into a copy of these lines, so the text
+        // that is read holds one mistake.
+        let Layout { lines, server, bind, public_url, hosts, models, agents, roles } = file.lines();
+
+        // A value that is none of its key's kind is refused with the key, the
+        // line of the value and the value's text, and the error is one line.
+
+        // Each entry of `targets` is a line that holds a value: the key, the
+        // line, the text of the line up to the value, and the values that the
+        // key refuses.
+        let server_lines = [
+            bind.map(|l| ("server.bind".to_owned(), l, "  bind: ", vec!["yes", "localhost:5282", "127.0.0.1"])),
+            // `http://./` is a URL whose host names no host.
+            public_url.map(|l| ("server.public_url".to_owned(), l, "  public_url: ", vec!["12", "ftp://x.example", "x.example", "http://./"])),
+        ];
+        let host_lines = hosts.iter().map(|&l| ("server.hosts".to_owned(), l, "    - ", vec!["katai.lan:8080", "a/b", "a b"]));
+        let model_lines = roles.iter().map(|r| (format!("{}.model", r.path), r.model, "      model: ", NO_SINGLE_WORD.to_vec()));
+        let effort_lines = roles.iter().filter_map(|r| {
+            let wrongs = [&["hgih"], &NO_SINGLE_WORD[..]].concat();
+            r.effort.map(|l| (format!("{}.effort", r.path), l, "      effort: ", wrongs))
+        });
+        let targets: Vec<_> = server_lines
+            .into_iter()
+            .flatten()
+            .chain(host_lines)
+            .chain(model_lines)
+            .chain(effort_lines)
+            .collect();
+        // A file that names no value has no line for this step.
+        if !targets.is_empty() {
+            let (key, line, indent, wrongs) = target.get(&targets);
+            let found = *wrong.get(wrongs);
+            let mut changed = lines.clone();
+            changed[line - 1] = format!("{indent}{found}");
+
+            let error = parse_user_settings(&file.join(&changed)).unwrap_err();
+
+            let shown = error.to_string();
+            prop_assert!(shown.contains(key));
+            prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
+            // What the key takes is wording, so `expected` is not compared.
+            let ParseError::WrongValue { key: named, line: at, found: got, .. } = error else {
+                panic!("got {error:?}");
+            };
+            prop_assert_eq!((&named, at, got.as_str()), (key, *line, found));
+        }
+
+        // A key that the program does not know is refused with its name, its
+        // line and the keys that belong there, at the top of the file and
+        // inside each section.
+
+        // Each entry of `places` is a place that a key can go to: the line
+        // that the key goes below, its indentation, its path up to its name,
+        // and the keys that the error lists.
+        let top = (file.top_comments, "", String::new(), vec!["server".to_owned(), "models".to_owned()]);
+        let places: Vec<_> = [
+            Some(top),
+            server.map(|l| (l, "  ", "server.".to_owned(), SERVER_KEY_NAMES.map(str::to_owned).to_vec())),
+            models.map(|l| (l, "  ", "models.".to_owned(), AGENT_KEY_NAMES.map(str::to_owned).to_vec())),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(agents.iter().map(|(agent, l)| {
+            let path = format!("models.{agent}");
+            (*l, "    ", format!("{path}."), names_below(&path, &ROLE_WORDS))
+        }))
+        .chain(roles.iter().map(|r| {
+            (r.line, "      ", format!("{}.", r.path), names_below(&r.path, &["model", "effort"]))
+        }))
+        .collect();
+        let (at, indent, path, known_keys) = place.get(&places).clone();
+        let key = format!("{path}{name}");
+        let mut changed = lines.clone();
+        changed.insert(at, format!("{indent}{name}: x"));
+
+        let error = parse_user_settings(&file.join(&changed)).unwrap_err();
+
+        prop_assert!(error.to_string().contains(&key));
+        // The key went on the line below line `at`.
+        prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known_keys });
+
+        // A host name that is listed a second time is refused with the line of
+        // the second entry, also where the two entries differ in case. A file
+        // without a host has no entry for this step.
+        if let Some(&last) = hosts.last() {
+            let listed = &twice.get(file.hosts()).name;
+            let mut changed = lines.clone();
+            changed.insert(last, format!("    - {}", listed.to_uppercase()));
+
+            let error = parse_user_settings(&file.join(&changed)).unwrap_err();
+
+            let expected = ParseError::HostListedTwice { name: host(listed), line: last + 1 };
+            prop_assert_eq!(error, expected);
+        }
+    }
 }
 
 fn host(name: &str) -> HostName {
@@ -730,7 +846,7 @@ fn read_settings_names_nothing_for_a_file_without_a_value() {
 }
 
 /// A file is refused with the error and the line of its row, in one line that
-/// names the file. The properties above draw none of these faults.
+/// names the file. No property above draws one of these faults.
 #[test]
 fn read_settings_refuses_a_file_of_the_wrong_form() {
     let not_yaml_at = |line| ParseError::NotYaml {
@@ -1118,14 +1234,27 @@ fn comments_of(text: &str) -> Vec<&str> {
 }
 
 proptest! {
-    /// After a change, the text names each new value and each value that
-    /// the change left out, and a read of the text gives the settings that
-    /// the change returned. The text keeps its line ends and every comment,
-    /// except those that go with a removed value.
+    /// A read finds the values that the file names, however the file
+    /// spells them: in block or flow style, with or without quotes, a host
+    /// name with capitals or a dot at its end, and a key without a value as
+    /// no value. A file that names no address binds 127.0.0.1:5282. After a
+    /// change, the text names each new value and each value that the change
+    /// left out, and a read of the text gives the settings that the change
+    /// returned. The text keeps its line ends and every comment, except
+    /// those that go with a removed value.
     #[test]
-    fn a_changed_text_reads_as_the_new_settings((file, drawn) in drawn_file_and_change()) {
+    fn a_read_finds_what_the_file_names_and_a_changed_text_reads_as_the_new_settings(
+        (file, drawn) in drawn_file_and_change(),
+    ) {
         for text in [file.text(), file.flow_text()] {
             let read = parse_user_settings(&text).unwrap();
+
+            // The read finds what the file names, in block and in flow style.
+            let expected = (file.bind(), file.public_url(), file.host_names(), file.plain_roles());
+            prop_assert_eq!(plain_settings_of(&read), expected);
+            // A file that names no address binds the default of ADR-7.
+            let default = SocketAddr::from(([127, 0, 0, 1], 5282));
+            prop_assert_eq!(read.bind_or_default(), file.bind().unwrap_or(default));
 
             let outcome = patch_user_text(&text, &drawn.change(&file, &read)).unwrap();
 
