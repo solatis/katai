@@ -280,7 +280,7 @@ enum ExpectedRun {
     clippy::too_many_lines,
     reason = "one table holds a case per way in which a run ends"
 )]
-fn a_run_returns_the_output_or_its_reason() {
+fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let here = tmp.path();
@@ -288,7 +288,10 @@ fn a_run_returns_the_output_or_its_reason() {
     let missing_git = Git {
         program: missing.clone(),
     };
+
+    // Each row is a run of git and the way in which it ends.
     let rows = [
+        // A run that succeeds returns what git printed.
         (
             "a version",
             &git,
@@ -328,6 +331,21 @@ fn a_run_returns_the_output_or_its_reason() {
             &["-c", "alias.long=!head -c 1000000 /dev/zero", "long"],
             ExpectedRun::PrintsBytes(1_000_000),
         ),
+        (
+            "the three variables that every run of git gets",
+            &git,
+            here,
+            // No row shows the six variables that `GIT_VARIABLES` removes,
+            // because they would have to be set for the whole test process.
+            &[
+                "-c",
+                "alias.variables=!echo $GIT_TERMINAL_PROMPT $GIT_OPTIONAL_LOCKS $LC_ALL",
+                "variables",
+            ],
+            ExpectedRun::Prints("0 0 C\n"),
+        ),
+        // A run that ends with a failure gives its exit code and one line
+        // that says why.
         (
             "a folder of no repository",
             &git,
@@ -414,6 +432,7 @@ fn a_run_returns_the_output_or_its_reason() {
             &["-c", "alias.fails=!exit 3 #", "fails", "a\nb"],
             ExpectedRun::Exits(3, None),
         ),
+        // A run that the system does not start.
         (
             "a program that is not there",
             &missing_git,
@@ -457,6 +476,25 @@ fn a_run_returns_the_output_or_its_reason() {
             (got, _) => panic!("{name}: got {got:?}"),
         }
     }
+
+    // A run through `run_program` changes the variables that it names, here
+    // one that it sets and one that it removes. cargo sets the removed one
+    // for every test, so the test changes nothing of its own process.
+    let removed = "CARGO_MANIFEST_DIR";
+    assert!(env::var_os(removed).is_some());
+    let named = run_program(&Invocation {
+        program: &git.program,
+        arguments: &[
+            "-c",
+            "alias.variables=!echo ${KATAI_TEST_SET-unset} ${CARGO_MANIFEST_DIR-unset}",
+            "variables",
+        ],
+        folder: here,
+        variables: &[("KATAI_TEST_SET", Some("given")), (removed, None)],
+        timeout: AMPLE_TIMEOUT,
+    })
+    .unwrap();
+    assert_eq!(String::from_utf8(named).unwrap(), "given unset\n");
 }
 
 #[test]
