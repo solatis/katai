@@ -1,9 +1,10 @@
-//! The end-to-end tests of katai: each runs the built binary on a temporary
-//! home, as a user does.
+//! The end-to-end tests of katai: each runs the built binary as a user does,
+//! on a temporary home or, without one, in the folders of the system below a
+//! temporary home folder of the user.
 
 use std::fs;
 use std::io::{self, BufRead as _, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
 use tempfile::TempDir;
@@ -12,26 +13,99 @@ use tempfile::TempDir;
 /// that the system picks a free port.
 const BIND_ANY_PORT: &str = "server:\n  bind: 127.0.0.1:0\n";
 
-/// Makes a home in a temporary folder whose settings bind
-/// `BIND_ANY_PORT`, and returns the folder.
-fn a_home() -> TempDir {
-    let home = TempDir::new().unwrap();
-    fs::write(home.path().join("config.yaml"), BIND_ANY_PORT).unwrap();
-    home
+/// Returns settings that bind as `BIND_ANY_PORT` does and name `public_url`.
+/// A server prints its public URL in place of the address that it bound, so
+/// the line that it prints tells a test which settings file it read.
+fn settings_with_public_url(public_url: &str) -> String {
+    format!("server:\n  bind: 127.0.0.1:0\n  public_url: {public_url}\n")
+}
+
+/// A home that `a_home` made. Its temporary folder is removed when the value
+/// drops.
+struct Home {
+    path: PathBuf,
+    /// Kept only for its drop, which removes the folder.
+    _temporary_folder: TempDir,
+}
+
+impl Home {
+    /// Returns the folder that `--home` names.
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// Returns the home folder of the user as whom a command with `--home home`
+/// runs: the folder `user` that `a_home` made beside `home`. It lies outside
+/// `home`, so a list of the files of `home` does not show it.
+fn user_home_beside(home: &Path) -> PathBuf {
+    home.with_file_name("user")
+}
+
+/// Makes a temporary folder with a home whose settings bind `BIND_ANY_PORT`
+/// and, beside it, the empty home folder of a user. Returns the home.
+fn a_home() -> Home {
+    let temporary_folder = TempDir::new().unwrap();
+    let path = temporary_folder.path().join("home");
+    fs::create_dir(&path).unwrap();
+    fs::create_dir(user_home_beside(&path)).unwrap();
+    fs::write(path.join("config.yaml"), BIND_ANY_PORT).unwrap();
+    Home {
+        path,
+        _temporary_folder: temporary_folder,
+    }
 }
 
 /// The variables in which each agent gives a command its session's id.
 const CLAUDE_CODE_SESSION: &str = "CLAUDE_CODE_SESSION_ID";
 const CODEX_SESSION: &str = "CODEX_SESSION_ID";
 
-/// Returns the command that runs the built `katai` with `--home home` and
-/// `args`, outside any session of an agent.
-fn katai_command(home: &Path, args: &[&str]) -> Command {
+/// The variables by which Linux names a folder of the system. The crate
+/// `directories`, which katai asks for these folders, takes each one that is
+/// set in place of a folder below `HOME`. The list holds all that the crate
+/// reads, whichever of the folders katai uses.
+const XDG_FOLDER_VARIABLES: [&str; 6] = [
+    "XDG_BIN_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_STATE_HOME",
+];
+
+/// Returns the command that runs the built `katai` as a user whose home
+/// folder is `user_home`, outside any session of an agent, and with no home
+/// and no settings file that a variable names. On Windows the user stays the
+/// one who runs the tests.
+fn katai_of_user(user_home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_katai"));
-    c.arg("--home").arg(home).args(args);
     // The tests may themselves run in a session of an agent, whose variable
     // the command would inherit.
     c.env_remove(CLAUDE_CODE_SESSION).env_remove(CODEX_SESSION);
+    // The shell of the user who runs the tests can export a home of katai or
+    // a settings file.
+    c.env_remove("KATAI_HOME").env_remove("KATAI_CONFIG");
+    // katai asks the crate `directories` for the folders of the system. On
+    // every system but Windows the crate takes them from these variables. On
+    // Windows it asks the system, and no variable moves the folders.
+    if cfg!(not(windows)) {
+        c.env("HOME", user_home);
+        for variable in XDG_FOLDER_VARIABLES {
+            c.env_remove(variable);
+        }
+    }
+    c
+}
+
+/// Returns the command that runs the built `katai` with `--home home` and
+/// `args`, as `katai_of_user` does, for the user whose home folder `a_home`
+/// made beside `home`. A command that passes over `--home` by a mistake in
+/// katai then writes into the folders of the system below that home folder,
+/// and not into those of the user who runs the tests. On Windows only
+/// `--home` keeps a command out of them.
+fn katai_command(home: &Path, args: &[&str]) -> Command {
+    let mut c = katai_of_user(&user_home_beside(home));
+    c.arg("--home").arg(home).args(args);
     c
 }
 
@@ -86,11 +160,11 @@ impl Drop for RunningServer {
     }
 }
 
-/// Starts the built `katai serve` with `--home home` as a child, reads the
+/// Starts `serve`, a command that runs `katai serve`, as a child, reads the
 /// address that it prints on its first line of stdout, and returns the
 /// running server and that address.
-fn start_server(home: &Path) -> (RunningServer, String) {
-    let child = katai_command(home, &["serve"])
+fn start(mut serve: Command) -> (RunningServer, String) {
+    let child = serve
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -103,14 +177,22 @@ fn start_server(home: &Path) -> (RunningServer, String) {
     (server, printed.trim_end().to_owned())
 }
 
+/// Starts the built `katai serve` with `--home home`, as `start` does.
+fn start_server(home: &Path) -> (RunningServer, String) {
+    start(katai_command(home, &["serve"]))
+}
+
 #[test]
-fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
-    // One home sees a status before any server, a server, a second server that
-    // is refused, statuses with and without a session, and a mistyped command.
+fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reaches_the_server() {
+    // One home sees a status before any server, a server that starts in it
+    // although the variables name another home, a second server that is
+    // refused, statuses with and without a session, and a mistyped command.
     //
     // 1. We run `katai status` before any server ran, and it fails with its
     //    one line (ADR-7).
-    // 2. We start `katai serve` and read the address that it prints.
+    // 2. We start `katai serve` and read the address that it prints. The
+    //    variables `KATAI_HOME` and `KATAI_CONFIG` name another home, and
+    //    `--home` wins over both.
     // 3. A second `katai serve` on the same home fails with its one line.
     // 4. `katai status` reaches the first server at the record's address,
     //    because the settings name port 0. The environment names a proxy,
@@ -136,7 +218,23 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     assert!(refused.stdout.is_empty(), "{refused:?}");
 
     // 2. start the server
-    let (_server, printed) = start_server(home.path());
+    // The variables name another home and its settings file, as the shell of
+    // a user can export them. A server that read that file would print its
+    // public URL, so the bound address shows that `--home` wins over both
+    // variables.
+    let other_home = user_home_beside(home.path()).join("other");
+    let other_settings = other_home.join("config.yaml");
+    fs::create_dir(&other_home).unwrap();
+    fs::write(
+        &other_settings,
+        settings_with_public_url("https://other.example"),
+    )
+    .unwrap();
+    let mut serve = katai_command(home.path(), &["serve"]);
+    serve
+        .env("KATAI_HOME", &other_home)
+        .env("KATAI_CONFIG", &other_settings);
+    let (_server, printed) = start(serve);
     assert!(printed.starts_with("http://127.0.0.1:"), "{printed}");
 
     // 3. refuse a second server
@@ -201,6 +299,46 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     // 9. a mistyped command
     let mistyped = katai(home.path(), &[], &["stauts"]);
     assert!(failed_in_the_parser(&mistyped), "{mistyped:?}");
+}
+
+// The test knows the folders of Linux and macOS only. On Windows no variable
+// moves the folders, so the server of this test would write into those of the
+// user who runs it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn serve_without_a_home_reads_its_settings_and_writes_its_record_in_the_folders_of_the_system() {
+    // The folders of the system that katai keeps its data and its settings
+    // file in, below the home folder of the user.
+    let (data, settings) = if cfg!(target_os = "macos") {
+        ("Library/Application Support", "Library/Preferences")
+    } else {
+        (".local/share", ".config")
+    };
+    let user_home = TempDir::new().unwrap();
+    let data_folder = user_home.path().join(data).join("katai");
+    let settings_folder = user_home.path().join(settings).join("katai");
+
+    // The user's settings file names a public URL beside port 0.
+    fs::create_dir_all(&settings_folder).unwrap();
+    fs::write(
+        settings_folder.join("config.yaml"),
+        settings_with_public_url("https://katai.example"),
+    )
+    .unwrap();
+
+    // No option and no variable names a home, so the server asks the system
+    // for its folders. It prints the public URL in place of the address that
+    // it bound, so it read the settings file there.
+    let mut serve = katai_of_user(user_home.path());
+    serve.arg("serve");
+    let (server, printed) = start(serve);
+    assert_eq!(printed, "https://katai.example/");
+
+    // The record in the data folder of the system is the one that this
+    // server wrote.
+    let record = fs::read(data_folder.join("server.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    assert_eq!(record["process_id"], server.child.id());
 }
 
 /// Runs git with `args` in `folder`. A repository that the environment of the
