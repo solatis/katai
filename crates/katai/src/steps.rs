@@ -27,7 +27,7 @@ use std::fmt;
 use askama::Template;
 
 use crate::adapter::Capabilities;
-use crate::event::{BriefStatus, LessonsStatus, StepCall, WorkItems};
+use crate::event::{BriefStatus, LessonsStatus, StepCall, StepInvoked, WorkItems};
 use crate::slug::Slug;
 use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
 use crate::state::WorkUnit;
@@ -40,7 +40,7 @@ use crate::workflow::WorkflowStage;
 pub mod format;
 pub mod test_stage;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 // The run state and its keys
 
@@ -347,6 +347,30 @@ impl fmt::Display for RecordedValueError {
 }
 
 impl Error for RecordedValueError {}
+
+/// Why the step that an event recorded cannot be read back for a stage, as
+/// after an update of katai that renamed a step or a value.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RecordedStepError {
+    /// The stage has no step of this name.
+    UnknownStep { stage: &'static str, name: String },
+    /// A value of the step cannot be read back.
+    RecordedValue(RecordedValueError),
+}
+
+impl fmt::Display for RecordedStepError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownStep { stage, name } => write!(
+                f,
+                "the stage `{stage}` has no step `{name}`, at which the run is recorded"
+            ),
+            Self::RecordedValue(e) => e.fmt(f),
+        }
+    }
+}
+
+impl Error for RecordedStepError {}
 
 /// A defect of a stage's definition, which the step engine finds while it
 /// answers a call or reads a recorded run state back. The engine then
@@ -774,7 +798,7 @@ pub struct StepNotBuiltTemplate<'a> {
     pub step: &'a str,
 }
 
-/// The text of the refusal of a `start` in a finished unit, which every stage
+/// The text of the refusal of a call in a finished unit, which every stage
 /// shares.
 #[derive(Template)]
 #[template(path = "shared/refusals/work-unit-finished.md")]
@@ -787,6 +811,15 @@ pub struct WorkUnitFinishedTemplate {
 #[derive(Template)]
 #[template(path = "shared/refusals/setup-work-unit.md")]
 pub struct SetupWorkUnitTemplate {
+    pub work_unit_number: u32,
+}
+
+/// The text of the refusal of a call of a step in a unit where no unfinished
+/// run of the stage is at a step, which every stage shares.
+#[derive(Template)]
+#[template(path = "shared/refusals/no-unfinished-run.md")]
+pub struct NoUnfinishedRunTemplate<'a> {
+    pub stage: &'a str,
     pub work_unit_number: u32,
 }
 
@@ -985,6 +1018,26 @@ pub fn parse_run_state<S: StageDefinition>(
         }
     }
     Ok(state)
+}
+
+/// Reads the step of stage `S` that the event `e` recorded back, and returns it
+/// with the run state that it was printed with. That state has the values of
+/// both scopes. Fails with `UnknownStep` for a step that `S` lacks, and with
+/// `RecordedValue` as `parse_run_state` fails.
+///
+/// # Panics
+///
+/// Panics as `parse_run_state` does.
+pub fn parse_recorded_step<S: StageDefinition>(
+    e: &StepInvoked,
+) -> Result<(S::Step, RunState), RecordedStepError> {
+    let step = step_named::<S>(&e.step).ok_or_else(|| RecordedStepError::UnknownStep {
+        stage: S::NAME,
+        name: e.step.clone(),
+    })?;
+    let state = parse_run_state::<S>(&e.run_values, &e.step_values)
+        .map_err(RecordedStepError::RecordedValue)?;
+    Ok((step, state))
 }
 
 /// Returns step `s` where its guard passes for the context, and else the

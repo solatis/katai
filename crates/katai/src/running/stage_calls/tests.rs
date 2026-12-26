@@ -1,6 +1,6 @@
-//! The tests of the calls of a stage. Each runs `RunningLogs::start_stage` on
+//! The tests of the calls of a stage. Each runs `RunningLogs::call_stage` on
 //! real logs in a temporary data folder. The starts are of the test stage and
-//! of `PlainStage`.
+//! of `PlainStage`, and the calls of a step are of the test stage.
 
 use super::super::tests::{an_origin, started};
 use super::*;
@@ -13,8 +13,13 @@ use crate::folders::work_unit_log_path;
 use crate::running::messages::join_all_tasks;
 use crate::stage_settings::{LayeredSettings, SettingDefinition};
 use crate::state::tests::CASES_ON_DISK;
+use crate::steps::format::format_unreadable_run;
 use crate::steps::test_stage::{NoWorkItemTemplate, RepoState, TestStage, TestStep};
-use crate::steps::{Parameter, StepDefinition, StepTexts, format_current_stage};
+use crate::steps::tests::{milestone_order_given, next_section, read_command};
+use crate::steps::{
+    CallNotOfferedTemplate, Parameter, RecordedValueError, StepDefinition, StepNotBuiltTemplate,
+    StepTexts, format_current_stage, step_named,
+};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::workflow::WorkflowStage;
 use proptest::prelude::*;
@@ -125,6 +130,7 @@ fn a_start<S: StageDefinition>(
     StageCall {
         main_checkout: checkout_path_of(&format!("/src/{repository}")),
         work_unit_number: number,
+        target: "start".to_owned(),
         options: Vec::new(),
         repo,
         work_items_with_passing_checks: BTreeSet::new(),
@@ -135,6 +141,24 @@ fn a_start<S: StageDefinition>(
         repository_full_name: FULL_NAME.to_owned(),
         ownership: Ownership::Own,
         at: a_time(),
+    }
+}
+
+/// Returns the call of `target`, a step of the test stage or `start`, by the
+/// session `session` in the unit `number` of `feed`, with `options`.
+fn a_step_call(
+    session: &str,
+    number: Option<u32>,
+    target: &str,
+    options: &[(&str, &str)],
+) -> StageCall<TestStage> {
+    StageCall {
+        target: target.to_owned(),
+        options: options
+            .iter()
+            .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+            .collect(),
+        ..a_start("feed", session, number, repo_state(&["a"]))
     }
 }
 
@@ -275,7 +299,7 @@ impl DrawnStage {
             Self::Test => {
                 let c = a_start::<TestStage>(repository, session, number, repo_state(&["a"]));
                 let options = sent.run_values(self).into_iter().collect();
-                logs.start_stage(StageCall {
+                logs.call_stage(StageCall {
                     options,
                     ..sent.put_into(c)
                 })
@@ -283,11 +307,11 @@ impl DrawnStage {
             }
             Self::Later => {
                 let c = a_start::<Later>(repository, session, number, only);
-                logs.start_stage(sent.put_into(c)).await
+                logs.call_stage(sent.put_into(c)).await
             }
             Self::Setup => {
                 let c = a_start::<Setup>(repository, session, number, only);
-                logs.start_stage(sent.put_into(c)).await
+                logs.call_stage(sent.put_into(c)).await
             }
         }
     }
@@ -530,8 +554,14 @@ fn check_called_unit(
     };
     prop_assert_eq!(open(after, false), others);
 
-    // The event of the step names the version of each artifact on the disk.
-    let named: Vec<_> = after
+    check_artifacts(after, artifact)
+}
+
+/// Checks that the latest event of a step in the unit `unit` names the version
+/// of each artifact on the disk. `artifact` is the text of the unit's one
+/// artifact, where it has one.
+fn check_artifacts(unit: &WorkUnit, artifact: Option<&String>) -> Result<(), TestCaseError> {
+    let named: Vec<_> = unit
         .artifact_manifest
         .values()
         .map(|f| f.sha256.clone())
@@ -554,6 +584,13 @@ fn check_origin(lines: &[String], session: &str) -> Result<(), TestCaseError> {
         prop_assert_eq!(&line["meta"]["folder"], FOLDER, "{}", l);
     }
     Ok(())
+}
+
+/// Writes `text` as the brief of the unit `u`, one of its artifacts.
+fn write_brief(data: &Path, u: &WorkUnitKey, text: &str) {
+    let path = work_unit_folder(data, u).join("artifacts/brief.md");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, text).unwrap();
 }
 
 /// Returns the lines of the log of the unit `u`, or none where it has no log.
@@ -628,9 +665,7 @@ proptest! {
             };
             let named = number.map(|n| key_of(s.repository, n)).filter(|u| keys.contains(u));
             if let Some(u) = named.as_ref().filter(|_| s.edits_artifact) {
-                let path = work_unit_folder(data, u).join("artifacts/brief.md");
-                fs::create_dir_all(path.parent().unwrap()).unwrap();
-                fs::write(&path, format!("text {i}")).unwrap();
+                write_brief(data, u, &format!("text {i}"));
                 artifacts.insert(u.clone(), format!("text {i}"));
             }
             let mut before = states_of(&rt, &logs, &keys);
@@ -742,6 +777,199 @@ async fn make_waiting_units(logs: &Arc<RunningLogs>) {
     give_statuses(logs, &key_of("feed", 3), GivenStatuses::Reviewed).await;
 }
 
+/// Records once more the step that the last run of the unit `u` is at, as
+/// `change` returns it.
+async fn append_changed_step(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    change: impl FnOnce(StepInvoked) -> StepInvoked,
+) {
+    let unit = logs.find_work_unit(u).await.unwrap();
+    let step = unit.runs.last().unwrap().current_step.clone().unwrap();
+    logs.append_work_unit(u, change(step), an_origin(), Vec::new())
+        .await
+        .unwrap();
+}
+
+/// Makes five more units of `feed`, each held by a session of its own, in which
+/// no run of the test stage goes on by a step. The run of unit 4 ended when
+/// another stage started there. The one of unit 5 was cut short before its first
+/// step. Unit 6 is at a step that the stage does not have, and unit 7 at one
+/// with a value that does not read back. Unit 8 is finished, and its step does
+/// not read back.
+async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
+    let start = async |s: DrawnStage, session: &str, number| {
+        s.start(logs, "feed", session, number).await.unwrap();
+    };
+    let to_a_step_of_no_stage = |s: StepInvoked| StepInvoked {
+        step: "gone".to_owned(),
+        ..s
+    };
+    start(DrawnStage::Test, "s4", None).await;
+    start(DrawnStage::Later, "s4", Some(4)).await;
+
+    let u = make_posted_unit(logs, "feed", "s5").await;
+    let run_started = RunStarted {
+        stage: TestStage::NAME.to_owned(),
+        checkout: resolved_path_of(CHECKOUT),
+    };
+    logs.append_work_unit(&u, run_started, an_origin(), Vec::new())
+        .await
+        .unwrap();
+
+    start(DrawnStage::Test, "s6", None).await;
+    append_changed_step(logs, &key_of("feed", 6), to_a_step_of_no_stage).await;
+    start(DrawnStage::Test, "s7", None).await;
+    append_changed_step(logs, &key_of("feed", 7), |s| StepInvoked {
+        run_values: BTreeMap::from([("choices".to_owned(), "a".to_owned())]),
+        ..s
+    })
+    .await;
+    start(DrawnStage::Test, "s8", None).await;
+    append_changed_step(logs, &key_of("feed", 8), to_a_step_of_no_stage).await;
+    let u = key_of("feed", 8);
+    logs.append_work_unit(&u, WorkUnitFinished {}, an_origin(), Vec::new())
+        .await
+        .unwrap();
+}
+
+/// Returns the text of the refusal of a call in the finished unit `number`.
+fn refused_in_finished(number: u32) -> String {
+    let text = render_text(&WorkUnitFinishedTemplate {
+        work_unit_number: number,
+    });
+    format!("{text}\n")
+}
+
+/// One call of the test stage that gets no step, with its name and the text
+/// that it gets.
+type RefusedCall = (&'static str, StageCall<TestStage>, String);
+
+/// Returns the calls of a step that get none, in the units of
+/// `make_waiting_units` and `make_units_without_a_step`.
+fn refused_step_calls() -> Vec<RefusedCall> {
+    let no_unfinished_run = |number| {
+        let text = render_text(&NoUnfinishedRunTemplate {
+            stage: "test",
+            work_unit_number: number,
+        });
+        format!("{text}\n")
+    };
+    // The run of unit 1 is at `List`, so an error shows its commands.
+    let cx = Context::<TestStage> {
+        repo: &repo_state(&["a"]),
+        state: &RunState::default(),
+        capabilities: &Capabilities::default(),
+        current_stage: None,
+    };
+    let next = content(TestStep::List, &cx).next;
+    let error = |e: CallError| format_call_error::<TestStage>(&e, &next, Some(1));
+    vec![
+        (
+            "a step without a unit, of a stage whose start makes one",
+            a_step_call("x", None, "list", &[]),
+            format_call_error::<TestStage>(
+                &CallError::MissingWorkUnit { stage: "test" },
+                &[],
+                None,
+            ),
+        ),
+        (
+            "a step that the stage does not have",
+            a_step_call("x", Some(1), "nothing", &[]),
+            error(CallError::UnknownStep {
+                stage: "test",
+                name: "nothing".to_owned(),
+            }),
+        ),
+        (
+            "a step without an option that it requires",
+            a_step_call("x", Some(1), "ask", &[]),
+            error(CallError::MissingOption {
+                option: "work-item",
+            }),
+        ),
+        (
+            "a start with an unknown option, in a unit with an open run",
+            a_step_call("x", Some(1), "start", &[("nothing", "v")]),
+            error(CallError::UnknownOption {
+                target: "start",
+                option: "nothing".to_owned(),
+                value: "v".to_owned(),
+            }),
+        ),
+        (
+            "a command of the run in a finished unit",
+            a_step_call("x", Some(2), "ask", &[("work-item", "a")]),
+            refused_in_finished(2),
+        ),
+        (
+            "a run that the start of another stage ended",
+            a_step_call("s4", Some(4), "list", &[]),
+            no_unfinished_run(4),
+        ),
+        (
+            "a run that was cut short before its first step",
+            a_step_call("s5", Some(5), "list", &[]),
+            no_unfinished_run(5),
+        ),
+        (
+            "a finished unit whose step does not read back",
+            a_step_call("s8", Some(8), "list", &[]),
+            refused_in_finished(8),
+        ),
+    ]
+}
+
+/// Checks the calls in the units 6 and 7 of `make_units_without_a_step`, whose
+/// runs are at a step that does not read back. Such a call writes nothing, and
+/// after the `start` that its text names, the run goes on.
+fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
+    let cases = [
+        (
+            6,
+            "s6",
+            RecordedStepError::UnknownStep {
+                stage: "test",
+                name: "gone".to_owned(),
+            },
+        ),
+        (
+            7,
+            "s7",
+            RecordedStepError::RecordedValue(RecordedValueError::InvalidValue {
+                stage: "test",
+                name: "choices",
+                text: "a".to_owned(),
+            }),
+        ),
+    ];
+    for (number, session, expected) in cases {
+        let before = files_below(data);
+        let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
+        let answer = rt.block_on(logs.call_stage(c));
+        let Err(StageCallError::UnreadableRun {
+            stage,
+            work_unit_number,
+            source,
+        }) = answer
+        else {
+            panic!("unit {number}: {answer:?}");
+        };
+        assert_eq!(source, expected);
+        assert_eq!(files_below(data), before);
+        let text = format_unreadable_run(stage, work_unit_number, &source);
+        let named = format!("`katai step test start --work-unit {number}`");
+        assert!(text.contains(&source.to_string()), "{text}");
+        assert!(text.contains(&named), "{text}");
+
+        rt.block_on(DrawnStage::Test.start(logs, "feed", session, Some(number)))
+            .unwrap();
+        let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
+        rt.block_on(logs.call_stage(c)).unwrap();
+    }
+}
+
 /// Returns the text with which the test stage refuses a unit that has no work
 /// item for it and waits for the stage `s`.
 fn refused_waiting_for(s: WorkflowStage) -> String {
@@ -756,24 +984,14 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
     format!("{no_work_item}\n\n{current_stage}\n")
 }
 
-#[test]
-fn a_call_that_gets_no_step_writes_nothing_on_disk() {
-    // A panic and an artifact with a wrong name give no text, so they follow the
-    // table. Each calling session holds a unit and keeps it, because no call
-    // changes a byte of the data folder.
-    let tmp = TempDir::new().unwrap();
-    let data = tmp.path();
-    let rt = Runtime::new().unwrap();
-    let (logs, _panicked) = started(&rt, data);
-    rt.block_on(make_waiting_units(&logs));
-
+/// Returns the starts that get no step, in the units of `make_waiting_units`.
+fn refused_starts() -> Vec<RefusedCall> {
     let unknown_option = CallError::UnknownOption {
         target: "start",
         option: "nothing".to_owned(),
         value: "v".to_owned(),
     };
-    // Each row is one call that gets no step, with the text that it gets.
-    let rows: Vec<(&str, StageCall<TestStage>, String)> = vec![
+    vec![
         (
             "a repository that katai has not seen, whose unit would have no work item",
             a_start("unseen", "x", None, repo_state(&[])),
@@ -801,12 +1019,7 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         (
             "a finished unit",
             a_start("feed", "x", Some(2), repo_state(&["a"])),
-            format!(
-                "{}\n",
-                render_text(&WorkUnitFinishedTemplate {
-                    work_unit_number: 2
-                })
-            ),
+            refused_in_finished(2),
         ),
         (
             "an option that `start` does not take",
@@ -816,10 +1029,24 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
             },
             format_call_error::<TestStage>(&unknown_option, &[], None),
         ),
-    ];
+    ]
+}
+
+#[test]
+fn a_call_that_gets_no_step_writes_nothing_on_disk() {
+    // A panic, an artifact with a wrong name and a run that does not read back
+    // give no text, so they follow the table. Each calling session holds a unit
+    // and keeps it, because no call changes a byte of the data folder.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+    rt.block_on(make_waiting_units(&logs));
+    rt.block_on(make_units_without_a_step(&logs));
+
     let before = files_below(data);
-    for (name, c, expected) in rows {
-        let answer = rt.block_on(logs.start_stage(c));
+    for (name, c, expected) in refused_starts().into_iter().chain(refused_step_calls()) {
+        let answer = rt.block_on(logs.call_stage(c));
         let Err(StageCallError::Refused { text }) = answer else {
             panic!("{name}: {answer:?}");
         };
@@ -829,9 +1056,7 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
 
     // A defect of the stage panics in the caller.
     let defective = a_start::<Setup>("feed", "x", None, PlainStep::Unlisted);
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        rt.block_on(logs.start_stage(defective))
-    }));
+    let outcome = catch_unwind(AssertUnwindSafe(|| rt.block_on(logs.call_stage(defective))));
     assert!(outcome.is_err(), "{outcome:?}");
     assert_eq!(files_below(data), before);
 
@@ -845,23 +1070,304 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         fs::create_dir_all(&artifacts).unwrap();
         fs::write(artifacts.join("a:b.md"), "text").unwrap();
         let before = files_below(data);
-        let c = a_start::<TestStage>("feed", "y", Some(1), repo_state(&["a"]));
-        let answer = rt.block_on(logs.start_stage(c));
-        assert!(
-            matches!(
-                answer,
-                Err(StageCallError::Artifact(ArtifactError::InvalidPath { .. }))
-            ),
-            "{answer:?}"
-        );
-        assert_eq!(files_below(data), before);
+        for c in [
+            a_step_call("y", Some(1), "start", &[]),
+            a_step_call("y", Some(1), "ask", &[("work-item", "a")]),
+        ] {
+            let answer = rt.block_on(logs.call_stage(c));
+            assert!(
+                matches!(
+                    answer,
+                    Err(StageCallError::Artifact(ArtifactError::InvalidPath { .. }))
+                ),
+                "{answer:?}"
+            );
+            assert_eq!(files_below(data), before);
+        }
         fs::remove_file(artifacts.join("a:b.md")).unwrap();
     }
+
+    check_unreadable_runs(&rt, &logs, data);
 
     // The queue still gives a call its turn after the panic and the errors.
     rt.block_on(DrawnStage::Test.start(&logs, "feed", "x", None))
         .unwrap();
     rt.block_on(join_all_tasks(logs.close()));
+}
+
+/// What happens to the answer of a call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum AnswerFate {
+    Arrives,
+    /// The answer is lost, so the session runs the call again.
+    Lost,
+    /// The answer is lost, and the server restarts before the call is run again.
+    LostInRestart,
+}
+
+/// One drawn turn of a run: which printed command the session takes, and what
+/// happens around the call.
+#[derive(Clone, Debug)]
+struct DrawnTurn {
+    command: Index,
+    /// Whether the test changes the brief before the call.
+    edits_artifact: bool,
+    /// Whether the order of the milestones is recorded before the call, where it
+    /// is missing.
+    records_setting: bool,
+    answer: AnswerFate,
+}
+
+fn drawn_turn() -> impl Strategy<Value = DrawnTurn> {
+    let answer = prop_oneof![
+        Just(AnswerFate::Arrives),
+        Just(AnswerFate::Lost),
+        Just(AnswerFate::LostInRestart),
+    ];
+    (any::<Index>(), any::<bool>(), any::<bool>(), answer).prop_map(
+        |(command, edits_artifact, records_setting, answer)| DrawnTurn {
+            command,
+            edits_artifact,
+            records_setting,
+            answer,
+        },
+    )
+}
+
+/// Returns the commands that `text` shows under "Next". No value in the texts of
+/// this test holds a line feed, so each entry is one line.
+fn commands_in(text: &str) -> Vec<String> {
+    next_section(text)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.strip_prefix("- ")?.split_once(": `"))
+        .map(|(_, c)| c.strip_suffix('`').unwrap().to_owned())
+        .collect()
+}
+
+/// A run of the test stage in unit 1 of `feed`, as the session `x` sees it.
+struct WalkedRun<'a> {
+    rt: &'a Runtime,
+    data: &'a Path,
+    logs: Arc<RunningLogs>,
+    work_items: &'a [&'a str],
+    /// Whether the repository gives the order of the milestones.
+    has_order: bool,
+    /// The text that the session read last.
+    text: String,
+    /// The step that the run is at.
+    step: String,
+    /// The text of the brief, where the test wrote one.
+    brief: Option<String>,
+}
+
+impl WalkedRun<'_> {
+    fn call(&self, c: &StepCall) -> Result<String, StageCallError> {
+        let settings = if self.has_order {
+            milestone_order_given()
+        } else {
+            LayeredSettings::default()
+        };
+        self.rt.block_on(self.logs.call_stage(StageCall {
+            target: c.target.clone(),
+            options: c.options.clone().into_iter().collect(),
+            repo: RepoState {
+                settings,
+                ..repo_state(self.work_items)
+            },
+            ..a_step_call("x", Some(1), "start", &[])
+        }))
+    }
+
+    /// Returns the step that the run is at, as its event holds it.
+    fn recorded_step(&self) -> StepInvoked {
+        let u = key_of("feed", 1);
+        let unit = self.rt.block_on(self.logs.find_work_unit(&u)).unwrap();
+        unit.runs.last().unwrap().current_step.clone().unwrap()
+    }
+
+    fn restart(&mut self) {
+        self.rt.block_on(join_all_tasks(self.logs.close()));
+        self.logs = started(self.rt, self.data).0;
+    }
+
+    /// Sends the printed command `c`, which leads to a step that is built, and
+    /// checks the text and the event.
+    fn take(&mut self, c: &StepCall) -> Result<(), TestCaseError> {
+        // The one command to itself of the test stage is that of `Ask` where the
+        // order of the milestones is missing. Its call is a repeat where the call
+        // that led to `Ask` had the same options, or where the order is recorded
+        // by now.
+        let is_repeat =
+            c.target == self.step && (*c == self.recorded_step().call || self.has_order);
+        let u = key_of("feed", 1);
+        let lines = log_lines(self.data, &u).len();
+        self.text = self.call(c).unwrap();
+        let added = log_lines(self.data, &u).len() - lines;
+        prop_assert_eq!(added, usize::from(!is_repeat));
+
+        let is_start = c.target == "start";
+        self.step = if is_start { "list" } else { &c.target }.to_owned();
+        let step = step_named::<TestStage>(&self.step).unwrap();
+        let title = format!("# test: {}\n", TestStage::definition(step).title);
+        prop_assert!(self.text.contains(&title), "{}", self.text);
+        prop_assert_eq!(self.text.starts_with(&title), !is_start);
+        if !is_repeat {
+            let recorded = self.recorded_step();
+            prop_assert_eq!(&recorded.step, &self.step);
+            prop_assert_eq!(&recorded.call, c);
+            prop_assert_eq!(recorded.with_frame, is_start);
+            let unit = self.rt.block_on(self.logs.find_work_unit(&u)).unwrap();
+            check_artifacts(&unit, self.brief.as_ref())?;
+        }
+        Ok(())
+    }
+
+    /// Sends calls of the run's step that disagree with the call that led there,
+    /// one with another work item and one without each option that the call can
+    /// leave out. Each is refused with the commands of the run.
+    fn check_disagreeing_calls(&self) -> Result<(), TestCaseError> {
+        let recorded = self.recorded_step();
+        if recorded.call.target == "start" {
+            return Ok(());
+        }
+        let mut other_work_item = recorded.call.clone();
+        other_work_item
+            .options
+            .insert("work-item".to_owned(), "other".to_owned());
+        let shortened = ["approved", "choice"].into_iter().filter_map(|name| {
+            let mut c = recorded.call.clone();
+            c.options.remove(name).map(|_| c)
+        });
+        let before = files_below(self.data);
+        for c in std::iter::once(other_work_item).chain(shortened) {
+            // The step printed this call, so the run answers it.
+            if recorded.commands_to_itself.contains(&c) {
+                continue;
+            }
+            let options = c.options.iter().map(|(n, v)| format!(" --{n} {v}"));
+            let shown = std::iter::once(c.target.clone()).chain(options);
+            let refusal = render_text(&CallNotOfferedTemplate {
+                stage: "test",
+                current_step: &self.step,
+                call: &shown.collect::<String>(),
+            });
+            let next = next_section(&self.text).unwrap_or_default();
+            let answer = self.call(&c);
+            let Err(StageCallError::Refused { text }) = answer else {
+                return Err(TestCaseError::fail(format!("{c:?}: {answer:?}")));
+            };
+            prop_assert_eq!(text, format!("{refusal}\n{next}"));
+            prop_assert_eq!(&files_below(self.data), &before);
+        }
+        Ok(())
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_run_goes_on_by_its_printed_commands_and_repeats_a_lost_answer_on_disk(
+        work_item_count in 1..=3usize,
+        has_order in any::<bool>(),
+        turns in prop::collection::vec(drawn_turn(), 0..=10),
+    ) {
+        // The session reads each command from the text that it got last. The
+        // drawn turns go anywhere, and the turns after them lead to `Report`,
+        // the last step.
+        //
+        // 1. We start the run.
+        // 2. In each turn we pick a printed command. After the drawn turns that is
+        //    the last one at `Reply`, where the owner approves, and the first one
+        //    at every other step. The step `Inspect` is not built, so a call of
+        //    it is refused and writes nothing.
+        // 3. We send the command.
+        // 4. Where the answer is lost, we send the same call again, also after a
+        //    restart, and get the same text. A `start` is not run again, because
+        //    it writes its step each time.
+        // 5. We send calls that disagree with the run.
+        // 6. At `Report` the unit has every status of finished work.
+        let work_items = &["a", "b", "c"][..work_item_count];
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let rt = Runtime::new().unwrap();
+        let (logs, _panicked) = started(&rt, data);
+
+        // 1. start the run
+        rt.block_on(DrawnStage::Test.start(&logs, "feed", "x", None)).unwrap();
+        let mut run = WalkedRun {
+            rt: &rt,
+            data,
+            logs,
+            work_items,
+            has_order,
+            text: String::new(),
+            step: "list".to_owned(),
+            brief: None,
+        };
+        run.take(&StepCall { target: "start".to_owned(), options: BTreeMap::new() })?;
+
+        // Each work item takes at most five turns on the way to `Report`.
+        for i in 0..=turns.len() + 5 * work_item_count {
+            // 2. pick a command
+            let commands = commands_in(&run.text);
+            let turn = turns.get(i);
+            let Some(command) = (match turn {
+                Some(t) if !commands.is_empty() => Some(t.command.get(&commands)),
+                _ if run.step == "reply" => commands.last(),
+                _ => commands.first(),
+            }) else {
+                break;
+            };
+            let (target, options) = read_command(command, Some(1), &Slug::parse("a").unwrap());
+            let c = StepCall { target, options: options.into_iter().collect() };
+            if c.target == "inspect" {
+                let before = files_below(data);
+                let answer = run.call(&c);
+                let text = render_text(&StepNotBuiltTemplate { stage: "test", step: "inspect" });
+                prop_assert!(
+                    matches!(&answer, Err(StageCallError::Refused { text: t }) if *t == format!("{text}\n")),
+                    "{:?}", answer
+                );
+                prop_assert_eq!(files_below(data), before);
+                continue;
+            }
+
+            // 3. send the command
+            if turn.is_some_and(|t| t.edits_artifact) {
+                let text = format!("text {i}");
+                write_brief(data, &key_of("feed", 1), &text);
+                run.brief = Some(text);
+            }
+            run.has_order |= turn.is_none_or(|t| t.records_setting);
+            run.take(&c)?;
+
+            // 4. repeat a lost answer
+            let fate = turn.map_or(AnswerFate::Arrives, |t| t.answer);
+            if fate != AnswerFate::Arrives && c.target != "start" {
+                if fate == AnswerFate::LostInRestart {
+                    run.restart();
+                }
+                let before = files_below(data);
+                prop_assert_eq!(&run.call(&c).unwrap(), &run.text);
+                prop_assert_eq!(files_below(data), before);
+            }
+
+            // 5. send calls that disagree
+            run.check_disagreeing_calls()?;
+        }
+
+        // 6. check the end
+        prop_assert_eq!(&run.step, "report");
+        let unit = rt.block_on(run.logs.find_work_unit(&key_of("feed", 1))).unwrap().summary();
+        let merged: Vec<_> = unit.work_items.iter().map(|w| (w.slug.as_str(), w.status)).collect();
+        let expected: Vec<_> = work_items.iter().map(|w| (*w, Some(WorkItemStatus::Merged))).collect();
+        prop_assert_eq!(merged, expected);
+        prop_assert_eq!(unit.brief_status, Some(BriefStatus::Planned));
+        prop_assert_eq!(unit.lessons_status, Some(LessonsStatus::Recorded));
+        rt.block_on(join_all_tasks(run.logs.close()));
+    }
 }
 
 /// What the crash test compares of a unit. A start that ran whole and one that

@@ -7,8 +7,8 @@
 use askama::Template;
 
 use super::{
-    CallError, Need, NextCommand, NextOption, OptionValue, Refusal, StageDefinition, StepContent,
-    format_shell_option, render_text, target_name,
+    CallError, Need, NextCommand, NextOption, OptionValue, RecordedStepError, Refusal,
+    StageDefinition, StepContent, format_shell_option, render_text, target_name,
 };
 
 /// Whose the repository is, which the frame tells the session.
@@ -231,9 +231,28 @@ struct InvalidWordTemplate<'a> {
     choices: &'a [&'a str],
 }
 
+#[derive(Template)]
+#[template(path = "shared/errors/unreadable-run.md")]
+struct UnreadableRunTemplate<'a> {
+    stage: &'a str,
+    work_unit_number: u32,
+    error: &'a RecordedStepError,
+}
+
+/// Returns the text for a call in the unit `work_unit_number` whose run of the
+/// stage named `stage` cannot be read back because of `e`. It names the `start`
+/// of the stage as the way on.
+pub fn format_unreadable_run(stage: &str, work_unit_number: u32, e: &RecordedStepError) -> String {
+    join_parts([render_text(&UnreadableRunTemplate {
+        stage,
+        work_unit_number,
+        error: e,
+    })])
+}
+
 /// Returns the text of `e` with the commands `next` below it. `next` holds
 /// the commands that the run offers at its step, and is empty where no run
-/// exists and for a call of `start`.
+/// exists.
 pub fn format_call_error<S: StageDefinition>(
     e: &CallError,
     next: &[NextCommand<S>],

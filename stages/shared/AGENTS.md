@@ -11,9 +11,11 @@ The texts that every stage shares.
 | `rules/asking.md`                | The rules for asking the owner                                                     | Changing how a step asks a question                               |
 | `rules/owner-message.md`         | The rules for writing to the owner                                                 | Changing how a review or a report is written                      |
 | `refusals/current-stage.md`      | The sentence of a refusal at `start` that names the stage which the unit waits for | Changing how a session is sent to another stage                   |
-| `refusals/work-unit-finished.md` | The refusal of a `start` in a finished unit                                        | Changing what a session reads of a finished unit                  |
+| `refusals/work-unit-finished.md` | The refusal of a call in a finished unit                                           | Changing what a session reads of a finished unit                  |
+| `refusals/no-unfinished-run.md`  | The refusal of a step in a unit where no unfinished run of the stage is at a step  | Changing how a session is sent to `start`                         |
 | `refusals/setup-work-unit.md`    | The refusal of a `start` in the unit of `setup` typed alone                        | Changing what a session reads of such a unit                      |
 | `errors/missing-work-unit.md`    | The error of a call that has to name its unit and does not                         | Changing how a session is told to name a unit                     |
+| `errors/unreadable-run.md`       | The error of a call whose run is at a step that cannot be read back                | Changing how a session repairs such a run                         |
 | `errors/call-not-offered.md`     | The refusal of a call that the run's step does not offer                           | Changing what a session reads after a call out of turn            |
 | `errors/step-not-built.md`       | The refusal of a step that is not built                                            | Changing what a session reads at such a step                      |
 | `errors/unknown-step.md`         | The error of a step that the stage does not have                                   | Changing the error of a wrong step name                           |

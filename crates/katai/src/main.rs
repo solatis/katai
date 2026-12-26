@@ -3,7 +3,7 @@
 // attributes that allows its dead code, and the reason in the pair says what
 // the module waits for. The module `running`, which holds the event logs of a
 // running server, is in use, and only some of its items wait: the functions
-// that start a stage or list the units, and the error of a start. Each of them
+// that call a stage or list the units, and the error of a call. Each of them
 // carries an attribute of its own that expects dead code outside the tests, in
 // `src/running.rs` and `src/running/stage_calls.rs`. When a command uses the
 // last waiting item under an `expect`, the compiler warns that the `expect`

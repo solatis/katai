@@ -21,7 +21,7 @@
   are then written, also where the first one should have made the check
   refuse the second. For example, two starts of a stage both find no run, and
   both begin one. So a command that writes what it checked waits for its turn
-  before it checks, as `RunningLogs::start_stage` in `stage_calls.rs` does. A
+  before it checks, as `RunningLogs::call_stage` in `stage_calls.rs` does. A
   command needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/running.rs`, `writer.rs`, `messages.rs`,

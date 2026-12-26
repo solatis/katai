@@ -3,16 +3,20 @@
 The types of these templates are in `crates/katai/src/steps.rs` and
 `crates/katai/src/steps/format.rs`. The frame is the introduction to a run,
 above its first step. A refusal is the answer that a call gets in place of a
-step, because the stage cannot run for the unit, the run does not offer the
-call at its step, or the step is not built. An error is the answer to a call
-that names no unit where it has to, or whose step or options do not parse.
+step, because the stage cannot run for the unit, the unit has no run for the
+call, the run does not offer the call at its step, or the step is not built.
+An error is the answer to a call that names no unit where it has to, or whose
+step or options do not parse, or whose run is at a step that cannot be read
+back.
 
-- `refusals/` holds what the refusal of every stage can say at `start`. The
-  program prints `work-unit-finished.md` and `setup-work-unit.md` before it
-  asks the stage whether it can run. A stage's own reason lies in `<stage>/refusals/`. Do not
-  name another stage there. The stage prints `refusals/current-stage.md`
-  below its reason, and the program fills in the stage that the unit waits
-  for. Otherwise the text names a wrong stage once the workflow changes.
+- `refusals/` holds what the refusal of every stage can say because of the
+  unit. At `start` the program prints `work-unit-finished.md` and
+  `setup-work-unit.md` before it asks the stage whether it can run. For a step
+  it prints `work-unit-finished.md` or `no-unfinished-run.md`. A stage's own
+  reason lies in `<stage>/refusals/`. Do not name another stage there. The
+  stage prints `refusals/current-stage.md` below its reason, and the program
+  fills in the stage that the unit waits for. Otherwise the text names a wrong
+  stage once the workflow changes.
 - A text in `errors/` says what was wrong with the call and how the session
   goes on. Do not write the run's commands into it. `format_call_error` puts
   the commands that it is given below the text, so a session would read them

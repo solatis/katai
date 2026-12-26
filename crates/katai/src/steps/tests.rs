@@ -131,7 +131,7 @@ const WORK: Target<TestStage> = Target::Step(TestStep::Work);
 
 /// Returns settings in which the repository gives the order of the milestones,
 /// the one setting that a step of the test stage asks for.
-fn milestone_order_given() -> LayeredSettings {
+pub(crate) fn milestone_order_given() -> LayeredSettings {
     let order = ("milestone_order".to_owned(), "by number".to_owned());
     parse_setting_assignments(&[order]).expect("the value is a text")
 }
@@ -651,7 +651,7 @@ fn missing_setting_text_says_what_the_setting_takes_and_holds_a_command_that_the
 
 /// Returns the section "Next" of the printed text `text`, from its heading to
 /// the end, or `None` where the text has no such section.
-fn next_section(text: &str) -> Option<&str> {
+pub(crate) fn next_section(text: &str) -> Option<&str> {
     text.find("\n## Next\n").map(|at| &text[at..])
 }
 
@@ -686,18 +686,17 @@ fn printed_commands(text: &str, labels: &[&str]) -> Vec<String> {
 }
 
 /// Returns the call that a session sends for the printed command `command`,
-/// as its target and its options. For the open options, the session picks the
-/// choice `first` and starts at `start_at`.
+/// as the word that names its target and its options. For the open options, the
+/// session picks the choice `first` and starts at `start_at`.
 /// Panics where the command does not name the test stage, where it lacks
-/// `--work-unit` with the number that `work_unit_number` gives, where it has
-/// `--work-unit` although `work_unit_number` is `None`, and where an open
-/// option shows another text than `<first|second|third>` or `<start-at>`,
+/// `--work-unit` with the number that `work_unit_number` gives, and where an
+/// open option shows another text than `<first|second|third>` or `<start-at>`,
 /// or shows it in quotes.
-fn sent_call(
+pub(crate) fn read_command(
     command: &str,
     work_unit_number: Option<u32>,
     start_at: &Slug,
-) -> (Target<TestStage>, RunState) {
+) -> (String, Vec<(String, String)>) {
     let words = shlex::split(command).expect("a shell splits the command");
     let after_stage = words
         .strip_prefix(["katai", "step", "test"].map(str::to_owned).as_slice())
@@ -708,7 +707,7 @@ fn sent_call(
     let words = rest
         .strip_prefix(unit.as_slice())
         .unwrap_or_else(|| panic!("the command lacks its unit: {command}"));
-    let options: Vec<(String, String)> = words
+    let options = words
         .chunks(2)
         .map(|pair| {
             let [name, value] = pair else {
@@ -733,7 +732,19 @@ fn sent_call(
             (name.to_owned(), value)
         })
         .collect();
-    let target = parse_target(target).expect("the command names a step");
+    (target.clone(), options)
+}
+
+/// Returns the call that `read_command` reads from `command`, as its target and
+/// its run state. Panics as `read_command` does, and where the command has
+/// `--work-unit` although `work_unit_number` is `None`.
+fn sent_call(
+    command: &str,
+    work_unit_number: Option<u32>,
+    start_at: &Slug,
+) -> (Target<TestStage>, RunState) {
+    let (target, options) = read_command(command, work_unit_number, start_at);
+    let target = parse_target(&target).expect("the command names a step");
     // `--work-unit` is no option of the stage, so this fails for a command
     // that carries one where the run has no unit.
     let call = parse_call(target, &options).expect("a command shows a valid call");

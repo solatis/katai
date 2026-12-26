@@ -9,7 +9,7 @@ calls of the stages, and the messages between them.
 | `messages.rs`         | The messages, channels and errors that the tasks share                                | Adding a query or an error of an append, changing how a panic is reported                       |
 | `projection.rs`       | The task that folds a log into its state                                              | Changing when the state is read from the disk or how a query is answered                        |
 | `stage_call_queue.rs` | The queue in which the calls of the stages wait for each other                        | Changing which calls wait for each other                                                        |
-| `stage_calls.rs`      | The calls of a stage, from the turn to the text                                       | Changing what a `start` writes or refuses                                                       |
+| `stage_calls.rs`      | The calls of a stage, from the turn to the text                                       | Changing what a call of a stage writes, repeats or refuses                                      |
 | `stage_calls/`        | The tests of the calls of a stage                                                     | Testing what a call of a stage prints and writes                                                |
 | `work_unit_index.rs`  | The task that keeps the summary of every unit                                         | Changing what a list of units is answered from, or how the units that a session holds are found |
 | `writer.rs`           | The task that writes one log                                                          | Changing how a line is written, synced or truncated                                             |
