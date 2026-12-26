@@ -275,13 +275,13 @@ pub enum CallError {
     /// The call has to name its unit and does not. The text says where the
     /// number comes from, so that the session does not guess one.
     MissingWorkUnit { stage: &'static str },
-    /// The value is no value of the key's type. `choices` holds the words
-    /// that a session may send, and is empty for a type without listed
+    /// The value is no value of the key's type. `allowed_words` holds the
+    /// words that a session may send, and is empty for a type without listed
     /// words.
     InvalidValue {
         option: &'static str,
         value: String,
-        choices: Vec<&'static str>,
+        allowed_words: Vec<&'static str>,
     },
 }
 
@@ -808,7 +808,7 @@ pub fn parse_call<S: StageDefinition>(
         let v = (key.parse)(text).ok_or_else(|| CallError::InvalidValue {
             option: key.name,
             value: text.to_owned(),
-            choices: (key.choices)(),
+            allowed_words: (key.allowed_words)(),
         })?;
         // The attributes of a key of the run state are its scope.
         state.0.insert(key.name, (key.attributes, v));
@@ -978,7 +978,7 @@ pub enum OptionValue {
 pub struct NextOption {
     pub name: &'static str,
     pub value: OptionValue,
-    pub choices: Vec<&'static str>,
+    pub allowed_words: Vec<&'static str>,
 }
 
 /// Returns the options of the command of transition `t`: each `Transition`
@@ -1020,7 +1020,7 @@ fn fill_options<S: StageDefinition>(
         options.push(NextOption {
             name: command_option.key.name,
             value,
-            choices: (command_option.key.choices)(),
+            allowed_words: (command_option.key.allowed_words)(),
         });
     }
     options

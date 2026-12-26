@@ -497,7 +497,7 @@ impl Error for SettingValueError {}
 /// has some.
 pub fn describe_expected_value(s: &UntypedKey<SettingDefinition>) -> String {
     let description = s.attributes.value_description;
-    let words = (s.choices)();
+    let words = (s.allowed_words)();
     if words.is_empty() {
         description.to_owned()
     } else {

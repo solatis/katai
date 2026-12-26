@@ -193,7 +193,7 @@ fn filled(name: &'static str, text: &str) -> NextOption {
     NextOption {
         name,
         value: OptionValue::Filled(text.to_owned()),
-        choices: Vec::new(),
+        allowed_words: Vec::new(),
     }
 }
 
@@ -271,7 +271,7 @@ fn expected_list_commands(repo: &RepoState, run: &GivenRun) -> Vec<NextCommand<T
         let mut options = vec![NextOption {
             name: "start-at",
             value: OptionValue::Unfilled(Need::Required),
-            choices: Vec::new(),
+            allowed_words: Vec::new(),
         }];
         // The command shows the selection that the stage read for this call.
         // A selection that an earlier call left in the run is not shown.
@@ -300,7 +300,7 @@ fn expected_ask(
         let choice = NextOption {
             name: "choice",
             value: OptionValue::Unfilled(Need::Required),
-            choices: vec!["first", "second", "third"],
+            allowed_words: vec!["first", "second", "third"],
         };
         let answered = command("the owner answered", WORK, vec![of_work_item, choice]);
         (render_text(&AskTemplate { work_item }), vec![answered])
@@ -958,7 +958,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             NextOption {
                 name: "approved",
                 value: OptionValue::Unfilled(Need::Optional),
-                choices: Vec::new(),
+                allowed_words: Vec::new(),
             },
         ],
     )];
@@ -1263,7 +1263,7 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
                 CallError::InvalidValue {
                     option: "work-item",
                     value,
-                    choices: Vec::new(),
+                    allowed_words: Vec::new(),
                 },
                 parts,
             )
@@ -1278,7 +1278,7 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
                 CallError::InvalidValue {
                     option: "start-at",
                     value,
-                    choices: Vec::new(),
+                    allowed_words: Vec::new(),
                 },
                 parts,
             )
@@ -1291,7 +1291,7 @@ fn drawn_call_error() -> impl Strategy<Value = (Result<(), CallError>, CallError
                 CallError::InvalidValue {
                     option: "choice",
                     value,
-                    choices: vec!["first", "second", "third"],
+                    allowed_words: vec!["first", "second", "third"],
                 },
                 parts,
             )

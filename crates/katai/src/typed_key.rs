@@ -21,7 +21,7 @@ pub trait TextSerializable: Any + Clone + fmt::Debug + Send + Sync {
     fn to_text(&self) -> String;
     /// Returns the words that a text is picked from, and none for a type
     /// without listed words.
-    fn choices() -> Vec<&'static str> {
+    fn allowed_words() -> Vec<&'static str> {
         Vec::new()
     }
 }
@@ -37,7 +37,7 @@ impl<T: WordEnum> TextSerializable for T {
         self.word().to_owned()
     }
 
-    fn choices() -> Vec<&'static str> {
+    fn allowed_words() -> Vec<&'static str> {
         T::words()
     }
 }
@@ -93,7 +93,7 @@ pub struct UntypedKey<A> {
     /// state, or the definition of a setting.
     pub attributes: A,
     pub(crate) parse: fn(&str) -> Option<Box<dyn DynValue>>,
-    pub(crate) choices: fn() -> Vec<&'static str>,
+    pub(crate) allowed_words: fn() -> Vec<&'static str>,
 }
 
 /// Parses `text` as a value of `T`, behind the type that an `UntypedKey`
@@ -120,7 +120,7 @@ impl<T: TextSerializable, A> TypedKey<T, A> {
                 name,
                 attributes,
                 parse: parse_boxed::<T>,
-                choices: T::choices,
+                allowed_words: T::allowed_words,
             },
             value: PhantomData,
         }

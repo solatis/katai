@@ -80,10 +80,10 @@ fn format_option(o: &NextOption) -> String {
     match &o.value {
         OptionValue::Filled(text) => format_shell_option(o.name, text),
         OptionValue::Unfilled(need) => {
-            let placeholder = if o.choices.is_empty() {
+            let placeholder = if o.allowed_words.is_empty() {
                 o.name.to_owned()
             } else {
-                o.choices.join("|")
+                o.allowed_words.join("|")
             };
             let option = format!("--{} <{placeholder}>", o.name);
             match need {
@@ -213,13 +213,13 @@ struct InvalidValueTemplate<'a> {
     value: &'a str,
 }
 
-/// The text for an option with listed words, which are `choices`.
+/// The text for an option with listed words, which are `allowed_words`.
 #[derive(Template)]
 #[template(path = "shared/errors/invalid-word.md")]
 struct InvalidWordTemplate<'a> {
     option: &'a str,
     value: &'a str,
-    choices: &'a [&'a str],
+    allowed_words: &'a [&'a str],
 }
 
 #[derive(Template)]
@@ -270,16 +270,16 @@ pub fn format_call_error<S: StageDefinition>(
         CallError::InvalidValue {
             option,
             value,
-            choices,
-        } if choices.is_empty() => render_text(&InvalidValueTemplate { option, value }),
+            allowed_words,
+        } if allowed_words.is_empty() => render_text(&InvalidValueTemplate { option, value }),
         CallError::InvalidValue {
             option,
             value,
-            choices,
+            allowed_words,
         } => render_text(&InvalidWordTemplate {
             option,
             value,
-            choices,
+            allowed_words,
         }),
     };
     join_parts(std::iter::once(text).chain(format_next(next, work_unit_number)))

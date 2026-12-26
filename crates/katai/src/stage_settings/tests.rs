@@ -201,7 +201,7 @@ fn the_settings_are_those_of_the_stages_document() {
                 .unwrap_or_else(|e| panic!("{} takes `{text}`: {e}", d.name));
         }
         let words = if d.listed { d.texts } else { &[] };
-        assert_eq!((s.choices)(), words, "{}", d.name);
+        assert_eq!((s.allowed_words)(), words, "{}", d.name);
         // The setting is taken at each scope that the document lists and
         // refused at each other one, with a message that names both.
         for scope in EVERY_SCOPE {
