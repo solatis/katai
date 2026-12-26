@@ -586,7 +586,7 @@ fn merged_work_items(u: &WorkUnit, repo: &RepoState) -> WorkItems {
     for w in &mut work_items {
         w.status = Some(WorkItemStatus::Merged);
     }
-    // Who records a step of this stage has to give each slug of `repo` once.
+    // The caller that records a step of this stage gives each slug of `repo` once.
     WorkItems::try_from(work_items)
         .expect("neither the unit nor the repository state lists a slug twice")
 }
