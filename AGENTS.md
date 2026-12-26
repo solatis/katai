@@ -188,7 +188,14 @@ that repository's instruction file.
   compared without case on every system, so two paths that differ only in
   case count as one folder. It is stored as it was given, because a system
   that tells two cases of a folder apart finds the folder only by the given
-  spelling (owner, 2026-12-11).
+  spelling (owner, 2026-12-11). The comparison is that of the lower case
+  that the standard library gives, with one exception to the rule: the
+  small Greek sigma has a form of its own at the end of a word, and the
+  two small forms count as two letters. A capital sigma (`\u{3a3}`) equals
+  the final form (`\u{3c2}`) at the end of a word and the other form
+  (`\u{3c3}`) elsewhere, so a path that ends in the capital and the same
+  path with `\u{3c3}` at its end are two folders. katai has no code for
+  this one letter (owner, 2026-12-26).
 - A test of code that reads or writes files, or that talks to a service,
   runs against the real files in a temporary folder, or the real service,
   through the functions that a caller uses. Only a drawn test, which runs

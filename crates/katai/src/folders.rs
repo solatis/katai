@@ -500,17 +500,11 @@ pub fn canonical_or_given(p: &Path) -> PathBuf {
 /// case. katai counts two such canonical paths as one folder on every
 /// system, also where the system tells two cases apart, so that a path
 /// typed in another case is no mistake and katai behaves the same on every
-/// system.
+/// system. The case is that of `str::to_lowercase`, which gives the small
+/// Greek sigma two forms, so the root `AGENTS.md` names the two spellings
+/// that count as two folders.
 pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
-    // A capital sigma at the end of a word becomes `\u{3c2}` in lower case,
-    // and anywhere else `\u{3c3}`. Both are forms of one letter, so the final
-    // form is brought into the other one.
-    let fold = |p: &Path| {
-        p.to_string_lossy()
-            .to_lowercase()
-            .replace('\u{3c2}', "\u{3c3}")
-    };
-    fold(a) == fold(b)
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
 /// Returns the path of the log of the unit `u`, `events.jsonl` in the
