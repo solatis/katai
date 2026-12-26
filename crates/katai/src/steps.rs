@@ -1524,13 +1524,13 @@ pub fn answer_call<S: StageDefinition>(
     //    every way to a step passes it.
 
     // 1. compare with the last call and the commands
-    // Where `next` came from `content`, `check_distinct` lets at most one
-    // command to a target match a call, so the first match is the only one.
     let sent = build_step_call(t, call);
     let taken = current_step.and_then(|r| {
         if t != Target::Start && sent == *r.last_call {
             return Some(Arrival::Repeat);
         }
+        // Where `next` came from `content`, `check_distinct` lets at most one
+        // command to a target match a call, so the first match is the only one.
         r.next
             .iter()
             .find(|c| c.target == t && call_matches(c, &sent.options))
@@ -1539,9 +1539,9 @@ pub fn answer_call<S: StageDefinition>(
 
     let answer = match t {
         // 2. answer start
-        // `?` returns the stage's refusal as the answer. A refusal is no
-        // step, so no guard skips it and no step name is checked.
         Target::Start => {
+            // A refusal is no step, so no guard skips it and no step name is
+            // checked.
             let s = first_enabled(S::initial(cx)?, cx);
             check_name::<S>(s);
             Answer {
