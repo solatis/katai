@@ -71,11 +71,7 @@ pub enum LogError {
     /// still fails. A program that ends before then leaves the line, and
     /// the next start reads it as an event, although its caller was told
     /// that the append failed.
-    NotAppended {
-        path: PathBuf,
-        id: EventId,
-        source: io::Error,
-    },
+    NotAppended { path: PathBuf, source: io::Error },
 }
 
 impl fmt::Display for LogError {
@@ -100,7 +96,7 @@ impl fmt::Display for LogError {
                 "an event brings the file {}, and its path already holds a file, a folder or a link",
                 path.display()
             ),
-            Self::NotAppended { path, source, .. } => write!(
+            Self::NotAppended { path, source } => write!(
                 f,
                 "cannot append an event to the log {}: {source}",
                 path.display()
@@ -525,7 +521,6 @@ impl<L: Log> OpenLog<L> {
         // 3. append and sync
         let not_appended = |source| LogError::NotAppended {
             path: self.path.clone(),
-            id: r.id,
             source,
         };
         // No kind of `Event` fails in `to_line`, so that failure has no case
