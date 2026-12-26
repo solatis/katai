@@ -446,7 +446,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// Returns the definition of step `s`.
-    fn definition(s: Self::Step) -> StepDefinition<Self>;
+    fn step_definition(s: Self::Step) -> StepDefinition<Self>;
 
     /// Returns the stage's own part of the frame, the introduction to a run.
     /// It is printed below the part that every stage shares.
@@ -455,7 +455,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// Returns the step that a run starts at, before the steps whose guard
     /// fails are skipped, or the stage's refusal where it cannot run for
     /// what it read.
-    fn initial(cx: &Context<Self>) -> Result<Self::Step, Refusal<Self>>;
+    fn initial_step(cx: &Context<Self>) -> Result<Self::Step, Refusal<Self>>;
 
     /// Returns `state` with the values that the stage derives for a call of
     /// `t` from `state` and from what the stage read. `state` is what the
@@ -724,7 +724,7 @@ pub fn step_named<S: StageDefinition>(name: &str) -> Option<S::Step> {
     S::STEPS
         .iter()
         .copied()
-        .find(|s| S::definition(*s).name == name)
+        .find(|s| S::step_definition(*s).name == name)
 }
 
 /// Returns the target that a call names by `name`: `start`, or a step of
@@ -745,7 +745,7 @@ pub fn parse_target<S: StageDefinition>(name: &str) -> Result<Target<S>, CallErr
 /// Returns the name of target `t`, as a command line carries it.
 fn target_name<S: StageDefinition>(t: Target<S>) -> &'static str {
     match t {
-        Target::Step(s) => S::definition(s).name,
+        Target::Step(s) => S::step_definition(s).name,
         Target::Start => START,
     }
 }
@@ -753,7 +753,7 @@ fn target_name<S: StageDefinition>(t: Target<S>) -> &'static str {
 /// Returns the options that a call of target `t` accepts.
 fn params_of<S: StageDefinition>(t: Target<S>) -> &'static [Parameter] {
     match t {
-        Target::Step(s) => S::definition(s).params,
+        Target::Step(s) => S::step_definition(s).params,
         Target::Start => S::START_PARAMS,
     }
 }
@@ -910,7 +910,7 @@ pub fn parse_recorded_step<S: StageDefinition>(
     // The text of a step can rely on each option that the step requires, and
     // would panic without it. A `start` carries none of these options, so
     // nothing is required of it.
-    let params = S::definition(step).params;
+    let params = S::step_definition(step).params;
     let missing = find_missing_option(params, |name| e.call.options.contains_key(name));
     if let Some(option) = missing.filter(|_| e.call.target != START) {
         return Err(RecordedStepError::MissingOption {
@@ -933,18 +933,18 @@ fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
         panic!(
             "the stage `{}` leads to the step `{}`, which its list of steps lacks",
             S::NAME,
-            S::definition(s).name
+            S::step_definition(s).name
         )
     };
     S::STEPS[at..]
         .iter()
         .copied()
-        .find(|x| S::definition(*x).guard.is_none_or(|guard| guard(cx)))
+        .find(|x| S::step_definition(*x).guard.is_none_or(|guard| guard(cx)))
         .unwrap_or_else(|| {
             panic!(
                 "no step of the stage `{}` from `{}` on has a guard that the run passes",
                 S::NAME,
-                S::definition(s).name
+                S::step_definition(s).name
             )
         })
 }
@@ -955,7 +955,7 @@ fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
 /// that nothing leads to is not found.
 fn check_name<S: StageDefinition>(s: S::Step) {
     assert!(
-        S::definition(s).name != START,
+        S::step_definition(s).name != START,
         "the stage `{}` has a step named `start`, which a call names as the start of a run",
         S::NAME
     );
@@ -1154,7 +1154,7 @@ fn check_distinct<S: StageDefinition>(s: S::Step, next_commands: &[NextCommand<S
                 "the transitions `{}` and `{}` of the step `{}` of the stage `{}` lead to one target, and one call can match the commands of both",
                 a.label,
                 b.label,
-                S::definition(s).name,
+                S::step_definition(s).name,
                 S::NAME
             );
         }
@@ -1220,7 +1220,7 @@ fn format_shell_option(name: &str, text: &str) -> String {
 
 /// Returns `answer`, or the refusal of its step where the step is not built.
 fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, Refusal<S>> {
-    let definition = S::definition(answer.step);
+    let definition = S::step_definition(answer.step);
     match definition.texts {
         StepTexts::Built { .. } => Ok(answer),
         StepTexts::NotBuilt => Err(Refusal {
@@ -1248,7 +1248,7 @@ fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, 
 ///   and offers it no more once the setting is recorded.
 fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> bool {
     let of_the_start = StepCall {
-        target: S::definition(r.step).name.to_owned(),
+        target: S::step_definition(r.step).name.to_owned(),
         options: r.last_call.options.clone(),
     };
     (r.last_call.target == START && *sent == of_the_start) || r.commands_to_itself.contains(sent)
@@ -1272,7 +1272,7 @@ fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCal
     Refusal {
         text: render_text(&CallNotOfferedTemplate {
             stage: S::NAME,
-            current_step: S::definition(r.step).name,
+            current_step: S::step_definition(r.step).name,
             call: &call_text,
         }),
         next_commands: r.next_commands.to_vec(),
@@ -1333,7 +1333,7 @@ pub fn answer_call<S: StageDefinition>(
         Target::Start => {
             // A refusal is no step, so no guard skips it and no step name is
             // checked.
-            let s = first_enabled(S::initial(cx)?, cx);
+            let s = first_enabled(S::initial_step(cx)?, cx);
             check_name::<S>(s);
             Answer {
                 step: s,
@@ -1442,7 +1442,7 @@ pub struct StepContent<S: StageDefinition> {
 /// requires: what a call of `s` sees after `parse_call` checked it, or the
 /// recorded run state where the run is at `s`.
 pub fn content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
-    let definition = S::definition(s);
+    let definition = S::step_definition(s);
     let StepTexts::Built { own, shared_rules } = definition.texts else {
         // `answer_call` refuses each call that leads to a step that is not
         // built, so no run is at one and only a test asks for this content.

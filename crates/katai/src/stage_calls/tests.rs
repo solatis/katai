@@ -61,7 +61,7 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
 
-    fn definition(s: PlainStep) -> StepDefinition<Self> {
+    fn step_definition(s: PlainStep) -> StepDefinition<Self> {
         StepDefinition {
             name: match s {
                 PlainStep::Only => "only",
@@ -82,7 +82,7 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
         "The frame of the plain stage.".to_owned()
     }
 
-    fn initial(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
+    fn initial_step(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
         Ok(*cx.repo)
     }
 
@@ -1343,7 +1343,7 @@ impl WalkedRun<'_> {
         // 4. check the text
         // The frame stands above the title at a `start` alone.
         let step = step_named::<TestStage>(&self.step).unwrap();
-        let title = format!("# test: {}\n", TestStage::definition(step).title);
+        let title = format!("# test: {}\n", TestStage::step_definition(step).title);
         prop_assert!(self.text.contains(&title), "{}", self.text);
         prop_assert_eq!(self.text.starts_with(&title), !is_start);
 

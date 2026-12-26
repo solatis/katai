@@ -48,7 +48,7 @@ fn choice() -> impl Strategy<Value = Choice> {
 fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str)> {
     let steps = TestStage::STEPS
         .iter()
-        .map(|s| (Target::Step(*s), TestStage::definition(*s).name));
+        .map(|s| (Target::Step(*s), TestStage::step_definition(*s).name));
     proptest::sample::select(
         std::iter::once((Target::Start, "start"))
             .chain(steps)
@@ -66,7 +66,7 @@ fn built_steps() -> Vec<TestStep> {
     TestStage::STEPS
         .iter()
         .copied()
-        .filter(|s| !matches!(TestStage::definition(*s).texts, StepTexts::NotBuilt))
+        .filter(|s| !matches!(TestStage::step_definition(*s).texts, StepTexts::NotBuilt))
         .collect()
 }
 
@@ -718,7 +718,7 @@ proptest! {
         // does no harm, because the program only compares the last call with others
         // and does not parse it.
         let work_item = current.get(&repo.work_items).as_str();
-        let at_name = TestStage::definition(at).name;
+        let at_name = TestStage::step_definition(at).name;
         let last_call = if at == TestStep::List {
             step_call("start", &[])
         } else {
@@ -856,7 +856,7 @@ proptest! {
         } else {
             // Any other call is refused with the commands that the run's step
             // itself prints, also one of the run's own step.
-            let text = not_offered(TestStage::definition(named).name);
+            let text = not_offered(TestStage::step_definition(named).name);
             let refusal = Refusal { text, next_commands: next_commands.clone() };
             // The line feed ends the last line of the refusal's text. The
             // section starts with a line feed of its own, which gives the
@@ -874,7 +874,7 @@ proptest! {
 
         // The drawn step is called where no run holds the call. A call names
         // the step by its name, also `List`, which no command leads to.
-        let name = TestStage::definition(named).name;
+        let name = TestStage::step_definition(named).name;
         prop_assert_eq!(parse_target::<TestStage>(name), Ok(Target::Step(named)));
         let expected = if named == TestStep::Inspect {
             // The call of `Inspect` is refused, because the step is not built.
@@ -1592,7 +1592,7 @@ impl StageDefinition for BrokenStage {
 
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
 
-    fn definition(s: BrokenStep) -> StepDefinition<Self> {
+    fn step_definition(s: BrokenStep) -> StepDefinition<Self> {
         match s {
             BrokenStep::ToGated => {
                 broken_definition("to-gated", Some(BrokenStep::Gated), &[], None)
@@ -1653,7 +1653,7 @@ impl StageDefinition for BrokenStage {
         String::new()
     }
 
-    fn initial(cx: &Context<Self>) -> Result<BrokenStep, Refusal<Self>> {
+    fn initial_step(cx: &Context<Self>) -> Result<BrokenStep, Refusal<Self>> {
         Ok(*cx.repo)
     }
 

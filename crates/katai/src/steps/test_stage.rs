@@ -160,8 +160,8 @@ pub enum TestStep {
 }
 
 // The options that each step accepts. A stage declares each list as a
-// `const` item, because a list written inside `definition` would borrow the
-// temporary that `untyped_key()` returns.
+// `const` item, because a list written inside `step_definition` would borrow
+// the temporary that `untyped_key()` returns.
 
 const START_PARAMS: &[Parameter] = &[
     Parameter {
@@ -619,7 +619,7 @@ impl StageDefinition for TestStage {
         MILESTONE_ORDER.untyped_key(),
     ];
 
-    fn definition(s: TestStep) -> StepDefinition<Self> {
+    fn step_definition(s: TestStep) -> StepDefinition<Self> {
         match s {
             TestStep::List => list_definition(),
             TestStep::Ask => ask_definition(),
@@ -703,7 +703,7 @@ impl StageDefinition for TestStage {
         render_text(&TestFrameTemplate)
     }
 
-    fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
+    fn initial_step(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
         if cx.repo.work_items.is_empty() {
             Err(no_work_item_refusal(cx))
         } else {
@@ -738,8 +738,8 @@ impl StageDefinition for TestStage {
                     // steps are slugs, which the test
                     // `a_run_keeps_run_scoped_state_and_drops_step_scoped_state`
                     // pins.
-                    let shown =
-                        Slug::parse(Self::definition(s).name).expect("a step's name is a slug");
+                    let shown = Slug::parse(Self::step_definition(s).name)
+                        .expect("a step's name is a slug");
                     let last = state.get(&LAST_SHOWN).cloned().unwrap_or_default();
                     state.insert(&LAST_SHOWN, last.with(i, shown));
                 }

@@ -293,7 +293,7 @@ fn build_step_invoked<S: StageDefinition>(
     StepInvoked {
         run,
         stage: S::NAME.to_owned(),
-        step: S::definition(step).name.to_owned(),
+        step: S::step_definition(step).name.to_owned(),
         call,
         commands_to_itself: commands_to_itself(step, next_commands),
         run_values: state.to_texts(StateScope::Run),
