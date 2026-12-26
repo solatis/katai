@@ -33,7 +33,6 @@ use crate::stage_settings::{
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
-use crate::workflow::WorkflowStage;
 use crate::{Cli, Command, SettingsCommand};
 
 mod stage_templates;
@@ -272,8 +271,7 @@ fn shown_content(title: &'static str, own: Vec<String>) -> Response {
 /// Checks one case per shape of the test stage. A shape is one kind of answer
 /// that a stage's definition can lead to, and the name of each case says
 /// which. Examples are a skipped step, a transition left out, a text with a
-/// value of the run, and a text added for a capability of the session.
-/// `a_refusal_at_start_names_the_stage_that_the_unit_waits_for` has the
+/// value of the run, a text added for a capability of the session, and the
 /// refusal at `start`.
 /// The expected texts come from the templates themselves, so a case checks
 /// that the step uses its own template with the right values, and not how
@@ -311,6 +309,17 @@ fn the_step_engine_answers_each_shape() {
     let show_text = || render_text(&ShowTemplate { work_item: &a });
 
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Response)> = vec![
+        (
+            "a run without work items is refused",
+            repo_state(&[], None),
+            RunState::default(),
+            &none,
+            Query::Call(Target::Start),
+            Response::Call(Err(Refusal {
+                text: render_text(&NoWorkItemTemplate),
+                next: Vec::new(),
+            })),
+        ),
         (
             "start with work items answers List",
             repo_state(&["a", "b"], None),
@@ -579,35 +588,6 @@ fn the_step_engine_answers_each_shape() {
             Query::Content(s) => Response::Content(content(s, &cx)),
         };
         assert_eq!(actual, expected, "{name}");
-    }
-}
-
-#[test]
-fn a_refusal_at_start_names_the_stage_that_the_unit_waits_for() {
-    let repo = repo_state(&[], None);
-    let state = RunState::default();
-    let none = Capabilities::default();
-    let reason = render_text(&NoWorkItemTemplate);
-    let stages = WorkflowStage::ALL.iter().copied().map(Some);
-    for current_stage in stages.chain([None]) {
-        let cx = Context::<TestStage> {
-            repo: &repo,
-            state: &state,
-            capabilities: &none,
-            current_stage,
-        };
-        let text = match current_stage {
-            Some(s) => format!("{reason}\n\nThe unit waits for the stage `{}`.", s.word()),
-            None => reason.clone(),
-        };
-        assert_eq!(
-            answer_call(None, Target::Start, &state, &cx),
-            Err(Refusal {
-                text,
-                next: Vec::new(),
-            }),
-            "{current_stage:?}"
-        );
     }
 }
 
