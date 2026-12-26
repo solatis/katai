@@ -109,7 +109,7 @@ pub struct TypedKey<T, A> {
     untyped_key: UntypedKey<A>,
     // `fn() -> T` ties the key to `T` without holding a `T`, so a key is
     // `Send` and `Sync` whatever `T` is.
-    value: PhantomData<fn() -> T>,
+    marker: PhantomData<fn() -> T>,
 }
 
 impl<T: TextSerializable, A> TypedKey<T, A> {
@@ -122,7 +122,7 @@ impl<T: TextSerializable, A> TypedKey<T, A> {
                 parse: parse_boxed::<T>,
                 allowed_words: T::allowed_words,
             },
-            value: PhantomData,
+            marker: PhantomData,
         }
     }
 
