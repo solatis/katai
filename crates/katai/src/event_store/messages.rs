@@ -1,11 +1,11 @@
-//! What the event store and its tasks share: the errors of an append, the
-//! messages to a writer, to a projection, to the unit starter and to the
-//! index of the units, the status that a projection publishes, the channels
-//! of a writer and of a projection, the warning that a writer ends with, the
-//! spawn of a task with the guard that reports its panic, the wait for a
-//! task, the run of a blocking call, the sending of a message with a reply,
-//! and the join of the tasks. It uses no task and not the event store, so
-//! the dependencies point one way (ADR-17).
+//! What the event store and its tasks share: the error of a stop, the errors
+//! of an append, the messages to a writer, to a projection, to the unit
+//! starter and to the index of the units, the status that a projection
+//! publishes, the channels of a writer and of a projection, the warning that
+//! a writer ends with, the spawn of a task with the guard that reports its
+//! panic, the wait for a task, the run of a blocking call, the sending of a
+//! message with a reply, and the join of the tasks. It uses no task and not
+//! the event store, so the dependencies point one way (ADR-17).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -23,6 +23,19 @@ use crate::event::{AgentSessionKey, RecordedEvent};
 use crate::files::{FileError, WorkUnitKey};
 use crate::log::{EventOrigin, LogError, OpenLog};
 use crate::state::{Folds, WorkUnitSummary};
+
+/// The server stopped before it answered. A read that only a stop makes
+/// fail, such as a list of the units, fails with it alone.
+#[derive(Debug)]
+pub struct Stopped;
+
+impl fmt::Display for Stopped {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the server stopped")
+    }
+}
+
+impl Error for Stopped {}
 
 /// An append that did not happen or whose event the projection could not
 /// read, or the claim of a new unit's number that failed before the unit's
@@ -51,8 +64,8 @@ pub enum AppendError {
     /// no event. The source names the folder that could not be made or
     /// synced.
     Claim(FileError),
-    /// The server stopped before the append, the start of a unit, the turn of a
-    /// call of a stage, or the answer to a query or a list.
+    /// The server stopped before the append, the start of a unit, or the
+    /// answer to a query.
     Stopped,
 }
 
@@ -68,7 +81,7 @@ impl fmt::Display for AppendError {
                 write!(f, "{work_unit} is no unit that the server runs")
             }
             Self::Claim(e) => write!(f, "{e}"),
-            Self::Stopped => write!(f, "the server stopped"),
+            Self::Stopped => fmt::Display::fmt(&Stopped, f),
         }
     }
 }
@@ -277,11 +290,9 @@ pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
 pub fn request_reply<M, A>(
     mailbox: &mpsc::UnboundedSender<M>,
     message: impl FnOnce(oneshot::Sender<A>) -> M,
-) -> Result<oneshot::Receiver<A>, AppendError> {
+) -> Result<oneshot::Receiver<A>, Stopped> {
     let (reply, replied) = oneshot::channel();
-    mailbox
-        .send(message(reply))
-        .map_err(|_| AppendError::Stopped)?;
+    mailbox.send(message(reply)).map_err(|_| Stopped)?;
     Ok(replied)
 }
 
@@ -290,9 +301,9 @@ pub fn request_reply<M, A>(
 pub async fn query<L: Folds>(
     queries: &mpsc::UnboundedSender<QueryMessage<L>>,
     q: L::Query,
-) -> Result<L::Answer, AppendError> {
+) -> Result<L::Answer, Stopped> {
     let answer = request_reply(queries, |reply| QueryMessage { query: q, reply })?;
-    answer.await.map_err(|_| AppendError::Stopped)
+    answer.await.map_err(|_| Stopped)
 }
 
 /// Returns the text that the panic `p` carries, or a fixed text where it

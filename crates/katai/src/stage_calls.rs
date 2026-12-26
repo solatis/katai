@@ -26,7 +26,7 @@ use crate::event::{
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
 };
 use crate::event_store::EventStore;
-use crate::event_store::messages::{AppendError, await_task, request_reply, run_blocking};
+use crate::event_store::messages::{AppendError, Stopped, await_task, request_reply, run_blocking};
 use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
@@ -115,6 +115,9 @@ pub enum StageCallError {
     /// another unit where it names none. Where the last event reached the disk
     /// and the read after it failed, the same call writes that event again.
     Append(AppendError),
+    /// The server stopped before the call got its turn, or before the answer
+    /// to a read that comes before the first write. Nothing was written.
+    Stopped,
 }
 
 /// Returns the refusal with the text `text`, which offers no command.
@@ -349,7 +352,8 @@ async fn read_artifacts(
 
 /// Finds the unit that the call `c` names, and returns its key and its state,
 /// or `None` where the call names none. Fails with `Append` where the unit is
-/// unknown or damaged or the server stopped.
+/// unknown or damaged or the server stopped before the answer on the unit, and
+/// with `Stopped` where it stopped before the answer on the repository.
 async fn find_named_unit<S: StageDefinition>(
     store: &EventStore,
     c: &StageCall<S>,
@@ -360,7 +364,7 @@ async fn find_named_unit<S: StageDefinition>(
     let recorded = store
         .find_repository(&c.main_checkout)
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|Stopped| StageCallError::Stopped)?;
     let u = WorkUnitKey {
         // A repository that katai has not seen has no unit, so the search for
         // the unit fails and names this key.
@@ -533,7 +537,7 @@ async fn serve_stage_start<S: StageDefinition>(
     let held = store
         .find_held_work_units(&session)
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|Stopped| StageCallError::Stopped)?;
     let called = named.as_ref().map(|(u, _)| u);
     for u in held.iter().filter(|u| Some(*u) != called) {
         leave_work_unit(store, u, &session, &o)
@@ -802,20 +806,18 @@ pub async fn call_stage<S: StageDefinition>(
         &store
             .lock()
             .as_ref()
-            .ok_or(StageCallError::Append(AppendError::Stopped))?
+            .ok_or(StageCallError::Stopped)?
             .stage_calls,
         |reply| reply,
     )
-    .map_err(StageCallError::Append)?;
+    .map_err(|Stopped| StageCallError::Stopped)?;
     let store = Arc::clone(store);
     // The call has a task of its own, so it runs to its end also where this
     // caller leaves. If the call ended with its caller, an event could still
     // be on its way to the disk, and the next call would not see it. The
     // permit is the turn, and its drop at the end of the task ends the turn.
     let served = tokio::spawn(async move {
-        let _permit = turn
-            .await
-            .map_err(|_| StageCallError::Append(AppendError::Stopped))?;
+        let _permit = turn.await.map_err(|_| StageCallError::Stopped)?;
         match parse_target::<S>(&c.target) {
             Ok(CallTarget::Start) => serve_stage_start(&store, c).await,
             // The commands of the run belong below an error of the target,

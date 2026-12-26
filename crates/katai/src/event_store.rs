@@ -58,8 +58,8 @@ use crate::state::{
 };
 use messages::{
     AppendError, AppendMessage, FailedTruncation, OnFoldFn, ProjectionChannels, ProjectionStatus,
-    QueryMessage, StartWorkUnitMessage, WorkUnitIndexMessage, WriteFn, WriterChannels, query,
-    request_reply, run_blocking, spawn_guarded,
+    QueryMessage, StartWorkUnitMessage, Stopped, WorkUnitIndexMessage, WriteFn, WriterChannels,
+    query, request_reply, run_blocking, spawn_guarded,
 };
 use projection::run_projection;
 use work_unit_index::run_work_unit_index;
@@ -325,7 +325,8 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
     // This caller drops its handle of the projection's mailbox at once, so
     // that while it waits it does not keep the mailbox open after a close.
     drop(queries);
-    let replied = request_reply(&appends, |reply| AppendMessage { write: w, reply })?;
+    let replied = request_reply(&appends, |reply| AppendMessage { write: w, reply })
+        .map_err(|Stopped| AppendError::Stopped)?;
     // The handle of the mailbox goes at once, so a close that comes
     // meanwhile ends the writer after this message.
     drop(appends);
@@ -368,11 +369,11 @@ impl EventStore {
 
     /// Returns the handles of the root log. Fails with `Stopped` after the
     /// close.
-    fn root_log(&self) -> Result<LogHandle<RootLog>, AppendError> {
+    fn root_log(&self) -> Result<LogHandle<RootLog>, Stopped> {
         self.lock()
             .as_ref()
             .map(|l| l.root_log.clone())
-            .ok_or(AppendError::Stopped)
+            .ok_or(Stopped)
     }
 
     /// Returns the handles of the unit `u`. Fails with `UnknownWorkUnit`
@@ -408,7 +409,8 @@ impl EventStore {
         o: EventOrigin,
     ) -> Result<RecordedEvent, AppendError> {
         let write = Box::new(move |open: OpenLog<RootLog>| open.append(k, o));
-        append(self.root_log()?, write).await
+        let l = self.root_log().map_err(|Stopped| AppendError::Stopped)?;
+        append(l, write).await
     }
 
     /// Returns the repository whose main checkout is `c`, or `None` where
@@ -419,7 +421,7 @@ impl EventStore {
     pub async fn find_repository(
         &self,
         c: &MainCheckoutPath,
-    ) -> Result<Option<Repository>, AppendError> {
+    ) -> Result<Option<Repository>, Stopped> {
         // The query needs the projection's mailbox alone. The other handles
         // drop here, before the wait, so that the query does not keep the
         // writer's mailbox open at a close.
@@ -438,7 +440,11 @@ impl EventStore {
         c: &MainCheckoutPath,
         o: EventOrigin,
     ) -> Result<Repository, AppendError> {
-        if let Some(r) = self.find_repository(c).await? {
+        let known = self
+            .find_repository(c)
+            .await
+            .map_err(|Stopped| AppendError::Stopped)?;
+        if let Some(r) = known {
             return Ok(r);
         }
         let seen = RepositorySeen {
@@ -450,7 +456,10 @@ impl EventStore {
         // above, perhaps in another case of its path. The first line of a
         // checkout counts, so we ask the state for the repository that it
         // holds.
-        let recorded = self.find_repository(c).await?;
+        let recorded = self
+            .find_repository(c)
+            .await
+            .map_err(|Stopped| AppendError::Stopped)?;
         // An append returns only once the state has folded its event, so the
         // state holds a repository at `c`.
         Ok(recorded.expect("the state holds the checkout that was just recorded"))
@@ -464,7 +473,8 @@ impl EventStore {
         // `find_repository`.
         let queries = self.work_unit_log(u)?.queries;
         query(&queries, WorkUnitQuery::WholeWorkUnit)
-            .await?
+            .await
+            .map_err(|Stopped| AppendError::Stopped)?
             .ok_or_else(|| AppendError::UnknownWorkUnit {
                 work_unit: u.clone(),
             })
@@ -583,7 +593,8 @@ impl EventStore {
                 origin: o,
                 reply,
             },
-        )?;
+        )
+        .map_err(|Stopped| AppendError::Stopped)?;
         // A dropped reply means that the unit starter ended before it served
         // the message, which only a panic of it brings.
         replied.await.map_err(|_| AppendError::Stopped)?
@@ -595,19 +606,15 @@ impl EventStore {
     pub(crate) async fn find_held_work_units(
         &self,
         s: &AgentSessionKey,
-    ) -> Result<Vec<WorkUnitKey>, AppendError> {
+    ) -> Result<Vec<WorkUnitKey>, Stopped> {
         let replied = request_reply(
-            &self
-                .lock()
-                .as_ref()
-                .ok_or(AppendError::Stopped)?
-                .work_unit_index,
+            &self.lock().as_ref().ok_or(Stopped)?.work_unit_index,
             |reply| WorkUnitIndexMessage::ListByHolder {
                 session: s.clone(),
                 reply,
             },
         )?;
-        replied.await.map_err(|_| AppendError::Stopped)
+        replied.await.map_err(|_| Stopped)
     }
 
     /// Returns the units of the repository whose folder is named `repository`,
@@ -623,19 +630,15 @@ impl EventStore {
     pub async fn list_work_units(
         &self,
         repository: &str,
-    ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, AppendError> {
+    ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, Stopped> {
         let replied = request_reply(
-            &self
-                .lock()
-                .as_ref()
-                .ok_or(AppendError::Stopped)?
-                .work_unit_index,
+            &self.lock().as_ref().ok_or(Stopped)?.work_unit_index,
             |reply| WorkUnitIndexMessage::List {
                 repository: repository.to_owned(),
                 reply,
             },
         )?;
-        replied.await.map_err(|_| AppendError::Stopped)
+        replied.await.map_err(|_| Stopped)
     }
 
     /// Takes every handle out of the event store and returns the set of

@@ -6,7 +6,7 @@ the messages between them.
 | File                 | What                                                                                  | When to open                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `README.md`          | Where an event is checked, what the writer may hold, and when a new state is reported | Before you add a check, refuse an event, or change the writer, the append or the projection     |
-| `messages.rs`        | The messages, channels and errors that the tasks share                                | Adding a query or an error of an append, changing how a panic is reported                       |
+| `messages.rs`        | The messages, channels and errors that the tasks share                                | Adding a query, an error of an append or an error of a read, changing how a panic is reported   |
 | `projection.rs`      | The task that folds a log into its state                                              | Changing when the state is read from the disk or how a query is answered                        |
 | `work_unit_index.rs` | The task that keeps the summary of every unit                                         | Changing what a list of units is answered from, or how the units that a session holds are found |
 | `writer.rs`          | The task that writes one log                                                          | Changing how a line is written, synced or truncated                                             |

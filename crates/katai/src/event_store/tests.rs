@@ -930,7 +930,7 @@ proptest! {
         let stopped = rt.block_on(store.start_work_unit(&first.repository, an_origin()));
         prop_assert!(matches!(stopped, Err(AppendError::Stopped)), "{stopped:?}");
         let unlisted = rt.block_on(store.list_work_units(&first.repository));
-        prop_assert!(matches!(unlisted, Err(AppendError::Stopped)), "{unlisted:?}");
+        prop_assert!(matches!(unlisted, Err(Stopped)), "{unlisted:?}");
 
         // A read of the logs from the disk finds every unit, the dropped
         // start's too, each with the id of its first event where the test
