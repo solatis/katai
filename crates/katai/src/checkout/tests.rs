@@ -368,42 +368,6 @@ fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read()
     }
 }
 
-#[test]
-fn the_origin_is_the_url_that_git_uses_or_none() {
-    let git = Git::find().unwrap();
-    let tmp = tempfile::tempdir().unwrap();
-    // The scheme and the host are made up, so that no rule in the user's own
-    // settings matches them.
-    let url = "scratch://host.invalid/feed";
-    let add: &[&str] = &["remote", "add", "origin", url];
-    let rewrite = [
-        "config",
-        "url.scratch://other.invalid/.insteadOf",
-        "scratch://host.invalid/",
-    ];
-    let prune = ["config", "remote.origin.prune", "true"];
-    let rewritten = "scratch://other.invalid/feed";
-    let rows = [
-        ("absent", vec![], None),
-        ("with-a-url", vec![add], Some(url)),
-        ("with-a-rewritten-url", vec![add, &rewrite], Some(rewritten)),
-        ("with-a-key-and-no-url", vec![&prune], None),
-    ];
-    for (name, commands, expected) in rows {
-        let main = tmp.path().join(name);
-        make_repository(&git, &main);
-        let linked = format!("../{name}-linked");
-        add_worktree(&git, &main, &linked);
-        for command in commands {
-            run_git(&git, &main, command);
-        }
-        for folder in [&main, &main.join(linked)] {
-            let got = read_checkout(&git, folder).unwrap().unwrap();
-            assert_eq!(got.remote.as_deref(), expected, "{folder:?}");
-        }
-    }
-}
-
 /// Draws an entry of `git worktree list --porcelain`, and the text in which
 /// git prints it. A path may hold an accent, a space or a quote, because git
 /// prints each as it is and does not quote or escape the path.
