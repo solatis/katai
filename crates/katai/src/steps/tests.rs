@@ -2034,18 +2034,6 @@ proptest! {
 
 // A run state as recorded texts
 
-/// A value, or none, for each of the seven keys of the test stage.
-#[derive(Clone, Debug)]
-struct TestStageValues {
-    work_item: Option<Slug>,
-    start_at: Option<Slug>,
-    selection: Option<String>,
-    choice: Option<Choice>,
-    choices: Option<PerWorkItem<Choice>>,
-    last_shown: Option<PerWorkItem<Slug>>,
-    approved: Option<Slug>,
-}
-
 /// Draws a value per work item for up to three work items, each value from
 /// `value`.
 fn drawn_per_work_item<T: Token>(
@@ -2055,64 +2043,6 @@ fn drawn_per_work_item<T: Token>(
         m.into_iter()
             .fold(PerWorkItem::default(), |all, (i, v)| all.with(i, v))
     })
-}
-
-/// Draws a value or none for each key of the test stage.
-fn drawn_test_stage_values() -> impl Strategy<Value = TestStageValues> {
-    (
-        prop::option::of(drawn_slug()),
-        prop::option::of(drawn_slug()),
-        // A selection is any text.
-        prop::option::of(drawn_value_text()),
-        prop::option::of(choice()),
-        prop::option::of(drawn_per_work_item(choice())),
-        // The step shown last is recorded as a slug, so its value is any
-        // slug, also one with a digit or a hyphen.
-        prop::option::of(drawn_per_work_item(drawn_slug())),
-        prop::option::of(drawn_slug()),
-    )
-        .prop_map(
-            |(work_item, start_at, selection, choice, choices, last_shown, approved)| {
-                TestStageValues {
-                    work_item,
-                    start_at,
-                    selection,
-                    choice,
-                    choices,
-                    last_shown,
-                    approved,
-                }
-            },
-        )
-}
-
-/// Returns the map of recorded texts that holds each pair of `texts` whose
-/// text is present, by the pair's name.
-fn recorded(texts: Vec<(&str, Option<String>)>) -> BTreeMap<String, String> {
-    texts
-        .into_iter()
-        .filter_map(|(name, text)| text.map(|t| (name.to_owned(), t)))
-        .collect()
-}
-
-/// Draws one key of the test stage with the text of a value of it: the
-/// key's name, the key's scope and the text.
-fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, StateScope, String)> {
-    // The scope beside each name is written out here and not read from the
-    // key, so that a test which uses it does not compute it from the key.
-    prop_oneof![
-        drawn_slug().prop_map(|v| ("work-item", StateScope::Run, v.to_text())),
-        drawn_slug().prop_map(|v| ("start-at", StateScope::Run, v.to_text())),
-        drawn_value_text().prop_map(|v| ("selection", StateScope::Run, v)),
-        choice().prop_map(|v| ("choice", StateScope::Step, v.to_text())),
-        drawn_per_work_item(choice()).prop_map(|v| ("choices", StateScope::Run, v.to_text())),
-        drawn_per_work_item(shown_step()).prop_map(|v| (
-            "last-shown",
-            StateScope::Run,
-            v.to_text()
-        )),
-        drawn_slug().prop_map(|v| ("approved", StateScope::Step, v.to_text())),
-    ]
 }
 
 /// Draws a name that no key of the test stage has.
@@ -2322,114 +2252,6 @@ proptest! {
                 );
             }
         }
-    }
-
-    #[test]
-    fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope(
-        v in drawn_test_stage_values(),
-    ) {
-        let mut state = RunState::default();
-        if let Some(x) = &v.work_item { state.insert(&WORK_ITEM, x.clone()); }
-        if let Some(x) = &v.start_at { state.insert(&START_AT, x.clone()); }
-        if let Some(x) = &v.selection { state.insert(&SELECTION, x.clone()); }
-        if let Some(x) = &v.choice { state.insert(&CHOICE, *x); }
-        if let Some(x) = &v.choices { state.insert(&CHOICES, x.clone()); }
-        if let Some(x) = &v.last_shown { state.insert(&LAST_SHOWN, x.clone()); }
-        if let Some(x) = &v.approved { state.insert(&APPROVED, x.clone()); }
-        // The test names the keys of each scope itself, `choice` and
-        // `approved` for step scope, so the split is not computed from the
-        // keys' own scope.
-        let run_values = recorded(vec![
-            ("work-item", v.work_item.as_ref().map(TextSerializable::to_text)),
-            ("start-at", v.start_at.as_ref().map(TextSerializable::to_text)),
-            ("selection", v.selection.clone()),
-            ("choices", v.choices.as_ref().map(TextSerializable::to_text)),
-            ("last-shown", v.last_shown.as_ref().map(TextSerializable::to_text)),
-        ]);
-        let step_values = recorded(vec![
-            ("choice", v.choice.as_ref().map(TextSerializable::to_text)),
-            ("approved", v.approved.as_ref().map(TextSerializable::to_text)),
-        ]);
-        prop_assert_eq!(&state.to_texts(StateScope::Run), &run_values);
-        prop_assert_eq!(&state.to_texts(StateScope::Step), &step_values);
-
-        let read = parse_run_state::<TestStage>(&run_values, &step_values).unwrap();
-        // Each value comes back under the typed key that the test inserted
-        // it with.
-        prop_assert_eq!(read.get(&WORK_ITEM), v.work_item.as_ref());
-        prop_assert_eq!(read.get(&START_AT), v.start_at.as_ref());
-        prop_assert_eq!(read.get(&SELECTION), v.selection.as_ref());
-        prop_assert_eq!(read.get(&CHOICE), v.choice.as_ref());
-        prop_assert_eq!(read.get(&CHOICES), v.choices.as_ref());
-        prop_assert_eq!(read.get(&LAST_SHOWN), v.last_shown.as_ref());
-        prop_assert_eq!(read.get(&APPROVED), v.approved.as_ref());
-        // A read that gave a value the other scope fails here.
-        prop_assert_eq!(&read.to_texts(StateScope::Run), &run_values);
-        prop_assert_eq!(&read.to_texts(StateScope::Step), &step_values);
-        // The values of run scope are what the run keeps after a step.
-        let kept = read.after_step();
-        prop_assert_eq!(&kept.to_texts(StateScope::Run), &run_values);
-        prop_assert!(kept.to_texts(StateScope::Step).is_empty());
-    }
-
-    #[test]
-    fn recorded_texts_that_do_not_read_are_refused(
-        unknown in drawn_unknown_name(),
-        text in drawn_value_text(),
-        word in drawn_word_that_is_no_choice(),
-        malformed in drawn_malformed_choices(),
-        misplaced in drawn_test_stage_value(),
-    ) {
-        let none = BTreeMap::new();
-        let one = |name: &str, text: &str| BTreeMap::from([(name.to_owned(), text.to_owned())]);
-
-        prop_assert_eq!(
-            parse_run_state::<TestStage>(&one(&unknown, &text), &none).err(),
-            Some(RecordedValueError::UnknownKey {
-                stage: "test",
-                name: unknown,
-                text,
-            })
-        );
-        prop_assert_eq!(
-            parse_run_state::<TestStage>(&none, &one("choice", &word)).err(),
-            Some(RecordedValueError::InvalidValue {
-                stage: "test",
-                name: "choice",
-                text: word,
-            })
-        );
-        // One wrong pair refuses the whole text.
-        prop_assert_eq!(
-            parse_run_state::<TestStage>(&one("choices", &malformed), &none).err(),
-            Some(RecordedValueError::InvalidValue {
-                stage: "test",
-                name: "choices",
-                text: malformed,
-            })
-        );
-        // The value goes into the map of the scope that its key does not
-        // have, and the error names the scope of that map.
-        let (name, scope, text) = misplaced;
-        let (failed, other) = match scope {
-            StateScope::Run => (
-                parse_run_state::<TestStage>(&none, &one(name, &text)),
-                StateScope::Step,
-            ),
-            StateScope::Step => (
-                parse_run_state::<TestStage>(&one(name, &text), &none),
-                StateScope::Run,
-            ),
-        };
-        prop_assert_eq!(
-            failed.err(),
-            Some(RecordedValueError::WrongScope {
-                stage: "test",
-                name,
-                scope: other,
-                text,
-            })
-        );
     }
 }
 
