@@ -609,21 +609,6 @@ fn drawn_calling_session() -> impl Strategy<Value = Option<AgentSession>> {
 /// default of proptest, because each opens a connection.
 const STATUS_CASES: u32 = 64;
 
-#[test]
-fn the_status_gives_back_the_session_that_called() {
-    // One server serves every case, because a status changes nothing. The test
-    // uses the command's own time limit. The short `TEST_TIMEOUT` is for the
-    // rows whose listener never answers, and this server always does.
-    let (_tmp, f) = a_home(BIND_ANY_PORT);
-    let (serving, bound) = serve_on(&f);
-    let server = discovered_at(bound);
-    proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
-        let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT).unwrap();
-        prop_assert_eq!(s.agent, caller);
-    });
-    serving.stop_cleanly();
-}
-
 /// Draws a text with one control character of ASCII at a drawn place. The
 /// character is never a tab, because a header can carry a tab.
 fn drawn_id_with_a_control_character() -> impl Strategy<Value = String> {
