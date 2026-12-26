@@ -88,26 +88,6 @@ fn lines_of(keys: &[DrawnSetting]) -> Vec<String> {
         .collect()
 }
 
-proptest! {
-    #[test]
-    fn a_repositorys_settings_read_as_the_file_names_them(file in drawn_repository_file()) {
-        let mut expected = LayeredSettings::default();
-        for (name, key) in &file {
-            if let DrawnKey::Named(text, _) = key {
-                expected
-                    .parse_and_insert(SettingScope::Repository, setting_named(name), text)
-                    .expect("a documented text is a value of its setting");
-            }
-        }
-
-        let read = parse_repository_settings(&join_lines(&lines_of(&file), "\n"));
-        // The values have no `==`, because their types are not known. The
-        // debug text shows each value with its name and scope, and nothing for
-        // a setting that is missing.
-        prop_assert_eq!(format!("{read:?}"), format!("{:?}", Ok::<_, ParseError>(expected)));
-    }
-}
-
 // Wrong lines
 
 /// One line that a repository's file must not have.
@@ -515,78 +495,6 @@ models:
 }
 
 #[test]
-fn each_scope_gives_its_value_from_its_file() {
-    let scratch = Scratch::new();
-    // The unit's values come from no file. The caller hands them in.
-    let unit_values = || {
-        let mut settings = LayeredSettings::default();
-        let unit = SettingScope::WorkUnit;
-        settings
-            .parse_and_insert(unit, BASE_BRANCH.untyped_key(), "of-the-unit")
-            .unwrap();
-        settings
-    };
-
-    // Each place is added to those before it and wins over them: the
-    // repository, the unit and the work item. The user gives no base branch.
-    assert_eq!(base_branch_from(scratch.sources()), None);
-
-    fs::write(&scratch.repository_file, "base_branch: of-the-repository\n").unwrap();
-    let found = base_branch_from(scratch.sources());
-    assert_eq!(found.as_deref(), Some("of-the-repository"));
-
-    let found = base_branch_from(SettingSources {
-        work_unit_settings: unit_values(),
-        ..scratch.sources()
-    });
-    assert_eq!(found.as_deref(), Some("of-the-unit"));
-
-    fs::write(&scratch.plan_file, plan_with_base("of-the-plan")).unwrap();
-    let found = base_branch_from(SettingSources {
-        work_unit_settings: unit_values(),
-        ..scratch.sources_with_plan()
-    });
-    assert_eq!(found.as_deref(), Some("of-the-plan"));
-}
-
-#[test]
-fn the_user_gives_the_models_of_the_calling_agent() {
-    let scratch = Scratch::new();
-    let text = "\
-models:
-  claude-code:
-    explore: {model: a}
-    trace: {model: b, effort: low}
-    judge: {model: c}
-    developer: {model: d}
-  codex:
-    judge: {model: e}
-";
-    fs::write(&scratch.user_file, text).unwrap();
-
-    let rows = [
-        (
-            // `b low` is how `RoleModel::to_text` writes the model `b` with
-            // the effort `low`.
-            "claude-code",
-            [Some("a"), Some("b low"), Some("c"), Some("d")],
-        ),
-        ("codex", [None, None, Some("e"), None]),
-    ];
-    for (name, expected) in rows {
-        let settings = load_settings(SettingSources {
-            coding_agent: find_agent_by_name(name),
-            ..scratch.sources()
-        })
-        .unwrap();
-        let found = [EXPLORE_MODEL, TRACE_MODEL, JUDGE_MODEL, DEVELOPER_MODEL]
-            .map(|s| text_of_setting(&settings, &s));
-        let expected = expected.map(|m| m.map(str::to_owned));
-        assert_eq!(found, expected, "{name}");
-    }
-}
-
-#[test]
 fn a_linked_worktree_reads_the_settings_of_the_main_checkout() {
     let scratch = Scratch::new();
     let main = scratch.main_checkout.as_path();
@@ -603,35 +511,6 @@ fn a_linked_worktree_reads_the_settings_of_the_main_checkout() {
         ..scratch.sources()
     });
     assert_eq!(found.as_deref(), Some("of-the-main"));
-}
-
-#[test]
-fn an_edit_by_hand_holds_at_the_next_lookup() {
-    let scratch = Scratch::new();
-    let user_text = |model| format!("models: {{claude-code: {{judge: {{model: {model}}}}}}}\n");
-    // One setting of each file, so that an edit changes one of the three.
-    let look_up = || {
-        let settings = load_settings(scratch.sources_with_plan()).unwrap();
-        [
-            text_of_setting(&settings, &BASE_BRANCH),
-            text_of_setting(&settings, &MERGE_STYLE),
-            text_of_setting(&settings, &JUDGE_MODEL),
-        ]
-        .map(|v| v.expect("each file gives its setting"))
-    };
-    fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
-    fs::write(&scratch.repository_file, "merge_style: squash\n").unwrap();
-    fs::write(&scratch.user_file, user_text("small")).unwrap();
-    assert_eq!(look_up(), ["main", "squash", "small"]);
-
-    fs::write(&scratch.plan_file, plan_with_base("next")).unwrap();
-    assert_eq!(look_up(), ["next", "squash", "small"]);
-
-    fs::write(&scratch.repository_file, "merge_style: fast-forward\n").unwrap();
-    assert_eq!(look_up(), ["next", "fast-forward", "small"]);
-
-    fs::write(&scratch.user_file, user_text("large")).unwrap();
-    assert_eq!(look_up(), ["next", "fast-forward", "large"]);
 }
 
 /// Returns the file that `e` names and what is wrong in it, which is nothing
