@@ -90,6 +90,7 @@ fn work_unit(
 ) -> WorkUnit {
     WorkUnit {
         start_event_id: EventId::at(Timestamp::UNIX_EPOCH),
+        holder: None,
         runs,
         work_items,
         brief_statuses: timed(brief),

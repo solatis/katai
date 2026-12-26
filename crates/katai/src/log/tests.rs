@@ -543,6 +543,8 @@ proptest! {
                 // The append takes a kind and no `Event`, so each kind of a
                 // unit's log is appended as its own type.
                 Event::WorkUnitStarted(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::WorkUnitAcquired(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::WorkUnitReleased(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::RunStarted(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::StepInvoked(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::RunEnded(k) => append_and_check(work_unit, k, &u, i, origin, files),

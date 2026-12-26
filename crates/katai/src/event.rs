@@ -29,7 +29,7 @@ pub(crate) mod tests;
 pub use repository::RepositorySeen;
 pub use run::{RunEnded, RunId, RunStarted, StepInvoked};
 pub use work_item::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
-pub use work_unit::WorkUnitStarted;
+pub use work_unit::{WorkUnitAcquired, WorkUnitReleased, WorkUnitStarted};
 
 /// Why a UUID is no id of an event.
 #[derive(Debug)]
@@ -220,6 +220,26 @@ impl AgentSession {
             effort: None,
         }
     }
+
+    /// Returns which session this is, without what may change while it runs.
+    pub fn key(&self) -> SessionKey {
+        SessionKey {
+            name: self.name.clone(),
+            session: self.session.clone(),
+        }
+    }
+}
+
+/// Which session a session is: the agent's name and the id that the agent
+/// gave it. Two events are of one session where their keys are equal,
+/// whatever version, model or effort each names (ADR-22).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionKey {
+    /// The agent's name, as `claude-code`.
+    pub name: String,
+    /// The id of the session in that agent.
+    pub session: String,
 }
 
 /// The cause of an event: the event that it is a direct answer to, and
@@ -510,6 +530,8 @@ impl Log for WorkUnitLog {
 pub enum Event {
     RepositorySeen(RepositorySeen),
     WorkUnitStarted(WorkUnitStarted),
+    WorkUnitAcquired(WorkUnitAcquired),
+    WorkUnitReleased(WorkUnitReleased),
     RunStarted(RunStarted),
     StepInvoked(StepInvoked),
     RunEnded(RunEnded),
@@ -726,6 +748,8 @@ impl Event {
         match kind {
             RepositorySeen::NAME => read_kind::<RepositorySeen>(which, v, data),
             WorkUnitStarted::NAME => read_kind::<WorkUnitStarted>(which, v, data),
+            WorkUnitAcquired::NAME => read_kind::<WorkUnitAcquired>(which, v, data),
+            WorkUnitReleased::NAME => read_kind::<WorkUnitReleased>(which, v, data),
             RunStarted::NAME => read_kind::<RunStarted>(which, v, data),
             StepInvoked::NAME => read_kind::<StepInvoked>(which, v, data),
             RunEnded::NAME => read_kind::<RunEnded>(which, v, data),
@@ -834,6 +858,8 @@ impl RecordedEvent {
         match &self.event {
             Event::RepositorySeen(k) => line_of(self, k),
             Event::WorkUnitStarted(k) => line_of(self, k),
+            Event::WorkUnitAcquired(k) => line_of(self, k),
+            Event::WorkUnitReleased(k) => line_of(self, k),
             Event::RunStarted(k) => line_of(self, k),
             Event::StepInvoked(k) => line_of(self, k),
             Event::RunEnded(k) => line_of(self, k),

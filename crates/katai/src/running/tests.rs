@@ -996,7 +996,10 @@ async fn append_run_event(logs: &RunningLogs, u: &WorkUnitKey, e: Event) -> Reco
         Event::RunStarted(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
         Event::StepInvoked(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
         Event::RunEnded(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::RepositorySeen(_) | Event::WorkUnitStarted(_) => {
+        Event::RepositorySeen(_)
+        | Event::WorkUnitStarted(_)
+        | Event::WorkUnitAcquired(_)
+        | Event::WorkUnitReleased(_) => {
             unreachable!("a drawn run holds only events of a run")
         }
     };

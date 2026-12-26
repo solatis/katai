@@ -20,7 +20,7 @@ use jiff::Timestamp;
 
 use crate::event::{
     ArtifactManifest, BriefStatus, Event, EventId, LessonsStatus, LineError, Log, RecordedEvent,
-    RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
+    RootLog, RunId, SessionKey, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
     artifact_manifest_of,
 };
 use crate::folders::{
@@ -96,6 +96,8 @@ pub struct WorkItemState {
 pub struct WorkUnit {
     /// The id of the event that started it.
     pub start_event_id: EventId,
+    /// The session that holds the unit, or `None` where none does.
+    pub holder: Option<SessionKey>,
     /// The unit's runs, in the order in which the log started them.
     pub runs: Vec<Run>,
     /// The work items of the latest event that lists them, in landing
@@ -313,6 +315,8 @@ impl Folds for RootLog {
             // such a write. The kinds are listed by name, so that a new kind
             // does not compile until it has a case.
             Event::WorkUnitStarted(_)
+            | Event::WorkUnitAcquired(_)
+            | Event::WorkUnitReleased(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_) => {}
@@ -340,12 +344,30 @@ impl Folds for WorkUnitLog {
             Event::WorkUnitStarted(_) => {
                 return s.or(Some(WorkUnit {
                     start_event_id: e.id,
+                    holder: None,
                     runs: Vec::new(),
                     work_items: Vec::new(),
                     brief_statuses: Vec::new(),
                     lessons_statuses: Vec::new(),
                     artifact_manifest: ArtifactManifest::new(),
                 }));
+            }
+            Event::WorkUnitAcquired(a) => {
+                if let Some(u) = &mut s {
+                    // The unit has one holder at a time, so the session
+                    // replaces whichever one held it (ADR-22).
+                    u.holder = Some(a.holder.clone());
+                }
+            }
+            Event::WorkUnitReleased(r) => {
+                // Only the session that the event names is dropped, so a
+                // release that comes after another session took the unit
+                // changes nothing.
+                if let Some(u) = &mut s
+                    && u.holder.as_ref() == Some(&r.holder)
+                {
+                    u.holder = None;
+                }
             }
             Event::RunStarted(r) => {
                 // The event of the unit's start is the first that a unit's

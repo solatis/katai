@@ -12,6 +12,7 @@ pub(crate) use super::work_item::{
     WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_status, drawn_work_items,
 };
 pub(crate) use super::work_unit::drawn_work_unit_started;
+use super::work_unit::{drawn_work_unit_acquired, drawn_work_unit_released};
 use super::*;
 use crate::folders::MainCheckoutPath;
 use crate::slug::Slug;
@@ -184,6 +185,8 @@ pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
 pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         drawn_work_unit_started().prop_map(Event::from),
+        drawn_work_unit_acquired().prop_map(Event::from),
+        drawn_work_unit_released().prop_map(Event::from),
         drawn_run_started().prop_map(Event::from),
         drawn_step_invoked().prop_map(Event::from),
         drawn_run_ended().prop_map(Event::from),
@@ -833,6 +836,29 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
     ]
 }
 
+/// Returns an event of each kind about the holder of a unit, with the same two
+/// parts of its line as `lines_of_a_run`.
+fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 2] {
+    let holder = SessionKey {
+        name: "claude-code".to_owned(),
+        session: "32a20500".to_owned(),
+    };
+    [
+        (
+            Event::WorkUnitAcquired(WorkUnitAcquired {
+                holder: holder.clone(),
+            }),
+            "work_unit_acquired",
+            r#"{"holder":{"name":"claude-code","session":"32a20500"}}"#,
+        ),
+        (
+            Event::WorkUnitReleased(WorkUnitReleased { holder }),
+            "work_unit_released",
+            r#"{"holder":{"name":"claude-code","session":"32a20500"}}"#,
+        ),
+    ]
+}
+
 #[test]
 fn a_line_is_written_with_the_names_that_the_record_shows() {
     // This test is an example, because a round trip reads a renamed field or
@@ -933,17 +959,16 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     ]
     .map(|e| (e, (WorkUnitStarted {}.into(), "work_unit_started", "{}")));
     let run = lines_of_a_run().map(|l| ((Effort::High, "high"), l));
+    let unit = lines_of_a_unit().map(|l| ((Effort::High, "high"), l));
 
-    let rows = efforts
-        .into_iter()
-        .chain(run)
-        .map(|((effort, word), (event, kind, data))| {
-            let line = line_with_every_part
-                .replace("KIND", kind)
-                .replace("EFFORT", word)
-                .replace("DATA", data);
-            (with_every_part(effort, event), line)
-        });
+    let rows = efforts.into_iter().chain(run).chain(unit);
+    let rows = rows.map(|((effort, word), (event, kind, data))| {
+        let line = line_with_every_part
+            .replace("KIND", kind)
+            .replace("EFFORT", word)
+            .replace("DATA", data);
+        (with_every_part(effort, event), line)
+    });
     let with_parts_left_out = [
         (seen.clone(), seen_line.to_owned()),
         (without_a_session, line_without_a_session),

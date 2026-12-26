@@ -10,7 +10,10 @@ use crate::event::tests::{
     drawn_root_event, drawn_run_ended, drawn_step_invoked, drawn_work_item_status,
     drawn_work_unit_started, work_unit_of_feed,
 };
-use crate::event::{FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitStarted};
+use crate::event::{
+    AgentSession, FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
+    WorkUnitReleased, WorkUnitStarted,
+};
 use crate::folders::work_unit_folder;
 use crate::log::Origin;
 use proptest::prelude::*;
@@ -66,6 +69,8 @@ fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
         match &mut r.event {
             Event::RepositorySeen(seen) => seen.checkout = checkout,
             Event::WorkUnitStarted(_)
+            | Event::WorkUnitAcquired(_)
+            | Event::WorkUnitReleased(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_) => unreachable!("a root event is no event of a unit's log"),
@@ -149,6 +154,8 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
             checkout: r.checkout.clone(),
         },
         Event::WorkUnitStarted(_)
+        | Event::WorkUnitAcquired(_)
+        | Event::WorkUnitReleased(_)
         | Event::RunStarted(_)
         | Event::StepInvoked(_)
         | Event::RunEnded(_) => unreachable!("a stream of a checkout holds only repositories seen"),
@@ -493,9 +500,39 @@ fn check_statuses<S: Copy + fmt::Debug + PartialEq>(
     Ok(())
 }
 
+/// How many events of the unit's holder a drawn history has at most. The
+/// number is picked and not measured.
+const MAX_HOLDER_EVENTS: usize = 12;
+/// The sessions that take a drawn unit and let go of it, each as its agent's
+/// name and its id. Two share the agent and two share the id, so a comparison
+/// of only one of the two takes one session for another.
+const HOLDERS: [(&str, &str); 3] = [("claude-code", "a"), ("claude-code", "b"), ("codex", "a")];
+
+/// Draws an event by which one of `HOLDERS` takes the unit or lets go of it,
+/// with the key of that session. The event gets its key from
+/// `AgentSession::key`, and the key beside it is written without that
+/// function.
+fn drawn_holder_event() -> impl Strategy<Value = (Event, SessionKey)> {
+    (prop::sample::select(HOLDERS.to_vec()), any::<bool>()).prop_map(
+        |((name, session), acquires)| {
+            let key = SessionKey {
+                name: name.to_owned(),
+                session: session.to_owned(),
+            };
+            let holder = AgentSession::new(name.to_owned(), session.to_owned()).key();
+            let event = if acquires {
+                WorkUnitAcquired { holder }.into()
+            } else {
+                WorkUnitReleased { holder }.into()
+            };
+            (event, key)
+        },
+    )
+}
+
 proptest! {
     #[test]
-    fn a_unit_holds_its_latest_work_items_and_every_status_with_its_time(
+    fn a_unit_keeps_its_latest_work_items_and_holder_and_every_status_with_its_time(
         lists in prop::collection::vec(drawn_list_of_known_slugs(), 1..=MAX_LISTS),
         // Each step comes with its run, the first or the second one of the
         // unit or one that the unit does not have, and with the list that a
@@ -509,6 +546,8 @@ proptest! {
             1..=MAX_HISTORY_STEPS,
         ),
         (opens, ends) in any::<(Index, Index)>(),
+        holder_events in prop::collection::vec(drawn_holder_event(), 0..=MAX_HOLDER_EVENTS),
+        picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test applies the events of a drawn history one by one, and
         // checks the unit after each event against the unit before it.
@@ -517,11 +556,13 @@ proptest! {
         //    does not end. The second one starts and ends at drawn places,
         //    so steps of two runs, and steps of an ended run, change the
         //    same unit. A step before the start of its run is one of a run
-        //    that the unit does not have.
-        // 2. We start the unit, which has no work item and no status.
+        //    that the unit does not have. The events of the holder come at
+        //    drawn places between those of the runs.
+        // 2. We start the unit, which has no work item, no status and no
+        //    holder.
         // 3. We apply each event. Only a step of a run that has started
         //    changes the work items and the statuses, and only by what it
-        //    carries.
+        //    carries. Only an event of the holder changes the holder.
         let u = work_unit_of_feed(1);
 
         // 1. build the events
@@ -562,12 +603,24 @@ proptest! {
         events.insert(ends_at, recorded_of(&u, ended.into()));
         events.insert(opens_at, second);
         events.insert(0, first);
+        // The session that each event of the holder names, by the event's id.
+        let mut session_by_id = BTreeMap::new();
+        let holder_events = holder_events
+            .into_iter()
+            .map(|(e, session)| {
+                let e = recorded_of(&u, e);
+                session_by_id.insert(e.id, session);
+                e
+            })
+            .collect();
+        let events = interleaved(vec![events, holder_events], &picks);
 
         // 2. start the unit
         let start = a_work_unit_started(&u, Vec::new());
         let mut unit = WorkUnitLog::apply(None, &start).expect("the first event starts the unit");
         prop_assert!(unit.work_items.is_empty());
         prop_assert!(unit.brief_statuses.is_empty() && unit.lessons_statuses.is_empty());
+        prop_assert_eq!(&unit.holder, &None);
 
         // 3. apply each event
         let mut runs = Vec::new();
@@ -600,6 +653,16 @@ proptest! {
             } else {
                 prop_assert_eq!(&after.work_items, &unit.work_items);
             }
+
+            let named = session_by_id.get(&e.id);
+            let holder = match &e.event {
+                Event::WorkUnitAcquired(_) => named,
+                // The release of a session that does not hold the unit
+                // leaves the holder.
+                Event::WorkUnitReleased(_) if unit.holder.as_ref() == named => None,
+                _ => unit.holder.as_ref(),
+            };
+            prop_assert_eq!(after.holder.as_ref(), holder);
             unit = after;
         }
     }
