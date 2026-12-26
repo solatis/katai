@@ -4,6 +4,8 @@
 //! step that it gets. `format_step` says which calls print it. The functions
 //! return the text, and the command that a session runs writes it out.
 
+use std::fmt;
+
 use askama::Template;
 
 use super::{
@@ -20,19 +22,20 @@ pub enum Ownership {
     Shared,
 }
 
-impl Ownership {
-    /// Returns the word that the frame uses and explains.
-    fn word(self) -> &'static str {
-        match self {
+/// Prints the word that the frame uses and explains.
+impl fmt::Display for Ownership {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Own => "own",
             Self::Shared => "shared",
-        }
+        })
     }
 }
 
-/// The values of the shared part of the frame, which the caller read for the
-/// run.
-#[derive(Clone, Copy)]
+/// The values of the part of the frame that every stage shares, which the
+/// caller read for the run. The type is the template of that part.
+#[derive(Clone, Copy, Template)]
+#[template(path = "shared/frame.md")]
 pub struct FrameValues<'a> {
     /// The path of the checkout's folder.
     pub checkout: &'a str,
@@ -41,15 +44,6 @@ pub struct FrameValues<'a> {
     /// repository's folder in the data folder, such as `feed-518cce`.
     pub repository_full_name: &'a str,
     pub ownership: Ownership,
-}
-
-/// The part of the frame that every stage shares.
-#[derive(Template)]
-#[template(path = "shared/frame.md")]
-struct SharedFrameTemplate<'a> {
-    checkout: &'a str,
-    repository_full_name: &'a str,
-    ownership: &'a str,
 }
 
 /// The part of the frame on the unit, the numbered container of the work that
@@ -65,11 +59,7 @@ struct WorkUnitFrameTemplate {
 /// session reads them: the shared part, the part on the unit where the run
 /// has one, and the stage's own.
 fn format_frame<S: StageDefinition>(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
-    let shared = render_text(&SharedFrameTemplate {
-        checkout: v.checkout,
-        repository_full_name: v.repository_full_name,
-        ownership: v.ownership.word(),
-    });
+    let shared = render_text(v);
     let unit = work_unit_number.map(|n| {
         render_text(&WorkUnitFrameTemplate {
             work_unit_number: n,
