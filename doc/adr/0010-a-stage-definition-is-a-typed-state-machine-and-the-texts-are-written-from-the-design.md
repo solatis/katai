@@ -309,6 +309,10 @@ names in record
 - The step again for each call of the step that the run is at, whatever its
   options. Rejected by the owner (2026-12-26): a session whose value katai
   dropped would believe that it counted.
+- A repeat for every call whose options all agree with the last one, also where
+  it leaves one out. Rejected by the owner (owner, 2026-12-26): a session that
+  takes an approval back by leaving out `--approved` would read the step again
+  and believe that the approval is gone, while the recorded one stands.
 - The comparison of a call with the recorded values, and not with the last
   call. Rejected by the session that wrote the rule: the values also hold what
   earlier calls passed and what the stage derived, so a repeat would look like
