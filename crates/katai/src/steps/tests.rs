@@ -653,9 +653,10 @@ proptest! {
         has_milestone_order in any::<bool>(),
     ) {
         // The test asks for the content of a drawn step, prints it, sends
-        // each printed command back as a call, and then calls `start` and a
-        // drawn step, the step also where there is no run. The drawn values
-        // vary the texts of the step and the commands that the run offers.
+        // each printed command back as a call, sends each again with a
+        // change, and then calls `start` and a drawn step, the step also
+        // where there is no run. The drawn values vary the texts of the step
+        // and the commands that the run offers.
         //
         // 1. We compare the content with the one that `expected_content`
         //    works out from the drawn values: the title, each text, and each
@@ -673,7 +674,14 @@ proptest! {
         //    no two commands to one step match one call. The call to
         //    `Inspect` is refused with one line and no command, because the
         //    step is not built.
-        // 4. We call `start` with no option. No command of the test stage
+        // 4. We send each command to a step again with a change: the options
+        //    that the command filled name another work item, also one that
+        //    the repository does not have, or the call lacks the option that
+        //    the command requires. Each is refused with the commands of the
+        //    run, and the refusal writes the options in the order of their
+        //    names, although the call carries the last name first. No `start`
+        //    is refused in this way, so none is sent.
+        // 5. We call `start` with no option. No command of the test stage
         //    matches it, since "the owner picked the work item to start at"
         //    requires `start-at`, so the call is answered as one that no
         //    command led to, although a run exists. It answers `List`, the
@@ -681,13 +689,13 @@ proptest! {
         //    and so does a `start` that no run holds. Where the stage read no
         //    work item, the `start` is refused with the stage's reason alone
         //    and no command.
-        // 5. We call the drawn step with no option. Each command that leads
+        // 6. We call the drawn step with no option. Each command that leads
         //    to a step carries the work item, so the call matches none. `List`
         //    is answered again by way of `Repeat` where the run is at it,
         //    because the last call was then a `start` without options. Any
         //    other call is refused with the commands that the step itself
         //    prints, also one of the run's own step.
-        // 6. We call the drawn step where no run holds the call. A call names
+        // 7. We call the drawn step where no run holds the call. A call names
         //    the step by its name, also `List`, which no command leads to.
         //    The step is the answer, also where the run's work item has a
         //    choice and a run would skip `Ask`. The call of `Inspect` is
@@ -744,11 +752,11 @@ proptest! {
         // does no harm, because the program only compares the last call with others
         // and does not parse it.
         let work_item = current.get(&repo.work_items).as_str();
+        let at_name = TestStage::definition(at).name;
         let last_call = if at == TestStep::List {
             step_call("start", &[])
         } else {
-            let name = TestStage::definition(at).name;
-            step_call(name, &[("work-item", work_item), ("approved", work_item)])
+            step_call(at_name, &[("work-item", work_item), ("approved", work_item)])
         };
         let current_step = CurrentStep {
             step: at,
@@ -793,7 +801,50 @@ proptest! {
             }
         }
 
-        // 4. call start
+        // 4. send each command with a change
+        let not_offered = |call: &str| {
+            render_text(&CallNotOfferedTemplate { stage: "test", current_step: at_name, call })
+        };
+        // The work items in one word with an x behind them. The word is longer
+        // than each work item, so the repository has none of this name.
+        let joined: String = repo.work_items.iter().map(Slug::as_str).collect();
+        let absent = slug_of(&(joined + "x"));
+        let to_a_step = next.iter().zip(&commands).filter(|(c, _)| c.target != Target::Start);
+        for (c, command) in to_a_step {
+            let (word, options) = read_command(command, work_unit_number, &start_at);
+            // Each option that a command to a step fills holds the run's work
+            // item. With another work item in all of them, also `absent`, the
+            // call is the same command for a work item that the run is not at.
+            let is_filled = |n: &str| {
+                c.options.iter().any(|o| o.name == n && matches!(o.value, OptionValue::Filled(_)))
+            };
+            let replaced = repo.work_items.iter().chain([&absent]).map(|i| {
+                let changed = |(n, v): &(String, String)| {
+                    (n.clone(), if is_filled(n) { i.to_text() } else { v.clone() })
+                };
+                options.iter().map(changed).collect::<Vec<_>>()
+            });
+            // The call without an option that the command requires of the agent.
+            let required =
+                c.options.iter().filter(|o| o.value == OptionValue::Unfilled(Need::Required));
+            let shortened =
+                required.map(|o| options.iter().filter(|(n, _)| n != o.name).cloned().collect());
+            for mut sent in replaced.chain(shortened).filter(|sent| *sent != options) {
+                // The call carries the last name first, and the refusal has to
+                // write the options in the order of their names.
+                sent.sort_by(|a, b| b.cmp(a));
+                let call = parse_call(c.target, &sent).expect("a changed command is a valid call");
+                let written = sent
+                    .iter()
+                    .rev()
+                    .fold(word.clone(), |text, (n, v)| format!("{text} --{n} {v}"));
+                let answer = answer_call(Some(current_step), c.target, &call, &cx);
+                let refusal = Refusal { text: not_offered(&written), next: next.clone() };
+                prop_assert_eq!(answer, Err(refusal));
+            }
+        }
+
+        // 5. call start
         let call = RunState::default();
         let started = Ok(Answer { step: TestStep::List, arrival: Arrival::Start });
         prop_assert_eq!(&answer_call(Some(current_step), Target::Start, &call, &cx), &started);
@@ -810,15 +861,11 @@ proptest! {
             Err(Refusal { text: render_text(&NoWorkItemTemplate), next: Vec::new() })
         );
 
-        // 5. call the drawn step
+        // 6. call the drawn step
         let expected = if named == at && at == TestStep::List {
             Ok(Answer { step: at, arrival: Arrival::Repeat })
         } else {
-            let text = render_text(&CallNotOfferedTemplate {
-                stage: "test",
-                current_step: TestStage::definition(at).name,
-                call: TestStage::definition(named).name,
-            });
+            let text = not_offered(TestStage::definition(named).name);
             let refusal = Refusal { text, next: next.clone() };
             // The line feed ends the last line of the refusal's text. The
             // section starts with a line feed of its own, which gives the
@@ -834,7 +881,7 @@ proptest! {
             expected
         );
 
-        // 6. call the drawn step without a run
+        // 7. call the drawn step without a run
         let name = TestStage::definition(named).name;
         prop_assert_eq!(parse_target::<TestStage>(name), Ok(Target::Step(named)));
         let expected = if named == TestStep::Inspect {
@@ -892,8 +939,8 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
     }))
 }
 
-// The cases of calls that the property above never sends, since it sends
-// each offered command's own call and calls with no option.
+// The cases of calls that the property above never sends, since it sends each
+// offered command's call, also with one change, and calls with no option.
 #[test]
 #[expect(
     clippy::too_many_lines,
