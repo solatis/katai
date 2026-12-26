@@ -896,15 +896,15 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         },
         files: Vec::new(),
         event: Event::RepositorySeen(RepositorySeen {
-            repository: "feed-518cce".to_owned(),
-            checkout: checkout_path_of("/Users/a/feed"),
+            folder_name: "feed-518cce".to_owned(),
+            main_checkout: checkout_path_of("/Users/a/feed"),
         }),
     };
     let seen_line = concat!(
         r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
         r#""kind":"repository_seen","v":1,"#,
         r#""meta":{"agent":{"name":"claude-code","session":"32a20500"},"katai_version":"0.0.0"},"#,
-        r#""data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#,
+        r#""data":{"folder_name":"feed-518cce","main_checkout":"/Users/a/feed"}}"#,
         "\n",
     );
     // The owner's reply on the web has no session, and its line has no

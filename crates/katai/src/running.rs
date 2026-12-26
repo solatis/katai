@@ -433,8 +433,8 @@ impl RunningLogs {
             return Ok(r);
         }
         let seen = RepositorySeen {
-            repository: repository_folder_name(c),
-            checkout: c.clone(),
+            folder_name: repository_folder_name(c),
+            main_checkout: c.clone(),
         };
         self.append_root(seen, o).await?;
         // Another request may have recorded the checkout after the lookup

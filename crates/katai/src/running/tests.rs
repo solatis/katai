@@ -73,8 +73,8 @@ fn path_of(name: &str) -> MainCheckoutPath {
 /// is at `path_of(name)`.
 fn seen(name: &str) -> RepositorySeen {
     RepositorySeen {
-        repository: name.to_owned(),
-        checkout: path_of(name),
+        folder_name: name.to_owned(),
+        main_checkout: path_of(name),
     }
 }
 
@@ -109,7 +109,7 @@ fn check_root(
         let answer = rt
             .block_on(query(
                 queries,
-                RootQuery::RepositoryAt(named.checkout.clone()),
+                RootQuery::RepositoryAt(named.main_checkout.clone()),
             ))
             .unwrap();
         // The log gets the events of a stream in their order, so it holds
@@ -349,8 +349,8 @@ proptest! {
         let mut found: BTreeMap<usize, Repository> = BTreeMap::new();
         for (i, r) in returned {
             let r = r.unwrap();
-            prop_assert!(calls[i].contains(&r.checkout), "{:?}", r);
-            prop_assert_eq!(&r.folder_name, &repository_folder_name(&r.checkout));
+            prop_assert!(calls[i].contains(&r.main_checkout), "{:?}", r);
+            prop_assert_eq!(&r.folder_name, &repository_folder_name(&r.main_checkout));
             let first = found.entry(i).or_insert_with(|| r.clone());
             prop_assert_eq!(&*first, &r);
         }

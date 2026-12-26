@@ -13,10 +13,10 @@ pub struct RepositorySeen {
     /// `feed-518cce`: the name of the checkout's folder and six hex
     /// characters of a hash of the checkout's path when the repository
     /// was recorded. The name never changes after that.
-    pub repository: String,
+    pub folder_name: String,
     /// The resolved path of its main checkout, which alone identifies the
     /// repository.
-    pub checkout: MainCheckoutPath,
+    pub main_checkout: MainCheckoutPath,
 }
 
 impl KindVersion for RepositorySeen {
@@ -46,10 +46,10 @@ impl From<RepositorySeen> for Event {
 pub fn drawn_repository_seen() -> impl proptest::strategy::Strategy<Value = RepositorySeen> {
     use super::tests::{REPOSITORY_FOLDER_PATTERN, a_checkout_path};
     use proptest::strategy::Strategy;
-    (REPOSITORY_FOLDER_PATTERN, a_checkout_path()).prop_map(|(repository, checkout)| {
+    (REPOSITORY_FOLDER_PATTERN, a_checkout_path()).prop_map(|(folder_name, main_checkout)| {
         RepositorySeen {
-            repository,
-            checkout,
+            folder_name,
+            main_checkout,
         }
     })
 }

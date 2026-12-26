@@ -61,11 +61,11 @@ pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainCheckoutP
 /// the events of one path differ in it.
 fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
     let recorded = a_recorded(&RootLog, drawn_root_event());
-    (recorded, a_spelling_of(path)).prop_map(|(mut r, checkout)| {
+    (recorded, a_spelling_of(path)).prop_map(|(mut r, main_checkout)| {
         // `drawn_root_event` draws a path of its own, and the events of one
         // stream have to name one main checkout.
         match &mut r.event {
-            Event::RepositorySeen(seen) => seen.checkout = checkout,
+            Event::RepositorySeen(seen) => seen.main_checkout = main_checkout,
             Event::WorkUnitStarted(_)
             | Event::WorkUnitAcquired(_)
             | Event::WorkUnitReleased(_)
@@ -142,7 +142,7 @@ pub(crate) fn interleaved(streams: Vec<Vec<RecordedEvent>>, picks: &[Index]) -> 
 /// Returns `s` sorted by path. The drawn order of the events decides the
 /// order of a state's list, so two lists are compared sorted.
 pub(crate) fn sorted_by_path(mut s: Vec<Repository>) -> Vec<Repository> {
-    s.sort_by(|a, b| a.checkout.as_path().cmp(b.checkout.as_path()));
+    s.sort_by(|a, b| a.main_checkout.as_path().cmp(b.main_checkout.as_path()));
     s
 }
 
@@ -151,8 +151,8 @@ pub(crate) fn sorted_by_path(mut s: Vec<Repository>) -> Vec<Repository> {
 pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
     match &stream[0].event {
         Event::RepositorySeen(r) => Repository {
-            folder_name: r.repository.clone(),
-            checkout: r.checkout.clone(),
+            folder_name: r.folder_name.clone(),
+            main_checkout: r.main_checkout.clone(),
         },
         Event::WorkUnitStarted(_)
         | Event::WorkUnitAcquired(_)

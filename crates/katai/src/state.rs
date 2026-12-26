@@ -45,7 +45,7 @@ pub struct Repository {
     /// The name of its folder in the data folder, as `feed-518cce`.
     pub folder_name: String,
     /// Its main checkout, spelled as it was when it was recorded.
-    pub checkout: MainCheckoutPath,
+    pub main_checkout: MainCheckoutPath,
 }
 
 /// A run of a stage in a unit, as the events of the run built it.
@@ -290,7 +290,7 @@ fn set_lifecycle_state(s: &mut Option<WorkUnit>, l: WorkUnitLifecycleState) {
 /// root log names none.
 fn repository_at<'a>(s: &'a [Repository], c: &MainCheckoutPath) -> Option<&'a Repository> {
     s.iter()
-        .find(|r| paths_eq_ignore_case(r.checkout.as_path(), c.as_path()))
+        .find(|r| paths_eq_ignore_case(r.main_checkout.as_path(), c.as_path()))
 }
 
 /// A log whose events fold into a state of its own, which only its
@@ -340,10 +340,10 @@ impl Folds for RootLog {
             // Two requests at one moment can both record a checkout. The
             // first line counts, so that both get one repository.
             Event::RepositorySeen(r) => {
-                if repository_at(&s, &r.checkout).is_none() {
+                if repository_at(&s, &r.main_checkout).is_none() {
                     s.push(Repository {
-                        folder_name: r.repository.clone(),
-                        checkout: r.checkout.clone(),
+                        folder_name: r.folder_name.clone(),
+                        main_checkout: r.main_checkout.clone(),
                     });
                 }
             }
