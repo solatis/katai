@@ -2177,6 +2177,154 @@ fn drawn_malformed_choices() -> impl Strategy<Value = String> {
 
 proptest! {
     #[test]
+    fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope_and_one_recorded_text_that_does_not_read_is_refused(
+        work_item in prop::option::of(drawn_slug()),
+        start_at in prop::option::of(drawn_slug()),
+        // A selection is any text.
+        selection in prop::option::of(drawn_value_text()),
+        choice in prop::option::of(choice()),
+        choices in prop::option::of(drawn_per_work_item(choice())),
+        // The step shown last is recorded as a slug, so its value is any
+        // slug, also one with a digit or a hyphen. The name of a step that
+        // a run shows is drawn as often as another slug.
+        last_shown in prop::option::of(drawn_per_work_item(prop_oneof![drawn_slug(), shown_step()])),
+        approved in prop::option::of(drawn_slug()),
+        // A name that no key of the test stage has, and the text that is
+        // recorded under it.
+        unknown in drawn_unknown_name(),
+        unknown_text in drawn_value_text(),
+        word in drawn_word_that_is_no_choice(),
+        malformed in drawn_malformed_choices(),
+    ) {
+        // A run state holds each drawn value under its typed key.
+        let mut state = RunState::default();
+        if let Some(x) = &work_item { state.insert(&WORK_ITEM, x.clone()); }
+        if let Some(x) = &start_at { state.insert(&START_AT, x.clone()); }
+        if let Some(x) = &selection { state.insert(&SELECTION, x.clone()); }
+        if let Some(x) = &choice { state.insert(&CHOICE, *x); }
+        if let Some(x) = &choices { state.insert(&CHOICES, x.clone()); }
+        if let Some(x) = &last_shown { state.insert(&LAST_SHOWN, x.clone()); }
+        if let Some(x) = &approved { state.insert(&APPROVED, x.clone()); }
+
+        // The state writes the text of each value among the values of its
+        // key's scope. The scope beside each name is written out here and not
+        // read from the key, so the split is not computed from the keys' own
+        // scope.
+        let texts: Vec<(&'static str, StateScope, String)> = [
+            // The run keeps these after the step.
+            ("work-item", StateScope::Run, work_item.as_ref().map(TextSerializable::to_text)),
+            ("start-at", StateScope::Run, start_at.as_ref().map(TextSerializable::to_text)),
+            ("selection", StateScope::Run, selection.clone()),
+            ("choices", StateScope::Run, choices.as_ref().map(TextSerializable::to_text)),
+            ("last-shown", StateScope::Run, last_shown.as_ref().map(TextSerializable::to_text)),
+            // These hold for one step.
+            ("choice", StateScope::Step, choice.as_ref().map(TextSerializable::to_text)),
+            ("approved", StateScope::Step, approved.as_ref().map(TextSerializable::to_text)),
+        ]
+        .into_iter()
+        .filter_map(|(name, scope, text)| Some((name, scope, text?)))
+        .collect();
+        let values_of = |scope: StateScope| -> BTreeMap<String, String> {
+            texts
+                .iter()
+                .filter(|(_, s, _)| *s == scope)
+                .map(|(name, _, text)| ((*name).to_owned(), text.clone()))
+                .collect()
+        };
+        let (run_values, step_values) = (values_of(StateScope::Run), values_of(StateScope::Step));
+        prop_assert_eq!(&state.to_texts(StateScope::Run), &run_values);
+        prop_assert_eq!(&state.to_texts(StateScope::Step), &step_values);
+
+        // The read gives each value back under the typed key that the test
+        // inserted it with.
+        let read = parse_run_state::<TestStage>(&run_values, &step_values).unwrap();
+        prop_assert_eq!(read.get(&WORK_ITEM), work_item.as_ref());
+        prop_assert_eq!(read.get(&START_AT), start_at.as_ref());
+        prop_assert_eq!(read.get(&SELECTION), selection.as_ref());
+        prop_assert_eq!(read.get(&CHOICE), choice.as_ref());
+        prop_assert_eq!(read.get(&CHOICES), choices.as_ref());
+        prop_assert_eq!(read.get(&LAST_SHOWN), last_shown.as_ref());
+        prop_assert_eq!(read.get(&APPROVED), approved.as_ref());
+        // A read that gave a value the other scope fails here.
+        prop_assert_eq!(&read.to_texts(StateScope::Run), &run_values);
+        prop_assert_eq!(&read.to_texts(StateScope::Step), &step_values);
+        // The values of run scope are what the run keeps after a step.
+        let kept = read.after_step();
+        prop_assert_eq!(&kept.to_texts(StateScope::Run), &run_values);
+        prop_assert!(kept.to_texts(StateScope::Step).is_empty());
+
+        // One text that does not read refuses the read of all the texts.
+        let with = |values: &BTreeMap<String, String>, name: &str, text: &str| {
+            let mut changed = values.clone();
+            changed.insert(name.to_owned(), text.to_owned());
+            changed
+        };
+        // Each such text is refused among the drawn values, which read, and
+        // then as the only recorded text.
+        let none = BTreeMap::new();
+        for (valid_run, valid_step) in [(&run_values, &step_values), (&none, &none)] {
+            // A name that no key of the stage has, in the map of each scope.
+            let unknown_key = || RecordedValueError::UnknownKey {
+                stage: "test",
+                name: unknown.clone(),
+                text: unknown_text.clone(),
+            };
+            let changed = with(valid_run, &unknown, &unknown_text);
+            prop_assert_eq!(
+                parse_run_state::<TestStage>(&changed, valid_step).err(),
+                Some(unknown_key())
+            );
+            let changed = with(valid_step, &unknown, &unknown_text);
+            prop_assert_eq!(
+                parse_run_state::<TestStage>(valid_run, &changed).err(),
+                Some(unknown_key())
+            );
+            // A word that is no choice, as the choice of the step.
+            let changed = with(valid_step, "choice", &word);
+            prop_assert_eq!(
+                parse_run_state::<TestStage>(valid_run, &changed).err(),
+                Some(RecordedValueError::InvalidValue {
+                    stage: "test",
+                    name: "choice",
+                    text: word.clone(),
+                })
+            );
+            // One wrong pair refuses the whole text of the choices.
+            let changed = with(valid_run, "choices", &malformed);
+            prop_assert_eq!(
+                parse_run_state::<TestStage>(&changed, valid_step).err(),
+                Some(RecordedValueError::InvalidValue {
+                    stage: "test",
+                    name: "choices",
+                    text: malformed.clone(),
+                })
+            );
+            // Each drawn value in its turn stands in the map of the scope
+            // that its key does not have, and the error names the scope of
+            // that map.
+            for &(name, scope, ref text) in &texts {
+                let (mut misplaced_run, mut misplaced_step) =
+                    (valid_run.clone(), valid_step.clone());
+                let (own, other, scope_of_other) = match scope {
+                    StateScope::Run => (&mut misplaced_run, &mut misplaced_step, StateScope::Step),
+                    StateScope::Step => (&mut misplaced_step, &mut misplaced_run, StateScope::Run),
+                };
+                own.remove(name);
+                other.insert(name.to_owned(), text.clone());
+                prop_assert_eq!(
+                    parse_run_state::<TestStage>(&misplaced_run, &misplaced_step).err(),
+                    Some(RecordedValueError::WrongScope {
+                        stage: "test",
+                        name,
+                        scope: scope_of_other,
+                        text: text.clone(),
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope(
         v in drawn_test_stage_values(),
     ) {
