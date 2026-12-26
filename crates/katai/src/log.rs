@@ -1,15 +1,15 @@
-//! The log of events: one line per event in `events.jsonl`, the read of
-//! the whole lines after an offset, the open of a log for writes, which
-//! truncates the log at the offset it is given, and the append of an event,
-//! which writes the event's files before its line. A load reads a log into
-//! its state, at the server's start. At a load, the
-//! offset that the open is given ends the last line that was read, so the
-//! open truncates an unfinished end, which a crash in the middle of a write
-//! leaves after the last line feed. After a failed write, the log's writer
-//! task in the server opens it at the offset that was last synced, so the
-//! open may truncate a whole line whose sync failed. The
-//! read names a line that it cannot read. `missing_files` names each file
-//! that an event names and that is gone, for a load alone.
+//! The log of events: one line per event in `events.jsonl`.
+//!
+//! The module holds:
+//! - The read of the whole lines after an offset. It names a line that it
+//!   cannot read.
+//! - The open of a log for writes, which truncates the log at the offset it
+//!   is given.
+//! - The append of an event, which writes the event's files before its
+//!   line.
+//! - `missing_files`, which names each file that an event names and that is
+//!   gone, for a load alone. A load reads a log into its state, at the
+//!   server's start.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), and in the
 //! server only the writer task of a log appends to it and truncates it, one
@@ -68,11 +68,9 @@ pub enum LogError {
     /// whole line where only the sync failed. The log's writer then
     /// truncates the log to the offset that was last synced, in the same
     /// blocking call, and the line is gone (ADR-5). Where that truncation
-    /// fails, the writer tries it again at its next message, and once more
-    /// at the stop of the server, whose warning names the log where it
-    /// still fails. A program that ends before then leaves the line, and
-    /// the next start reads it as an event, although its caller was told
-    /// that the append failed.
+    /// fails, the writer tries it again. A program that ends before the
+    /// log is truncated leaves the line, and the next start reads it as an
+    /// event, although its caller was told that the append failed.
     NotAppended { path: PathBuf, source: io::Error },
 }
 
@@ -344,8 +342,8 @@ fn truncate_after(path: &Path, offset: u64) -> Result<Option<Truncation>, LogErr
             });
         }
     };
-    // Where nothing follows the offset, the file is not written, so a
-    // second start of the server changes no file.
+    // This return writes nothing to the file, so a second start of the
+    // server changes no file.
     // Only a file that someone shortened after the read is shorter than
     // the offset, and it has nothing to truncate either.
     if length <= offset {
@@ -405,8 +403,8 @@ fn write_file(folder: &Path, file_path: EventFilePath, bytes: &[u8]) -> Result<F
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
     make_folder(parent_folder(&path)).map_err(LogError::File)?;
-    // A file is refused where its path holds anything, so that it replaces
-    // neither the log nor the file of an earlier event, which never changes.
+    // The file must replace neither the log nor the file of an earlier
+    // event, which never changes.
     // Only the server writes the folders of the files that an event brings,
     // so nothing appears at the path between the look and the write.
     // The look does not follow a link, because the write would replace a
