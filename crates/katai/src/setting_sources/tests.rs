@@ -1,7 +1,7 @@
-//! The tests of the sources of the settings. Two properties over drawn texts,
-//! which touch no disk, show that a good settings file of a repository is read
-//! and that a wrong line in it is refused. A third one changes a real file in
-//! a temporary folder. The other tests are examples with a
+//! The tests of the sources of the settings. A property over drawn texts,
+//! which touches no disk, shows that a good settings file of a repository is
+//! read and that a wrong line in it is refused. Another one changes a real
+//! file in a temporary folder. The other tests are examples with a
 //! repository of the real `git` and real files. They show where each value
 //! comes from and how the error names a file that is wrong.
 
@@ -146,12 +146,29 @@ fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
 
 proptest! {
     #[test]
-    fn a_wrong_line_of_a_repositorys_file_is_refused(
+    fn a_repositorys_settings_read_as_the_file_names_them_and_a_wrong_line_is_refused(
         mut file in drawn_repository_file(),
         wrong in drawn_wrong_line(),
         at in any::<Index>(),
     ) {
-        // A second line of the setting would be refused for being there twice.
+        // The drawn file is a good one, and reads as the values that it names.
+        let mut named = LayeredSettings::default();
+        for (name, key) in &file {
+            if let DrawnKey::Named(text, _) = key {
+                named
+                    .parse_and_insert(SettingScope::Repository, setting_named(name), text)
+                    .expect("a documented text is a value of its setting");
+            }
+        }
+        let read = parse_repository_settings(&join_lines(&lines_of(&file), "\n"));
+        // The values have no `==`, because their types are not known. The
+        // debug text shows each value with its name and scope, and nothing for
+        // a setting that is missing.
+        prop_assert_eq!(format!("{read:?}"), format!("{:?}", Ok::<_, ParseError>(named)));
+
+        // With a wrong line at a drawn place, the file is refused for that
+        // line. A second line of the setting would be refused for being there
+        // twice.
         if let WrongLine::Value { name, .. } = &wrong {
             file.retain(|(n, _)| n != name);
         }
