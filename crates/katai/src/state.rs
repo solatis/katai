@@ -8,7 +8,8 @@
 //! `Folds::answer` answers a query on the state with a copy of only what it
 //! asks. The server's start is one call of `load_logs`, which catches each
 //! log up from its first line and opens it for writes. `load_work_unit`
-//! does this for one unit, at the server's start.
+//! does this for one unit, and puts what it finds into the logs and the
+//! report of that start.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -723,56 +724,37 @@ pub struct StartReport {
     pub folders_without_work_unit: Vec<WorkUnitKey>,
 }
 
-/// A log that a load caught up and opened, with what the load reports: the
-/// truncation of an end without a line feed, and the files that its events
-/// name and that are gone. `load_work_unit` gives it to the start.
-#[derive(Debug)]
-pub struct LogLoad<L: Folds> {
-    pub log: LoadedLog<L>,
-    pub truncation: Option<LogTruncation>,
-    pub missing: Vec<MissingFileInLog>,
-}
-
-/// A load that could not read, truncate or open its log: the error, and
-/// the missing files of a read that succeeded before it failed.
-#[derive(Debug)]
-pub struct LogLoadError {
-    pub error: LogError,
-    pub missing: Vec<MissingFileInLog>,
-}
-
-/// What `load_work_unit` found in a unit's folder.
-#[derive(Debug)]
-pub enum WorkUnitLoad {
-    /// The folder holds no log, as after a claim.
-    NoLog,
-    /// The log, caught up and open. Its state is `None` where its lines
-    /// start no unit. It is boxed, because it is several times as large as
-    /// the other cases, and every value of the enum would take its size.
-    Loaded(Box<LogLoad<WorkUnitLog>>),
-    /// The read, the truncation or the open failed.
-    Failed(LogLoadError),
-}
-
 /// Looks for the log of the unit `u` in `data_folder`, catches it up from
-/// its first line and opens it at its end. The server's start calls it for
-/// each unit's folder. It makes no log, so a folder that a claim left
-/// without one stays as it is.
-pub fn load_work_unit(data_folder: &Path, u: &WorkUnitKey) -> WorkUnitLoad {
+/// its first line and opens it at its end, and takes what it finds into
+/// what the start has built so far, the logs `l` and the report `r`. It
+/// makes no log, so a folder that a claim left without one stays as it is.
+/// Fails with `NewerVersion`.
+fn load_work_unit(
+    data_folder: &Path,
+    (mut l, mut r): (LoadedLogs, StartReport),
+    u: WorkUnitKey,
+) -> Result<(LoadedLogs, StartReport), StateError> {
     // We read the unit's log into its state and only then open it for
     // writes, so that the truncation of an unfinished end drops only what
     // the state did not apply.
     //
-    // 1. We look whether the log is there.
-    // 2. We catch a cursor of the log up from its first line.
-    // 3. We open the log for writes at the cursor's offset.
+    // 1. We look whether the log is there. A folder without one is
+    //    reported.
+    // 2. We catch a cursor of the log up from its first line. A newer
+    //    version ends the start, and any other failure damages this unit
+    //    alone.
+    // 3. We open the log for writes at the cursor's offset. A failure
+    //    damages this unit alone, and a folder whose log starts no unit is
+    //    reported.
+    // 4. We report the truncation and the missing files of the log.
 
     // 1. look for the log
-    let path = work_unit_log_path(data_folder, u);
+    let path = work_unit_log_path(data_folder, &u);
     // A path that the disk refuses to look at counts as a log that is
     // there, and the read of its lines then fails and says why.
     if let Ok(false) = path.try_exists() {
-        return WorkUnitLoad::NoLog;
+        r.folders_without_work_unit.push(u);
+        return Ok((l, r));
     }
 
     // 2. catch the cursor up
@@ -780,99 +762,52 @@ pub fn load_work_unit(data_folder: &Path, u: &WorkUnitKey) -> WorkUnitLoad {
     let (state, caught_up) = catch_up(None, &unread);
     let (moved, missing) = match caught_up {
         Ok(read) => read,
-        // A read that fails reports no missing file, because the read did
-        // not finish.
-        Err(error) => {
-            return WorkUnitLoad::Failed(LogLoadError {
-                error,
-                missing: Vec::new(),
-            });
-        }
-    };
-    let missing = missing_at(&path, missing);
-
-    // 3. open for writes
-    // A failed open still reports the missing files that the read found.
-    match open_caught_up(moved, state) {
-        Ok((log, truncation)) => WorkUnitLoad::Loaded(Box::new(LogLoad {
-            log,
-            truncation: attach_log_path(&path, truncation),
-            missing,
-        })),
-        Err(error) => WorkUnitLoad::Failed(LogLoadError { error, missing }),
-    }
-}
-
-/// Takes what the load of the unit `u` found into what the start of
-/// `data_folder` has built so far, the logs `l` and the report `r`. Fails
-/// with `NewerVersion`.
-fn with_work_unit(
-    data_folder: &Path,
-    (mut l, mut r): (LoadedLogs, StartReport),
-    u: WorkUnitKey,
-) -> Result<(LoadedLogs, StartReport), StateError> {
-    // We load the unit's log and sort what the load found by the start's
-    // rule: which unit is started, which is damaged, which stops the
-    // start, and what the start reports.
-    //
-    // 1. We load the log through `load_work_unit`, which catches it up and
-    //    opens it.
-    // 2. We sort the outcome. A newer version ends the start, any other
-    //    failure damages this unit alone, and a folder whose log starts
-    //    no unit is reported.
-    // 3. We report the truncation and the missing files of the log.
-
-    // 1. load the log
-    let found = load_work_unit(data_folder, &u);
-
-    // 2. sort the outcome
-    let (truncation, missing) = match found {
-        WorkUnitLoad::NoLog => {
-            r.folders_without_work_unit.push(u);
-            return Ok((l, r));
-        }
         // This program would show the unit of a newer katai wrong.
-        WorkUnitLoad::Failed(LogLoadError {
-            error:
-                source @ LogError::UnreadableLine {
-                    source: LineError::NewerVersion { .. },
-                    ..
-                },
-            ..
-        }) => {
+        Err(
+            source @ LogError::UnreadableLine {
+                source: LineError::NewerVersion { .. },
+                ..
+            },
+        ) => {
             return Err(StateError::NewerVersion {
                 work_unit: u,
                 source,
             });
         }
-        // An unknown kind, or a log that cannot be read, truncated or opened.
-        // ADR-5 stops a start only for a newer version of a kind, so that
-        // the user runs the newer katai, which reads the unit.
-        WorkUnitLoad::Failed(LogLoadError { error, missing }) => {
+        // An unknown kind, or a log that cannot be read. ADR-5 stops a start
+        // only for a newer version of a kind, so that the user runs the
+        // newer katai, which reads the unit. A read that fails reports no
+        // missing file, because the read did not finish.
+        Err(error) => {
             l.work_units.insert(u, Err(Arc::new(error)));
-            // The files that a read found missing are still reported.
-            (None, missing)
+            return Ok((l, r));
         }
+    };
+    let missing = missing_at(&path, missing);
+
+    // 3. open for writes
+    let truncation = match open_caught_up(moved, state) {
         // A log whose events start no unit, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
-        WorkUnitLoad::Loaded(load) => {
-            let LogLoad {
-                log,
-                truncation,
-                missing,
-            } = *load;
+        Ok((log, truncation)) => {
             if log.state.is_some() {
                 l.work_units.insert(u, Ok(log));
             } else {
                 r.folders_without_work_unit.push(u);
             }
-            (truncation, missing)
+            truncation
+        }
+        // A log that cannot be truncated or opened damages its unit too, and
+        // the missing files that the read found are still reported.
+        Err(error) => {
+            l.work_units.insert(u, Err(Arc::new(error)));
+            None
         }
     };
 
-    // 3. report the truncation and the missing files
-    r.truncations.extend(truncation);
+    // 4. report the truncation and the missing files
+    r.truncations.extend(attach_log_path(&path, truncation));
     r.missing.extend(missing);
     Ok((l, r))
 }
@@ -904,7 +839,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     //    data folder, so we make it first, and the log is the first file in
     //    it.
     // 3. We list the folders of the units.
-    // 4. We load each unit's log through `with_work_unit`. No log refers to
+    // 4. We load each unit's log through `load_work_unit`. No log refers to
     //    an event of another, so the order of the units changes nothing.
 
     // 1. the root log's cursor
@@ -932,5 +867,5 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     // 4. load each unit's log
     work_units
         .into_iter()
-        .try_fold((loaded, report), |l, u| with_work_unit(data_folder, l, u))
+        .try_fold((loaded, report), |l, u| load_work_unit(data_folder, l, u))
 }
