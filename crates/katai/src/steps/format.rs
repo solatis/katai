@@ -106,18 +106,18 @@ fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Opti
         .join(" ")
 }
 
-/// Returns the section "Next" with one entry per command of `next`, as
+/// Returns the section "Next" with one entry per command of `next_commands`, as
 /// "- the work is done: `katai step test show --work-unit 41 --work-item a`",
 /// or `None` where there is no command, so that no heading stands above an
 /// empty list.
 fn format_next<S: StageDefinition>(
-    next: &[NextCommand<S>],
+    next_commands: &[NextCommand<S>],
     work_unit_number: Option<u32>,
 ) -> Option<String> {
-    if next.is_empty() {
+    if next_commands.is_empty() {
         return None;
     }
-    let entries: Vec<String> = next
+    let entries: Vec<String> = next_commands
         .iter()
         // A value with a line feed makes its entry span lines, and one with a
         // backtick ends the code mark early. The command itself stays right.
@@ -156,14 +156,16 @@ pub fn format_step<S: StageDefinition>(
             .into_iter()
             .chain(std::iter::once(title))
             .chain(content.texts.iter().cloned())
-            .chain(format_next(&content.next, work_unit_number)),
+            .chain(format_next(&content.next_commands, work_unit_number)),
     )
 }
 
 /// Returns the text of refusal `r` with its commands below it, in the form
 /// that the commands of a step have.
 pub fn format_refusal<S: StageDefinition>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
-    join_parts(std::iter::once(r.text.clone()).chain(format_next(&r.next, work_unit_number)))
+    join_parts(
+        std::iter::once(r.text.clone()).chain(format_next(&r.next_commands, work_unit_number)),
+    )
 }
 
 // The templates of the errors of a call, one per case of `CallError`, and two
@@ -241,12 +243,12 @@ pub fn format_unreadable_run(stage: &str, work_unit_number: u32, e: &RecordedSte
     })])
 }
 
-/// Returns the text of `e` with the commands `next` below it. `next` holds
-/// the commands that the run offers at its step, and is empty where no run
-/// exists.
+/// Returns the text of `e` with the commands `next_commands` below it.
+/// `next_commands` holds the commands that the run offers at its step, and is
+/// empty where no run exists.
 pub fn format_call_error<S: StageDefinition>(
     e: &CallError,
-    next: &[NextCommand<S>],
+    next_commands: &[NextCommand<S>],
     work_unit_number: Option<u32>,
 ) -> String {
     let text = match e {
@@ -282,5 +284,5 @@ pub fn format_call_error<S: StageDefinition>(
             allowed_words,
         }),
     };
-    join_parts(std::iter::once(text).chain(format_next(next, work_unit_number)))
+    join_parts(std::iter::once(text).chain(format_next(next_commands, work_unit_number)))
 }

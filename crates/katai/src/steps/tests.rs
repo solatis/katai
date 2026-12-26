@@ -258,7 +258,7 @@ fn expected_list_commands(repo: &RepoState, run: &GivenRun) -> Vec<NextCommand<T
         .work_items
         .first()
         .expect("a run at `List` has a work item");
-    let mut next = vec![command(
+    let mut next_commands = vec![command(
         "work on the first work item",
         ask_unless_chosen(run, first),
         vec![filled("work-item", first.as_str())],
@@ -277,13 +277,13 @@ fn expected_list_commands(repo: &RepoState, run: &GivenRun) -> Vec<NextCommand<T
         // A selection that an earlier call left in the run is not shown.
         let selection = repo.selection.as_deref();
         options.extend(selection.map(|words| filled("selection", words)));
-        next.push(command(
+        next_commands.push(command(
             "the owner picked the work item to start at",
             Target::Start,
             options,
         ));
     }
-    next
+    next_commands
 }
 
 /// Returns the step's own text of `Ask` and its commands, for the run `run` at
@@ -404,16 +404,20 @@ fn expected_content(
         let handover = has_handover.then(|| render_text(&HandoverTemplate));
         with_asking_rules(std::iter::once(own).chain(handover).collect())
     };
-    let (title, texts, next) = match at {
+    let (title, texts, next_commands) = match at {
         TestStep::List => {
             let work_items = &repo.work_items;
             let text = render_text(&ListTemplate { work_items });
-            let next = expected_list_commands(repo, run);
-            ("The work items of this run", vec![text], next)
+            let next_commands = expected_list_commands(repo, run);
+            ("The work items of this run", vec![text], next_commands)
         }
         TestStep::Ask => {
-            let (own, next) = expected_ask(run, work_item(), has_milestone_order);
-            ("Ask for a choice", with_asking_rules(vec![own]), next)
+            let (own, next_commands) = expected_ask(run, work_item(), has_milestone_order);
+            (
+                "Ask for a choice",
+                with_asking_rules(vec![own]),
+                next_commands,
+            )
         }
         TestStep::Work => {
             let work_item = work_item();
@@ -446,8 +450,8 @@ fn expected_content(
         TestStep::Reply => {
             let work_item = work_item();
             let text = render_text(&ReplyTemplate { work_item });
-            let next = expected_reply_commands(repo, run, work_item);
-            ("Act on the owner's reply", vec![text], next)
+            let next_commands = expected_reply_commands(repo, run, work_item);
+            ("Act on the owner's reply", vec![text], next_commands)
         }
         // The text of `Report` names no value of the run, and only the rules
         // for writing to the owner follow it.
@@ -459,7 +463,11 @@ fn expected_content(
             ("Post the report", texts, Vec::new())
         }
     };
-    StepContent { title, texts, next }
+    StepContent {
+        title,
+        texts,
+        next_commands,
+    }
 }
 
 /// Looks for each of `parts` in `text`, behind the place where it found the
@@ -704,7 +712,7 @@ proptest! {
             &expected_content(at, &repo, &given, has_handover, has_milestone_order)
         );
 
-        let next = &content.next;
+        let next_commands = &content.next_commands;
         // No command to a step itself shows `approved`, so none of those that
         // the test sends is the last call. `Reply` does not accept `approved`. That
         // does no harm, because the program only compares the last call with others
@@ -718,31 +726,31 @@ proptest! {
         };
         let current_step = CurrentStep {
             step: at,
-            next,
+            next_commands,
             last_call: &last_call,
-            commands_to_itself: &commands_to_itself(at, next),
+            commands_to_itself: &commands_to_itself(at, next_commands),
         };
 
         // The step is printed. `Report` offers no command, and its text has no
         // heading "Next": it ends after the last of its texts, and after its
         // title where the step is printed without them.
         let printed = format_step(&content, work_unit_number, None);
-        prop_assert_eq!(next_section(&printed).is_some(), !next.is_empty());
-        if next.is_empty() {
+        prop_assert_eq!(next_section(&printed).is_some(), !next_commands.is_empty());
+        if next_commands.is_empty() {
             let title = format!("# test: {}\n", content.title);
             prop_assert_eq!(&printed, &format!("{title}\n{}\n", content.texts.join("\n\n")));
             let title_alone: StepContent<TestStage> =
-                StepContent { title: content.title, texts: Vec::new(), next: Vec::new() };
+                StepContent { title: content.title, texts: Vec::new(), next_commands: Vec::new() };
             prop_assert_eq!(format_step(&title_alone, work_unit_number, None), title);
         }
         // The printed text has one entry under "Next" for each label, in the
         // order of the step's transitions, and nothing beside them.
-        let labels: Vec<_> = next.iter().map(|c| c.label).collect();
+        let labels: Vec<_> = next_commands.iter().map(|c| c.label).collect();
         let commands = printed_commands(&printed, &labels);
 
         // Each printed command is split as a shell does, its open options are
         // filled, and the call is answered.
-        for (c, command) in next.iter().zip(&commands) {
+        for (c, command) in next_commands.iter().zip(&commands) {
             let (target, call) = sent_call(command, work_unit_number, &start_at);
             prop_assert_eq!(target, c.target);
             let answer = answer_call(Some(current_step), target, &call, &cx);
@@ -755,7 +763,7 @@ proptest! {
                 // command, because the step is not built.
                 let line = not_built_text("test", "inspect");
                 prop_assert_eq!(line.lines().count(), 1);
-                let refusal = Refusal { text: line.clone(), next: Vec::new() };
+                let refusal = Refusal { text: line.clone(), next_commands: Vec::new() };
                 prop_assert_eq!(format_refusal(&refusal, work_unit_number), format!("{line}\n"));
                 prop_assert_eq!(answer, Err(refusal));
             } else {
@@ -780,7 +788,8 @@ proptest! {
         let absent = slug_of(&(joined + "x"));
         // No `start` is refused with the commands of the run, so no command to
         // `start` is sent with a change.
-        let to_a_step = next.iter().zip(&commands).filter(|(c, _)| c.target != Target::Start);
+        let to_a_step =
+            next_commands.iter().zip(&commands).filter(|(c, _)| c.target != Target::Start);
         for (c, command) in to_a_step {
             let (word, options) = read_command(command, work_unit_number, &start_at);
             // Each option that a command to a step fills holds the run's work
@@ -810,7 +819,8 @@ proptest! {
                     .rev()
                     .fold(word.clone(), |text, (n, v)| format!("{text} --{n} {v}"));
                 let answer = answer_call(Some(current_step), c.target, &call, &cx);
-                let refusal = Refusal { text: not_offered(&written), next: next.clone() };
+                let refusal =
+                    Refusal { text: not_offered(&written), next_commands: next_commands.clone() };
                 prop_assert_eq!(answer, Err(refusal));
             }
         }
@@ -834,7 +844,7 @@ proptest! {
         let without_work_items = Context::<TestStage> { repo: &no_work_items, ..fresh };
         prop_assert_eq!(
             answer_call(None, Target::Start, &call, &without_work_items),
-            Err(Refusal { text: render_text(&NoWorkItemTemplate), next: Vec::new() })
+            Err(Refusal { text: render_text(&NoWorkItemTemplate), next_commands: Vec::new() })
         );
 
         // The drawn step is called with no option. Each command that leads to
@@ -847,7 +857,7 @@ proptest! {
             // Any other call is refused with the commands that the run's step
             // itself prints, also one of the run's own step.
             let text = not_offered(TestStage::definition(named).name);
-            let refusal = Refusal { text, next: next.clone() };
+            let refusal = Refusal { text, next_commands: next_commands.clone() };
             // The line feed ends the last line of the refusal's text. The
             // section starts with a line feed of its own, which gives the
             // empty line above its heading.
@@ -868,7 +878,7 @@ proptest! {
         prop_assert_eq!(parse_target::<TestStage>(name), Ok(Target::Step(named)));
         let expected = if named == TestStep::Inspect {
             // The call of `Inspect` is refused, because the step is not built.
-            Err(Refusal { text: not_built_text("test", "inspect"), next: Vec::new() })
+            Err(Refusal { text: not_built_text("test", "inspect"), next_commands: Vec::new() })
         } else {
             // The step is the answer, also where the run's work item has a
             // choice and a run would skip `Ask`.
@@ -884,17 +894,21 @@ proptest! {
 /// The step that a run is at, with what `CurrentStep` borrows.
 struct RunAt {
     step: TestStep,
-    next: Vec<NextCommand<TestStage>>,
+    next_commands: Vec<NextCommand<TestStage>>,
     last_call: StepCall,
     commands_to_itself: Vec<StepCall>,
 }
 
-/// Returns a run at `step`, which offers `next` and which `last_call` led to.
-/// The step printed no command to itself.
-fn run_at(step: TestStep, next: Vec<NextCommand<TestStage>>, last_call: StepCall) -> RunAt {
+/// Returns a run at `step`, which offers `next_commands` and which `last_call`
+/// led to. The step printed no command to itself.
+fn run_at(
+    step: TestStep,
+    next_commands: Vec<NextCommand<TestStage>>,
+    last_call: StepCall,
+) -> RunAt {
     RunAt {
         step,
-        next,
+        next_commands,
         last_call,
         commands_to_itself: Vec::new(),
     }
@@ -968,7 +982,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
     let a_step = StepContent {
         title: "Title",
         texts: Vec::new(),
-        next: show_with_a_note.clone(),
+        next_commands: show_with_a_note.clone(),
     };
     assert_eq!(
         format_step(&a_step, Some(41), None),
@@ -990,14 +1004,14 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
     let at_reply = |last_call| {
         run_at(
             TestStep::Reply,
-            content(TestStep::Reply, &cx).next,
+            content(TestStep::Reply, &cx).next_commands,
             last_call,
         )
     };
     let at_ask = || {
         run_at(
             TestStep::Ask,
-            content(TestStep::Ask, &cx).next,
+            content(TestStep::Ask, &cx).next_commands,
             step_call("ask", &[("work-item", "a"), ("approved", "b")]),
         )
     };
@@ -1099,7 +1113,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             .expect("a test sends a valid call");
         let current_step = CurrentStep {
             step: at.step,
-            next: &at.next,
+            next_commands: &at.next_commands,
             last_call: &at.last_call,
             commands_to_itself: &at.commands_to_itself,
         };
@@ -1313,9 +1327,9 @@ proptest! {
         let none: BTreeSet<Capability> = BTreeSet::new();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none, current_stage: None };
         let content = at.map(|s| content(s, &cx));
-        let next = content.as_ref().map_or(&[][..], |c| &c.next);
+        let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
 
-        let text = format_call_error(&error, next, work_unit_number);
+        let text = format_call_error(&error, next_commands, work_unit_number);
         prop_assert_eq!(first_out_of_order(&text, &parts), None, "{}", text);
         // The section is the one that the step prints itself. Without a run,
         // and at a step without a command, both sides have none.
@@ -1666,7 +1680,7 @@ fn a_step_that_is_not_built_is_refused() {
         answer_call(None, Target::Start, &call, &cx),
         Err(Refusal {
             text: not_built_text("broken", "not-built"),
-            next: Vec::new(),
+            next_commands: Vec::new(),
         })
     );
 }
@@ -1686,7 +1700,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
         StepContent {
             title: "not-built",
             texts: Vec::new(),
-            next: Vec::new(),
+            next_commands: Vec::new(),
         }
     );
 }
@@ -1711,7 +1725,7 @@ proptest! {
         // call names another step, so it repeats nothing either.
         let at_accepting = CurrentStep {
             step: BrokenStep::Accepting,
-            next: &[],
+            next_commands: &[],
             last_call: &step_call("start", &[]),
             commands_to_itself: &[],
         };
@@ -1895,7 +1909,7 @@ fn stage_defects_panic() {
                 Vec::new()
             }
             Some(s) => content(s, &cx)
-                .next
+                .next_commands
                 .iter()
                 .map(|c| c.label)
                 .collect::<Vec<_>>(),

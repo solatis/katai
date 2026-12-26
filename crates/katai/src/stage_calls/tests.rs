@@ -933,8 +933,8 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         capabilities: &BTreeSet::new(),
         current_stage: None,
     };
-    let next = content(TestStep::List, &cx).next;
-    let error = |e: CallError| format_call_error::<TestStage>(&e, &next, Some(1));
+    let next_commands = content(TestStep::List, &cx).next_commands;
+    let error = |e: CallError| format_call_error::<TestStage>(&e, &next_commands, Some(1));
     vec![
         (
             "a step without a unit, of a stage whose start makes one",

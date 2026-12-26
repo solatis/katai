@@ -121,7 +121,7 @@ pub enum StageCallError {
 fn refuse<S: StageDefinition>(text: String) -> StageCallError {
     let refusal = Refusal::<S> {
         text,
-        next: Vec::new(),
+        next_commands: Vec::new(),
     };
     // Only a command would name the unit.
     StageCallError::Refused {
@@ -266,7 +266,7 @@ async fn finish_if_done<S: StageDefinition>(
     content: &StepContent<S>,
     o: &EventOrigin,
 ) -> Result<(), AppendError> {
-    if !content.next.is_empty() {
+    if !content.next_commands.is_empty() {
         return Ok(());
     }
     // The unit is read here, because the event of the step can have changed its
@@ -280,13 +280,13 @@ async fn finish_if_done<S: StageDefinition>(
 
 /// Returns the event that says that `call` brought the run `run` of the stage
 /// `S` to `step` with the values of `state`, and changed `update` about the
-/// unit. `next` holds the commands that the step prints. The event has no frame,
-/// and the caller sets the field where the text has one.
+/// unit. `next_commands` holds the commands that the step prints. The event has
+/// no frame, and the caller sets the field where the text has one.
 fn build_step_invoked<S: StageDefinition>(
     run: RunId,
     step: S::Step,
     call: StepCall,
-    next: &[NextCommand<S>],
+    next_commands: &[NextCommand<S>],
     state: &RunState,
     update: WorkUnitUpdate,
 ) -> StepInvoked {
@@ -295,7 +295,7 @@ fn build_step_invoked<S: StageDefinition>(
         stage: S::NAME.to_owned(),
         step: S::definition(step).name.to_owned(),
         call,
-        commands_to_itself: commands_to_itself(step, next),
+        commands_to_itself: commands_to_itself(step, next_commands),
         run_values: state.to_texts(StateScope::Run),
         step_values: state.to_texts(StateScope::Step),
         with_frame: false,
@@ -451,7 +451,7 @@ fn unfinished_run_commands<S: StageDefinition>(
         let recorded = unit.unfinished_run(S::NAME)?.current_step.as_ref()?;
         read_current_step(recorded, c, unit).ok()
     })
-    .map_or_else(Vec::new, |current| current.content.next)
+    .map_or_else(Vec::new, |current| current.content.next_commands)
 }
 
 /// Serves the start `c` and returns what `call_stage` returns. The caller holds
@@ -565,7 +565,7 @@ async fn serve_stage_start<S: StageDefinition>(
             run,
             answer.step,
             build_step_call::<S>(Target::Start, &call),
-            &content.next,
+            &content.next_commands,
             &state,
             S::derive_work_unit_update(answer.step, &unit, &cx),
         )
@@ -632,9 +632,9 @@ fn answer_step_call<S: StageDefinition>(
     t: Result<Target<S>, CallError>,
     unit: &WorkUnit,
 ) -> Result<StepAnswer<S>, StageCallError> {
-    let next = &current.content.next;
+    let next_commands = &current.content.next_commands;
     let refuse_wrong = |e: CallError| StageCallError::Refused {
-        text: format_call_error(&e, next, c.work_unit_number),
+        text: format_call_error(&e, next_commands, c.work_unit_number),
     };
     let t = t.map_err(refuse_wrong)?;
     let call = parse_call::<S>(t, &c.options).map_err(refuse_wrong)?;
@@ -644,7 +644,7 @@ fn answer_step_call<S: StageDefinition>(
     let state = call_state::<S>(t, &c.repo, kept, call.clone());
     let current_step = CurrentStep {
         step: current.step,
-        next,
+        next_commands,
         last_call: &current.recorded.call,
         commands_to_itself: &current.recorded.commands_to_itself,
     };
@@ -671,7 +671,14 @@ fn build_transition<S: StageDefinition>(
     let cx = context_of(c, &a.state, Some(unit));
     let content = content(a.answer.step, &cx);
     let update = S::derive_work_unit_update(a.answer.step, unit, &cx);
-    let event = build_step_invoked(run, a.answer.step, a.call, &content.next, &a.state, update);
+    let event = build_step_invoked(
+        run,
+        a.answer.step,
+        a.call,
+        &content.next_commands,
+        &a.state,
+        update,
+    );
     (content, event)
 }
 

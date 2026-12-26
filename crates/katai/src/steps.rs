@@ -643,7 +643,7 @@ pub struct Refusal<S: StageDefinition> {
     pub text: String,
     /// The commands with which the session can go on. The text does not list
     /// them.
-    pub next: Vec<NextCommand<S>>,
+    pub next_commands: Vec<NextCommand<S>>,
 }
 
 /// The text of the refusal of a call that the run's step does not offer,
@@ -1072,16 +1072,17 @@ pub fn build_step_call<S: StageDefinition>(t: Target<S>, call: &RunState) -> Ste
     }
 }
 
-/// Returns each command of `next` that leads from step `s` to itself and leaves
-/// no option to the agent, as the call that a session makes of it. `next` holds
-/// the commands that `s` prints.
+/// Returns each command of `next_commands` that leads from step `s` to itself
+/// and leaves no option to the agent, as the call that a session makes of it.
+/// `next_commands` holds the commands that `s` prints.
 pub fn commands_to_itself<S: StageDefinition>(
     s: S::Step,
-    next: &[NextCommand<S>],
+    next_commands: &[NextCommand<S>],
 ) -> Vec<StepCall> {
     // A command that leaves an option to the agent stands for many calls, so no
     // single call can be kept for it.
-    next.iter()
+    next_commands
+        .iter()
         .filter(|c| c.target == Target::Step(s) && unfilled_options(c).is_empty())
         .map(|c| StepCall {
             target: target_name(c.target).to_owned(),
@@ -1141,12 +1142,12 @@ fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>)
 /// Panics where two commands of step `s` lead to one target and one call can
 /// match both, because such a call cannot tell which of the two the session
 /// took.
-/// `next` holds the commands in the order of the step's transitions.
-fn check_distinct<S: StageDefinition>(s: S::Step, next: &[NextCommand<S>]) {
+/// `next_commands` holds the commands in the order of the step's transitions.
+fn check_distinct<S: StageDefinition>(s: S::Step, next_commands: &[NextCommand<S>]) {
     // Each command meets each one after it, so the panic's message names the
     // earlier transition first.
-    for (i, a) in next.iter().enumerate() {
-        for b in &next[i + 1..] {
+    for (i, a) in next_commands.iter().enumerate() {
+        for b in &next_commands[i + 1..] {
             let conflict = a.target == b.target && commands_conflict(a, b);
             assert!(
                 !conflict,
@@ -1187,15 +1188,15 @@ pub struct Answer<S: StageDefinition> {
 }
 
 /// The step that a run is at, which `answer_call` holds a call against.
-/// `next` holds the commands that the run offers there, as `content` returned
-/// them for `step` and the recorded run state, which has what the run kept,
-/// such as its work item. Never make `next` from the run state of a call of
-/// `start`: it can lack the work item, and a text that names the work item
-/// then panics.
+/// `next_commands` holds the commands that the run offers there, as `content`
+/// returned them for `step` and the recorded run state, which has what the run
+/// kept, such as its work item. Never make `next_commands` from the run state
+/// of a call of `start`: it can lack the work item, and a text that names the
+/// work item then panics.
 #[derive(Clone, Copy)]
 pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
-    pub next: &'a [NextCommand<S>],
+    pub next_commands: &'a [NextCommand<S>],
     /// The call that led to this step.
     pub last_call: &'a StepCall,
     /// The commands to itself that this step printed, as its event holds them.
@@ -1230,7 +1231,7 @@ fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, 
             // The text is one line with no command below it (ADR-10). Where
             // the run offers the refused call, its commands would send the
             // session here again.
-            next: Vec::new(),
+            next_commands: Vec::new(),
         }),
     }
 }
@@ -1274,7 +1275,7 @@ fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCal
             current_step: S::definition(r.step).name,
             call: &call_text,
         }),
-        next: r.next.to_vec(),
+        next_commands: r.next_commands.to_vec(),
     }
 }
 
@@ -1318,9 +1319,10 @@ pub fn answer_call<S: StageDefinition>(
         if t != Target::Start && sent == *r.last_call {
             return Some(Arrival::Repeat);
         }
-        // Where `next` came from `content`, `check_distinct` lets at most one
-        // command to a target match a call, so the first match is the only one.
-        r.next
+        // Where `next_commands` came from `content`, `check_distinct` lets at
+        // most one command to a target match a call, so the first match is the
+        // only one.
+        r.next_commands
             .iter()
             .find(|c| c.target == t && call_matches(c, &sent.options))
             .map(|c| Arrival::Transition { label: c.label })
@@ -1425,7 +1427,7 @@ fn next_command<S: StageDefinition>(
 pub struct StepContent<S: StageDefinition> {
     pub title: &'static str,
     pub texts: Vec<String>,
-    pub next: Vec<NextCommand<S>>,
+    pub next_commands: Vec<NextCommand<S>>,
 }
 
 /// Returns the content of step `s` for the context: its title, its own texts
@@ -1447,22 +1449,22 @@ pub fn content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S
         return StepContent {
             title: definition.title,
             texts: Vec::new(),
-            next: Vec::new(),
+            next_commands: Vec::new(),
         };
     };
     // A transition whose values leave it out gives no command.
-    let next: Vec<_> = definition
+    let next_commands: Vec<_> = definition
         .transitions
         .iter()
         .filter_map(|t| next_command(t, cx))
         .collect();
-    check_distinct(s, &next);
+    check_distinct(s, &next_commands);
     let mut texts = own(cx);
     texts.extend(shared_rules.iter().map(|r| r.text()));
     StepContent {
         title: definition.title,
         texts,
-        next,
+        next_commands,
     }
 }
 

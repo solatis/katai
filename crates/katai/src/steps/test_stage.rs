@@ -559,7 +559,7 @@ fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
         text: parts.join("\n\n"),
         // The commands of `List` start work on a work item, and the unit has
         // none, so no command of the stage would help the session.
-        next: Vec::new(),
+        next_commands: Vec::new(),
     }
 }
 
