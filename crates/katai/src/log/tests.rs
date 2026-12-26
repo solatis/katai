@@ -66,16 +66,13 @@ fn read_and_open<L: Log>(
     Ok((read, open, truncation))
 }
 
-/// Reads and opens whichever log `log` is, and returns its events and its
-/// truncation.
-fn open_any(
-    data_folder: &Path,
-    log: &AnyLog,
-) -> Result<(Vec<RecordedEvent>, Option<Truncation>), LogError> {
+/// Reads and opens whichever log `log` is, and returns what the read found
+/// and the truncation.
+fn open_any(data_folder: &Path, log: &AnyLog) -> Result<(ReadLines, Option<Truncation>), LogError> {
     let path = resolve_log_path(data_folder, log);
     match log {
-        AnyLog::Root(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r.events, t)),
-        AnyLog::WorkUnit(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r.events, t)),
+        AnyLog::Root(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r, t)),
+        AnyLog::WorkUnit(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r, t)),
     }
 }
 
@@ -95,6 +92,94 @@ fn read_any(
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_log_cut_at_any_byte_is_opened_and_read_on_from_there_on_disk(
+        (log, recorded) in a_log_and_its_recorded(0..MAX_EVENTS),
+        cut_line in any::<Index>(),
+        cut_byte in any::<Index>(),
+        unreadable in prop::option::of(any::<Index>()),
+    ) {
+        // The log's file holds the lines of the drawn events up to a drawn
+        // byte, as a crash in the middle of a write leaves it. `whole_lines`
+        // lines stand whole in the file, and the first `unfinished` bytes
+        // of the next line follow them. `unfinished` is any count from 0 to
+        // the line's length less 1, so the file never holds that line's
+        // line feed. With 0, and after the last line, the file holds whole
+        // lines only. So a log without a line and a log with every line are
+        // drawn too.
+        let lines: Vec<Vec<u8>> = recorded.iter().map(|r| r.to_line().unwrap()).collect();
+        let bytes = lines.concat();
+        let whole_lines = cut_line.index(lines.len() + 1);
+        let whole_bytes: usize = lines[..whole_lines].iter().map(Vec::len).sum();
+        let unfinished = lines.get(whole_lines).map_or(0, |l| cut_byte.index(l.len()));
+        let tmp = TempDir::new().unwrap();
+        let path = resolve_log_path(tmp.path(), &log);
+        fs::create_dir_all(folder_of(&path)).unwrap();
+        fs::write(&path, &bytes[..whole_bytes + unfinished]).unwrap();
+
+        // The read gives the events of the whole lines and stops after the
+        // last of them. The open truncates the unfinished line where the
+        // cut left one, and the file then holds the whole lines and no
+        // other byte.
+        let (read, truncation) = open_any(tmp.path(), &log).unwrap();
+        prop_assert_eq!(&read.events[..], &recorded[..whole_lines]);
+        prop_assert_eq!((read.line_count, read.offset), (whole_lines, whole_bytes as u64));
+        let expected_truncation = (unfinished > 0).then_some(Truncation {
+            offset: whole_bytes as u64,
+            length: unfinished as u64,
+        });
+        prop_assert_eq!(truncation, expected_truncation);
+        prop_assert_eq!(fs::read(&path).unwrap(), &bytes[..whole_bytes]);
+
+        // A second open finds the log as the first left it, so it reads
+        // the same events and truncates nothing.
+        let (read_again, truncation_again) = open_any(tmp.path(), &log).unwrap();
+        prop_assert_eq!(&read_again.events, &read.events);
+        prop_assert_eq!(truncation_again, None);
+
+        // The lines that the file does not hold are appended whole, and
+        // where one is drawn, a line that is no event at a drawn index
+        // among them. The index is any from 0 to their count, both
+        // included, so that line also comes first, or last, or alone.
+        let mut appended = lines[whole_lines..].to_vec();
+        let bad = unreadable.map(|i| i.index(appended.len() + 1));
+        if let Some(b) = bad {
+            appended.insert(b, b"not json\n".to_vec());
+        }
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(&appended.concat()).unwrap();
+
+        // A read from the offset and the line count of the first read, as
+        // a projection does after an append, takes only the appended lines.
+        let second = read_any(&path, &log, read.offset, read.line_count);
+        match bad {
+            // It gives the other events, counts every line of the file and
+            // stops at the file's end.
+            None => {
+                let second = second.unwrap();
+                prop_assert_eq!(&second.events[..], &recorded[whole_lines..]);
+                prop_assert_eq!(second.line_count, recorded.len());
+                prop_assert_eq!(second.offset, fs::metadata(&path).unwrap().len());
+
+                // A read from there finds no line, so it gives no event and
+                // stays at that offset and that line count.
+                let third = read_any(&path, &log, second.offset, second.line_count).unwrap();
+                prop_assert_eq!(third.events, []);
+                prop_assert_eq!(
+                    (third.offset, third.line_count),
+                    (second.offset, second.line_count)
+                );
+            }
+            // It names the line that is no event by its line in the file,
+            // counted from 1. The whole lines of the first read lie before
+            // that line, and then the appended lines before its index.
+            Some(b) => prop_assert!(
+                matches!(&second, Err(LogError::UnreadableLine { line, .. }) if *line == whole_lines + b + 1),
+                "{second:?}"
+            ),
+        }
+    }
 
     #[test]
     fn a_log_truncated_at_any_byte_gives_the_events_of_its_whole_lines_on_disk(
@@ -144,14 +229,15 @@ proptest! {
         fs::write(&path, &bytes[..truncation_offset]).unwrap();
 
         // 3. open and compare
-        let (events, truncation) = open_any(tmp.path(), &log).unwrap();
+        let (read, truncation) = open_any(tmp.path(), &log).unwrap();
+        let events = read.events;
         prop_assert_eq!(&events[..], &recorded[..whole_lines]);
         prop_assert_eq!(truncation, expected_truncation);
         prop_assert_eq!(fs::read(&path).unwrap(), &bytes[..whole_bytes]);
 
         // 4. open again
-        let (events_again, truncation_again) = open_any(tmp.path(), &log).unwrap();
-        prop_assert_eq!(events_again, events);
+        let (read_again, truncation_again) = open_any(tmp.path(), &log).unwrap();
+        prop_assert_eq!(read_again.events, events);
         prop_assert_eq!(truncation_again, None);
     }
 
