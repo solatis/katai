@@ -1,7 +1,7 @@
 //! The tests of the step engine. Most run on the test stage, and the tests of
-//! a defective definition run on `BrokenStage`. No command reaches the step
-//! engine yet, and its functions touch nothing outside the process, so the
-//! tests are unit tests of these functions.
+//! a defective definition run on `BrokenStage`. The functions of the step
+//! engine touch nothing outside the process, so the tests are unit tests of
+//! these functions.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -39,7 +39,6 @@ use crate::{Cli, Command, SettingsCommand};
 
 mod stage_templates;
 
-/// Draws a choice.
 fn choice() -> impl Strategy<Value = Choice> {
     proptest::sample::select(Choice::ALL)
 }
@@ -57,7 +56,6 @@ fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str)> {
     )
 }
 
-/// Draws any step of the test stage.
 fn step() -> impl Strategy<Value = TestStep> {
     proptest::sample::select(TestStage::STEPS)
 }
@@ -72,7 +70,6 @@ fn built_steps() -> Vec<TestStep> {
         .collect()
 }
 
-/// Draws a step of the test stage that is built.
 fn built_step() -> impl Strategy<Value = TestStep> {
     proptest::sample::select(built_steps())
 }
@@ -160,7 +157,6 @@ proptest! {
 
 // The answers of the step engine on the test stage
 
-/// Returns the slug `t`.
 fn slug_of(t: &str) -> Slug {
     Slug::parse(t).expect("a test names a valid slug")
 }
@@ -1418,7 +1414,6 @@ fn word_transition(label: &'static str, to: BrokenStep) -> StepTransition<Broken
     }
 }
 
-/// Returns the definition named `name` with `transitions`.
 fn definition_with(
     name: &'static str,
     transitions: Vec<StepTransition<BrokenStage>>,
@@ -1444,7 +1439,6 @@ fn to_conflicting_definition() -> StepDefinition<BrokenStage> {
     )
 }
 
-/// Returns the definition of `ToStartConflicting`.
 fn to_start_conflicting_definition() -> StepDefinition<BrokenStage> {
     definition_with(
         "to-start-conflicting",
@@ -2058,7 +2052,6 @@ fn drawn_unknown_name() -> impl Strategy<Value = String> {
     })
 }
 
-/// Draws a word that is no choice.
 fn drawn_word_that_is_no_choice() -> impl Strategy<Value = String> {
     "[a-z]{0,8}".prop_filter("a choice", |w| Choice::parse(w).is_none())
 }

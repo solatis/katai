@@ -2,21 +2,14 @@
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start`, two
 //! transitions to one step that a value of their commands tells apart, a
-//! text that a capability adds, and `Inspect`, a step that is not built. It
-//! also refuses a run for a unit that has no work item, and its last step gives
-//! the unit every status of finished work.
-//! It declares three settings of different kinds: the base branch, which
-//! three scopes may give, the model of the role `judge`, which only the user
-//! gives, and the order of the milestones, which the repository gives. `Ask`
-//! asks for the order of the milestones where it is missing. The other two are
-//! for the stage `setup` to ask, which katai does not have yet, and no step
-//! looks them up.
-//! The tests of the step engine run on it.
+//! text that a capability adds, a step that asks for a setting that is
+//! missing, and `Inspect`, a step that is not built. It also refuses a run
+//! for a unit that has no work item, and its last step gives the unit every
+//! status of finished work.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
 //! It is part of the binary and not of the tests, because the server,
 //! `katai serve`, is to offer it to a person who tries the steps by hand.
-//! No command reaches it until `katai step` serves a stage.
 
 use askama::Template;
 
@@ -615,6 +608,10 @@ impl StageDefinition for TestStage {
 
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = STATE_KEYS;
 
+    // Three settings of different kinds: three scopes may give the base
+    // branch, only the user gives the model of the role `judge`, and the
+    // repository gives the order of the milestones. The first two are for
+    // the stage `setup` to ask, and no step looks them up.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[
         BASE_BRANCH.untyped_key(),
         JUDGE_MODEL.untyped_key(),
