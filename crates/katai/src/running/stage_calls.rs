@@ -5,9 +5,9 @@
 //! event of its step, and every other event only where the state lacks it. So a
 //! call that names its unit and that a crash cut short can be run again. A start
 //! that names none makes a new unit each time (ADR-26). A call of a step writes
-//! the event of the step, and not where it is the last call again. A call that
-//! prints the last step of finished work also finishes the unit, as far as the
-//! state lacks that.
+//! the event of the step, except where it only repeats the step that the run is
+//! at. A call that prints the last step of finished work also finishes the unit,
+//! as far as the state lacks that.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -250,9 +250,9 @@ async fn finish_work_unit(
     Ok(())
 }
 
-/// Finishes the unit `u` where the step with the content `content`, which a
-/// call in it prints, has no command and the work of the unit is done. `o`
-/// describes each event. Fails as `find_work_unit` and `append_work_unit` do.
+/// Finishes the unit `u` after a call that prints `content`, where that step has
+/// no command and the work of the unit is done. `o` describes each event. Fails
+/// as `find_work_unit` and `append_work_unit` do.
 async fn finish_if_done<S: StageDefinition>(
     logs: &RunningLogs,
     u: &WorkUnitKey,
@@ -326,6 +326,8 @@ async fn read_artifacts(
     at: Timestamp,
 ) -> Result<Vec<EventFile>, StageCallError> {
     let folder = work_unit_folder(logs.data_folder(), u);
+    // An artifact that did not change since the versions in `latest` gets no new
+    // copy.
     let latest = unit.artifact_manifest.clone();
     run_blocking(move || collect_artifact_versions(&folder, &latest, at))
         .await
@@ -407,8 +409,8 @@ struct ReadStep<'a, S: StageDefinition> {
     content: StepContent<S>,
 }
 
-/// Reads the step `recorded`, which a run in the unit `unit` is at, back, and
-/// makes its content for the call `c`. Fails and panics as
+/// Reads back `recorded`, the event of the step that a run in the unit `unit` is
+/// at, and makes the content of that step for the call `c`. Fails and panics as
 /// `parse_recorded_step` does.
 fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
@@ -416,8 +418,9 @@ fn read_current_step<'a, S: StageDefinition>(
     unit: &WorkUnit,
 ) -> Result<ReadStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
-    // The text is the one that the step printed before only for the same
-    // repository state, which the event does not hold yet.
+    // The event does not hold the repository state yet, so the content is made
+    // from that of `c`. It differs from what the step printed before where the
+    // repository changed meanwhile.
     let content = content(step, &context_of(c, &state, Some(unit)));
     Ok(ReadStep {
         recorded,
@@ -546,6 +549,8 @@ async fn serve_stage_start<S: StageDefinition>(
             .map_err(StageCallError::Append)?;
         RunId::started_by(&recorded).expect("the event starts a run")
     };
+    // The update is derived from the unit as it was before step 5, which changes
+    // no work item and no status.
     let step = StepInvoked {
         with_frame: true,
         ..build_step_invoked::<S>(
@@ -580,10 +585,10 @@ struct StepAnswer<S: StageDefinition> {
     state: RunState,
 }
 
-/// Finds the run of the stage `S` that a call of a step in the unit `unit` is
-/// held against, and returns its id and the event of the step that it is at.
-/// That is the unfinished run, and in a finished unit the last run. Fails with
-/// `Refused` where there is none or a crash left it before its first step.
+/// Finds the run of the stage `S` for a call of a step in the unit `unit`, and
+/// returns its id and the event of the step that it is at. In a finished unit
+/// this is the last run of the stage, and in any other its unfinished run. Fails
+/// with `Refused` where there is none or a crash left it before its first step.
 /// `number` is the number of the unit.
 fn find_run<S: StageDefinition>(
     unit: &WorkUnit,
@@ -611,7 +616,8 @@ fn find_run<S: StageDefinition>(
 /// Holds the call `c` of a step against `current`, the step that its run in the
 /// unit `unit` is at. `t` is the target that the call names, or why it names
 /// none. Fails with `Refused` where the call is wrong or the run does not offer
-/// it, with the commands of the run in the text.
+/// it, with the commands of the run in the text, and where the step that it
+/// names is not built, with no command.
 fn answer_step_call<S: StageDefinition>(
     current: &ReadStep<'_, S>,
     c: &StageCall<S>,
@@ -624,6 +630,8 @@ fn answer_step_call<S: StageDefinition>(
     };
     let t = t.map_err(refuse_wrong)?;
     let call = parse_call::<S>(t, &c.options).map_err(refuse_wrong)?;
+    // The values that held for the last call alone, such as an approval, say
+    // nothing about this call.
     let kept = current.state.clone().after_step();
     let state = call_state::<S>(t, &c.repo, kept, call.clone());
     let current_step = CurrentStep {
@@ -667,10 +675,10 @@ async fn serve_step_call<S: StageDefinition>(
     c: StageCall<S>,
     t: Result<Target<S>, CallError>,
 ) -> Result<String, StageCallError> {
-    // The call is held against the step that the run is at. It moves no unit
-    // and asks for no holder, because only a `start` moves one (ADR-22). For the
-    // same reason a unit that the owner archived meanwhile stays archived
-    // (ADR-11).
+    // The call is held against the step that the run is at. The session does not
+    // take the unit by it, and we do not check who holds the unit, because only a
+    // `start` changes the holder (ADR-22). For the same reason the call does not
+    // take back a unit that the owner archived meanwhile (ADR-11).
     //
     // 1. We find the run of the stage that has not ended. In a finished unit we
     //    take the last run of the stage, because the answer of its last step
@@ -678,14 +686,14 @@ async fn serve_step_call<S: StageDefinition>(
     //    where a crash left it before its first step.
     // 2. We read the step that the run is at back and make its content, because
     //    the call is held against its commands. Then we ask the step engine for
-    //    the answer. In a finished unit only a repeat gets its step, also where
-    //    the run is one of an earlier stage. Every other call is refused, also
-    //    where the step cannot be read back, because no command and no `start`
-    //    goes on there.
+    //    the answer. In a finished unit we answer only a repeat, whichever stage
+    //    it calls. Every other call is refused, also where the step cannot be
+    //    read back, because no command and no `start` goes on there.
     // 3. For a repeat we print the content of step 2 and record no step. The
     //    frame stands above it where it did before. For a transition we make the
     //    content and the event of the new step before the write, so that a
-    //    defect of the stage writes nothing.
+    //    defect of the stage writes nothing. We also read the artifacts, because
+    //    the event names the version of each.
     // 4. We finish the unit where the printed step is the last one and the work
     //    is done. A repeat does this too, because a crash can have come between
     //    the step and the finish.
@@ -753,9 +761,10 @@ impl RunningLogs {
     /// # Panics
     ///
     /// Panics where the definition of `S` has a defect, and the next call gets
-    /// its turn. A NUL byte in a value that the stage puts into a command shows
-    /// after the first write, and so does a defect at a `start` in the frame or
-    /// in what the step changes about the unit.
+    /// its turn. Most defects panic before anything is written. A NUL byte in a
+    /// value that the stage puts into a command panics after the first write, and
+    /// so does a defect at a `start` in the frame or in what the step changes
+    /// about the unit.
     #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
     pub async fn call_stage<S: StageDefinition>(
         self: &Arc<Self>,
