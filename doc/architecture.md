@@ -241,9 +241,8 @@ no run, because the stage that led to it goes on after it. A session holds one
 unit at a time, so a `start` also lets go of the unit that the session held
 before. Where that unit has a run and no brief, as after a seed without a
 brief or `setup` typed alone, no next stage can take it up. The program then
-ends its runs and archives it. The last step of the last stage ends the runs
-too, because the work of the unit is then done and the program finishes the
-unit.
+ends its runs and archives it. Where the work of the unit is done, the last
+step also finishes the unit and ends its runs.
 
 ## One step, from the call to the print
 
@@ -275,11 +274,14 @@ unit.
    compares, and the session reports the approval by the transition that
    it takes
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
-4. For a stage, it collects a version of every artifact of the unit, which
-   is a new copy where the artifact changed. It compares with the last event
-   that named the unit's artifacts, which a step or a post of a stage
-   wrote. Then it
-   appends one event to the log of the run's unit, which names these
+4. It makes the texts of the step: the templates that the repository state,
+   the run state and the session's capabilities call for, with the values
+   filled in, the shared rules that the step needs, and the command of each
+   transition. It does so before it writes the event of the step, so that a
+   step whose texts cannot be made is not recorded. For a stage, it then
+   collects a version of every artifact of the unit, which is a new copy where
+   the artifact changed. It compares with the last event that named the unit's
+   artifacts, which a step or a post of a stage wrote. Then it appends one event to the log of the run's unit, which names these
    versions, with the call as it was sent, the values that
    the run keeps after the step, the values that held for that call only,
    the repository state where the command read it, each status that the step
@@ -288,15 +290,12 @@ unit.
    no command and the work of the unit is done, the server then finishes the
    unit and ends its runs, by an event each
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
-   A call that repeats the last one writes no event of a step, and only what a
-   crash cut off of the finish. A
-   call of the codebase analysis keeps no version and writes no event.
-5. It puts the step's text together: the frame, the templates that the
-   repository state, the run state and the session's capabilities call for,
-   with the values filled in, the shared rules that the step needs, and the
-   command of each transition. The frame stands above the first step of a
-   run. It also stands above the step at which a `start` picks a run up,
-   where the program cannot tell that the session still holds the frame
+   A call that repeats the last one writes no event of a step. Where a crash
+   cut the finish off, the call writes what is missing of it. A call of the
+   codebase analysis keeps no version and writes no event.
+5. It joins the frame, where the step has one, and the texts. The frame stands
+   above the first step of a run. It also stands above the step at which a
+   `start` picks a run up, where the program cannot tell that the session still holds the frame
    ([0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 6. The command prints the text.
 
