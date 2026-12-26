@@ -323,9 +323,6 @@ fn set_settings(
 /// until a task that writes katai's logs panics, and prints the warnings of
 /// the serving. Fails with the error of the first step that fails.
 fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
-    // We find katai's paths, start the server and then serve on a runtime
-    // until Ctrl-C.
-    //
     // 1. We find katai's paths.
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes

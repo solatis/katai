@@ -453,10 +453,6 @@ fn server_or_reason(
 ///   at the address of the settings.
 /// - `NoServer` otherwise.
 pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, ClientError> {
-    // We ask the address of the settings first, and the address of the
-    // record only where a process holds the data folder's lock.
-    // `server_or_reason` decides from what we learned (ADR-7).
-    //
     // 1. We read the settings and greet their address. The command's data
     //    folder is resolved once, so that each response is compared with
     //    its canonical form.
@@ -467,7 +463,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     //    while this step holds the lock fails once, and the user runs it
     //    again.
     // 3. We decide from both steps together, because a held lock outranks
-    //    some of what answered at the settings' address.
+    //    some of what answered at the settings' address (ADR-7).
 
     // 1. greet the address of the settings
     let settings = read_settings_file(f.user_settings_file(), parse_user_settings)

@@ -265,9 +265,6 @@ fn read_origin(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError
 /// checkout, and with `InsideGitFolder` inside `.git`. Inside the git folder
 /// of a submodule it gives the submodule's checkout, as git does.
 pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, CheckoutError> {
-    // We ask git where the folder lies, find the main checkout from there,
-    // and read the rest.
-    //
     // 1. We ask where the folder lies. A folder of no repository ends the
     //    read here, because git can list nothing for it.
     // 2. We read the first entry of git's list of the worktrees, because it

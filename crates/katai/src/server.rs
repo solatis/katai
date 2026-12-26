@@ -675,9 +675,8 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // 2. We take the lock of the data folder without waiting, and stop
     //    where another server holds it. It comes before the read of the
     //    logs, so that two servers never truncate the same log (ADR-7).
-    // 3. We read every log of the data folder, which gives the loaded logs
-    //    and what the read found.
-    // 4. We bind the listener on the address of the settings.
+    // 3. We read every log of the data folder.
+    // 4. We bind the listener.
     // 5. We build the hosts that katai allows from the settings and
     //    the bound address, its IP and its port. The server keeps them until
     //    it stops, so an edit of the settings file holds from the next start
@@ -840,10 +839,6 @@ pub async fn serve(
     s: BoundServer,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
 ) -> ServeOutcome {
-    // We start the tasks of the logs, serve until `stop` resolves or one of
-    // those tasks panics, and let a new server in only once every task
-    // ended and so closed its log.
-    //
     // 1. We hand the listener to tokio, which takes a listener of the
     //    standard library only in non-blocking mode.
     // 2. We start the tasks of the logs: the writer of each log, its
@@ -851,16 +846,16 @@ pub async fn serve(
     //    starts each new unit, the index, which answers the lists of units,
     //    and the queue, which gives each call of a stage its turn. They
     //    start here and not in `start`, because only `serve` has a runtime.
-    // 3. We serve until `stop` resolves or a task's panic notice comes,
-    //    whichever comes first. A stop that fails, as a signal handler that
-    //    could not be set up does at once, still ends the serving, and the
-    //    shutdown keeps its error for the end of the serving.
+    // 3. We serve until `stop` resolves or a task's panic notice comes. A
+    //    stop that fails, as a signal handler that could not be set up does
+    //    at once, still ends the serving, and the shutdown keeps its error
+    //    for the end of the serving.
     // 4. We close the mailboxes of the tasks and join every task, and only
-    //    then give the data folder's lock back (ADR-7). After the serve, a
-    //    connection's task may still hold a copy of the router's state, and
-    //    an append that it makes then gets `Stopped`.
-    // 5. We return the outcome of the serving, with the warnings that the
-    //    tasks left and every panic.
+    //    then give the data folder's lock back, so that a new server is let
+    //    in only once every task ended and so closed its log (ADR-7). After
+    //    the serve, a connection's task may still hold a copy of the
+    //    router's state, and an append that it makes then gets `Stopped`.
+    // 5. We return the outcome of the serving.
 
     let BoundServer {
         lock,
