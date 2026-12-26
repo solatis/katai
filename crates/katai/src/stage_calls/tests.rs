@@ -677,17 +677,6 @@ proptest! {
     ) {
         // The test makes the drawn starts one after the other, and holds the
         // units after each start against the units before it.
-        //
-        // 1. We make the unit without a run, where one is drawn, and give an
-        //    artifact of the named unit another text, where that is drawn.
-        // 2. We start the stage. What the test did before in the named unit
-        //    says whether the start gets a step.
-        // 3. A start without a step leaves every unit as it was.
-        // 4. A start with a step changes the called unit and those that the
-        //    session held before, and leaves every other one as it was.
-        // 5. We note what was done in the unit. Where a start of the test stage
-        //    made it, we also give it the drawn statuses.
-        // 6. After the last start, a restart finds every unit as it was.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
@@ -697,7 +686,7 @@ proptest! {
         let mut artifacts: BTreeMap<WorkUnitKey, String> = BTreeMap::new();
 
         for (i, s) in starts.iter().enumerate() {
-            // 1. make the unit and change the artifact
+            // A unit without a run is made, where one is drawn.
             if let Some(holder) = s.holder_of_posted {
                 let u = rt.block_on(make_posted_unit(&logs, s.repository, holder));
                 histories.insert(u.clone(), UnitHistory::default());
@@ -712,6 +701,8 @@ proptest! {
                 NamedUnit::Unknown => Some(999),
             };
             let named = number.map(|n| key_of(s.repository, n)).filter(|u| keys.contains(u));
+            // An artifact of the named unit gets another text, where that is
+            // drawn.
             if let Some(u) = named.as_ref().filter(|_| s.edits_artifact) {
                 write_brief(data, u, &format!("text {i}"));
                 artifacts.insert(u.clone(), format!("text {i}"));
@@ -719,13 +710,14 @@ proptest! {
             let mut before = states_of(&rt, &logs, &keys);
             let lines_before = named.as_ref().map_or(0, |u| log_lines(data, u).len());
 
-            // 2. start
+            // What the test did before in the named unit says whether the start
+            // gets a step.
             let start = s.stage.start_sending(&logs, s.repository, s.session, number, s.sent);
             let answer = rt.block_on(start);
             let history = named.as_ref().and_then(|u| histories.get(u));
             let refusal = expected_refusal(s, number, history);
 
-            // 3. a start without a step
+            // A start without a step leaves every unit as it was.
             let is_unknown = number.is_some() && named.is_none();
             if is_unknown || refusal.is_some() {
                 match (answer, refusal) {
@@ -741,7 +733,7 @@ proptest! {
                 continue;
             }
 
-            // 4. a start with a step
+            // A start with a step changes the called unit.
             let u = named.clone().unwrap_or_else(|| {
                 let highest = of_repository.iter().map(|u| u.number).max().unwrap_or(0);
                 key_of(s.repository, highest + 1)
@@ -759,6 +751,8 @@ proptest! {
             let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
             let finishes = is_done && s.stage != DrawnStage::Test;
             check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u), finishes)?;
+            // The start also changes the units that the session held before,
+            // and leaves every other one as it was.
             let expected: BTreeMap<_, _> = before
                 .into_iter()
                 .map(|(u, b)| {
@@ -768,22 +762,23 @@ proptest! {
                 .collect();
             prop_assert_eq!(after, expected);
 
-            // 5. note what was done
+            // The history of the unit notes what the start did in it.
             let h = histories.entry(u.clone()).or_default();
             // A unit of `setup` comes here once, because its later starts are
             // refused above. So this never takes the mark back.
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
             h.is_finished = finishes;
-            // A unit of `setup` gets no statuses, because they matter only to a
-            // later start.
+            // Where a start of the test stage made the unit, the unit also gets
+            // the drawn statuses. A unit of `setup` gets no statuses, because
+            // they matter only to a later start.
             if named.is_none() && s.stage == DrawnStage::Test {
                 rt.block_on(give_statuses(&logs, &u, s.given));
                 h.given = Some(s.given);
             }
         }
 
-        // 6. restart
+        // After the last start, a restart finds every unit as it was.
         let before = states_of(&rt, &logs, &keys);
         rt.block_on(join_all_tasks(logs.close()));
         let (logs, _panicked) = started(&rt, data);
@@ -1298,23 +1293,15 @@ impl WalkedRun<'_> {
     /// checks the text and the event.
     fn take(&mut self, c: &StepCall) -> Result<(), TestCaseError> {
         // The event in the log and the fields of `self` say where the run was, so
-        // what they are needed for comes before the call changes them.
-        //
-        // 1. We work out whether the call is a repeat.
-        // 2. We send the call and count the lines that it wrote.
-        // 3. We note the step that the run is at now and the choices so far.
-        // 4. We check that the text is that of the step.
-        // 5. Where the call is no repeat, we check the event against the call and
-        //    the noted choices.
+        // whether the call is a repeat is worked out before the call changes them.
 
-        // 1. find a repeat
         // Only `Ask` has a command to itself, which it prints where the order of
         // the milestones is missing. Its call is a repeat where the call that led
         // to `Ask` had the same options, or where the order is recorded by now.
         let is_repeat =
             c.target == self.step && (*c == self.recorded_step().call || self.has_order);
 
-        // 2. send the call
+        // The call is sent, and the lines that it writes are counted.
         let u = key_of("feed", 1);
         let lines = log_lines(self.data, &u).len();
         self.text = self.call(c).unwrap();
@@ -1328,9 +1315,9 @@ impl WalkedRun<'_> {
         };
         prop_assert_eq!(new_lines.len(), expected);
 
-        // 3. note the step and the choices
-        // A printed command already leads past the steps that the run skips, so
-        // its target is the step that the run gets.
+        // The step that the run is at after the call and the choices so far are
+        // noted. A printed command already leads past the steps that the run
+        // skips, so its target is the step that the run gets.
         let is_start = c.target == "start";
         if is_start {
             self.choices.clear();
@@ -1340,14 +1327,15 @@ impl WalkedRun<'_> {
         }
         self.step = if is_start { "list" } else { &c.target }.to_owned();
 
-        // 4. check the text
-        // The frame stands above the title at a `start` alone.
+        // The text is that of the step. The frame stands above the title at a
+        // `start` alone.
         let step = step_named::<TestStage>(&self.step).unwrap();
         let title = format!("# test: {}\n", TestStage::step_definition(step).title);
         prop_assert!(self.text.contains(&title), "{}", self.text);
         prop_assert_eq!(self.text.starts_with(&title), !is_start);
 
-        // 5. check the event
+        // Where the call is no repeat, the event of the step is held against the
+        // call and the noted choices.
         if !is_repeat {
             let recorded = self.recorded_step();
             prop_assert_eq!(&recorded.step, &self.step);
@@ -1430,31 +1418,14 @@ proptest! {
         // The session reads each command from the text that it got last. The
         // drawn turns go anywhere, and the turns after them lead to `Report`,
         // the last step.
-        //
-        // 1. We make the unit by a start, and start again in it, because the calls
-        //    of the walk name the unit. A call of the first step repeats the
-        //    start's text, with the frame, and writes nothing.
-        // 2. In each turn we pick a printed command. After the drawn turns that is
-        //    the last one at `Reply`, where the owner approves, and the first one
-        //    at every other step. The step `Inspect` is not built, so a call of
-        //    it is refused and writes nothing.
-        // 3. We send the command.
-        // 4. Where the answer is lost, we send the same call again, also after a
-        //    restart, and get the same text. A `start` is not run again, because
-        //    it writes its step each time.
-        // 5. We send calls that disagree with the run.
-        // 6. At `Report` the unit has every status of finished work. We stop the
-        //    server and cut the drawn number of lines off the log, as a crash
-        //    after the step or after the finish leaves it. The last call run
-        //    again gives the same text and writes the lines that are missing.
-        // 7. Every other call gets the text on the finished unit.
         let work_items = &["a", "b", "c"][..work_item_count];
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
 
-        // 1. start the run
+        // A start makes the unit, and the walk starts again in it, because the
+        // calls of the walk name the unit.
         rt.block_on(DrawnStage::Test.start(&logs, "feed", "x", None)).unwrap();
         let mut run = WalkedRun {
             rt: &rt,
@@ -1468,6 +1439,8 @@ proptest! {
             brief: None,
         };
         run.take(&StepCall { target: "start".to_owned(), options: BTreeMap::new() })?;
+        // A call of the first step repeats the start's text, with the frame, and
+        // writes nothing.
         let before = files_below(data);
         let list = StepCall { target: "list".to_owned(), options: BTreeMap::new() };
         prop_assert_eq!(&run.call(&list).unwrap(), &run.text);
@@ -1475,7 +1448,9 @@ proptest! {
 
         // Each work item takes at most five turns on the way to `Report`.
         for i in 0..=turns.len() + 5 * work_item_count {
-            // 2. pick a command
+            // Each turn picks a printed command. After the drawn turns that is the
+            // last one at `Reply`, where the owner approves, and the first one at
+            // every other step.
             let commands = commands_in(&run.text);
             let turn = turns.get(i);
             let Some(command) = (match turn {
@@ -1487,6 +1462,8 @@ proptest! {
             };
             let (target, options) = read_command(command, Some(1), &Slug::parse("a").unwrap());
             let c = StepCall { target, options: options.into_iter().collect() };
+            // The step `Inspect` is not built, so a call of it is refused and
+            // writes nothing.
             if c.target == "inspect" {
                 let before = files_below(data);
                 let answer = run.call(&c);
@@ -1499,7 +1476,7 @@ proptest! {
                 continue;
             }
 
-            // 3. send the command
+            // Before the call, the brief gets another text where that is drawn.
             if turn.is_some_and(|t| t.edits_artifact) {
                 let text = format!("text {i}");
                 write_brief(data, &key_of("feed", 1), &text);
@@ -1512,7 +1489,9 @@ proptest! {
             run.has_order = turn.is_none_or(|t| t.records_setting) || (run.has_order && !leads_to_ask);
             run.take(&c)?;
 
-            // 4. repeat a lost answer
+            // Where the answer is lost, the same call is sent again, also after a
+            // restart, and gets the same text. A `start` is not run again, because
+            // it writes its step each time.
             let fate = turn.map_or(AnswerFate::Arrives, |t| t.answer);
             if fate != AnswerFate::Arrives && c.target != "start" {
                 if fate == AnswerFate::LostInRestart {
@@ -1523,11 +1502,11 @@ proptest! {
                 prop_assert_eq!(files_below(data), before);
             }
 
-            // 5. send calls that disagree
             run.check_disagreeing_calls()?;
         }
 
-        // 6. cut the end and repeat the last call
+        // The server is stopped, and the drawn number of lines is cut off the
+        // log, as a crash after the step or after the finish leaves it.
         prop_assert_eq!(&run.step, "report");
         let u = key_of("feed", 1);
         let last_call = run.recorded_step().call;
@@ -1535,6 +1514,8 @@ proptest! {
         let lines = log_lines(data, &u);
         let kept = lines[..lines.len() - cut_line_count].join("\n");
         fs::write(work_unit_log_path(data, &u), kept + "\n").unwrap();
+        // The last call run again gives the same text and writes the lines that
+        // are missing.
         run.logs = started(&rt, data).0;
         prop_assert_eq!(&run.call(&last_call).unwrap(), &run.text);
         let kinds: Vec<_> = log_lines(data, &u)[lines.len() - 3..]
@@ -1549,6 +1530,7 @@ proptest! {
         let unit = rt.block_on(run.logs.find_work_unit(&u)).unwrap();
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::Finished);
         prop_assert_eq!(unit.unfinished_runs().count(), 0);
+        // At `Report` the unit has every status of finished work.
         let unit = unit.summary();
         let merged: Vec<_> = unit.work_items.iter().map(|w| (w.slug.as_str(), w.status)).collect();
         let expected: Vec<_> = work_items.iter().map(|w| (*w, Some(WorkItemStatus::Merged))).collect();
@@ -1556,7 +1538,7 @@ proptest! {
         prop_assert_eq!(unit.brief_status, Some(BriefStatus::Planned));
         prop_assert_eq!(unit.lessons_status, Some(LessonsStatus::Recorded));
 
-        // 7. send other calls
+        // Every other call gets the text on the finished unit.
         let before = files_below(data);
         for (name, target, options) in [
             ("another step", "list", vec![]),
@@ -1603,14 +1585,6 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     // archived unit with an open run of another stage. So the start writes every
     // event that a start in a named unit can write, except the finish of a unit
     // whose work is done.
-    //
-    // 1. We make the two units and keep the files as they were before the
-    //    start.
-    // 2. We start, and keep the outcome and the lines that the start added.
-    // 3. For each number of kept lines, from none to all, we write the files
-    //    from before the start with the first of those lines into a new
-    //    folder, as a crash leaves them. We start again there and compare the
-    //    outcome.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
@@ -1621,7 +1595,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
         units.each_ref().map(|u| outcome_of(logs, &rt, u))
     };
 
-    // 1. make the units
+    // The two units are made, and the files from before the start are kept.
     let (logs, _panicked) = started(&rt, data);
     for session in ["x", "y"] {
         rt.block_on(DrawnStage::Test.start(&logs, "feed", session, None))
@@ -1631,7 +1605,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     rt.block_on(archived).unwrap();
     let before = files_below(data);
 
-    // 2. start
+    // The start runs whole, and its outcome and the lines that it added are kept.
     let expected = start_in_second(&logs);
     rt.block_on(join_all_tasks(logs.close()));
     let added: Vec<(PathBuf, String)> = units
@@ -1668,7 +1642,9 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
         ]
     );
 
-    // 3. cut and start again
+    // For each number of kept lines, from none to all, the files from before the
+    // start are written with the first of those lines into a new folder, as a
+    // crash leaves them.
     for kept in 0..=added.len() {
         let mut files = before.clone();
         for (path, line) in &added[..kept] {
@@ -1680,6 +1656,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, bytes).unwrap();
         }
+        // The start run again in that folder leaves the same outcome.
         let (logs, _panicked) = started(&rt, cut.path());
         assert_eq!(start_in_second(&logs), expected, "{kept} lines kept");
         rt.block_on(join_all_tasks(logs.close()));
@@ -1699,21 +1676,16 @@ fn count_kind(data: &Path, u: &WorkUnitKey, kind: &str) -> usize {
 fn starts_at_one_moment_begin_one_run_on_disk() {
     // This test is an example, because its case is calls that overlap, and no
     // drawn value changes it.
-    //
-    // 1. We make a unit without a run.
-    // 2. Eight tasks start one stage in it at one moment, each with a session of
-    //    its own. The log then holds one run and eight steps.
-    // 3. We poll one more start once, so that it asks for its turn, and drop
-    //    it. The start after it returns only once the dropped one was served.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
 
-    // 1. make the unit
+    // A unit without a run is made.
     let u = rt.block_on(make_posted_unit(&logs, "feed", "x"));
 
-    // 2. start at one moment
+    // Eight tasks start one stage in the unit at one moment, each with a session
+    // of its own.
     rt.block_on(async {
         let mut set = JoinSet::new();
         for i in 0..8 {
@@ -1728,10 +1700,11 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
             assert_eq!(answer.unwrap(), DrawnStage::Later.printed(1, Sent::Least));
         }
     });
+    // The log then holds one run and eight steps.
     assert_eq!(count_kind(data, &u, "run_started"), 1);
     assert_eq!(count_kind(data, &u, "step_invoked"), 8);
 
-    // 3. drop a start
+    // One more start is polled once, so that it asks for its turn, and dropped.
     rt.block_on(async {
         tokio::select! {
             biased;
@@ -1743,6 +1716,7 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
             .await
             .unwrap();
     });
+    // The start after it returns only once the dropped one is served.
     assert_eq!(count_kind(data, &u, "run_started"), 1);
     assert_eq!(count_kind(data, &u, "step_invoked"), 10);
     rt.block_on(join_all_tasks(logs.close()));
