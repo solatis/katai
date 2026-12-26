@@ -57,10 +57,9 @@ pub trait Token: TextSerializable {}
 impl Token for Slug {}
 
 /// A value of the run state that keeps one value per work item, under the
-/// slug of the work item. Its text is `<slug>=<value>` per work item, joined
-/// by commas, as `a=first,b=second`, and the empty text has no work item.
-/// The type lives in the step engine, because the build and the merge both
-/// keep such values, and no stage defines it for itself (ADR-10).
+/// slug of the work item (ADR-10). Its text is `<slug>=<value>` per work
+/// item, joined by commas, as `a=first,b=second`, and the empty text has no
+/// work item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PerWorkItem<T>(BTreeMap<Slug, T>);
 
@@ -145,10 +144,7 @@ impl<T: TextSerializable> TypedKey<T, StateScope> {
 /// The run state: the typed value of each key that a call reported or that
 /// the stage's code derived, with the key's scope. The options of one call,
 /// once `parse_call` has checked them, and a transition's values are partial
-/// run states of this type. With `with_call`, the step engine lays a
-/// transition's values and the options of a call of a step over the run's
-/// state. The options of a call of `start` begin the state of a new run, and
-/// the stage adds to them what it derives.
+/// run states of this type.
 #[derive(Debug, Default)]
 pub struct RunState(BTreeMap<&'static str, (StateScope, Box<dyn DynValue>)>);
 
@@ -402,10 +398,7 @@ pub struct WorkUnitUpdate {
     pub lessons_status: Option<LessonsStatus>,
 }
 
-/// The definition of one stage (ADR-10). It holds the steps and their order, the
-/// options of `start`, the keys of the run state and the settings that the stage
-/// reads. Its functions choose the step that a run starts at, derive values of
-/// the run state, and say what a step changes about the unit.
+/// The definition of one stage (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
 /// engine requires no repository. Only `derive_work_unit_update` is given a
@@ -846,10 +839,9 @@ fn check_key_names<S: StageDefinition>() {
 /// `run_values` holds the texts of the values of run scope by the name of
 /// each key, and `step_values` those of step scope, as a `StepInvoked`
 /// event holds them.
-/// Fails with `UnknownKey` for a name that no key of `S::STATE_KEYS` has,
-/// with `InvalidValue` for a text that is no value of its key's type, and
-/// with `WrongScope` for a value in the map of the scope that its key does
-/// not have.
+/// Fails with `UnknownKey` or `InvalidValue` as `RecordedValueError` says,
+/// and with `WrongScope` for a value in the map of the scope that its key
+/// does not have.
 ///
 /// # Panics
 ///
@@ -959,9 +951,8 @@ fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
 
 /// Panics where step `s` is named `start`, because a call of `start` starts
 /// a run, so no call can reach the step.
-/// The engine checks only the steps that it reaches: the step that `start`
-/// answers and the target of each command that `content` builds, so a step
-/// named `start` that nothing leads to is not found.
+/// The engine checks only the steps that it reaches, so a step named `start`
+/// that nothing leads to is not found.
 fn check_name<S: StageDefinition>(s: S::Step) {
     assert!(
         S::definition(s).name != START,
@@ -1102,11 +1093,10 @@ pub fn commands_to_itself<S: StageDefinition>(
 /// Says whether a call whose options have the texts `texts` matches command
 /// `c`. It does where the call, leaving out the options that `c` leaves to
 /// the agent, holds exactly the options that `c` filled with the same texts,
-/// and holds each option that `c` requires of the agent. A call that carries
-/// an option that `c` neither fills nor leaves to the agent does not match.
-/// It takes texts, not a `RunState`, so that `commands_conflict` can build
-/// a candidate call from the texts of two commands without a value of a
-/// key's type.
+/// and holds each option that `c` requires of the agent.
+// `texts` is a map of texts and no `RunState`, so that `commands_conflict`
+// can build a candidate call from the texts of two commands without a value
+// of a key's type.
 fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<String, String>) -> bool {
     let unfilled = unfilled_options(c);
     // An option that the agent fills may hold any value, so its text tells
@@ -1296,15 +1286,6 @@ fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCal
 /// `call` holds the call's options as `parse_call` returned them.
 /// `cx` is the context of the call, whose run state is what `call_state`
 /// returned for it.
-/// A call of `start` gets the stage's refusal, or the stage's initial step
-/// or the first step after it whose guard passes. A call of a step gets
-/// that step where there is no run. In a run it gets the step where it is the
-/// run's last call again, where it holds the options of a command of the run
-/// that leads to the step (`call_matches`), or where it prints the run's own
-/// step again (`repeats_current_step`). Any other call in a run gets a refusal
-/// with the text of `CallNotOfferedTemplate` and the commands of the run.
-/// A call that leads to a step that is not built is refused, whichever way it
-/// took, with the text of `StepNotBuiltTemplate` and no command.
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
 pub fn answer_call<S: StageDefinition>(
@@ -1452,8 +1433,7 @@ pub struct StepContent<S: StageDefinition> {
 /// and after them those of its shared rules, and the command of each
 /// transition that the run offers. A step that is not built has no text and
 /// no command here.
-/// Checks each transition that the run offers, in order, and panics at the
-/// first whose command has a defect, as `next_command` does. It then panics
+/// Panics as `next_command` does for a transition that the run offers, and
 /// where two of the step's commands lead to one target and one call can
 /// match both. A transition that the run does not offer is not checked.
 /// A text can also panic where the run state lacks a value that the text
@@ -1489,11 +1469,10 @@ pub fn content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S
 
 /// Returns the run state that a call of target `t` sees. For a step it is
 /// the `recorded` run state, which is what the run kept after its last step,
-/// with the state of `call` laid over it. For `start`, which begins a run or
-/// picks one up, it is the state of `call` alone. The stage then adds what it
-/// derives from that state and from `repo`. At a `start` that picks a run up,
-/// `repo` is what the unit's files and events hold now. After the step,
-/// `RunState::after_step` gives what the run keeps.
+/// with the state of `call` laid over it. For `start` it is the state of
+/// `call` alone. The stage then adds what it derives from that state and
+/// from `repo`. At a `start` that picks a run up, `repo` is what the unit's
+/// files and events hold now.
 pub fn call_state<S: StageDefinition>(
     t: Target<S>,
     repo: &S::RepoState,

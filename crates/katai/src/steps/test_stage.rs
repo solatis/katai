@@ -314,14 +314,15 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
 /// Returns the owner's selection of work items as the values of the
 /// transition that picks the work item to start at, which are empty where
 /// the owner gave none. Returns `None` where fewer than two work items
-/// exist, because the run then has no other work item to start at. No step
-/// of the test stage reads the selection. The transition passes it so that
-/// a command has an option that its transition may have no value for.
+/// exist, because the run then has no other work item to start at.
 fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
     if cx.repo.work_items.len() < 2 {
         return None;
     }
     let mut state = RunState::default();
+    // No step of the test stage reads the selection. The transition passes
+    // it so that a command has an option that its transition may have no
+    // value for.
     if let Some(words) = &cx.repo.selection {
         state.insert(&SELECTION, words.clone());
     }

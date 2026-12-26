@@ -109,8 +109,7 @@ fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Opti
 /// Returns the section "Next" with one entry per command of `next`, as
 /// "- the work is done: `katai step test show --work-unit 41 --work-item a`",
 /// or `None` where there is no command, so that no heading stands above an
-/// empty list. A value with a line feed makes its entry span lines, and one
-/// with a backtick ends the code mark early. The command itself stays right.
+/// empty list.
 fn format_next<S: StageDefinition>(
     next: &[NextCommand<S>],
     work_unit_number: Option<u32>,
@@ -120,6 +119,8 @@ fn format_next<S: StageDefinition>(
     }
     let entries: Vec<String> = next
         .iter()
+        // A value with a line feed makes its entry span lines, and one with a
+        // backtick ends the code mark early. The command itself stays right.
         .map(|c| format!("- {}: `{}`", c.label, format_command(c, work_unit_number)))
         .collect();
     Some(format!("## Next\n\n{}", entries.join("\n")))
