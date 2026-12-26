@@ -192,8 +192,8 @@ fn printed_step<S: StageDefinition>(
     number: u32,
     sent: Sent,
 ) -> String {
-    // The first step of no stage here shows a value of the run or the stage that
-    // the unit waits for, so both are left out.
+    // The state and the current stage are empty, because the text of a first step
+    // shows neither.
     let state = RunState::default();
     let cx = Context::<S> {
         repo,
@@ -398,6 +398,8 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
         prop::sample::select(vec![Sent::Least, Sent::More]),
         any::<bool>(),
         prop::option::weighted(0.2, prop::sample::select(SESSIONS.to_vec())),
+        // `Reviewed` is left out, because it differs from `Brief` only in the
+        // stage that a refusal names, and no start here gets that refusal.
         prop::sample::select(vec![
             GivenStatuses::Nothing,
             GivenStatuses::Brief,
@@ -858,9 +860,9 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
     rt.block_on(join_all_tasks(logs.close()));
 }
 
-/// The part of a unit's state that a start leaves the same, whether or not a
-/// crash cut it short once. The ids of the runs are not in it, because each
-/// start gives a new run a new id.
+/// What the crash test compares of a unit: a start that ran whole and one that
+/// was cut short and run again have to leave the same. The ids of the runs are
+/// not in it, because each start gives a new run a new id.
 #[derive(Debug, PartialEq)]
 struct Outcome {
     holder: Option<AgentSessionKey>,

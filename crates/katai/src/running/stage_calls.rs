@@ -289,8 +289,8 @@ async fn serve_stage_start<S: StageDefinition>(
     //    the start takes its unit, so that a session never holds two
     //    (ADR-22).
     // 5. We make the unit, or take the named one, and bring it into the state
-    //    for the run: in flight, held by the session, and without the open runs
-    //    of other stages, which only a start of `setup` leaves open (ADR-26).
+    //    for the run: in flight and held by the session. The open runs of other
+    //    stages end, except where this is a start of `setup` (ADR-26).
     // 6. We begin a run, or take the open one of the stage, and record the
     //    step (ADR-10). Step 5 ended no run of this stage, so the state from
     //    before it still shows the open one.
@@ -303,8 +303,9 @@ async fn serve_stage_start<S: StageDefinition>(
     if let Some((u, unit)) = &named {
         check_takes_starts::<S>(unit, u.number)?;
     }
-    // The error lists no commands, also where the unit has an open run, because
-    // the start has not read the step that the run is at.
+    // The error lists no commands, also where the unit has an open run. The
+    // state holds the run's step as recorded texts, and a start does not turn
+    // them back into a step of `S`, which the commands come from.
     let call = parse_call::<S>(Target::Start, &c.options).map_err(|e| StageCallError::Refused {
         text: format_call_error::<S>(&e, &[], c.work_unit_number),
     })?;

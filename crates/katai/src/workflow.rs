@@ -152,8 +152,8 @@ pub fn current_stage(
         .find(|s| needs_stage(u, *s, work_items_with_passing_checks))
 }
 
-/// Says whether `u` is the unit of `setup` typed alone, which is a `setup` that
-/// the owner typed and no other stage led to. Such a unit holds runs, and all
+/// Says whether `u` is the unit of `setup` typed alone. That is a `setup` that
+/// the owner started and no other stage led to. Such a unit holds runs, and all
 /// of them are of `setup`. A stage that leads to `setup` records its own run
 /// first, so its unit also holds a run of that stage (ADR-26).
 pub fn is_setup_alone(u: &WorkUnit) -> bool {
