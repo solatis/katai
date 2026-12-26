@@ -191,9 +191,10 @@ pub struct Origin {
     pub cause: Option<Cause>,
 }
 
-/// Splits the bytes of a log into the lines that end with a line feed and
-/// the end that does not, which is empty for a log that was written whole.
-fn split_at_last_line_feed(bytes: &[u8]) -> (&[u8], &[u8]) {
+/// Returns the whole lines of a log's bytes: the bytes up to the last line
+/// feed, with it. A log that was written whole is returned whole, and bytes
+/// without a line feed give no line.
+fn split_at_last_line_feed(bytes: &[u8]) -> &[u8] {
     // The last line feed ends the last whole line. A line of whole JSON
     // without its line feed counts as unfinished, because the server
     // answers only after the line feed is on the disk (ADR-5).
@@ -201,7 +202,7 @@ fn split_at_last_line_feed(bytes: &[u8]) -> (&[u8], &[u8]) {
         .iter()
         .rposition(|b| *b == b'\n')
         .map_or(0, |last| last + 1);
-    bytes.split_at(whole)
+    &bytes[..whole]
 }
 
 /// Reads each whole line of the log `log` as an event, and checks each
@@ -265,7 +266,7 @@ pub fn read_after<L: Log>(
     let bytes = found.as_deref().unwrap_or_default();
 
     // 2. split and read the whole lines
-    let (whole, _) = split_at_last_line_feed(bytes);
+    let whole = split_at_last_line_feed(bytes);
     // `read_lines` counts the lines from 1 within `whole`, and the lines
     // before the offset come before them.
     let events = read_lines(whole, log).map_err(|(line, source)| LogError::UnreadableLine {
