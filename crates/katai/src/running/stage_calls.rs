@@ -32,8 +32,7 @@ use crate::steps::{
     CallError, Context, Refusal, RunState, SetupWorkUnitTemplate, StageDefinition, StateScope,
     Target, WorkUnitFinishedTemplate, answer_call, call_state, content, parse_call, render_text,
 };
-use crate::word_enum::WordEnum;
-use crate::workflow::{WorkflowStage, current_stage, ends_when_left, is_setup_alone};
+use crate::workflow::{current_stage, ends_when_left, is_setup_alone, runs_ended_by_start};
 
 #[cfg(test)]
 mod tests;
@@ -79,7 +78,8 @@ pub enum StageCallError {
     /// The unit is unknown or damaged, and nothing was written. Or a write
     /// failed or the server stopped: events of the call may then be in the
     /// logs. The same call goes on from them where it names its unit, and makes
-    /// another unit where it names none.
+    /// another unit where it names none. Where the last event reached the disk
+    /// and the read after it failed, the same call writes that event again.
     Append(AppendError),
 }
 
@@ -173,12 +173,8 @@ async fn prepare_work_unit<S: StageDefinition>(
         logs.append_work_unit(u, WorkUnitRestored {}, o.clone(), Vec::new())
             .await?;
     }
-    // The start of `setup` ends no run, because the stage that led to it goes
-    // on after it.
-    if S::NAME != WorkflowStage::Setup.word() {
-        for r in unit.unfinished_runs().filter(|r| r.stage != S::NAME) {
-            end_run(logs, u, r, o).await?;
-        }
+    for r in runs_ended_by_start(unit, S::NAME) {
+        end_run(logs, u, r, o).await?;
     }
     if unit.holder.as_ref() != Some(session) {
         let acquired = WorkUnitAcquired {
@@ -303,6 +299,7 @@ async fn serve_stage_start<S: StageDefinition>(
     if let Some((u, unit)) = &named {
         check_takes_starts::<S>(unit, u.number)?;
     }
+    // The error lists no commands, also where the unit has an open run.
     let call = parse_call::<S>(Target::Start, &c.options).map_err(|e| StageCallError::Refused {
         text: format_call_error::<S>(&e, &[], c.work_unit_number),
     })?;

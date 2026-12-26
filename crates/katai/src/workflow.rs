@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
 use crate::slug::Slug;
-use crate::state::{WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
+use crate::state::{Run, WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
@@ -160,6 +160,15 @@ pub fn is_setup_alone(u: &WorkUnit) -> bool {
         && u.runs
             .iter()
             .all(|r| r.stage == WorkflowStage::Setup.word())
+}
+
+/// Returns the runs of the unit `u` that a start of the stage named `stage`
+/// ends: the unfinished ones of every other stage. The start of `setup` ends
+/// none, because the stage that led to it goes on after it (ADR-26).
+pub fn runs_ended_by_start<'a>(u: &'a WorkUnit, stage: &'a str) -> impl Iterator<Item = &'a Run> {
+    let is_setup = stage == WorkflowStage::Setup.word();
+    u.unfinished_runs()
+        .filter(move |r| !is_setup && r.stage != stage)
 }
 
 /// Says whether the unit `u` ends once its session goes on to another one: it

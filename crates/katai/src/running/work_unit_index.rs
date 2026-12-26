@@ -49,6 +49,7 @@ pub async fn run_work_unit_index(
                     })
                     .map(|(u, _)| u.clone())
                     .collect();
+                // As above, the asker may have left.
                 reply.send(held).ok();
             }
         }
