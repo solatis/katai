@@ -39,8 +39,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::{
-    RecordedEvent, RepositorySeen, RootLog, RootLogKind, WorkUnitLog, WorkUnitLogKind,
-    WorkUnitStarted,
+    AgentSessionKey, RecordedEvent, RepositorySeen, RootLog, RootLogKind, WorkUnitLog,
+    WorkUnitLogKind, WorkUnitStarted,
 };
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, LogError, OpenLog, Origin};
@@ -567,6 +567,27 @@ impl RunningLogs {
         // A dropped reply means that the unit starter ended before it served
         // the message, which only a panic of it brings.
         replied.await.map_err(|_| AppendError::Stopped)?
+    }
+
+    /// Returns the units that the session `s` holds, in all repositories,
+    /// without the damaged ones. Once an append has returned, the answer counts
+    /// it. Fails with `Stopped` after the close.
+    async fn find_held_work_units(
+        &self,
+        s: &AgentSessionKey,
+    ) -> Result<Vec<WorkUnitKey>, AppendError> {
+        let replied = request_reply(
+            &self
+                .locked()
+                .as_ref()
+                .ok_or(AppendError::Stopped)?
+                .work_unit_index,
+            |reply| WorkUnitIndexMessage::ListByHolder {
+                session: s.clone(),
+                reply,
+            },
+        )?;
+        replied.await.map_err(|_| AppendError::Stopped)
     }
 
     /// Returns the units of the repository whose folder is named `repository`,

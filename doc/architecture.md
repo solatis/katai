@@ -234,9 +234,14 @@ katai looks for no unit that waits
 Where the `start` of a
 stage led to `setup`, `setup` runs in that stage's unit, and its last
 step leads back to that `start`. `katai-setup` typed alone makes a unit
-of its own, and its run stays in that unit. The program archives the unit of a
-run that ended without work: a seed without a brief, and `setup` typed
-alone. The [stages document](stages.md) says when such a run ends.
+of its own, and its run stays in that unit.
+
+A run ends when another stage starts for its unit. The start of `setup` ends
+no run, because the stage that led to it goes on after it. A session holds one
+unit at a time, so a `start` also lets go of the unit that the session held
+before. Where that unit has a run and no brief, as after a seed without a
+brief or `setup` typed alone, no next stage can take it up. The program then
+ends its runs and archives it.
 
 ## One step, from the call to the print
 

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
 use crate::slug::Slug;
-use crate::state::{WorkItemState, WorkUnit, latest_status};
+use crate::state::{WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
@@ -160,4 +160,14 @@ pub fn is_setup_alone(u: &WorkUnit) -> bool {
         && u.runs
             .iter()
             .all(|r| r.stage == WorkflowStage::Setup.word())
+}
+
+/// Says whether the unit `u` ends once its session goes on to another one: it
+/// is in flight, holds a run and has no brief, so no next stage can take it up.
+/// A unit without a run is that of a post, and keeps waiting for its replies
+/// (ADR-26).
+pub fn ends_when_left(u: &WorkUnit) -> bool {
+    u.lifecycle_state == WorkUnitLifecycleState::InFlight
+        && !u.runs.is_empty()
+        && latest_status(&u.brief_statuses).is_none()
 }

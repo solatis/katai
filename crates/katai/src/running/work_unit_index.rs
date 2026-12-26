@@ -14,10 +14,11 @@ use crate::state::WorkUnitSummary;
 /// Runs the index, which begins with `units` as the start loaded them. A
 /// damaged unit is in it with its error, which stays until the server stops,
 /// because no projection runs for that unit. The index keeps each new summary
-/// and answers each list with a copy of the units of one repository. It ends
-/// once its mailbox is closed and empty, which is after the last projection
-/// of a unit ended. Every task of the logs ends with the warning it leaves,
-/// and the index leaves none, so it returns `None`.
+/// and answers each list with a copy of the units of one repository, or with
+/// the keys of the units that one session holds. It ends once its mailbox is
+/// closed and empty, which is after the last projection of a unit ended. Every
+/// task of the logs ends with the warning it leaves, and the index leaves none,
+/// so it returns `None`.
 pub async fn run_work_unit_index(
     mut units: BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>,
     mut messages: mpsc::UnboundedReceiver<WorkUnitIndexMessage>,
@@ -37,6 +38,18 @@ pub async fn run_work_unit_index(
                 // A closed oneshot means that the asker left, and nothing is
                 // left to do.
                 reply.send(listed).ok();
+            }
+            WorkUnitIndexMessage::ListByHolder { session, reply } => {
+                let held = units
+                    .iter()
+                    .filter(|(_, summary)| {
+                        summary
+                            .as_ref()
+                            .is_ok_and(|s| s.holder.as_ref() == Some(&session))
+                    })
+                    .map(|(u, _)| u.clone())
+                    .collect();
+                reply.send(held).ok();
             }
         }
     }

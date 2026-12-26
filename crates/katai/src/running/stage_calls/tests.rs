@@ -437,11 +437,32 @@ fn check_called_unit(
     Ok(())
 }
 
+/// Returns what the unit `u` has to be after a start of `session` in another
+/// unit. Only a unit that the session holds changes.
+fn after_leaving(u: WorkUnit, session: &str) -> WorkUnit {
+    if u.holder != Some(session_of(session).key()) {
+        return u;
+    }
+    // The next stage works from the brief, so a run without one leaves nothing
+    // to go on with.
+    let is_given_up = u.lifecycle_state == WorkUnitLifecycleState::InFlight
+        && !u.runs.is_empty()
+        && u.brief_statuses.is_empty();
+    let mut left = WorkUnit { holder: None, ..u };
+    if is_given_up {
+        left.lifecycle_state = WorkUnitLifecycleState::Archived;
+        for r in &mut left.runs {
+            r.ended = true;
+        }
+    }
+    left
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn a_start_hands_its_unit_to_the_caller_on_disk(
+    fn a_start_hands_its_unit_to_the_caller_and_leaves_the_earlier_one_on_disk(
         starts in prop::collection::vec(drawn_start(), 1..=8),
     ) {
         // The test makes the drawn starts one after the other, and holds the
@@ -452,8 +473,8 @@ proptest! {
         // 2. We start the stage. The state before the start says whether it
         //    gets a step.
         // 3. A start without a step leaves every unit as it was.
-        // 4. A start with a step changes the called unit, and leaves every
-        //    other one as it was.
+        // 4. A start with a step changes the called unit and those that the
+        //    session held before, and leaves every other one as it was.
         // 5. We give a unit that the start made its drawn statuses.
         // 6. After the last start, a restart finds every unit as it was.
         let tmp = TempDir::new().unwrap();
@@ -518,7 +539,9 @@ proptest! {
             let mut after = states_of(&rt, &logs, &keys);
             let called = after.remove(&u).unwrap();
             check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u))?;
-            prop_assert_eq!(after, before);
+            let expected: BTreeMap<_, _> =
+                before.into_iter().map(|(u, b)| (u, after_leaving(b, s.session))).collect();
+            prop_assert_eq!(after, expected);
 
             // 5. give the statuses
             if named.is_none() && s.stage == DrawnStage::Test {
@@ -654,6 +677,117 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
 
     start(DrawnStage::Test);
     rt.block_on(join_all_tasks(logs.close()));
+}
+
+/// What has to be the same of a unit after a start that a crash cut short and
+/// that was run again. The ids of the runs are not in it, because each start
+/// gives a new run a new id.
+#[derive(Debug, PartialEq)]
+struct Outcome {
+    holder: Option<AgentSessionKey>,
+    lifecycle_state: WorkUnitLifecycleState,
+    /// The stage of each run, whether it ended, and its step.
+    runs: Vec<(String, bool, Option<String>)>,
+}
+
+fn outcome_of(logs: &RunningLogs, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
+    let unit = rt.block_on(logs.find_work_unit(u)).unwrap();
+    Outcome {
+        holder: unit.holder,
+        lifecycle_state: unit.lifecycle_state,
+        runs: unit
+            .runs
+            .into_iter()
+            .map(|r| (r.stage, r.ended, r.current_step.map(|s| s.step)))
+            .collect(),
+    }
+}
+
+#[test]
+fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_disk() {
+    // The start leaves an unfinished seed and takes an archived unit with an
+    // open run of another stage, so it writes every event that a start in a
+    // named unit can write. It writes them into the two logs in a known order,
+    // first all into the log of the unit that it leaves.
+    //
+    // 1. We make the two units and keep the files as they were before the
+    //    start.
+    // 2. We start, and keep the outcome and the lines that the start added.
+    // 3. For each number of kept lines, from none to all, we write the files
+    //    from before the start with the first of those lines into a new
+    //    folder, as a crash leaves them. We start again there and compare the
+    //    outcome.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let units = [key_of("feed", 1), key_of("feed", 2)];
+    let start_again = |logs: &Arc<RunningLogs>| {
+        rt.block_on(DrawnStage::Later.start(logs, "feed", "x", Some(2)))
+            .unwrap();
+        units.each_ref().map(|u| outcome_of(logs, &rt, u))
+    };
+
+    // 1. make the units
+    let (logs, _panicked) = started(&rt, data);
+    for session in ["x", "y"] {
+        rt.block_on(DrawnStage::Test.start(&logs, "feed", session, None))
+            .unwrap();
+    }
+    let archived = logs.append_work_unit(&units[1], WorkUnitArchived {}, an_origin(), Vec::new());
+    rt.block_on(archived).unwrap();
+    let before = files_below(data);
+
+    // 2. start
+    let expected = start_again(&logs);
+    rt.block_on(join_all_tasks(logs.close()));
+    let added: Vec<(PathBuf, String)> = units
+        .iter()
+        .flat_map(|u| {
+            let path = work_unit_log_path(data, u);
+            let text = fs::read_to_string(&path).unwrap();
+            let new = text[before[&path].len()..].to_owned();
+            new.split_inclusive('\n')
+                .map(|l| (path.clone(), l.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let kinds: Vec<_> = added
+        .iter()
+        .map(|(_, l)| {
+            let line: serde_json::Value = serde_json::from_str(l).unwrap();
+            line["kind"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "run_ended",
+            "work_unit_archived",
+            "work_unit_released",
+            "work_unit_restored",
+            "run_ended",
+            "work_unit_acquired",
+            "run_started",
+            "step_invoked",
+        ]
+    );
+
+    // 3. cut and start again
+    for kept in 0..=added.len() {
+        let mut files = before.clone();
+        for (path, line) in &added[..kept] {
+            files.get_mut(path).unwrap().extend(line.as_bytes());
+        }
+        let cut = TempDir::new().unwrap();
+        for (path, bytes) in files {
+            let path = cut.path().join(path.strip_prefix(data).unwrap());
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+        let (logs, _panicked) = started(&rt, cut.path());
+        assert_eq!(start_again(&logs), expected, "{kept} lines kept");
+        rt.block_on(join_all_tasks(logs.close()));
+    }
 }
 
 /// Returns how many lines of the log of the unit `u` are of the kind `kind`.

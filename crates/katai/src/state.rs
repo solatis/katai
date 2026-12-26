@@ -167,10 +167,11 @@ impl WorkUnit {
     /// Returns the run of `stage` that has not ended, or `None` where the
     /// unit has none.
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
-        // The `start` of a stage picks an unfinished run up and starts no
-        // second one (ADR-26), so a stage has one at most. The fold does not
-        // check that, so a log that a person edited can hold several. The
-        // one that started last is then the run.
+        // The `start` of a stage picks an unfinished run of the stage up and
+        // starts no second one, and it ends the runs of the other stages, except
+        // where `setup` starts (ADR-26). So a stage has one at most. The fold
+        // does not check that, so a log that a person edited can hold several.
+        // The one that started last is then the run.
         self.unfinished_runs().find(|r| r.stage == stage)
     }
 
@@ -190,8 +191,9 @@ impl WorkUnit {
                 .collect(),
             brief_status: latest_status(&self.brief_statuses),
             lessons_status: latest_status(&self.lessons_statuses),
-            // After a crash left a run unfinished, another stage can start a
-            // newer one, and the work is then mostly in that one.
+            // A unit has a second unfinished run while `setup` runs for the
+            // stage that led to it (ADR-26). `setup` started last, and the work
+            // is there until it ends.
             unfinished_run: self.unfinished_runs().next().map(|r| UnfinishedRun {
                 stage: r.stage.clone(),
                 current_step: r.current_step.as_ref().map(|s| s.step.clone()),

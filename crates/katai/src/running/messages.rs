@@ -19,7 +19,7 @@ use std::thread;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::event::RecordedEvent;
+use crate::event::{AgentSessionKey, RecordedEvent};
 use crate::folders::WorkUnitKey;
 use crate::log::{LogError, OpenLog, Origin};
 use crate::state::{Folds, StateError, WorkUnitSummary};
@@ -158,6 +158,12 @@ pub enum WorkUnitIndexMessage {
     List {
         repository: String,
         reply: oneshot::Sender<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>>,
+    },
+    /// Asks for the units that `session` holds, in all repositories. A damaged
+    /// unit is not among them, because its log cannot say who holds it.
+    ListByHolder {
+        session: AgentSessionKey,
+        reply: oneshot::Sender<Vec<WorkUnitKey>>,
     },
 }
 

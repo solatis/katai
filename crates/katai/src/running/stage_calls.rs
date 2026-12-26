@@ -15,14 +15,14 @@ use crate::adapter::Capabilities;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
     AgentSession, AgentSessionKey, RunEnded, RunId, RunStarted, StepInvoked, WorkUnitAcquired,
-    WorkUnitRestored,
+    WorkUnitArchived, WorkUnitReleased, WorkUnitRestored,
 };
 use crate::folders::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
 use crate::log::Origin;
 use crate::slug::Slug;
-use crate::state::{WorkUnit, WorkUnitLifecycleState};
+use crate::state::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::steps::format::{
     FrameValues, Ownership, format_call_error, format_refusal, format_step,
 };
@@ -31,7 +31,7 @@ use crate::steps::{
     Target, WorkUnitFinishedTemplate, answer_call, call_state, content, parse_call, render_text,
 };
 use crate::word_enum::WordEnum;
-use crate::workflow::{WorkflowStage, current_stage, is_setup_alone};
+use crate::workflow::{WorkflowStage, current_stage, ends_when_left, is_setup_alone};
 
 #[cfg(test)]
 mod tests;
@@ -110,6 +110,49 @@ fn check_takes_starts<S: StageDefinition>(
     Err(refuse::<S>(text, Some(number)))
 }
 
+/// Records that the run `r` of the unit `u` ended, as `o` describes the event.
+async fn end_run(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    r: &Run,
+    o: &Origin,
+) -> Result<(), AppendError> {
+    let ended = RunEnded {
+        run: r.id,
+        stage: r.stage.clone(),
+    };
+    logs.append_work_unit(u, ended, o.clone(), Vec::new())
+        .await?;
+    Ok(())
+}
+
+/// Makes the session `session` let go of the unit `u`, which it holds. Where
+/// `ends_when_left` holds for the unit, its open runs end and it is archived
+/// first (ADR-26). `o` describes each event.
+async fn leave_work_unit(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    session: &AgentSessionKey,
+    o: &Origin,
+) -> Result<(), AppendError> {
+    let unit = logs.find_work_unit(u).await?;
+    if ends_when_left(&unit) {
+        for r in unit.unfinished_runs() {
+            end_run(logs, u, r, o).await?;
+        }
+        logs.append_work_unit(u, WorkUnitArchived {}, o.clone(), Vec::new())
+            .await?;
+    }
+    // The release comes last. Until then the session holds the unit, so a start
+    // that is run again after a crash finds the unit and writes the rest.
+    let released = WorkUnitReleased {
+        holder: session.clone(),
+    };
+    logs.append_work_unit(u, released, o.clone(), Vec::new())
+        .await?;
+    Ok(())
+}
+
 /// Brings the unit `u`, whose state is `unit`, into the state in which a run of
 /// the stage `S` goes on: in flight, with no open run of another stage, and
 /// held by `session`. It writes an event only for what is not so yet. `o`
@@ -129,12 +172,7 @@ async fn prepare_work_unit<S: StageDefinition>(
     // on after it.
     if S::NAME != WorkflowStage::Setup.word() {
         for r in unit.unfinished_runs().filter(|r| r.stage != S::NAME) {
-            let ended = RunEnded {
-                run: r.id,
-                stage: r.stage.clone(),
-            };
-            logs.append_work_unit(u, ended, o.clone(), Vec::new())
-                .await?;
+            end_run(logs, u, r, o).await?;
         }
     }
     if unit.holder.as_ref() != Some(session) {
@@ -243,10 +281,13 @@ async fn serve_stage_start<S: StageDefinition>(
     // 3. We read the versions of the artifacts, because an artifact that
     //    cannot be read has to stop the start before it takes a unit. A unit
     //    that is not made yet has none.
-    // 4. We make the unit, or take the named one, and bring it into the state
+    // 4. We leave each other unit that the session holds. This comes before
+    //    the start takes its unit, so that a session never holds two
+    //    (ADR-22).
+    // 5. We make the unit, or take the named one, and bring it into the state
     //    for the run: in flight, without open runs of other stages, and held
     //    by the session (ADR-26).
-    // 5. We begin a run, or take the open one of the stage, and record the
+    // 6. We begin a run, or take the open one of the stage, and record the
     //    step (ADR-10).
     let session = c.session.key();
 
@@ -287,13 +328,25 @@ async fn serve_stage_start<S: StageDefinition>(
         None => Vec::new(),
     };
 
-    // 4. prepare the unit for the run
+    // 4. leave the held units
     let o = Origin {
         at: c.at,
         agent: Some(c.session),
         folder: Some(c.folder),
         cause: None,
     };
+    let held = logs
+        .find_held_work_units(&session)
+        .await
+        .map_err(StageCallError::Append)?;
+    let called = named.as_ref().map(|(u, _)| u);
+    for u in held.iter().filter(|u| Some(*u) != called) {
+        leave_work_unit(logs, u, &session, &o)
+            .await
+            .map_err(StageCallError::Append)?;
+    }
+
+    // 5. prepare the unit for the run
     let (u, unit) = match named {
         Some(found) => found,
         None => make_work_unit(logs, &c.main_checkout, &o)
@@ -304,7 +357,7 @@ async fn serve_stage_start<S: StageDefinition>(
         .await
         .map_err(StageCallError::Append)?;
 
-    // 5. begin the run and record the step
+    // 6. begin the run and record the step
     let run = if let Some(r) = unit.unfinished_run(S::NAME) {
         r.id
     } else {
@@ -336,7 +389,8 @@ async fn serve_stage_start<S: StageDefinition>(
 impl RunningLogs {
     /// Does what `katai step <stage> start` asks for: begins a run or picks up
     /// the open one, and returns the text of the first step below the frame.
-    /// The starts are served in the order in which they are polled first. Each
+    /// The session then holds the unit, and lets go of the one that it held
+    /// before. The starts are served in the order in which they are polled first. Each
     /// runs to its end also where this caller leaves, unless the server stops.
     ///
     /// # Panics
