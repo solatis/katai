@@ -35,7 +35,6 @@ fn drawn_heading() -> impl Strategy<Value = String> {
     "#{1,3} [A-Z][a-z]{0,8}|#[ -~]{0,8}"
 }
 
-/// Draws the end of a line.
 fn drawn_line_end() -> impl Strategy<Value = &'static str> {
     proptest::sample::select(&["\n", "\r\n"])
 }

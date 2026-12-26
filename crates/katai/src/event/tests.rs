@@ -1,7 +1,5 @@
 //! The tests of the events, the generators of events, and `copy_fixture`,
-//! which copies a curated log. The tests of the log, the state, the running
-//! logs, the server and the workflow use some of them, and the tests of the
-//! step engine use the drawn text of a recorded value.
+//! which copies a curated log.
 
 use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
@@ -64,7 +62,6 @@ pub(crate) fn checkout_path_of(text: &str) -> MainCheckoutPath {
     serde_json::from_value(Value::String(text.to_owned())).unwrap()
 }
 
-/// Draws a main checkout's path.
 pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
     FOLDER_PATH_PATTERN.prop_map(|s| checkout_path_of(&s))
 }
@@ -184,7 +181,6 @@ pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_repository_seen().prop_map(Event::from)]
 }
 
-/// Draws an event that changes the lifecycle state of a unit.
 pub(crate) fn drawn_lifecycle_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         drawn_work_unit_archived().prop_map(Event::from),

@@ -118,7 +118,6 @@ impl WorkItems {
     }
 }
 
-/// Draws a status of a work item.
 #[cfg(test)]
 pub fn drawn_work_item_status() -> impl Strategy<Value = WorkItemStatus> {
     prop::sample::select(vec![
@@ -129,13 +128,11 @@ pub fn drawn_work_item_status() -> impl Strategy<Value = WorkItemStatus> {
     ])
 }
 
-/// Draws a status of the brief.
 #[cfg(test)]
 pub fn drawn_brief_status() -> impl Strategy<Value = BriefStatus> {
     prop::sample::select(vec![BriefStatus::Seeded, BriefStatus::Planned])
 }
 
-/// Draws a status of the lessons.
 #[cfg(test)]
 pub fn drawn_lessons_status() -> impl Strategy<Value = LessonsStatus> {
     prop::sample::select(vec![LessonsStatus::Waiting, LessonsStatus::Recorded])

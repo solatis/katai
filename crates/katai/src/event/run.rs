@@ -214,7 +214,6 @@ fn drawn_values() -> impl proptest::strategy::Strategy<Value = BTreeMap<String, 
     proptest::collection::btree_map(drawn_name(), drawn_value_text(), 0..=3)
 }
 
-/// Draws a `RunStarted` event.
 #[cfg(test)]
 pub fn drawn_run_started() -> impl proptest::strategy::Strategy<Value = RunStarted> {
     use proptest::prelude::*;

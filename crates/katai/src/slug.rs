@@ -69,7 +69,6 @@ impl fmt::Display for Slug {
     }
 }
 
-/// Draws a slug.
 #[cfg(test)]
 pub fn drawn_slug() -> impl Strategy<Value = Slug> {
     "[a-z0-9-]{1,16}".prop_map(|t| Slug::try_from(t).expect("the pattern draws a slug"))

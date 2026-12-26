@@ -193,14 +193,12 @@ pub fn drawn_work_unit_started() -> impl proptest::strategy::Strategy<Value = Wo
     proptest::strategy::Just(WorkUnitStarted {})
 }
 
-/// Draws a `WorkUnitAcquired` event of any session.
 #[cfg(test)]
 pub fn drawn_work_unit_acquired() -> impl proptest::strategy::Strategy<Value = WorkUnitAcquired> {
     use proptest::prelude::*;
     super::tests::an_agent().prop_map(|a| WorkUnitAcquired { holder: a.key() })
 }
 
-/// Draws a `WorkUnitReleased` event of any session.
 #[cfg(test)]
 pub fn drawn_work_unit_released() -> impl proptest::strategy::Strategy<Value = WorkUnitReleased> {
     use proptest::prelude::*;
