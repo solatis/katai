@@ -662,18 +662,23 @@ proptest! {
         // The key went on the line below line `at`.
         prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known_keys });
 
-        // A host name that is listed a second time is refused with the line of
-        // the second entry, also where the two entries differ in case. A file
-        // without a host has no entry for this step.
+        // A host name that is listed a second time is refused as a wrong value
+        // of `hosts`, with the line and the text of the second entry, also
+        // where the two entries differ in case. A file without a host has no
+        // entry for this step.
         if let Some(&last) = hosts.last() {
-            let listed = &twice.get(file.hosts()).name;
+            let again = twice.get(file.hosts()).name.to_uppercase();
             let mut changed = lines.clone();
-            changed.insert(last, format!("    - {}", listed.to_uppercase()));
+            changed.insert(last, format!("    - {again}"));
 
             let error = parse_user_settings(&file.join(&changed)).unwrap_err();
 
-            let expected = ParseError::HostListedTwice { name: host(listed), line: last + 1 };
-            prop_assert_eq!(error, expected);
+            // The second entry is a host name, so only the words of `expected`
+            // tell this refusal from that of an entry that is none, and they
+            // are compared.
+            let expected = "a host name that no earlier entry lists".to_owned();
+            let key = "server.hosts".to_owned();
+            prop_assert_eq!(error, ParseError::WrongValue { key, line: last + 1, found: again, expected });
         }
     }
 }

@@ -342,7 +342,8 @@ pub enum ParseError {
     },
     /// `key` is spelled as in `UnknownKey`. `found` is the value's text
     /// as the file has it, as `yes` for `bind: yes`, and `expected` says what
-    /// the key takes.
+    /// the key takes. An entry of `hosts` that names the host of an earlier
+    /// entry is a wrong value too, and `line` is the line of the later entry.
     WrongValue {
         key: String,
         line: usize,
@@ -361,8 +362,6 @@ pub enum ParseError {
     /// `line` is that second line. A settings file gives `NotYaml` for this,
     /// because the YAML library finds it.
     DuplicateKey { key: String, line: usize },
-    /// `line` is the line of the second entry.
-    HostListedTwice { name: HostName, line: usize },
 }
 
 /// Lists `keys` for a message, as `` `server.bind`, `server.hosts` ``.
@@ -443,12 +442,6 @@ impl fmt::Display for ParseError {
             Self::DuplicateKey { key, line } => {
                 write!(f, "line {line}: an earlier line has the key `{key}` too")
             }
-            Self::HostListedTwice { name, line } => write!(
-                f,
-                "line {line}: `{}` lists `{}` twice",
-                UserSettingsKey::Hosts.name_with_section(),
-                name.as_str()
-            ),
         }
     }
 }
@@ -756,8 +749,8 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
 }
 
 /// Parses the key `hosts`. Returns no names where the key is absent or has no
-/// value. Fails with `WrongValue` where the value is no list or an entry is
-/// no host name, and with `HostListedTwice`.
+/// value. Fails with `WrongValue` where the value is no list, an entry is no
+/// host name, or an entry names the host of an earlier entry.
 fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError> {
     let key = UserSettingsKey::Hosts;
     let path = key.name_with_section();
@@ -774,10 +767,8 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
-            return Err(ParseError::HostListedTwice {
-                name,
-                line: line_of(text, entry.byte_range()),
-            });
+            let listed_once = "a host name that no earlier entry lists";
+            return Err(wrong_value(text, &path, &entry, listed_once));
         }
         names.push(name);
     }
