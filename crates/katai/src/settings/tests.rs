@@ -1307,11 +1307,11 @@ proptest! {
 
 // The file on the disk
 
+/// What a change of a user's file on the disk returns.
+type PatchResult = Result<ChangeOutcome<UserSettings, Vec<UserSettingsKey>>, SettingsError>;
+
 /// Applies the patch `p` to the user's settings file at `file`.
-fn patch_user_file(
-    file: &Path,
-    p: &UserSettingsPatch,
-) -> Result<ChangeOutcome<UserSettings, Vec<UserSettingsKey>>, SettingsError> {
+fn patch_user_file(file: &Path, p: &UserSettingsPatch) -> PatchResult {
     change_settings_file(file, parse_user_settings_yaml, |f, in_file| {
         apply_user_settings_patch(f, p, in_file)
     })
@@ -1340,6 +1340,188 @@ fn change_of_role(
     UserSettingsPatch {
         role_models: BTreeMap::from([(agent_and_role(words), change)]),
         ..UserSettingsPatch::default()
+    }
+}
+
+/// A user's file with comments above its keys, beside them and between hosts.
+const COMMENTED: &str = "\
+# katai's settings
+server:
+  # where the server listens
+  bind: 127.0.0.1:5282 # loopback
+  public_url: https://katai.example.net/ # behind the proxy
+  hosts:
+    - katai.lan # the laptop
+    # the desk
+    - desk.lan # the desktop
+# which model each subagent runs on
+models: # per agent
+  # the agent at work
+  claude-code: # two roles
+    # reads a lot
+    explore: # cheap
+      # small and fast
+      model: haiku # the smallest
+    # reads with care
+    judge: # expensive
+      # the best one
+      model: opus # the largest
+      # as hard as it goes
+      effort: max # slow
+  # the agent at home
+  codex: # one role
+    # reads with care too
+    judge: # the default
+      # whatever runs
+      model: session # inherited
+# the end
+";
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a row per change of a user's file on the disk"
+)]
+fn a_change_keeps_each_comment_makes_its_sections_and_writes_nothing_where_it_is_not_made() {
+    // The type of `written` is written out, so that the closure of each later
+    // row becomes a `fn` of the same type and the rows are one array.
+    let written: fn(&PatchResult) -> bool = |r| matches!(r, Ok(ChangeOutcome::Written(_)));
+    let opus = ("opus".to_owned(), Some("max"));
+    let sonnet = ("sonnet".to_owned(), Some("high"));
+    let first_role = || change_of_role(("claude-code", "judge"), None, Some(&opus));
+    let made = "models:\n  claude-code:\n    judge:\n      model: opus\n      effort: max\n";
+    let to_port_9000 = || change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
+    let misspelled = "server:\n  bnid: 127.0.0.1:5282\n";
+    let by_hand = "server:\n  bind: 127.0.0.1:5283 # by hand\n";
+    // A row has its name, the text of the file before the change, the change,
+    // the check of what the change returns, and the text of the file after
+    // it. `None` in place of a text is a missing file.
+    let rows = [
+        // A change of one key leaves every other key and every comment where
+        // it was.
+        (
+            "bind, in a file with comments",
+            Some(COMMENTED),
+            to_port_9000(),
+            written,
+            Some(COMMENTED.replace("bind: 127.0.0.1:5282 #", "bind: 0.0.0.0:9000 #")),
+        ),
+        (
+            "one role, in a file with comments",
+            Some(COMMENTED),
+            change_of_role(("claude-code", "judge"), Some(&opus), Some(&sonnet)),
+            written,
+            Some(
+                COMMENTED
+                    .replace("model: opus #", "model: sonnet #")
+                    .replace("effort: max #", "effort: high #"),
+            ),
+        ),
+        // The first role that is set makes the sections that it needs, in a
+        // file that lacks some or all of them. The file names no default.
+        (
+            "a missing file",
+            None,
+            first_role(),
+            written,
+            Some(made.to_owned()),
+        ),
+        (
+            "an empty file",
+            Some(""),
+            first_role(),
+            written,
+            Some(made.to_owned()),
+        ),
+        (
+            "only the start of a document",
+            Some("---\n"),
+            first_role(),
+            written,
+            Some(format!("---\n{made}")),
+        ),
+        (
+            "server alone",
+            Some("server:\n  bind: 127.0.0.1:5282 # loopback\n"),
+            first_role(),
+            written,
+            Some(format!(
+                "server:\n  bind: 127.0.0.1:5282 # loopback\n{made}"
+            )),
+        ),
+        (
+            "models with only commented-out keys",
+            Some("models:\n  # codex:\n  #   judge:\n"),
+            first_role(),
+            written,
+            Some(format!("{made}  # codex:\n  #   judge:\n")),
+        ),
+        // A section in flow style takes the role in the same style.
+        (
+            "an agent with no role",
+            Some("models:\n  claude-code: {}\n"),
+            first_role(),
+            written,
+            Some("models:\n  claude-code: {judge: {model: opus, effort: max}}\n".to_owned()),
+        ),
+        // The first key of the server makes its section too.
+        (
+            "the first key of the server, in a missing file",
+            None,
+            change_of_bind(None, Some("0.0.0.0:9000")),
+            written,
+            Some("server:\n  bind: 0.0.0.0:9000\n".to_owned()),
+        ),
+        (
+            "the first key of the server, in a file with only the start of a document",
+            Some("---\n"),
+            change_of_bind(None, Some("0.0.0.0:9000")),
+            written,
+            Some("---\nserver:\n  bind: 0.0.0.0:9000\n".to_owned()),
+        ),
+        // A change that is not made leaves the file as it was.
+        (
+            "a file with a parse error",
+            Some(misspelled),
+            to_port_9000(),
+            |r| matches!(r, Err(SettingsError::Parse { .. })),
+            Some(misspelled.to_owned()),
+        ),
+        // The caller expects port 5282, and the file names 5283 by now.
+        (
+            "a key that conflicts",
+            Some(by_hand),
+            to_port_9000(),
+            |r| matches!(r, Ok(ChangeOutcome::Conflict(c)) if c.keys == [UserSettingsKey::Bind]),
+            Some(by_hand.to_owned()),
+        ),
+        // A change that sets nothing makes no file where none is.
+        (
+            "a change that sets nothing, in a missing file",
+            None,
+            change_of_bind(None, None),
+            |r| matches!(r, Ok(ChangeOutcome::Unchanged(_))),
+            None,
+        ),
+    ];
+    for (name, before, change, returned, after) in rows {
+        // The file lies in the temporary folder, and once more in a folder
+        // below it, which is there only where the row gives the file a text.
+        // So a missing file is changed with its folder and without it.
+        for path in ["config.yaml", "settings/config.yaml"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join(path);
+            if let Some(text) = before {
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(&file, text).unwrap();
+            }
+
+            let got = patch_user_file(&file, &change);
+
+            assert!(returned(&got), "{name} at {path}: got {got:?}");
+            let text = file.exists().then(|| fs::read_to_string(&file).unwrap());
+            assert_eq!(text, after, "{name} at {path}");
+        }
     }
 }
 
@@ -1557,6 +1739,63 @@ fn two_writers_of_different_keys_lose_no_change() {
         plain_settings_of(&read_settings_file(&file, parse_user_settings).unwrap());
     assert_eq!(bound, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
     assert_eq!(listed, hosts);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_read_and_the_change_refuse_a_link_that_points_at_nothing_and_go_through_one_with_a_target() {
+    // A row has its name and three paths below the temporary folder: the
+    // link, the settings file's path through the link, and the file behind
+    // the link once its target is there.
+    let rows = [
+        (
+            "a link at the file",
+            ["config.yaml", "config.yaml", "dotfiles/katai"],
+        ),
+        (
+            "a link at the file's folder",
+            ["katai", "katai/config.yaml", "dotfiles/katai/config.yaml"],
+        ),
+    ];
+    for (name, paths) in rows {
+        let tmp = tempfile::tempdir().unwrap();
+        let [link, file, behind] = paths.map(|p| tmp.path().join(p));
+        // Each link points at `dotfiles/katai`, which is not there yet: the
+        // file itself in the first row, and the file's folder in the second.
+        let target = tmp.path().join("dotfiles/katai");
+        fs::create_dir(target.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        // While the link points at nothing, the read and the change are
+        // refused with the link.
+        let results = [
+            read_settings_file(&file, parse_user_settings).map(|_| ()),
+            patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).map(|_| ()),
+        ];
+        for r in results {
+            assert!(
+                matches!(&r, Err(SettingsError::PathUnresolved { part, .. }) if *part == link),
+                "{name}: got {r:?}"
+            );
+        }
+        // The change makes nothing at the path that the link names.
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
+        assert!(!target.exists(), "{name}");
+
+        // With its target, the link leads the read to the file behind it.
+        fs::create_dir_all(behind.parent().unwrap()).unwrap();
+        fs::write(&behind, "server:\n  bind: 127.0.0.1:5282 # loopback\n").unwrap();
+        let read = read_settings_file(&file, parse_user_settings).unwrap();
+        assert_eq!(read.bind, Some(bind("127.0.0.1:5282")), "{name}");
+
+        // The change writes that file and leaves the link in its place.
+        let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
+        let got = patch_user_file(&file, &change).unwrap();
+        assert!(matches!(got, ChangeOutcome::Written(_)), "{name}: {got:?}");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
+        let after = "server:\n  bind: 0.0.0.0:9000 # loopback\n";
+        assert_eq!(fs::read_to_string(&behind).unwrap(), after, "{name}");
+    }
 }
 
 #[cfg(unix)]
