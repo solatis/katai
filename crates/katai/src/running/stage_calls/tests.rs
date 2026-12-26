@@ -877,6 +877,22 @@ async fn make_units_without_a_step(logs: &Arc<RunningLogs>) {
     .await;
 }
 
+/// Makes unit 10 of `feed`, which is finished and has two runs of the test
+/// stage. The start of the first one had an option, and that of the second one
+/// had none.
+async fn make_finished_unit_with_two_runs(logs: &Arc<RunningLogs>) {
+    let start = async |s: DrawnStage, number, sent| {
+        s.start_sending(logs, "feed", "s10", number, sent)
+            .await
+            .unwrap();
+    };
+    start(DrawnStage::Test, None, Sent::More).await;
+    start(DrawnStage::Later, Some(10), Sent::Least).await;
+    start(DrawnStage::Test, Some(10), Sent::Least).await;
+    give_statuses(logs, &key_of("feed", 10), GivenStatuses::AllDone).await;
+    start(DrawnStage::Later, Some(10), Sent::Least).await;
+}
+
 /// One call of the test stage that gets no step, with its name and the text
 /// that it gets.
 type RefusedCall = (&'static str, StageCall<TestStage>, String);
@@ -963,6 +979,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
 fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
     let cases = [
         (
+            "a step that the stage does not have",
             6,
             "s6",
             RecordedStepError::UnknownStep {
@@ -971,6 +988,7 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
             },
         ),
         (
+            "a value that does not read back",
             7,
             "s7",
             RecordedStepError::RecordedValue(RecordedValueError::InvalidValue {
@@ -980,6 +998,7 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
             }),
         ),
         (
+            "a call that lacks an option which the step requires",
             9,
             "s9",
             RecordedStepError::MissingOption {
@@ -989,7 +1008,7 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
             },
         ),
     ];
-    for (number, session, expected) in cases {
+    for (name, number, session, expected) in cases {
         let before = files_below(data);
         let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
         let answer = rt.block_on(logs.call_stage(c));
@@ -999,19 +1018,20 @@ fn check_unreadable_runs(rt: &Runtime, logs: &Arc<RunningLogs>, data: &Path) {
             source,
         }) = answer
         else {
-            panic!("unit {number}: {answer:?}");
+            panic!("{name}: {answer:?}");
         };
-        assert_eq!(source, expected);
-        assert_eq!(files_below(data), before);
+        assert_eq!(source, expected, "{name}");
+        assert_eq!(files_below(data), before, "{name}");
         let text = format_unreadable_run(stage, work_unit_number, &source);
-        let named = format!("`katai step test start --work-unit {number}`");
-        assert!(text.contains(&source.to_string()), "{text}");
-        assert!(text.contains(&named), "{text}");
+        let start = format!("`katai step test start --work-unit {number}`");
+        assert!(text.contains(&source.to_string()), "{name}: {text}");
+        assert!(text.contains(&start), "{name}: {text}");
 
-        rt.block_on(DrawnStage::Test.start(logs, "feed", session, Some(number)))
-            .unwrap();
-        let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
-        rt.block_on(logs.call_stage(c)).unwrap();
+        for (target, options) in [("start", vec![]), ("ask", vec![("work-item", "a")])] {
+            let c = a_step_call(session, Some(number), target, &options);
+            let answer = rt.block_on(logs.call_stage(c));
+            assert!(answer.is_ok(), "{name}, {target}: {answer:?}");
+        }
     }
 }
 
@@ -1078,9 +1098,10 @@ fn refused_starts() -> Vec<RefusedCall> {
 }
 
 #[test]
-fn a_call_that_gets_no_step_writes_nothing_on_disk() {
+fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // A panic, an artifact with a wrong name and a run that does not read back
-    // give no text, so they follow the table. Each calling session holds a unit
+    // give no text, and a repeat in a finished unit gives a step, so they follow
+    // the table. Each calling session holds a unit
     // and keeps it, because no call changes a byte of the data folder.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
@@ -1088,6 +1109,7 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
     let (logs, _panicked) = started(&rt, data);
     rt.block_on(make_waiting_units(&logs));
     rt.block_on(make_units_without_a_step(&logs));
+    rt.block_on(make_finished_unit_with_two_runs(&logs));
 
     let before = files_below(data);
     for (name, c, expected) in refused_starts().into_iter().chain(refused_step_calls()) {
@@ -1098,6 +1120,14 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         assert_eq!(text, expected, "{name}");
         assert_eq!(files_below(data), before, "{name}");
     }
+
+    // In a finished unit, the last call of the stage's last run gets its step
+    // again. The start of the first run had an option, so a call without one
+    // repeats only the second run.
+    let answer = rt.block_on(logs.call_stage(a_step_call("s10", Some(10), "list", &[])));
+    let expected = DrawnStage::Test.printed(10, Sent::Least);
+    assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
+    assert_eq!(files_below(data), before, "a repeat in a finished unit");
 
     // A defect of the stage panics in the caller.
     let defective = a_start::<Setup>("feed", "x", None, PlainStep::Unlisted);
@@ -1115,19 +1145,17 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         fs::create_dir_all(&artifacts).unwrap();
         fs::write(artifacts.join("a:b.md"), "text").unwrap();
         let before = files_below(data);
-        for c in [
-            a_step_call("y", Some(1), "start", &[]),
-            a_step_call("y", Some(1), "ask", &[("work-item", "a")]),
-        ] {
+        for (target, options) in [("start", vec![]), ("ask", vec![("work-item", "a")])] {
+            let c = a_step_call("y", Some(1), target, &options);
             let answer = rt.block_on(logs.call_stage(c));
             assert!(
                 matches!(
                     answer,
                     Err(StageCallError::Artifact(ArtifactError::InvalidPath { .. }))
                 ),
-                "{answer:?}"
+                "{target}: {answer:?}"
             );
-            assert_eq!(files_below(data), before);
+            assert_eq!(files_below(data), before, "{target}");
         }
         fs::remove_file(artifacts.join("a:b.md")).unwrap();
     }
@@ -1148,37 +1176,6 @@ enum AnswerFate {
     Lost,
     /// The answer is lost, and the server restarts before the call is run again.
     LostInRestart,
-}
-
-#[test]
-fn a_finished_unit_repeats_only_the_last_run_of_a_stage_on_disk() {
-    // This test is an example, because its case is one order of starts. The
-    // unit has two runs of the test stage, whose starts differ in an option. A
-    // call of the first step without options repeats only the second one. The
-    // start of another stage then finishes the unit.
-    let tmp = TempDir::new().unwrap();
-    let data = tmp.path();
-    let rt = Runtime::new().unwrap();
-    let (logs, _panicked) = started(&rt, data);
-    let start = |s: DrawnStage, number, sent| {
-        rt.block_on(s.start_sending(&logs, "feed", "x", number, sent))
-            .unwrap()
-    };
-    start(DrawnStage::Test, None, Sent::More);
-    start(DrawnStage::Later, Some(1), Sent::Least);
-    start(DrawnStage::Test, Some(1), Sent::Least);
-    rt.block_on(give_statuses(
-        &logs,
-        &key_of("feed", 1),
-        GivenStatuses::AllDone,
-    ));
-    start(DrawnStage::Later, Some(1), Sent::Least);
-
-    let before = files_below(data);
-    let answer = rt.block_on(logs.call_stage(a_step_call("x", Some(1), "list", &[])));
-    assert_eq!(answer.unwrap(), DrawnStage::Test.printed(1, Sent::Least));
-    assert_eq!(files_below(data), before);
-    rt.block_on(join_all_tasks(logs.close()));
 }
 
 /// One drawn turn of a run: which printed command the session takes, and what
@@ -1509,16 +1506,16 @@ proptest! {
 
         // 7. send other calls
         let before = files_below(data);
-        for c in [
-            a_step_call("x", Some(1), "list", &[]),
-            a_step_call("x", Some(1), "report", &[("nothing", "v")]),
+        for (name, target, options) in [
+            ("another step", "list", vec![]),
+            ("an unknown option", "report", vec![("nothing", "v")]),
         ] {
-            let answer = rt.block_on(run.logs.call_stage(c));
+            let answer = rt.block_on(run.logs.call_stage(a_step_call("x", Some(1), target, &options)));
             prop_assert!(
                 matches!(&answer, Err(StageCallError::Refused { text }) if *text == refused_in_finished(1)),
-                "{:?}", answer
+                "{}: {:?}", name, answer
             );
-            prop_assert_eq!(files_below(data), before.clone());
+            prop_assert_eq!(&files_below(data), &before, "{}", name);
         }
         rt.block_on(join_all_tasks(run.logs.close()));
     }

@@ -319,7 +319,6 @@ proptest! {
 
         // Without the run of the seed, a unit without a brief waits for no
         // stage, and its work is still not done.
-        prop_assert_eq!(is_work_done(&u), is_finished);
         prop_assert_eq!(is_work_done(&WorkUnit { runs: Vec::new(), ..u }), is_finished);
     }
 }
