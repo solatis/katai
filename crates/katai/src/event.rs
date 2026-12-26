@@ -233,8 +233,8 @@ impl AgentSession {
     }
 }
 
-/// Which session a session is: the agent's name and the id that the agent
-/// gave it. Two events are of one session where their keys are equal,
+/// Identifies a session by the agent's name and the id that the agent gave
+/// it. Two events are of one session where their keys are equal,
 /// whatever version, model or effort each names (ADR-22).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
