@@ -1382,7 +1382,7 @@ models: # per agent
     clippy::too_many_lines,
     reason = "one table holds a row per change of a user's file on the disk"
 )]
-fn a_change_keeps_each_comment_makes_its_sections_and_writes_nothing_where_it_is_not_made() {
+fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_value_where_none_is() {
     // The type of `written` is written out, so that the closure of each later
     // row becomes a `fn` of the same type and the rows are one array.
     let written: fn(&PatchResult) -> bool = |r| matches!(r, Ok(ChangeOutcome::Written(_)));
@@ -1393,6 +1393,15 @@ fn a_change_keeps_each_comment_makes_its_sections_and_writes_nothing_where_it_is
     let to_port_9000 = || change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
     let misspelled = "server:\n  bnid: 127.0.0.1:5282\n";
     let by_hand = "server:\n  bind: 127.0.0.1:5283 # by hand\n";
+    // Builds the row of a change that sets nothing in a file that names no
+    // value: the change returns settings that name nothing and leaves the
+    // file as it was, or missing.
+    let nothing_set = |name, text: Option<&'static str>| {
+        let no_value: fn(&PatchResult) -> bool =
+            |r| matches!(r, Ok(ChangeOutcome::Unchanged(s)) if *s == UserSettings::default());
+        let after = text.map(str::to_owned);
+        (name, text, change_of_bind(None, None), no_value, after)
+    };
     // A row has its name, the text of the file before the change, the change,
     // the check of what the change returns, and the text of the file after
     // it. `None` in place of a text is a missing file.
@@ -1495,19 +1504,27 @@ fn a_change_keeps_each_comment_makes_its_sections_and_writes_nothing_where_it_is
             |r| matches!(r, Ok(ChangeOutcome::Conflict(c)) if c.keys == [UserSettingsKey::Bind]),
             Some(by_hand.to_owned()),
         ),
-        // A change that sets nothing makes no file where none is.
-        (
-            "a change that sets nothing, in a missing file",
-            None,
-            change_of_bind(None, None),
-            |r| matches!(r, Ok(ChangeOutcome::Unchanged(_))),
-            None,
+        // A change that sets nothing finds no value in a file that names
+        // none, and makes no file where none is.
+        nothing_set("nothing set, a missing file", None),
+        nothing_set("nothing set, a file with no content", Some("")),
+        nothing_set("nothing set, only comments", Some("# katai\n# server:\n")),
+        nothing_set("nothing set, only the start of a document", Some("---\n")),
+        nothing_set(
+            "nothing set, server with only commented-out keys",
+            Some("server:\n  # bind: 127.0.0.1:5282\n"),
+        ),
+        nothing_set("nothing set, an agent alone", Some("models:\n  codex:\n")),
+        nothing_set(
+            "nothing set, a role alone",
+            Some("models:\n  codex:\n    judge:\n"),
         ),
     ];
     for (name, before, change, returned, after) in rows {
         // The file lies in the temporary folder, and once more in a folder
         // below it, which is there only where the row gives the file a text.
-        // So a missing file is changed with its folder and without it.
+        // So a missing file is read and changed with its folder and without
+        // it.
         for path in ["config.yaml", "settings/config.yaml"] {
             let tmp = tempfile::tempdir().unwrap();
             let file = tmp.path().join(path);
@@ -1515,12 +1532,27 @@ fn a_change_keeps_each_comment_makes_its_sections_and_writes_nothing_where_it_is
                 fs::create_dir_all(file.parent().unwrap()).unwrap();
                 fs::write(&file, text).unwrap();
             }
+            // The first read finds no lock file beside the file, because no
+            // change has run in the folder yet.
+            let first = read_settings_file(&file, parse_user_settings);
 
             let got = patch_user_file(&file, &change);
 
             assert!(returned(&got), "{name} at {path}: got {got:?}");
             let text = file.exists().then(|| fs::read_to_string(&file).unwrap());
             assert_eq!(text, after, "{name} at {path}");
+            // A read after the change gives the settings that the change
+            // returned, also where it left no file, and the first read gave
+            // them too where the change set nothing. A failed change returns
+            // no settings, and the row of a conflict checks its keys alone,
+            // so neither is compared with a read.
+            if let Ok(ChangeOutcome::Written(s) | ChangeOutcome::Unchanged(s)) = &got {
+                let read = read_settings_file(&file, parse_user_settings);
+                assert_eq!(read.as_ref().ok(), Some(s), "{name} at {path}: {read:?}");
+                if matches!(got, Ok(ChangeOutcome::Unchanged(_))) {
+                    assert_eq!(first.as_ref().ok(), Some(s), "{name} at {path}: {first:?}");
+                }
+            }
         }
     }
 }
