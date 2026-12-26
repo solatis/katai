@@ -106,11 +106,11 @@ names in record
      case comes before the commands, because a step can have a transition to
      itself. The stage `seed` has one at `backlog`, the step that looks for work
      in the lowest open milestone. After it closed a milestone, `backlog` leads
-     to itself, to look in the next one. With the commands first, a call whose answer was lost
-     would count as a second pass. A real second pass with exactly the options
-     of the first counts as a repeat too. So the command of such a transition
-     carries an option whose value differs on each pass, which at `backlog` is
-     the milestone that was closed.
+     to itself, to look in the next one. With the commands first, a call whose
+     answer was lost would count as a second pass. A real second pass with
+     exactly the options of the first counts as a repeat too. So the command of
+     such a transition carries an option whose value differs on each pass,
+     which at `backlog` is the milestone that was closed.
   2. The call matches a command that the run offers. It takes that transition
      and writes an event.
   3. The last call was a `start`, and the call names the step with the options
