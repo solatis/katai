@@ -641,6 +641,8 @@ fn collect_file_paths(
         if !entry_type.is_file() && !entry_type.is_dir() {
             continue;
         }
+        // A name that is not UTF-8 fails the listing, because the listed
+        // paths go into an event, and a log holds paths as text.
         let name = entry
             .file_name()
             .into_string()
@@ -660,8 +662,7 @@ fn collect_file_paths(
 /// have forward slashes, as `checks/a.md`, and are sorted. They are the
 /// names as the disk has them, also one that an `ArtifactPath` refuses, such
 /// as one with a colon, so that the caller can name that file. Fails with
-/// `Unreadable`, and with `PathNotUtf8` for a name that is not UTF-8,
-/// because a log holds paths as text.
+/// `Unreadable`, and with `PathNotUtf8` for a name that is not UTF-8.
 pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FoldersError> {
     let mut paths = Vec::new();
     collect_file_paths(&artifacts_folder(work_unit_folder), "", &mut paths)?;
@@ -722,9 +723,7 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 /// below `work_units`, which it makes first where it is missing, and returns
 /// the number. The folder has the name that `work_unit_folder_name` gives
 /// the number. A caller passes the number after the highest it knows
-/// (ADR-24). A folder can still exist from that number on, where an earlier
-/// claim made it and the caller did not learn of it, as after a crash, so
-/// the claim steps past each folder that exists.
+/// (ADR-24).
 ///
 /// Fails with `Io` where `work_units` or the unit's folder cannot be made,
 /// other than because the folder exists (`doing` is `MakeFolder`), and
@@ -753,9 +752,11 @@ pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, Folde
                 sync_folder(work_units).map_err(io_error(Operation::SyncParentFolder, &folder))?;
                 return Ok(n);
             }
-            // A folder that exists means its number is taken. `create_dir`
-            // fails for the second of two writers that make the same folder,
-            // so only one of them takes the number.
+            // A folder with the number `from` or a higher one can exist where
+            // an earlier claim made it and the caller did not learn of it, as
+            // after a crash. A folder that exists means its number is taken.
+            // `create_dir` fails for the second of two writers that make the
+            // same folder, so only one of them takes the number.
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 // A release build does not check a plain `+` and would go on
                 // from number 0 after the highest one.
@@ -791,12 +792,12 @@ fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// file or the new one and never a part, also after a crash once it
 /// returns. A link at `path` is replaced by a file, and on Linux and macOS
 /// the new file can be read only by its owner, as the temporary file was.
-/// Fails with `Write`, and
-/// leaves no temporary file, where the temporary file cannot be written or
-/// the rename fails, as on Windows when another program holds the file
-/// open. Also
-/// fails with `Write` where the folder cannot be synced after the rename,
-/// and then the new bytes lie at `path` but may not survive a crash.
+///
+/// Fails with `Write`, and leaves no temporary file, where the temporary
+/// file cannot be written or cannot be renamed onto `path`, as on Windows
+/// when another program holds the old file open. Also fails with `Write`
+/// where the folder cannot be synced after the rename, and then the new
+/// bytes lie at `path` but may not survive a crash.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     // We write the bytes into a temporary file beside the target path and
     // rename it onto that path (ADR-25).
