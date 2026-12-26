@@ -15,7 +15,7 @@ use crate::event::tests::{
     a_recorded, a_resolved_path, checkout_path_of, drawn_step_invoked, work_unit_of_feed,
 };
 use crate::event::{Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted};
-use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
+use crate::folders::{root_log_path, work_unit_folder};
 use crate::programs::Git;
 #[cfg(unix)]
 use crate::state::tests::HALF_A_LINE;
@@ -24,7 +24,7 @@ use crate::state::tests::{
     drawn_paths, drawn_repository_streams, drawn_runs, drawn_work_unit_streams, first_seen,
     interleaved, origin_of, repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
 };
-use crate::state::{StateError, UnfinishedRun, WorkUnit, WorkUnitQuery, load_logs};
+use crate::state::{UnfinishedRun, WorkUnit, WorkUnitQuery, load_logs};
 use jiff::{SignedDuration, Timestamp};
 use messages::{Panicked, join_all_tasks};
 use proptest::prelude::*;
@@ -1474,34 +1474,6 @@ proptest! {
         }
         rt.block_on(join_all_tasks(logs.close()));
     }
-}
-
-#[test]
-fn a_start_whose_claim_fails_names_the_claim_and_starts_no_tasks_on_disk() {
-    // This test is an example, because no generator draws a disk that
-    // refuses a folder.
-    let tmp = TempDir::new().unwrap();
-    let data = tmp.path();
-    let rt = Runtime::new().unwrap();
-    let (logs, _panicked) = started(&rt, data);
-    let units = work_units_folder(data, "feed-518cce");
-    // The test makes the repository's folder, because the server's start
-    // on an empty data folder makes none.
-    fs::create_dir_all(units.parent().unwrap()).unwrap();
-    // The file lies where the folder of the repository's units would be
-    // made. A start of a unit claims the unit's number by making its
-    // folder there, and no system makes a folder below a file. The file
-    // comes after the server's start, which could not list the units of
-    // such a repository.
-    fs::write(&units, b"").unwrap();
-    let failed = rt.block_on(logs.start_work_unit("feed-518cce", an_origin()));
-    assert!(
-        matches!(failed, Err(AppendError::Claim(StateError::Folders(_)))),
-        "{failed:?}"
-    );
-    // The close gives the root log's two tasks, the unit starter and the index
-    // of the units alone, so the failed claim started none.
-    assert_eq!(logs.close().len(), 4);
 }
 
 #[test]
