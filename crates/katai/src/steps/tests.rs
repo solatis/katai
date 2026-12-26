@@ -1015,6 +1015,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             call(&of_a),
             repeat(TestStep::Ask),
         ),
+        // `Ask` printed no command to itself, and the last call also held
+        // `approved`, so a call of `ask` with the work item alone is refused.
         (
             "a call of the run's step that leaves out an option of the last call",
             at_ask(),
@@ -1022,6 +1024,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             call(&of_a),
             refused("ask", "ask --work-item a"),
         ),
+        // The command from `Reply` to itself and the last call both hold the
+        // work item `a`, and the call holds `b`, so it is refused.
         (
             "a call of the run's step with another value than the last call",
             run_at(
@@ -1352,11 +1356,9 @@ enum BrokenStep {
     Unlisted,
 }
 
-/// A stage whose definition holds a defect in each step that leads
-/// somewhere, except `ToToldApart`, which pins that no defect is found, and
-/// `NotBuilt`, whose transition its content leaves out. The text of
-/// `AsksForModel` holds a defect too. The stage's repository state is the
-/// initial step of a run, and its list of keys names `word` twice.
+/// A stage whose definition holds the defects that `BrokenStep` names. Its
+/// repository state is the initial step of a run, and its list of keys names
+/// `word` twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct BrokenStage;
 

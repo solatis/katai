@@ -1186,13 +1186,12 @@ pub struct Answer<S: StageDefinition> {
     pub arrival: Arrival,
 }
 
-/// The step that a run is at, with the commands that the run offers there,
-/// which `answer_call` holds a call against. The caller passes as `next` the
-/// commands that `content` returned for `step` and the recorded run state,
-/// which is what the run kept after its last step, such as its work item.
-/// The run state of a call of `start` is another one. It holds the options of
-/// that call and what the stage derives from them, and it can lack the work
-/// item, so `content` can panic when it gets that state for `step`.
+/// The step that a run is at, which `answer_call` holds a call against.
+/// `next` holds the commands that the run offers there, as `content` returned
+/// them for `step` and the recorded run state, which has what the run kept,
+/// such as its work item. Never make `next` from the run state of a call of
+/// `start`: it can lack the work item, and a text that names the work item
+/// then panics.
 #[derive(Clone, Copy)]
 pub struct CurrentStep<'a, S: StageDefinition> {
     pub step: S::Step,
