@@ -38,9 +38,9 @@ impl From<WorkUnitStarted> for Event {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitAcquired {
-    /// The session that took the unit. The event names it apart from the
-    /// session under `meta`, which caused the event and is another one, or
-    /// none, where the owner assigns the unit.
+    /// The session that took the unit. The event names it itself, because
+    /// `meta` says only which session caused the event, and none did where the
+    /// owner assigns the unit on the web.
     pub holder: SessionKey,
 }
 
