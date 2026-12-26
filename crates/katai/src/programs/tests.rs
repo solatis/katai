@@ -13,6 +13,9 @@ const SHORT_TIMEOUT: Duration = Duration::from_secs(1);
 /// seconds after `SHORT_TIMEOUT` leave room for a slow machine.
 const BEFORE_THE_SLEEP_ENDS: Duration = Duration::from_secs(8);
 
+/// How many entries a drawn search path has at most. It is small, so that a
+/// case that makes a folder for an entry stays fast.
+const MAX_ENTRIES: usize = 5;
 /// How many folders a drawn search has at most. It is small, so that a case
 /// that makes the folders on the disk stays fast.
 const MAX_FOLDERS: usize = 5;
@@ -136,6 +139,127 @@ proptest! {
             .collect();
         expected.extend(USUAL_FOLDERS.iter().map(PathBuf::from));
         prop_assert_eq!(program_folders(Some(&search_path)), expected);
+    }
+}
+
+/// What an entry of a drawn search path is: a relative path, or a folder
+/// below the temporary folder. Such a folder is missing, or it is there and
+/// its kind says what it holds under the name of the program.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum EntryKind {
+    Relative,
+    Missing,
+    Empty,
+    Program,
+    FolderOfItsName,
+    #[cfg(unix)]
+    FileNotExecutable,
+}
+
+/// The kinds that are a folder below the temporary folder.
+const FOLDER_KINDS: &[EntryKind] = &[
+    EntryKind::Missing,
+    EntryKind::Empty,
+    EntryKind::Program,
+    EntryKind::FolderOfItsName,
+    #[cfg(unix)]
+    EntryKind::FileNotExecutable,
+];
+
+/// Draws the entries of a search path, in the order of the search. Each has
+/// its kind and its text: a relative path, among them an empty one, `.` and
+/// `..`, or the name of a folder. A folder is drawn three times as often as
+/// a relative path, because a search that stops before its last folder shows
+/// only in a long list of folders.
+fn drawn_search_path() -> impl Strategy<Value = Vec<(EntryKind, String)>> {
+    prop::collection::vec(
+        prop_oneof![
+            1 => (Just(EntryKind::Relative), r"(\.|\.\.)?|[a-z]{1,8}"),
+            3 => (prop::sample::select(FOLDER_KINDS), "[a-z]{1,8}"),
+        ],
+        0..=MAX_ENTRIES,
+    )
+}
+
+/// Makes the folder at `path` and puts into it what `k` says. A relative path
+/// and a missing folder get nothing on the disk.
+fn make_entry(path: &Path, k: EntryKind) {
+    if matches!(k, EntryKind::Relative | EntryKind::Missing) {
+        return;
+    }
+    fs::create_dir(path).unwrap();
+    let program = program_file(path);
+    match k {
+        // An empty folder gets nothing. The match has to name the two kinds
+        // that returned above.
+        EntryKind::Relative | EntryKind::Missing | EntryKind::Empty => {}
+        EntryKind::Program => write_file(&program, 0o755),
+        EntryKind::FolderOfItsName => fs::create_dir(&program).unwrap(),
+        #[cfg(unix)]
+        EntryKind::FileNotExecutable => write_file(&program, 0o644),
+    }
+}
+
+proptest! {
+    // The test runs the default of 256 cases, although each case makes
+    // folders on the disk. A search in the wrong order shows only in a case
+    // with two folders that hold the program, and about one entry of seven
+    // is such a folder.
+    #[test]
+    fn the_search_path_without_its_relative_entries_comes_before_the_usual_folders_and_the_first_folder_with_the_program_wins(
+        entries in drawn_search_path(),
+    ) {
+        // Each entry that is no relative path names a folder below the
+        // temporary folder. The drawn name of a folder that is there comes
+        // first, so that the folders do not stand in the order of their
+        // names, which a search that sorts them would keep. The number after
+        // it keeps two folders of one drawn name apart.
+        let tmp = tempfile::tempdir().unwrap();
+        let paths: Vec<PathBuf> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, (kind, text))| match kind {
+                EntryKind::Relative => PathBuf::from(text),
+                // Every missing folder has this one path and not its drawn
+                // name, so a search path with two of them names one folder
+                // twice.
+                EntryKind::Missing => tmp.path().join("missing"),
+                _ => tmp.path().join(format!("{text}{i}")),
+            })
+            .collect();
+        for ((kind, _), path) in entries.iter().zip(&paths) {
+            make_entry(path, *kind);
+        }
+
+        // The search looks in the entries that are no relative path, in
+        // their order, also where the folder is not there and where two
+        // entries name one folder, and then in the usual folders.
+        let folders = program_folders(Some(&env::join_paths(&paths).unwrap()));
+        let mut expected: Vec<PathBuf> = entries
+            .iter()
+            .zip(&paths)
+            .filter(|((kind, _), _)| *kind != EntryKind::Relative)
+            .map(|(_, path)| path.clone())
+            .collect();
+        expected.extend(USUAL_FOLDERS.iter().map(PathBuf::from));
+        prop_assert_eq!(&folders, &expected);
+
+        // A search goes through the folders that the search path gave, and
+        // through no folder where the search path gave none. The first folder
+        // that holds the program as an executable file gives it. Where none
+        // does, the error names the program and every folder of the search.
+        // The usual folders are left out, because the test does not know
+        // what they hold on this machine.
+        let first = entries.iter().position(|(kind, _)| *kind == EntryKind::Program);
+        let of_the_path = &folders[..folders.len() - USUAL_FOLDERS.len()];
+        match (find_program(PROGRAM, of_the_path), first) {
+            (Ok(found), Some(i)) => prop_assert_eq!(found, program_file(&paths[i])),
+            (Err(ProgramError::NotFound { name, folders: searched }), None) => {
+                prop_assert_eq!(name, PROGRAM);
+                prop_assert_eq!(searched, of_the_path);
+            }
+            (got, _) => prop_assert!(false, "got {got:?}"),
+        }
     }
 }
 
