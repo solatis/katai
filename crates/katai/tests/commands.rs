@@ -176,35 +176,17 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     // One home sees a status before any server, a server that starts in it
     // although the variables name another home, a second server that is
     // refused, statuses with and without a session, and a mistyped command.
-    //
-    // 1. We run `katai status` before any server ran, and it fails with its
-    //    one line (ADR-7).
-    // 2. We start `katai serve` and read the address that it prints. The
-    //    variables `KATAI_HOME` and `KATAI_CONFIG` name another home, and
-    //    `--home` wins over both.
-    // 3. A second `katai serve` on the same home fails with its one line.
-    // 4. `katai status` reaches the first server at the record's address,
-    //    because the settings name port 0. The environment names a proxy,
-    //    which the command does not use, and no session.
-    // 5. In a session, `katai status` prints that session as the server
-    //    received it. The id holds a tab, which a header carries and the
-    //    line shows escaped.
-    // 6. A session id with a line feed fits in no header, so the command
-    //    fails with its one line and prints no status without the session.
-    // 7. With the session variables of two agents the command cannot tell
-    //    which one calls, and fails with its one line (ADR-6).
-    // 8. A command that does not exist gets the parser's own lines.
 
-    // 1. status before a server
     let home = a_home();
-    // Nothing answers at port 0, which the settings name. The command asks
-    // the address of a server's record only where a lock file is there and
-    // held, and no server has made one yet. So it finds no server.
+    // Before any server ran, `katai status` fails with its one line
+    // (ADR-7). Nothing answers at port 0, which the settings name. The
+    // command asks the address of a server's record only where a lock file
+    // is there and held, and no server has made one yet. So it finds no
+    // server.
     let refused = katai(home.path(), &[], &["status"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
     assert!(refused.stdout.is_empty(), "{refused:?}");
 
-    // 2. start the server
     // The variables name another home and its settings file, as the shell of
     // a user can export them. A server that read that file would print its
     // public URL, so the bound address shows that `--home` wins over both
@@ -224,15 +206,17 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     let (_server, printed) = start(serve);
     assert!(printed.starts_with("http://127.0.0.1:"), "{printed}");
 
-    // 3. refuse a second server
+    // A second `katai serve` on the same home fails with its one line.
     let second = katai(home.path(), &[], &["serve"]);
     assert!(failed_with_one_line(&second), "{second:?}");
 
-    // 4. status reaches the server
-    // Port 9 belongs to the discard service, which a test machine does not
-    // run. Whether or not something listens there, a request sent through
-    // this proxy does not reach katai.
+    // The environment names a proxy, which the command does not use. Port 9
+    // belongs to the discard service, which a test machine does not run.
+    // Whether or not something listens there, a request sent through this
+    // proxy does not reach katai.
     let unused_proxy = "http://127.0.0.1:9";
+    // `katai status` reaches the first server at the record's address,
+    // because the settings name port 0. The environment names no session.
     let reached = katai(
         home.path(),
         &[("HTTP_PROXY", unused_proxy), ("http_proxy", unused_proxy)],
@@ -249,7 +233,9 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     };
     assert_eq!(String::from_utf8_lossy(&reached.stdout), expected("none"));
 
-    // 5. status in a session
+    // In a session, `katai status` prints that session as the server
+    // received it. The id holds a tab, which a header carries and the line
+    // shows escaped.
     let in_session = katai(
         home.path(),
         &[(CLAUDE_CODE_SESSION, "32a2\t0500")],
@@ -261,7 +247,8 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
         expected(r"claude-code 32a2\t0500")
     );
 
-    // 6. a session id that no header takes
+    // A session id with a line feed fits in no header, so the command fails
+    // with its one line and prints no status without the session.
     let unsendable = katai(
         home.path(),
         &[(CLAUDE_CODE_SESSION, "32a2\n0500")],
@@ -270,7 +257,8 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     assert!(failed_with_one_line(&unsendable), "{unsendable:?}");
     assert!(unsendable.stdout.is_empty(), "{unsendable:?}");
 
-    // 7. the sessions of two agents
+    // With the session variables of two agents the command cannot tell
+    // which one calls, and fails with its one line (ADR-6).
     let ambiguous = katai(
         home.path(),
         &[(CLAUDE_CODE_SESSION, "1"), (CODEX_SESSION, "2")],
@@ -279,7 +267,7 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     assert!(failed_with_one_line(&ambiguous), "{ambiguous:?}");
     assert!(ambiguous.stdout.is_empty(), "{ambiguous:?}");
 
-    // 8. a mistyped command
+    // A command that does not exist gets the parser's own lines.
     let mistyped = katai(home.path(), &[], &["stauts"]);
     assert!(failed_in_the_parser(&mistyped), "{mistyped:?}");
 }
@@ -363,22 +351,7 @@ fn printed_lines(o: &Output) -> Vec<String> {
 fn settings_set_command_writes_all_values_or_none() {
     // One repository with a linked worktree goes through several calls, and
     // each call starts from the file that the last one left.
-    //
-    // 1. We make the repository and its settings file, and set a value before
-    //    any server runs. The command fails with its one line.
-    // 2. We start a server and set two values. The file keeps its comments,
-    //    and the command prints each value with the one that it replaced.
-    // 3. The same call again leaves the bytes of the file.
-    // 4. A right value beside a wrong one leaves the bytes too, and the one
-    //    line names the setting and each word that it takes.
-    // 5. A text of two paragraphs shows on one line.
-    // 6. A call from a subfolder of the linked worktree changes the file of
-    //    the main checkout.
-    // 7. A folder of no repository and a session id that no header takes fail
-    //    with one line, and an argument without `=` gets the parser's own
-    //    lines.
 
-    // 1. set a value without a server
     let home = a_home();
     let tmp = TempDir::new().unwrap();
     // The command prints the resolved path, which differs from that of the
@@ -395,11 +368,11 @@ fn settings_set_command_writes_all_values_or_none() {
     };
     fs::write(&settings_file, text("merge-commit", "")).unwrap();
     let file_text = || fs::read_to_string(&settings_file).unwrap();
+    // Before any server runs, the command fails with its one line.
     let refused = set_settings(home.path(), &main, &["merge_style=squash"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
     assert_eq!(file_text(), text("merge-commit", ""));
 
-    // 2. set two values
     let (_server, _) = start_server(home.path());
     // Only the first `=` splits an argument, so a command line with a `=` is a
     // value like any other.
@@ -411,7 +384,8 @@ fn settings_set_command_writes_all_values_or_none() {
     // On Windows, the printed path has forward slashes up to the checkout. A
     // comparison of paths takes both slashes as one.
     assert_eq!(Path::new(&lines[0]), settings_file);
-    // The lines are in katai's order of the settings, not in that of the call.
+    // The command prints each value with the one that it replaced. The lines
+    // are in katai's order of the settings, not in that of the call.
     assert_eq!(
         lines[1..],
         [
@@ -419,13 +393,14 @@ fn settings_set_command_writes_all_values_or_none() {
             r#"ci_trigger_instructions: "gh workflow run ci.yml -f suite=full" (was not set)"#,
         ]
     );
+    // The file keeps its comments.
     let after_two = text(
         "squash",
         "ci_trigger_instructions: gh workflow run ci.yml -f suite=full\n",
     );
     assert_eq!(file_text(), after_two);
 
-    // 3. set them again
+    // The same call again leaves the bytes of the file.
     let lines = printed_lines(&set_settings(home.path(), &main, &two));
     assert_eq!(
         lines[1..],
@@ -436,7 +411,8 @@ fn settings_set_command_writes_all_values_or_none() {
     );
     assert_eq!(file_text(), after_two);
 
-    // 4. set a wrong value beside a right one
+    // A right value beside a wrong one leaves the bytes too, and the one line
+    // names the setting and each word that it takes.
     let one_wrong = ["merge_style=skill", "ci_provider=jenkins"];
     let refused = set_settings(home.path(), &main, &one_wrong);
     assert!(failed_with_one_line(&refused), "{refused:?}");
@@ -446,7 +422,7 @@ fn settings_set_command_writes_all_values_or_none() {
     }
     assert_eq!(file_text(), after_two);
 
-    // 5. set two paragraphs
+    // A text of two paragraphs shows on one line.
     let paragraphs = ["milestone_order=the first\n\nthe second"];
     let lines = printed_lines(&set_settings(home.path(), &main, &paragraphs));
     assert_eq!(
@@ -454,7 +430,8 @@ fn settings_set_command_writes_all_values_or_none() {
         [r#"milestone_order: "the first\n\nthe second" (was not set)"#]
     );
 
-    // 6. set a value from a linked worktree
+    // A call from a subfolder of the linked worktree changes the file of the
+    // main checkout.
     let below_linked = folder.join("linked").join("src");
     fs::create_dir(&below_linked).unwrap();
     let from_linked = set_settings(home.path(), &below_linked, &["merge_style=skill"]);
@@ -467,20 +444,22 @@ fn settings_set_command_writes_all_values_or_none() {
     );
     assert!(!folder.join("linked").join(".katai").exists());
 
-    // 7. fail with one line, or with the parser's lines
-    // The error names the folder and has to stay one line, also where the name
-    // holds a line feed. Windows allows no such name.
+    // A call from a folder of no repository fails with one line. The error
+    // names the folder and has to stay one line, also where the name holds a
+    // line feed. Windows allows no such name.
     let outside = folder.join(if cfg!(windows) { "out" } else { "out\nside" });
     fs::create_dir(&outside).unwrap();
     let refused = set_settings(home.path(), &outside, &["merge_style=squash"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
-    // The request names the calling session, and this id fits in no header.
+    // The request names the calling session, and this id fits in no header,
+    // so the command fails with one line.
     let unsendable = katai_command(home.path(), &["settings", "set", "merge_style=squash"])
         .env(CLAUDE_CODE_SESSION, "32a2\n0500")
         .current_dir(&main)
         .output()
         .unwrap();
     assert!(failed_with_one_line(&unsendable), "{unsendable:?}");
+    // An argument without `=` gets the parser's own lines.
     let no_value = set_settings(home.path(), &main, &["merge_style"]);
     assert!(failed_in_the_parser(&no_value), "{no_value:?}");
 }
