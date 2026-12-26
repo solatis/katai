@@ -22,7 +22,8 @@ use askama::Template;
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
     SharedRules, Slug, Source, StageDefinition, StateKey, StateScope, StepDefinition, StepTexts,
-    StepTransition, Target, Token, format_missing_setting, render_text, step_named,
+    StepTransition, Target, Token, format_current_stage, format_missing_setting, render_text,
+    step_named,
 };
 use crate::adapter::Capability;
 use crate::stage_settings::{
@@ -550,10 +551,14 @@ fn reply_definition() -> StepDefinition<TestStage> {
 }
 
 /// Returns the refusal of a run for a unit that has no work item for the
-/// stage, which leaves the stage nothing to work on.
-fn no_work_item_refusal() -> Refusal<TestStage> {
+/// stage, which leaves the stage nothing to work on. Below the reason, its
+/// text names the stage that the unit waits for, where it waits for one.
+fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
+    let parts: Vec<String> = std::iter::once(render_text(&NoWorkItemTemplate))
+        .chain(format_current_stage(cx))
+        .collect();
     Refusal {
-        text: render_text(&NoWorkItemTemplate),
+        text: parts.join("\n\n"),
         // The commands of `List` start work on a work item, and the unit has
         // none, so no command of the stage would help the session.
         next: Vec::new(),
@@ -673,7 +678,7 @@ impl StageDefinition for TestStage {
 
     fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
         if cx.repo.work_items.is_empty() {
-            Err(no_work_item_refusal())
+            Err(no_work_item_refusal(cx))
         } else {
             Ok(TestStep::List)
         }

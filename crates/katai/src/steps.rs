@@ -32,6 +32,8 @@ use crate::stage_settings::{SettingDefinition, describe_expected_value, reposito
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };
+use crate::word_enum::WordEnum;
+use crate::workflow::WorkflowStage;
 
 pub mod format;
 pub mod test_stage;
@@ -501,13 +503,16 @@ pub trait StageDefinition: Sized + 'static {
 }
 
 /// What `answer_call`, `content` and the other functions of the step engine
-/// read of a run: what the stage read from the repository, the run state and
-/// the capabilities of the calling session, which decide the texts that a
-/// step has.
+/// read of a run: what the stage read from the repository, the run state, the
+/// capabilities of the calling session, which decide the texts that a step
+/// has, and the stage that the unit waits for.
 pub struct Context<'a, S: StageDefinition> {
     pub repo: &'a S::RepoState,
     pub state: &'a RunState,
     pub capabilities: &'a Capabilities,
+    /// The stage that the unit waits for, which a refusal names. `None` where
+    /// the call has no unit yet, or the unit waits for no stage.
+    pub current_stage: Option<WorkflowStage>,
 }
 
 /// Where a transition leads.
@@ -729,6 +734,25 @@ pub struct CallNotOfferedTemplate<'a> {
 pub struct StepNotBuiltTemplate<'a> {
     pub stage: &'a str,
     pub step: &'a str,
+}
+
+/// The sentence of a stage's refusal at `start` that names the stage which
+/// the unit waits for.
+#[derive(Template)]
+#[template(path = "shared/refusals/current-stage.md")]
+struct CurrentStageTemplate<'a> {
+    current_stage: &'a str,
+}
+
+/// Returns the sentence of a refusal at `start` that names the stage which the
+/// unit waits for, or `None` where it waits for none. A stage puts it below
+/// its own reason, so no text of a stage names another stage (ADR-10).
+pub fn format_current_stage<S: StageDefinition>(cx: &Context<S>) -> Option<String> {
+    cx.current_stage.map(|s| {
+        render_text(&CurrentStageTemplate {
+            current_stage: s.word(),
+        })
+    })
 }
 
 // The step engine
@@ -1384,6 +1408,7 @@ fn next_command<S: StageDefinition>(
         repo: cx.repo,
         state: &state,
         capabilities: cx.capabilities,
+        current_stage: cx.current_stage,
     };
 
     // 3. find the target

@@ -33,6 +33,7 @@ use crate::stage_settings::{
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
+use crate::workflow::WorkflowStage;
 use crate::{Cli, Command, SettingsCommand};
 
 mod stage_templates;
@@ -271,7 +272,8 @@ fn shown_content(title: &'static str, own: Vec<String>) -> Response {
 /// Checks one case per shape of the test stage. A shape is one kind of answer
 /// that a stage's definition can lead to, and the name of each case says
 /// which. Examples are a skipped step, a transition left out, a text with a
-/// value of the run, a text added for a capability of the session, and the
+/// value of the run, and a text added for a capability of the session.
+/// `a_refusal_at_start_names_the_stage_that_the_unit_waits_for` has the
 /// refusal at `start`.
 /// The expected texts come from the templates themselves, so a case checks
 /// that the step uses its own template with the right values, and not how
@@ -309,17 +311,6 @@ fn the_step_engine_answers_each_shape() {
     let show_text = || render_text(&ShowTemplate { work_item: &a });
 
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Response)> = vec![
-        (
-            "a run without work items is refused",
-            repo_state(&[], None),
-            RunState::default(),
-            &none,
-            Query::Call(Target::Start),
-            Response::Call(Err(Refusal {
-                text: render_text(&NoWorkItemTemplate),
-                next: Vec::new(),
-            })),
-        ),
         (
             "start with work items answers List",
             repo_state(&["a", "b"], None),
@@ -581,12 +572,42 @@ fn the_step_engine_answers_each_shape() {
             repo: &repo,
             state: &state,
             capabilities,
+            current_stage: None,
         };
         let actual = match query {
             Query::Call(t) => Response::Call(answer_call(None, t, &RunState::default(), &cx)),
             Query::Content(s) => Response::Content(content(s, &cx)),
         };
         assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
+fn a_refusal_at_start_names_the_stage_that_the_unit_waits_for() {
+    let repo = repo_state(&[], None);
+    let state = RunState::default();
+    let none = Capabilities::default();
+    let reason = render_text(&NoWorkItemTemplate);
+    let stages = WorkflowStage::ALL.iter().copied().map(Some);
+    for current_stage in stages.chain([None]) {
+        let cx = Context::<TestStage> {
+            repo: &repo,
+            state: &state,
+            capabilities: &none,
+            current_stage,
+        };
+        let text = match current_stage {
+            Some(s) => format!("{reason}\n\nThe unit waits for the stage `{}`.", s.word()),
+            None => reason.clone(),
+        };
+        assert_eq!(
+            answer_call(None, Target::Start, &state, &cx),
+            Err(Refusal {
+                text,
+                next: Vec::new(),
+            }),
+            "{current_stage:?}"
+        );
     }
 }
 
@@ -801,7 +822,7 @@ proptest! {
         let repo = RepoState { work_items, selection, settings };
         let capabilities: Capabilities =
             has_handover.then_some(Capability::Handover).into_iter().collect();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities };
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
         let content = content(at, &cx);
         let next = &content.next;
         let current_step = CurrentStep { step: at, next };
@@ -931,6 +952,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         repo: &repo,
         state: &state,
         capabilities: &none,
+        current_stage: None,
     };
     let review_again = vec![command(
         "review again",
@@ -1068,7 +1090,7 @@ proptest! {
         let state = state_at("a", "", "");
         // With the handover, `Preview` and `Show` have two texts of their own.
         let handover: Capabilities = [Capability::Handover].into_iter().collect();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover };
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover, current_stage: None };
         let content = content(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
@@ -1253,7 +1275,7 @@ proptest! {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
         let none = Capabilities::default();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none, current_stage: None };
         let content = at.map(|s| content(s, &cx));
         let next = content.as_ref().map_or(&[][..], |c| &c.next);
 
@@ -1602,6 +1624,7 @@ fn a_step_that_is_not_built_is_refused() {
         repo: &BrokenStep::NotBuilt,
         state: &call,
         capabilities: &Capabilities::default(),
+        current_stage: None,
     };
     assert_eq!(
         answer_call(None, Target::Start, &call, &cx),
@@ -1618,6 +1641,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
         repo: &BrokenStep::NotBuilt,
         state: &RunState::default(),
         capabilities: &Capabilities::default(),
+        current_stage: None,
     };
     // The definition of this step has a transition, which its content leaves
     // out.
@@ -1645,6 +1669,7 @@ proptest! {
             repo: &BrokenStep::Accepting,
             state: &call,
             capabilities: &none,
+            current_stage: None,
         };
         // `Accepting` offers no command, so the run refuses the call.
         let at_accepting = CurrentStep { step: BrokenStep::Accepting, next: &[] };
@@ -1819,6 +1844,7 @@ fn stage_defects_panic() {
             repo: &initial,
             state: &state,
             capabilities: &none,
+            current_stage: None,
         };
         // The closure only reads the context, which a panic leaves as it was.
         // It returns the labels of the commands that `content` answers,
