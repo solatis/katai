@@ -26,9 +26,9 @@ use crate::event::{
     artifact_manifest_of,
 };
 use crate::folders::{
-    FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder, folder_of,
-    list_work_units, make_folder, paths_eq_ignore_case, root_log_path, work_unit_log_path,
-    work_units_folder,
+    FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
+    list_work_units, make_folder, parent_folder, paths_eq_ignore_case, root_log_path,
+    work_unit_log_path, work_units_folder,
 };
 use crate::log::{
     EventBatch, LogError, MissingFile, OpenLog, Truncation, missing_files, open_log, read_after,
@@ -675,7 +675,10 @@ fn read_with_missing_files<L: Log>(
     c: &LogCursor<L>,
 ) -> Result<(EventBatch, Vec<MissingFileInLog>), LogError> {
     let lines = read_after(&c.path, &c.log, c.offset, c.line_count)?;
-    let missing = missing_at(&c.path, missing_files(folder_of(&c.path), &lines.events));
+    let missing = missing_at(
+        &c.path,
+        missing_files(parent_folder(&c.path), &lines.events),
+    );
     Ok((lines, missing))
 }
 

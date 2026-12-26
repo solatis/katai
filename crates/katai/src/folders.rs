@@ -21,11 +21,12 @@ use tempfile::NamedTempFile;
 #[cfg(test)]
 mod tests;
 
-/// The name of katai's folder inside each system folder, which is the
+/// The name of katai's folder inside each base folder, which is the
 /// program's name.
 const KATAI_FOLDER: &str = "katai";
-/// The name of a settings file: the user's (ADR-7), in the system's folder
-/// and below a home, and a repository's (ADR-19), in its main checkout.
+/// The name of a settings file: the user's (ADR-7), in the user's base folder
+/// for settings and below a home, and a repository's (ADR-19), in its main
+/// checkout.
 const SETTINGS_FILE: &str = "config.yaml";
 /// The name of katai's folder in a main checkout (ADR-19).
 const CHECKOUT_KATAI_FOLDER: &str = ".katai";
@@ -60,7 +61,7 @@ pub enum Operation {
 /// What failed while katai found or wrote one of its paths.
 #[derive(Debug)]
 pub enum FoldersError {
-    /// The system named no home folder and no home was given, so no system
+    /// The system named no home folder and no home was given, so no base
     /// folder can be found.
     NoUserHomeFolder,
     SettingsInsideData {
@@ -237,8 +238,8 @@ pub fn path_overrides_from_options_and_variables(
     })
 }
 
-/// The two folders of the system that katai's own folders go into.
-pub struct SystemFolders {
+/// The two base folders of the user that katai's own folders go into.
+pub struct UserBaseFolders {
     /// `$XDG_DATA_HOME` on Linux, `~/Library/Application Support` on macOS
     /// and `%LOCALAPPDATA%` on Windows.
     pub data_folder: PathBuf,
@@ -249,12 +250,12 @@ pub struct SystemFolders {
     pub settings_folder: PathBuf,
 }
 
-/// Asks the system for its data and settings folders, or `None` where it
+/// Asks the system for the user's base folders, or `None` where it
 /// names no home folder.
-pub fn find_system_folders() -> Option<SystemFolders> {
+pub fn find_user_base_folders() -> Option<UserBaseFolders> {
     // `ProjectDirs` would add a `data` and a `config` level below `katai` on
     // Windows, so katai joins its own folder to the folders of `BaseDirs`.
-    BaseDirs::new().map(|b| SystemFolders {
+    BaseDirs::new().map(|b| UserBaseFolders {
         data_folder: b.data_local_dir().to_path_buf(),
         settings_folder: b.preference_dir().to_path_buf(),
     })
@@ -281,28 +282,28 @@ impl KataiPaths {
 }
 
 /// Finds katai's data folder and settings file from the overrides and the
-/// system's folders. Fails with `NoUserHomeFolder` where a path needs the
-/// system's folders and the system named none, and with
+/// user's base folders. Fails with `NoUserHomeFolder` where a path needs the
+/// base folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
 /// inside the data folder.
 pub fn katai_paths(
     o: &PathOverrides,
-    system: Option<&SystemFolders>,
+    base_folders: Option<&UserBaseFolders>,
 ) -> Result<KataiPaths, FoldersError> {
-    // Only a path that needs the system's folders fails where the system
+    // Only a path that needs the base folders fails where the system
     // named none, so a home alone works without them.
-    let system = || system.ok_or(FoldersError::NoUserHomeFolder);
+    let base_folders = || base_folders.ok_or(FoldersError::NoUserHomeFolder);
     // A home folder moves the data below it, and the system is not asked.
     let data_folder = match &o.home {
         Some(h) => h.join(DATA_FOLDER),
-        None => system()?.data_folder.join(KATAI_FOLDER),
+        None => base_folders()?.data_folder.join(KATAI_FOLDER),
     };
-    // A named settings file wins over the one of the home and the one of
-    // the system.
+    // A named settings file wins over the one of the home and the one in
+    // the user's base folder for settings.
     let user_settings_file = match (&o.user_settings_file, &o.home) {
         (Some(f), _) => f.clone(),
         (None, Some(h)) => h.join(SETTINGS_FILE),
-        (None, None) => system()?
+        (None, None) => base_folders()?
             .settings_folder
             .join(KATAI_FOLDER)
             .join(SETTINGS_FILE),
@@ -717,7 +718,7 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
     // 3. sync each parent
     #[cfg(unix)]
     for m in missing {
-        sync_folder(folder_of(m)).map_err(io_error(Operation::SyncParentFolder, m))?;
+        sync_folder(parent_folder(m)).map_err(io_error(Operation::SyncParentFolder, m))?;
     }
     Ok(())
 }
@@ -774,7 +775,7 @@ pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, Folde
 
 /// Returns the folder that holds `path`, or the current folder `.` where
 /// `path` names no folder, as for a bare file name.
-pub fn folder_of(path: &Path) -> &Path {
+pub fn parent_folder(path: &Path) -> &Path {
     // `Path::parent` gives an empty path for a bare file name, and
     // `NamedTempFile::new_in` needs a folder.
     match path.parent() {
@@ -815,7 +816,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     //    survives a crash before an event names the file.
 
     // 1. create beside the path
-    let mut t = NamedTempFile::new_in(folder_of(path)).map_err(write_error(path))?;
+    let mut t = NamedTempFile::new_in(parent_folder(path)).map_err(write_error(path))?;
 
     // 2. write and flush
     t.write_all(bytes).map_err(write_error(path))?;
@@ -828,7 +829,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
 
     // 4. sync the folder
     #[cfg(unix)]
-    sync_folder(folder_of(path)).map_err(write_error(path))?;
+    sync_folder(parent_folder(path)).map_err(write_error(path))?;
     Ok(())
 }
 
@@ -876,7 +877,7 @@ pub struct LockedFile {
 }
 
 /// Returns the path of the lock file of the file at `path`.
-pub fn lock_file_of(path: &Path) -> PathBuf {
+pub fn lock_file_path(path: &Path) -> PathBuf {
     // The suffix follows the whole name, so `config.yaml` and `config.json`
     // in one folder have two locks.
     let mut lock_file = path.as_os_str().to_owned();
@@ -892,8 +893,8 @@ fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FoldersError> {
     // The lock file lies in the folder of the path, which may not exist
     // yet, as on a first start. The folder must survive a crash, because
     // later writes put files into it.
-    make_folder(folder_of(path))?;
-    let lock_file = lock_file_of(path);
+    make_folder(parent_folder(path))?;
+    let lock_file = lock_file_path(path);
     // The lock is a file of its own, because the file at the path is replaced
     // by a rename, and a lock on the old file would not hold for the new
     // one.

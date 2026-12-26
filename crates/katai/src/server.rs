@@ -30,7 +30,7 @@ use url::{Host, Url};
 
 use crate::event::AgentSession;
 use crate::folders::{
-    FoldersError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, folder_of,
+    FoldersError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
     repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
     write_atomic,
 };
@@ -591,7 +591,7 @@ fn missing_warning(m: &MissingFileInLog) -> String {
         "the file {}, which an event of {} names, is gone",
         m.file
             .path
-            .resolve_against(folder_of(&m.log_path))
+            .resolve_against(parent_folder(&m.log_path))
             .display(),
         m.log_path.display()
     )

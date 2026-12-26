@@ -132,7 +132,7 @@ use crate::client::{
 };
 use crate::event::AgentSession;
 use crate::folders::{
-    FoldersError, KataiPaths, RawPathOverrides, find_system_folders, katai_paths,
+    FoldersError, KataiPaths, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
 };
 use crate::programs::{Git, escape_control_characters};
@@ -203,7 +203,7 @@ fn parse_assignment(text: &str) -> Result<(String, String), String> {
 fn find_katai_paths(o: RawPathOverrides) -> Result<KataiPaths, FoldersError> {
     katai_paths(
         &path_overrides_from_options_and_variables(o)?,
-        find_system_folders().as_ref(),
+        find_user_base_folders().as_ref(),
     )
 }
 

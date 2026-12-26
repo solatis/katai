@@ -345,7 +345,7 @@ fn folders_through_link(f: &KataiPaths) -> (tempfile::TempDir, KataiPaths) {
         home: Some(link),
         user_settings_file: None,
     };
-    // `None` stands for the system's folders, which a given home does not
+    // `None` stands for the user's base folders, which a given home does not
     // need.
     let through_link = katai_paths(
         &path_overrides_from_options_and_variables(given).unwrap(),

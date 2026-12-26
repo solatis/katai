@@ -1,5 +1,5 @@
 //! The end-to-end tests of katai: each runs the built binary as a user does,
-//! on a temporary home or, without one, in the folders of the system below a
+//! on a temporary home or, without one, in the user's base folders below a
 //! temporary home folder of the user.
 
 use std::fs;
@@ -60,7 +60,7 @@ fn a_home() -> Home {
 const CLAUDE_CODE_SESSION: &str = "CLAUDE_CODE_SESSION_ID";
 const CODEX_SESSION: &str = "CODEX_SESSION_ID";
 
-/// The variables by which Linux names a folder of the system. The crate
+/// The variables by which Linux names a base folder of the user. The crate
 /// `directories`, which katai asks for these folders, takes each one that is
 /// set in place of a folder below `HOME`. The list holds all that the crate
 /// reads, whichever of the folders katai uses.
@@ -85,7 +85,7 @@ fn katai_of_user(user_home: &Path) -> Command {
     // The shell of the user who runs the tests can export a home of katai or
     // a settings file.
     c.env_remove("KATAI_HOME").env_remove("KATAI_CONFIG");
-    // katai asks the crate `directories` for the folders of the system. On
+    // katai asks the crate `directories` for the user's base folders. On
     // every system but Windows the crate takes them from these variables. On
     // Windows it asks the system, and no variable moves the folders.
     if cfg!(not(windows)) {
@@ -100,7 +100,7 @@ fn katai_of_user(user_home: &Path) -> Command {
 /// Returns the command that runs the built `katai` with `--home home` and
 /// `args`, as `katai_of_user` does, for the user whose home folder `a_home`
 /// made beside `home`. A command that passes over `--home` by a mistake in
-/// katai then writes into the folders of the system below that home folder,
+/// katai then writes into the base folders below that home folder,
 /// and not into those of the user who runs the tests. On Windows only
 /// `--home` keeps a command out of them.
 fn katai_command(home: &Path, args: &[&str]) -> Command {
@@ -278,7 +278,7 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn serve_without_a_home_reads_its_settings_and_writes_its_record_in_the_folders_of_the_system() {
-    // The folders of the system that katai keeps its data and its settings
+    // The base folders that katai keeps its data and its settings
     // file in, below the home folder of the user.
     let (data, settings) = if cfg!(target_os = "macos") {
         ("Library/Application Support", "Library/Preferences")
@@ -305,7 +305,7 @@ fn serve_without_a_home_reads_its_settings_and_writes_its_record_in_the_folders_
     let (server, printed) = start(serve);
     assert_eq!(printed, "https://katai.example/");
 
-    // The record in the data folder of the system is the one that this
+    // The record below the user's base folder for data is the one that this
     // server wrote.
     let record = fs::read(data_folder.join("server.json")).unwrap();
     let record: serde_json::Value = serde_json::from_slice(&record).unwrap();

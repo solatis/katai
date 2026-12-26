@@ -118,7 +118,7 @@ proptest! {
         let unfinished = lines.get(whole_lines).map_or(0, |l| cut_byte.index(l.len()));
         let tmp = TempDir::new().unwrap();
         let path = resolve_log_path(tmp.path(), &log);
-        fs::create_dir_all(folder_of(&path)).unwrap();
+        fs::create_dir_all(parent_folder(&path)).unwrap();
         fs::write(&path, &bytes[..whole_bytes + unfinished]).unwrap();
 
         // The read gives the events of the whole lines and stops after the
@@ -202,7 +202,7 @@ fn missing_files_names_a_file_that_is_gone_on_disk() {
     let r = read_after(&path, &WorkUnitLog(u), 0, 0).unwrap();
     assert_eq!(r.events.len(), 1);
     assert_eq!(
-        missing_files(folder_of(&path), &r.events),
+        missing_files(parent_folder(&path), &r.events),
         [MissingFile {
             event_id: r.events[0].id,
             path: EventFilePath::try_from("messages/gone.md".to_owned()).unwrap(),

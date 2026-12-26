@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 
 use crate::event::AgentSession;
 use crate::folders::{
-    FROM_THE_START, FoldersError, KataiPaths, canonical_or_given, lock_file_of,
+    FROM_THE_START, FoldersError, KataiPaths, canonical_or_given, lock_file_path,
     paths_eq_ignore_case, read_from, server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
@@ -304,7 +304,7 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     // home where no server ever ran is not tested and stays as it was. A
     // server makes the lock file at its start, so where the file is
     // missing no server holds the lock.
-    if !lock_file_of(&record_path).exists() {
+    if !lock_file_path(&record_path).exists() {
         return Ok(false);
     }
     // `try_lock` locks the lock file beside the record. `None` means that

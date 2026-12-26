@@ -29,7 +29,9 @@ use crate::event::{
 };
 #[cfg(unix)]
 use crate::folders::sync_folder;
-use crate::folders::{FoldersError, ResolvedPath, folder_of, make_folder, read_from, write_atomic};
+use crate::folders::{
+    FoldersError, ResolvedPath, make_folder, parent_folder, read_from, write_atomic,
+};
 
 #[cfg(test)]
 mod tests;
@@ -321,7 +323,7 @@ fn open_to_append(path: &Path, holds_no_event: bool) -> Result<File, LogError> {
         // is synced, and on Windows the file system keeps a new file
         // without such a sync.
         #[cfg(unix)]
-        sync_folder(folder_of(path)).map_err(not_opened)?;
+        sync_folder(parent_folder(path)).map_err(not_opened)?;
     }
     Ok(file)
 }
@@ -402,7 +404,7 @@ fn write_file(folder: &Path, file_path: EventFilePath, bytes: &[u8]) -> Result<F
     let path = file_path.resolve_against(folder);
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
-    make_folder(folder_of(&path)).map_err(LogError::Folders)?;
+    make_folder(parent_folder(&path)).map_err(LogError::Folders)?;
     // A file is refused where its path holds anything, so that it replaces
     // neither the log nor the file of an earlier event, which never changes.
     // Only the server writes the folders of the files that an event brings,
@@ -448,7 +450,7 @@ impl<L: Log> OpenLog<L> {
     /// Returns the folder that holds the log, which the paths of an
     /// event's files are relative to.
     pub fn folder(&self) -> &Path {
-        folder_of(&self.path)
+        parent_folder(&self.path)
     }
 
     /// Returns the path of the log's file, by which a caller names the

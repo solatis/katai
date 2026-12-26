@@ -184,7 +184,7 @@ fn client_without_proxy() -> reqwest::blocking::Client {
 
 /// Makes the folder of `path` and copies the curated log `name` there.
 fn put_fixture(name: &str, path: &Path) {
-    fs::create_dir_all(folder_of(path)).unwrap();
+    fs::create_dir_all(parent_folder(path)).unwrap();
     copy_fixture(name, path);
 }
 

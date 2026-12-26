@@ -24,8 +24,8 @@ enum Expected {
     SettingsInsideData,
 }
 
-fn system(data: &str, settings: &str) -> SystemFolders {
-    SystemFolders {
+fn user_base_folders(data: &str, settings: &str) -> UserBaseFolders {
+    UserBaseFolders {
         data_folder: PathBuf::from(data),
         settings_folder: PathBuf::from(settings),
     }
@@ -56,12 +56,12 @@ fn raw_path_overrides(home: Option<&str>, user_settings_file: Option<&str>) -> R
     reason = "one table holds a case per way in which the paths are given"
 )]
 fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_refused() {
-    let sys = || Some(system("/sys/data", "/sys/prefs"));
+    let sys = || Some(user_base_folders("/sys/data", "/sys/prefs"));
     let nothing = || raw_path_overrides(None, None);
     let both_variables = || raw_path_overrides(Some("/vh"), Some("/vc"));
     // A row has its name, the paths of `--home` and `--config`, those of
-    // `KATAI_HOME` and `KATAI_CONFIG`, the system's folders, and the expected
-    // data folder and settings file, or the refusal.
+    // `KATAI_HOME` and `KATAI_CONFIG`, the user's base folders, and the
+    // expected data folder and settings file, or the refusal.
     let rows = [
         // An empty variable counts as unset, so these are also the paths
         // where nothing is given.
@@ -120,16 +120,16 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
             Expected::Paths("/oh/data", "/oh/config.yaml"),
         ),
         // With a home, no path comes from the system, so the next two rows
-        // leave the system's folders out.
+        // leave the base folders out.
         (
-            "--home with KATAI_HOME, no system folders",
+            "--home with KATAI_HOME, no base folders",
             raw_path_overrides(Some("/oh"), None),
             raw_path_overrides(Some("/vh"), None),
             None,
             Expected::Paths("/oh/data", "/oh/config.yaml"),
         ),
         (
-            "both options, no system folders",
+            "both options, no base folders",
             raw_path_overrides(Some("/oh"), Some("/oc")),
             nothing(),
             None,
@@ -137,14 +137,14 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
         ),
         // Without a home, the data folder comes from the system.
         (
-            "--config, no system folders",
+            "--config, no base folders",
             raw_path_overrides(None, Some("/oc")),
             nothing(),
             None,
             Expected::NoUserHomeFolder,
         ),
         (
-            "nothing, no system folders",
+            "nothing, no base folders",
             nothing(),
             nothing(),
             None,
@@ -153,10 +153,10 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
         // In the last two rows the settings file would lie inside the data
         // folder.
         (
-            "the two folders of the system are one",
+            "the two base folders are one",
             nothing(),
             nothing(),
-            Some(system("/sys/x", "/sys/x")),
+            Some(user_base_folders("/sys/x", "/sys/x")),
             Expected::SettingsInsideData,
         ),
         (
@@ -167,7 +167,7 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
             Expected::SettingsInsideData,
         ),
     ];
-    for (name, options, variables, system_folders, expected) in rows {
+    for (name, options, variables, base_folders, expected) in rows {
         let combined = combine(options, variables);
         // `path_overrides_from_options_and_variables` would make each path
         // absolute, which puts a drive before it on Windows. So the test hands
@@ -176,7 +176,7 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
             home: combined.home,
             user_settings_file: combined.user_settings_file,
         };
-        assert_katai_paths(name, katai_paths(&o, system_folders.as_ref()), &expected);
+        assert_katai_paths(name, katai_paths(&o, base_folders.as_ref()), &expected);
     }
 }
 
