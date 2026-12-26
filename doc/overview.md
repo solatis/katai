@@ -122,8 +122,9 @@ to another session of the same repository, on the web. A session reads
 the units of every repository and posts only into those of its own.
 
 A unit is finished once its last pull request is merged, its lessons are
-recorded and the merge has printed its last step. It is not archived, because
-an archived unit was given up.
+recorded and the merge has printed its last step. It then leaves the units in
+flight and keeps the session that holds it. A finished unit is not an archived
+one, which the owner or the program gave up before its work was done.
 
 ## What lies on the owner's machine
 
