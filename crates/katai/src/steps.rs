@@ -902,6 +902,18 @@ fn params_of<S: StageDefinition>(t: Target<S>) -> &'static [Parameter] {
     }
 }
 
+/// Returns the name of the first option of `params` that is required and for
+/// which `is_given` does not hold.
+fn find_missing_option(
+    params: &[Parameter],
+    is_given: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    params
+        .iter()
+        .find(|p| p.need == Need::Required && !is_given(p.key.name))
+        .map(|p| p.key.name)
+}
+
 /// Checks the options of a call of target `t` against the keys that `t`
 /// accepts, and returns the call's run state. Each option is a name, as
 /// `work-item`, and the text of its value.
@@ -947,13 +959,10 @@ pub fn parse_call<S: StageDefinition>(
     }
 
     // 2. require the options
-    let missing = params
-        .iter()
-        .find(|p| p.need == Need::Required && !state.0.contains_key(p.key.name));
-    if let Some(p) = missing {
-        return Err(CallError::MissingOption { option: p.key.name });
+    match find_missing_option(params, |name| state.0.contains_key(name)) {
+        Some(option) => Err(CallError::MissingOption { option }),
+        None => Ok(state),
     }
-    Ok(state)
 }
 
 /// Panics with the sentence of defect `e`. A defect of a stage's
@@ -1054,16 +1063,13 @@ pub fn parse_recorded_step<S: StageDefinition>(
     // The text of a step can rely on each option that the step requires, and
     // would panic without it. A `start` carries none of these options, so
     // nothing is required of it.
-    let missing = S::definition(step).params.iter().find(|p| {
-        e.call.target == e.step
-            && p.need == Need::Required
-            && !e.call.options.contains_key(p.key.name)
-    });
-    if let Some(p) = missing {
+    let params = S::definition(step).params;
+    let missing = find_missing_option(params, |name| e.call.options.contains_key(name));
+    if let Some(option) = missing.filter(|_| e.call.target != START) {
         return Err(RecordedStepError::MissingOption {
             stage: S::NAME,
             step: e.step.clone(),
-            option: p.key.name,
+            option,
         });
     }
     let state = parse_run_state::<S>(&e.run_values, &e.step_values)
@@ -1272,10 +1278,7 @@ pub fn commands_to_itself<S: StageDefinition>(
 /// It takes texts, not a `RunState`, so that `commands_conflict` can build
 /// a candidate call from the texts of two commands without a value of a
 /// key's type.
-fn call_matches<S: StageDefinition>(
-    c: &NextCommand<S>,
-    texts: &BTreeMap<&'static str, String>,
-) -> bool {
+fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<&str, String>) -> bool {
     let unfilled = unfilled_options(c);
     // An option that the agent fills may hold any value, so its text tells
     // no two commands apart and is left out of the comparison.
@@ -1440,7 +1443,7 @@ fn refuse_not_built<S: StageDefinition>(answer: Answer<S>) -> Result<Answer<S>, 
 /// Says whether the call `sent`, which matches no command of the run, prints the
 /// run's step `r` again. It does where it names the step with the options of
 /// the `start` that led there, or is a command to itself that the step printed.
-fn prints_again<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> bool {
+fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> bool {
     let of_the_start = StepCall {
         target: S::definition(r.step).name.to_owned(),
         options: r.last_call.options.clone(),
@@ -1448,21 +1451,18 @@ fn prints_again<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> 
     (r.last_call.target == START && *sent == of_the_start) || r.commands_to_itself.contains(sent)
 }
 
-/// Returns the refusal of a call of target `t` with the options `texts`, which
-/// the run's step `r` does not offer, with the commands of the run.
-fn refuse_not_offered<S: StageDefinition>(
-    r: &CurrentStep<'_, S>,
-    t: Target<S>,
-    texts: &BTreeMap<&'static str, String>,
-) -> Refusal<S> {
+/// Returns the refusal of the call `sent`, which the run's step `r` does not
+/// offer, with the commands of the run.
+fn refuse_not_offered<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &StepCall) -> Refusal<S> {
     // The values are quoted, so the text shows the call as a shell takes it,
     // and a value with a space reads as one value.
-    let options = texts
+    let options = sent
+        .options
         .iter()
         .map(|(name, text)| format_shell_option(name, text));
     // A call without options is the step's name alone, so the sentence of the
     // refusal has no gap where they would stand.
-    let call_text = std::iter::once(target_name(t).to_owned())
+    let call_text = std::iter::once(sent.target.clone())
         .chain(options)
         .collect::<Vec<_>>()
         .join(" ");
@@ -1487,7 +1487,7 @@ fn refuse_not_offered<S: StageDefinition>(
 /// or the first step after it whose guard passes. A call of a step gets
 /// that step where it is the run's last call again, where it holds the options
 /// of a command of the run that leads to the step (`call_matches`), or where it
-/// prints the run's own step again (`prints_again`). Where
+/// prints the run's own step again (`repeats_current_step`). Where
 /// there is no run, it gets the step that it names, and otherwise a refusal
 /// with the text of `CallNotOfferedTemplate` and the commands of the run.
 /// A call that leads to a step that is not built is refused, whichever way it
@@ -1522,14 +1522,12 @@ pub fn answer_call<S: StageDefinition>(
     // 1. compare with the last call and the commands
     // Where `next` came from `content`, `check_distinct` lets at most one
     // command to a target match a call, so the first match is the only one.
-    // `texts` holds the text of each option of `call` that the target
-    // accepts, built once for every command. `RunState` offers a value only
-    // by the name of its key, so the target's parameters give the names.
-    let texts: BTreeMap<&'static str, String> = params_of(t)
-        .iter()
-        .filter_map(|p| call.text_of(p.key.name).map(|text| (p.key.name, text)))
-        .collect();
     let sent = build_step_call(t, call);
+    let texts: BTreeMap<&str, String> = sent
+        .options
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.clone()))
+        .collect();
     let taken = current_step.and_then(|r| {
         if t != Target::Start && sent == *r.last_call {
             return Some(Arrival::Repeat);
@@ -1562,11 +1560,11 @@ pub fn answer_call<S: StageDefinition>(
             // The commands come before this case. A `start` can print a step
             // that leads to itself, and the first call of that command then
             // takes the transition, although it has the options of the `start`.
-            (None, Some(r)) if prints_again(&r, &sent) => Answer {
+            (None, Some(r)) if repeats_current_step(&r, &sent) => Answer {
                 step: s,
                 arrival: Arrival::Repeat,
             },
-            (None, Some(r)) => return Err(refuse_not_offered(&r, t, &texts)),
+            (None, Some(r)) => return Err(refuse_not_offered(&r, &sent)),
         },
     };
 

@@ -586,7 +586,8 @@ fn merged_work_items(u: &WorkUnit, repo: &RepoState) -> WorkItems {
     for w in &mut work_items {
         w.status = Some(WorkItemStatus::Merged);
     }
-    WorkItems::try_from(work_items).expect("a unit has no two work items of one slug")
+    // The slugs of `repo` come from a test, and each test lists a slug once.
+    WorkItems::try_from(work_items).expect("neither a unit nor a test lists a slug twice")
 }
 
 impl StageDefinition for TestStage {
