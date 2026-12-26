@@ -42,7 +42,8 @@ use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
 /// Loads the logs of `data` and starts the running logs on them, in the
-/// context of `rt`, which spawns their tasks.
+/// context of `rt`, which spawns their tasks. Returns them with the receiver of
+/// the notice that a task panicked, which a test keeps so that it stays open.
 pub(super) fn started(
     rt: &Runtime,
     data: &Path,

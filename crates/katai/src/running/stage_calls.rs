@@ -1,10 +1,10 @@
 //! The calls of a stage, as the server takes them. A call is answered by the
 //! step engine first, and only an answer that is a step is written into the
 //! logs. The calls of all units are served one at a time, because each checks
-//! the state and then writes what it checked (ADR-17). Each write is made only
-//! where the state lacks it, so a call that names its unit and that a crash cut
-//! short is run again. A start that names none makes a new unit each time
-//! (ADR-26).
+//! the state and then writes what it checked (ADR-17). A start always writes the
+//! event of its step, and every other event only where the state lacks it. So a
+//! call that names its unit and that a crash cut short is run again. A start
+//! that names none makes a new unit each time (ADR-26).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -55,7 +55,8 @@ pub struct StageCall<S: StageDefinition> {
     /// The folder that the session works in.
     pub folder: ResolvedPath,
     /// The checkout that the session works in, which may be a linked worktree.
-    /// The frame names it, and a run that this call begins keeps it.
+    /// The frame, which is the introduction to a run above its first step,
+    /// names it, and a run that this call begins keeps it.
     pub checkout: ResolvedPath,
     /// The repository as GitHub names it, for the frame.
     pub repository_full_name: String,
@@ -159,8 +160,9 @@ async fn leave_work_unit(
 }
 
 /// Brings the unit `u`, whose state is `unit`, into the state in which a run of
-/// the stage `S` goes on: in flight, with no open run of another stage, and
-/// held by `session`. It writes an event only for what is not so yet. `o`
+/// the stage `S` goes on: in flight, held by `session`, and with no open run
+/// that a start of `S` ends. It writes an event only for what is not so yet. A
+/// session that held the unit before loses it without an event of its own. `o`
 /// describes each event.
 async fn prepare_work_unit<S: StageDefinition>(
     logs: &RunningLogs,
@@ -187,8 +189,8 @@ async fn prepare_work_unit<S: StageDefinition>(
 }
 
 /// Returns the event that says that the run `run` of the stage `S` is at `step`
-/// with the values of `state`. It has no frame, and changes nothing about the
-/// unit.
+/// with the values of `state`. It has no frame and changes nothing about the
+/// unit, and the caller sets each field that has to differ.
 fn build_step_invoked<S: StageDefinition>(
     run: RunId,
     step: S::Step,
@@ -264,7 +266,8 @@ async fn make_work_unit(
     Ok((u, unit))
 }
 
-/// Serves the start `c` in its turn.
+/// Serves the start `c` and returns what `start_stage` returns. The caller holds
+/// the turn, so no other call of a stage writes meanwhile.
 async fn serve_stage_start<S: StageDefinition>(
     logs: &RunningLogs,
     c: StageCall<S>,
@@ -286,10 +289,11 @@ async fn serve_stage_start<S: StageDefinition>(
     //    the start takes its unit, so that a session never holds two
     //    (ADR-22).
     // 5. We make the unit, or take the named one, and bring it into the state
-    //    for the run: in flight, without open runs of other stages, and held
-    //    by the session (ADR-26).
+    //    for the run: in flight, held by the session, and without the open runs
+    //    of other stages, which only a start of `setup` leaves open (ADR-26).
     // 6. We begin a run, or take the open one of the stage, and record the
-    //    step (ADR-10).
+    //    step (ADR-10). Step 5 ended no run of this stage, so the state from
+    //    before it still shows the open one.
     let session = c.session.key();
 
     // 1. find the named unit
@@ -299,7 +303,8 @@ async fn serve_stage_start<S: StageDefinition>(
     if let Some((u, unit)) = &named {
         check_takes_starts::<S>(unit, u.number)?;
     }
-    // The error lists no commands, also where the unit has an open run.
+    // The error lists no commands, also where the unit has an open run, because
+    // the start has not read the step that the run is at.
     let call = parse_call::<S>(Target::Start, &c.options).map_err(|e| StageCallError::Refused {
         text: format_call_error::<S>(&e, &[], c.work_unit_number),
     })?;
@@ -312,6 +317,7 @@ async fn serve_stage_start<S: StageDefinition>(
             .as_ref()
             .and_then(|(_, unit)| current_stage(unit, &c.work_items_with_passing_checks)),
     };
+    // A start is answered as where no run exists, so no step of a run is given.
     let answer =
         answer_call(None, Target::Start, &call, &cx).map_err(|r| StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
@@ -407,7 +413,8 @@ impl RunningLogs {
         c: StageCall<S>,
     ) -> Result<String, StageCallError> {
         // The turn is asked for before the spawn, because two spawned tasks can
-        // reach the mailbox in either order.
+        // reach the mailbox in either order. The message is the sender of the
+        // permit alone.
         let turn = request_reply(
             &self
                 .locked()
@@ -419,8 +426,9 @@ impl RunningLogs {
         .map_err(StageCallError::Append)?;
         let logs = Arc::clone(self);
         // The call has a task of its own, so it runs to its end also where this
-        // caller leaves. A call that ended in the middle would leave the next
-        // one a state that misses an event on its way.
+        // caller leaves. If the call ended with its caller, an event could still
+        // be on its way to the disk, and the next call would not see it. The
+        // permit is the turn, and its drop at the end of the task ends the turn.
         let served = tokio::spawn(async move {
             let _permit = turn
                 .await

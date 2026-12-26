@@ -12,8 +12,9 @@
 //!
 //! Three more tasks belong to no log. The unit starter makes each new unit's
 //! log, starts the unit's two tasks and appends its first event, one unit at a
-//! time. The queue of the stage calls gives each call of a stage its turn, one
-//! call at a time, and the call itself runs in a task of its own. The index
+//! time. A call of a stage is what `katai step <stage> ...` asks for. The queue
+//! of the stage calls gives each of them its turn, one at a time, and the call
+//! itself runs in a task of its own. The index
 //! keeps the `WorkUnitSummary` of every unit and answers the lists of units.
 //! The unit's projection sends the summary after each fold. A damaged unit,
 //! whose log the start could not load, has no tasks, so the index holds its
@@ -21,8 +22,9 @@
 //!
 //! The stop closes every mailbox. Each writer then ends after the messages
 //! before the close, each projection once it has read past the writer's last
-//! publish, and the index after the last projection of a unit. The queue ends
-//! after the last call of a stage, whose next write fails.
+//! publish, and the index after the last projection of a unit. The next write
+//! of a call of a stage that still runs fails, which ends the call, and the
+//! queue ends after it.
 
 pub mod messages;
 mod projection;
@@ -73,7 +75,9 @@ struct LogHandle<L: Folds> {
 
 /// The handles of the root log and of every unit, the mailboxes of the unit
 /// starter, of the index of the units and of the queue of the stage calls, and
-/// every task, which `close` takes out together.
+/// their tasks, which `close` takes out together. The task of a running call of
+/// a stage is not among them. The queue waits for it, so it ends before the
+/// queue does.
 struct ServerTasks {
     root_log: LogHandle<RootLog>,
     /// Each unit that the start loaded or the unit starter made, with the
@@ -188,8 +192,9 @@ pub fn start_running(
     //    complete.
     // 2. We start the two tasks of each log. The projection of a unit
     //    reports to the index.
-    // 3. We start the queue of the stage calls, build the running logs with
-    //    its mailbox, and start the unit starter last, because it holds them.
+    // 3. We start the queue of the stage calls and build the running logs with
+    //    its mailbox. The unit starter comes last, because it holds the
+    //    running logs.
     let (panicked, notices) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
@@ -570,8 +575,8 @@ impl RunningLogs {
     }
 
     /// Returns the units that the session `s` holds, in all repositories,
-    /// without the damaged ones. Once an append has returned, the answer counts
-    /// it. Fails with `Stopped` after the close.
+    /// without the damaged ones. The answer includes the event of every append
+    /// that returned before the call. Fails with `Stopped` after the close.
     async fn find_held_work_units(
         &self,
         s: &AgentSessionKey,

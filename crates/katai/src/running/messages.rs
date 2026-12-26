@@ -44,7 +44,8 @@ pub enum AppendError {
     /// The server runs no tasks for the unit, because its start did not
     /// load it and no start of a unit made it since. That holds also where a start
     /// of a unit made the unit's folder and then failed before it started
-    /// the unit's tasks.
+    /// the unit's tasks. A question for the unit's state fails with it too
+    /// where the unit's log holds no event that starts the unit.
     UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or

@@ -1,6 +1,6 @@
 //! The tests of the calls of a stage. Each runs `RunningLogs::start_stage` on
-//! real logs in a temporary data folder. Most starts are of the test stage,
-//! and the others are of `PlainStage`.
+//! real logs in a temporary data folder. The starts are of the test stage and
+//! of `PlainStage`.
 
 use super::super::tests::{an_origin, started};
 use super::*;
@@ -163,7 +163,8 @@ impl Sent {
         }
     }
 
-    /// Returns the values that a run of `s` has after the start.
+    /// Returns the values that a run of `s` has after the start, which are the
+    /// options of the start.
     fn run_values(self, s: DrawnStage) -> BTreeMap<String, String> {
         // Only the test stage takes an option at `start`.
         let has_option = self == Self::More && s == DrawnStage::Test;
@@ -191,6 +192,8 @@ fn printed_step<S: StageDefinition>(
     number: u32,
     sent: Sent,
 ) -> String {
+    // The first step of no stage here shows a value of the run or the stage that
+    // the unit waits for, so both are left out.
     let state = RunState::default();
     let cx = Context::<S> {
         repo,
@@ -369,12 +372,13 @@ struct DrawnStart {
     stage: DrawnStage,
     named: NamedUnit,
     sent: Sent,
-    /// Whether an artifact of the named unit gets another text before.
+    /// Whether the test changes an artifact of the named unit before the start.
     edits_artifact: bool,
-    /// The session that holds a unit without a run, which the test makes before
-    /// the start, as a post outside a stage will.
+    /// Where it is given, the test makes a unit without a run before the start,
+    /// and this session holds it. A session that posts a message without
+    /// running a stage will leave such a unit.
     holder_of_posted: Option<&'static str>,
-    /// What a unit gets where this start makes it.
+    /// What the unit gets where this start is of the test stage and makes it.
     given: GivenStatuses,
 }
 
@@ -385,6 +389,7 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
         prop::sample::select(vec!["feed", "site"]),
         prop::sample::select(SESSIONS.to_vec()),
         prop::sample::select(vec![DrawnStage::Test, DrawnStage::Later, DrawnStage::Setup]),
+        // Most starts name a unit, so that several fall into one unit.
         prop_oneof![
             2 => Just(NamedUnit::None),
             5 => any::<Index>().prop_map(NamedUnit::Earlier),
@@ -442,16 +447,16 @@ async fn make_posted_unit(logs: &RunningLogs, repository: &str, session: &str) -
 /// What the drawn test did in a unit.
 #[derive(Default)]
 struct UnitHistory {
-    /// Whether the first start in the unit was of `setup`. Each later start in
-    /// it is refused.
+    /// Whether the first start in the unit was of `setup`. The unit then counts
+    /// as that of `setup` typed alone, in which no stage starts (ADR-26).
     is_of_setup: bool,
     has_run: bool,
     has_brief: bool,
 }
 
 /// Returns the text of the refusal or the error that the start `s` has to get,
-/// or `None` where it gets a step. `number` is the number that it names, and
-/// `history` that of the unit with this number.
+/// or `None` where it gets a step or names an unknown unit. `number` is the
+/// number that it names, and `history` that of the unit with this number.
 fn expected_refusal(
     s: &DrawnStart,
     number: Option<u32>,
@@ -518,6 +523,7 @@ fn check_called_unit(
     };
     prop_assert_eq!(open(after, false), others);
 
+    // The event of the step names the version of each artifact on the disk.
     let named: Vec<_> = after
         .artifact_manifest
         .values()
@@ -560,7 +566,7 @@ fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
     }
     let mut left = WorkUnit { holder: None, ..u };
     // The next stage works from the brief, so a run without one leaves nothing
-    // to go on with.
+    // to go on with. A unit without a run still waits for replies.
     if h.has_run && !h.has_brief {
         left.lifecycle_state = WorkUnitLifecycleState::Archived;
         for r in &mut left.runs {
@@ -587,7 +593,8 @@ proptest! {
         // 3. A start without a step leaves every unit as it was.
         // 4. A start with a step changes the called unit and those that the
         //    session held before, and leaves every other one as it was.
-        // 5. We give a unit that the start made its drawn statuses.
+        // 5. We note what was done in the unit. Where a start of the test stage
+        //    made it, we also give it the drawn statuses.
         // 6. After the last start, a restart finds every unit as it was.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
@@ -666,7 +673,7 @@ proptest! {
                 .collect();
             prop_assert_eq!(after, expected);
 
-            // 5. give the statuses
+            // 5. note what was done
             let h = histories.entry(u.clone()).or_default();
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
@@ -722,6 +729,7 @@ async fn make_waiting_units(logs: &Arc<RunningLogs>) {
     )
     .await
     .unwrap();
+    // The start that made unit 2 let go of unit 1, so `x` takes it again.
     start("x", Some(1)).await;
     start("y", None).await;
     give_statuses(logs, &key_of("feed", 3), GivenStatuses::Reviewed).await;
@@ -821,8 +829,10 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
     assert!(outcome.is_err(), "{outcome:?}");
     assert_eq!(files_below(data), before);
 
-    // Windows takes the part of a file's name after a colon for a stream of
-    // the file, so only Unix has a file of this name.
+    // An artifact stops the start before the session lets go of its unit, so `y`
+    // calls in a unit that it does not hold. Windows takes the part of a file's
+    // name after a colon for a stream of the file, so only Unix has a file of
+    // this name.
     #[cfg(unix)]
     {
         let artifacts = work_unit_folder(data, &key_of("feed", 1)).join("artifacts");
@@ -842,14 +852,15 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         fs::remove_file(artifacts.join("a:b.md")).unwrap();
     }
 
+    // The queue still gives a call its turn after the panic and the errors.
     rt.block_on(DrawnStage::Test.start(&logs, "feed", "x", None))
         .unwrap();
     rt.block_on(join_all_tasks(logs.close()));
 }
 
-/// What has to be the same of a unit after a start that a crash cut short and
-/// that was run again. The ids of the runs are not in it, because each start
-/// gives a new run a new id.
+/// The part of a unit's state that a start leaves the same, whether or not a
+/// crash cut it short once. The ids of the runs are not in it, because each
+/// start gives a new run a new id.
 #[derive(Debug, PartialEq)]
 struct Outcome {
     holder: Option<AgentSessionKey>,
@@ -873,9 +884,9 @@ fn outcome_of(logs: &RunningLogs, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
 
 #[test]
 fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_disk() {
-    // The start leaves an unfinished seed and takes an archived unit with an
-    // open run of another stage, so it writes every event that a start in a
-    // named unit can write. It writes them into the two logs in a known order,
+    // The session holds a unit with an open run and no brief, and starts in an
+    // archived unit with an open run of another stage. So the start writes every
+    // event that a start in a named unit can write. It writes them into the two logs in a known order,
     // first all into the log of the unit that it leaves.
     //
     // 1. We make the two units and keep the files as they were before the
@@ -889,7 +900,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
     let units = [key_of("feed", 1), key_of("feed", 2)];
-    let start_again = |logs: &Arc<RunningLogs>| {
+    let start_in_second = |logs: &Arc<RunningLogs>| {
         rt.block_on(DrawnStage::Later.start(logs, "feed", "x", Some(2)))
             .unwrap();
         units.each_ref().map(|u| outcome_of(logs, &rt, u))
@@ -906,7 +917,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     let before = files_below(data);
 
     // 2. start
-    let expected = start_again(&logs);
+    let expected = start_in_second(&logs);
     rt.block_on(join_all_tasks(logs.close()));
     let added: Vec<(PathBuf, String)> = units
         .iter()
@@ -953,7 +964,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
             fs::write(path, bytes).unwrap();
         }
         let (logs, _panicked) = started(&rt, cut.path());
-        assert_eq!(start_again(&logs), expected, "{kept} lines kept");
+        assert_eq!(start_in_second(&logs), expected, "{kept} lines kept");
         rt.block_on(join_all_tasks(logs.close()));
     }
 }
@@ -969,7 +980,8 @@ fn count_kind(data: &Path, u: &WorkUnitKey, kind: &str) -> usize {
 
 #[test]
 fn starts_at_one_moment_begin_one_run_on_disk() {
-    // This test is an example, because the case is one order of calls.
+    // This test is an example, because its case is calls that overlap, and no
+    // drawn value changes it.
     //
     // 1. We make a unit without a run.
     // 2. Eight tasks start one stage in it at one moment, each with a session of
