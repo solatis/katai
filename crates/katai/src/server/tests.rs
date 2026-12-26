@@ -99,24 +99,11 @@ impl Serving {
 fn start_holds_the_data_folder_until_the_server_stops() {
     // One home goes through four starts, and the outcome of the second and
     // the third depends on the first still running.
-    //
-    // 1. We start a server and read its record, which names the address
-    //    that the listener bound. The settings name port 0, so an address
-    //    with port 0 shows that the record or the advertised URL took the
-    //    settings and not the listener.
-    // 2. We put half a line at the end of the root log, as a crash would,
-    //    and start a second server on the same home. It fails with
-    //    `AlreadyRunning` while the first one holds the lock, and leaves
-    //    the half line, because it reads no log without the lock.
-    // 3. We serve the first server, and a start while it serves fails with
-    //    `AlreadyRunning` too.
-    // 4. We stop it with an outcome that is an error, as
-    //    `tokio::signal::ctrl_c` returns where it cannot set up its handler,
-    //    and the run returns that error.
-    // 5. We add `public_url` to the settings, and a last start on the same
-    //    home succeeds and gives that URL as its address.
 
-    // 1. start and read the record
+    // The first start writes its record, which names the address that the
+    // listener bound. The settings name port 0, so an address with port 0
+    // shows that the record or the advertised URL took the settings and not
+    // the listener.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let first = start(&f).unwrap();
     let bound = first.listener.local_addr().unwrap();
@@ -131,9 +118,9 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert_eq!(first.advertised_url, format!("http://{bound}"));
     assert!(first.warnings.is_empty(), "{:?}", first.warnings);
 
-    // 2. refuse a second start
-    // The first start made the root log, which holds no event, so after
-    // the append it holds only the half line.
+    // The root log gets half a line at its end, as a crash would leave one.
+    // The first start made the root log, which holds no event, so after the
+    // append it holds only the half line.
     let root_log = root_log_path(f.data_folder());
     let half_a_line = b"{\"id\":\"01a2553e-29b8";
     fs::OpenOptions::new()
@@ -142,17 +129,23 @@ fn start_holds_the_data_folder_until_the_server_stops() {
         .unwrap()
         .write_all(half_a_line)
         .unwrap();
+    // A second start on the same home fails with `AlreadyRunning` while the
+    // first one holds the lock. It leaves the half line, because it reads
+    // no log without the lock.
     assert!(matches!(
         start(&f),
         Err(StartError::AlreadyRunning { data_folder }) if &data_folder == f.data_folder()
     ));
     assert_eq!(fs::read(&root_log).unwrap(), half_a_line);
 
-    // 3. refuse a start while it serves
+    // The first server serves, and a start while it serves fails with
+    // `AlreadyRunning` too.
     let serving = serve_in_background(first);
     assert!(matches!(start(&f), Err(StartError::AlreadyRunning { .. })));
 
-    // 4. stop with an error
+    // The stop of the first server resolves to an error, as
+    // `tokio::signal::ctrl_c` does where it cannot set up its handler, and
+    // the run returns that error.
     let refused = io::Error::from(io::ErrorKind::Unsupported);
     let ended = serving.stop(Err(refused));
     assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
@@ -161,7 +154,8 @@ fn start_holds_the_data_folder_until_the_server_stops() {
         "{ended:?}"
     );
 
-    // 5. start again with a public URL
+    // The settings get a `public_url`, and a last start on the same home
+    // succeeds and gives that URL as its address.
     let url = "https://katai.example/";
     fs::write(
         f.user_settings_file(),
