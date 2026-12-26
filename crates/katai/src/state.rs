@@ -561,9 +561,7 @@ pub fn claim_work_unit<'a>(
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
     repository: &str,
 ) -> Result<WorkUnitKey, StateError> {
-    // The claim also returns the folder that it made, which `work_unit_folder`
-    // gives again from the key.
-    let (number, _) = claim_work_unit_folder(
+    let number = claim_work_unit_folder(
         &work_units_folder(data_folder, repository),
         next_work_unit_number(known, repository),
     )

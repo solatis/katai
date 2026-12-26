@@ -602,11 +602,12 @@ proptest! {
         prop_assert_eq!(paths_in(&data), Vec::<PathBuf>::new());
         let mut root = read_and_open(&root_log_path(&data), RootLog).unwrap().1;
         let claimed = claim_work_unit_folder(&work_units_folder(&data, &u.repository), u.number).unwrap();
+        prop_assert_eq!(claimed, u.number);
         // The claim made the unit's folder below `work_units_folder`, and
         // the open looks for the log below `work_unit_folder`. The two
         // functions have to give one path, or the open finds no folder.
         let folder = work_unit_folder(&data, &u);
-        prop_assert_eq!(claimed, (u.number, folder.clone()));
+        prop_assert!(folder.is_dir(), "{folder:?}");
         // Nobody claimed the next unit of the repository. `work_units/` is
         // there since the claim, so only that unit's own folder is missing.
         // The open does not make that folder either, so it fails, and

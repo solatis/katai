@@ -325,12 +325,11 @@ proptest::proptest! {
 fn claim_work_unit_folder_makes_work_units_and_skips_a_taken_number_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let work_units = tmp.path().join("work_units");
-    let (n, folder) = claim_work_unit_folder(&work_units, 1).unwrap();
-    assert_eq!((n, folder.clone()), (1, work_units.join("0001")));
-    assert!(folder.is_dir());
+    assert_eq!(claim_work_unit_folder(&work_units, 1).unwrap(), 1);
+    assert!(work_units.join("0001").is_dir());
     // Unit 1 is taken now, so a claim from 1 takes 2.
-    let (n, folder) = claim_work_unit_folder(&work_units, 1).unwrap();
-    assert_eq!((n, folder), (2, work_units.join("0002")));
+    assert_eq!(claim_work_unit_folder(&work_units, 1).unwrap(), 2);
+    assert!(work_units.join("0002").is_dir());
 }
 
 /// Draws a few repository names, each with a few unit numbers. A number

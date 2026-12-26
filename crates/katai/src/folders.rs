@@ -726,10 +726,11 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 
 /// Takes the first free unit number from `from` on, by making its folder
 /// below `work_units`, which it makes first where it is missing, and returns
-/// the number and the folder. A caller passes the number after the highest
-/// it knows (ADR-24). A folder can still exist from that number on, where an
-/// earlier claim made it and the caller did not learn of it, as after a
-/// crash, so the claim steps past each folder that exists.
+/// the number. The folder has the name that `work_unit_folder_name` gives
+/// the number. A caller passes the number after the highest it knows
+/// (ADR-24). A folder can still exist from that number on, where an earlier
+/// claim made it and the caller did not learn of it, as after a crash, so
+/// the claim steps past each folder that exists.
 ///
 /// Fails with `Io` where `work_units` or the unit's folder cannot be made,
 /// other than because the folder exists (`doing` is `MakeFolder`), and
@@ -742,10 +743,7 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 ///
 /// Panics where every number from `from` up to `u32::MAX` has a folder. The
 /// numbers start at 1, and no repository holds four billion units.
-pub fn claim_work_unit_folder(
-    work_units: &Path,
-    from: u32,
-) -> Result<(u32, PathBuf), FoldersError> {
+pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, FoldersError> {
     // The first unit of a repository finds no `work_units/` and no folder
     // of the repository. The unit's first event rests on both, so they
     // must survive a crash with it.
@@ -759,7 +757,7 @@ pub fn claim_work_unit_folder(
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
                 sync_folder(work_units).map_err(io_error(Operation::SyncParentFolder, &folder))?;
-                return Ok((n, folder));
+                return Ok(n);
             }
             // A folder that exists means its number is taken. `create_dir`
             // fails for the second of two writers that make the same folder,
