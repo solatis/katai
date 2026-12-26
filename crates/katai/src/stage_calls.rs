@@ -425,10 +425,9 @@ fn read_current_step<'a, S: StageDefinition>(
     unit: &WorkUnit,
 ) -> Result<ReadStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
-    // Temporary: the content is made from the repository state of `c`, so it
-    // differs from what the step printed before where the repository changed
-    // meanwhile. Once `StepInvoked` holds the repository state, that one takes
-    // its place (ADR-5).
+    // The content is made from the repository state of `c`, because the event
+    // of the step holds none, which departs from ADR-5. So it differs from
+    // what the step printed before where the repository changed meanwhile.
     let content = step_content(step, &context_of(c, &state, Some(unit)));
     Ok(ReadStep {
         recorded,
