@@ -97,6 +97,90 @@ impl From<WorkUnitReleased> for Event {
     }
 }
 
+/// The unit was given up: by the owner, or by the program where a run ended
+/// without work. It keeps everything that it holds (ADR-11).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkUnitArchived {}
+
+impl KindVersion for WorkUnitArchived {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for WorkUnitArchived {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl Kind for WorkUnitArchived {
+    const NAME: &'static str = "work_unit_archived";
+    type Log = WorkUnitLog;
+}
+
+impl From<WorkUnitArchived> for Event {
+    fn from(k: WorkUnitArchived) -> Self {
+        Self::WorkUnitArchived(k)
+    }
+}
+
+/// An archived unit is in flight again (ADR-11).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkUnitRestored {}
+
+impl KindVersion for WorkUnitRestored {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for WorkUnitRestored {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl Kind for WorkUnitRestored {
+    const NAME: &'static str = "work_unit_restored";
+    type Log = WorkUnitLog;
+}
+
+impl From<WorkUnitRestored> for Event {
+    fn from(k: WorkUnitRestored) -> Self {
+        Self::WorkUnitRestored(k)
+    }
+}
+
+/// The last stage of the unit printed its last step, and the unit waits for no
+/// stage any more: every work item is merged and the lessons are recorded. A
+/// finished unit is no archived one, which was given up (ADR-11).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkUnitFinished {}
+
+impl KindVersion for WorkUnitFinished {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for WorkUnitFinished {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl Kind for WorkUnitFinished {
+    const NAME: &'static str = "work_unit_finished";
+    type Log = WorkUnitLog;
+}
+
+impl From<WorkUnitFinished> for Event {
+    fn from(k: WorkUnitFinished) -> Self {
+        Self::WorkUnitFinished(k)
+    }
+}
+
 /// Draws a `WorkUnitStarted` event, which has one value.
 #[cfg(test)]
 pub fn drawn_work_unit_started() -> impl proptest::strategy::Strategy<Value = WorkUnitStarted> {
@@ -115,4 +199,22 @@ pub fn drawn_work_unit_acquired() -> impl proptest::strategy::Strategy<Value = W
 pub fn drawn_work_unit_released() -> impl proptest::strategy::Strategy<Value = WorkUnitReleased> {
     use proptest::prelude::*;
     super::tests::an_agent().prop_map(|a| WorkUnitReleased { holder: a.key() })
+}
+
+/// Draws a `WorkUnitArchived` event, which has one value.
+#[cfg(test)]
+pub fn drawn_work_unit_archived() -> impl proptest::strategy::Strategy<Value = WorkUnitArchived> {
+    proptest::strategy::Just(WorkUnitArchived {})
+}
+
+/// Draws a `WorkUnitRestored` event, which has one value.
+#[cfg(test)]
+pub fn drawn_work_unit_restored() -> impl proptest::strategy::Strategy<Value = WorkUnitRestored> {
+    proptest::strategy::Just(WorkUnitRestored {})
+}
+
+/// Draws a `WorkUnitFinished` event, which has one value.
+#[cfg(test)]
+pub fn drawn_work_unit_finished() -> impl proptest::strategy::Strategy<Value = WorkUnitFinished> {
+    proptest::strategy::Just(WorkUnitFinished {})
 }

@@ -7,8 +7,8 @@
 use super::*;
 use crate::event::tests::{
     FOLDER_PATH_PATTERN, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
-    drawn_root_event, drawn_run_ended, drawn_step_invoked, drawn_work_item_status,
-    drawn_work_unit_started, work_unit_of_feed,
+    drawn_lifecycle_event, drawn_root_event, drawn_run_ended, drawn_step_invoked,
+    drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
 };
 use crate::event::{
     AgentSession, FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
@@ -71,6 +71,9 @@ fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
             Event::WorkUnitStarted(_)
             | Event::WorkUnitAcquired(_)
             | Event::WorkUnitReleased(_)
+            | Event::WorkUnitArchived(_)
+            | Event::WorkUnitRestored(_)
+            | Event::WorkUnitFinished(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_) => unreachable!("a root event is no event of a unit's log"),
@@ -156,6 +159,9 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
         Event::WorkUnitStarted(_)
         | Event::WorkUnitAcquired(_)
         | Event::WorkUnitReleased(_)
+        | Event::WorkUnitArchived(_)
+        | Event::WorkUnitRestored(_)
+        | Event::WorkUnitFinished(_)
         | Event::RunStarted(_)
         | Event::StepInvoked(_)
         | Event::RunEnded(_) => unreachable!("a stream of a checkout holds only repositories seen"),
@@ -500,9 +506,11 @@ fn check_statuses<S: Copy + fmt::Debug + PartialEq>(
     Ok(())
 }
 
-/// How many events of the unit's holder a drawn history has at most. The
-/// number is picked and not measured.
+/// How many events of the unit's holder a drawn history has at most. This
+/// bound and the next one are picked and not measured.
 const MAX_HOLDER_EVENTS: usize = 12;
+/// How many events of the unit's lifecycle a drawn history has at most.
+const MAX_LIFECYCLE_EVENTS: usize = 6;
 /// The sessions that take a drawn unit and let go of it, each as its agent's
 /// name and its id. Two share the agent and two share the id, so a comparison
 /// of only one of the two takes one session for another.
@@ -530,9 +538,20 @@ fn drawn_holder_event() -> impl Strategy<Value = (Event, SessionKey)> {
     )
 }
 
+/// Returns the state that `e` puts its unit into, or `None` for an event of
+/// another kind than those of the lifecycle.
+pub(crate) fn lifecycle_state_of(e: &Event) -> Option<WorkUnitLifecycleState> {
+    match e {
+        Event::WorkUnitArchived(_) => Some(WorkUnitLifecycleState::Archived),
+        Event::WorkUnitRestored(_) => Some(WorkUnitLifecycleState::InFlight),
+        Event::WorkUnitFinished(_) => Some(WorkUnitLifecycleState::Finished),
+        _ => None,
+    }
+}
+
 proptest! {
     #[test]
-    fn a_unit_keeps_its_latest_work_items_and_holder_and_every_status_with_its_time(
+    fn a_unit_keeps_its_latest_work_items_holder_and_lifecycle_and_every_status_with_its_time(
         lists in prop::collection::vec(drawn_list_of_known_slugs(), 1..=MAX_LISTS),
         // Each step comes with its run, the first or the second one of the
         // unit or one that the unit does not have, and with the list that a
@@ -547,6 +566,10 @@ proptest! {
         ),
         (opens, ends) in any::<(Index, Index)>(),
         holder_events in prop::collection::vec(drawn_holder_event(), 0..=MAX_HOLDER_EVENTS),
+        lifecycle_events in prop::collection::vec(
+            drawn_lifecycle_event(),
+            0..=MAX_LIFECYCLE_EVENTS,
+        ),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test applies the events of a drawn history one by one, and
@@ -556,13 +579,14 @@ proptest! {
         //    does not end. The second one starts and ends at drawn places,
         //    so steps of two runs, and steps of an ended run, change the
         //    same unit. A step before the start of its run is one of a run
-        //    that the unit does not have. The events of the holder come at
-        //    drawn places between those of the runs.
+        //    that the unit does not have. The events of the holder and of the
+        //    lifecycle come at drawn places between those of the runs.
         // 2. We start the unit, which has no work item, no status and no
-        //    holder.
+        //    holder, and is in flight.
         // 3. We apply each event. Only a step of a run that has started
         //    changes the work items and the statuses, and only by what it
-        //    carries. Only an event of the holder changes the holder.
+        //    carries. Only an event of the holder changes the holder, and
+        //    only one of the lifecycle changes the lifecycle state.
         let u = work_unit_of_feed(1);
 
         // 1. build the events
@@ -613,7 +637,11 @@ proptest! {
                 e
             })
             .collect();
-        let events = interleaved(vec![events, holder_events], &picks);
+        let lifecycle_events = lifecycle_events
+            .into_iter()
+            .map(|e| recorded_of(&u, e))
+            .collect();
+        let events = interleaved(vec![events, holder_events, lifecycle_events], &picks);
 
         // 2. start the unit
         let start = a_work_unit_started(&u, Vec::new());
@@ -621,6 +649,7 @@ proptest! {
         prop_assert!(unit.work_items.is_empty());
         prop_assert!(unit.brief_statuses.is_empty() && unit.lessons_statuses.is_empty());
         prop_assert_eq!(&unit.holder, &None);
+        prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
 
         // 3. apply each event
         let mut runs = Vec::new();
@@ -663,6 +692,8 @@ proptest! {
                 _ => unit.holder.as_ref(),
             };
             prop_assert_eq!(after.holder.as_ref(), holder);
+            let lifecycle_state = lifecycle_state_of(&e.event).unwrap_or(unit.lifecycle_state);
+            prop_assert_eq!(after.lifecycle_state, lifecycle_state);
             unit = after;
         }
     }

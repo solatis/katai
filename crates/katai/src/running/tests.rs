@@ -999,7 +999,10 @@ async fn append_run_event(logs: &RunningLogs, u: &WorkUnitKey, e: Event) -> Reco
         Event::RepositorySeen(_)
         | Event::WorkUnitStarted(_)
         | Event::WorkUnitAcquired(_)
-        | Event::WorkUnitReleased(_) => {
+        | Event::WorkUnitReleased(_)
+        | Event::WorkUnitArchived(_)
+        | Event::WorkUnitRestored(_)
+        | Event::WorkUnitFinished(_) => {
             unreachable!("a drawn run holds only events of a run")
         }
     };

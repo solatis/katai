@@ -91,6 +91,17 @@ pub struct WorkItemState {
     pub statuses: Vec<TimedStatus<WorkItemStatus>>,
 }
 
+/// Where a unit stands as a whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkUnitLifecycleState {
+    /// Work on it goes on or waits. A unit begins here.
+    InFlight,
+    /// It was given up, and can be taken back.
+    Archived,
+    /// Its work is done, as the event `WorkUnitFinished` says.
+    Finished,
+}
+
 /// A unit whose log holds the event that started it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkUnit {
@@ -98,6 +109,8 @@ pub struct WorkUnit {
     pub start_event_id: EventId,
     /// The session that holds the unit, or `None` where none does.
     pub holder: Option<SessionKey>,
+    /// Whether the unit is in flight, archived or finished.
+    pub lifecycle_state: WorkUnitLifecycleState,
     /// The unit's runs, in the order in which the log started them.
     pub runs: Vec<Run>,
     /// The work items of the latest event that lists them, in landing
@@ -247,6 +260,14 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
 }
 
+/// Puts the unit of `s` into the state `l`. It changes nothing where the log
+/// holds no event that started the unit.
+fn set_lifecycle_state(s: &mut Option<WorkUnit>, l: WorkUnitLifecycleState) {
+    if let Some(u) = s {
+        u.lifecycle_state = l;
+    }
+}
+
 /// The repositories that the root log names, in the order of their first
 /// lines. No answer depends on that order.
 pub type Repositories = Vec<Repository>;
@@ -317,6 +338,9 @@ impl Folds for RootLog {
             Event::WorkUnitStarted(_)
             | Event::WorkUnitAcquired(_)
             | Event::WorkUnitReleased(_)
+            | Event::WorkUnitArchived(_)
+            | Event::WorkUnitRestored(_)
+            | Event::WorkUnitFinished(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_) => {}
@@ -345,6 +369,7 @@ impl Folds for WorkUnitLog {
                 return s.or(Some(WorkUnit {
                     start_event_id: e.id,
                     holder: None,
+                    lifecycle_state: WorkUnitLifecycleState::InFlight,
                     runs: Vec::new(),
                     work_items: Vec::new(),
                     brief_statuses: Vec::new(),
@@ -368,6 +393,18 @@ impl Folds for WorkUnitLog {
                 {
                     u.holder = None;
                 }
+            }
+            // The latest of the three lifecycle events counts, whatever the
+            // unit was before it. The command that writes one checks whether
+            // the unit may change so, and the fold does not.
+            Event::WorkUnitArchived(_) => {
+                set_lifecycle_state(&mut s, WorkUnitLifecycleState::Archived);
+            }
+            Event::WorkUnitRestored(_) => {
+                set_lifecycle_state(&mut s, WorkUnitLifecycleState::InFlight);
+            }
+            Event::WorkUnitFinished(_) => {
+                set_lifecycle_state(&mut s, WorkUnitLifecycleState::Finished);
             }
             Event::RunStarted(r) => {
                 // The event of the unit's start is the first that a unit's

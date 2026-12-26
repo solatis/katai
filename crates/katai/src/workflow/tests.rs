@@ -4,7 +4,7 @@
 use super::*;
 use crate::event::EventId;
 use crate::event::tests::{WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_items};
-use crate::state::{Run, TimedStatus};
+use crate::state::{Run, TimedStatus, WorkUnitLifecycleState};
 use jiff::Timestamp;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -91,6 +91,7 @@ fn work_unit(
     WorkUnit {
         start_event_id: EventId::at(Timestamp::UNIX_EPOCH),
         holder: None,
+        lifecycle_state: WorkUnitLifecycleState::InFlight,
         runs,
         work_items,
         brief_statuses: timed(brief),

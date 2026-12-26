@@ -12,7 +12,10 @@ pub(crate) use super::work_item::{
     WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_status, drawn_work_items,
 };
 pub(crate) use super::work_unit::drawn_work_unit_started;
-use super::work_unit::{drawn_work_unit_acquired, drawn_work_unit_released};
+use super::work_unit::{
+    drawn_work_unit_acquired, drawn_work_unit_archived, drawn_work_unit_finished,
+    drawn_work_unit_released, drawn_work_unit_restored,
+};
 use super::*;
 use crate::folders::MainCheckoutPath;
 use crate::slug::Slug;
@@ -181,12 +184,23 @@ pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_repository_seen().prop_map(Event::from)]
 }
 
-/// Draws an event of a unit's log, with one line per kind as well.
+/// Draws an event that changes the lifecycle state of a unit.
+pub(crate) fn drawn_lifecycle_event() -> impl Strategy<Value = Event> {
+    prop_oneof![
+        drawn_work_unit_archived().prop_map(Event::from),
+        drawn_work_unit_restored().prop_map(Event::from),
+        drawn_work_unit_finished().prop_map(Event::from),
+    ]
+}
+
+/// Draws an event of a unit's log. The choice has one line per kind too, or
+/// one for a few kinds that a generator of their own draws.
 pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         drawn_work_unit_started().prop_map(Event::from),
         drawn_work_unit_acquired().prop_map(Event::from),
         drawn_work_unit_released().prop_map(Event::from),
+        drawn_lifecycle_event(),
         drawn_run_started().prop_map(Event::from),
         drawn_step_invoked().prop_map(Event::from),
         drawn_run_ended().prop_map(Event::from),
@@ -836,9 +850,9 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
     ]
 }
 
-/// Returns an event of each kind about the holder of a unit, with the same two
-/// parts of its line as `lines_of_a_run`.
-fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 2] {
+/// Returns an event of each kind about the holder or the lifecycle of a unit,
+/// with the same two parts of its line as `lines_of_a_run`.
+fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
     let holder = SessionKey {
         name: "claude-code".to_owned(),
         session: "32a20500".to_owned(),
@@ -856,6 +870,9 @@ fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 2] {
             "work_unit_released",
             r#"{"holder":{"name":"claude-code","session":"32a20500"}}"#,
         ),
+        (WorkUnitArchived {}.into(), "work_unit_archived", "{}"),
+        (WorkUnitRestored {}.into(), "work_unit_restored", "{}"),
+        (WorkUnitFinished {}.into(), "work_unit_finished", "{}"),
     ]
 }
 

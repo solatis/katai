@@ -29,7 +29,10 @@ pub(crate) mod tests;
 pub use repository::RepositorySeen;
 pub use run::{RunEnded, RunId, RunStarted, StepInvoked};
 pub use work_item::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
-pub use work_unit::{WorkUnitAcquired, WorkUnitReleased, WorkUnitStarted};
+pub use work_unit::{
+    WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
+    WorkUnitStarted,
+};
 
 /// Why a UUID is no id of an event.
 #[derive(Debug)]
@@ -532,6 +535,9 @@ pub enum Event {
     WorkUnitStarted(WorkUnitStarted),
     WorkUnitAcquired(WorkUnitAcquired),
     WorkUnitReleased(WorkUnitReleased),
+    WorkUnitArchived(WorkUnitArchived),
+    WorkUnitRestored(WorkUnitRestored),
+    WorkUnitFinished(WorkUnitFinished),
     RunStarted(RunStarted),
     StepInvoked(StepInvoked),
     RunEnded(RunEnded),
@@ -750,6 +756,9 @@ impl Event {
             WorkUnitStarted::NAME => read_kind::<WorkUnitStarted>(which, v, data),
             WorkUnitAcquired::NAME => read_kind::<WorkUnitAcquired>(which, v, data),
             WorkUnitReleased::NAME => read_kind::<WorkUnitReleased>(which, v, data),
+            WorkUnitArchived::NAME => read_kind::<WorkUnitArchived>(which, v, data),
+            WorkUnitRestored::NAME => read_kind::<WorkUnitRestored>(which, v, data),
+            WorkUnitFinished::NAME => read_kind::<WorkUnitFinished>(which, v, data),
             RunStarted::NAME => read_kind::<RunStarted>(which, v, data),
             StepInvoked::NAME => read_kind::<StepInvoked>(which, v, data),
             RunEnded::NAME => read_kind::<RunEnded>(which, v, data),
@@ -860,6 +869,9 @@ impl RecordedEvent {
             Event::WorkUnitStarted(k) => line_of(self, k),
             Event::WorkUnitAcquired(k) => line_of(self, k),
             Event::WorkUnitReleased(k) => line_of(self, k),
+            Event::WorkUnitArchived(k) => line_of(self, k),
+            Event::WorkUnitRestored(k) => line_of(self, k),
+            Event::WorkUnitFinished(k) => line_of(self, k),
             Event::RunStarted(k) => line_of(self, k),
             Event::StepInvoked(k) => line_of(self, k),
             Event::RunEnded(k) => line_of(self, k),
