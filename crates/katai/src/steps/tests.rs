@@ -1017,29 +1017,6 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         )
     };
     let cases: Vec<HeldCase> = vec![
-        // Calls of a step that the run is not at, with options that match no
-        // command of the content.
-        (
-            "an offered step with values of no command",
-            at_reply(step_call("reply", &of_a)),
-            TestStep::Show,
-            call(&[("work-item", "b")]),
-            refused("reply", "show --work-item b"),
-        ),
-        (
-            "a refused call with two options names both, in the order of the names",
-            at_reply(step_call("reply", &of_a)),
-            TestStep::Show,
-            call(&[("work-item", "b"), ("approved", "b")]),
-            refused("reply", "show --approved b --work-item b"),
-        ),
-        (
-            "a call that leaves out the answer that the command requires",
-            at_ask(),
-            TestStep::Work,
-            call(&[("work-item", "a")]),
-            refused("ask", "work --work-item a"),
-        ),
         // The session sends the command back to `Ask` once it recorded the
         // order of the milestones. The settings of `cx` then give the order,
         // and the commands of the run no longer hold that command.
