@@ -66,8 +66,8 @@ impl From<WorkUnitAcquired> for Event {
     }
 }
 
-/// The holder let go of the unit, because it took another one. The unit has no
-/// holder from this event on (ADR-22).
+/// A session let go of the unit, because it took another one. The unit then has
+/// no holder, unless another session took it before this event (ADR-22).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitReleased {
@@ -152,9 +152,10 @@ impl From<WorkUnitRestored> for Event {
     }
 }
 
-/// The last stage of the unit printed its last step, and the unit waits for no
-/// stage any more: every work item is merged and the lessons are recorded. A
-/// finished unit is no archived one, which was given up (ADR-11).
+/// The last stage of the unit printed its last step, and at that moment every
+/// work item was merged and the lessons were recorded. The unit stays finished
+/// where a later event sets a status back. A finished unit is no archived one,
+/// which was given up (ADR-11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitFinished {}
