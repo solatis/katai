@@ -1,5 +1,3 @@
-//! The tests of the folders.
-
 use super::*;
 use proptest::strategy::Strategy;
 use std::collections::{BTreeMap, BTreeSet};
