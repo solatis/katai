@@ -139,6 +139,10 @@ pub struct UnfinishedRun {
 /// would then copy every run and every artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkUnitSummary {
+    /// The session that holds the unit, or `None` where none does.
+    pub holder: Option<SessionKey>,
+    /// Whether the unit is in flight, archived or finished.
+    pub lifecycle_state: WorkUnitLifecycleState,
     /// The work items in landing order, each with its latest status.
     pub work_items: Vec<WorkItem>,
     /// The latest status of the brief, or `None` where no event gave one. The
@@ -170,6 +174,8 @@ impl WorkUnit {
     /// Returns what a list shows of the unit.
     pub fn summary(&self) -> WorkUnitSummary {
         WorkUnitSummary {
+            holder: self.holder.clone(),
+            lifecycle_state: self.lifecycle_state,
             work_items: self
                 .work_items
                 .iter()

@@ -12,9 +12,13 @@ use crate::checkout::tests::{add_worktree, make_repository, run_git};
 #[cfg(unix)]
 use crate::event::FilePath;
 use crate::event::tests::{
-    a_recorded, a_resolved_path, checkout_path_of, drawn_step_invoked, work_unit_of_feed,
+    a_recorded, a_resolved_path, an_agent, checkout_path_of, drawn_lifecycle_event,
+    drawn_step_invoked, work_unit_of_feed,
 };
-use crate::event::{Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted};
+use crate::event::{
+    Event, FileRef, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitAcquired, WorkUnitReleased,
+    WorkUnitStarted,
+};
 use crate::folders::{root_log_path, work_unit_folder};
 use crate::programs::Git;
 #[cfg(unix)]
@@ -22,9 +26,10 @@ use crate::state::tests::HALF_A_LINE;
 use crate::state::tests::{
     CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_spelling_of, a_work_unit_started,
     drawn_paths, drawn_repository_streams, drawn_runs, drawn_work_unit_streams, first_seen,
-    interleaved, origin_of, repositories_of, sorted_by_path, started_ids, work_units_of, write_log,
+    interleaved, lifecycle_state_of, origin_of, repositories_of, sorted_by_path, started_ids,
+    work_units_of, write_log,
 };
-use crate::state::{UnfinishedRun, WorkUnit, WorkUnitQuery, load_logs};
+use crate::state::{UnfinishedRun, WorkUnit, WorkUnitLifecycleState, WorkUnitQuery, load_logs};
 use jiff::{SignedDuration, Timestamp};
 use messages::{Panicked, join_all_tasks};
 use proptest::prelude::*;
@@ -987,23 +992,22 @@ proptest! {
     }
 }
 
-/// Appends `e`, an event of a run, to the unit `u` of `logs`, and returns
-/// the recorded event.
-async fn append_run_event(logs: &RunningLogs, u: &WorkUnitKey, e: Event) -> RecordedEvent {
-    // The append takes a kind and no `Event`, so each kind of a run is
-    // appended as its own type.
+/// Appends `e` to the unit `u` of `logs`, and returns the recorded event. `e`
+/// is any event of a unit's log but the one that starts the unit.
+async fn append_event(logs: &RunningLogs, u: &WorkUnitKey, e: Event) -> RecordedEvent {
+    // The append takes a kind and no `Event`, so each kind is appended as its
+    // own type.
     let appended = match e {
         Event::RunStarted(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
         Event::StepInvoked(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
         Event::RunEnded(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::RepositorySeen(_)
-        | Event::WorkUnitStarted(_)
-        | Event::WorkUnitAcquired(_)
-        | Event::WorkUnitReleased(_)
-        | Event::WorkUnitArchived(_)
-        | Event::WorkUnitRestored(_)
-        | Event::WorkUnitFinished(_) => {
-            unreachable!("a drawn run holds only events of a run")
+        Event::WorkUnitAcquired(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::WorkUnitReleased(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::WorkUnitArchived(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::WorkUnitRestored(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::WorkUnitFinished(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::RepositorySeen(_) | Event::WorkUnitStarted(_) => {
+            unreachable!("no test appends a repository or a second start of a unit here")
         }
     };
     appended.unwrap()
@@ -1031,6 +1035,8 @@ fn summary_after_step(before: &WorkUnitSummary, s: &StepInvoked) -> WorkUnitSumm
             stage: s.stage.clone(),
             current_step: Some(s.step.clone()),
         }),
+        // A step changes neither the holder nor the lifecycle state.
+        ..before.clone()
     }
 }
 
@@ -1043,6 +1049,12 @@ proptest! {
             prop::collection::vec(drawn_step_invoked(), 0..=MAX_LISTED_STEPS),
             LISTED_REPOSITORIES.len(),
         ),
+        // For each unit the session that takes it, the lifecycle event that
+        // follows, and whether the session then lets go of the unit.
+        unit_changes in prop::collection::vec(
+            (an_agent(), drawn_lifecycle_event(), any::<bool>()),
+            LISTED_REPOSITORIES.len(),
+        ),
         // One step for each unit after the restart.
         later_steps in prop::collection::vec(drawn_step_invoked(), LISTED_REPOSITORIES.len()),
         checkout in a_resolved_path(),
@@ -1053,7 +1065,9 @@ proptest! {
         // 1. We start a unit for each entry of `LISTED_REPOSITORIES`, start a
         //    run in it and append its drawn steps. The drawn steps name a run
         //    that does not exist and any stage, so each gets the id and the
-        //    stage of the unit's run.
+        //    stage of the unit's run. Then a session takes the unit, a
+        //    lifecycle event follows, and some sessions let go again. So the
+        //    lists also show a unit that has a holder and is not in flight.
         // 2. We stop the server and start it again on the same files. The
         //    lists are the same.
         // 3. We append one more step to each unit, which the start loaded,
@@ -1063,13 +1077,16 @@ proptest! {
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
 
-        // 1. start the units and append their steps
+        // 1. start the units and append their events
         let mut expected = BTreeMap::new();
         let mut run_ids = Vec::new();
-        for (name, steps) in LISTED_REPOSITORIES.into_iter().zip(steps_by_unit) {
+        let drawn = steps_by_unit.into_iter().zip(unit_changes);
+        for (name, (steps, changes)) in LISTED_REPOSITORIES.into_iter().zip(drawn) {
             let first = rt.block_on(logs.start_work_unit(name, an_origin())).unwrap();
             let u = first.meta.work_unit.unwrap();
             let mut summary = WorkUnitSummary {
+                holder: None,
+                lifecycle_state: WorkUnitLifecycleState::InFlight,
                 work_items: Vec::new(),
                 brief_status: None,
                 lessons_status: None,
@@ -1079,7 +1096,7 @@ proptest! {
             check_lists(&rt, &logs, &expected, Result::unwrap)?;
 
             let run = RunStarted { stage: "plan".to_owned(), checkout: checkout.clone() };
-            let run_started = rt.block_on(append_run_event(&logs, &u, run.into()));
+            let run_started = rt.block_on(append_event(&logs, &u, run.into()));
             let id = RunId::started_by(&run_started).expect("the event starts a run");
             run_ids.push((u.clone(), id));
             summary.unfinished_run = Some(UnfinishedRun {
@@ -1092,8 +1109,30 @@ proptest! {
             for s in steps {
                 let s = StepInvoked { run: id, stage: "plan".to_owned(), ..s };
                 summary = summary_after_step(&summary, &s);
-                rt.block_on(append_run_event(&logs, &u, s.into()));
+                rt.block_on(append_event(&logs, &u, s.into()));
                 expected.insert(u.clone(), summary.clone());
+                check_lists(&rt, &logs, &expected, Result::unwrap)?;
+            }
+
+            let (agent, lifecycle_event, releases) = changes;
+            let holder = agent.key();
+            let held = WorkUnitSummary { holder: Some(holder.clone()), ..summary };
+            let moved = WorkUnitSummary {
+                lifecycle_state: lifecycle_state_of(&lifecycle_event).unwrap(),
+                ..held.clone()
+            };
+            let let_go = WorkUnitSummary { holder: None, ..moved.clone() };
+            // Each event comes with the summary that the lists show after it.
+            let mut changes = vec![
+                (WorkUnitAcquired { holder: holder.clone() }.into(), held),
+                (lifecycle_event, moved),
+            ];
+            if releases {
+                changes.push((WorkUnitReleased { holder }.into(), let_go));
+            }
+            for (e, summary) in changes {
+                rt.block_on(append_event(&logs, &u, e));
+                expected.insert(u.clone(), summary);
                 check_lists(&rt, &logs, &expected, Result::unwrap)?;
             }
         }
@@ -1107,7 +1146,7 @@ proptest! {
         for ((u, id), s) in run_ids.into_iter().zip(later_steps) {
             let s = StepInvoked { run: id, stage: "plan".to_owned(), ..s };
             let summary = summary_after_step(&expected[&u], &s);
-            rt.block_on(append_run_event(&logs, &u, s.into()));
+            rt.block_on(append_event(&logs, &u, s.into()));
             expected.insert(u, summary);
             check_lists(&rt, &logs, &expected, Result::unwrap)?;
         }
@@ -1422,10 +1461,10 @@ proptest! {
         };
         let mut expected = Vec::new();
         for r in &earlier_runs {
-            let started = rt.block_on(append_run_event(&logs, &u, r.started.clone().into()));
+            let started = rt.block_on(append_event(&logs, &u, r.started.clone().into()));
             let id = RunId::started_by(&started).expect("the event starts a run");
             for e in r.events_after_start(id) {
-                rt.block_on(append_run_event(&logs, &u, e));
+                rt.block_on(append_event(&logs, &u, e));
             }
             expected.push(r.run(id));
         }
@@ -1442,7 +1481,7 @@ proptest! {
                 stage: stage.to_owned(),
                 checkout: serde_json::from_value("/src/a".into()).unwrap(),
             };
-            let started = rt.block_on(append_run_event(&logs, &u, start.into()));
+            let started = rt.block_on(append_event(&logs, &u, start.into()));
             RunId::started_by(&started).expect("the event starts a run")
         });
         for path in ["messages/m.md", "drafts/d.md"] {
