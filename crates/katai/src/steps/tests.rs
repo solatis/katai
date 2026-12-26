@@ -83,15 +83,24 @@ fn shown_step() -> impl Strategy<Value = Slug> {
         .prop_map(|n| Slug::parse(n).expect("a step's name is a slug"))
 }
 
-/// Returns a value per work item that pairs each work item of `work_items`
-/// with the draw at its position. A work item whose draw is `None` gets no
-/// value, and a draw beyond the last work item is dropped.
-fn per_work_item<T: Token>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkItem<T> {
+/// Pairs each work item of `work_items` with the draw at its position. A work
+/// item whose draw is `None` gets no pair, and a draw beyond the last work
+/// item is dropped.
+fn paired_draws<T: Clone>(
+    work_items: &[Slug],
+    draws: &[Option<T>],
+) -> impl Iterator<Item = (Slug, T)> {
     work_items
         .iter()
         .zip(draws)
         .filter_map(|(i, d)| d.clone().map(|v| (i.clone(), v)))
-        .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v))
+}
+
+/// Returns a value per work item that holds the pairs of `paired_draws`. Where
+/// a slug comes twice in `work_items`, its later pair replaces the earlier
+/// one, as it does in a map that collects the pairs.
+fn per_work_item<T: Token>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkItem<T> {
+    paired_draws(work_items, draws).fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v))
 }
 
 /// A value whose text holds `=`, as `x=y`. No value of the test stage has
@@ -601,6 +610,244 @@ fn the_step_engine_answers_each_shape() {
     }
 }
 
+/// What a test gave a run, as plain values that it keeps beside the run state:
+/// the work item that the run is at, and the choice and the step shown last of
+/// each work item that has one. A run as a `start` left it has none of them.
+/// `expected_content` reads these values and not the run state, in which a
+/// guard and a destination of the test stage look a value per work item up. A
+/// lookup that answers with the value of another work item would give the
+/// expected content the same wrong value.
+#[derive(Default)]
+struct GivenRun {
+    work_item: Option<Slug>,
+    choices: BTreeMap<Slug, Choice>,
+    last_shown: BTreeMap<Slug, Slug>,
+}
+
+/// Returns the target of a command that leads to `Ask` for `work_item`: `Work`
+/// where `run` has a choice for that work item, because a run skips `Ask`
+/// then, and else `Ask`. The work item is the one that the command carries,
+/// which can be another than the run's own.
+fn ask_unless_chosen(run: &GivenRun, work_item: &Slug) -> Target<TestStage> {
+    Target::Step(if run.choices.contains_key(work_item) {
+        TestStep::Work
+    } else {
+        TestStep::Ask
+    })
+}
+
+/// Returns the commands that `List` has to offer for the work items and the
+/// selection of `repo`, in the run `run`. Panics where `repo` has no work
+/// item.
+fn expected_list_commands(repo: &RepoState, run: &GivenRun) -> Vec<NextCommand<TestStage>> {
+    let first = repo
+        .work_items
+        .first()
+        .expect("a run at `List` has a work item");
+    let mut next = vec![command(
+        "work on the first work item",
+        ask_unless_chosen(run, first),
+        vec![filled("work-item", first.as_str())],
+    )];
+    // With one work item the run has no other work item to start at, so the
+    // command back to `start` is left out.
+    if repo.work_items.len() > 1 {
+        // The command requires the work item that the owner picked, although
+        // `start` also takes a call without one.
+        let mut options = vec![NextOption {
+            name: "start-at",
+            value: OptionValue::Unfilled(Need::Required),
+            choices: Vec::new(),
+        }];
+        // The command shows the selection that the stage read for this call.
+        // A selection that an earlier call left in the run is not shown.
+        let selection = repo.selection.as_deref();
+        options.extend(selection.map(|words| filled("selection", words)));
+        next.push(command(
+            "the owner picked the work item to start at",
+            Target::Start,
+            options,
+        ));
+    }
+    next
+}
+
+/// Returns the step's own text of `Ask` and its commands, for the run `run` at
+/// `work_item`.
+fn expected_ask(
+    run: &GivenRun,
+    work_item: &Slug,
+    has_milestone_order: bool,
+) -> (String, Vec<NextCommand<TestStage>>) {
+    let of_work_item = filled("work-item", work_item.as_str());
+    if has_milestone_order {
+        // The command requires the choice and lists the words of `Choice`,
+        // although `Work` takes the choice as optional.
+        let choice = NextOption {
+            name: "choice",
+            value: OptionValue::Unfilled(Need::Required),
+            choices: vec!["first", "second", "third"],
+        };
+        let answered = command("the owner answered", WORK, vec![of_work_item, choice]);
+        (render_text(&AskTemplate { work_item }), vec![answered])
+    } else {
+        // The text on the missing setting stands in place of the step's own,
+        // and the only command leads back to `Ask`, or past it where the work
+        // item has a choice.
+        let recorded = command(
+            "the setting is recorded",
+            ask_unless_chosen(run, work_item),
+            vec![of_work_item],
+        );
+        let text = format_missing_setting(MILESTONE_ORDER.untyped_key());
+        (text, vec![recorded])
+    }
+}
+
+/// Returns the commands that `Reply` has to offer in the run `run` at
+/// `work_item`, for the work items of `repo`.
+fn expected_reply_commands(
+    repo: &RepoState,
+    run: &GivenRun,
+    work_item: &Slug,
+) -> Vec<NextCommand<TestStage>> {
+    // The changes lead back to the step that the run showed last for its
+    // work item, and to `Show` where it showed none yet.
+    let shown = run.last_shown.get(work_item);
+    let back = Target::Step(if shown.is_some_and(|s| s.as_str() == "preview") {
+        TestStep::Preview
+    } else {
+        TestStep::Show
+    });
+    let of_work_item = || filled("work-item", work_item.as_str());
+    let approved = || filled("approved", work_item.as_str());
+    let mut following = repo.work_items.iter().skip_while(|i| *i != work_item);
+    let approval = match following.nth(1) {
+        // The choice of the work item that follows decides whether the run
+        // skips `Ask`, and the choice of the run's own work item does not.
+        Some(next) => command(
+            "the owner approved, and a work item follows",
+            ask_unless_chosen(run, next),
+            vec![filled("work-item", next.as_str()), approved()],
+        ),
+        None => command(
+            "the owner approved the last work item",
+            Target::Step(TestStep::Report),
+            vec![of_work_item(), approved()],
+        ),
+    };
+    vec![
+        // The changes and the remarks lead to one step with one work item.
+        // `content` panics where one call could match two commands, and it
+        // does not here, because only one of the two shows `approved`.
+        command("the owner asked for changes", back, vec![of_work_item()]),
+        command(
+            "the owner approved with remarks",
+            back,
+            vec![of_work_item(), approved()],
+        ),
+        approval,
+    ]
+}
+
+/// Returns the content that the test stage has to answer for step `at`, in
+/// each shape of the stage. A shape is one kind of answer that a stage's
+/// definition can lead to, such as a skipped step, a transition left out, a
+/// text with a value of the run, and a text added for a capability of the
+/// session.
+/// The function works the content out from what a test gave the run: the
+/// work items and the selection of `repo`, the work item, the choices and the
+/// steps shown last of `run`, whether the session can be handed over, and
+/// whether a scope gives the order of the milestones. It reads no transition,
+/// guard or destination of the stage's definition and no run state, so that a
+/// mistake in one of them, or in a lookup of the run state, shows as a
+/// difference to `content`.
+/// The texts come from the templates themselves, so a comparison shows that a
+/// step uses its own template with the right values, and not how the text is
+/// worded.
+/// Panics for `Inspect`, which is not built, and for another step than `List`
+/// and `Report` where `run` has no work item.
+fn expected_content(
+    at: TestStep,
+    repo: &RepoState,
+    run: &GivenRun,
+    has_handover: bool,
+    has_milestone_order: bool,
+) -> StepContent<TestStage> {
+    let work_item = || {
+        run.work_item
+            .as_ref()
+            .expect("a run at a step that names the work item holds it")
+    };
+    let to_reply = || {
+        let of_work_item = filled("work-item", work_item().as_str());
+        let reply = Target::Step(TestStep::Reply);
+        vec![command("the owner answered", reply, vec![of_work_item])]
+    };
+    // A step that shows the owner the work has the text on the handover below
+    // its own, where the session can be handed over to a fresh one.
+    let shown_texts = |own: String| {
+        let handover = has_handover.then(|| render_text(&HandoverTemplate));
+        with_asking_rules(std::iter::once(own).chain(handover).collect())
+    };
+    let (title, texts, next) = match at {
+        TestStep::List => {
+            let work_items = &repo.work_items;
+            let text = render_text(&ListTemplate { work_items });
+            let next = expected_list_commands(repo, run);
+            ("The work items of this run", vec![text], next)
+        }
+        TestStep::Ask => {
+            let (own, next) = expected_ask(run, work_item(), has_milestone_order);
+            ("Ask for a choice", with_asking_rules(vec![own]), next)
+        }
+        TestStep::Work => {
+            let work_item = work_item();
+            let text = render_text(&WorkTemplate { work_item });
+            let of_work_item = || filled("work-item", work_item.as_str());
+            let done = command(
+                "the work is done",
+                Target::Step(TestStep::Show),
+                vec![of_work_item()],
+            );
+            // `Work` offers `Inspect` although the step is not built.
+            let inspection = command(
+                "the work needs an inspection",
+                Target::Step(TestStep::Inspect),
+                vec![of_work_item()],
+            );
+            ("Work on the work item", vec![text], vec![done, inspection])
+        }
+        TestStep::Inspect => panic!("no run is at a step that is not built"),
+        TestStep::Preview => {
+            let work_item = work_item();
+            let text = render_text(&PreviewTemplate { work_item });
+            ("Show a preview", shown_texts(text), to_reply())
+        }
+        TestStep::Show => {
+            let work_item = work_item();
+            let text = render_text(&ShowTemplate { work_item });
+            ("Show the work", shown_texts(text), to_reply())
+        }
+        TestStep::Reply => {
+            let work_item = work_item();
+            let text = render_text(&ReplyTemplate { work_item });
+            let next = expected_reply_commands(repo, run, work_item);
+            ("Act on the owner's reply", vec![text], next)
+        }
+        // The text of `Report` names no value of the run, and only the rules
+        // for writing to the owner follow it.
+        TestStep::Report => {
+            let texts = vec![
+                render_text(&ReportTemplate),
+                render_text(&OwnerMessageRulesTemplate),
+            ];
+            ("Post the report", texts, Vec::new())
+        }
+    };
+    StepContent { title, texts, next }
+}
+
 /// Looks for each of `parts` in `text`, behind the place where it found the
 /// part before. Returns the first part that is not there, or `None` where it
 /// finds them all.
@@ -759,62 +1006,99 @@ fn drawn_selection() -> impl Strategy<Value = String> {
     prop_oneof!["(?s)[^\0]{0,12}", "[a-z '\"`$<>|\\\\\n-]{0,12}"]
 }
 
+/// The number of cases of the test below, which has to reach every shape of
+/// the test stage in each run. The rarest shapes take five draws at once,
+/// such as a run at `List` as a `start` left it that holds an earlier
+/// selection while the stage read none, and come in about one case of 100.
+const CASES_FOR_EACH_SHAPE: u32 = 2048;
+
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_FOR_EACH_SHAPE))]
     #[test]
-    fn each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts(
+    fn the_step_engine_answers_each_shape_and_each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts(
         at in built_step(),
         work_items in proptest::collection::vec(drawn_slug(), 1..4),
         current in any::<proptest::sample::Index>(),
+        // Says whether a run at `List` holds only what a `start` leaves it.
+        as_started in any::<bool>(),
         start_at in drawn_slug(),
         // Each draw list is longer than the longest list of work items, so
-        // that every work item can get a draw, and `per_work_item` drops
-        // the surplus.
+        // that every work item can get a draw, and `paired_draws` drops the
+        // surplus.
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
         shown in proptest::collection::vec(proptest::option::of(shown_step()), 4),
         named in step(),
         selection in proptest::option::of(drawn_selection()),
+        earlier_selection in proptest::option::of(drawn_selection()),
         work_unit_number in proptest::option::of(any::<u32>()),
         has_handover in any::<bool>(),
         has_milestone_order in any::<bool>(),
     ) {
-        // The test prints a drawn step, sends each printed command back as a
-        // call, and then calls `start` and a drawn step, the step also where
-        // there is no run. The drawn values vary the commands that the run
-        // offers.
+        // The test asks for the content of a drawn step, prints it, sends
+        // each printed command back as a call, and then calls `start` and a
+        // drawn step, the step also where there is no run. The drawn values
+        // vary the texts of the step and the commands that the run offers.
         //
-        // 1. We print the step and find one entry under "Next" for each
+        // 1. We compare the content with the one that `expected_content`
+        //    works out from the drawn values: the title, each text, and each
+        //    command with its label, its target and its options, in their
+        //    order. `expected_content` takes the choice and the step shown
+        //    last of a work item from the draws, so a run state that answers
+        //    with the value of another work item shows here.
+        // 2. We print the step and find one entry under "Next" for each
         //    label, in the order of its transitions, and nothing beside them.
         //    `Report` offers no command, and its text has no heading "Next":
         //    it ends after the last of its texts, and after its title where
         //    we print it without them.
-        // 2. We split each command as a shell does, fill its open options and
+        // 3. We split each command as a shell does, fill its open options and
         //    answer the call. Each takes the transition of its label, since
         //    no two commands to one step match one call. The call to
         //    `Inspect` is refused with one line and no command, because the
         //    step is not built.
-        // 3. We call `start` with no option. No command of the test stage
+        // 4. We call `start` with no option. No command of the test stage
         //    matches it, since "the owner picked the work item to start at"
         //    requires `start-at`, so the call is answered as one that no
         //    command led to, although a run exists. It answers `List`, the
-        //    initial step for the drawn work items, which are never empty.
-        // 4. We call the drawn step with no option. Each command that leads
+        //    initial step for the drawn work items, which are never empty,
+        //    and so does a `start` that no run holds. Where the stage read no
+        //    work item, the `start` is refused with the stage's reason alone
+        //    and no command.
+        // 5. We call the drawn step with no option. Each command that leads
         //    to a step carries the work item, so the call matches none. `List`
         //    is answered again by way of `Repeat` where the run is at it,
         //    because the last call was then a `start` without options. Any
         //    other call is refused with the commands that the step itself
         //    prints, also one of the run's own step.
-        // 5. We call the drawn step where no run holds the call. A call names
+        // 6. We call the drawn step where no run holds the call. A call names
         //    the step by its name, also `List`, which no command leads to.
         //    The step is the answer, also where the run's work item has a
         //    choice and a run would skip `Ask`. The call of `Inspect` is
         //    refused, because the step is not built.
         let mut state = RunState::default();
-        state.insert(&WORK_ITEM, current.get(&work_items).clone());
-        // A next work item that has a choice skips `Ask`.
-        state.insert(&CHOICES, per_work_item(&work_items, &choices));
-        // The step that the run showed last, `Preview` or `Show`, is the one that
-        // the owner's changes lead back to.
-        state.insert(&LAST_SHOWN, per_work_item(&work_items, &shown));
+        // The work item, the choices and the steps shown last of the run state
+        // go into `given` as plain values too, which `expected_content` reads.
+        let mut given = GivenRun::default();
+        // A `start` leaves a run without a work item, a choice and a step shown
+        // last. Each step but `List` requires the work item, so only a run at
+        // `List` can be as the `start` left it.
+        if at != TestStep::List || !as_started {
+            let work_item = current.get(&work_items);
+            state.insert(&WORK_ITEM, work_item.clone());
+            given.work_item = Some(work_item.clone());
+            // A next work item that has a choice skips `Ask`.
+            state.insert(&CHOICES, per_work_item(&work_items, &choices));
+            given.choices = paired_draws(&work_items, &choices).collect();
+            // The step that the run showed last, `Preview` or `Show`, is the one
+            // that the owner's changes lead back to.
+            state.insert(&LAST_SHOWN, per_work_item(&work_items, &shown));
+            given.last_shown = paired_draws(&work_items, &shown).collect();
+        }
+        // The run keeps the selection of the `start` that began it. The command
+        // back to `start` shows only the selection that the stage read for this
+        // call, so this one never shows.
+        if let Some(words) = &earlier_selection {
+            state.insert(&SELECTION, words.clone());
+        }
         // Without the order of the milestones, `Ask` offers only "the setting is
         // recorded", which leads back to it, or to `Work` where the work item has
         // a choice.
@@ -829,6 +1113,13 @@ proptest! {
             has_handover.then_some(Capability::Handover).into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
         let content = content(at, &cx);
+
+        // 1. compare the content
+        prop_assert_eq!(
+            &content,
+            &expected_content(at, &repo, &given, has_handover, has_milestone_order)
+        );
+
         let next = &content.next;
         // No command to a step itself shows `approved`, so none of those that
         // the test sends is the last call. `Reply` does not accept `approved`. That
@@ -848,7 +1139,7 @@ proptest! {
             commands_to_itself: &commands_to_itself(at, next),
         };
 
-        // 1. print and read back
+        // 2. print and read back
         let printed = format_step(&content, work_unit_number, None);
         prop_assert_eq!(next_section(&printed).is_some(), !next.is_empty());
         if next.is_empty() {
@@ -861,7 +1152,7 @@ proptest! {
         let labels: Vec<_> = next.iter().map(|c| c.label).collect();
         let commands = printed_commands(&printed, &labels);
 
-        // 2. send each command back
+        // 3. send each command back
         for (c, command) in next.iter().zip(&commands) {
             let (target, call) = sent_call(command, work_unit_number, &start_at);
             prop_assert_eq!(target, c.target);
@@ -884,13 +1175,24 @@ proptest! {
             }
         }
 
-        // 3. call start
+        // 4. call start
+        let call = RunState::default();
+        let started = Ok(Answer { step: TestStep::List, arrival: Arrival::Start });
+        prop_assert_eq!(&answer_call(Some(current_step), Target::Start, &call, &cx), &started);
+        // A `start` that no run holds sees only the state of its own call.
+        let fresh = Context::<TestStage> { state: &call, ..cx };
+        prop_assert_eq!(&answer_call(None, Target::Start, &call, &fresh), &started);
+        // Where the stage read no work item, the `start` is refused. The unit
+        // waits for no stage here, so the refusal has no second paragraph that
+        // names one.
+        let no_work_items = repo_state(&[], None);
+        let without_work_items = Context::<TestStage> { repo: &no_work_items, ..fresh };
         prop_assert_eq!(
-            answer_call(Some(current_step), Target::Start, &RunState::default(), &cx),
-            Ok(Answer { step: TestStep::List, arrival: Arrival::Start })
+            answer_call(None, Target::Start, &call, &without_work_items),
+            Err(Refusal { text: render_text(&NoWorkItemTemplate), next: Vec::new() })
         );
 
-        // 4. call the drawn step
+        // 5. call the drawn step
         let expected = if named == at && at == TestStep::List {
             Ok(Answer { step: at, arrival: Arrival::Repeat })
         } else {
@@ -914,7 +1216,7 @@ proptest! {
             expected
         );
 
-        // 5. call the drawn step without a run
+        // 6. call the drawn step without a run
         let name = TestStage::definition(named).name;
         prop_assert_eq!(parse_target::<TestStage>(name), Ok(Target::Step(named)));
         let expected = if named == TestStep::Inspect {
@@ -1718,7 +2020,7 @@ impl StageDefinition for BrokenStage {
 }
 
 // This is a call of `start` whose initial step is not built.
-// `each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts`
+// `the_step_engine_answers_each_shape_and_each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts`
 // checks the calls that name such a step.
 #[test]
 fn a_step_that_is_not_built_is_refused() {
