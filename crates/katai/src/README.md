@@ -11,7 +11,7 @@ names. The root `AGENTS.md` says what the standards are. `code.md` is their
 file on code, and `tests.md` is their file on tests.
 
 - **A part keeps its logic and its input and output in one file.**
-  `settings.rs`, `log.rs`, `state.rs`, `plan_header.rs` and
+  `settings.rs`, `log.rs`, `read_model.rs`, `plan_header.rs` and
   `setting_sources.rs` hold both, and `event.rs` uses two types of
   `files.rs`. Keep the dependencies in one direction: the state
   uses the log, the log uses the events, each of them and the settings use

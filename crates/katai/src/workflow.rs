@@ -1,6 +1,6 @@
 //! The workflow: the stages that a unit passes, in their order, and which of
-//! them a unit waits for (ADR-10). The statuses come from the state of the
-//! unit. Which pull requests have passing checks comes from the caller,
+//! them a unit waits for (ADR-10). The statuses come from the read model of
+//! the unit. Which pull requests have passing checks comes from the caller,
 //! because no event holds it. The module also says when the work of a unit is
 //! done, which unit is that of `setup` typed alone, which runs a start ends and
 //! which unit is archived once its session leaves it (ADR-26).
@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 
 use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
+use crate::read_model::{Run, WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::slug::Slug;
-use crate::state::{Run, WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]

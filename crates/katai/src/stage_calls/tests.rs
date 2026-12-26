@@ -11,8 +11,8 @@ use crate::event::{
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::{an_origin, started};
 use crate::files::work_unit_log_path;
+use crate::read_model::tests::CASES_ON_DISK;
 use crate::stage_settings::{LayeredSettings, SettingDefinition};
-use crate::state::tests::CASES_ON_DISK;
 use crate::steps::format::format_unreadable_run;
 use crate::steps::test_stage::{NoWorkItemTemplate, RepoState, TestStage, TestStep};
 use crate::steps::tests::{milestone_order_given, next_section, read_command};
@@ -469,7 +469,7 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
         )
 }
 
-fn states_of(
+fn read_models_of(
     rt: &Runtime,
     store: &EventStore,
     keys: &[WorkUnitKey],
@@ -539,9 +539,9 @@ fn expected_refusal(
 }
 
 /// Checks the unit `after` that the start `s` was served in. `before` is its
-/// state before the start, or `None` where the start made it, and `artifact` is
-/// the text of its artifact on the disk, where it has one. `finishes` says
-/// whether the start has to finish the unit.
+/// read model before the start, or `None` where the start made it, and
+/// `artifact` is the text of its artifact on the disk, where it has one.
+/// `finishes` says whether the start has to finish the unit.
 fn check_called_unit(
     s: &DrawnStart,
     before: Option<&WorkUnit>,
@@ -705,7 +705,7 @@ proptest! {
                 write_brief(data, u, &format!("text {i}"));
                 artifacts.insert(u.clone(), format!("text {i}"));
             }
-            let mut before = states_of(&rt, &store, &keys);
+            let mut before = read_models_of(&rt, &store, &keys);
             let lines_before = named.as_ref().map_or(0, |u| log_lines(data, u).len());
 
             // What the test did before in the named unit says whether the start
@@ -727,7 +727,7 @@ proptest! {
                     }
                     (answer, _) => prop_assert!(false, "{answer:?}"),
                 }
-                prop_assert_eq!(states_of(&rt, &store, &keys), before);
+                prop_assert_eq!(read_models_of(&rt, &store, &keys), before);
                 continue;
             }
 
@@ -741,7 +741,7 @@ proptest! {
             if named.is_none() {
                 keys.push(u.clone());
             }
-            let mut after = states_of(&rt, &store, &keys);
+            let mut after = read_models_of(&rt, &store, &keys);
             let called = after.remove(&u).unwrap();
             // Only a step without a command finishes a unit. The first step of the
             // test stage has commands, and the one step of the other two stages
@@ -777,10 +777,10 @@ proptest! {
         }
 
         // After the last start, a restart finds every unit as it was.
-        let before = states_of(&rt, &store, &keys);
+        let before = read_models_of(&rt, &store, &keys);
         rt.block_on(join_all_tasks(store.close()));
         let (store, _panic_notices) = started(&rt, data);
-        prop_assert_eq!(states_of(&rt, &store, &keys), before);
+        prop_assert_eq!(read_models_of(&rt, &store, &keys), before);
         rt.block_on(join_all_tasks(store.close()));
     }
 }

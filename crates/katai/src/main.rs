@@ -62,6 +62,15 @@ mod log;
 #[cfg_attr(test, allow(dead_code))]
 mod plan_header;
 mod programs;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "no command claims a unit or appends an event to a log yet"
+    )
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod read_model;
 mod server;
 mod session;
 #[cfg_attr(
@@ -87,15 +96,6 @@ mod stage_calls;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod stage_settings;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no command claims a unit or appends an event to a log yet"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
-mod state;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command asks the step engine yet")

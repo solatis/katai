@@ -191,7 +191,7 @@ fn put_fixture(name: &str, path: &Path) {
 #[test]
 fn start_gives_one_warning_per_finding_of_the_logs() {
     // One data folder holds one finding of each kind. The table of the
-    // kinds of findings is in the tests of the state, so this test checks
+    // kinds of findings is in the tests of the read model, so this test checks
     // only that each finding gives one line that names its path, and never
     // the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
@@ -244,7 +244,7 @@ enum StartErrorKind {
     SettingsFile,
     File,
     AlreadyRunning,
-    State,
+    ReadModel,
     Bind,
 }
 
@@ -253,7 +253,7 @@ fn classify_start_error(e: &StartError) -> StartErrorKind {
         StartError::SettingsFile(_) => StartErrorKind::SettingsFile,
         StartError::File(_) => StartErrorKind::File,
         StartError::AlreadyRunning { .. } => StartErrorKind::AlreadyRunning,
-        StartError::State(_) => StartErrorKind::State,
+        StartError::ReadModel(_) => StartErrorKind::ReadModel,
         StartError::Bind { .. } => StartErrorKind::Bind,
     }
 }
@@ -306,7 +306,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 put_fixture("unreadable-line.jsonl", &root_log_path(f.data_folder()));
                 None
             },
-            StartErrorKind::State,
+            StartErrorKind::ReadModel,
             |f| fs::remove_file(root_log_path(f.data_folder())).unwrap(),
         ),
         (

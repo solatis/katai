@@ -15,6 +15,7 @@ use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
 use crate::files::{FileError, resolve_folder};
 use crate::programs::Git;
+use crate::read_model::tests::CASES_ON_DISK;
 use crate::settings::tests::{DrawnKey, Quotes, drawn_key, find_agent_by_name, join_lines, quoted};
 use crate::stage_settings::tests::{
     DOCUMENTED, drawn_repository_values, other_documented, repository_documented,
@@ -22,7 +23,6 @@ use crate::stage_settings::tests::{
 use crate::stage_settings::{
     ALL_SETTINGS, MERGE_STYLE, SettingDefinition, parse_setting_assignments,
 };
-use crate::state::tests::CASES_ON_DISK;
 use crate::typed_key::{TextSerializable, UntypedKey};
 
 // Drawn files

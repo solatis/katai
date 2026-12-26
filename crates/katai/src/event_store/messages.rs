@@ -23,7 +23,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::event::{AgentSessionKey, RecordedEvent};
 use crate::files::{FileError, WorkUnitKey};
 use crate::log::{EventOrigin, LogError, OpenLog};
-use crate::state::{Folds, WorkUnitSummary};
+use crate::read_model::{Folds, WorkUnitSummary};
 
 /// The server stopped before it answered. A read that only a stop makes
 /// fail, such as a list of the units, fails with it alone.
@@ -102,16 +102,16 @@ impl Error for AppendError {
 }
 
 /// The read of a unit that failed: the lookup of the handles of its log, or
-/// the question for its state.
+/// the question for its read model.
 #[derive(Debug)]
 pub enum FindWorkUnitError {
     /// The server runs no tasks for the unit, for the reasons that
-    /// `AppendError::UnknownWorkUnit` names. A question for the unit's state
-    /// fails with it too where the unit's log holds no event that starts
-    /// the unit.
+    /// `AppendError::UnknownWorkUnit` names. A question for the unit's read
+    /// model fails with it too where the unit's log holds no event that
+    /// starts the unit.
     UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The start of the server found the unit damaged, as
-    /// `AppendError::WorkUnitDamaged` says, so the unit has no state to read
+    /// `AppendError::WorkUnitDamaged` says, so the unit has no read model
     /// while the server runs.
     WorkUnitDamaged { work_unit: WorkUnitKey },
     /// The server stopped before the answer.
@@ -134,8 +134,8 @@ impl Error for FindWorkUnitError {}
 
 /// What a projection publishes after each read: the offset that it folded
 /// the log to, and the error of its last read, where it failed. It holds no
-/// part of the log's state. Each publish replaces the one before, so a read
-/// that succeeds clears the error.
+/// part of the log's read model. Each publish replaces the one before, so a
+/// read that succeeds clears the error.
 #[derive(Clone, Debug)]
 pub struct ProjectionStatus {
     pub offset: u64,
@@ -161,8 +161,8 @@ pub struct QueryMessage<L: Folds> {
 
 /// The write of an open log. The caller builds it from the event's kind,
 /// and it calls the log's own append and does nothing else. A check of the
-/// event against the state has no place in it, because the writer's task runs
-/// it, and such a check is done before the message is sent (ADR-17).
+/// event against the read model has no place in it, because the writer's task
+/// runs it, and such a check is done before the message is sent (ADR-17).
 pub type WriteFn<L> =
     Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
@@ -282,15 +282,15 @@ pub struct WriterChannels<L: Folds> {
     pub projection_status: watch::Receiver<ProjectionStatus>,
 }
 
-/// The function that a projection calls with the state of its log after each
-/// fold that succeeded, before it publishes the offset. For a unit's log it
-/// sends the unit's summary to the index, and for the root log it does
+/// The function that a projection calls with the read model of its log after
+/// each fold that succeeded, before it publishes the offset. For a unit's log
+/// it sends the unit's summary to the index, and for the root log it does
 /// nothing.
-pub type OnFoldFn<L> = Box<dyn Fn(&<L as Folds>::State) + Send>;
+pub type OnFoldFn<L> = Box<dyn Fn(&<L as Folds>::ReadModel) + Send>;
 
 /// The channels of a projection: the synced offset it follows, its
-/// mailbox, the status it publishes, and the function that takes each new
-/// state.
+/// mailbox, the status it publishes, and the function that takes the read
+/// model after each fold.
 pub struct ProjectionChannels<L: Folds> {
     pub synced_offset: watch::Receiver<u64>,
     pub queries: mpsc::UnboundedReceiver<QueryMessage<L>>,

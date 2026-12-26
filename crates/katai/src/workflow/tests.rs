@@ -4,7 +4,7 @@
 use super::*;
 use crate::event::EventId;
 use crate::event::tests::{WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_items};
-use crate::state::{Run, TimedStatus, WorkUnitLifecycleState};
+use crate::read_model::{Run, TimedStatus, WorkUnitLifecycleState};
 use jiff::Timestamp;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -37,8 +37,8 @@ const WITHDRAWN: &[WorkItemStatus] = &[
     WorkItemStatus::Approved,
 ];
 
-/// Returns `statuses` as the state holds them. Their times are all the same,
-/// because the workflow reads no time.
+/// Returns `statuses` as the read model holds them. Their times are all the
+/// same, because the workflow reads no time.
 fn timed<S: Copy>(statuses: &[S]) -> Vec<TimedStatus<S>> {
     statuses
         .iter()

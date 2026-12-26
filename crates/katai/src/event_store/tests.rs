@@ -22,14 +22,16 @@ use crate::event::{
 use crate::files::{root_log_path, work_unit_folder};
 use crate::programs::Git;
 #[cfg(unix)]
-use crate::state::tests::HALF_A_LINE;
-use crate::state::tests::{
+use crate::read_model::tests::HALF_A_LINE;
+use crate::read_model::tests::{
     CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_spelling_of, a_work_unit_started,
     drawn_paths, drawn_repository_streams, drawn_runs, drawn_work_unit_streams, first_seen,
     interleaved, lifecycle_state_of, origin_of, repositories_of, sorted_by_path, started_ids,
     work_units_of, write_log,
 };
-use crate::state::{UnfinishedRun, WorkUnit, WorkUnitLifecycleState, WorkUnitQuery, load_logs};
+use crate::read_model::{
+    UnfinishedRun, WorkUnit, WorkUnitLifecycleState, WorkUnitQuery, load_logs,
+};
 use jiff::{SignedDuration, Timestamp};
 use messages::{TaskPanic, join_all_tasks};
 use proptest::prelude::*;
@@ -143,7 +145,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn appends_land_in_their_logs_state_and_a_close_handles_every_message_on_disk(
+    fn appends_land_in_their_logs_read_model_and_a_close_handles_every_message_on_disk(
         repositories in drawn_repository_streams(),
         // Each unit's log has up to two `WorkUnitStarted` events. The fold keeps
         // the first, so the second changes nothing, and it lands on the
@@ -272,9 +274,9 @@ proptest! {
         // The message of a dropped append to the root log may still wait in
         // the mailbox at the close. Where its event is the first of its
         // checkout, a read of the logs from the disk shows that it landed
-        // too: the state holds every drawn repository.
+        // too: the read model holds every drawn repository.
         let (again, _) = load_logs(&data).unwrap();
-        prop_assert_eq!(sorted_by_path(again.root_log.state.clone()), repositories_of(&repositories));
+        prop_assert_eq!(sorted_by_path(again.root_log.read_model.clone()), repositories_of(&repositories));
         // A unit holds the id of its first event. Each unit's first event
         // lies on the disk, so `streams` holds its id, and the dropped
         // appends to the units, whose ids the test never learns, are none of
@@ -622,7 +624,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     // The test takes the rights of the data folder, which holds the root
     // log, so that each new read of the projection fails. Only the rights
     // make a read fail on demand.
-    use crate::state::tests::without_permissions;
+    use crate::read_model::tests::without_permissions;
 
     // The first event, `a`, is appended, and the projection folds it.
     let tmp = TempDir::new().unwrap();
@@ -1166,8 +1168,8 @@ proptest! {
 }
 
 /// Runs a projection on the log at `path` of the unit `u` until it read the
-/// log once. Returns the calls of `on_fold`, each as whether the state held
-/// the unit and as the offset that was published at that moment, and the
+/// log once. Returns the calls of `on_fold`, each as whether the read model
+/// held the unit and as the offset that was published at that moment, and the
 /// status that the projection published last.
 fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, ProjectionStatus) {
     let end = fs::metadata(&path).unwrap().len();
@@ -1185,9 +1187,9 @@ fn run_projection_once(path: PathBuf, u: WorkUnitKey) -> (Vec<(bool, u64)>, Proj
         synced_offset: synced_offset_followed,
         queries: queries_received,
         projection_status,
-        on_fold: Box::new(move |state: &Option<WorkUnit>| {
+        on_fold: Box::new(move |read_model: &Option<WorkUnit>| {
             calls
-                .send((state.is_some(), published.borrow().offset))
+                .send((read_model.is_some(), published.borrow().offset))
                 .unwrap();
         }),
     };
@@ -1216,7 +1218,7 @@ fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
     // Each case ends with the published offset and whether an error stands.
     let cases = [
         ("a read that succeeds", line, vec![(true, 0)], (end, false)),
-        // The state stays as it was, so there is no call.
+        // The read model stays as it was, so there is no call.
         ("a read that fails", unknown_kind, vec![], (0, true)),
     ];
     for (name, log, expected_calls, expected_status) in cases {
@@ -1348,7 +1350,7 @@ async fn append_step_with_artifacts(
     let files = collect_artifact_versions(folder, &unit.artifact_manifest, at).unwrap();
     let step = StepInvoked {
         run,
-        // The state finds the run by its id and takes the stage from the
+        // The read model finds the run by its id and takes the stage from the
         // run's start, so one stage serves the steps of both runs.
         stage: "build".to_owned(),
         step: "show".to_owned(),

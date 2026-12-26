@@ -7,7 +7,7 @@
 #![cfg(unix)]
 
 use super::*;
-use crate::state::tests::without_permissions;
+use crate::read_model::tests::without_permissions;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;

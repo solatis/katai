@@ -153,7 +153,7 @@ impl From<StepInvoked> for Event {
     }
 }
 
-/// A run ended. The unit's state marks the run as ended from this event
+/// A run ended. The unit's read model marks the run as ended from this event
 /// on. The event says no reason for the end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

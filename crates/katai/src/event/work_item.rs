@@ -84,7 +84,7 @@ impl fmt::Display for DuplicateWorkItem {
 }
 
 /// All work items of a unit in landing order, which is the order in which
-/// their pull requests land. Each slug is there once, because the state
+/// their pull requests land. Each slug is there once, because the read model
 /// finds a work item by its slug. Only `try_from` builds one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<WorkItem>", into = "Vec<WorkItem>")]

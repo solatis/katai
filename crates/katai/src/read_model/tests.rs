@@ -1,6 +1,6 @@
-//! The tests of the state. A test of the fold of a log runs on values. A
-//! test of a start, which is a call of `load_logs`, runs on real files in a
-//! temporary data folder.
+//! The tests of the read model. A test of the fold of a log runs on values.
+//! A test of a start, which is a call of `load_logs`, runs on real files in
+//! a temporary data folder.
 
 use super::*;
 use crate::event::tests::{
@@ -21,13 +21,13 @@ use std::fs;
 use std::time::SystemTime;
 use tempfile::TempDir;
 
-/// How many repositories a drawn state has at most. This bound and the
+/// How many repositories a drawn read model has at most. This bound and the
 /// two below it are small, so that a case on real files stays fast.
 const MAX_REPOSITORIES: usize = 4;
 /// How many times a drawn repository is seen at most. The first time
 /// counts.
 const MAX_SEEN: usize = 3;
-/// How many units a drawn state has at most.
+/// How many units a drawn read model has at most.
 pub(crate) const MAX_WORK_UNITS: usize = 6;
 /// How many positions the drawn order of the events has at most. An order
 /// with fewer positions than events is used again from its start.
@@ -140,7 +140,7 @@ pub(crate) fn interleaved(streams: Vec<Vec<RecordedEvent>>, picks: &[Index]) -> 
 }
 
 /// Returns `s` sorted by path. The drawn order of the events decides the
-/// order of a state's list, so two lists are compared sorted.
+/// order of a read model's list, so two lists are compared sorted.
 pub(crate) fn sorted_by_path(mut s: Vec<Repository>) -> Vec<Repository> {
     s.sort_by(|a, b| a.main_checkout.as_path().cmp(b.main_checkout.as_path()));
     s
@@ -166,7 +166,7 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
     }
 }
 
-/// Returns the repositories that the root log's state holds after the
+/// Returns the repositories that the root log's read model holds after the
 /// streams of events, sorted by path: the first event of each stream counts.
 pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Vec<Repository> {
     sorted_by_path(streams.iter().map(|s| first_seen(s)).collect())
@@ -194,8 +194,8 @@ pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<WorkUnitKey, Option<EventI
     l.work_units
         .iter()
         .map(|(u, loaded)| {
-            let state = loaded.as_ref().ok().and_then(|log| log.state.as_ref());
-            (u.clone(), state.map(|s| s.start_event_id))
+            let read_model = loaded.as_ref().ok().and_then(|log| log.read_model.as_ref());
+            (u.clone(), read_model.map(|s| s.start_event_id))
         })
         .collect()
 }
@@ -253,8 +253,8 @@ impl DrawnRun {
         .concat()
     }
 
-    /// Returns the run that the state holds once every event of this run
-    /// is applied, where `id` is the run's id. The last drawn step is the
+    /// Returns the run that the read model holds once every event of this
+    /// run is applied, where `id` is the run's id. The last drawn step is the
     /// step that the run is at, also where it comes after the run's end.
     pub(crate) fn run(&self, id: RunId) -> Run {
         let last = self.steps_after_end.last().or(self.steps.last());
@@ -321,8 +321,8 @@ proptest! {
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test folds one unit's log of drawn runs and checks the runs
-        // of the state, the answer on the unfinished run of a stage, and the
-        // run that the unit's summary shows.
+        // of the read model, the answer on the unfinished run of a stage,
+        // and the run that the unit's summary shows.
         let u = work_unit_of_feed(1);
 
         // The events of the drawn runs are mixed with events that name a
@@ -362,8 +362,8 @@ proptest! {
             .filter_map(|e| expected_by_id.get(&e.id).cloned())
             .collect();
 
-        // The unit's start and the mix are folded, and the state holds no
-        // artifact after any event. The artifacts are checked after each
+        // The unit's start and the mix are folded, and the read model holds
+        // no artifact after any event. The artifacts are checked after each
         // event, because a later step of a drawn run would clear what a
         // stray event had left.
         let start = a_work_unit_started(&u, Vec::new());
@@ -372,7 +372,7 @@ proptest! {
             unit = WorkUnitLog::apply(Some(unit), e).expect("no event ends the unit");
             prop_assert!(unit.artifact_manifest.is_empty());
         }
-        // At the end the state holds the expected runs in the order of
+        // At the end the read model holds the expected runs in the order of
         // their starts.
         prop_assert_eq!(&unit.runs, &expected);
 
@@ -731,7 +731,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn a_start_builds_the_state_of_the_logs_and_a_second_start_writes_nothing_on_disk(
+    fn a_start_builds_the_read_model_of_the_logs_and_a_second_start_writes_nothing_on_disk(
         repositories in drawn_repository_streams(),
         // One `work_unit_started` per unit, because the test of the fold pins
         // what a second one does.
@@ -772,9 +772,9 @@ proptest! {
             write(work_unit_log_path(&data, &u), stream);
         }
 
-        // The state of the first start is compared with what was drawn.
+        // The read model of the first start is compared with what was drawn.
         let (first, first_report) = load_logs(&data).unwrap();
-        prop_assert_eq!(sorted_by_path(first.root_log.state.clone()), repositories_of(&repositories));
+        prop_assert_eq!(sorted_by_path(first.root_log.read_model.clone()), repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), work_units_of(&work_units));
         prop_assert_eq!(truncated_paths(&first_report), with_unfinished_end);
         // `a_work_unit_started_of` draws events that name no file, so no file
@@ -788,7 +788,7 @@ proptest! {
         // finds nothing to truncate and changes no file.
         let after_first = snapshot(&data);
         let (second, second_report) = load_logs(&data).unwrap();
-        prop_assert_eq!(&second.root_log.state, &first.root_log.state);
+        prop_assert_eq!(&second.root_log.read_model, &first.root_log.read_model);
         prop_assert_eq!(started_ids(&second), started_ids(&first));
         prop_assert!(second_report.truncations.is_empty());
         prop_assert_eq!(snapshot(&data), after_first);
@@ -848,8 +848,8 @@ enum Holds {
     FolderForALog,
 }
 
-/// What a start came to for one unit: the state holds it, holds it
-/// damaged, or does not hold it.
+/// What a start came to for one unit: the loaded logs hold it, hold it
+/// damaged, or do not hold it.
 #[derive(Debug, PartialEq)]
 enum WorkUnitOutcome {
     Ok,
@@ -858,7 +858,7 @@ enum WorkUnitOutcome {
     /// Damaged by another error, such as a log that cannot be read or
     /// opened.
     Damaged,
-    /// Not in the state.
+    /// Not in the loaded logs.
     Absent,
 }
 
@@ -871,7 +871,7 @@ struct Reports {
 }
 
 /// One row of the table of a start: its name, the unit, what its folder
-/// holds, what the state holds of it, and what the first start reports.
+/// holds, what the loaded logs hold of it, and what the first start reports.
 type WorkUnitRow = (&'static str, WorkUnitKey, Holds, WorkUnitOutcome, Reports);
 
 /// Returns the rows of the table of a start, one unit each.
@@ -1083,7 +1083,8 @@ fn reports(r: &StartReport, u: &WorkUnitKey, path: &Path) -> Reports {
 }
 
 #[test]
-fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them_fails_on_disk() {
+fn two_starts_give_each_work_unit_folder_its_read_model_and_one_that_cannot_list_them_fails_on_disk()
+ {
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     // One data folder holds the units of one repository, one per row.
@@ -1188,7 +1189,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
             without_permissions(&folder, || {
                 let stopped = load_logs(data);
                 let folder = folder.display();
-                assert!(matches!(stopped, Err(StateError::File(_))), "{folder}");
+                assert!(matches!(stopped, Err(ReadModelError::File(_))), "{folder}");
             });
         }
     }
@@ -1196,7 +1197,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
 
 /// The case that a start fails with, without what it carries.
 #[derive(Debug, PartialEq)]
-enum StateErrorCase {
+enum ReadModelErrorCase {
     /// The root log, at this line where a line stopped it.
     RootLog(Option<usize>),
     /// A newer version in the log of this unit.
@@ -1217,18 +1218,18 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
         .join("fixtures")
         .join("logs")
         .join("unreadable-line.jsonl");
-    let rows: [(&str, Prepare, StateErrorCase); 4] = [
+    let rows: [(&str, Prepare, ReadModelErrorCase); 4] = [
         (
             "the root log holds a line that cannot be read",
             |data, fixture| {
                 fs::copy(fixture, root_log_path(data)).unwrap();
             },
-            StateErrorCase::RootLog(Some(2)),
+            ReadModelErrorCase::RootLog(Some(2)),
         ),
         (
             "the root log is a folder",
             |data, _| fs::create_dir(root_log_path(data)).unwrap(),
-            StateErrorCase::RootLog(None),
+            ReadModelErrorCase::RootLog(None),
         ),
         (
             "unit 1 holds a `WorkUnitStarted` event in version 2",
@@ -1238,29 +1239,29 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
                 let line = a_changed_line(&u, r#""v":1"#, r#""v":2"#);
                 fs::write(work_unit_log_path(data, &u), line).unwrap();
             },
-            StateErrorCase::NewerVersion(work_unit_of_feed(1)),
+            ReadModelErrorCase::NewerVersion(work_unit_of_feed(1)),
         ),
         // `repos` is where the folders of the repositories lie, so a file
         // of that name cannot be listed.
         (
             "`repos` is a file",
             |data, _| fs::write(data.join("repos"), b"").unwrap(),
-            StateErrorCase::File,
+            ReadModelErrorCase::File,
         ),
     ];
     for (name, prepare, expected) in rows {
         let tmp = TempDir::new().unwrap();
         prepare(tmp.path(), &fixture);
         let stopped = match load_logs(tmp.path()) {
-            Err(StateError::RootLog {
+            Err(ReadModelError::RootLog {
                 source: LogError::UnreadableLine { line, .. },
-            }) => StateErrorCase::RootLog(Some(line)),
-            Err(StateError::RootLog { .. }) => StateErrorCase::RootLog(None),
-            Err(StateError::NewerVersion { work_unit, .. }) => {
-                StateErrorCase::NewerVersion(work_unit)
+            }) => ReadModelErrorCase::RootLog(Some(line)),
+            Err(ReadModelError::RootLog { .. }) => ReadModelErrorCase::RootLog(None),
+            Err(ReadModelError::NewerVersion { work_unit, .. }) => {
+                ReadModelErrorCase::NewerVersion(work_unit)
             }
-            Err(StateError::File(_)) => StateErrorCase::File,
-            Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root_log.state),
+            Err(ReadModelError::File(_)) => ReadModelErrorCase::File,
+            Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root_log.read_model),
         };
         assert_eq!(stopped, expected, "{name}");
     }
@@ -1273,7 +1274,9 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");
-    assert!(l.root_log.state.is_empty() && l.work_units.is_empty() && r.truncations.is_empty());
+    assert!(
+        l.root_log.read_model.is_empty() && l.work_units.is_empty() && r.truncations.is_empty()
+    );
     assert!(r.missing_files.is_empty() && r.folders_without_work_unit.is_empty());
 }
 

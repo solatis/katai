@@ -3,16 +3,16 @@
 //! logs.
 //!
 //! The calls of all units are served one at a time, because each checks the
-//! state and then writes what it checked (ADR-17).
+//! read model and then writes what it checked (ADR-17).
 //!
 //! A start always writes the event of its step, and every other event only where
-//! the state lacks it. So a call that names its unit and that a crash cut short
-//! can be run again. A start that names none makes a new unit each time
+//! the read model lacks it. So a call that names its unit and that a crash cut
+//! short can be run again. A start that names none makes a new unit each time
 //! (ADR-26). A call of a step writes the event of the step, except where it only
 //! repeats the step that the run is at.
 //!
 //! A call that prints the last step of finished work also finishes the unit, as
-//! far as the state lacks that.
+//! far as the read model lacks that.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -33,8 +33,8 @@ use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};
+use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::slug::Slug;
-use crate::state::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::steps::format::{
     FrameValues, Ownership, format_call_error, format_refusal, format_step,
 };
@@ -192,10 +192,10 @@ async fn end_run(
     Ok(())
 }
 
-/// Releases the unit `u`, whose state is `unit`, from the session `session`,
-/// which holds it. Where `is_archived_when_left` holds for the unit, its open
-/// runs end and it is archived first (ADR-26). `o` describes each event. Fails
-/// as `append_to_work_unit_log` does.
+/// Releases the unit `u`, whose read model is `unit`, from the session
+/// `session`, which holds it. Where `is_archived_when_left` holds for the unit,
+/// its open runs end and it is archived first (ADR-26). `o` describes each
+/// event. Fails as `append_to_work_unit_log` does.
 async fn release_work_unit(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -241,11 +241,11 @@ async fn leave_work_unit(
         .map_err(StageCallError::Append)
 }
 
-/// Brings the unit `u`, whose state is `unit`, into the state in which a run of
-/// the stage `S` goes on: in flight, held by `session`, and with no open run
-/// that a start of `S` ends. It writes an event only for what is not so yet. A
-/// session that held the unit before loses it without an event of its own. `o`
-/// describes each event. Fails as `append_to_work_unit_log` does.
+/// Brings the unit `u`, whose read model is `unit`, into the state in which a
+/// run of the stage `S` goes on: in flight, held by `session`, and with no open
+/// run that a start of `S` ends. It writes an event only for what is not so
+/// yet. A session that held the unit before loses it without an event of its
+/// own. `o` describes each event. Fails as `append_to_work_unit_log` does.
 async fn prepare_work_unit<S: StageDefinition>(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -272,7 +272,7 @@ async fn prepare_work_unit<S: StageDefinition>(
     Ok(())
 }
 
-/// Marks the unit `u`, whose state is `unit` and whose work is done, as
+/// Marks the unit `u`, whose read model is `unit` and whose work is done, as
 /// finished, and ends its open runs. It writes an event only for what is not so
 /// yet. `o` describes each event. Fails as `append_to_work_unit_log` does.
 async fn finish_work_unit(
@@ -368,8 +368,8 @@ fn frame_values<S: StageDefinition>(c: &StageCall<S>) -> FrameValues<'_> {
     }
 }
 
-/// Reads the artifacts of the unit `u`, whose state is `unit`, and returns the
-/// version of each for the event of a step at `at`. Fails with `Artifact`.
+/// Reads the artifacts of the unit `u`, whose read model is `unit`, and returns
+/// the version of each for the event of a step at `at`. Fails with `Artifact`.
 async fn read_artifacts(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -385,10 +385,10 @@ async fn read_artifacts(
         .map_err(StageCallError::Artifact)
 }
 
-/// Finds the unit that the call `c` names, and returns its key and its state,
-/// or `None` where the call names none. Fails with `Stopped` where the server
-/// stopped before the answer on the repository, and with `FindWorkUnit` as
-/// `find_work_unit` does.
+/// Finds the unit that the call `c` names, and returns its key and its read
+/// model, or `None` where the call names none. Fails with `Stopped` where the
+/// server stopped before the answer on the repository, and with
+/// `FindWorkUnit` as `find_work_unit` does.
 async fn find_named_unit<S: StageDefinition>(
     store: &EventStore,
     c: &StageCall<S>,
@@ -436,7 +436,7 @@ async fn start_work_unit_in_repository(
 
 /// Makes a unit in the repository whose main checkout is `c`, as
 /// `start_work_unit_in_repository` does it, and returns the unit's key and its
-/// state. `o` describes each event. Fails with `Append` as
+/// read model. `o` describes each event. Fails with `Append` as
 /// `start_work_unit_in_repository` does, and with `FindWorkUnit` as
 /// `find_work_unit` does.
 async fn make_work_unit(
@@ -538,8 +538,8 @@ async fn serve_stage_start<S: StageDefinition>(
     //    for the run: in flight and held by the session. The open runs of other
     //    stages end, except where this is a start of `setup` (ADR-26).
     // 6. We begin a run, or take the open one of the stage, and record the
-    //    step (ADR-10). Step 5 ended no run of this stage, so the state from
-    //    before it still shows the open one.
+    //    step (ADR-10). Step 5 ended no run of this stage, so the read model
+    //    from before it still shows the open one.
     // 7. We finish the unit where the first step is also the last one and the
     //    work is done.
     let session = c.session.key();

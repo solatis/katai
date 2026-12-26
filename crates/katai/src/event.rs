@@ -706,7 +706,7 @@ fn read_kind<K: EventKind>(
     data: Map<String, Value>,
 ) -> Result<Event, LineError> {
     // The read refuses a kind of the other log, so the code that applies an
-    // event to the state meets no such kind.
+    // event to the read model meets no such kind.
     if K::Log::TYPE != which {
         return Err(LineError::KindInWrongLog { kind: K::NAME });
     }

@@ -21,10 +21,10 @@ use super::{
 };
 use crate::adapter::Capability;
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
+use crate::read_model::WorkUnit;
 use crate::stage_settings::{
     BASE_BRANCH, JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition,
 };
-use crate::state::WorkUnit;
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 

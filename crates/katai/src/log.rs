@@ -8,7 +8,7 @@
 //! - The append of an event, which writes the event's files before its
 //!   line.
 //! - `missing_files`, which names each file that an event names and that is
-//!   gone, for a load alone. A load reads a log into its state, at the
+//!   gone, for a load alone. A load reads a log into its read model, at the
 //!   server's start.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), and in the

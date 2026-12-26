@@ -1,9 +1,9 @@
 //! The writer task of one log, which owns the log's open file (ADR-17). It
 //! does only what writing needs. It waits until the log's projection, the
-//! task that folds the lines into the log's state, has read the last line.
+//! task that folds the lines into the log's read model, has read the last line.
 //! Then it writes and syncs, and truncates what a failed write left. It
-//! never checks an event against the state. The caller does that before it
-//! sends the message.
+//! never checks an event against the read model. The caller does that before
+//! it sends the message.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ use super::messages::{
 };
 use crate::event::RecordedEvent;
 use crate::log::{LogError, OpenLog, open_log};
-use crate::state::Folds;
+use crate::read_model::Folds;
 
 /// The log of a writer: open, or with a truncation pending after one that
 /// failed. An open that truncated the log and then failed leaves the

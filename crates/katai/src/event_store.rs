@@ -4,15 +4,16 @@
 //! Each log has two tasks:
 //! - The writer owns the open file, takes append messages from its mailbox
 //!   one at a time and publishes how far the log is synced.
-//! - The projection owns the log's state and folds the lines up to that
+//! - The projection owns the log's read model and folds the lines up to that
 //!   offset into it. It publishes the offset it folded to, and answers typed
 //!   queries from its mailbox with a copy of only what each asks.
 //!
-//! Nothing else reaches a log's state: no lock and no snapshot (ADR-17).
+//! Nothing else reaches a log's read model: no lock and no snapshot (ADR-17).
 //!
-//! A request checks an event against the state before it sends the append, and
-//! the writer never does. The request answers once the projection folded past
-//! its event, so the event reaches the state from the disk first (ADR-5).
+//! A request checks an event against the read model before it sends the
+//! append, and the writer never does. The request answers once the projection
+//! folded past its event, so the event reaches the read model from the disk
+//! first (ADR-5).
 //!
 //! Three more tasks belong to no log:
 //! - The unit starter makes each new unit's log, starts the unit's two tasks
@@ -51,11 +52,11 @@ use crate::event::{
 };
 use crate::files::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, EventOrigin, LogError, OpenLog};
-use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
-use crate::state::{
+use crate::read_model::{
     Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
     WorkUnitSummary, claim_work_unit_number, open_log_at_cursor,
 };
+use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
 use messages::{
     AppendError, AppendMessage, FailedTruncation, FindWorkUnitError, OnFoldFn, ProjectionChannels,
     ProjectionStatus, QueryMessage, StartWorkUnitMessage, Stopped, WorkUnitIndexMessage, WriteFn,
@@ -111,8 +112,8 @@ pub struct EventStore {
 /// and returns the log's handles. It makes the log's channels and spawns
 /// the writer and the projection into `tasks` through `spawn_guarded`, so a
 /// panic of either sends a notice on `panic_notices`. The projection calls
-/// `on_fold` with the state after each fold. The synced offset starts at the
-/// loaded cursor's offset.
+/// `on_fold` with the read model after each fold. The synced offset starts at
+/// the loaded cursor's offset.
 /// The tasks run on the runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
     log: L,
@@ -149,7 +150,7 @@ fn start_log_tasks<L: Folds>(
     spawn_guarded(
         tasks,
         panic_notices,
-        run_projection(l.cursor, l.state, projection_channels),
+        run_projection(l.cursor, l.read_model, projection_channels),
     );
     LogHandle {
         appends,
@@ -164,10 +165,10 @@ fn index_updater(
     index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
     u: WorkUnitKey,
 ) -> OnFoldFn<WorkUnitLog> {
-    Box::new(move |state| {
+    Box::new(move |read_model| {
         // A log without the event that starts the unit holds no unit, and a
         // list leaves it out.
-        if let Some(unit) = state {
+        if let Some(unit) = read_model {
             // The index ends only after every unit's projection dropped its
             // sender, so a send fails only after a panic of the index, which
             // stops the server.
@@ -212,7 +213,7 @@ pub fn start_event_store(
             let summary = match loaded {
                 // The load keeps only a log whose events started a unit, so
                 // `?` leaves no unit out.
-                Ok(log) => Ok(log.state.as_ref()?.summary()),
+                Ok(log) => Ok(log.read_model.as_ref()?.summary()),
                 Err(e) => Err(Arc::clone(e)),
             };
             Some((u.clone(), summary))
@@ -293,8 +294,8 @@ fn open_new_work_unit(
     let u = claim_work_unit_number(data_folder, known, repository_folder_name)
         .map_err(AppendError::Claim)?;
     let cursor = LogCursor::new(work_unit_log_path(data_folder, &u), WorkUnitLog(u.clone()));
-    // The state is `None`, because no event of the new log started the unit
-    // yet. The open made the log, so nothing followed offset 0, and it
+    // The read model is `None`, because no event of the new log started the
+    // unit yet. The open made the log, so nothing followed offset 0, and it
     // reports no truncation.
     let (log, _) = open_log_at_cursor(cursor, None).map_err(AppendError::Write)?;
     Ok((u, log))
@@ -306,8 +307,8 @@ fn open_new_work_unit(
 /// not read the log, and with `Stopped` where the server stopped.
 async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEvent, AppendError> {
     // We hand the write to the writer and answer only once the projection
-    // folded the event, so the event reaches the state from the disk first
-    // (ADR-5).
+    // folded the event, so the event reaches the read model from the disk
+    // first (ADR-5).
     //
     // 1. We send the write with a oneshot for its reply. A closed mailbox
     //    means that the server stopped. The writer runs the message to its
@@ -369,8 +370,8 @@ impl EventStore {
     }
 
     /// Takes the lock of the handles and the tasks. The lock guards these
-    /// alone and never a log's state. No caller holds it across an await or
-    /// touches the disk under it, and a task that starts under it is closed
+    /// alone and never a log's read model. No caller holds it across an await
+    /// or touches the disk under it, and a task that starts under it is closed
     /// with the others.
     pub(crate) fn lock(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
@@ -467,20 +468,21 @@ impl EventStore {
         self.append_to_root_log(seen, o).await?;
         // Another request may have recorded the checkout after the lookup
         // above, perhaps in another case of its path. The first line of a
-        // checkout counts, so we ask the state for the repository that it
-        // holds.
+        // checkout counts, so we ask the read model for the repository that
+        // it holds.
         let recorded = self
             .find_repository(c)
             .await
             .map_err(|Stopped| AppendError::Stopped)?;
-        // An append returns only once the state has folded its event, so the
-        // state holds a repository at `c`.
-        Ok(recorded.expect("the state holds the checkout that was just recorded"))
+        // An append returns only once the read model has folded its event, so
+        // the read model holds a repository at `c`.
+        Ok(recorded.expect("the read model holds the checkout that was just recorded"))
     }
 
-    /// Returns the state of the unit `u`. Fails with `UnknownWorkUnit` where the
-    /// server runs no such unit, or its log holds no event that starts it, with
-    /// `WorkUnitDamaged` for a damaged unit, and with `Stopped` after the close.
+    /// Returns the read model of the unit `u`. Fails with `UnknownWorkUnit`
+    /// where the server runs no such unit, or its log holds no event that
+    /// starts it, with `WorkUnitDamaged` for a damaged unit, and with
+    /// `Stopped` after the close.
     pub(crate) async fn find_work_unit(
         &self,
         u: &WorkUnitKey,

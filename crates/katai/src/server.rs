@@ -37,15 +37,15 @@ use crate::files::{
 };
 use crate::log::{KATAI_VERSION, LogError};
 use crate::programs::escape_control_characters;
+use crate::read_model::{
+    LoadedLogs, LogTruncation, MissingFileInLog, ReadModelError, StartReport, load_logs,
+};
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
     SettingsFileError, UrlHost, UserSettings, UserSettingsKey, host_and_port_of_url,
     parse_url_host, parse_user_settings, read_settings_file,
 };
 use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
-use crate::state::{
-    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, load_logs,
-};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -538,7 +538,7 @@ pub enum StartError {
     AlreadyRunning {
         data_folder: PathBuf,
     },
-    State(StateError),
+    ReadModel(ReadModelError),
     Bind {
         address: SocketAddr,
         source: io::Error,
@@ -555,7 +555,7 @@ impl fmt::Display for StartError {
                 "a server already runs on the data folder {}",
                 data_folder.display()
             ),
-            Self::State(e) => write!(f, "{e}"),
+            Self::ReadModel(e) => write!(f, "{e}"),
             Self::Bind { address, source } => write!(f, "cannot listen on {address}: {source}"),
         }
     }
@@ -567,7 +567,7 @@ impl Error for StartError {
             Self::SettingsFile(e) => Some(e),
             Self::File(e) => Some(e),
             Self::AlreadyRunning { .. } => None,
-            Self::State(e) => Some(e),
+            Self::ReadModel(e) => Some(e),
             Self::Bind { source, .. } => Some(source),
         }
     }
@@ -663,12 +663,12 @@ pub struct BoundServer {
 /// record.
 ///
 /// Fails with `AlreadyRunning` where another server holds the lock, and
-/// with `SettingsFile`, `File`, `State` or `Bind` where a step fails.
+/// with `SettingsFile`, `File`, `ReadModel` or `Bind` where a step fails.
 /// The record is written last, so a failed start writes none, unless it
 /// fails after the record's rename.
 pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // The start reads and checks everything before it listens, so that a
-    // server that answers has its lock, its state and its allowed hosts.
+    // server that answers has its lock, its read model and its allowed hosts.
     //
     // 1. We read the settings first, so that a settings file with a
     //    parse error is reported whether or not a server runs.
@@ -701,7 +701,7 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
         })?;
 
     // 3. read the logs
-    let (loaded, report) = load_logs(data_folder).map_err(StartError::State)?;
+    let (loaded, report) = load_logs(data_folder).map_err(StartError::ReadModel)?;
 
     // 4. bind
     let address = s.bind_or_default();
@@ -844,7 +844,7 @@ pub async fn serve(
     // 1. We hand the listener to tokio, which takes a listener of the
     //    standard library only in non-blocking mode.
     // 2. We start the tasks of the logs: the writer of each log, its
-    //    projection, which owns the log's state, the unit starter, which
+    //    projection, which owns the log's read model, the unit starter, which
     //    starts each new unit, the index, which answers the lists of units,
     //    and the queue, which gives each call of a stage its turn. They
     //    start here and not in `start`, because only `serve` has a runtime.

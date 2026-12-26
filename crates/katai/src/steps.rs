@@ -36,9 +36,9 @@ use askama::Template;
 
 use crate::adapter::Capability;
 use crate::event::{BriefStatus, LessonsStatus, RecordedCall, StepInvoked, WorkItems};
+use crate::read_model::WorkUnit;
 use crate::slug::Slug;
 use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
-use crate::state::WorkUnit;
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };

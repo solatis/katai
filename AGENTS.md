@@ -216,7 +216,7 @@ that repository's instruction file.
     ([0002](doc/adr/0002-the-program-is-written-in-rust.md)).
   - A unit's folder on disk with the number `u32::MAX` comes from outside
     and ends in a panic. It leaves no number for the next unit, so
-    `next_work_unit_number` in `crates/katai/src/state.rs` and
+    `next_work_unit_number` in `crates/katai/src/read_model.rs` and
     `claim_work_unit_folder` in `crates/katai/src/files.rs` panic. They
     return no error for it, because the numbers start at 1 and no
     repository holds four billion units.

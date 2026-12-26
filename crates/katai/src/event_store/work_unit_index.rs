@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use super::messages::{FailedTruncation, WorkUnitIndexMessage};
 use crate::files::WorkUnitKey;
 use crate::log::LogError;
-use crate::state::WorkUnitSummary;
+use crate::read_model::WorkUnitSummary;
 
 /// Runs the index, which begins with `units` as the start loaded them. A
 /// damaged unit is in it with its error, which stays until the server stops,

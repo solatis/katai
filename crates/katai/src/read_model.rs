@@ -1,16 +1,17 @@
-//! The state says where everything stands, and the program builds it from
-//! the logs alone. Each log has a state of its own and a `LogCursor`, which
-//! holds the offset up to which the state has read the log. The
+//! The read model is what the logs say, folded in memory. It says where
+//! everything stands, and the program builds it from the logs alone. Each
+//! log has a read model of its own and a `LogCursor`, which holds the offset
+//! up to which the log is folded into that read model. The
 //! root log folds into the repositories, each known by the path of its
 //! main checkout, and a unit's log into its unit, and no log reads the
-//! state of another (ADR-5). `catch_up` reads the lines after the cursor's
-//! offset and applies each event through its log's `Folds::apply`, and
-//! `Folds::answer` answers a query on the state with a copy of only what it
-//! asks. The server's start is one call of `load_logs`, which catches each
-//! log up from its first line and opens it for writes. `load_work_unit`
-//! does this for one unit, looks whether each file that the unit's events
-//! name is there, and puts what it finds into the logs and the report of
-//! that start.
+//! read model of another (ADR-5). `catch_up` reads the lines after the
+//! cursor's offset and applies each event through its log's `Folds::apply`,
+//! and `Folds::answer` answers a query on the read model with a copy of only
+//! what it asks. The server's start is one call of `load_logs`, which
+//! catches each log up from its first line and opens it for writes.
+//! `load_work_unit` does this for one unit, looks whether each file that the
+//! unit's events name is there, and puts what it finds into the logs and the
+//! report of that start.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -76,7 +77,7 @@ pub struct TimedStatus<S> {
     pub status: S,
     /// The time of the event that changed the status to this one. Where a
     /// later event repeats the status, the time stays. Where one returns to
-    /// it after another status, the state gets a second `TimedStatus`.
+    /// it after another status, the read model gets a second `TimedStatus`.
     pub since: Timestamp,
 }
 
@@ -85,15 +86,15 @@ pub fn latest_status<S: Copy>(statuses: &[TimedStatus<S>]) -> Option<S> {
     statuses.last().map(|t| t.status)
 }
 
-/// A work item as the state of its unit holds it.
+/// A work item as the read model of its unit holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkItemState {
     pub slug: Slug,
     pub ticket: Option<String>,
     /// The statuses that it went through, the latest last. An event that
     /// lists the work item without a status clears them. An event that
-    /// leaves the work item out of its list drops it from the state, and it
-    /// has no earlier status where a later event lists it again.
+    /// leaves the work item out of its list drops it from the read model, and
+    /// it has no earlier status where a later event lists it again.
     pub statuses: Vec<TimedStatus<WorkItemStatus>>,
 }
 
@@ -293,24 +294,24 @@ fn repository_at<'a>(s: &'a [Repository], c: &MainCheckoutPath) -> Option<&'a Re
         .find(|r| paths_eq_ignore_case(r.main_checkout.as_path(), c.as_path()))
 }
 
-/// A log whose events fold into a state of its own, which only its
+/// A log whose events fold into a read model of its own, which only its
 /// projection holds and which a query reads.
 pub trait Folds: Log + Clone + Send + Sync + 'static {
-    /// The state of the log's events.
-    type State: fmt::Debug + Send + 'static;
-    /// A question that the projection answers on the state.
+    /// The read model of the log's events.
+    type ReadModel: fmt::Debug + Send + 'static;
+    /// A question that the projection answers on the read model.
     type Query: Send + 'static;
     /// The answer to a query: a copy of only what it asks.
     type Answer: Send + 'static;
 
     /// Applies one recorded event of the log to `s` and returns it. It
     /// writes no file and sends nothing. In the program only `apply_lines`
-    /// calls it, so that every event reaches the state from its log on the
-    /// disk (ADR-5).
-    fn apply(s: Self::State, e: &RecordedEvent) -> Self::State;
+    /// calls it, so that every event reaches the read model from its log on
+    /// the disk (ADR-5).
+    fn apply(s: Self::ReadModel, e: &RecordedEvent) -> Self::ReadModel;
 
     /// Answers `q` on `s` with a copy of only what it asks.
-    fn answer(s: &Self::State, q: &Self::Query) -> Self::Answer;
+    fn answer(s: &Self::ReadModel, q: &Self::Query) -> Self::Answer;
 }
 
 /// What a request asks of the root log.
@@ -331,7 +332,7 @@ pub enum WorkUnitQuery {
 impl Folds for RootLog {
     /// The repositories that the root log names, in the order of their first
     /// lines. No answer depends on that order.
-    type State = Vec<Repository>;
+    type ReadModel = Vec<Repository>;
     type Query = RootQuery;
     type Answer = Option<Repository>;
 
@@ -372,7 +373,7 @@ impl Folds for RootLog {
 }
 
 impl Folds for WorkUnitLog {
-    type State = Option<WorkUnit>;
+    type ReadModel = Option<WorkUnit>;
     type Query = WorkUnitQuery;
     type Answer = Option<WorkUnit>;
 
@@ -424,7 +425,7 @@ impl Folds for WorkUnitLog {
             }
             Event::RunStarted(r) => {
                 // The event of the unit's start is the first that a unit's
-                // log gets. In a log without it, the state has no unit
+                // log gets. In a log without it, the read model has no unit
                 // that could hold the run, and the run is dropped.
                 if let (Some(u), Some(id)) = (&mut s, RunId::started_by(e)) {
                     // The id of this event names the run. The run joins
@@ -534,7 +535,7 @@ pub fn claim_work_unit_number<'a>(
 }
 
 /// A reader's position in one log: where the log lies, which log it is,
-/// and how far a state has applied the log.
+/// and how far a read model has applied the log.
 #[derive(Debug)]
 pub struct LogCursor<L> {
     path: PathBuf,
@@ -565,67 +566,67 @@ impl<L> LogCursor<L> {
     }
 }
 
-/// What `catch_up` gives beside the state: the cursor moved past the lines
-/// that it read, or the error of the read.
+/// What `catch_up` gives beside the read model: the cursor moved past the
+/// lines that it read, or the error of the read.
 pub type CatchUpResult<L> = Result<LogCursor<L>, LogError>;
 
 /// Applies each event of `lines`, the lines of the log of `c` after its
-/// offset, to `s`, and returns the state with the cursor moved past the
-/// lines. It is the one way an event reaches a state.
+/// offset, to `m`, and returns the read model with the cursor moved past the
+/// lines. It is the one way an event reaches a read model.
 fn apply_lines<L: Folds>(
-    s: L::State,
+    m: L::ReadModel,
     c: &LogCursor<L>,
     lines: &EventBatch,
-) -> (L::State, LogCursor<L>) {
-    let s = lines.events.iter().fold(s, L::apply);
+) -> (L::ReadModel, LogCursor<L>) {
+    let m = lines.events.iter().fold(m, L::apply);
     let moved = LogCursor {
         path: c.path.clone(),
         log: c.log.clone(),
         offset: lines.offset,
         line_count: lines.line_count,
     };
-    (s, moved)
+    (m, moved)
 }
 
 /// Reads the lines of the log of `c` after its offset and applies each
-/// event to `s`, and returns the state with the cursor moved past the
+/// event to `m`, and returns the read model with the cursor moved past the
 /// lines. It looks for no file that an event names. Only a start does
-/// that. Where the read fails, it returns `s` unchanged beside the error.
-pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpResult<L>) {
+/// that. Where the read fails, it returns `m` unchanged beside the error.
+pub fn catch_up<L: Folds>(m: L::ReadModel, c: &LogCursor<L>) -> (L::ReadModel, CatchUpResult<L>) {
     // The events are applied only once the whole read succeeded, so a log
-    // with a line that cannot be read changes nothing in the state, and its
-    // cursor stays where it was.
+    // with a line that cannot be read changes nothing in the read model, and
+    // its cursor stays where it was.
     match read_events_after(&c.path, &c.log, c.offset, c.line_count) {
         Ok(lines) => {
-            let (s, moved) = apply_lines(s, c, &lines);
-            (s, Ok(moved))
+            let (m, moved) = apply_lines(m, c, &lines);
+            (m, Ok(moved))
         }
-        Err(e) => (s, Err(e)),
+        Err(e) => (m, Err(e)),
     }
 }
 
-/// A log as a load leaves it: its cursor, the state that the cursor's
+/// A log as a load leaves it: its cursor, the read model that the cursor's
 /// reads built, and the log open for writes at the cursor's offset.
 #[derive(Debug)]
 pub struct LoadedLog<L: Folds> {
     pub cursor: LogCursor<L>,
-    pub state: L::State,
+    pub read_model: L::ReadModel,
     pub writable_log: OpenLog<L>,
 }
 
 /// Opens the log of the cursor `c` for writes at the offset that `c`
-/// reached, and returns it with `c` and its state `s`, and with what the
-/// open truncated after that offset, or `None` where nothing followed it.
-/// Fails as `open_log` does.
+/// reached, and returns it with `c` and its read model `m`, and with what
+/// the open truncated after that offset, or `None` where nothing followed
+/// it. Fails as `open_log` does.
 pub(crate) fn open_log_at_cursor<L: Folds>(
     c: LogCursor<L>,
-    s: L::State,
+    m: L::ReadModel,
 ) -> Result<(LoadedLog<L>, Option<Truncation>), LogError> {
     let (writable_log, truncation) = open_log(&c.path, c.log.clone(), c.offset)?;
     Ok((
         LoadedLog {
             cursor: c,
-            state: s,
+            read_model: m,
             writable_log,
         },
         truncation,
@@ -710,7 +711,7 @@ pub struct StartReport {
 
 /// What failed at a start.
 #[derive(Debug)]
-pub enum StateError {
+pub enum ReadModelError {
     /// The root log could not be read or opened for writes, or holds a
     /// line that cannot be read.
     RootLog { source: LogError },
@@ -724,7 +725,7 @@ pub enum StateError {
     File(FileError),
 }
 
-impl fmt::Display for StateError {
+impl fmt::Display for ReadModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::RootLog { source } => {
@@ -740,7 +741,7 @@ impl fmt::Display for StateError {
     }
 }
 
-impl Error for StateError {
+impl Error for ReadModelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::RootLog { source } | Self::NewerVersion { source, .. } => Some(source),
@@ -758,10 +759,10 @@ fn load_work_unit(
     data_folder: &Path,
     (mut l, mut r): (LoadedLogs, StartReport),
     u: WorkUnitKey,
-) -> Result<(LoadedLogs, StartReport), StateError> {
-    // We read the unit's log into its state and only then open it for
+) -> Result<(LoadedLogs, StartReport), ReadModelError> {
+    // We read the unit's log into its read model and only then open it for
     // writes, so that the truncation of an unfinished end drops only what
-    // the state did not apply.
+    // the read model did not apply.
     //
     // 1. We look whether the log is there. A folder without one is
     //    reported.
@@ -794,7 +795,7 @@ fn load_work_unit(
                 ..
             },
         ) => {
-            return Err(StateError::NewerVersion {
+            return Err(ReadModelError::NewerVersion {
                 work_unit: u,
                 source,
             });
@@ -808,15 +809,15 @@ fn load_work_unit(
             return Ok((l, r));
         }
     };
-    let (state, moved) = apply_lines(None, &unread, &lines);
+    let (read_model, moved) = apply_lines(None, &unread, &lines);
 
     // 3. open for writes
-    let truncation = match open_log_at_cursor(moved, state) {
+    let truncation = match open_log_at_cursor(moved, read_model) {
         // A log whose events start no unit, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
         Ok((log, truncation)) => {
-            if log.state.is_some() {
+            if log.read_model.is_some() {
                 l.work_units.insert(u, Ok(log));
             } else {
                 r.folders_without_work_unit.push(u);
@@ -850,10 +851,10 @@ fn load_work_unit(
 /// cannot be read, and the first such line names a version of its kind
 /// that only a newer katai knows. Fails with `File` where the units
 /// cannot be listed.
-pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateError> {
+pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), ReadModelError> {
     // We catch a cursor of each log up from its first line, and only then
     // open the log for writes, so that the truncation of an unfinished end
-    // drops only what no state applied.
+    // drops only what no read model applied.
     //
     // 1. We catch the root log's cursor up. A line that cannot be read there
     //    ends the call, as ADR-5 rules for that log. A root log that is not
@@ -868,14 +869,14 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     //    an event of another, so the order of the units changes nothing.
 
     // 1. the root log's cursor
-    let root_log_error = |source| StateError::RootLog { source };
+    let root_log_error = |source| ReadModelError::RootLog { source };
     let path = root_log_path(data_folder);
-    let (state, caught_up) = catch_up(Vec::new(), &LogCursor::new(path.clone(), RootLog));
+    let (read_model, caught_up) = catch_up(Vec::new(), &LogCursor::new(path.clone(), RootLog));
     let cursor = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::File(e)))?;
-    let (root_log, truncation) = open_log_at_cursor(cursor, state).map_err(root_log_error)?;
+    let (root_log, truncation) = open_log_at_cursor(cursor, read_model).map_err(root_log_error)?;
     let report = StartReport {
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
         // A line of the root log names no file (`LineError::FilesInRootLog`),
@@ -889,7 +890,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     };
 
     // 3. list the units
-    let work_units = list_work_units(data_folder).map_err(StateError::File)?;
+    let work_units = list_work_units(data_folder).map_err(ReadModelError::File)?;
 
     // 4. load each unit's log
     work_units

@@ -1,6 +1,6 @@
-# crates/katai/src/state/
+# crates/katai/src/read_model/
 
-The tests of `src/state.rs`.
+The tests of `src/read_model.rs`.
 
 | File       | What                                               | When to open                                                                        |
 | ---------- | -------------------------------------------------- | ----------------------------------------------------------------------------------- |
