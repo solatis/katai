@@ -76,8 +76,7 @@ The web has these in its first version:
   it is merged and the lessons of its retrospective are recorded, while an
   archived unit was given up. The last step of the stage merge finishes it,
   by an event of its own (owner, 2026-12-26, who picked "The merge writes an
-  event of its own"). A finished unit leaves the units in flight. The work
-  item that builds the lists decides in which one a page shows it. The
+  event of its own"). A finished unit leaves the units in flight. The
   session that holds the unit stays its holder, as with an archived unit, so
   a reply that is on its way still reaches it.
 - **A unit.** Its messages and the owner's replies in order, as a
@@ -200,6 +199,8 @@ page can add finished HTML for each new event.
   that step.
 - What the view of a unit shows of a pull request is what the last step read, with
   the time of that read.
+- In which list a page shows a finished unit is decided by the work item that
+  builds the lists.
 - A status that the owner sets back later leaves the unit finished. The work
   item that builds `set-status` settles what happens then.
 - Whether a finished unit may be archived is decided with the button that
