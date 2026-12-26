@@ -90,14 +90,15 @@ builds where everything stands from them
   the last step of a stage and the first step of the next stage to map to a
   stage", and that it "ensures a stage is always open".
 - **The last step of finished work also finishes the unit and ends its
-  runs**, because no stage starts there any more. The owner picked "The merge
+  runs**, because no stage starts there any more. The owner's words are "The
+  final step of the final stage I think should be an exception, and would
+  trigger a formal close of the entire work unit", and he picked "The merge
   writes an event of its own" (owner, 2026-12-26). The program writes it where
   a call prints a step that offers no command, the unit has a brief and it
   waits for no stage. This holds for every stage, and the program names none
-  for it. The finish is
-  written before the end of the runs. A crash between the two leaves the run
-  open. The last call run again then finds the run and ends it, unless that
-  call was a `start`, which a finished unit refuses.
+  for it. The finish is written before the end of the runs. A crash between the
+  two leaves the run open. The last call run again then finds the run and ends
+  it, unless that call was a `start`, which a finished unit refuses.
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs.
 - **A seed whose run ends without a brief keeps its unit and its number**,
@@ -162,18 +163,19 @@ builds where everything stands from them
   was recorded meanwhile, the call prints the step's own text. The event of a
   step says that its text was given, and not that a session read it.
 - **A repeat writes the finish of the unit and the end of its runs where a
-  crash cut them off**, and nothing else. In a finished unit a call that repeats the last step of the
-  called stage's last run still gets that step, because its answer can be lost
-  too. Every other call is refused there.
+  crash cut them off.** In a finished unit a call that repeats the last step of
+  the called stage's last run still gets that step, because its answer can be
+  lost too. Every other call is refused there.
 - **A call of a step is refused where the unit has no unfinished run of the
   stage**, or where a crash left that run before its first step. The refusal
   names the `start` of the stage. The call is not taken as a `start`, because a
   step moves no unit and a `start` does
   ([0022](0022-a-unit-is-held-by-one-session.md)).
 - **Where the recorded step of a run cannot be read back**, as after an update
-  that renamed a value, a call of a step is an error that names the `start` of
-  the stage. That `start` drops the recorded values, so it repairs the run. In
-  the unit of `setup` typed alone it is refused, as above.
+  that renamed a value or made an option of the step required, a call of a step
+  is an error that names the `start` of the stage. That `start` drops the
+  recorded values, so it repairs the run. In the unit of `setup` typed alone it
+  is refused, as above.
 
 ### The headers
 
