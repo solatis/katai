@@ -182,6 +182,46 @@ that repository's instruction file.
   refuse a history that is not linear, a forced push and a commit without
   a signature. Each commit lands as it was written, so each one has the
   one-line form above.
+- A state that only a mistake in katai's own code can bring about is a
+  defect, and a defect ends in a panic (owner, 2026-12-26). The message of
+  the panic is one sentence. It names the defect, or, where it is the
+  message of an `expect` or an `unreachable!`, it says what the code relies
+  on. A stage's definition that breaks a rule of the step engine is a
+  defect, and so is a missing value that the code itself should have set.
+  Give a defect no error type, no case of an error enum and no line for the
+  user. No caller can do anything about a defect, so such a type is code
+  and tests that only a defect reaches. What a user, a file, the network,
+  the system or another program can bring about is no defect. It is an
+  error value, and a command that it ends prints it as its reason: the one
+  line `katai: <reason>`, or for a call of a step the text of the error. A
+  panic there gives the user nothing that says what to mend. A setting that
+  no repository may give, such as `judge_model`, shows the line between the
+  two. Where the text of a step asks the owner for it, only the stage's
+  code brought that about, so `format_missing_setting` in
+  `crates/katai/src/steps.rs` panics with "a step asks for the setting
+  `judge_model`, which no repository may give". Where a user passes it to
+  `katai settings set`, `parse_setting_assignments` in
+  `crates/katai/src/stage_settings.rs` returns a `SettingAssignmentError`,
+  and the command prints its line. The code departs from this rule in the
+  places below, and each says why:
+  - A write to standard output that fails, as on a pipe that its reader
+    closed, comes from outside and ends in a panic. The standard print
+    panics, and the command has no line of its own for it
+    ([0004](doc/adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  - A unit's folder on disk with the number `u32::MAX` comes from outside
+    and ends in a panic. It leaves no number for the next unit, so
+    `next_work_unit_number` in `crates/katai/src/state.rs` and
+    `claim_work_unit_folder` in `crates/katai/src/folders.rs` panic. They
+    return no error for it, because the numbers start at 1 and no
+    repository holds four billion units.
+  - A new text of a settings file that does not read back is an error
+    value, `RoundTripFailed` in `crates/katai/src/settings.rs`, although
+    only a mistake in the code that wrote the text brings it about.
+    `crates/katai/src/README.md` keeps that branch and gives the reason.
+
+  Alternatives and costs:
+  [0010](doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
+
 - A value that does not depend on case, such as a host name or an email
   address, is compared without case and stored in lower case. A value is
   brought into its stored form before it is stored. A folder's path is

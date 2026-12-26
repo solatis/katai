@@ -27,6 +27,10 @@ tests printed every step with each repository state and run state that
 they listed, so that a missing template and a misspelled placeholder
 failed a test and no user's call.
 
+On how a defect of katai's own code ends, the owner asked: "Please capture
+more clearly in project docs / ADRs / agents.md that panic is the way to go
+for code defects" (owner, 2026-12-26).
+
 ## Decision
 
 What a stage's texts are stands in record
@@ -42,6 +46,24 @@ names in record
   code is not the 2 of a refused call. A defect is a bug of katai, so a
   crash is the right end, and no session tries to recover from it (owner,
   2026-12-22).
+- **A defect ends in a panic in all of katai's code, and not in the step
+  engine alone** (owner, 2026-12-26: "panic is the way to go for code
+  defects"). A defect is a state that only a mistake in katai's own code
+  can bring about, such as a stage's definition that breaks a rule of the
+  step engine, or a missing value that the code itself should have set. The
+  message of the panic is one sentence. It names the defect, or, where it
+  is the message of an `expect` or an `unreachable!`, it says what the code
+  relies on. A defect has no error type, no case of an error enum and no
+  line for the user, because no caller can do anything about it, and such a
+  type is code and tests that only a defect reaches. What a user, a file,
+  the network, the system or another program can bring about is no defect.
+  It is an error value, and a command that it ends prints it as its reason
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  The root `AGENTS.md` holds the instruction for a change of katai, with an
+  example of each kind. It also lists the places where the code departs
+  from the rule: a state from outside that ends in a panic all the same,
+  such as a write to standard output that fails, and a defect that is an
+  error value all the same.
 - A stage's own refusal says that the stage cannot run for the unit. A
   wrong call gets one of two kinds of text from `stages/shared/errors/`. A
   call that the run does not offer gets a refusal, whose template lies
@@ -343,6 +365,10 @@ names in record
 - A template for each defect of a stage's definition. Rejected by the
   owner (owner, 2026-12-21): only a katai developer reads that text, so it
   stays a sentence that the code writes.
+- An error type for the defects, such as an enum with a case for each
+  defect of a stage's definition and the sentence as the text of the case.
+  Rejected by the owner: no caller can do anything about a defect, so the
+  type is code and tests that only a defect reaches.
 - A flag of a step for whether a call may name it. Rejected with the
   design (owner, 2026-12-18): the program refuses a call of a step that is
   neither the run's current step nor one that a transition of it leads
@@ -446,10 +472,13 @@ names in record
   because no run says which step is current.
 - The keys of one stage must have different names, because the run keeps
   each value under its key's name. The step engine checks the names when
-  it reads a recorded run state back for a stage, and panics with the
-  defect where two keys share one. A stage whose recorded values are never
-  read back is not checked, and a key that a stage leaves out of its list
-  is found only when its value is read back.
+  it reads a recorded run state back for a stage, and panics where two keys
+  share one. A stage whose recorded values are never read back is not
+  checked, and a key that a stage leaves out of its list is found only when
+  its value is read back.
+- A defect has no type, so a test of a defect compares the message of the
+  panic with the sentence that the test holds, and a change of a sentence
+  changes its test.
 - The worktree of a unit is named by the number of the unit, as
   `unit-0041`, so two units never share a worktree, whatever they are
   called.
