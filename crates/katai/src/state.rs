@@ -98,7 +98,8 @@ pub enum WorkUnitLifecycleState {
     InFlight,
     /// It was given up, and can be taken back.
     Archived,
-    /// Its work is done, as the event `WorkUnitFinished` says.
+    /// Its work is done: the event `WorkUnitFinished` said that every work item
+    /// is merged and the lessons are recorded.
     Finished,
 }
 
@@ -107,7 +108,8 @@ pub enum WorkUnitLifecycleState {
 pub struct WorkUnit {
     /// The id of the event that started it.
     pub start_event_id: EventId,
-    /// The session that holds the unit, or `None` where none does.
+    /// The session that holds the unit, which gets the owner's replies in it, or
+    /// `None` where no session does.
     pub holder: Option<SessionKey>,
     /// Whether the unit is in flight, archived or finished.
     pub lifecycle_state: WorkUnitLifecycleState,
@@ -139,7 +141,8 @@ pub struct UnfinishedRun {
 /// would then copy every run and every artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkUnitSummary {
-    /// The session that holds the unit, or `None` where none does.
+    /// The session that holds the unit, which gets the owner's replies in it, or
+    /// `None` where no session does.
     pub holder: Option<SessionKey>,
     /// Whether the unit is in flight, archived or finished.
     pub lifecycle_state: WorkUnitLifecycleState,
