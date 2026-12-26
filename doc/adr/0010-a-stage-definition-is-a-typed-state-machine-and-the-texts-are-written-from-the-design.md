@@ -102,12 +102,14 @@ names in record
   so a command whose answer was lost can be run again. The owner kept that
   call, because the stages are to stay somewhat dynamic (owner,
   2026-12-20).
-  1. The call equals the last one, which led to the step. It is a repeat. A
-     step can have a transition to itself, as a review that leads to the next
-     review, so a lost answer would count as a second review if the commands
-     came first. A second review with exactly the options of the first counts
-     as a repeat too. So the command of such a transition carries an option
-     whose value differs on each pass, such as the milestone that was closed.
+  1. The call equals the last one, which led to the step. It is a repeat. This
+     case comes before the commands, because a step can have a transition to
+     itself. The step `backlog` of the seed has one, which it takes after it
+     closed a milestone. With the commands first, a call whose answer was lost
+     would count as a second pass. A real second pass with exactly the options
+     of the first counts as a repeat too. So the command of such a transition
+     carries an option whose value differs on each pass, which at `backlog` is
+     the milestone that was closed.
   2. The call matches a command that the run offers. It takes that transition
      and writes an event.
   3. The last call was a `start`, and the call names the step with the options
