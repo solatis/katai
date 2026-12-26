@@ -829,8 +829,9 @@ proptest! {
         let content = content(at, &cx);
         let next = &content.next;
         // No command to a step itself shows `approved`, so none of those that
-        // the test sends is the last call. It is only compared with the calls,
-        // so it may hold an option that the step does not accept.
+        // the test sends is the last call. `Reply` does not accept `approved`. That
+        // does no harm, because the program only compares the last call with others
+        // and does not parse it.
         let work_item = current.get(&repo.work_items).as_str();
         let last_call = if at == TestStep::List {
             step_call("start", &[])
@@ -1147,8 +1148,9 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             call(&[("work-item", "a"), ("approved", "b")]),
             transition(TestStep::Show, "show with a note"),
         ),
-        // The case above finds a program that compares the text of the optional
-        // option, and the case below one that requires the option.
+        // The case above fails if `answer_call` compares the text of an option that
+        // the command leaves to the agent. The case below fails if it requires such
+        // an option although the command says that it is optional.
         (
             "an option that the command leaves to the agent as optional, left out",
             run_at(TestStep::Reply, show_with_a_note, step_call("reply", &of_a)),
