@@ -89,9 +89,7 @@ pub(crate) fn a_work_unit_key() -> impl Strategy<Value = WorkUnitKey> {
 }
 
 /// Names the unit `number` of a repository whose folder is named
-/// `feed-518cce`, which the curated logs of `fixtures/logs/` name. The
-/// name has the form of a repository's folder, and no test depends on its
-/// hex characters.
+/// `feed-518cce`, which the curated logs of `fixtures/logs/` name.
 pub(crate) fn work_unit_of_feed(number: u32) -> WorkUnitKey {
     WorkUnitKey {
         repository: "feed-518cce".to_owned(),
@@ -175,8 +173,7 @@ fn a_file_ref() -> impl Strategy<Value = FileRef> {
         })
 }
 
-/// Draws an event of the root log. The choice has one line
-/// per kind of that log, so a new kind is one more line.
+/// Draws an event of the root log.
 pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_repository_seen().prop_map(Event::from)]
 }
@@ -189,8 +186,7 @@ pub(crate) fn drawn_lifecycle_event() -> impl Strategy<Value = Event> {
     ]
 }
 
-/// Draws an event of a unit's log. Each kind of that log has a line here or in
-/// `drawn_lifecycle_event`.
+/// Draws an event of a unit's log.
 pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         drawn_work_unit_started().prop_map(Event::from),
@@ -674,8 +670,7 @@ proptest! {
         let folder = Path::new("folder");
         // The test knows which texts are refused from the parts that it
         // joined, and not from the text. The list below names each part
-        // of `path_parts` that makes a path refused, and the property
-        // fails for such a part that the list lacks.
+        // of `path_parts` that makes a path refused.
         let refused = (separator == "\\" && parts.len() > 1)
             || parts.iter().any(|p| matches!(*p, "." | ".." | "" | "C:" | "a:b"));
         match FilePath::try_from(text) {

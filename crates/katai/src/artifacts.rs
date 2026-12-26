@@ -106,9 +106,7 @@ pub fn collect_artifact_versions(
         let Some(bytes) = read_from(&disk_path, FROM_THE_START).map_err(ArtifactError::Folders)?
         else {
             // The artifact was deleted after the listing, as a file that an
-            // editor makes for a moment is. The event does not name it, so
-            // the unit's state drops it, and an artifact that comes back
-            // gets a new copy at the next step.
+            // editor makes for a moment is. The event does not name it.
             continue;
         };
         files.push(choose_artifact_version(latest.get(&path), &path, bytes, at));

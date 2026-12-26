@@ -79,15 +79,11 @@ pub struct StepCall {
 }
 
 /// A session invoked a step of a run, and the run is at that step from
-/// this event on. The server makes the step's texts and commands before it
-/// writes the event, and joins them with the frame after it. The event says that the text was given, and not that a
-/// session read it (ADR-26).
+/// this event on. The event says that the step's text was given, and not
+/// that a session read it (ADR-26).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
-/// name of its key. After a restart, the next step starts from `step` and
-/// `run_values`. To print this step again, the server also needs `call`,
-/// `commands_to_itself`, `with_frame` and `step_values`. The last holds the
-/// values that only this call had.
+/// name of its key.
 /// `work_items`, `brief_status` and `lessons_status` say what the step
 /// changed about the unit. They are in this event, so that a step and the
 /// statuses that it gave are one line, which a crash cannot separate.
@@ -112,11 +108,12 @@ pub struct StepInvoked {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands_to_itself: Vec<StepCall>,
     /// The text of each value that the run keeps after the step, by the
-    /// name of its key.
+    /// name of its key. After a restart, the next step starts from `step`
+    /// and these values.
     pub run_values: BTreeMap<String, String>,
     /// The text of each value that held for this call only, by the name
     /// of its key, such as the work item that the call reported as
-    /// approved.
+    /// approved. The server needs them to print this step again.
     pub step_values: BTreeMap<String, String>,
     /// Whether the server puts the frame, the text that a run prints once,
     /// into the text of this call. A repeated call of the step
@@ -208,7 +205,7 @@ pub fn drawn_value_text() -> impl proptest::strategy::Strategy<Value = String> {
 }
 
 /// Draws a map of recorded values, as `run_values` or `step_values` holds
-/// one. It has a few names, each with a drawn text.
+/// one.
 #[cfg(test)]
 fn drawn_values() -> impl proptest::strategy::Strategy<Value = BTreeMap<String, String>> {
     proptest::collection::btree_map(drawn_name(), drawn_value_text(), 0..=3)

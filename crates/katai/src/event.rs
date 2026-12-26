@@ -299,8 +299,6 @@ impl fmt::Display for NotAFilePath {
 /// The path of a file that an event names: relative to the folder of the
 /// event's log, with forward slashes on every system, without a colon and
 /// without a part `.` or `..`, so that it stays inside that folder (ADR-5).
-/// `try_from` checks a text, and `ArtifactPath::version_path` and
-/// `versioned_artifact` build a path from the parts of a checked one.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct FilePath(String);
@@ -394,6 +392,8 @@ impl FilePath {
             .strip_prefix(VERSIONS_FOLDER)?
             .strip_prefix('/')?
             .rsplit_once('/')?;
+        // The path is built from the parts of a checked one, so the text
+        // needs no second check.
         Some(ArtifactPath(FilePath(artifact.to_owned())))
     }
 }
@@ -569,8 +569,6 @@ impl KindVersion for NoPreviousVersion {
 /// What every kind of event has beside its versions: the name that a line
 /// of a log carries in `kind`, and the log that it belongs in (ADR-5). A
 /// kind is written as a JSON object, under `data`, in its newest version.
-/// A command builds a kind with its data, and the append of the kind's log
-/// records it as a `RecordedEvent`.
 pub trait Kind: KindVersion + Serialize + Into<Event> {
     const NAME: &'static str;
     type Log: Log;
@@ -868,10 +866,8 @@ impl RecordedEvent {
     pub fn from_line<L: Log>(bytes: &[u8], log: &L) -> Result<Self, LineError> {
         let l: LineIn =
             serde_json::from_slice(bytes).map_err(|source| LineError::NotAnEvent { source })?;
-        // A line names its own unit under `meta`. It has to be the unit
-        // of the log that holds the line, and a line of the root log names
-        // none. So a log that was copied into the folder of another unit
-        // is refused.
+        // A line of a unit's log names its unit under `meta`, so a log
+        // that was copied into the folder of another unit is refused.
         if l.meta.work_unit.as_ref() != log.work_unit() {
             return Err(LineError::WrongWorkUnit {
                 found: l.meta.work_unit,

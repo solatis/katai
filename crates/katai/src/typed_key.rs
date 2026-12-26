@@ -3,8 +3,6 @@
 //! and the type of its value. A map such as the run state keeps values of
 //! different types, each under the name of its key, and a read through the
 //! key gives a value back in its type.
-//! The module is no part of the step engine, `steps.rs`, because a key says
-//! nothing about steps.
 
 use std::any::Any;
 use std::fmt;

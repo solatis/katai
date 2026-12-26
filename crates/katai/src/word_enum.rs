@@ -1,4 +1,7 @@
-//! The trait of an enum whose values are picked by listed words.
+//! The trait of an enum whose values are picked by listed words. It has a
+//! module of its own and is no part of `steps.rs`, which runs the steps of a
+//! stage. The events and the settings have such enums too, and an effort or a
+//! role of a subagent is nothing of a step.
 
 use std::fmt;
 
@@ -6,9 +9,6 @@ use std::fmt;
 /// session, whose words go from `none` to `max`. `word` names each value in a
 /// `match`. `ALL` lists every value, and no check finds a value that it
 /// lacks, so a new value goes into both.
-/// The trait has a module of its own and is no part of `steps.rs`, which runs
-/// the steps of a stage. The events and the settings have such enums too, and
-/// an effort or a role of a subagent is nothing of a step.
 pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
