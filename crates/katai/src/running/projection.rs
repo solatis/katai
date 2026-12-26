@@ -12,10 +12,7 @@ use crate::state::{Folds, LogCursor, catch_up};
 fn fold<L: Folds>(c: LogCursor<L>, s: L::State) -> (LogCursor<L>, L::State, Option<LogError>) {
     let (s, caught_up) = catch_up(s, &c);
     match caught_up {
-        // The files that the lines name and that are gone are dropped. The
-        // server wrote each file before its line, so only a hand that
-        // deleted one makes it go, and the next start reports it.
-        Ok((moved, _)) => (moved, s, None),
+        Ok(moved) => (moved, s, None),
         Err(e) => (c, s, Some(e)),
     }
 }

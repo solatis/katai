@@ -8,8 +8,8 @@
 //! leaves after the last line feed. After a failed write, the log's writer
 //! task in the server opens it at the offset that was last synced, so the
 //! open may truncate a whole line whose sync failed. The
-//! read names a line that it cannot read, and a file that an event names
-//! and that is gone.
+//! read names a line that it cannot read. `missing_files` names each file
+//! that an event names and that is gone, for a load alone.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), and in the
 //! server only the writer task of a log appends to it and truncates it, one
@@ -151,9 +151,8 @@ pub struct MissingFile {
 }
 
 /// What a read of a log found after an offset: the events of its whole
-/// lines in the order of the lines, the offset after the last of them,
-/// how many lines lie before that offset, and each file that an event
-/// names and that is gone.
+/// lines in the order of the lines, the offset after the last of them, and
+/// how many lines lie before that offset.
 #[derive(Debug)]
 pub struct ReadLines {
     pub events: Vec<RecordedEvent>,
@@ -164,7 +163,6 @@ pub struct ReadLines {
     /// The number of whole lines before `offset`, the lines before the read
     /// included.
     pub line_count: usize,
-    pub missing: Vec<MissingFile>,
 }
 
 /// A file that an event names, as the caller gives it to the append.
@@ -175,7 +173,7 @@ pub enum EventFile {
     New { path: FilePath, bytes: Vec<u8> },
     /// A file that an earlier event brought. The append neither writes it
     /// nor looks whether it is still there, because only a deletion by hand
-    /// removes it, and the next read of the whole log reports it as missing.
+    /// removes it, and the next start of the server reports it as missing.
     Existing(FileRef),
 }
 
@@ -218,8 +216,13 @@ fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<RecordedEvent>, (usiz
         .collect()
 }
 
-/// Lists each file that an event names and that is not below `folder`.
-fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
+/// Lists each file that an event of `events` names and that is not below
+/// `folder`, the folder of the events' log. Call it at a start alone, once,
+/// with every event of the log, and never for a read after an append: the
+/// event of a step names every artifact of its unit, so each step would
+/// look for all of them, and only a start reports a file that is gone
+/// (ADR-24).
+pub fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
     events
         .iter()
         .flat_map(|r| r.files.iter().map(move |f| (r.id, &f.path)))
@@ -236,7 +239,8 @@ fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
 
 /// Reads the whole lines of the log `log` at `path` after the byte
 /// `offset`, which ends a whole line or is 0, where `lines_before` lines
-/// lie before it. A log that is not there has no lines. It writes nothing.
+/// lie before it. A log that is not there has no lines. It writes nothing,
+/// and it looks for no file that an event names.
 /// Fails with `Folders` where the file cannot be read, and with
 /// `UnreadableLine`, whose line counts from the start of the file, where a
 /// whole line cannot be read.
@@ -258,8 +262,6 @@ pub fn read_after<L: Log>(
     //    line. An end without a line feed is a write in progress or what a
     //    crash left, so the read stops before it, and the next read takes
     //    it once its line feed is there.
-    // 3. We name each file that an event of these lines names and that is
-    //    gone. The events stand without it.
 
     // 1. read from the offset
     let found = read_from(path, offset).map_err(LogError::Folders)?;
@@ -274,14 +276,10 @@ pub fn read_after<L: Log>(
         line: lines_before + line,
         source,
     })?;
-
-    // 3. name the missing files
-    let missing = missing_files(folder_of(path), &events);
     Ok(ReadLines {
         offset: offset + whole.len() as u64,
         line_count: lines_before + events.len(),
         events,
-        missing,
     })
 }
 

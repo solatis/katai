@@ -8,8 +8,9 @@
 //! `Folds::answer` answers a query on the state with a copy of only what it
 //! asks. The server's start is one call of `load_logs`, which catches each
 //! log up from its first line and opens it for writes. `load_work_unit`
-//! does this for one unit, and puts what it finds into the logs and the
-//! report of that start.
+//! does this for one unit, looks whether each file that the unit's events
+//! name is there, and puts what it finds into the logs and the report of
+//! that start.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -25,11 +26,13 @@ use crate::event::{
     artifact_manifest_of,
 };
 use crate::folders::{
-    FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
+    FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder, folder_of,
     list_work_units, make_folder, paths_eq_ignore_case, root_log_path, work_unit_log_path,
     work_units_folder,
 };
-use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
+use crate::log::{
+    LogError, MissingFile, OpenLog, ReadLines, Truncation, missing_files, open_log, read_after,
+};
 use crate::slug::Slug;
 
 #[cfg(test)]
@@ -305,7 +308,7 @@ pub trait Folds: Log + Clone + Send + Sync + 'static {
     type Answer: Send + 'static;
 
     /// Applies one recorded event of the log to `s` and returns it. It
-    /// writes no file and sends nothing. In the program only `catch_up`
+    /// writes no file and sends nothing. In the program only `apply_lines`
     /// calls it, so that every event reaches the state from its log on the
     /// disk (ADR-5).
     fn apply(s: Self::State, e: &RecordedEvent) -> Self::State;
@@ -563,29 +566,39 @@ impl<L> LogCursor<L> {
 }
 
 /// What `catch_up` gives beside the state: the cursor moved past the lines
-/// that it read and each file that an event of the lines names and that is
-/// gone, or the error of the read.
-pub type CatchUpResult<L> = Result<(LogCursor<L>, Vec<MissingFile>), LogError>;
+/// that it read, or the error of the read.
+pub type CatchUpResult<L> = Result<LogCursor<L>, LogError>;
+
+/// Applies each event of `lines`, the lines of the log of `c` after its
+/// offset, to `s`, and returns the state with the cursor moved past the
+/// lines. It is the one way an event reaches a state.
+fn apply_lines<L: Folds>(
+    s: L::State,
+    c: &LogCursor<L>,
+    lines: &ReadLines,
+) -> (L::State, LogCursor<L>) {
+    let s = lines.events.iter().fold(s, L::apply);
+    let moved = LogCursor {
+        path: c.path.clone(),
+        log: c.log.clone(),
+        offset: lines.offset,
+        line_count: lines.line_count,
+    };
+    (s, moved)
+}
 
 /// Reads the lines of the log of `c` after its offset and applies each
-/// event to `s`, and returns the state with the cursor moved past the lines
-/// and each file that an event of the lines names and that is gone. It is
-/// the one way an event reaches a state. Where the read fails, it returns
-/// `s` unchanged beside the error.
+/// event to `s`, and returns the state with the cursor moved past the
+/// lines. It looks for no file that an event names. Only a start does
+/// that. Where the read fails, it returns `s` unchanged beside the error.
 pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpResult<L>) {
     // The events are applied only once the whole read succeeded, so a log
     // with a line that cannot be read changes nothing in the state, and its
     // cursor stays where it was.
     match read_after(&c.path, &c.log, c.offset, c.line_count) {
-        Ok(read) => {
-            let s = read.events.iter().fold(s, L::apply);
-            let moved = LogCursor {
-                path: c.path.clone(),
-                log: c.log.clone(),
-                offset: read.offset,
-                line_count: read.line_count,
-            };
-            (s, Ok((moved, read.missing)))
+        Ok(lines) => {
+            let (s, moved) = apply_lines(s, c, &lines);
+            (s, Ok(moved))
         }
         Err(e) => (s, Err(e)),
     }
@@ -652,6 +665,19 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
             file,
         })
         .collect()
+}
+
+/// Reads the lines of the log of `c` after its offset, as `catch_up` does,
+/// and looks whether each file that an event of the lines names is there.
+/// `c` has applied no line, so the one read holds every event of the log.
+/// Returns the lines and each file that is gone. Fails as `read_after`
+/// does.
+fn read_with_missing_files<L: Log>(
+    c: &LogCursor<L>,
+) -> Result<(ReadLines, Vec<MissingFileInLog>), LogError> {
+    let lines = read_after(&c.path, &c.log, c.offset, c.line_count)?;
+    let missing = missing_at(&c.path, missing_files(folder_of(&c.path), &lines.events));
+    Ok((lines, missing))
 }
 
 /// Every log as the start leaves it. `run` hands each to its tasks.
@@ -738,7 +764,8 @@ fn load_work_unit(
     //
     // 1. We look whether the log is there. A folder without one is
     //    reported.
-    // 2. We catch a cursor of the log up from its first line. A newer
+    // 2. We read the log from its first line, look whether each file that
+    //    its events name is there, and catch a cursor of the log up. A newer
     //    version ends the start, and any other failure damages this unit
     //    alone.
     // 3. We open the log for writes at the cursor's offset. A failure
@@ -755,11 +782,10 @@ fn load_work_unit(
         return Ok((l, r));
     }
 
-    // 2. catch the cursor up
+    // 2. read the log, look for its files and catch the cursor up
     let unread = LogCursor::new(path.clone(), WorkUnitLog(u.clone()));
-    let (state, caught_up) = catch_up(None, &unread);
-    let (moved, missing) = match caught_up {
-        Ok(read) => read,
+    let (lines, missing) = match read_with_missing_files(&unread) {
+        Ok(found) => found,
         // This program would show the unit of a newer katai wrong.
         Err(
             source @ LogError::UnreadableLine {
@@ -781,7 +807,7 @@ fn load_work_unit(
             return Ok((l, r));
         }
     };
-    let missing = missing_at(&path, missing);
+    let (state, moved) = apply_lines(None, &unread, &lines);
 
     // 3. open for writes
     let truncation = match open_caught_up(moved, state) {
@@ -844,14 +870,16 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     let root_log_error = |source| StateError::RootLog { source };
     let path = root_log_path(data_folder);
     let (state, caught_up) = catch_up(Repositories::new(), &LogCursor::new(path.clone(), RootLog));
-    let (cursor, missing) = caught_up.map_err(root_log_error)?;
+    let cursor = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
     let (root_log, truncation) = open_caught_up(cursor, state).map_err(root_log_error)?;
     let report = StartReport {
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
-        missing: missing_at(&path, missing),
+        // A line of the root log names no file (`LineError::FilesInRootLog`),
+        // so only the logs of the units have files to look for.
+        missing: Vec::new(),
         folders_without_work_unit: Vec::new(),
     };
     let loaded = LoadedLogs {

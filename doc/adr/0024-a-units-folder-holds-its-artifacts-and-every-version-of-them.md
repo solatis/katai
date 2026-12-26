@@ -122,9 +122,13 @@ lies in the same folder
   not change, which an earlier event brought (owner, 2026-12-22).
 - **A file that an event brings is written only where nothing lies**, so no
   event replaces the file of another, or the log.
-- **When the server reads a log, it looks whether each named file is there**
-  and compares neither its size nor its digest. A file that is gone is named
-  with its event, and the event stands (owner, 2026-12-11).
+- **At its start the server looks whether each file that a log names is
+  there**, and compares neither its size nor its digest. A file that is gone
+  is named with its event, and the event stands (owner, 2026-12-11). The
+  server looks at a start alone, and not when it reads a log after an
+  append (owner, 2026-12-26). The event of a step names the kept copy of
+  every artifact, so a look after an append would look for every artifact
+  of the unit at each step, and only a start reports what the look finds.
 - **Before it draws a message or checks an approval against it, the server
   holds the file against its digest.** A file that differs, as after a part
   of a folder was put back from an older copy, is named as damaged with its
@@ -246,6 +250,10 @@ lies in the same folder
   (2026-12-22), because each is more code than its case is worth.
 - **A list of the artifacts as a field of the step's event.** Rejected by
   the owner (2026-12-22), because an event has one list of files.
+- **A look for each named file at every read of a log**, also at the read
+  after an append, which this record held. Rejected by the owner
+  (2026-12-26): each step would look for every artifact of the unit, and
+  only a start reports a file that is gone.
 - **The repository state of a run as a file that the step's event names**,
   which this record held. Rejected by the owner (2026-12-24): each read would
   need a file with an id of its own, so that a later read does not replace
@@ -276,8 +284,9 @@ lies in the same folder
 - The list of every artifact grows with the unit and stands in the event of
   every step, and a start reads all of these events. If the owner finds a
   start slow, an event can leave the list out where nothing changed.
-- A copy that someone deletes by hand is reported at each start once per
-  event that names it, and no step makes it again.
+- A copy that someone deletes by hand is reported at the next start and at
+  each start after it, once per event that names it, and no step makes it
+  again.
 - Two calls of one unit at one moment may copy one artifact twice. Where
   someone edits the artifact between the two and the later call is recorded
   first, the last event names the older text. The next step names the newer

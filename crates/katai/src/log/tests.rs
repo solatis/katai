@@ -192,14 +192,14 @@ fn a_claimed_work_unit() -> (TempDir, WorkUnitKey) {
 }
 
 #[test]
-fn read_after_names_a_file_that_is_gone_on_disk() {
+fn missing_files_names_a_file_that_is_gone_on_disk() {
     let (tmp, u) = a_claimed_work_unit();
     let path = work_unit_log_path(tmp.path(), &u);
     copy_fixture("missing-file.jsonl", &path);
     let r = read_after(&path, &WorkUnitLog(u), 0, 0).unwrap();
     assert_eq!(r.events.len(), 1);
     assert_eq!(
-        r.missing,
+        missing_files(folder_of(&path), &r.events),
         [MissingFile {
             event_id: r.events[0].id,
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
@@ -680,13 +680,15 @@ proptest! {
 
         // 5. read both logs back
         let ((root, _, root_truncation), (work_unit, _, work_unit_truncation)) = open_both(&data, &u);
+        // An event of the root log names no file, and the append wrote each
+        // file that an event of the unit's log names, so none is missing.
+        prop_assert_eq!(
+            (missing_files(&data, &root.events), missing_files(&folder, &work_unit.events)),
+            (Vec::new(), Vec::new())
+        );
         prop_assert_eq!(root.events, in_root);
         prop_assert_eq!(work_unit.events, in_work_unit);
         prop_assert_eq!((root_truncation, work_unit_truncation), (None, None));
-        prop_assert_eq!(
-            (root.missing, work_unit.missing),
-            (Vec::new(), Vec::new())
-        );
         for (path, bytes) in on_disk {
             prop_assert_eq!(fs::read(path.below(&folder)).unwrap(), bytes);
         }

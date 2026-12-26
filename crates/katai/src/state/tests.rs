@@ -858,6 +858,8 @@ pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
 enum Holds {
     /// A log with these bytes.
     Log(Vec<u8>),
+    /// A log with these bytes, and a file at this path below the folder.
+    LogAndFile(Vec<u8>, FilePath),
     /// A log with these bytes that may only be read.
     #[cfg(unix)]
     ReadOnlyLog(Vec<u8>),
@@ -905,6 +907,10 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
+    };
+    let there = || FileRef {
+        path: FilePath::try_from("messages/there.md".to_owned()).unwrap(),
+        ..gone()
     };
     // `u(n)` is the key of unit n of `feed-518cce`.
     let u = work_unit_of_feed;
@@ -1058,6 +1064,20 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
                 ..nothing()
             },
         ),
+        // The start looks for a file below the folder of the unit whose log
+        // names it, so it reports no file that lies there.
+        (
+            "a file that is there",
+            u(13),
+            Holds::LogAndFile(
+                a_work_unit_started(&u(13), vec![there()])
+                    .to_line()
+                    .unwrap(),
+                there().path,
+            ),
+            WorkUnitOutcome::Ok,
+            nothing(),
+        ),
     ]
 }
 
@@ -1111,6 +1131,12 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
         fs::create_dir_all(work_unit_folder(data, u)).unwrap();
         match holds {
             Holds::Log(bytes) => fs::write(&path, bytes).unwrap(),
+            Holds::LogAndFile(bytes, file) => {
+                fs::write(&path, bytes).unwrap();
+                let file = file.below(&work_unit_folder(data, u));
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, b"abc").unwrap();
+            }
             #[cfg(unix)]
             Holds::ReadOnlyLog(bytes) => {
                 fs::write(&path, bytes).unwrap();
