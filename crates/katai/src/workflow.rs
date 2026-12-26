@@ -1,7 +1,8 @@
 //! The workflow: the stages that a unit passes, in their order, and which of
 //! them a unit waits for (ADR-10). The statuses come from the state of the
 //! unit. Which pull requests have passing checks comes from the caller,
-//! because no event holds it.
+//! because no event holds it. The module also says which unit is that of
+//! `setup` typed alone, and which runs and units a start ends (ADR-26).
 
 use std::collections::BTreeSet;
 
@@ -172,10 +173,10 @@ pub fn runs_ended_by_start<'a>(u: &'a WorkUnit, stage: &'a str) -> impl Iterator
         .filter(move |r| !is_setup && r.stage != stage)
 }
 
-/// Says whether the unit `u` ends once its session goes on to another one: it
-/// is in flight, holds a run and has no brief, so no next stage can take it up.
-/// A unit without a run is that of a post, and keeps waiting for its replies
-/// (ADR-26).
+/// Says whether the unit `u` ends once its session goes on to another one. Such
+/// a unit is in flight, holds a run and has no brief, so no next stage can take
+/// it up. A unit without a run, such as that of a post, keeps waiting for its
+/// replies (ADR-26).
 pub fn ends_when_left(u: &WorkUnit) -> bool {
     u.lifecycle_state == WorkUnitLifecycleState::InFlight
         && !u.runs.is_empty()

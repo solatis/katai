@@ -250,8 +250,10 @@ pub struct CommandOption {
     pub source: Source,
 }
 
-/// Why the step engine refuses what a session's call sent. Each case
-/// carries the name that caused it, and the value where the call sent one.
+/// Why what a session's call sent is wrong. The step engine finds every case but
+/// `MissingWorkUnit`, which the running logs find. Each case carries the name
+/// that caused it, or the stage where the unit is missing, and the value where
+/// the call sent one.
 /// `format::format_call_error` gives the text that the session reads.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
@@ -445,7 +447,8 @@ impl fmt::Display for StageDefect {
 // A stage's definition
 
 /// The definition of one stage: its steps in the order that a run passes
-/// them, the definition of each step, the options of `start`, the step that
+/// them, the definition of each step, the options of `start`, whether a `start`
+/// that names no unit makes one, the step that
 /// a run starts at or its refusal, every key of its run state, the settings
 /// that it reads, and the values of the run state that the stage's code
 /// derives (ADR-10).

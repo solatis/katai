@@ -3,7 +3,7 @@
 //! logs. The calls of all units are served one at a time, because each checks
 //! the state and then writes what it checked (ADR-17). A start always writes the
 //! event of its step, and every other event only where the state lacks it. So a
-//! call that names its unit and that a crash cut short is run again. A start
+//! call that names its unit and that a crash cut short can be run again. A start
 //! that names none makes a new unit each time (ADR-26).
 
 use std::collections::BTreeSet;
@@ -48,8 +48,11 @@ pub struct StageCall<S: StageDefinition> {
     /// What the stage reads of the repository. The caller reads it, because
     /// the server runs neither `git` nor `gh` (ADR-4).
     pub repo: S::RepoState,
-    /// As `workflow::current_stage` takes it.
+    /// The work items whose checks passed. `workflow::current_stage` says which
+    /// ones belong here.
     pub work_items_with_passing_checks: BTreeSet<Slug>,
+    /// The session that sends the call. Every call has one, because a start
+    /// gives it the unit, and a unit without a holder gets no replies.
     pub session: AgentSession,
     pub capabilities: Capabilities,
     /// The folder that the session works in.
@@ -96,8 +99,8 @@ fn refuse<S: StageDefinition>(text: String) -> StageCallError {
     }
 }
 
-/// Refuses a start in the unit `unit`, whose number is `number`, where no
-/// stage starts in it: it is finished, or it is that of `setup` typed alone.
+/// Refuses a start in the unit `unit`, whose number is `number`, where it is
+/// finished or is that of `setup` typed alone. No stage starts in either.
 fn check_takes_starts<S: StageDefinition>(
     unit: &WorkUnit,
     number: u32,
@@ -117,6 +120,7 @@ fn check_takes_starts<S: StageDefinition>(
 }
 
 /// Records that the run `r` of the unit `u` ended, as `o` describes the event.
+/// Fails as `append_work_unit` does.
 async fn end_run(
     logs: &RunningLogs,
     u: &WorkUnitKey,
@@ -134,7 +138,8 @@ async fn end_run(
 
 /// Makes the session `session` let go of the unit `u`, which it holds. Where
 /// `ends_when_left` holds for the unit, its open runs end and it is archived
-/// first (ADR-26). `o` describes each event.
+/// first (ADR-26). `o` describes each event. Fails as `find_work_unit` and
+/// `append_work_unit` do.
 async fn leave_work_unit(
     logs: &RunningLogs,
     u: &WorkUnitKey,
@@ -163,7 +168,7 @@ async fn leave_work_unit(
 /// the stage `S` goes on: in flight, held by `session`, and with no open run
 /// that a start of `S` ends. It writes an event only for what is not so yet. A
 /// session that held the unit before loses it without an event of its own. `o`
-/// describes each event.
+/// describes each event. Fails as `append_work_unit` does.
 async fn prepare_work_unit<S: StageDefinition>(
     logs: &RunningLogs,
     u: &WorkUnitKey,
@@ -212,7 +217,7 @@ fn build_step_invoked<S: StageDefinition>(
 /// Finds the unit that the call `c` names, and returns its key and its state,
 /// or `None` where the call names none and the start of `S` makes one. Fails
 /// with `Refused` where the call has to name its unit and does not, and with
-/// `Append` where the unit is unknown or damaged.
+/// `Append` where the unit is unknown or damaged or the server stopped.
 async fn find_named_unit<S: StageDefinition>(
     logs: &RunningLogs,
     c: &StageCall<S>,
@@ -248,7 +253,8 @@ async fn find_named_unit<S: StageDefinition>(
 
 /// Makes a unit in the repository whose main checkout is `c`, which it records
 /// where katai has not seen it, and returns the unit's key and its state. `o`
-/// describes each event.
+/// describes each event. Fails as `find_or_record_repository` and
+/// `start_work_unit` do.
 async fn make_work_unit(
     logs: &RunningLogs,
     c: &MainCheckoutPath,
@@ -303,9 +309,10 @@ async fn serve_stage_start<S: StageDefinition>(
     if let Some((u, unit)) = &named {
         check_takes_starts::<S>(unit, u.number)?;
     }
-    // The error lists no commands, also where the unit has an open run. The
-    // state holds the run's step as recorded texts, and a start does not turn
-    // them back into a step of `S`, which the commands come from.
+    // Temporary: the error lists no commands where the unit has an open run,
+    // although record ADR-10 asks for them. The state holds the run's step as
+    // recorded texts, and the commands come once code turns them back into a
+    // step of `S`.
     let call = parse_call::<S>(Target::Start, &c.options).map_err(|e| StageCallError::Refused {
         text: format_call_error::<S>(&e, &[], c.work_unit_number),
     })?;
@@ -396,8 +403,10 @@ async fn serve_stage_start<S: StageDefinition>(
 }
 
 impl RunningLogs {
-    /// Does what `katai step <stage> start` asks for: begins a run or picks up
+    /// Does what `katai step <stage> start` asks for. It begins a run or picks up
     /// the open one, and returns the text of the first step below the frame.
+    /// Fails with a `StageCallError` where the call gets no step or a write
+    /// fails.
     /// The session then holds the unit, and lets go of the one that it held
     /// before. The starts are served in the order in which they are polled
     /// first. Each runs to its end also where this caller leaves, unless the

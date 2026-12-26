@@ -5,8 +5,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::messages::{PanicGuard, StageCallPermit, TruncateFailed};
 
-/// Keeps the waiting line of the calls of stages: the next call begins only
-/// when the one before it is done, so no two calls both see that a unit has no
+/// Keeps the waiting line of the calls of stages. The next call begins only
+/// when the one before it is done. So no two calls both see that a unit has no
 /// run and both begin one. Each request is the sender on which its call gets
 /// the permit. The task ends once its mailbox is closed and empty. It waits
 /// for a call that has its turn, so the stop of the server waits for that call

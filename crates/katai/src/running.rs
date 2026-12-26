@@ -237,7 +237,7 @@ pub fn start_running(
         work_units.insert(u, handle);
     }
 
-    // 3. start the queue, build the running logs and start the unit starter
+    // 3. start the queue and the unit starter
     let (stage_calls, stage_calls_received) = mpsc::unbounded_channel();
     tasks.spawn(run_stage_call_queue(
         stage_calls_received,

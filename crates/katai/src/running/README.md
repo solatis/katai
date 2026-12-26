@@ -24,8 +24,9 @@
   before it checks, as `RunningLogs::start_stage` in `stage_calls.rs` does. A
   command needs no turn where a second copy of its one event does no harm.
 
-The comments of `src/running.rs`, `writer.rs` and `messages.rs` describe
-what each does under this rule, so a change of the rule changes them too.
+The comments of `src/running.rs`, `writer.rs`, `messages.rs`,
+`stage_calls.rs` and `stage_call_queue.rs` describe what each does under this
+rule, so a change of the rule changes them too.
 
 ## Report a new state before you publish its offset
 

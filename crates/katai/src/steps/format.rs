@@ -233,7 +233,7 @@ struct InvalidWordTemplate<'a> {
 
 /// Returns the text of `e` with the commands `next` below it. `next` holds
 /// the commands that the run offers at its step, and is empty where no run
-/// exists.
+/// exists and for a call of `start`.
 pub fn format_call_error<S: StageDefinition>(
     e: &CallError,
     next: &[NextCommand<S>],

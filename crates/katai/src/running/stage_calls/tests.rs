@@ -607,7 +607,7 @@ proptest! {
         let mut artifacts: BTreeMap<WorkUnitKey, String> = BTreeMap::new();
 
         for (i, s) in starts.iter().enumerate() {
-            // 1. prepare
+            // 1. make the unit and change the artifact
             if let Some(holder) = s.holder_of_posted {
                 let u = rt.block_on(make_posted_unit(&logs, s.repository, holder));
                 histories.insert(u.clone(), UnitHistory::default());
@@ -753,8 +753,7 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
 
 #[test]
 fn a_call_that_gets_no_step_writes_nothing_on_disk() {
-    // Each row is one call that gets no step, with the text that it gets. A
-    // panic and an artifact with a wrong name give no text, so they follow the
+    // A panic and an artifact with a wrong name give no text, so they follow the
     // table. Each calling session holds a unit and keeps it, because no call
     // changes a byte of the data folder.
     let tmp = TempDir::new().unwrap();
@@ -768,6 +767,7 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         option: "nothing".to_owned(),
         value: "v".to_owned(),
     };
+    // Each row is one call that gets no step, with the text that it gets.
     let rows: Vec<(&str, StageCall<TestStage>, String)> = vec![
         (
             "a repository that katai has not seen, whose unit would have no work item",
@@ -822,8 +822,7 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
         assert_eq!(files_below(data), before, "{name}");
     }
 
-    // A defect of the stage panics in the caller, and the next start gets its
-    // turn all the same.
+    // A defect of the stage panics in the caller.
     let defective = a_start::<Setup>("feed", "x", None, PlainStep::Unlisted);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         rt.block_on(logs.start_stage(defective))
@@ -860,7 +859,7 @@ fn a_call_that_gets_no_step_writes_nothing_on_disk() {
     rt.block_on(join_all_tasks(logs.close()));
 }
 
-/// What the crash test compares of a unit: a start that ran whole and one that
+/// What the crash test compares of a unit. A start that ran whole and one that
 /// was cut short and run again have to leave the same. The ids of the runs are
 /// not in it, because each start gives a new run a new id.
 #[derive(Debug, PartialEq)]
@@ -888,8 +887,8 @@ fn outcome_of(logs: &RunningLogs, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
 fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_disk() {
     // The session holds a unit with an open run and no brief, and starts in an
     // archived unit with an open run of another stage. So the start writes every
-    // event that a start in a named unit can write. It writes them into the two logs in a known order,
-    // first all into the log of the unit that it leaves.
+    // event that a start in a named unit can write. It writes them into the two
+    // logs in a known order, first all into the log of the unit that it leaves.
     //
     // 1. We make the two units and keep the files as they were before the
     //    start.

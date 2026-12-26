@@ -52,7 +52,7 @@ pub struct Run {
     /// The stage's name.
     pub stage: String,
     /// The checkout that the run was begun in. A session that picks the run up
-    /// may work in another one, and no event says so.
+    /// may work in another one, and no event names that checkout.
     pub checkout: ResolvedPath,
     /// The latest event of a step of the run, which says the step that the
     /// run is at and the values of that step, or `None` before the run's
@@ -170,9 +170,11 @@ impl WorkUnit {
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
         // The `start` of a stage picks an unfinished run of the stage up and
         // starts no second one, and it ends the runs of the other stages, except
-        // where `setup` starts (ADR-26). So a stage has one at most. The fold
-        // does not check that, so a log that a person edited can hold several.
-        // The one that started last is then the run.
+        // where `setup` starts (ADR-26). So a stage has one at most, with two
+        // exceptions. The event that starts a run can reach the disk and then
+        // fail to be read back, and the same `start` run again begins another.
+        // The fold checks nothing, so a log that a person edited can hold
+        // several too. The one that started last is then the run.
         self.unfinished_runs().find(|r| r.stage == stage)
     }
 
