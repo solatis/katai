@@ -6,7 +6,7 @@ Date: 2026-12-16
 
 The server runs on axum and tokio
 ([0002](0002-the-program-is-written-in-rust.md)). While it runs, requests
-write events and pages read the state
+write events and pages are rendered from the read model
 ([0005](0005-the-state-is-one-event-log-per-unit.md),
 [0009](0009-pages-are-rendered-on-the-server.md)), and one server holds the
 data folder's lock
@@ -80,13 +80,13 @@ And of 2026-12-16:
 Each log of
 [0005](0005-the-state-is-one-event-log-per-unit.md)
 has a writer task and a projection task, and the projection task owns the
-log's state (owner, 2026-12-16: "Yes, this design").
+log's read model (owner, 2026-12-16: "Yes, this design").
 
 - **The writer takes append messages one at a time, and does only what
   writing needs.** Before each write it waits until the projection has
   folded to the synced offset, so that no write runs while the projection
   reads the file. It writes and syncs in one blocking call, and then
-  publishes the synced offset. It checks no event against the state,
+  publishes the synced offset. It checks no event against the read model,
   holds no other logic, and asks the projection nothing. Every such check is
   done before the message is sent to the writer (owner, 2026-12-24: "All checks and whatnot need to be
   done _before_ the message is sent to the writer"). The write that a
@@ -111,8 +111,8 @@ log's state (owner, 2026-12-16: "Yes, this design").
   folders above a repository's first unit, and a second claim at the same
   moment would find them made and not yet synced.
 - **One task, the queue of the stage calls, gives each call of a stage its
-  turn, one call at a time.** A call checks the state and then writes what it
-  checked, in several events. Without turns, two starts of one stage in one
+  turn, one call at a time.** A call checks the read model and then writes what
+  it checked, in several events. Without turns, two starts of one stage in one
   unit would both find no run and both begin one. The task hands a permit to
   the next call and waits until that call drops it.
 - **Each call of a stage runs in a task of its own**, and not in the queue's
@@ -151,11 +151,11 @@ that started last among those that have not ended.
 - A lock on shared state, axum's usual pattern, and an `RwLock` inside a
   task. Rejected by the owner, 2026-12-16: "the RwLock would be a silly
   approach if we are using a Task / Actor with a message box".
-- A published snapshot of the state that readers take. Rejected by the
+- A published snapshot of the read model that readers take. Rejected by the
   owner, 2026-12-16: "No locks on the state, and no snapshots". A deep copy
-  of a unit's state took 149 us at 1,000 messages and 1.6 ms at 10,000
+  of a unit's read model took 149 us at 1,000 messages and 1.6 ms at 10,000
   (this Mac, release build, 2026-12-16).
-- One writer task that owns every log, projection and state. Rejected by
+- One writer task that owns every log, projection and read model. Rejected by
   the owner, 2026-12-15: "that seems suboptimal".
 - ractor, kameo and actix. Rejected by the owner, 2026-12-15: "stay away
   from full-blown frameworks". Their handlers are async, so each sync would

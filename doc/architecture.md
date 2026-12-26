@@ -95,15 +95,15 @@ The files below `<data>` are laid out the same on each system.
  a session of an agent                        the owner's browser
    |  runs                                        |  HTTP: units, forms,
    v                                              v        one event stream
- katai message post, katai step ...            +----------------------+
-   |  reads the checkout with git and gh        |  katai serve         |
-   |  /api/v1/agent/...                         |   web view, layouts  |
-   +------------------------------------------->|   steps of the stages|
-                                                |   document model     |
- what katai installed in the agent              |   adapters           |
-   runs katai session next -- /api/v1/agent/ -->|   state, in memory   |
-   <--- the owner's reply ------ adapter -------|   logs of events     |
-                                                +----------------------+
+ katai message post, katai step ...             +------------------------+
+   |  reads the checkout with git and gh        |  katai serve           |
+   |  /api/v1/agent/...                         |   web view, layouts    |
+   +------------------------------------------->|   steps of the stages  |
+                                                |   document model       |
+ what katai installed in the agent              |   adapters             |
+   runs katai session next -- /api/v1/agent/ -->|   read model, in memory|
+   <--- the owner's reply ------ adapter -------|   logs of events       |
+                                                +------------------------+
 ```
 
 - **The command** is the binary run in a session or a terminal. It reads
@@ -117,15 +117,16 @@ The files below `<data>` are laid out the same on each system.
   nothing
   ([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
   It alone writes the logs.
-- **The state** is in the server's memory. Each log of events has a
-  projection, which reads the log's events from its file into the state,
-  from the first line at the start and from where it stopped after each
-  append. While the server runs, a projection task owns each log's state,
-  and a writer task writes the log. Three more tasks belong to no log. The
-  unit starter makes the log of each new unit and starts the log's two
+- **The read model** says where each repository and each unit stands. The
+  server builds it in its memory from the events of the logs, and each log
+  has a read model of its own. What builds it is the projection of the log:
+  it reads the events from the log's file, from the first line at the start
+  and from where it stopped after each append, and applies each event to the
+  read model. While the server runs, a projection task owns each log's read
+  model, and a writer task writes the log. Three more tasks belong to no log.
+  The unit starter makes the log of each new unit and starts the log's two
   tasks. The index keeps a summary of every unit and answers the lists of
-  units. The queue of the stage calls lets one call of a stage run at a
-  time
+  units. The queue of the stage calls lets one call of a stage run at a time
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)).
   There is one log per unit, which lies in the folder of the unit beside its
   artifacts. There is no database
@@ -289,9 +290,9 @@ step also finishes the unit and ends its runs.
    the run keeps after the step, the values that held for that call only,
    the repository state where the command read it, each status that the step
    earned and, where the step changed anything about them, all work items of
-   the unit. The server applies the event to its state. Where the step offers
-   no command and the work of the unit is done, the server then finishes the
-   unit and ends its runs, by an event each
+   the unit. The server applies the event to its read model. Where the step
+   offers no command and the work of the unit is done, the server then
+   finishes the unit and ends its runs, by an event each
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
    A call that repeats the last one writes no event of a step. Where a crash
    cut the finish off, the call writes what is missing of it. A call of the

@@ -29,7 +29,7 @@ page.
 
 ## Decision
 
-- **The server renders every page** from the state in its memory and the
+- **The server renders every page** from the read model in its memory and the
   stored documents, with templates that are checked when the program is built
   ([0002](0002-the-program-is-written-in-rust.md)). The browser holds no
   state of katai.
@@ -54,7 +54,7 @@ page.
   and what the owner picked. Each message names the agent and the session that posted it. Below the last one the owner can write into the
   unit unasked
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
-- **Every page follows the state, and the server sends the HTML.** A part
+- **Every page follows the read model, and the server sends the HTML.** A part
   that shows state is a region of the page with an id: a list, a state,
   a notice. The page opens one stream of server-sent events for what it
   shows, such as one unit or the list of what waits. When the stream
@@ -122,7 +122,7 @@ page.
   stream is in order by itself.
 - Rust compiled to WebAssembly for the page. Rejected by the owner.
 - A projection whose differences the server sends to the browser. Rejected:
-  the browser would hold the state and its types a second time, which is
+  the browser would hold the read model and its types a second time, which is
   where the earlier program paid. What the owner gives up: a page changes
   by whole parts and not by single values, which is enough for a list of
   steps and too coarse for a text that grows word by word. The live trail

@@ -56,7 +56,7 @@ builds where everything stands from them
   (owner, 2026-12-22). An empty list says that the unit has no work item.
 - **A work item that the latest list leaves out is no longer part of the
   unit** (owner, 2026-12-22).
-- **A list names each slug once**, because the state finds a work item by
+- **A list names each slug once**, because the read model finds a work item by
   its slug. A line whose list names a slug twice cannot be read.
 - **A ticket is text**, because a tracker other than GitHub has other keys,
   such as `ABC-12`.
@@ -64,11 +64,11 @@ builds where everything stands from them
   the list.** The event has each field only where the step earned that
   status.
 - **The log holds no time of a status beside the time of its event.** The
-  state keeps each status that a work item, the brief and the lessons went
+  read model keeps each status that a work item, the brief and the lessons went
   through, with the time of the event that changed it to that status,
   because katai writes the header of the lessons, with lines such as
-  `Seeded:` and `Plans approved:`, from the state. A list that leaves a work
-  item out, or names it without a status, clears its earlier statuses.
+  `Seeded:` and `Plans approved:`, from the read model. A list that leaves a
+  work item out, or names it without a status, clears its earlier statuses.
 
 ### A run
 
@@ -181,7 +181,7 @@ builds where everything stands from them
 
 - **The lessons keep their header for an analysis across units.** The
   program writes the lines `Unit:`, `Repository:`, `Work items:`, `Seeded:`,
-  `Plans approved:`, `Reviewed:` and `Recorded:` from its state when
+  `Plans approved:`, `Reviewed:` and `Recorded:` from its read model when
   `lessons.md` is written, and the line `Messages:` with the file of each
   message of the unit, where the first katai's lessons named the
   conversations of a review channel. The program writes the file with its
@@ -297,7 +297,7 @@ builds where everything stands from them
   trusts the session on how a step ended, because the step that the next
   call names is the session's report.
 - A step that changes one work item repeats all the others in its event. A
-  work item that a later list leaves out is gone from the state, and only
+  work item that a later list leaves out is gone from the read model, and only
   the log still shows it.
 - A misspelled key in a plan's header gives two errors, the unknown key and
   the missing one.

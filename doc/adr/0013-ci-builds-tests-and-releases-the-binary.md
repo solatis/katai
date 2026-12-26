@@ -40,7 +40,7 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
     request.
   - **A test of the server without a socket**: a request to the router, and
     the events of a scratch data folder after it. A list of events and
-    the state that they add up to is a test without a server.
+    the read model that they add up to is a test without a server.
   - **A test of the binary**: the program run as a user runs it, against a
     scratch data folder and a scratch home, such as an install and a
     message from `katai message post` to the reply that

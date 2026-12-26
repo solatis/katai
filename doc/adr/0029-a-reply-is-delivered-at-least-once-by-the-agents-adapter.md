@@ -419,7 +419,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   replies are named as not delivered. The next post of the session that
   follows into that unit, with `--work-unit`, takes the unit, or its next
   `start` of a stage of the unit, or the owner assigns it.
-- **Never reached.** A reply is in the state whatever happens to its
+- **Never reached.** A reply is in the read model whatever happens to its
   delivery, and the list of what waits names it as not delivered
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
   The owner assigns the unit to a session that lives, and that session
@@ -602,7 +602,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   katai cannot take it back. Where the owner assigns the unit to
   another session and queues the reply again, a later resume of the old
   thread of Codex brings the reply there too. Its first line names the
-  reply and the message, and the state shows which session holds the
+  reply and the message, and the read model shows which session holds the
   unit.
 - A reply that is delivered tells the owner that the agent took it, and not
   that the model acted on it. A turn that fails after the delivery leaves the

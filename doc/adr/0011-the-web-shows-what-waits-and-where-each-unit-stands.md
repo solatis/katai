@@ -127,7 +127,7 @@ in order, one line per event: a step with its title, a message with its
 title, a reply with its decision and whether it arrived in its session, a
 unit that passed to another session, also by a clear. That the session
 which holds the unit ended is no event of the unit, and the view
-shows it from the state. The view of a unit shows it as one timeline: the messages and
+shows it from the read model. The view of a unit shows it as one timeline: the messages and
 the replies in full, and each other event as its line between them. The
 owner asked for that: "A thread and steps are somewhat the same. If, at
 any point, we capture full trace logs and progress logs of steps, those

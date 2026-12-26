@@ -206,8 +206,8 @@ One server per user serves every repository, unit and session of that user
   `server.json`, names. The response names the data
   folder and the version of the server, so a command knows that the
   listener is this user's katai, and no other program on that port.
-- **What the server holds in memory.** The state, which it builds from the
-  logs of the data folder at its start, the open streams of pages and the
+- **What the server holds in memory.** The read model, which it builds from
+  the logs of the data folder at its start, the open streams of pages and the
   waiting requests of sessions. Whatever has to outlive the server is a
   file of the data folder: an event in a log, or one of the files that
   the record of a unit's folder names

@@ -11,9 +11,9 @@
 - Otherwise the rules of the program end up in the task that writes the
   file, and every other write to the log waits behind them, because the
   writer takes one message at a time.
-- The projection is the task that folds the log into its state. The writer
-  keeps what writing needs: the wait until the projection has read the last
-  line, the write, the sync, and the truncation after a failure.
+- The projection is the task that folds the log into its read model. The
+  writer keeps what writing needs: the wait until the projection has read the
+  last line, the write, the sync, and the truncation after a failure.
 - Exception: the append refuses to write an event's file over one that
   exists, and that check stays in it. It protects the file of an earlier
   event.
@@ -28,7 +28,7 @@ The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
 `src/stage_calls.rs` and `src/stage_calls/queue.rs` describe what each does
 under this rule, so a change of the rule changes them too.
 
-## Report a new state before you publish its offset
+## Report the read model after a fold before you publish its offset
 
 - In `run_projection` (`projection.rs`), keep the call of `on_fold` before
   the publish of the folded offset. The call sends the unit's summary to the

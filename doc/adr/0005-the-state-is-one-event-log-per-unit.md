@@ -51,7 +51,7 @@ transparent and SQLite doesn't necessarily solve any real problems for us"
 (owner, 2026-12-08). He likes lines of JSON "because of their simplicity
 and agents can analyze them easily for e.g. postmortems".
 
-When the server came to be built, the state had two ways in. The start
+When the server came to be built, the read model had two ways in. The start
 read every log, and a write applied its event beside the append. The
 owner asked for one: "the most elegant would be if there was just a
 single code path, so that the projections just keep reading from the
@@ -136,7 +136,7 @@ how a file is written.
   (owner, 2026-12-11 and 2026-12-16). A line that names an agent always names
   the agent's name and the session's id, and the rest may be absent.
   - An event that names no model or effort says nothing new of them, and the
-    state takes them from the last event of that session that named them.
+    read model takes them from the last event of that session that named them.
   - The reasoning effort is one of katai's own scale, `none`, `minimal`,
     `low`, `medium`, `high`, `xhigh` or `max` (owner, 2026-12-12), and
     the adapter of each agent turns the agent's value into it (owner,
@@ -247,7 +247,7 @@ how a file is written.
     is read by an event after the print
     ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). A
     command that is killed between the two leaves the reply as it was.
-- **The state of a unit follows from its own log.** What happens to a
+- **The read model of a unit follows from its own log.** What happens to a
   unit is an event of that unit, also where another thing caused it, such as
   a session that takes another unit or that is cleared. Record
   [0022](0022-a-unit-is-held-by-one-session.md) says which events a change
@@ -270,10 +270,10 @@ how a file is written.
   through the log's writer task
   ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). For
   each command and each request of a page it checks what is asked against
-  the state in its memory, writes the event, has the projection of that
-  log read the new line into the state, and tells the open pages
+  the read model in its memory, writes the event, has the projection of that
+  log read the new line into the read model, and tells the open pages
   ([0009](0009-pages-are-rendered-on-the-server.md)). Nothing changes the
-  state in another way.
+  read model in another way.
 - **An event is written when it is on the disk, and only then does the
   server answer.** The server does this in order. The request checks the command
   through a query to the log's projection, before it sends the write to the
@@ -300,19 +300,19 @@ how a file is written.
   warning, and the next start reads that whole line as an event. A send
   that is repeated then finds it by the idempotency key of its form, or finds none,
   and the server takes it as a new send.
-- **Applying an event does nothing but change the state.** It writes no
+- **Applying an event does nothing but change the read model.** It writes no
   file, answers nobody and leases nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.
-- **The state is a projection of the logs.** Each log has a cursor,
-  which knows how far its state has read the log. A read takes the whole
-  lines after the cursor's offset from the log's file, applies each event
+- **The projections build the read model from the logs.** Each log has a cursor,
+  which knows how far the log was read into its read model. A read takes the
+  whole lines after the cursor's offset from the log's file, applies each event
   through the one function that applies an event, and moves the cursor
   past them. At its start the server catches each log's cursor up from the
   first line of the log. It opens a log for writes only once its cursor
   has caught up, and it binds no address and takes no command until every
   cursor has caught up.
   After an append the same read takes the new line, so every event
-  reaches the state from its log on the disk, and the code that replays
+  reaches the read model from its log on the disk, and the code that replays
   runs at every start and at every write (owner, 2026-12-14). A fix of
   the function that applies an event reaches every unit at the next
   start. It finds a log only where a unit's folder lies, and never
@@ -323,14 +323,14 @@ how a file is written.
   event that starts the unit, is no unit, and the server prints a
   warning that names it (owner, 2026-12-11 and 2026-12-12). The start has
   an order:
-  it reads and checks each log, builds the state, writes the events that
+  it reads and checks each log, builds the read model, writes the events that
   a cleared session still owes and applies the files of the adapters
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md),
   [0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)), and
   only then leases a reply to an adapter. A second start on the same files
   writes no new event.
-- **What the state holds** is where each unit and work item stands, the runs,
-  the messages and replies of each unit and what is open, which
+- **What the read model holds** is where each unit and work item stands, the
+  runs, the messages and replies of each unit and what is open, which
   session holds each unit, and what is on its way to a session.
 - **What is in memory alone:** whether a session lives right now, a reply
   that was leased to an adapter and not yet reported, that a session whose
@@ -370,7 +370,7 @@ how a file is written.
     another, so an event that is three versions old is read as well. A
     chain that skips a version does not build. Everything above that
     reads only the newest version: the function that applies an event,
-    the state and the pages.
+    the read model and the pages.
   - The upcaster runs at every start, because the server reads every log.
     So the code for an old version is run for as long as a log holds such
     an event. The change that gives a kind a new version brings a test
@@ -390,9 +390,9 @@ how a file is written.
 ### No state is written beside the logs
 
 - **The logs are the only state on disk.** No file beside a log holds the
-  state written out, for a unit or for a list of units. A person or a
+  read model written out, for a unit or for a list of units. A person or a
   session reads where a unit stands with `katai work-unit view`, and which
-  unit a folder holds with `katai work-unit list`, both from the state in
+  unit a folder holds with `katai work-unit list`, both from the read model in
   the server's memory (owner, 2026-12-14).
 
 ### The settings
@@ -425,12 +425,12 @@ how a file is written.
   the words above. What it gave: a change of several facts as one
   transaction, a list across every repository as one query, and readers
   beside the writer without a lock of katai's own. The logs give the
-  first by one line per event, the second from the state in memory, and
+  first by one line per event, the second from the read model in memory, and
   the third by one server that alone reads and writes. What it cost: a
   state that no editor and no `grep` reads.
 - The logs as the truth with a database beside them, which is rebuilt from
   the logs and answers the lists across units. Rejected by the owner's
-  pick: the state in memory answers those lists, and a second store would
+  pick: the read model in memory answers those lists, and a second store would
   have to be kept in step.
 - The same events as the rows of one table in a database. Rejected by the
   owner's pick: a person and an agent read lines of JSON with any tool.
@@ -443,10 +443,10 @@ how a file is written.
   this record held them for some days. Rejected by the owner
   (2026-12-14), who expects every reader to go through the `katai`
   command: `work_units.jsonl` follows from the files `work_unit.json`, and a
-  summary is wrong exactly when the state that it writes out has a fault,
+  summary is wrong exactly when the read model that it writes out has a fault,
   which is when someone reads beside the server. Because they would be
   written again at each start, they can come later without a migration.
-- A server that starts from a copy of the state written beside the logs,
+- A server that starts from a copy of the read model written beside the logs,
   and reads a log only when its unit is opened or the copy is behind
   its log. It starts faster with many units. Rejected by the owner: a
   copy that a build with a fault wrote would stay wrong until it is built
@@ -460,7 +460,7 @@ how a file is written.
   edits by hand is a status that the program cannot trust. What the owner
   gives up: the state of a work item no longer shows when he opens its plan.
 - Differences of a projection sent to the browser, as the earlier program
-  had it. Rejected: the browser would hold the state a second time. A page
+  had it. Rejected: the browser would hold the read model a second time. A page
   asks the server for its changed part again.
 - A read as an event, as the earlier program had it. Rejected: it is what
   made every page a case of the fold there.
@@ -500,8 +500,8 @@ how a file is written.
   the dependencies in CI refuses it. What the owner gives up: the most
   used time crate of Rust.
 - A start that reads every log once, and a write that applies its event
-  to the state beside the append, which this record held. Rejected by the
-  owner (2026-12-14): two paths lead into the state.
+  to the read model beside the append, which this record held. Rejected by the
+  owner (2026-12-14): two paths lead into the read model.
 - The key `katai` for katai's version under `meta`, with the field
   `katai_version` in the program mapped onto it. Rejected by the owner
   (2026-12-16): one name with no mapping.
@@ -524,15 +524,15 @@ how a file is written.
   reads a log by itself depends on that form, and a release can change
   it. The skills name the commands that view a unit as the way to read
   it, and the log as what is there beside them.
-- The server reads every log at each start, and holds the state of every
+- The server reads every log at each start, and holds the read model of every
   unit in memory. A scratch run read 1,000 logs of 150 events each,
   58 MB, in 0.29 seconds in Python. That says little about a start as a
   whole. The work item that builds the server measures it in Rust: the walk
-  of the folders, the typed events, the state, the memory at its peak,
+  of the folders, the typed events, the read model, the memory at its peak,
   and a post and a reply on a disk that is slow to sync.
 - Every event waits for the disk before its answer. A reply and a step
   are as slow as one sync of the disk.
-- No list on the web is a query. Each is code over the state in memory.
+- No list on the web is a query. Each is code over the read model in memory.
 - A log that someone changes by hand can make its unit unreadable, and
   the server says which line. A wrong status is still repaired with
   `katai work-unit set-status` or `katai work-item set-status`
@@ -544,7 +544,7 @@ how a file is written.
 - One server at a time may write a data folder, which its lock keeps
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
   A second server on the same folder would append to the same logs, and
-  neither state would hold the other's events.
+  neither read model would hold the other's events.
 - A command that views is no event, so the logs do not say that a session
   only looked.
 - The server keeps the log of every unit that is not archived, one open
@@ -584,5 +584,5 @@ how a file is written.
   the next version, stay in the program for as long as a log may hold
   such an event, which is for good.
 - A value can stand in several events, such as the stage of a run, and no
-  check holds the copies equal. The state takes the stage of the event
+  check holds the copies equal. The read model takes the stage of the event
   that started the run.
