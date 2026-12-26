@@ -73,12 +73,13 @@ The web has these in its first version:
 
 - **A unit whose work is done is finished, and not archived** (owner,
   2026-12-26: "Archive is not the same as finishing."). Every work item of
-  it is merged and its lessons are recorded, while an archived unit was
-  given up. An event of its own finishes it (owner, 2026-12-26, who picked
-  "The merge writes an event of its own"). A finished unit leaves the units
-  in flight. The work item that builds the lists decides in which one a page
-  shows it. The session that holds the unit stays its holder, as with an
-  archived unit, so a reply that is on its way still reaches it.
+  it is merged and the lessons of its retrospective are recorded, while an
+  archived unit was given up. The last step of the stage merge finishes it,
+  by an event of its own (owner, 2026-12-26, who picked "The merge writes an
+  event of its own"). A finished unit leaves the units in flight. The work
+  item that builds the lists decides in which one a page shows it. The
+  session that holds the unit stays its holder, as with an archived unit, so
+  a reply that is on its way still reaches it.
 - **A unit.** Its messages and the owner's replies in order, as a
   conversation: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
