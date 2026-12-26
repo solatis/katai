@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::folders::{self, FoldersError};
-use crate::settings::{ParseError, text_of};
+use crate::settings::{ParseError, decode_utf8};
 use crate::stage_settings::{BASE_BRANCH, BranchName, FreeText, describe_expected_value};
 use crate::typed_key::TextSerializable;
 use crate::word_enum::WordEnum;
@@ -165,13 +165,13 @@ pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
                 line,
             });
         }
-        // The field counts as seen before its value is parsed, so that a wrong
-        // value hides no second line of the same field.
+        // The field counts as seen before its value is parsed, so that an
+        // invalid value hides no second line of the same field.
         seen.push(field);
         // The value of a second line is parsed too, so that a wrong one is
         // reported in the same pass.
         if !partial.parse_and_set(field, value) {
-            errors.push(ParseError::WrongValue {
+            errors.push(ParseError::InvalidValue {
                 key: key.to_owned(),
                 line,
                 found: value.to_owned(),
@@ -241,9 +241,9 @@ pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
         .ok_or_else(|| PlanReadError::MissingFile {
             file: file.to_path_buf(),
         })?;
-    // `text_of` reads `None` as an empty file. A missing plan is an error, so
-    // it does not get here.
-    text_of(Some(&bytes))
+    // `decode_utf8` reads `None` as an empty file. A missing plan is an error,
+    // so it does not get here.
+    decode_utf8(Some(&bytes))
         .map_err(|e| vec![e])
         .and_then(parse_plan_header)
         .map_err(|errors| PlanReadError::InvalidHeader {

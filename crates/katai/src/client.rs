@@ -27,7 +27,7 @@ use crate::server::{
     REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, ServerRecord,
     SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse,
 };
-use crate::settings::{SettingsError, parse_user_settings, read_settings_file};
+use crate::settings::{SettingsFileError, parse_user_settings, read_settings_file};
 
 #[cfg(test)]
 mod tests;
@@ -59,7 +59,7 @@ pub enum RequestError {
 /// Why a command got no answer to its request from the server.
 #[derive(Debug)]
 pub enum ClientError {
-    Settings(SettingsError),
+    SettingsFile(SettingsFileError),
     /// The server's record, `server.json`, could not be read, or the lock
     /// file of the data folder could not be locked. A lock that another
     /// process holds is no such error.
@@ -122,7 +122,7 @@ fn root_cause(e: &reqwest::Error) -> &dyn Error {
 impl fmt::Display for ClientError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Settings(e) => write!(f, "{e}"),
+            Self::SettingsFile(e) => write!(f, "{e}"),
             Self::Folders(e) => write!(f, "{e}"),
             Self::InvalidServerRecord { path, source } => write!(
                 f,
@@ -211,7 +211,7 @@ impl fmt::Display for ClientError {
 impl Error for ClientError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Settings(e) => Some(e),
+            Self::SettingsFile(e) => Some(e),
             Self::Folders(e) => Some(e),
             Self::InvalidServerRecord { source, .. } => Some(source),
             Self::HttpClientNotBuilt(e)
@@ -438,7 +438,7 @@ fn server_or_reason(
 /// it responded and its response. Waits `t` for each response as
 /// `http_client` says.
 ///
-/// Fails with `Settings`, `Folders` or `HttpClientNotBuilt` where a step
+/// Fails with `SettingsFile`, `Folders` or `HttpClientNotBuilt` where a step
 /// cannot run.
 /// Where no server of this data folder answers, it fails with the first of
 /// these that applies:
@@ -473,7 +473,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 
     // 1. greet the address of the settings
     let settings = read_settings_file(f.user_settings_file(), parse_user_settings)
-        .map_err(ClientError::Settings)?;
+        .map_err(ClientError::SettingsFile)?;
     let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());
     let address = connect_address(settings.bind_or_default());

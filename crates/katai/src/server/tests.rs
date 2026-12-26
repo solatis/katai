@@ -236,7 +236,7 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
 /// The case that a start fails with, without what it carries.
 #[derive(Debug, PartialEq)]
 enum StartErrorKind {
-    Settings,
+    SettingsFile,
     Folders,
     AlreadyRunning,
     State,
@@ -245,7 +245,7 @@ enum StartErrorKind {
 
 fn classify_start_error(e: &StartError) -> StartErrorKind {
     match e {
-        StartError::Settings(_) => StartErrorKind::Settings,
+        StartError::SettingsFile(_) => StartErrorKind::SettingsFile,
         StartError::Folders(_) => StartErrorKind::Folders,
         StartError::AlreadyRunning { .. } => StartErrorKind::AlreadyRunning,
         StartError::State(_) => StartErrorKind::State,
@@ -277,7 +277,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 fs::write(f.user_settings_file(), MISSPELLED_KEY).unwrap();
                 None
             },
-            StartErrorKind::Settings,
+            StartErrorKind::SettingsFile,
             |f| fs::write(f.user_settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The settings are read before the lock is taken, so a parse error in
@@ -291,7 +291,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 let held = try_lock(&server_record_path(f.data_folder())).unwrap();
                 Some(Box::new(held.unwrap()))
             },
-            StartErrorKind::Settings,
+            StartErrorKind::SettingsFile,
             |f| fs::write(f.user_settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The second line of `unreadable-line.jsonl` is no event.
@@ -1104,17 +1104,17 @@ proptest! {
         let s = parse_user_settings(&text).unwrap();
         let allowed = allowed_hosts(&s, bound);
 
-        // The names on the bound port go through `parse_host_name`, the one
+        // The names on the bound port go through `parse_url_host`, the one
         // home of a name's form, so that an IPv4-mapped address such as
         // `[::ffff:1.2.3.4]` compares in the form that the crate writes.
         let names = ["localhost".to_owned(), "127.0.0.1".to_owned(), "[::1]".to_owned(), ip_text(bound.ip())]
             .into_iter()
             .chain(hosts.iter().map(|h| h.name.clone()));
-        let on_bound_port = names.map(|n| AllowedHost { host: parse_host_name(&n).unwrap(), port: bound.port() });
+        let on_bound_port = names.map(|n| AllowedHost { host: parse_url_host(&n).unwrap(), port: bound.port() });
         // The port of the public URL is the drawn one, or the default port
         // of the drawn scheme.
         let public = public_host.map(|h| AllowedHost {
-            host: parse_host_name(&h).unwrap(),
+            host: parse_url_host(&h).unwrap(),
             port: public_port.unwrap_or(if https { 443 } else { 80 }),
         });
         let expected: Vec<AllowedHost> = on_bound_port.chain(public).collect();
@@ -1139,6 +1139,6 @@ proptest! {
             Some(p) => format!("{}:{p}", name.to_uppercase()),
             None => name.to_uppercase(),
         };
-        prop_assert_eq!(parse_host_header(&text), Some((parse_host_name(&name).unwrap(), port)));
+        prop_assert_eq!(parse_host_header(&text), Some((parse_url_host(&name).unwrap(), port)));
     }
 }

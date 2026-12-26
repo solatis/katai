@@ -17,7 +17,7 @@ use crate::adapter::CodingAgent;
 use crate::folders::{MainCheckoutPath, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    ChangeOutcome, ParseError, RoleModel, SettingsError, SubagentRole, UserSettings,
+    ChangeOutcome, ParseError, RoleModel, SettingsFileError, SubagentRole, UserSettings,
     change_settings_file, parse_key, parse_root_mapping, parse_strict_yaml, parse_user_settings,
     read_settings_file,
 };
@@ -32,7 +32,7 @@ mod tests;
 
 /// Parses the settings of a repository from `f`, the tree of the text `text`
 /// of its settings file. Fails with a list or a single value at the top, then
-/// with an unknown key, and then with the first wrong value in the order of
+/// with an unknown key, and then with the first invalid value in the order of
 /// `ALL_SETTINGS`.
 fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSettings, ParseError> {
     // Only the list of the settings says how the text of a value is parsed, so
@@ -56,9 +56,10 @@ fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSet
         let expected = describe_expected_value(s);
         // The key stands in no section, so its path is its name.
         parse_key(text, &root, s.name, s.name, &expected, |value| {
-            // Only `InvalidValue` can be dropped here, because each of these
-            // settings may be given by a repository. `parse_key` turns it into
-            // a `WrongValue` with the line.
+            // Only `SettingValueError::InvalidValue` can be dropped here,
+            // because each of these settings may be given by a repository.
+            // `parse_key` turns it into a `ParseError::InvalidValue` with the
+            // line.
             settings
                 .parse_and_insert(SettingScope::Repository, s, value)
                 .ok()
@@ -70,15 +71,17 @@ fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSet
 /// Parses the settings of a repository from the text of its settings file.
 /// A text without keys gives no value. Fails with the first error of three
 /// kinds, in this order: a text whose form is wrong, such as a second document
-/// or a list at its top, an unknown key, and a wrong value. Of several wrong
-/// values, the first in the order of `ALL_SETTINGS` is reported.
+/// or a list at its top, an unknown key, and an invalid value. Of several
+/// invalid values, the first in the order of `ALL_SETTINGS` is reported.
 pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseError> {
     parse_repository_settings_yaml(text, &parse_strict_yaml(text)?)
 }
 
 /// Reads the settings of the repository with the main checkout `c`. A missing
 /// file gives no value. Fails as `read_settings_file` does.
-pub fn read_repository_settings(c: &MainCheckoutPath) -> Result<LayeredSettings, SettingsError> {
+pub fn read_repository_settings(
+    c: &MainCheckoutPath,
+) -> Result<LayeredSettings, SettingsFileError> {
     read_settings_file(&repository_settings_path(c), parse_repository_settings)
 }
 
@@ -132,7 +135,7 @@ fn apply_repository_settings_to_yaml(
 pub fn change_repository_settings(
     c: &MainCheckoutPath,
     new: &LayeredSettings,
-) -> Result<Vec<AppliedSettingChange>, SettingsError> {
+) -> Result<Vec<AppliedSettingChange>, SettingsFileError> {
     // `change_settings_file` returns only the settings after the change, so
     // the closure keeps the old values here.
     let mut changes = Vec::new();
@@ -207,14 +210,14 @@ pub struct SettingSources<'a> {
 #[derive(Debug)]
 pub enum SettingsLoadError {
     /// The user's or the repository's settings file.
-    Settings(SettingsError),
+    SettingsFile(SettingsFileError),
     Plan(PlanReadError),
 }
 
 impl fmt::Display for SettingsLoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Settings(e) => write!(f, "{e}"),
+            Self::SettingsFile(e) => write!(f, "{e}"),
             Self::Plan(e) => write!(f, "{e}"),
         }
     }
@@ -223,7 +226,7 @@ impl fmt::Display for SettingsLoadError {
 impl Error for SettingsLoadError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Settings(e) => Some(e),
+            Self::SettingsFile(e) => Some(e),
             Self::Plan(e) => Some(e),
         }
     }
@@ -236,11 +239,11 @@ impl Error for SettingsLoadError {
 /// not read or whose content is wrong. It hands no values on then,
 /// because a lookup would find the value of a wider scope, which the owner did
 /// not mean (ADR-19).
-pub fn load_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
+pub fn load_layered_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
     let user = read_settings_file(s.user_settings_file, parse_user_settings)
-        .map_err(SettingsLoadError::Settings)?;
+        .map_err(SettingsLoadError::SettingsFile)?;
     let repository =
-        read_repository_settings(s.main_checkout).map_err(SettingsLoadError::Settings)?;
+        read_repository_settings(s.main_checkout).map_err(SettingsLoadError::SettingsFile)?;
     let work_item = s
         .plan_file
         .map(read_plan_header)

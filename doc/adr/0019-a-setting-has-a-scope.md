@@ -55,9 +55,9 @@ which only the seed read, or it was asked again and kept nowhere:
     same repo with different [katai] settings" (owner, 2026-12-25).
   - The file follows the rules that record
     [0007](0007-one-server-per-user-is-started-by-the-user.md) gives for the
-    user's file. An unknown key (owner, 2026-12-24) or a wrong value refuses
-    the whole file, with an error that names the file and the line. A missing
-    file, or a key without a value, gives no value.
+    user's file. An unknown key (owner, 2026-12-24) or an invalid value
+    refuses the whole file, with an error that names the file and the line. A
+    missing file, or a key without a value, gives no value.
   - The local note is prose for the agent, and the program looks nothing up
     in it.
 
@@ -74,7 +74,7 @@ which only the seed read, or it was asked again and kept nowhere:
     same model up as `judge_model`, for the agent that runs it. One call takes
     several pairs, so that a model and its effort are written together
     (owner, 2026-12-25).
-  - The command checks every value before it writes one. One wrong value of
+  - The command checks every value before it writes one. One invalid value of
     several writes nothing: "the benefit of batching writes is that they're
     atomic, together" (owner, 2026-12-25).
   - It replaces the value that is there and prints the old one beside the
@@ -185,11 +185,11 @@ which only the seed read, or it was asked again and kept nowhere:
   cherry-pick is outside the scope of katai for now. The owner gives up the
   decision of 2026-12-20 that katai also backports a pull request that was
   merged outside the stages.
-- **A wrong value that is passed over for a wider scope.** Rejected by the
+- **An invalid value that is passed over for a wider scope.** Rejected by the
   session that wrote this record: a stage would run on a value that the owner
   did not mean.
 - **A check of the value in the lookup.** Rejected by the session that wrote
-  this record: a wrong value would show only for the settings that a stage
+  this record: an invalid value would show only for the settings that a stage
   happens to read, and the place that hands the value in still knows the file
   and the line.
 
@@ -217,8 +217,8 @@ which only the seed read, or it was asked again and kept nowhere:
 - A set writes no event, so nobody can see later which session set a value.
   Nothing reads such an event, and an edit by hand would have none.
 - The command changes only a file that reads without an error. A file with an
-  unknown key or a wrong value is repaired by hand first, also where the call
-  would replace that value.
+  unknown key or an invalid value is repaired by hand first, also where the
+  call would replace that value.
 - The lock file `.katai/config.yaml.lock` lies in the checkout. `git status`
   shows it where the repository does not ignore `.katai/`, and katai writes
   no ignore file.

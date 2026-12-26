@@ -204,8 +204,8 @@ fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
             *address,
             server_katai_version.clone(),
         )),
-        // `Settings`, `Folders` and `HttpClientNotBuilt` are failures of a
-        // step that no row prepares, and `discover_server` gives no case of
+        // `SettingsFile`, `Folders` and `HttpClientNotBuilt` are failures of
+        // a step that no row prepares, and `discover_server` gives no case of
         // the request after the greeting. A row that gets one of them fails.
         Err(_) => None,
     }

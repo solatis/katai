@@ -560,9 +560,9 @@ const NO_SINGLE_WORD: [&str; 6] = [
 
 proptest! {
     #[test]
-    fn a_wrong_value_an_unknown_key_and_a_host_listed_twice_are_each_refused_with_its_line(
+    fn an_invalid_value_an_unknown_key_and_a_host_listed_twice_are_each_refused_with_its_line(
         file in drawn_file(),
-        // The line that gets a wrong value, and which of the values that its
+        // The line that gets an invalid value, and which of the values that its
         // key refuses.
         target in any::<Index>(),
         wrong in any::<Index>(),
@@ -617,7 +617,7 @@ proptest! {
             prop_assert!(shown.contains(key));
             prop_assert!(!shown.contains(char::is_control), "{:?}", shown);
             // What the key takes is wording, so `expected` is not compared.
-            let ParseError::WrongValue { key: named, line: at, found: got, .. } = error else {
+            let ParseError::InvalidValue { key: named, line: at, found: got, .. } = error else {
                 panic!("got {error:?}");
             };
             prop_assert_eq!((&named, at, got.as_str()), (key, *line, found));
@@ -657,10 +657,10 @@ proptest! {
         // The key went on the line below line `at`.
         prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1, known_keys });
 
-        // A host name that is listed a second time is refused as a wrong value
-        // of `hosts`, with the line and the text of the second entry, also
-        // where the two entries differ in case. A file without a host has no
-        // entry for this step.
+        // A host name that is listed a second time is refused as an invalid
+        // value of `hosts`, with the line and the text of the second entry,
+        // also where the two entries differ in case. A file without a host has
+        // no entry for this step.
         if let Some(&last) = hosts.last() {
             let again = twice.get(file.hosts()).name.to_uppercase();
             let mut changed = lines.clone();
@@ -673,13 +673,13 @@ proptest! {
             // are compared.
             let expected = "a host name that no earlier entry lists".to_owned();
             let key = "server.hosts".to_owned();
-            prop_assert_eq!(error, ParseError::WrongValue { key, line: last + 1, found: again, expected });
+            prop_assert_eq!(error, ParseError::InvalidValue { key, line: last + 1, found: again, expected });
         }
     }
 }
 
-fn host(name: &str) -> HostName {
-    parse_host_name(name).unwrap()
+fn host(name: &str) -> UrlHost {
+    parse_url_host(name).unwrap()
 }
 
 fn bind(text: &str) -> SocketAddr {
@@ -782,7 +782,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
         let shown = error.to_string();
         assert!(shown.contains(&file.display().to_string()), "{name}");
         assert!(!shown.contains(char::is_control), "{name}: {shown:?}");
-        let SettingsError::Parse {
+        let SettingsFileError::Parse {
             file: named,
             error: parse_error,
         } = error
@@ -1225,8 +1225,8 @@ fn drawn_host_edit() -> impl Strategy<Value = HostEdit> {
 }
 
 /// Returns the names of `list` that edit `e` does not name.
-fn not_named_by(list: &[HostName], e: &HostEdit) -> Vec<HostName> {
-    let named = |n: &HostName| match e {
+fn not_named_by(list: &[UrlHost], e: &HostEdit) -> Vec<UrlHost> {
+    let named = |n: &UrlHost| match e {
         HostEdit::Add(x) | HostEdit::Remove(x) => n == x,
         HostEdit::Rename { from, to } => n == from || n == to,
     };
@@ -1281,7 +1281,7 @@ proptest! {
 // The file on the disk
 
 /// What a change of a user's file on the disk returns.
-type PatchResult = Result<ChangeOutcome<UserSettings, Vec<UserSettingsKey>>, SettingsError>;
+type PatchResult = Result<ChangeOutcome<UserSettings, Vec<UserSettingsKey>>, SettingsFileError>;
 
 /// Applies the patch `p` to the user's settings file at `file`.
 fn patch_user_file(file: &Path, p: &UserSettingsPatch) -> PatchResult {
@@ -1466,7 +1466,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             "a file with a parse error",
             Some(misspelled),
             to_port_9000(),
-            |r| matches!(r, Err(SettingsError::Parse { .. })),
+            |r| matches!(r, Err(SettingsFileError::Parse { .. })),
             Some(misspelled.to_owned()),
         ),
         // The caller expects port 5282, and the file names 5283 by now.
@@ -1556,7 +1556,7 @@ fn two_writers_of_different_keys_lose_no_change() {
             }
         });
         s.spawn(|| {
-            let mut expected = HostNames::default();
+            let mut expected = UrlHosts::default();
             for h in &hosts {
                 let edits = vec![HostEdit::Add(host(h))];
                 let p = UserSettingsPatch {
@@ -1610,7 +1610,7 @@ fn the_read_and_the_change_refuse_a_link_that_points_at_nothing_and_go_through_o
         ];
         for r in results {
             assert!(
-                matches!(&r, Err(SettingsError::PathUnresolved { part, .. }) if *part == link),
+                matches!(&r, Err(SettingsFileError::PathUnresolved { unresolved_prefix, .. }) if *unresolved_prefix == link),
                 "{name}: got {r:?}"
             );
         }

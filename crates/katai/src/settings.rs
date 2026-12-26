@@ -179,7 +179,7 @@ impl UserSettingsKey {
 
     /// Returns the key's name with its section in front, as `server.bind` or
     /// `models.claude-code.judge`.
-    pub(crate) fn name_with_section(self) -> String {
+    pub(crate) fn key_path(self) -> String {
         with_section(&self.section(), self.name())
     }
 }
@@ -188,44 +188,44 @@ impl UserSettingsKey {
 /// brackets. It is in lower case, so two names that name one host are
 /// equal.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostName(String);
+pub struct UrlHost(String);
 
-impl HostName {
+impl UrlHost {
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
-/// Parses `text` as a host name, or returns `None` where it is none, as
-/// for a text with a scheme, a port or a path.
-pub fn parse_host_name(text: &str) -> Option<HostName> {
+/// Parses `text` as the host of a URL, or returns `None` where it is none,
+/// as for a text with a scheme, a port or a path.
+pub fn parse_url_host(text: &str) -> Option<UrlHost> {
     // The crate lowers the case and writes a name outside ASCII as punycode.
     let name = Host::parse(text).ok()?.to_string();
     // `katai.lan.`, the full form in DNS, names the same host as
     // `katai.lan`. A text that is only a dot names no host.
     let name = name.strip_suffix('.').unwrap_or(&name);
-    (!name.is_empty()).then(|| HostName(name.to_owned()))
+    (!name.is_empty()).then(|| UrlHost(name.to_owned()))
 }
 
-/// Returns the address of the URL `u`: its host in the form of `HostName`
-/// and its port, or the default port of its scheme, as `katai.lan` and 443
+/// Returns the host of the URL `u`, in the form of `UrlHost`, and its
+/// port, or the default port of its scheme, as `katai.lan` and 443
 /// for `https://KATAI.lan/`. Returns `None` where it has no host, as
 /// `mailto:a@b.c`, where its host names no host, as for `http://./`, or
 /// where it names no port and its scheme has no known default port.
-pub(crate) fn address_of_url(u: &Url) -> Option<(HostName, u16)> {
-    // The crate takes `.` as a domain, which `parse_host_name` refuses,
+pub(crate) fn host_and_port_of_url(u: &Url) -> Option<(UrlHost, u16)> {
+    // The crate takes `.` as a domain, which `parse_url_host` refuses,
     // because it names no host.
-    Some((parse_host_name(u.host_str()?)?, u.port_or_known_default()?))
+    Some((parse_url_host(u.host_str()?)?, u.port_or_known_default()?))
 }
 
 /// The address that links are printed with: an `http` or `https` URL. It
 /// keeps the URL's host, a host name or an IP address, in the form of
-/// `HostName`, and its port, or the default port of its scheme where the
+/// `UrlHost`, and its port, or the default port of its scheme where the
 /// URL names none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicUrl {
     url: Url,
-    host: HostName,
+    host: UrlHost,
     port: u16,
 }
 
@@ -234,7 +234,7 @@ impl PublicUrl {
         self.url.as_str()
     }
 
-    pub(crate) fn host(&self) -> &HostName {
+    pub(crate) fn host(&self) -> &UrlHost {
         &self.host
     }
 
@@ -246,25 +246,25 @@ impl PublicUrl {
 /// Parses `text` as a public URL, or returns `None` where it is none, as
 /// for `ftp://x.example` or `http://./`.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
-    // `ParseError::WrongValue` says what the key takes, so this parse drops the
-    // reason of a failure, as `parse_host_name` does, and as `parse_bind_key`
-    // does with the error of `SocketAddr::from_str`.
+    // `ParseError::InvalidValue` says what the key takes, so this parse drops
+    // the reason of a failure, as `parse_url_host` does, and as
+    // `parse_bind_key` does with the error of `SocketAddr::from_str`.
     let url = Url::parse(text)
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`.
         .filter(|u| PUBLIC_URL_SCHEMES.contains(&u.scheme()))?;
-    // A URL without an address is refused here, so the server never meets
-    // one.
-    let (host, port) = address_of_url(&url)?;
+    // A URL without a host and a port is refused here, so the server never
+    // meets one.
+    let (host, port) = host_and_port_of_url(&url)?;
     Some(PublicUrl { url, host, port })
 }
 
 /// The names of `hosts`, each once, in the order of the file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct HostNames(Vec<HostName>);
+pub struct UrlHosts(Vec<UrlHost>);
 
-impl HostNames {
-    pub fn as_slice(&self) -> &[HostName] {
+impl UrlHosts {
+    pub fn as_slice(&self) -> &[UrlHost] {
         &self.0
     }
 }
@@ -276,7 +276,7 @@ pub struct UserSettings {
     /// The address that the server binds.
     pub bind: Option<SocketAddr>,
     pub public_url: Option<PublicUrl>,
-    pub hosts: HostNames,
+    pub hosts: UrlHosts,
     /// The model of each role that the file names, per coding agent.
     pub role_models: BTreeMap<(CodingAgent, SubagentRole), RoleModel>,
 }
@@ -290,7 +290,7 @@ impl UserSettings {
 
 /// What is wrong in the text of a file that a person or a session writes: a
 /// settings file, or the header of a plan, whose keys stand in no section.
-/// Both can have an unknown key, a wrong value and a missing key, so they
+/// Both can have an unknown key, an invalid value and a missing key, so they
 /// share one type. A line and a column count from 1.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
@@ -323,8 +323,9 @@ pub enum ParseError {
     /// `key` is spelled as in `UnknownKey`. `found` is the value's text
     /// as the file has it, as `yes` for `bind: yes`, and `expected` says what
     /// the key takes. An entry of `hosts` that names the host of an earlier
-    /// entry is a wrong value too, and `line` is the line of the later entry.
-    WrongValue {
+    /// entry is an invalid value too, and `line` is the line of the later
+    /// entry.
+    InvalidValue {
         key: String,
         line: usize,
         found: String,
@@ -400,7 +401,7 @@ impl fmt::Display for ParseError {
                 escape_control_characters(key),
                 list_keys(known_keys)
             ),
-            Self::WrongValue {
+            Self::InvalidValue {
                 key,
                 line,
                 found,
@@ -430,16 +431,16 @@ impl fmt::Display for ParseError {
 /// What failed while katai read or changed a settings file. `file` is
 /// the path as the caller gave it.
 #[derive(Debug)]
-pub enum SettingsError {
+pub enum SettingsFileError {
     Parse {
         file: PathBuf,
         error: ParseError,
     },
-    /// `part` of the path could not be resolved, as for a link that points
-    /// at nothing.
+    /// `unresolved_prefix`, a leading piece of the path, could not be
+    /// resolved, as for a link that points at nothing.
     PathUnresolved {
         file: PathBuf,
-        part: PathBuf,
+        unresolved_prefix: PathBuf,
         source: io::Error,
     },
     /// The text that a change would write does not read as settings.
@@ -456,15 +457,19 @@ pub enum SettingsError {
     Folders(FoldersError),
 }
 
-impl fmt::Display for SettingsError {
+impl fmt::Display for SettingsFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Parse { file, error } => write!(f, "{}: {error}", file.display()),
-            Self::PathUnresolved { file, part, source } => write!(
+            Self::PathUnresolved {
+                file,
+                unresolved_prefix,
+                source,
+            } => write!(
                 f,
                 "cannot find the file that the settings file {} leads to, because {} cannot be resolved: {source}",
                 file.display(),
-                part.display()
+                unresolved_prefix.display()
             ),
             Self::RoundTripFailed { file, error, .. } => write!(
                 f,
@@ -476,7 +481,7 @@ impl fmt::Display for SettingsError {
     }
 }
 
-impl Error for SettingsError {
+impl Error for SettingsFileError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::PathUnresolved { source, .. } => Some(source),
@@ -487,7 +492,7 @@ impl Error for SettingsError {
 }
 
 /// Returns the line of `text`, counted from 1, at which `range` starts.
-fn line_of(text: &str, range: TextPosition) -> usize {
+fn line_number_of(text: &str, range: TextPosition) -> usize {
     byte_offset_to_line_column(text, range.start as usize).line
 }
 
@@ -548,7 +553,7 @@ pub(crate) fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
     // 3. refuse a second document
     if let Some(second) = f.documents().nth(1) {
         return Err(ParseError::SeveralDocuments {
-            line: line_of(text, second.byte_range()),
+            line: line_number_of(text, second.byte_range()),
         });
     }
     Ok(f)
@@ -586,7 +591,7 @@ fn refuse_unknown_keys(
         if !known_keys.contains(&name.as_str()) {
             return Err(ParseError::UnknownKey {
                 key: spell_key(section, &name),
-                line: line_of(text, k.byte_range()),
+                line: line_number_of(text, k.byte_range()),
                 known_keys: spell_keys(section, known_keys),
             });
         }
@@ -619,7 +624,7 @@ pub(crate) fn parse_root_mapping(
                 section: None,
                 // The document's own range starts at the comments above
                 // its content.
-                line: line_of(text, n.byte_range()),
+                line: line_number_of(text, n.byte_range()),
                 known_keys: spell_keys(None, known_keys),
             })
         });
@@ -654,7 +659,7 @@ fn parse_section(
     let Some(section) = n.as_mapping() else {
         return Err(ParseError::ExpectedMapping {
             section: Some(path.to_owned()),
-            line: line_of(text, n.byte_range()),
+            line: line_number_of(text, n.byte_range()),
             known_keys: spell_keys(Some(path), known_keys),
         });
     };
@@ -664,17 +669,17 @@ fn parse_section(
 
 /// Builds the parse error of value `n` of the key whose path is `path`.
 /// `expected` says what the key takes.
-fn wrong_value(text: &str, path: &str, n: &YamlNode, expected: &str) -> ParseError {
-    ParseError::WrongValue {
+fn invalid_value(text: &str, path: &str, n: &YamlNode, expected: &str) -> ParseError {
+    ParseError::InvalidValue {
         key: path.to_owned(),
-        line: line_of(text, n.byte_range()),
+        line: line_number_of(text, n.byte_range()),
         found: n.to_string().trim().to_owned(),
         expected: expected.to_owned(),
     }
 }
 
 /// Parses value `n` of the key whose path is `path` with `parse`. Fails with
-/// `WrongValue`, which says `expected`, where `n` is no scalar or `parse`
+/// `InvalidValue`, which says `expected`, where `n` is no scalar or `parse`
 /// refuses its text.
 fn parse_scalar<T>(
     text: &str,
@@ -685,7 +690,7 @@ fn parse_scalar<T>(
 ) -> Result<T, ParseError> {
     scalar_text(n)
         .and_then(|t| parse(&t))
-        .ok_or_else(|| wrong_value(text, path, n, expected))
+        .ok_or_else(|| invalid_value(text, path, n, expected))
 }
 
 /// Parses the value of the key `name` of `m`, whose path is `path`, as
@@ -710,7 +715,7 @@ fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<SocketAddr>, Pa
         text,
         server,
         key.name(),
-        &key.name_with_section(),
+        &key.key_path(),
         &format!("a socket address such as `{DEFAULT_BIND}`"),
         // A name such as `localhost:5282` is refused (ADR-7), because this
         // parse resolves no name.
@@ -725,42 +730,42 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
         text,
         server,
         key.name(),
-        &key.name_with_section(),
+        &key.key_path(),
         &format!("an address that starts with `{first}://` or `{second}://`"),
         parse_public_url,
     )
 }
 
 /// Parses the key `hosts`. Returns no names where the key is absent or has no
-/// value. Fails with `WrongValue` where the value is no list, an entry is no
+/// value. Fails with `InvalidValue` where the value is no list, an entry is no
 /// host name, or an entry names the host of an earlier entry.
-fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError> {
+fn parse_hosts_key(text: &str, server: &Mapping) -> Result<UrlHosts, ParseError> {
     let key = UserSettingsKey::Hosts;
-    let path = key.name_with_section();
+    let path = key.key_path();
     let expected = "a list of host names, each without a scheme, a port or a path";
     let Some(n) = value_of(server, key.name()) else {
-        return Ok(HostNames::default());
+        return Ok(UrlHosts::default());
     };
     let list = n
         .as_sequence()
-        .ok_or_else(|| wrong_value(text, &path, &n, expected))?;
+        .ok_or_else(|| invalid_value(text, &path, &n, expected))?;
     let mut names = Vec::new();
     for entry in list.values() {
-        let name = parse_scalar(text, &path, &entry, expected, parse_host_name)?;
+        let name = parse_scalar(text, &path, &entry, expected, parse_url_host)?;
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
             let listed_once = "a host name that no earlier entry lists";
-            return Err(wrong_value(text, &path, &entry, listed_once));
+            return Err(invalid_value(text, &path, &entry, listed_once));
         }
         names.push(name);
     }
-    Ok(HostNames(names))
+    Ok(UrlHosts(names))
 }
 
 /// Parses one role, whose keys are `m` and whose path is `path`. Returns
 /// `None` where it names neither a model nor an effort. Fails with
-/// `WrongValue`, or with `MissingKey` for an effort without a model.
+/// `InvalidValue`, or with `MissingKey` for an effort without a model.
 fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleModel>, ParseError> {
     let model_path = with_section(path, MODEL_KEY);
     let model = parse_key(
@@ -788,7 +793,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
         // means the session's model writes `model: session`.
         (None, Some(_)) => Err(ParseError::MissingKey {
             key: model_path,
-            line: line_of(text, m.byte_range()),
+            line: line_number_of(text, m.byte_range()),
         }),
     }
 }
@@ -797,7 +802,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
 /// file names. Fails with `UnknownKey` for an unknown agent before it reads
 /// any role. It then goes agent by agent, and refuses an unknown role of an
 /// agent before it reads the agent's roles. It also fails with
-/// `ExpectedMapping`, `WrongValue` or `MissingKey`.
+/// `ExpectedMapping`, `InvalidValue` or `MissingKey`.
 fn parse_role_models(
     text: &str,
     root: &Mapping,
@@ -822,7 +827,7 @@ fn parse_role_models(
         };
         for &role in SubagentRole::ALL {
             let key = UserSettingsKey::RoleModel { coding_agent, role };
-            let path = key.name_with_section();
+            let path = key.key_path();
             let keys = parse_section(text, &roles, key.name(), &path, &[MODEL_KEY, EFFORT_KEY])?;
             let role_model = keys
                 .map(|m| parse_role_model(text, &m, &path))
@@ -874,7 +879,7 @@ pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
 
 /// Returns the bytes of a settings file or a plan as text. Fails with
 /// `NotUtf8`.
-pub(crate) fn text_of(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
+pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
     // A missing settings file, which is `None`, reads as an empty one. A
     // server without one is the simple case (ADR-7), and a repository without
     // one gives no value (ADR-19).
@@ -889,7 +894,7 @@ pub(crate) fn text_of(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
 /// canonical form of the longest prefix that exists, with the rest joined
 /// on as it is. The file itself need not exist. Fails with
 /// `PathUnresolved`.
-fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
+fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
     // We resolve the part of the path that exists and put the rest back
     // behind it.
     //
@@ -899,9 +904,9 @@ fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
     // 2. We resolve that part, which fails for a link that points at
     //    nothing.
     // 3. We join the names below that part to the resolved path.
-    let unresolved = |part: &Path, source| SettingsError::PathUnresolved {
+    let unresolved = |prefix: &Path, source| SettingsFileError::PathUnresolved {
         file: file.to_path_buf(),
-        part: part.to_path_buf(),
+        unresolved_prefix: prefix.to_path_buf(),
         source,
     };
 
@@ -936,17 +941,17 @@ fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
 pub fn read_settings_file<T>(
     file: &Path,
     parse: impl FnOnce(&str) -> Result<T, ParseError>,
-) -> Result<T, SettingsError> {
+) -> Result<T, SettingsFileError> {
     // Without this, a link that points at nothing would read as a missing
     // file.
     let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock. katai replaces the file by a rename, and an
     // editor that writes the file takes no lock of katai's.
     let bytes =
-        folders::read_from(&path, folders::FROM_THE_START).map_err(SettingsError::Folders)?;
-    text_of(bytes.as_deref())
+        folders::read_from(&path, folders::FROM_THE_START).map_err(SettingsFileError::Folders)?;
+    decode_utf8(bytes.as_deref())
         .and_then(parse)
-        .map_err(|error| SettingsError::Parse {
+        .map_err(|error| SettingsFileError::Parse {
             file: file.to_path_buf(),
             error,
         })
@@ -965,20 +970,20 @@ pub struct CompareAndSet<T> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostEdit {
     /// After it the name is listed. A new name goes to the end.
-    Add(HostName),
+    Add(UrlHost),
     /// After it the name is not listed.
-    Remove(HostName),
+    Remove(UrlHost),
     /// After it `from` is not listed and `to` is. Where `to` is not listed
     /// yet, `to` takes the position of `from`, and otherwise `from` goes and
     /// `to` stays where it is. Where the two are one name, nothing changes.
-    Rename { from: HostName, to: HostName },
+    Rename { from: UrlHost, to: UrlHost },
 }
 
 /// A change of the host names: the list that the caller expects the file
 /// to hold, and the edits in the order they apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostsChange {
-    pub expected: HostNames,
+    pub expected: UrlHosts,
     pub edits: Vec<HostEdit>,
 }
 
@@ -1074,12 +1079,12 @@ fn find_conflicting_keys(p: &UserSettingsPatch, in_file: &UserSettings) -> Vec<U
 }
 
 /// Returns the position of the entry of list `s` that reads as name `n`.
-fn position_of(s: &Sequence, n: &HostName) -> Option<usize> {
+fn position_of(s: &Sequence, n: &UrlHost) -> Option<usize> {
     // The file may spell a name with capitals, so the parsed names are
     // compared.
     s.values().position(|entry| {
         scalar_text(&entry)
-            .and_then(|t| parse_host_name(&t))
+            .and_then(|t| parse_url_host(&t))
             .as_ref()
             == Some(n)
     })
@@ -1399,7 +1404,7 @@ pub(crate) fn change_settings_file<T, K>(
     file: &Path,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
-) -> Result<ChangeOutcome<T, K>, SettingsError> {
+) -> Result<ChangeOutcome<T, K>, SettingsFileError> {
     // We change the text of the file under its lock, and write the file only
     // where the text changed.
     //
@@ -1414,7 +1419,7 @@ pub(crate) fn change_settings_file<T, K>(
 
     // The errors name the path as the caller gave it, and not the path that a
     // link resolves to.
-    let parse_error_in = |error| SettingsError::Parse {
+    let parse_error_in = |error| SettingsFileError::Parse {
         file: file.to_path_buf(),
         error,
     };
@@ -1423,13 +1428,13 @@ pub(crate) fn change_settings_file<T, K>(
     let path = canonicalize_existing_prefix(file)?;
 
     // 2. lock and read
-    let locked = folders::lock_for_edit(&path).map_err(SettingsError::Folders)?;
-    let text = text_of(locked.bytes()).map_err(parse_error_in)?;
+    let locked = folders::lock_for_edit(&path).map_err(SettingsFileError::Folders)?;
+    let text = decode_utf8(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text
     let change = change_settings_text(text, parse, apply).map_err(|error| match error {
         TextChangeError::InvalidCurrentText(error) => parse_error_in(error),
-        TextChangeError::RoundTripFailed { text, error } => SettingsError::RoundTripFailed {
+        TextChangeError::RoundTripFailed { text, error } => SettingsFileError::RoundTripFailed {
             file: file.to_path_buf(),
             text,
             error: Box::new(error),
@@ -1441,7 +1446,7 @@ pub(crate) fn change_settings_file<T, K>(
         TextChangeOutcome::Changed { text, settings } => {
             locked
                 .replace(text.as_bytes())
-                .map_err(SettingsError::Folders)?;
+                .map_err(SettingsFileError::Folders)?;
             Ok(ChangeOutcome::Written(settings))
         }
         TextChangeOutcome::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),

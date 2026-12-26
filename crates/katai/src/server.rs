@@ -40,8 +40,8 @@ use crate::running::messages::{FailedTruncation, Panicked, join_all_tasks, run_b
 use crate::running::{RunningLogs, start_running};
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
-    HostName, SettingsError, UserSettings, UserSettingsKey, address_of_url, parse_host_name,
-    parse_user_settings, read_settings_file,
+    SettingsFileError, UrlHost, UserSettings, UserSettingsKey, host_and_port_of_url,
+    parse_url_host, parse_user_settings, read_settings_file,
 };
 use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
 use crate::state::{
@@ -141,7 +141,7 @@ enum ApiError {
     /// wrong value, or gives a setting its second value.
     InvalidSettingAssignment(SettingAssignmentError),
     /// The settings file could not be read or changed.
-    SettingsFileChangeFailed(SettingsError),
+    SettingsFileChangeFailed(SettingsFileError),
 }
 
 impl fmt::Display for ApiError {
@@ -306,11 +306,11 @@ fn v1_routes() -> Router<Arc<RunningLogs>> {
         .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
 }
 
-/// One host that katai allows: a host in the form of `HostName` and a
+/// One host that katai allows: a host in the form of `UrlHost` and a
 /// port.
 #[derive(Debug, PartialEq, Eq)]
 struct AllowedHost {
-    host: HostName,
+    host: UrlHost,
     port: u16,
 }
 
@@ -321,7 +321,7 @@ struct AllowedHosts(Vec<AllowedHost>);
 
 /// Returns the name of the address `ip` as a `Host` header carries it, an
 /// IPv6 address in brackets.
-fn host_name_of_ip(ip: IpAddr) -> HostName {
+fn host_name_of_ip(ip: IpAddr) -> UrlHost {
     let text = match ip {
         IpAddr::V4(a) => Host::<String>::Ipv4(a),
         IpAddr::V6(a) => Host::Ipv6(a),
@@ -329,7 +329,7 @@ fn host_name_of_ip(ip: IpAddr) -> HostName {
     .to_string();
     // The text of an IP address, with brackets around IPv6, always parses
     // as a host.
-    parse_host_name(&text).expect("an IP address is a host name")
+    parse_url_host(&text).expect("an IP address is a host name")
 }
 
 /// Returns the hosts that katai allows, each with its port, with the
@@ -338,7 +338,7 @@ fn host_name_of_ip(ip: IpAddr) -> HostName {
 /// host and port of `public_url` (ADR-15).
 fn allowed_hosts(s: &UserSettings, bound: SocketAddr) -> AllowedHosts {
     // The text is a host name in lower case, so the parse cannot fail.
-    let localhost = parse_host_name("localhost").expect("`localhost` is a host name");
+    let localhost = parse_url_host("localhost").expect("`localhost` is a host name");
     // The loopback addresses are those of the standard library, which the
     // client asks too.
     let ips = [
@@ -358,7 +358,7 @@ fn allowed_hosts(s: &UserSettings, bound: SocketAddr) -> AllowedHosts {
             port: bound.port(),
         });
     // The parse of the settings already brought the host of `public_url`
-    // into the form of `HostName` and took its port, so
+    // into the form of `UrlHost` and took its port, so
     // `katai.example.com.` and `katai.example.com` are one address.
     let public = s.public_url.as_ref().map(|u| AllowedHost {
         host: u.host().clone(),
@@ -370,7 +370,7 @@ fn allowed_hosts(s: &UserSettings, bound: SocketAddr) -> AllowedHosts {
 impl AllowedHosts {
     /// Says whether the host `h` on the port `p` is an allowed host,
     /// where `p` is `None` for a `Host` that names no port.
-    fn allows(&self, h: &HostName, p: Option<u16>) -> bool {
+    fn allows(&self, h: &UrlHost, p: Option<u16>) -> bool {
         let at = |port| self.0.iter().any(|a| a.host == *h && a.port == port);
         match p {
             Some(port) => at(port),
@@ -385,22 +385,22 @@ impl AllowedHosts {
 /// Parses the authority `text` of a `Host` header into its host and its
 /// port, as `katai.lan` and 8443 for `KATAI.lan:8443`, or returns `None`
 /// where the text names no host.
-fn parse_host_header(text: &str) -> Option<(HostName, Option<u16>)> {
+fn parse_host_header(text: &str) -> Option<(UrlHost, Option<u16>)> {
     let a = Authority::from_str(text).ok()?;
     // The http crate gives the host without the port and with the brackets
-    // of an IPv6 address, so `parse_host_name` reads `[::1]`.
-    Some((parse_host_name(a.host())?, a.port_u16()))
+    // of an IPv6 address, so `parse_url_host` reads `[::1]`.
+    Some((parse_url_host(a.host())?, a.port_u16()))
 }
 
 /// Parses the `Origin` header `text` into its host and its port, the
 /// default port of its scheme where it names none, as `katai.lan` and 443
 /// for `https://katai.lan`, or returns `None` where the text is no URL with
 /// a host.
-fn parse_origin_header(text: &str) -> Option<(HostName, u16)> {
+fn parse_origin_header(text: &str) -> Option<(UrlHost, u16)> {
     // `null`, which a browser sends from a sandboxed frame, a local file or
     // a page whose referrer policy is `no-referrer`, is no URL, so it names
     // no address and is refused.
-    address_of_url(&Url::parse(text).ok()?)
+    host_and_port_of_url(&Url::parse(text).ok()?)
 }
 
 /// Says whether the method `m` is unsafe, which RFC 9110 defines as one
@@ -428,8 +428,8 @@ enum HostRejection {
 impl fmt::Display for HostRejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (hosts, public_url) = (
-            UserSettingsKey::Hosts.name_with_section(),
-            UserSettingsKey::PublicUrl.name_with_section(),
+            UserSettingsKey::Hosts.key_path(),
+            UserSettingsKey::PublicUrl.key_path(),
         );
         match self {
             Self::NoHost => write!(
@@ -531,7 +531,7 @@ fn router(l: Arc<RunningLogs>, a: AllowedHosts) -> Router {
 /// What failed at the start of the server.
 #[derive(Debug)]
 pub enum StartError {
-    Settings(SettingsError),
+    SettingsFile(SettingsFileError),
     /// The data folder or the lock file could not be made or opened, or
     /// the record could not be written.
     Folders(FoldersError),
@@ -549,7 +549,7 @@ pub enum StartError {
 impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Settings(e) => write!(f, "{e}"),
+            Self::SettingsFile(e) => write!(f, "{e}"),
             Self::Folders(e) => write!(f, "{e}"),
             Self::AlreadyRunning { data_folder } => write!(
                 f,
@@ -565,7 +565,7 @@ impl fmt::Display for StartError {
 impl Error for StartError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Settings(e) => Some(e),
+            Self::SettingsFile(e) => Some(e),
             Self::Folders(e) => Some(e),
             Self::AlreadyRunning { .. } => None,
             Self::State(e) => Some(e),
@@ -662,7 +662,7 @@ pub struct BoundServer {
 /// Starts the server on the paths `f`: reads the settings, takes the
 /// data folder's lock, reads every log, binds the listener and writes the
 /// record. Fails with `AlreadyRunning` where another server holds the
-/// lock, and with `Settings`, `Folders`, `State` or `Bind` where a step
+/// lock, and with `SettingsFile`, `Folders`, `State` or `Bind` where a step
 /// fails. A failed start writes no record, except where the sync of the
 /// data folder after the record's rename fails, which leaves the new
 /// record in place.
@@ -687,7 +687,7 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
 
     // 1. read the settings
     let s = read_settings_file(f.user_settings_file(), parse_user_settings)
-        .map_err(StartError::Settings)?;
+        .map_err(StartError::SettingsFile)?;
 
     // 2. take the lock
     let data_folder = f.data_folder();

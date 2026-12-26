@@ -75,18 +75,18 @@ fn drawn_mistake() -> impl Strategy<Value = (String, Vec<ParseError>)> {
     // words or with `-` in front. The escape and the bell are control
     // characters, which the text of an error must not print as they are.
     let wrong_branch = "|[a-z]{1,4}[ \t][a-z\u{1b}\u{7}]{1,4}|-[a-z\u{1b}]{0,4}";
-    let wrong_value = prop_oneof![
+    let invalid_value = prop_oneof![
         2 => (branch_key, wrong_branch),
         1 => (Just("PR title"), Just(String::new())),
     ];
-    let wrong = (wrong_value, any::<bool>()).prop_map(move |((key, found), is_second)| {
+    let wrong = (invalid_value, any::<bool>()).prop_map(move |((key, found), is_second)| {
         let text = format!("{key}: {found}");
         let expected = match key {
             "PR title" => describe_expected_field(PlanHeaderField::PrTitle),
             _ => describe_expected_value(BASE_BRANCH.untyped_key()),
         };
         let mut errors = Vec::from_iter(is_second.then(|| duplicate(key)));
-        errors.push(ParseError::WrongValue {
+        errors.push(ParseError::InvalidValue {
             key: key.to_owned(),
             line: 0,
             found,
@@ -130,7 +130,7 @@ fn place_of(e: &mut ParseError) -> (&mut usize, &str) {
         ParseError::MalformedLine { line, text } => (line, text),
         ParseError::UnknownKey { key, line, .. }
         | ParseError::DuplicateKey { key, line }
-        | ParseError::WrongValue { key, line, .. }
+        | ParseError::InvalidValue { key, line, .. }
         | ParseError::MissingKey { key, line } => (line, key),
         other => panic!("a header has no such error: {other:?}"),
     }
@@ -195,7 +195,7 @@ proptest! {
             // second line goes anywhere below that one, and any other line
             // goes anywhere.
             let above = match (&errors[0], first) {
-                (ParseError::WrongValue { .. }, Some(first)) => {
+                (ParseError::InvalidValue { .. }, Some(first)) => {
                     lines[first] = (text, errors);
                     continue;
                 }

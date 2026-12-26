@@ -158,7 +158,7 @@ proptest! {
         let (wrong_line, expected) = match wrong {
             WrongLine::Value { name, spelled } => (
                 line_of_key(name, &spelled),
-                ParseError::WrongValue {
+                ParseError::InvalidValue {
                     key: name.to_owned(),
                     line,
                     // The error shows the value as the file spells it.
@@ -293,7 +293,7 @@ proptest! {
 // A repository on the disk
 
 /// A repository with one commit, and the paths of the files that
-/// `load_settings` reads, of which none exists at first.
+/// `load_layered_settings` reads, of which none exists at first.
 struct Scratch {
     /// The temporary folder, which holds everything below.
     tmp: TempDir,
@@ -367,7 +367,7 @@ fn text_of_setting<T: TextSerializable>(
 
 /// Loads the settings from `s` and returns the base branch.
 fn base_branch_from(s: SettingSources) -> Option<String> {
-    text_of_setting(&load_settings(s).unwrap(), &BASE_BRANCH)
+    text_of_setting(&load_layered_settings(s).unwrap(), &BASE_BRANCH)
 }
 
 /// Checks that a lookup from `s` finds the base branch `base`, the merge style
@@ -380,7 +380,7 @@ fn assert_found(
     style: Option<&str>,
     models: [Option<&str>; 4],
 ) {
-    let settings = load_settings(s).unwrap();
+    let settings = load_layered_settings(s).unwrap();
     assert_eq!(text_of_setting(&settings, &BASE_BRANCH).as_deref(), base);
     assert_eq!(text_of_setting(&settings, &MERGE_STYLE).as_deref(), style);
     let found = [EXPLORE_MODEL, TRACE_MODEL, JUDGE_MODEL, DEVELOPER_MODEL]
@@ -515,7 +515,9 @@ fn a_linked_worktree_reads_the_settings_of_the_main_checkout() {
 /// for a plan that is missing.
 fn faults_of(e: SettingsLoadError) -> (PathBuf, Vec<ParseError>) {
     match e {
-        SettingsLoadError::Settings(SettingsError::Parse { file, error }) => (file, vec![error]),
+        SettingsLoadError::SettingsFile(SettingsFileError::Parse { file, error }) => {
+            (file, vec![error])
+        }
         SettingsLoadError::Plan(PlanReadError::InvalidHeader { file, errors }) => (file, errors),
         SettingsLoadError::Plan(PlanReadError::MissingFile { file }) => (file, Vec::new()),
         e => panic!("the file was not refused for what it holds: {e:?}"),
@@ -546,7 +548,7 @@ fn wrong_rows() -> [WrongRow; 10] {
         line,
         known_keys: known_keys.iter().map(|&k| k.to_owned()).collect(),
     };
-    let wrong_branch = |key: &str, line, found: &str| ParseError::WrongValue {
+    let wrong_branch = |key: &str, line, found: &str| ParseError::InvalidValue {
         key: key.to_owned(),
         line,
         found: found.to_owned(),
@@ -578,13 +580,13 @@ fn wrong_rows() -> [WrongRow; 10] {
             vec![ParseError::SeveralDocuments { line: 2 }],
         ),
         (
-            "an unknown key below a wrong value",
+            "an unknown key below an invalid value",
             WrongFile::Repository,
             Some(b"base_branch: two words\nport: 1\n"),
             vec![unknown_key("port", 2, &repository_keys)],
         ),
         (
-            "two wrong values in another order than `ALL_SETTINGS`",
+            "two invalid values in another order than `ALL_SETTINGS`",
             WrongFile::Repository,
             Some(b"merge_style: rebase\nbase_branch: two words\n"),
             vec![wrong_branch("base_branch", 2, "two words")],
@@ -647,7 +649,7 @@ fn a_file_that_cannot_be_read_is_named() {
             None => fs::remove_file(file).unwrap(),
         }
 
-        let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+        let error = load_layered_settings(scratch.sources_with_plan()).unwrap_err();
         let shown = error.to_string();
         assert_one_line_names(name, &shown, file);
         // The error lists the keys that the file takes, so that the user can
@@ -666,7 +668,7 @@ fn a_file_that_cannot_be_read_is_named() {
     // be read as a file on any system.
     let scratch = Scratch::new();
     fs::create_dir(&scratch.plan_file).unwrap();
-    let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+    let error = load_layered_settings(scratch.sources_with_plan()).unwrap_err();
     let shown = error.to_string();
     assert_one_line_names("a folder as the plan", &shown, &scratch.plan_file);
     assert!(
@@ -690,7 +692,7 @@ fn the_files_are_read_from_the_widest_scope_to_the_narrowest() {
         fs::write(file, "unknown: 1\n").unwrap();
     }
     for file in files {
-        let error = load_settings(scratch.sources_with_plan()).unwrap_err();
+        let error = load_layered_settings(scratch.sources_with_plan()).unwrap_err();
         assert_eq!(&faults_of(error).0, file);
         // An empty settings file is a good one, so the next round reaches the
         // next file. The plan is the last file, and no round follows it.
