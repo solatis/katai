@@ -1,11 +1,8 @@
-//! What the event store and its tasks share: the error of a stop, the errors
-//! of an append and of the read of a unit, the messages to a writer, to a
-//! projection, to the unit starter and to the index of the units, the status
-//! that a projection publishes, the channels of a writer and of a projection,
-//! the warning that a writer ends with, the spawn of a task with the guard
-//! that reports its panic, the wait for a task, the run of a blocking call,
-//! the sending of a message with a reply, and the join of the tasks. It uses
-//! no task and not the event store, so the dependencies point one way
+//! What the event store and its tasks share: their messages, channels and
+//! errors, and the functions that spawn a task, send it a message and wait
+//! for it.
+//!
+//! It uses no task and not the event store, so the dependencies point one way
 //! (ADR-17).
 
 use std::any::Any;
@@ -237,8 +234,8 @@ impl fmt::Display for TaskPanic {
 impl Error for TaskPanic {}
 
 /// The guard that `spawn_guarded` puts into the future of a task of the
-/// logs: where it drops while its thread panics, it sends a notice on its
-/// channel. `server::serve` waits for that notice, and stops the server
+/// event store: where it drops while its thread panics, it sends a notice on
+/// its channel. `server::serve` waits for that notice, and stops the server
 /// when it comes.
 struct PanicGuard(mpsc::UnboundedSender<()>);
 

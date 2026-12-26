@@ -1,9 +1,6 @@
 //! The writer task of one log, which owns the log's open file (ADR-17). It
-//! does only what writing needs. It waits until the log's projection, the
-//! task that folds the lines into the log's read model, has read the last line.
-//! Then it writes and syncs, and truncates what a failed write left. It
-//! never checks an event against the read model. The caller does that before
-//! it sends the message.
+//! does only what writing needs. It never checks an event against the read
+//! model. The caller does that before it sends the message.
 
 use std::path::{Path, PathBuf};
 
@@ -33,10 +30,10 @@ enum WriterLog<L: Folds> {
 type FailedWrite<L> = Box<(WriterLog<L>, LogError)>;
 
 /// Ensures that `file`, the writer's state of the log `log` at `path`, is
-/// an open log, and returns the open log. An open log is returned as it is.
-/// A pending truncation truncates the log at `synced_offset` and opens it.
-/// Fails as `open_log` does where the truncation or the open after it failed,
-/// and the truncation then stays pending.
+/// an open log, and returns the open log. A pending truncation truncates the
+/// log at `synced_offset` and opens it. Fails as `open_log` does where the
+/// truncation or the open after it failed, and the truncation then stays
+/// pending.
 async fn ensure_open<L: Folds>(
     path: &Path,
     log: &L,
@@ -124,12 +121,11 @@ async fn serve_append<L: Folds>(
     m: AppendMessage<L>,
     channels: &mut WriterChannels<L>,
 ) -> WriterLog<L> {
-    // We open a log that is not open, let the projection catch up, write
-    // and publish, so the projection reads only what is on the disk (ADR-5).
+    // The order lets the projection read only what is on the disk (ADR-5).
     // Each reply's send drops its result: a closed oneshot means the caller
     // left, and the message has done its work all the same.
     //
-    // 1. Where the log is not open, we ensure that it is.
+    // 1. We ensure that the log is open.
     // 2. We wait for the projection to fold what is synced. It reads to the
     //    end of the file, so no write may run while it reads.
     // 3. We write and sync in one blocking call, and where that fails,
