@@ -21,7 +21,7 @@ use jiff::Timestamp;
 
 use super::RunningLogs;
 use super::messages::{AppendError, await_task, request_reply, run_blocking};
-use crate::adapter::Capabilities;
+use crate::adapter::Capability;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
     AgentSession, AgentSessionKey, RunEnded, RunId, RunStarted, StepCall, StepInvoked,
@@ -70,7 +70,8 @@ pub struct StageCall<S: StageDefinition> {
     /// The session that sends the call. Every call has one, because a start
     /// gives it the unit, and a unit without a holder gets no replies.
     pub session: AgentSession,
-    pub capabilities: Capabilities,
+    /// The capabilities of that session.
+    pub capabilities: BTreeSet<Capability>,
     /// The folder that the session works in.
     pub folder: ResolvedPath,
     /// The checkout that the session works in, which may be a linked worktree.

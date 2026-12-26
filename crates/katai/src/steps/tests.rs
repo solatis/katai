@@ -3,7 +3,7 @@
 //! engine yet, and its functions touch nothing outside the process, so the
 //! tests are unit tests of these functions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use clap::Parser as _;
@@ -24,7 +24,7 @@ use super::{
     commands_to_itself, content, format_missing_setting, parse_call, parse_run_state, parse_target,
     render_text,
 };
-use crate::adapter::{Capabilities, Capability};
+use crate::adapter::Capability;
 use crate::event::StepCall;
 use crate::event::tests::{checkout_path_of, drawn_value_text};
 use crate::folders::repository_settings_path;
@@ -735,7 +735,7 @@ proptest! {
         };
         let repo = RepoState { work_items, selection, settings };
         // A handover adds a text above the commands of `Preview` and `Show`.
-        let capabilities: Capabilities =
+        let capabilities: BTreeSet<Capability> =
             has_handover.then_some(Capability::Handover).into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
         let content = content(at, &cx);
@@ -949,7 +949,7 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_square_brackets() {
     let repo = repo_state(&["a", "b"], None);
     let state = state_at("a", "", "");
-    let none = Capabilities::default();
+    let none: BTreeSet<Capability> = BTreeSet::new();
     let cx = Context::<TestStage> {
         repo: &repo,
         state: &state,
@@ -1136,7 +1136,7 @@ proptest! {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
         // With the handover, `Preview` and `Show` have two texts of their own.
-        let handover: Capabilities = [Capability::Handover].into_iter().collect();
+        let handover: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover, current_stage: None };
         let content = content(s, &cx);
         let frame = FrameValues {
@@ -1321,7 +1321,7 @@ proptest! {
 
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
-        let none = Capabilities::default();
+        let none: BTreeSet<Capability> = BTreeSet::new();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none, current_stage: None };
         let content = at.map(|s| content(s, &cx));
         let next = content.as_ref().map_or(&[][..], |c| &c.next);
@@ -1673,7 +1673,7 @@ fn a_step_that_is_not_built_is_refused() {
     let cx = Context::<BrokenStage> {
         repo: &BrokenStep::NotBuilt,
         state: &call,
-        capabilities: &Capabilities::default(),
+        capabilities: &BTreeSet::new(),
         current_stage: None,
     };
     assert_eq!(
@@ -1690,7 +1690,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
     let cx = Context::<BrokenStage> {
         repo: &BrokenStep::NotBuilt,
         state: &RunState::default(),
-        capabilities: &Capabilities::default(),
+        capabilities: &BTreeSet::new(),
         current_stage: None,
     };
     // The definition of this step has a transition, which its content leaves
@@ -1714,7 +1714,7 @@ proptest! {
     ) {
         let mut call = RunState::default();
         call.insert(&WORD, word.clone());
-        let none = Capabilities::default();
+        let none: BTreeSet<Capability> = BTreeSet::new();
         let cx = Context::<BrokenStage> {
             repo: &BrokenStep::Accepting,
             state: &call,
@@ -1893,7 +1893,7 @@ fn stage_defects_panic() {
             None,
         ),
     ];
-    let none = Capabilities::default();
+    let none: BTreeSet<Capability> = BTreeSet::new();
     let state = RunState::default();
     for (name, initial, step, expected) in cases {
         let cx = Context::<BrokenStage> {

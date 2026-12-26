@@ -428,7 +428,7 @@ fn ask_definition() -> StepDefinition<TestStage> {
 /// to a fresh one.
 fn texts_with_handover(text: String, cx: &Context<TestStage>) -> Vec<String> {
     let mut texts = vec![text];
-    if cx.capabilities.contains(Capability::Handover) {
+    if cx.capabilities.contains(&Capability::Handover) {
         texts.push(render_text(&HandoverTemplate));
     }
     texts

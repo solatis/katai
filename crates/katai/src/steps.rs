@@ -26,7 +26,7 @@ use std::fmt;
 
 use askama::Template;
 
-use crate::adapter::Capabilities;
+use crate::adapter::Capability;
 use crate::event::{BriefStatus, LessonsStatus, StepCall, StepInvoked, WorkItems};
 use crate::slug::Slug;
 use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
@@ -587,7 +587,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
 pub struct Context<'a, S: StageDefinition> {
     pub repo: &'a S::RepoState,
     pub state: &'a RunState,
-    pub capabilities: &'a Capabilities,
+    pub capabilities: &'a BTreeSet<Capability>,
     /// The stage that the unit waits for, which a refusal names. `None` where
     /// the call has no unit yet, or the unit waits for no stage.
     pub current_stage: Option<WorkflowStage>,

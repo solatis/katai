@@ -136,7 +136,7 @@ fn a_start<S: StageDefinition>(
         repo,
         work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
-        capabilities: Capabilities::default(),
+        capabilities: BTreeSet::new(),
         folder: resolved_path_of(FOLDER),
         checkout: resolved_path_of(CHECKOUT),
         repository_full_name: FULL_NAME.to_owned(),
@@ -174,9 +174,9 @@ enum Sent {
 }
 
 impl Sent {
-    fn capabilities(self) -> Capabilities {
+    fn capabilities(self) -> BTreeSet<Capability> {
         match self {
-            Self::Least => Capabilities::default(),
+            Self::Least => BTreeSet::new(),
             Self::More => [Capability::Handover].into_iter().collect(),
         }
     }
@@ -927,7 +927,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     let cx = Context::<TestStage> {
         repo: &repo_state(&["a"]),
         state: &RunState::default(),
-        capabilities: &Capabilities::default(),
+        capabilities: &BTreeSet::new(),
         current_stage: None,
     };
     let next = content(TestStep::List, &cx).next;
@@ -1057,7 +1057,7 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
     let cx = Context::<TestStage> {
         repo: &repo_state(&[]),
         state: &RunState::default(),
-        capabilities: &Capabilities::default(),
+        capabilities: &BTreeSet::new(),
         current_stage: Some(s),
     };
     let no_work_item = render_text(&NoWorkItemTemplate);

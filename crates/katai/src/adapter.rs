@@ -4,8 +4,6 @@
 //! a session may have, because which of them a session has differs per
 //! agent.
 
-use std::collections::BTreeSet;
-
 mod claude_code;
 mod codex;
 
@@ -56,21 +54,4 @@ pub enum Capability {
     BackgroundCommand,
     /// The session passes a model when it starts a subagent.
     SubagentModelOverride,
-}
-
-/// The capabilities of the session that calls a command.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Capabilities(BTreeSet<Capability>);
-
-impl Capabilities {
-    /// Says whether the session has capability `c`.
-    pub fn contains(&self, c: Capability) -> bool {
-        self.0.contains(&c)
-    }
-}
-
-impl FromIterator<Capability> for Capabilities {
-    fn from_iter<I: IntoIterator<Item = Capability>>(iter: I) -> Self {
-        Self(iter.into_iter().collect())
-    }
 }
