@@ -1479,6 +1479,8 @@ proptest! {
         let runs = ["plan", "build"].map(|stage| {
             let start = RunStarted {
                 stage: stage.to_owned(),
+                // The path is read from JSON, because `resolve_folder` needs
+                // a folder that exists.
                 checkout: serde_json::from_value("/src/a".into()).unwrap(),
             };
             let started = rt.block_on(append_event(&logs, &u, start.into()));
