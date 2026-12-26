@@ -410,8 +410,8 @@ struct ReadStep<'a, S: StageDefinition> {
 }
 
 /// Reads back `recorded`, the event of the step that a run in the unit `unit` is
-/// at, and makes the content of that step for the call `c`. Fails and panics as
-/// `parse_recorded_step` does.
+/// at, and makes the content of that step for the call `c`. Fails as
+/// `parse_recorded_step` does, and panics as it and `content` do.
 fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
     c: &StageCall<S>,
