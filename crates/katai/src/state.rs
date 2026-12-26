@@ -504,55 +504,13 @@ pub fn next_work_unit_number<'a>(
         })
 }
 
-/// What failed at a start, or at the claim of a unit's number.
-#[derive(Debug)]
-pub enum StateError {
-    /// The root log could not be read or opened for writes, or holds a
-    /// line that cannot be read.
-    RootLog { source: LogError },
-    /// A unit's log holds an event in a version that a newer katai
-    /// wrote. The source names the file and the line.
-    NewerVersion {
-        work_unit: WorkUnitKey,
-        source: LogError,
-    },
-    /// The folders code failed. It could not list the units, or it
-    /// could not claim a unit's folder.
-    Folders(FoldersError),
-}
-
-impl fmt::Display for StateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::RootLog { source } => {
-                write!(f, "cannot read the root log: {source}")
-            }
-            Self::NewerVersion { work_unit, source } => write!(
-                f,
-                "a newer katai wrote the log of unit {} of {}: {source}",
-                work_unit.number, work_unit.repository
-            ),
-            Self::Folders(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl Error for StateError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::RootLog { source } | Self::NewerVersion { source, .. } => Some(source),
-            Self::Folders(e) => Some(e),
-        }
-    }
-}
-
 /// Takes the number of a new unit of `repository` by making its folder,
 /// and returns the unit's key, whose folder `work_unit_folder` names. The
 /// number starts after the highest of the `known` units, and the claim
 /// skips a number whose folder is already there. That holds also for a
 /// folder that no known unit names, which a claim leaves when the program
-/// ends before the unit's first event. Fails with `Folders`, as
-/// `claim_work_unit_folder` does.
+/// ends before the unit's first event. Fails as `claim_work_unit_folder`
+/// does.
 ///
 /// # Panics
 ///
@@ -561,12 +519,11 @@ pub fn claim_work_unit<'a>(
     data_folder: &Path,
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
     repository: &str,
-) -> Result<WorkUnitKey, StateError> {
+) -> Result<WorkUnitKey, FoldersError> {
     let number = claim_work_unit_folder(
         &work_units_folder(data_folder, repository),
         next_work_unit_number(known, repository),
-    )
-    .map_err(StateError::Folders)?;
+    )?;
     Ok(WorkUnitKey {
         repository: repository.to_owned(),
         number,
@@ -722,6 +679,47 @@ pub struct StartReport {
     /// Each unit's folder that has no log, or a log whose events start no
     /// unit, as after a crash at its first event.
     pub folders_without_work_unit: Vec<WorkUnitKey>,
+}
+
+/// What failed at a start.
+#[derive(Debug)]
+pub enum StateError {
+    /// The root log could not be read or opened for writes, or holds a
+    /// line that cannot be read.
+    RootLog { source: LogError },
+    /// A unit's log holds an event in a version that a newer katai
+    /// wrote. The source names the file and the line.
+    NewerVersion {
+        work_unit: WorkUnitKey,
+        source: LogError,
+    },
+    /// The folders code could not list the units.
+    Folders(FoldersError),
+}
+
+impl fmt::Display for StateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RootLog { source } => {
+                write!(f, "cannot read the root log: {source}")
+            }
+            Self::NewerVersion { work_unit, source } => write!(
+                f,
+                "a newer katai wrote the log of unit {} of {}: {source}",
+                work_unit.number, work_unit.repository
+            ),
+            Self::Folders(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl Error for StateError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::RootLog { source } | Self::NewerVersion { source, .. } => Some(source),
+            Self::Folders(e) => Some(e),
+        }
+    }
 }
 
 /// Looks for the log of the unit `u` in `data_folder`, catches it up from

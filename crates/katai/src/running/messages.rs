@@ -20,9 +20,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::event::{AgentSessionKey, RecordedEvent};
-use crate::folders::WorkUnitKey;
+use crate::folders::{FoldersError, WorkUnitKey};
 use crate::log::{LogError, OpenLog, Origin};
-use crate::state::{Folds, StateError, WorkUnitSummary};
+use crate::state::{Folds, WorkUnitSummary};
 
 /// An append that did not happen or whose event the projection could not
 /// read, or the claim of a new unit's number that failed before the unit's
@@ -50,7 +50,7 @@ pub enum AppendError {
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or
     /// synced.
-    Claim(StateError),
+    Claim(FoldersError),
     /// The server stopped before the append, the start of a unit, the turn of a
     /// call of a stage, or the answer to a query or a list.
     Stopped,
