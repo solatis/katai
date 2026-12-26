@@ -208,6 +208,12 @@ that repository's instruction file.
     closed, comes from outside and ends in a panic. The standard print
     panics, and the command has no line of its own for it
     ([0004](doc/adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  - A read of git's output for which the system returns an error comes from
+    outside and ends in a panic. `run_program` in
+    `crates/katai/src/programs.rs` waits with `wait_with_output` of the
+    standard library, which panics there, and a wait of katai's own would
+    be more code for a failure that only a broken system brings about
+    ([0002](doc/adr/0002-the-program-is-written-in-rust.md)).
   - A unit's folder on disk with the number `u32::MAX` comes from outside
     and ends in a panic. It leaves no number for the next unit, so
     `next_work_unit_number` in `crates/katai/src/state.rs` and

@@ -1,20 +1,16 @@
 //! Finds the programs of the user's machine that katai runs, and runs them
-//! with a time limit and a typed reason for a failure. `Git` is the one
-//! program so far.
+//! with a typed reason for a failure. `Git` is the one program so far.
 
 use std::env::{self, consts::EXE_SUFFIX};
 use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::Metadata;
-use std::io::{self, Read};
+use std::io;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::{Command, ExitStatus, Stdio};
 
 #[cfg(test)]
 mod tests;
@@ -35,14 +31,6 @@ pub enum ProgramError {
         folder: PathBuf,
         source: io::Error,
     },
-    /// At the limit the program still ran, or a process that it started
-    /// still held its output open.
-    TimedOut {
-        program: PathBuf,
-        arguments: Vec<OsString>,
-        folder: PathBuf,
-        timeout: Duration,
-    },
     /// The program ended with a status other than success.
     UnsuccessfulExit {
         program: PathBuf,
@@ -51,8 +39,8 @@ pub enum ProgramError {
         status: ExitStatus,
         stderr: String,
     },
-    /// The program ran, and its output or its exit status could not be read.
-    OutputUnreadable {
+    /// The program ran, and its exit status could not be read.
+    ExitStatusUnreadable {
         program: PathBuf,
         arguments: Vec<OsString>,
         folder: PathBuf,
@@ -112,16 +100,6 @@ impl fmt::Display for ProgramError {
                 program.display(),
                 folder.display()
             ),
-            Self::TimedOut {
-                program,
-                arguments,
-                folder,
-                timeout,
-            } => write!(
-                f,
-                "{} did not end and close its output within {timeout:?}",
-                describe_call(program, arguments, folder)
-            ),
             Self::UnsuccessfulExit {
                 program,
                 arguments,
@@ -138,14 +116,14 @@ impl fmt::Display for ProgramError {
                     None => write!(f, "{call} failed: {status}"),
                 }
             }
-            Self::OutputUnreadable {
+            Self::ExitStatusUnreadable {
                 program,
                 arguments,
                 folder,
                 source,
             } => write!(
                 f,
-                "cannot read the output or the exit status of {}: {source}",
+                "cannot read the exit status of {}: {source}",
                 describe_call(program, arguments, folder)
             ),
         }
@@ -155,8 +133,10 @@ impl fmt::Display for ProgramError {
 impl Error for ProgramError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::NotStarted { source, .. } | Self::OutputUnreadable { source, .. } => Some(source),
-            Self::NotFound { .. } | Self::TimedOut { .. } | Self::UnsuccessfulExit { .. } => None,
+            Self::NotStarted { source, .. } | Self::ExitStatusUnreadable { source, .. } => {
+                Some(source)
+            }
+            Self::NotFound { .. } | Self::UnsuccessfulExit { .. } => None,
         }
     }
 }
@@ -254,113 +234,18 @@ pub struct Invocation<'a> {
     /// What differs from katai's own environment. A name with a value is
     /// set, and a name without one is removed.
     pub variables: &'a [(&'a str, Option<&'a str>)],
-    /// How long the run may take. `run_program` panics where the system's
-    /// clock cannot hold the end of it, as with `Duration::MAX`.
-    pub timeout: Duration,
-}
-
-/// Reads `pipe` to its end on a thread of its own, and sends what it read.
-/// Fails where the system starts no thread.
-fn read_in_background(
-    mut pipe: impl Read + Send + 'static,
-) -> io::Result<Receiver<io::Result<Vec<u8>>>> {
-    let (sender, receiver) = mpsc::channel();
-    // `thread::spawn` would panic where the system starts no thread, and the
-    // program that already runs would then go on without its limit.
-    thread::Builder::new().spawn(move || {
-        let mut bytes = Vec::new();
-        let read = pipe.read_to_end(&mut bytes).map(|_| bytes);
-        // The send fails where nobody waits for the output any more, as
-        // after a time-out, and the output is then of no use.
-        let _ = sender.send(read);
-    })?;
-    Ok(receiver)
-}
-
-/// Waits for what `read_in_background` sends, at most until `deadline`.
-/// Returns none where the deadline came first.
-fn receive_output(
-    r: &Receiver<io::Result<Vec<u8>>>,
-    deadline: Instant,
-) -> io::Result<Option<Vec<u8>>> {
-    match r.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        Ok(read) => read.map(Some),
-        Err(RecvTimeoutError::Timeout) => Ok(None),
-        Err(RecvTimeoutError::Disconnected) => {
-            unreachable!("the thread that reads a pipe sends before it ends")
-        }
-    }
-}
-
-/// How long katai waits before it asks again whether a program ended. The
-/// standard library has no wait with a limit, and a program normally ends
-/// within a few milliseconds after it closed its pipes.
-const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(5);
-
-/// Waits for the output and the end of a started program, at most until
-/// `deadline`. Returns none where the deadline came first. The program can
-/// still run after that and after an error, and the caller ends it.
-fn wait_for_output(child: &mut Child, deadline: Instant) -> io::Result<Option<Output>> {
-    // We read both pipes and then ask for the exit status, all within one
-    // deadline.
-    //
-    // 1. We start to read both pipes at once. A program that fills one pipe
-    //    while katai reads only the other would wait forever.
-    // 2. We wait for the end of both pipes, which comes once the program and
-    //    each process that it started have closed them.
-    // 3. We ask for the exit status until it is there, because a program can
-    //    close its pipes before it ends.
-
-    // 1. start to read both pipes
-    // `run_program` starts every program with both pipes, and only this
-    // function takes them.
-    let stdout = read_in_background(child.stdout.take().expect("stdout is a pipe"))?;
-    let stderr = read_in_background(child.stderr.take().expect("stderr is a pipe"))?;
-
-    // 2. wait for the end of both
-    let Some(stdout) = receive_output(&stdout, deadline)? else {
-        return Ok(None);
-    };
-    let Some(stderr) = receive_output(&stderr, deadline)? else {
-        return Ok(None);
-    };
-
-    // 3. ask for the exit status
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(Some(Output {
-                status,
-                stdout,
-                stderr,
-            }));
-        }
-        if Instant::now() >= deadline {
-            return Ok(None);
-        }
-        thread::sleep(EXIT_POLL_INTERVAL);
-    }
-}
-
-/// Ends a program that katai no longer waits for.
-fn end_program(child: &mut Child) {
-    // Only the program itself is ended. A process that it started can hold a
-    // pipe open, so the threads that read the pipes are left alone. After a
-    // failed kill, a wait could last forever.
-    if child.kill().is_ok() {
-        // This wait has no limit, so a program that hangs on a drive can hold
-        // katai here. Its error is dropped, as that of the kill is, because
-        // the caller returns the error that made it end the program.
-        let _ = child.wait();
-    }
 }
 
 /// Runs a program and returns the bytes that it printed. The program reads
 /// an empty input. A run lasts until the program ended and each process
-/// that it started has closed its output, or until the time limit, where
-/// katai ends the program. The start of the program and the wait for its end
-/// after the limit have no limit of their own. Fails where the program cannot be started, runs
-/// out of time, or ends with a status other than success, and where its
-/// output cannot be read.
+/// that it started has closed its output, however long that takes. Fails
+/// where the program cannot be started or ends with a status other than
+/// success, and where its exit status cannot be read.
+///
+/// # Panics
+///
+/// Panics where the system returns an error for a read of the output,
+/// because `wait_with_output` of the standard library does (ADR-2).
 pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
     let program = i.program.to_path_buf();
     let folder = i.folder.to_path_buf();
@@ -380,8 +265,7 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
         };
     }
 
-    let deadline = Instant::now() + i.timeout;
-    let mut child = match command.spawn() {
+    let child = match command.spawn() {
         Ok(child) => child,
         Err(source) => {
             return Err(ProgramError::NotStarted {
@@ -391,33 +275,23 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
             });
         }
     };
-    match wait_for_output(&mut child, deadline) {
-        Ok(Some(output)) if output.status.success() => Ok(output.stdout),
-        Ok(Some(output)) => Err(ProgramError::UnsuccessfulExit {
+    // This wait reads both pipes at once. A program that fills one pipe while
+    // katai reads only the other would wait forever.
+    match child.wait_with_output() {
+        Ok(output) if output.status.success() => Ok(output.stdout),
+        Ok(output) => Err(ProgramError::UnsuccessfulExit {
             program,
             arguments,
             folder,
             status: output.status,
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         }),
-        Ok(None) => {
-            end_program(&mut child);
-            Err(ProgramError::TimedOut {
-                program,
-                arguments,
-                folder,
-                timeout: i.timeout,
-            })
-        }
-        Err(source) => {
-            end_program(&mut child);
-            Err(ProgramError::OutputUnreadable {
-                program,
-                arguments,
-                folder,
-                source,
-            })
-        }
+        Err(source) => Err(ProgramError::ExitStatusUnreadable {
+            program,
+            arguments,
+            folder,
+            source,
+        }),
     }
 }
 
@@ -462,18 +336,12 @@ impl Git {
     /// Runs git in `folder` and returns the bytes that it printed, as
     /// `run_program` does. git's messages are in English, and git answers
     /// for `folder` also where the environment names another repository.
-    pub fn run(
-        &self,
-        folder: &Path,
-        arguments: &[&str],
-        timeout: Duration,
-    ) -> Result<Vec<u8>, ProgramError> {
+    pub fn run(&self, folder: &Path, arguments: &[&str]) -> Result<Vec<u8>, ProgramError> {
         run_program(&Invocation {
             program: &self.program,
             arguments,
             folder,
             variables: GIT_VARIABLES,
-            timeout,
         })
     }
 }

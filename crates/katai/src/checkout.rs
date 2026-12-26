@@ -5,17 +5,12 @@
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::folders::{FoldersError, MainCheckoutPath, ResolvedPath, resolve_folder};
 use crate::programs::{Git, ProgramError, escape_control_characters};
 
 #[cfg(test)]
 pub(crate) mod tests;
-
-/// How long one read of git may take. Every read here is local and normally
-/// takes milliseconds, so the limit only ends a git that hangs.
-const READ_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A checkout of a repository, and what git knows of the repository around
 /// it.
@@ -116,9 +111,7 @@ fn unexpected_output(folder: &Path, arguments: &[&str], output: &str) -> Checkou
 /// Runs git in `folder` and returns what it printed as text, without the
 /// last line end.
 fn read_git(git: &Git, folder: &Path, arguments: &[&str]) -> Result<String, CheckoutError> {
-    let bytes = git
-        .run(folder, arguments, READ_TIMEOUT)
-        .map_err(CheckoutError::Git)?;
+    let bytes = git.run(folder, arguments).map_err(CheckoutError::Git)?;
     // katai stores a path as UTF-8, so output that is not UTF-8 is an error.
     let text = String::from_utf8(bytes).map_err(|e| {
         unexpected_output(folder, arguments, &String::from_utf8_lossy(e.as_bytes()))
@@ -219,9 +212,7 @@ fn parse_first_worktree(s: &str) -> Option<&str> {
 /// folder around that one.
 fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, CheckoutError> {
     let arguments = ["worktree", "list", "--porcelain"];
-    let bytes = git
-        .run(folder, &arguments, READ_TIMEOUT)
-        .map_err(CheckoutError::Git)?;
+    let bytes = git.run(folder, &arguments).map_err(CheckoutError::Git)?;
     // A byte that is not UTF-8 becomes a replacement character, so a linked
     // worktree with such a path does not stop the read of this checkout.
     let output = String::from_utf8_lossy(&bytes);

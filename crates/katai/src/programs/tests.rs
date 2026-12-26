@@ -1,17 +1,8 @@
-//! The tests of the programs. The runs start the real `git` of the machine,
-//! and one starts the shell of the system.
+//! The tests of the programs. The runs start the real `git` of the machine.
 
 use super::*;
 use proptest::prelude::*;
 use std::fs;
-
-/// A limit that no run of these tests reaches unless it hangs.
-const AMPLE_TIMEOUT: Duration = Duration::from_mins(1);
-/// The limit of the late runs, which each sleep for 10 seconds.
-const SHORT_TIMEOUT: Duration = Duration::from_secs(1);
-/// A late run that took less than this did not wait for its sleep. The
-/// seconds after `SHORT_TIMEOUT` leave room for a slow machine.
-const BEFORE_THE_SLEEP_ENDS: Duration = Duration::from_secs(8);
 
 /// How many entries a drawn search path has at most. It is small, so that a
 /// case that makes a folder for an entry stays fast.
@@ -341,7 +332,7 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
         ),
     ];
     for (name, git, folder, arguments, expected) in rows {
-        match (git.run(folder, arguments, AMPLE_TIMEOUT), expected) {
+        match (git.run(folder, arguments), expected) {
             (Ok(got), ExpectedRun::Prints(text)) => {
                 assert_eq!(String::from_utf8(got).unwrap(), text, "{name}");
             }
@@ -383,7 +374,6 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
         ],
         folder: here,
         variables: &[("KATAI_TEST_SET", Some("given")), (removed, None)],
-        timeout: AMPLE_TIMEOUT,
     })
     .unwrap();
     assert_eq!(String::from_utf8(named).unwrap(), "given unset\n");
@@ -399,87 +389,4 @@ fn every_control_character_is_escaped_and_no_other_character_changes() {
         };
         assert_eq!(escape_control_characters(&c.to_string()), expected);
     }
-}
-
-#[test]
-fn a_late_run_ends_at_its_limit() {
-    let git = Git::find().unwrap();
-    // In both rows the sleep goes on after the run, and holds the output
-    // open.
-    let rows = [
-        ("git waits for the sleep", "alias.late=!sleep 10"),
-        (
-            "git ends before the sleep",
-            "alias.late=!sleep 10 & echo done",
-        ),
-    ];
-    for (name, alias) in rows {
-        let start = Instant::now();
-        // Windows does not delete a folder that a process works in, so the
-        // run uses a folder that the test does not remove.
-        let got = git.run(&env::temp_dir(), &["-c", alias, "late"], SHORT_TIMEOUT);
-        let elapsed = start.elapsed();
-        match got {
-            Err(ProgramError::TimedOut { timeout, .. }) => {
-                assert_eq!(timeout, SHORT_TIMEOUT, "{name}");
-            }
-            got => panic!("{name}: got {got:?}"),
-        }
-        assert!(elapsed >= SHORT_TIMEOUT, "{name}: ended after {elapsed:?}");
-        assert!(
-            elapsed < BEFORE_THE_SLEEP_ENDS,
-            "{name}: ended after {elapsed:?}"
-        );
-    }
-}
-
-/// Runs `script` in the shell of the system, in `folder`.
-#[cfg(unix)]
-fn run_script(script: &str, folder: &Path, timeout: Duration) -> Result<Vec<u8>, ProgramError> {
-    run_program(&Invocation {
-        program: Path::new("/bin/sh"),
-        arguments: &["-c", script],
-        folder,
-        variables: &[],
-        timeout,
-    })
-}
-
-// The test runs on Unix alone, because a process of Git for Windows has two
-// ids, and its shell prints the one that Windows does not know.
-#[cfg(unix)]
-#[test]
-fn a_late_program_that_closed_its_output_is_ended() {
-    // We let a program run past its limit and then look for its process.
-    //
-    // 1. We run a program that writes its process id into a file, closes its
-    //    output and sleeps past the limit. Because the output is closed, the
-    //    run waits only for the exit status.
-    // 2. We ask with a second program whether a process still has the id.
-
-    // 1. run a program past its limit
-    let tmp = tempfile::tempdir().unwrap();
-    let start = Instant::now();
-    let got = run_script(
-        // `exec sleep` keeps the id that the shell wrote, so the id is the
-        // one of the program that katai started.
-        "echo $$ > id; exec >&- 2>&-; exec sleep 10",
-        tmp.path(),
-        SHORT_TIMEOUT,
-    );
-    let elapsed = start.elapsed();
-    assert!(
-        matches!(got, Err(ProgramError::TimedOut { .. })),
-        "got {got:?}"
-    );
-    assert!(elapsed < BEFORE_THE_SLEEP_ENDS, "ended after {elapsed:?}");
-
-    // 2. ask whether a process has the id
-    let id = fs::read_to_string(tmp.path().join("id")).unwrap();
-    // `kill -0` sends no signal, and fails where no process has the id.
-    let alive = run_script(&format!("kill -0 {}", id.trim()), tmp.path(), AMPLE_TIMEOUT);
-    assert!(
-        matches!(alive, Err(ProgramError::UnsuccessfulExit { .. })),
-        "got {alive:?}"
-    );
 }

@@ -59,12 +59,17 @@ server.
   start its shell with a short search path. It skips a relative entry of
   the search path, because the entry could name a program that a repository
   holds.
-- Each run has a time limit, which the caller gives. At the limit katai ends
-  git and does not wait for a process that git started.
+- A run has no time limit of katai's own (owner, 2026-12-26), because git
+  has limits of its own and can wait for the user, as for the touch of a
+  security key. A run lasts until git ended and each process that git
+  started has closed its output.
 - A failed run keeps its reason. An exit keeps its status and its message.
   katai does not tell a refusal by a sandbox or by the network apart from
   other failures, because git exits with 128 for those and for many others,
   and only the wording of its message differs.
+- A read of git's output for which the system returns an error ends katai
+  with a panic (owner, 2026-12-27). katai waits for git with
+  `wait_with_output` of the standard library, which panics there.
 - git prints English messages, does not ask for a password on the terminal
   and takes no optional lock. It gets none of the variables that name
   another repository, such as `GIT_DIR`, which git sets for
@@ -89,11 +94,20 @@ server.
   installed. git2 without network support adds 8 crates, and gix adds 67 to 103.
 - The search path alone, or a setting for the path of `git`. Rejected by the
   owner (2026-12-23), who picked the usual folders after the search path.
-- The end of every process that git started, through the crate
+- A time limit of katai's own for each run of git, at which katai ends git.
+  Rejected by the owner (2026-12-26): "Rely on timeouts of git itself. If,
+  for example, an MFA security key prompt or something must be accepted, we
+  wait as long as necessary. Git is trusted to behave well and long timeouts
+  are exceptional and not a risk."
+- The end of every process that git started at such a limit, through the crate
   `process-wrap`. Rejected by the session: on Windows it reports the end of
   git only once every process that git started has ended, and git can leave
   a daemon running on purpose. On the other systems it puts git into a process
   group of its own, where git misses the Ctrl-C that ends katai.
+- A wait of katai's own that reads both outputs of git, so that a failed
+  read is an error with a line for the user. Rejected by the owner
+  (2026-12-27): it takes 31 lines and a thread, and only a broken system
+  brings such a failure about.
 - The crate `which` for the search. Rejected by the session: on Windows it
   takes any file with an ending as a program, and it finds nothing where
   `PATHEXT` is not set.
@@ -129,10 +143,15 @@ server.
 - On macOS `/usr/bin/git` is there also without the developer tools. git
   then counts as found, and each run fails with the text that names the
   missing tools.
-- Two waits have no limit: the start of git in a folder of a drive that
-  hangs, and the end of a git that hangs on it.
-- A helper that git started, such as ssh, can go on for a while after the
-  limit, and on Windows so can the real git behind `cmd\git.exe`.
+- A git that hangs, as in a folder of a drive that hangs, holds the command
+  until the user or the coding agent ends it.
+- A command that waits for git in this way does not return at once, which
+  requirement 8 of [the requirements](../requirements.md) asks of a command
+  that a session runs. So far katai runs git only for short reads of the
+  local repository. The first command that runs git over the network has to
+  settle this.
+- A process that git leaves running, such as a daemon, holds the command as
+  long as it keeps git's output open.
 - A user who points git at a repository by `GIT_DIR` alone cannot use katai
   there.
 - The first caller that has to tell a refusal by a sandbox or by the network
