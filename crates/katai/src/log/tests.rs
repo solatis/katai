@@ -584,19 +584,32 @@ fn open_both(
     )
 }
 
+/// Lists the path of each file and each folder that lies in `folder`.
+fn paths_in(folder: &Path) -> Vec<PathBuf> {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect()
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn appended_events_and_their_files_are_read_back_on_disk(
+    fn a_work_unit_log_without_its_folder_is_not_opened_and_appended_events_and_their_files_are_read_back_on_disk(
         drawn in prop::collection::vec((drawn_event(), an_origin(), event_files()), 0..MAX_APPENDS),
         reopen in any::<Index>(),
     ) {
         // The test records the drawn events in the two logs of a data
         // folder and reads both logs back.
         //
-        // 1. It makes the data folder and opens the root log, claims the
-        //    folder of one unit and opens that unit's log.
+        // 1. It makes the data folder. The log of one unit does not open
+        //    while the unit has no folder, and the failed open makes
+        //    nothing. The test then opens the root log and claims the
+        //    folder of that unit. The log of the next unit does not open
+        //    either, although only its own folder is missing by then, and
+        //    that open makes nothing. The test opens the log of the claimed
+        //    unit.
         // 2. It records each event through the `append` of its own log,
         //    and checks after each that the log's end is the length of its
         //    file. At a drawn index it reads and opens both logs again, as a
@@ -610,6 +623,12 @@ proptest! {
         let data = tmp.path().join("data");
         let u = work_unit_of_feed(1);
         make_folder(&data).unwrap();
+        // Nobody claimed the unit yet, so its folder is not there. The open
+        // makes no folder for it, so it fails, and the data folder stays
+        // empty.
+        let unclaimed = open_log(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone()), 0);
+        prop_assert!(matches!(unclaimed, Err(LogError::NotOpened { .. })), "{unclaimed:?}");
+        prop_assert_eq!(paths_in(&data), Vec::<PathBuf>::new());
         let mut root = read_and_open(&root_log_path(&data), RootLog).unwrap().1;
         let claimed = claim_work_unit_folder(&work_units_folder(&data, &u.repository), u.number).unwrap();
         // The claim made the unit's folder below `work_units_folder`, and
@@ -617,6 +636,15 @@ proptest! {
         // functions have to give one path, or the open finds no folder.
         let folder = work_unit_folder(&data, &u);
         prop_assert_eq!(claimed, (u.number, folder.clone()));
+        // Nobody claimed the next unit of the repository. `work_units/` is
+        // there since the claim, so only that unit's own folder is missing.
+        // The open does not make that folder either, so it fails, and
+        // `work_units/` holds the folder of the claimed unit and nothing
+        // else.
+        let next = work_unit_of_feed(u.number + 1);
+        let next_unclaimed = open_log(&work_unit_log_path(&data, &next), WorkUnitLog(next), 0);
+        prop_assert!(matches!(next_unclaimed, Err(LogError::NotOpened { .. })), "{next_unclaimed:?}");
+        prop_assert_eq!(paths_in(&work_units_folder(&data, &u.repository)), [folder.clone()]);
         let mut work_unit = read_and_open(&work_unit_log_path(&data, &u), WorkUnitLog(u.clone())).unwrap().1;
 
         // 2. record each event
