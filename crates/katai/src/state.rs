@@ -51,7 +51,8 @@ pub struct Run {
     pub id: RunId,
     /// The stage's name.
     pub stage: String,
-    /// The checkout that the run works in.
+    /// The checkout that the run was begun in. A session that picks the run up
+    /// may work in another one, and no event says so.
     pub checkout: ResolvedPath,
     /// The latest event of a step of the run, which says the step that the
     /// run is at and the values of that step, or `None` before the run's

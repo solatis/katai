@@ -237,7 +237,8 @@ builds where everything stands from them
 - A `start` that names no unit makes a new unit each time, also where it is
   run again because its answer was lost. Where the first one took its unit
   and began its run, the second one ends that run and the program archives
-  the unit.
+  the unit. Where a crash came before the run began, the first unit stays in
+  flight with no run.
 - Two seeds in one checkout each have a unit and a run of their own, where
   the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id that

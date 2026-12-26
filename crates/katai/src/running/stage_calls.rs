@@ -2,7 +2,9 @@
 //! step engine first, and only an answer that is a step is written into the
 //! logs. The calls of all units are served one at a time, because each checks
 //! the state and then writes what it checked (ADR-17). Each write is made only
-//! where the state lacks it, so a call that a crash cut short is run again.
+//! where the state lacks it, so a call that names its unit and that a crash cut
+//! short is run again. A start that names none makes a new unit each time
+//! (ADR-26).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -53,7 +55,8 @@ pub struct StageCall<S: StageDefinition> {
     pub capabilities: Capabilities,
     /// The folder that the session works in.
     pub folder: ResolvedPath,
-    /// The checkout that the run works in, which may be a linked worktree.
+    /// The checkout that the session works in, which may be a linked worktree.
+    /// The frame names it, and a run that this call begins keeps it.
     pub checkout: ResolvedPath,
     /// The repository as GitHub names it, for the frame.
     pub repository_full_name: String,
@@ -75,18 +78,20 @@ pub enum StageCallError {
     Artifact(ArtifactError),
     /// The unit is unknown or damaged, and nothing was written. Or a write
     /// failed or the server stopped: events of the call may then be in the
-    /// logs, and the same call goes on from them.
+    /// logs. The same call goes on from them where it names its unit, and makes
+    /// another unit where it names none.
     Append(AppendError),
 }
 
 /// Returns the refusal with the text `text`, which offers no command.
-fn refuse<S: StageDefinition>(text: String, work_unit_number: Option<u32>) -> StageCallError {
+fn refuse<S: StageDefinition>(text: String) -> StageCallError {
     let refusal = Refusal::<S> {
         text,
         next: Vec::new(),
     };
+    // Only a command would name the unit.
     StageCallError::Refused {
-        text: format_refusal(&refusal, work_unit_number),
+        text: format_refusal(&refusal, None),
     }
 }
 
@@ -107,7 +112,7 @@ fn check_takes_starts<S: StageDefinition>(
     } else {
         return Ok(());
     };
-    Err(refuse::<S>(text, Some(number)))
+    Err(refuse::<S>(text))
 }
 
 /// Records that the run `r` of the unit `u` ended, as `o` describes the event.
@@ -390,13 +395,15 @@ impl RunningLogs {
     /// Does what `katai step <stage> start` asks for: begins a run or picks up
     /// the open one, and returns the text of the first step below the frame.
     /// The session then holds the unit, and lets go of the one that it held
-    /// before. The starts are served in the order in which they are polled first. Each
-    /// runs to its end also where this caller leaves, unless the server stops.
+    /// before. The starts are served in the order in which they are polled
+    /// first. Each runs to its end also where this caller leaves, unless the
+    /// server stops.
     ///
     /// # Panics
     ///
     /// Panics where the definition of `S` has a defect, and the next call gets
-    /// its turn. Only a defect of the frame shows after the first write.
+    /// its turn. Only a defect of the frame, or a NUL byte in a value that the
+    /// stage puts into a command, shows after the first write.
     #[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
     pub async fn start_stage<S: StageDefinition>(
         self: &Arc<Self>,
