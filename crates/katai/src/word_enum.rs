@@ -1,7 +1,6 @@
-//! The trait of an enum whose values are picked by listed words. It has a
-//! module of its own and is no part of `steps.rs`, which runs the steps of a
-//! stage. The events and the settings have such enums too, and an effort or a
-//! role of a subagent is nothing of a step.
+//! `WordEnum` has a module of its own and is no part of `steps.rs`, which
+//! runs the steps of a stage, because the events and the settings have such
+//! enums too, and an effort or a role of a subagent is nothing of a step.
 
 use std::fmt;
 

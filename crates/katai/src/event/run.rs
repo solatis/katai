@@ -1,5 +1,3 @@
-//! The kinds of events about a run of a stage.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

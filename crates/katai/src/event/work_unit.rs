@@ -1,5 +1,3 @@
-//! The kinds of events about a unit.
-
 use serde::{Deserialize, Serialize};
 
 use super::{

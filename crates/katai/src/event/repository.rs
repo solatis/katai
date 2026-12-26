@@ -1,5 +1,3 @@
-//! The kinds of events about a repository.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RootLog};

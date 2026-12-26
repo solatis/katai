@@ -1,5 +1,3 @@
-//! The adapter of Codex.
-
 use super::Adapter;
 
 /// Codex.

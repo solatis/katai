@@ -1,5 +1,3 @@
-//! The adapter of Claude Code.
-
 use super::Adapter;
 
 /// Claude Code.
