@@ -168,11 +168,12 @@ pub struct StageCallPermit(
     #[expect(dead_code, reason = "the sender acts only when it drops")] pub oneshot::Sender<()>,
 );
 
-/// The warning that a writer leaves for the user when it ends. A write to
-/// the log at `path` failed, and the writer could not open the log again
-/// at `synced_offset`, at its last message and again at the stop. That open
-/// truncates what the failed write left. So the log may still hold bytes
-/// that the write left after `synced_offset`, and the next start reads them.
+/// The warning that the writer of the log at `path` leaves for the user
+/// when it ends and the log may still hold bytes of a failed write. After
+/// such a write, the writer opens the log again, which truncates it to
+/// `synced_offset`. That open failed after the write, at each later
+/// message and when the writer ended, and `error` is its last error. The
+/// next start reads what the write left after `synced_offset`.
 #[derive(Debug)]
 pub struct TruncateFailed {
     pub path: PathBuf,

@@ -466,8 +466,8 @@ impl Folds for WorkUnitLog {
             }
             // An event of the root log's kind cannot come here, because the
             // read of a unit's log refuses such a line and the compiler
-            // refuses such a write. The case leaves the state as it is, so
-            // that a new kind does not compile until it has a case.
+            // refuses such a write. The kind is listed by name, so that a
+            // new kind does not compile until it has a case.
             Event::RepositorySeen(_) => {}
         }
         s

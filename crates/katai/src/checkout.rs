@@ -151,9 +151,11 @@ const LOCATION_ARGUMENTS: &[&str] = &[
 /// The start of git's message for a folder of no repository. git goes on
 /// with the parent folders that it searched. For a linked worktree whose main
 /// checkout was moved, some versions of git, such as 2.54, print a shorter
-/// message without `(or any`. It does not match, so the caller gets git's
-/// error and not the answer that there is no repository. A repository with a
-/// damaged `HEAD` gives the matching message, so it reads as no repository.
+/// message without `(or any`, and git 2.98 prints one that starts with
+/// `fatal: gitfile does not point to a valid repository`. Neither matches,
+/// so the caller gets git's error and not the answer that there is no
+/// repository. A repository with a damaged `HEAD` gives the matching message,
+/// so it reads as no repository.
 const NOT_A_REPOSITORY: &str = "fatal: not a git repository (or any";
 /// git's message for a command that needs checked out files, inside a git
 /// folder.
@@ -239,11 +241,11 @@ fn read_main_checkout(git: &Git, first: &str) -> Result<Option<String>, Checkout
     // character here and names no folder.
     match read_location(git, Path::new(first))? {
         Some(Location::MainCheckout { top }) => Ok(Some(top)),
-        // `GitFolder` means that git names no main checkout, as the comment
-        // of `NoMainCheckout` says. The other two answers do not happen. The
-        // first entry is the git folder that all
-        // checkouts share, or the folder that holds it as `.git`, so git
-        // always finds a repository there and never a linked worktree.
+        // `GitFolder` means that git names no main checkout, and `None` that
+        // the `HEAD` at the first entry is damaged. `LinkedWorktree` does
+        // not happen: the first entry is or holds the common git folder.
+        // A first path that was cut at a line end can name another folder,
+        // and there git can answer `None` or `LinkedWorktree` too.
         Some(Location::GitFolder | Location::LinkedWorktree { .. }) | None => Ok(None),
     }
 }
