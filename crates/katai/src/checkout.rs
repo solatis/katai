@@ -1,6 +1,6 @@
 //! Reads through git which checkout a folder lies in: the checkout itself,
-//! the main checkout, by which katai knows the repository, the linked
-//! worktrees and the origin (ADR-23).
+//! the main checkout, by which katai knows the repository, and the origin
+//! (ADR-23).
 
 use std::error::Error;
 use std::fmt;
@@ -33,13 +33,6 @@ pub struct Checkout {
     /// `/store` for the main checkout when it is asked from a linked worktree,
     /// and so does this field (ADR-23).
     pub main_checkout: MainCheckoutPath,
-    /// The linked worktrees that git lists and whose folder katai can resolve.
-    /// One whose folder is gone, or whose path is not UTF-8, is left out. One
-    /// that was moved by hand is missing until `git worktree repair`, also
-    /// when katai runs in it. A folder that took the place of a worktree is
-    /// still listed where git does not see the change, as for a locked
-    /// worktree.
-    pub linked_worktrees: Vec<ResolvedPath>,
     /// The URL of the remote `origin`, after git applied the `insteadOf` rules
     /// of the user's settings. It can hold a password, from the repository or
     /// from such a rule, so a caller removes it before it stores or prints the
@@ -209,75 +202,42 @@ fn read_location(git: &Git, folder: &Path) -> Result<Option<Location>, CheckoutE
     parse_location(folder, read_git(git, folder, LOCATION_ARGUMENTS))
 }
 
-/// One entry of `git worktree list --porcelain`.
-#[derive(Clone, Debug, PartialEq)]
-struct WorktreeEntry {
-    path: String,
-    /// git found no worktree in the folder. It does not look at the folder of
-    /// a locked worktree. Where another repository lies in the folder, git
-    /// takes it for the worktree.
-    prunable: bool,
+/// Reads the path of the first entry in the output of `git worktree list
+/// --porcelain`, or none where the entry has another form.
+fn parse_first_worktree(s: &str) -> Option<&str> {
+    // An entry starts with the line of its path. git prints a path as it is,
+    // so a path with a line end is cut there.
+    s.split('\n').next()?.strip_prefix("worktree ")
 }
 
-/// The output of `git worktree list --porcelain`.
-#[derive(Debug, PartialEq)]
-struct WorktreeList {
-    /// The main checkout, or a git folder where git knows no checkout or
-    /// where the repository is a submodule. For a bare clone in a folder
-    /// `.git` it is the folder around that one.
-    first: WorktreeEntry,
-    linked: Vec<WorktreeEntry>,
-}
-
-/// Reads one entry of the list, or none where it has another form.
-fn parse_worktree_entry(s: &str) -> Option<WorktreeEntry> {
-    let mut lines = s.split('\n');
-    // git prints a path as it is, so a path with a line end is cut there. The
-    // worktree is then left out, or the folder at the cut path is listed
-    // where there is one.
-    let path = lines.next()?.strip_prefix("worktree ")?.to_owned();
-    // The line goes on with the reason, as `prunable gitdir file points to
-    // non-existent location`.
-    let prunable = lines.any(|l| l.starts_with("prunable"));
-    Some(WorktreeEntry { path, prunable })
-}
-
-/// Reads the output of `git worktree list --porcelain`, or none where its
-/// first entry has another form.
-fn parse_worktree_list(s: &str) -> Option<WorktreeList> {
-    // An empty line ends each entry, also the last one.
-    let mut entries = s.split("\n\n").map(parse_worktree_entry);
-    Some(WorktreeList {
-        first: entries.next()??,
-        // A path with an empty line falls apart into an entry with the start
-        // of the path and a rest that is no entry. The rest is passed over,
-        // so that one such worktree does not stop the read of this checkout.
-        linked: entries.flatten().collect(),
-    })
-}
-
-/// Asks git for the worktrees of the repository that `folder` lies in.
-fn read_worktree_list(git: &Git, folder: &Path) -> Result<WorktreeList, CheckoutError> {
+/// Asks git for its list of the worktrees of the repository that `folder`
+/// lies in, and returns the path of the first entry. That entry is the main
+/// checkout, or a git folder where git knows no checkout or where the
+/// repository is a submodule. For a bare clone in a folder `.git` it is the
+/// folder around that one.
+fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, CheckoutError> {
     let arguments = ["worktree", "list", "--porcelain"];
     let bytes = git
         .run(folder, &arguments, READ_TIMEOUT)
         .map_err(CheckoutError::Git)?;
-    // A byte that is not UTF-8 becomes a replacement character. A linked
-    // worktree with such a path then does not resolve and is left out, and
-    // it does not stop the read of this checkout.
+    // A byte that is not UTF-8 becomes a replacement character, so a linked
+    // worktree with such a path does not stop the read of this checkout.
     let output = String::from_utf8_lossy(&bytes);
-    parse_worktree_list(&output).ok_or_else(|| unexpected_output(folder, &arguments, &output))
+    parse_first_worktree(&output)
+        .map(str::to_owned)
+        .ok_or_else(|| unexpected_output(folder, &arguments, &output))
 }
 
-/// Asks git which checkout lies at `first` of its list, and returns its top
-/// folder, or none where git names no checkout there.
-fn read_main_checkout(git: &Git, first: &WorktreeEntry) -> Result<Option<String>, CheckoutError> {
+/// Asks git which checkout lies at `first`, the path of the first entry of
+/// its list, and returns its top folder, or none where git names no checkout
+/// there.
+fn read_main_checkout(git: &Git, first: &str) -> Result<Option<String>, CheckoutError> {
     // git lists the main checkout first. For a submodule it lists the git
     // folder instead, and asked there it names the submodule's checkout.
     // Only a read from inside a git folder meets a first path that is not
     // UTF-8. It ends with an error, because the path has a replacement
     // character here and names no folder.
-    match read_location(git, Path::new(&first.path))? {
+    match read_location(git, Path::new(first))? {
         Some(Location::MainCheckout { top }) => Ok(Some(top)),
         // `GitFolder` means that git names no main checkout, as the comment
         // of `NoMainCheckout` says. The other two answers do not happen. The
@@ -286,20 +246,6 @@ fn read_main_checkout(git: &Git, first: &WorktreeEntry) -> Result<Option<String>
         // always finds a repository there and never a linked worktree.
         Some(Location::GitFolder | Location::LinkedWorktree { .. }) | None => Ok(None),
     }
-}
-
-/// Resolves the linked worktrees, and leaves out each one that git marks as
-/// `prunable` or whose path does not resolve.
-fn resolve_linked_worktrees(linked: &[WorktreeEntry]) -> Vec<ResolvedPath> {
-    linked
-        .iter()
-        // This drops a worktree that a plain folder replaced, whose path still
-        // resolves. git lists it until `git worktree prune`.
-        .filter(|w| !w.prunable)
-        // A path that does not resolve is no place for a session, and it must
-        // not stop the read of this checkout.
-        .filter_map(|w| resolve_folder(Path::new(&w.path)).ok())
-        .collect()
 }
 
 /// The exit status of `git remote` for a remote that does not exist.
@@ -331,8 +277,10 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     //
     // 1. We ask where the folder lies. A folder of no repository ends the
     //    read here, because git can list nothing for it.
-    // 2. We list the worktrees, because the first entry of git's list leads to
-    //    the main checkout.
+    // 2. We read the first entry of git's list of the worktrees, because it
+    //    leads to the main checkout. From a main checkout the entry is not
+    //    used, and a failure of this read still fails the read of the
+    //    checkout.
     // 3. We find the main checkout, or refuse. A main checkout names itself.
     //    From a linked worktree or a git folder we ask git at the first entry.
     //    We do not trust that entry from a main checkout, because it is a git
@@ -346,8 +294,8 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
         return Ok(None);
     };
 
-    // 2. list the worktrees
-    let list = read_worktree_list(git, folder)?;
+    // 2. read the first entry of git's list
+    let first = read_first_worktree(git, folder)?;
 
     // 3. find the main checkout
     let no_main_checkout = || CheckoutError::NoMainCheckout {
@@ -356,14 +304,14 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     let (top, main_top) = match location {
         Location::MainCheckout { top } => (top.clone(), top),
         Location::LinkedWorktree { top } => {
-            let main_top = read_main_checkout(git, &list.first)?.ok_or_else(no_main_checkout)?;
+            let main_top = read_main_checkout(git, &first)?.ok_or_else(no_main_checkout)?;
             (top, main_top)
         }
         // Where git names a main checkout, the folder lies in its `.git`.
         // Where git names none, it lies in a bare clone or in a git folder
         // that was split off.
         Location::GitFolder => {
-            read_main_checkout(git, &list.first)?.ok_or_else(no_main_checkout)?;
+            read_main_checkout(git, &first)?.ok_or_else(no_main_checkout)?;
             return Err(CheckoutError::InsideGitFolder {
                 folder: folder.to_path_buf(),
             });
@@ -375,7 +323,6 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     Ok(Some(Checkout {
         path: resolve(&top)?,
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),
-        linked_worktrees: resolve_linked_worktrees(&list.linked),
         remote: read_origin(git, folder)?,
     }))
 }

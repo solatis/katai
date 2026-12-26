@@ -362,68 +362,11 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
     }
 }
 
-#[test]
-fn each_linked_worktree_is_listed_unless_it_is_gone_or_its_path_cannot_be_read() {
-    /// Brings the linked worktree at the given path to the state of a row.
-    type Change = fn(&Git, &Path);
-
-    let delete: Change = |_, w| fs::remove_dir_all(w).unwrap();
-    let replace: Change = |_, w| {
-        fs::remove_dir_all(w).unwrap();
-        fs::create_dir(w).unwrap();
-    };
-    // git never marks a locked worktree as `prunable`, so only the path that
-    // does not resolve shows that it is gone.
-    let lock_and_delete: Change = |git, w| {
-        run_git(git, w, &["worktree", "lock", "."]);
-        fs::remove_dir_all(w).unwrap();
-    };
-    #[cfg_attr(windows, expect(unused_mut))]
-    let mut rows = vec![
-        ("deleted", delete),
-        ("replaced by a plain folder", replace),
-        ("locked and deleted", lock_and_delete),
-    ];
-    // An empty line ends an entry of git's list, so this name splits its own
-    // entry in two. Windows allows no line end in a name.
-    #[cfg(unix)]
-    rows.push(("a name with an empty line", |git, w| {
-        rename_worktree(git, w, "gone\n\nend".as_ref());
-    }));
-    // macOS and Windows allow only a name that is Unicode.
-    #[cfg(target_os = "linux")]
-    rows.push(("a name that is not UTF-8", |git, w| {
-        use std::os::unix::ffi::OsStrExt as _;
-        rename_worktree(git, w, std::ffi::OsStr::from_bytes(b"gone-\xff"));
-    }));
-
-    let git = Git::find().unwrap();
-    for (name, change) in rows {
-        let tmp = tempfile::tempdir().unwrap();
-        let [main, live, gone] = ["main", "live", "gone"].map(|f| tmp.path().join(f));
-        make_repository(&git, &main);
-        add_worktree(&git, &main, "../live");
-        add_worktree(&git, &main, "../gone");
-        let both = [&live, &gone].map(|w| resolve_folder(w).unwrap());
-        let before = read_checkout(&git, &main).unwrap().unwrap();
-        assert_eq!(before.linked_worktrees.len(), both.len(), "{name}");
-        for w in &both {
-            assert!(before.linked_worktrees.contains(w), "{name}: {w:?}");
-        }
-
-        // Each change makes only `gone` drop out, so `live` stays alone.
-        change(&git, &gone);
-        for folder in [&main, &live] {
-            let after = read_checkout(&git, folder).unwrap().unwrap();
-            assert_eq!(after.linked_worktrees, both[..1], "{name}, from {folder:?}");
-        }
-    }
-}
-
-/// Draws an entry of `git worktree list --porcelain`, and the text in which
-/// git prints it. A path may hold an accent, a space or a quote, because git
-/// prints each as it is and does not quote or escape the path.
-fn drawn_entry() -> impl Strategy<Value = (WorktreeEntry, String)> {
+/// Draws the path of an entry of `git worktree list --porcelain`, and the
+/// text in which git prints the entry. A path may hold an accent, a space or
+/// a quote, because git prints each as it is and does not quote or escape the
+/// path.
+fn drawn_entry() -> impl Strategy<Value = (String, String)> {
     let states = [
         "bare\n",
         "HEAD e69de29b\nbranch refs/heads/feed\n",
@@ -435,21 +378,20 @@ fn drawn_entry() -> impl Strategy<Value = (WorktreeEntry, String)> {
         prop::option::of("[a-z ]{1,12}"),
     )
         .prop_map(|(path, state, reason)| {
-            let prunable = reason.is_some();
             let mark = reason.map_or(String::new(), |r| format!("prunable {r}\n"));
             let text = format!("worktree {path}\n{state}{mark}\n");
-            (WorktreeEntry { path, prunable }, text)
+            (path, text)
         })
 }
 
 proptest! {
     #[test]
-    fn a_printed_worktree_list_reads_back(
+    fn the_first_path_of_a_printed_worktree_list_reads_back(
         (first, first_text) in drawn_entry(),
-        linked in prop::collection::vec(drawn_entry(), 0..4),
+        later in prop::collection::vec(drawn_entry(), 0..4),
     ) {
-        let (linked, texts): (Vec<_>, Vec<_>) = linked.into_iter().unzip();
-        let text = first_text + &texts.concat();
-        prop_assert_eq!(parse_worktree_list(&text), Some(WorktreeList { first, linked }));
+        let later_text: String = later.into_iter().map(|(_, text)| text).collect();
+        let text = first_text + &later_text;
+        prop_assert_eq!(parse_first_worktree(&text), Some(first.as_str()));
     }
 }
