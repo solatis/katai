@@ -829,7 +829,8 @@ proptest! {
         let content = content(at, &cx);
         let next = &content.next;
         // No command to a step itself shows `approved`, so none of those that
-        // the test sends is the last call.
+        // the test sends is the last call. It is only compared with the calls,
+        // so it may hold an option that the step does not accept.
         let work_item = current.get(&repo.work_items).as_str();
         let last_call = if at == TestStep::List {
             step_call("start", &[])
@@ -971,10 +972,10 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 // The cases of calls that the property above never sends, since it sends
 // each offered command's own call and calls with no option. The first three
 // rows call a step that the run is not at, with options that match no command
-// of the content. The rows after them call the run's own step. Where a row
-// needs a command that the test stage has not, the test builds it: a command
-// from `Reply` to itself, and one that leaves an option to the agent as
-// optional.
+// of the content. The last two rows call a command that leaves an option to the
+// agent as optional. The rows between them call the run's own step. The test
+// stage has no command with such an option and none from `Reply` to itself, so
+// the test builds both.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -1146,9 +1147,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             call(&[("work-item", "a"), ("approved", "b")]),
             transition(TestStep::Show, "show with a note"),
         ),
-        // A rule that requires the optional option fails the case below,
-        // where it is left out, and a rule that compares its text fails the
-        // case above, where the text is not the command's.
+        // The case above finds a program that compares the text of the optional
+        // option, and the case below one that requires the option.
         (
             "an option that the command leaves to the agent as optional, left out",
             run_at(TestStep::Reply, show_with_a_note, step_call("reply", &of_a)),
@@ -1166,6 +1166,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             last_call: &at.last_call,
             commands_to_itself: &at.commands_to_itself,
         };
+        // Only a `start` reads the context, so one serves every case.
         let actual =
             answer_call(Some(current_step), Target::Step(target), &sent, &cx).map_err(|r| r.text);
         assert_eq!(actual, expected, "{name}");
@@ -1771,7 +1772,8 @@ proptest! {
             capabilities: &none,
             current_stage: None,
         };
-        // `Accepting` offers no command, so the run refuses the call.
+        // The run refuses the call, because `Accepting` offers no command and the
+        // call names another step, so it repeats nothing either.
         let at_accepting = CurrentStep {
             step: BrokenStep::Accepting,
             next: &[],
