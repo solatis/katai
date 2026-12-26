@@ -5,8 +5,8 @@
   event goes.
 
 Each entry below departs from a rule of the standards, for the code that it
-names. The root `AGENTS.md` says what the standards are, and `code.md` is
-their file on code.
+names. The root `AGENTS.md` says what the standards are. `code.md` is their
+file on code, and `tests.md` is their file on tests.
 
 - **A part keeps its logic and its input and output in one file.**
   `settings.rs`, `log.rs`, `state.rs`, `plan_header.rs` and
@@ -76,3 +76,24 @@ their file on code.
   from rule 6 of `code.md`, a caller tells errors apart by their type or
   their code, because git exits with 128 for each failure (owner,
   2026-12-23).
+- **The behaviors below have no test, and none is added for them**, also
+  where a check of a stage reports that one has none:
+  - No two texts of the step engine are equal. No test compares the text of
+    each step and each refusal of the test stage, `steps/test_stage.rs`,
+    the shared texts of `steps.rs` and the errors of a call of
+    `steps/format.rs` with each other, so two templates that name one file
+    print one text unnoticed.
+  - The end of a server's run, `outcome_of` in `server.rs`, keeps every
+    warning of a task with its log and its offset, every panic of a task,
+    and a stop that failed beside a panic. A stop that failed without a
+    panic has a test.
+  - A start of a unit whose folder cannot be made, `start_work_unit` in
+    `running.rs`, fails with `AppendError::Claim` and starts no task.
+  - `make_folder` in `folders.rs` fails with `FolderNotMade` below a plain
+    file.
+
+  The entry holds for these alone. Another behavior of the same code is
+  tested as the standards say. This departs from rule 7 of `tests.md`, a
+  behavior gets a test where a mistake in it costs someone, because the
+  owner judged a mistake in each of them not worth a test (owner,
+  2026-12-26).
