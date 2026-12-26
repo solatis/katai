@@ -41,7 +41,7 @@ const fn model(name: &'static str) -> DocumentedSetting {
     DocumentedSetting {
         name,
         scopes: &[SettingScope::User],
-        ask_policy: AskPolicy::UpFront,
+        ask_policy: AskPolicy::AtSetup,
         // `session` is the model of the calling session, and `none` is an
         // effort.
         texts: &["session", "opus", "opus high", "session none"],
@@ -57,7 +57,7 @@ const fn listed(name: &'static str, words: &'static [&'static str]) -> Documente
     DocumentedSetting {
         name,
         scopes: &[SettingScope::Repository],
-        ask_policy: AskPolicy::UpFront,
+        ask_policy: AskPolicy::AtSetup,
         texts: words,
         listed: true,
         // The pattern draws blanks, a word in capitals, which no list has, or
@@ -85,7 +85,7 @@ const fn skill(name: &'static str) -> DocumentedSetting {
     DocumentedSetting {
         name,
         scopes: &[SettingScope::WorkUnit, SettingScope::Repository],
-        ask_policy: AskPolicy::UpFront,
+        ask_policy: AskPolicy::AtSetup,
         texts: &["none", "deploy"],
         listed: false,
         // The pattern draws blanks or two words.
@@ -107,7 +107,7 @@ pub(crate) const DOCUMENTED: &[DocumentedSetting] = &[
             SettingScope::WorkUnit,
             SettingScope::Repository,
         ],
-        ask_policy: AskPolicy::UpFront,
+        ask_policy: AskPolicy::AtSetup,
         texts: &["main", "release/3.x"],
         listed: false,
         // The pattern draws blanks, two words, or a word after `-`.
@@ -118,20 +118,20 @@ pub(crate) const DOCUMENTED: &[DocumentedSetting] = &[
         &["squash", "fast-forward", "merge-commit", "skill"],
     ),
     listed("ci_provider", &["github", "local", "skill", "none"]),
-    prose("ci_trigger_instructions", AskPolicy::OnDemand),
+    prose("ci_trigger_instructions", AskPolicy::AtStep),
     listed("ticket_tracker", &["github", "skill", "other", "none"]),
     listed("milestone_close_policy", &["always", "ask", "never"]),
-    prose("pull_request_reviewer", AskPolicy::UpFront),
-    prose("git_naming_convention", AskPolicy::UpFront),
-    prose("pull_request_body_format", AskPolicy::UpFront),
-    prose("pre_commit_checks", AskPolicy::UpFront),
+    prose("pull_request_reviewer", AskPolicy::AtSetup),
+    prose("git_naming_convention", AskPolicy::AtSetup),
+    prose("pull_request_body_format", AskPolicy::AtSetup),
+    prose("pre_commit_checks", AskPolicy::AtSetup),
     skill("ticket_tracker_skill"),
     skill("pull_request_skill"),
     skill("ci_skill"),
     skill("merge_skill"),
-    prose("milestone_order", AskPolicy::OnDemand),
-    prose("rule_conflict_resolutions", AskPolicy::OnDemand),
-    prose("public_api_consumers", AskPolicy::OnDemand),
+    prose("milestone_order", AskPolicy::AtStep),
+    prose("rule_conflict_resolutions", AskPolicy::AtStep),
+    prose("public_api_consumers", AskPolicy::AtStep),
 ];
 
 fn may_be_of_repository(d: &DocumentedSetting) -> bool {
@@ -392,7 +392,7 @@ const fn at_every_scope<T: TextSerializable>(name: &'static str) -> SettingKey<T
         SettingDefinition {
             value_description: "a value of the test",
             allowed_scopes: &EVERY_SCOPE,
-            ask_policy: AskPolicy::UpFront,
+            ask_policy: AskPolicy::AtSetup,
         },
     )
 }

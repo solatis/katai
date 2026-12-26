@@ -241,9 +241,9 @@ pub enum AskPolicy {
     /// runs again as long as the setting is missing, so there has to be an
     /// answer for every repository. For a repository that has no CI, for
     /// example, the answer is `none`.
-    UpFront,
+    AtSetup,
     /// At the step that finds that it needs the setting.
-    OnDemand,
+    AtStep,
 }
 
 /// What is declared about a setting beside its name and its type.
@@ -268,13 +268,13 @@ pub type SettingKey<T> = TypedKey<T, SettingDefinition>;
 /// gives. `SubagentRole` says what each role does. The user's settings file
 /// has a model of the role for each coding agent. The value of this setting is
 /// the model for the agent whose session calls.
-const fn role_model(name: &'static str) -> SettingKey<RoleModel> {
+const fn role_model_key(name: &'static str) -> SettingKey<RoleModel> {
     SettingKey::new(
         name,
         SettingDefinition {
             value_description: "a model, or a model and an effort as in `opus high`",
             allowed_scopes: &[SettingScope::User],
-            ask_policy: AskPolicy::UpFront,
+            ask_policy: AskPolicy::AtSetup,
         },
     )
 }
@@ -308,17 +308,17 @@ const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
             // A unit may give the setting, because the owner may name a skill
             // in the words that start the unit.
             allowed_scopes: &[SettingScope::WorkUnit, SettingScope::Repository],
-            ask_policy: AskPolicy::UpFront,
+            ask_policy: AskPolicy::AtSetup,
         },
     )
 }
 
-pub const EXPLORE_MODEL: SettingKey<RoleModel> = role_model("explore_model");
-pub const TRACE_MODEL: SettingKey<RoleModel> = role_model("trace_model");
-pub const JUDGE_MODEL: SettingKey<RoleModel> = role_model("judge_model");
+pub const EXPLORE_MODEL: SettingKey<RoleModel> = role_model_key("explore_model");
+pub const TRACE_MODEL: SettingKey<RoleModel> = role_model_key("trace_model");
+pub const JUDGE_MODEL: SettingKey<RoleModel> = role_model_key("judge_model");
 /// The model of the role `developer`. No stage starts such a subagent yet, so
 /// no stage declares the setting and nobody is asked for it.
-pub const DEVELOPER_MODEL: SettingKey<RoleModel> = role_model("developer_model");
+pub const DEVELOPER_MODEL: SettingKey<RoleModel> = role_model_key("developer_model");
 
 /// The base branch. For a work item it is the branch that its pull request
 /// targets, which is the branch of another work item where the two are
@@ -333,53 +333,53 @@ pub const BASE_BRANCH: SettingKey<BranchName> = SettingKey::new(
             SettingScope::WorkUnit,
             SettingScope::Repository,
         ],
-        ask_policy: AskPolicy::UpFront,
+        ask_policy: AskPolicy::AtSetup,
     },
 );
 pub const MERGE_STYLE: SettingKey<MergeStyle> =
-    of_repository("merge_style", "a merge style", AskPolicy::UpFront);
+    of_repository("merge_style", "a merge style", AskPolicy::AtSetup);
 pub const CI_PROVIDER: SettingKey<CiProvider> = of_repository(
     "ci_provider",
     "who checks a pull request",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 /// How the CI is started. A repository without a CI has no answer, so only
 /// the step that has to start it asks.
 pub const CI_TRIGGER_INSTRUCTIONS: SettingKey<FreeText> = of_repository(
     "ci_trigger_instructions",
     "a text that says how the CI is started",
-    AskPolicy::OnDemand,
+    AskPolicy::AtStep,
 );
 pub const TICKET_TRACKER: SettingKey<TicketTracker> = of_repository(
     "ticket_tracker",
     "where the tickets are",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 pub const MILESTONE_CLOSE_POLICY: SettingKey<MilestoneClosePolicy> = of_repository(
     "milestone_close_policy",
     "whether a met milestone is closed",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 pub const PULL_REQUEST_REVIEWER: SettingKey<FreeText> = of_repository(
     "pull_request_reviewer",
     "a text that says who reviews a pull request",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 /// The form of the names in git, such as those of a branch and a commit.
 pub const GIT_NAMING_CONVENTION: SettingKey<FreeText> = of_repository(
     "git_naming_convention",
     "a text that says how a branch and a commit are named",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 pub const PULL_REQUEST_BODY_FORMAT: SettingKey<FreeText> = of_repository(
     "pull_request_body_format",
     "a text that says what the body of a pull request holds",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 pub const PRE_COMMIT_CHECKS: SettingKey<FreeText> = of_repository(
     "pre_commit_checks",
     "a text that says what is checked before a commit",
-    AskPolicy::UpFront,
+    AskPolicy::AtSetup,
 );
 pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> = step_skill("ticket_tracker_skill");
 /// The skill for the steps on a pull request. No other setting has the word
@@ -393,21 +393,21 @@ pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill("merge_skill")
 pub const MILESTONE_ORDER: SettingKey<FreeText> = of_repository(
     "milestone_order",
     "a text that says in which order the milestones are worked on",
-    AskPolicy::OnDemand,
+    AskPolicy::AtStep,
 );
 /// Which rule wins where the repository's rules and katai's disagree, with one
 /// paragraph per conflict.
 pub const RULE_CONFLICT_RESOLUTIONS: SettingKey<FreeText> = of_repository(
     "rule_conflict_resolutions",
     "a text that says which rule wins in each conflict",
-    AskPolicy::OnDemand,
+    AskPolicy::AtStep,
 );
 /// Who outside the repository uses a public piece of the code, with one
 /// paragraph per piece.
 pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
     "public_api_consumers",
     "a text that says who uses each public piece of the code",
-    AskPolicy::OnDemand,
+    AskPolicy::AtStep,
 );
 
 /// Every setting that a stage may declare, each with a name of its own. The
