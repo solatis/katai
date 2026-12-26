@@ -326,26 +326,13 @@ proptest! {
         // The test folds one unit's log of drawn runs and checks the runs
         // of the state, the answer on the unfinished run of a stage, and the
         // run that the unit's summary shows.
-        //
-        // 1. We mix the events of the drawn runs with events that name a
-        //    run which no event started. Those must change nothing, so the
-        //    expected runs are built from the drawn runs alone. Each event
-        //    that names no started run also names a copy of an artifact,
-        //    and no event of a drawn run does.
-        // 2. We fold the unit's start and the mix. The state holds no
-        //    artifact after any event. At the end it holds the expected
-        //    runs in the order of their starts.
-        // 3. We apply a second start of the unit, which changes nothing.
-        // 4. We ask for the unfinished run of each stage and for the unit's
-        //    summary, and check both against the expected runs.
-        // 5. We fold the mix without the unit's start, which gives no
-        //    unit.
         let u = work_unit_of_feed(1);
 
-        // 1. mix the events
-        // Each run is one stream, which begins with the run's start, and
-        // the events of no run are one more. The mix keeps the order
-        // inside a stream.
+        // The events of the drawn runs are mixed with events that name a
+        // run which no event started. Those must change nothing, so the
+        // expected runs are built from the drawn runs alone. Each run is
+        // one stream, which begins with the run's start, and the events of
+        // no run are one more. The mix keeps the order inside a stream.
         let mut expected_by_id = BTreeMap::new();
         // A file two or more names below `versions/` counts as a copy of the
         // artifact that its folder is named after, here `a.md`. The name of
@@ -355,6 +342,8 @@ proptest! {
             size: 0,
             sha256: Sha256Hex::of(b""),
         };
+        // Each event that names no started run also names this copy, and no
+        // event of a drawn run names one.
         let stray_of = |e| RecordedEvent { files: vec![copy.clone()], ..recorded_of(&u, e) };
         let mut streams = vec![strays.into_iter().map(stray_of).collect::<Vec<_>>()];
         for r in &runs {
@@ -376,25 +365,28 @@ proptest! {
             .filter_map(|e| expected_by_id.get(&e.id).cloned())
             .collect();
 
-        // 2. fold the log
+        // The unit's start and the mix are folded, and the state holds no
+        // artifact after any event. The artifacts are checked after each
+        // event, because a later step of a drawn run would clear what a
+        // stray event had left.
         let start = a_work_unit_started(&u, Vec::new());
-        // The artifacts are checked after each event, because a later step
-        // of a drawn run would clear what a stray event had left.
         let mut unit = WorkUnitLog::apply(None, &start).expect("the first event starts the unit");
         for e in &mixed {
             unit = WorkUnitLog::apply(Some(unit), e).expect("no event ends the unit");
             prop_assert!(unit.artifact_manifest.is_empty());
         }
+        // At the end the state holds the expected runs in the order of
+        // their starts.
         prop_assert_eq!(&unit.runs, &expected);
 
-        // 3. start the unit again
+        // A second start of the unit changes nothing.
         let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
         prop_assert_eq!(again.as_ref(), Some(&unit));
 
-        // 4. ask for the unfinished runs
-        // The test does not search for the expected run, because that
-        // search would be the code under test again. It checks what holds
-        // of each answer.
+        // The unfinished run of each stage and the unit's summary are
+        // checked against the expected runs. The test does not search for
+        // the expected run, because that search would be the code under
+        // test again. It checks what holds of each answer.
         for stage in RUN_STAGES {
             let unended_of_stage = |r: &Run| r.stage == stage && !r.ended;
             match unit.unfinished_run(stage) {
@@ -424,7 +416,7 @@ proptest! {
             None => prop_assert!(expected.iter().all(|r| r.ended)),
         }
 
-        // 5. fold the mix without the unit's start
+        // The mix without the unit's start gives no unit.
         prop_assert_eq!(mixed.iter().fold(None, WorkUnitLog::apply), None);
     }
 }
@@ -574,23 +566,8 @@ proptest! {
     ) {
         // The test applies the events of a drawn history one by one, and
         // checks the unit after each event against the unit before it.
-        //
-        // 1. We build the events. The first run starts before every step and
-        //    does not end. The second one starts and ends at drawn places,
-        //    so steps of two runs, and steps of an ended run, change the
-        //    same unit. A step before the start of its run is one of a run
-        //    that the unit does not have. The events of the holder and of the
-        //    lifecycle come at drawn places between those of the runs.
-        // 2. We start the unit, which has no work item, no status and no
-        //    holder, and is in flight.
-        // 3. We apply each event. Only a step of a run that has started
-        //    changes the work items and the statuses, and only by what it
-        //    carries. Only an event of the holder changes the holder, and
-        //    only one of the lifecycle changes the lifecycle state.
-        // 4. We apply the start of the unit again, which changes nothing.
         let u = work_unit_of_feed(1);
 
-        // 1. build the events
         // A step picks its list from the drawn lists and from lists that
         // differ from a drawn one in one thing. So a step often changes only
         // the order, only the tickets or only the statuses of the unit's
@@ -622,14 +599,18 @@ proptest! {
             })
             .map(|s| recorded_of(&u, s.into()))
             .collect();
-        // Both places count in the list of the steps alone, so the end goes in
-        // before the starts, which would move it. At least one step stands
-        // between the start and the end of the second run.
+        // The second run starts and ends at drawn places, so steps of two
+        // runs, and steps of an ended run, change the same unit. A step
+        // before the start of its run is one of a run that the unit does not
+        // have. Both places count in the list of the steps alone, so the end
+        // goes in before the starts, which would move it. At least one step
+        // stands between the start and the end of the second run.
         let opens_at = opens.index(events.len());
         let ends_at = opens_at + 1 + ends.index(events.len() - opens_at);
         let ended = RunEnded { run: ids[1], stage: RUN_STAGES[0].to_owned() };
         events.insert(ends_at, recorded_of(&u, ended.into()));
         events.insert(opens_at, second);
+        // The first run starts before every step and does not end.
         events.insert(0, first);
         // The session that each event of the holder names, by the event's id.
         let mut session_by_id = BTreeMap::new();
@@ -645,11 +626,14 @@ proptest! {
             .into_iter()
             .map(|e| recorded_of(&u, e))
             .collect();
+        // The events of the holder and of the lifecycle come at drawn places
+        // between those of the runs.
         let events = interleaved(vec![events, holder_events, lifecycle_events], &picks);
         // Without the start of the unit, no event makes one.
         prop_assert_eq!(events.iter().fold(None, WorkUnitLog::apply), None);
 
-        // 2. start the unit
+        // The start gives a unit that has no work item, no status and no
+        // holder, and is in flight.
         let start = a_work_unit_started(&u, Vec::new());
         let mut unit = WorkUnitLog::apply(None, &start).expect("the first event starts the unit");
         prop_assert!(unit.work_items.is_empty());
@@ -657,7 +641,6 @@ proptest! {
         prop_assert_eq!(&unit.holder, &None);
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
 
-        // 3. apply each event
         let mut runs = Vec::new();
         for (e, seconds) in events.into_iter().zip(1..) {
             // Each event has a time of its own, so a time names its event.
@@ -665,6 +648,8 @@ proptest! {
             let e = RecordedEvent { at, ..e };
             let after = WorkUnitLog::apply(Some(unit.clone()), &e).expect("no event ends the unit");
             runs.extend(RunId::started_by(&e));
+            // Only a step of a run that has started changes the work items
+            // and the statuses, and only by what it carries.
             let step = match &e.event {
                 Event::StepInvoked(s) if runs.contains(&s.run) => Some(s),
                 _ => None,
@@ -692,6 +677,7 @@ proptest! {
                 prop_assert_eq!(&after.work_items, &unit.work_items);
             }
 
+            // Only an event of the holder changes the holder.
             let named = session_by_id.get(&e.id);
             let holder = match &e.event {
                 Event::WorkUnitAcquired(_) => named,
@@ -701,12 +687,13 @@ proptest! {
                 _ => unit.holder.as_ref(),
             };
             prop_assert_eq!(after.holder.as_ref(), holder);
+            // Only an event of the lifecycle changes the lifecycle state.
             let lifecycle_state = lifecycle_state_of(&e.event).unwrap_or(unit.lifecycle_state);
             prop_assert_eq!(after.lifecycle_state, lifecycle_state);
             unit = after;
         }
 
-        // 4. start the unit again
+        // The start of the unit, applied again, changes nothing.
         prop_assert_eq!(WorkUnitLog::apply(Some(unit.clone()), &start), Some(unit));
     }
 }
@@ -757,17 +744,7 @@ proptest! {
     ) {
         // The test writes the drawn events into the logs of a data folder,
         // some logs with an unfinished end, and starts twice.
-        //
-        // 1. It writes the root log, with the events of the
-        //    repositories in a drawn order, and the log of each unit. A
-        //    root log without a byte is not written, as at the first start
-        //    of a user.
-        // 2. It starts and compares the state with what it drew.
-        // 3. It starts again. The first start truncated each unfinished
-        //    end, so the second one finds nothing to truncate and changes
-        //    no file.
 
-        // 1. write the logs
         let tmp = TempDir::new().unwrap();
         // The data folder is not there yet. The write of the first log
         // makes it, or the start where no log is written.
@@ -780,6 +757,9 @@ proptest! {
             // The list of flags holds one at least, so it always gives a
             // next one.
             let end = unfinished.next().unwrap_or_default();
+            // Only the root log can be without a byte, because each drawn
+            // unit's log starts its unit. Such a root log is not written,
+            // as at the first start of a user.
             if events.is_empty() && end.is_empty() {
                 return;
             }
@@ -788,13 +768,14 @@ proptest! {
                 with_unfinished_end.insert(path);
             }
         };
+        // The events of the repositories come in a drawn order.
         write(root_log_path(&data), &interleaved(repositories.clone(), &picks));
         for stream in &work_units {
             let u = stream[0].meta.work_unit.clone().unwrap();
             write(work_unit_log_path(&data, &u), stream);
         }
 
-        // 2. start and compare
+        // The state of the first start is compared with what was drawn.
         let (first, first_report) = load_logs(&data).unwrap();
         prop_assert_eq!(sorted_by_path(first.root_log.state.clone()), repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), work_units_of(&work_units));
@@ -806,7 +787,8 @@ proptest! {
             first_report.missing.is_empty() && first_report.folders_without_work_unit.is_empty()
         );
 
-        // 3. start again
+        // The first start truncated each unfinished end, so the second one
+        // finds nothing to truncate and changes no file.
         let after_first = snapshot(&data);
         let (second, second_report) = load_logs(&data).unwrap();
         prop_assert_eq!(&second.root_log.state, &first.root_log.state);
@@ -1108,23 +1090,11 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     // One data folder holds the units of one repository, one per row.
-    //
-    // 1. The test makes each unit's folder with what its row says.
-    // 2. It starts and compares each unit with its row.
-    // 3. It starts again. The second start truncates nothing, because the
-    //    first one truncated each end of a readable log, and the log of a
-    //    damaged unit still holds the bytes that it held. It finds each
-    //    unit as the first did.
-    // 4. On Unix, it starts without the rights of one folder at a time.
-    //    Without those of the folder of unit 1, whose log is good, that
-    //    unit is damaged, and each other unit is what its row says.
-    //    Without those of the folder of the repository's units, or of the
-    //    folder of all repositories, the start fails.
 
-    // 1. make the folders
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let mut rows = Vec::new();
+    // Each unit's folder is made with what its row says.
     for row in work_unit_rows() {
         let (_, u, holds, _, _) = &row;
         let path = work_unit_log_path(data, u);
@@ -1154,7 +1124,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
         rows.push(row);
     }
 
-    // 2. start and compare
+    // The first start gives each unit what its row says.
     let (first, first_report) = load_logs(data).unwrap();
     for (name, u, _, expected, reported) in &rows {
         let path = work_unit_log_path(data, u);
@@ -1162,11 +1132,14 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
         assert_eq!(&reports(&first_report, u, &path), reported, "{name}");
     }
 
-    // 3. start again
+    // The second start truncates nothing. The first one truncated each
+    // unfinished end but that of a damaged unit's log, which stays: a start
+    // leaves such a log as it found it, or the disk refuses the change.
     let (second, second_report) = load_logs(data).unwrap();
     assert!(second_report.truncations.is_empty());
     for (name, u, holds, expected, reported) in &rows {
         let path = work_unit_log_path(data, u);
+        // Each unit is found as the first start found it.
         assert_eq!(&classify_work_unit(&second, u), expected, "{name}");
         // The second start reports what the row says of the first, but
         // for the truncation.
@@ -1176,6 +1149,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
             without_work_unit: reported.without_work_unit,
         };
         assert_eq!(reports(&second_report, u, &path), again, "{name}");
+        // The log of a damaged unit still holds the bytes that it held.
         match (holds, expected) {
             (Holds::Log(bytes), WorkUnitOutcome::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&path).unwrap(), bytes, "{name}");
@@ -1190,12 +1164,14 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
         }
     }
 
-    // 4. start without the rights of a folder
+    // On Unix, a start runs without the rights of one folder at a time.
     #[cfg(unix)]
     {
         let good = work_unit_of_feed(1);
-        // The start cannot look for the log of unit 1, which damages the
-        // unit as a log that cannot be read does.
+        // Without the rights of the folder of unit 1, whose log is good,
+        // the start cannot look for that log, which damages the unit as a
+        // log that cannot be read does. Each other unit is what its row
+        // says.
         without_permissions(&work_unit_folder(data, &good), || {
             let (third, _) = load_logs(data).unwrap();
             for (name, u, _, expected, _) in &rows {
