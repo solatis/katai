@@ -363,15 +363,15 @@ impl ArtifactPath {
     /// Returns the path of the copy `id` of this artifact. The copies of one
     /// artifact lie in one folder, so a listing of it shows how the artifact
     /// changed. The copy of `checks/a.md` is `versions/checks/a.md/<id>.md`,
-    /// and the copy of `v1.2/notes` is `versions/v1.2/notes/<id>`. A name
-    /// whose only dot is its first character, as `.DS_Store`, has no
-    /// extension either.
+    /// and the copy of `v1.2/notes` is `versions/v1.2/notes/<id>`.
     pub fn version_path(&self, id: ArtifactVersionId) -> EventFilePath {
         let Self(EventFilePath(artifact)) = self;
         // The copy keeps the extension, so that an editor opens it as it
         // opens the artifact. `Path::extension` looks at the last part
-        // alone, so the dot in `v1.2` gives none. The path is a `String`, so
-        // its extension is UTF-8 and `to_string_lossy` loses nothing.
+        // alone, so the dot in `v1.2` gives none. A name whose only dot is
+        // its first character, as `.DS_Store`, has no extension either. The
+        // path is a `String`, so its extension is UTF-8 and
+        // `to_string_lossy` loses nothing.
         let extension = Path::new(artifact)
             .extension()
             .map_or_default(|e| format!(".{}", e.to_string_lossy()));

@@ -799,9 +799,8 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
 
 /// Parses the section `models`, and returns the model of each role that the
 /// file names. Fails with `UnknownKey` for an unknown agent before it reads
-/// any role. It then goes agent by agent, and refuses an unknown role of an
-/// agent before it reads the agent's roles. It also fails with
-/// `ExpectedMapping`, `InvalidValue` or `MissingKey`.
+/// any role, and for an unknown role or an unknown key of a role. It also
+/// fails with `ExpectedMapping`, `InvalidValue` or `MissingKey`.
 fn parse_role_models(
     text: &str,
     root: &Mapping,

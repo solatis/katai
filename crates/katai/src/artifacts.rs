@@ -84,10 +84,8 @@ fn choose_artifact_version(
 /// of the unit whose folder is `work_unit_folder`. Each artifact gets one
 /// file. It is a new copy where the artifact changed, and else the copy in
 /// `latest`, which holds the artifacts as the unit's last step named them.
-/// The caller
-/// appends the event with these files, and the unit's state then holds them
-/// as the latest. Fails with the path of an artifact that cannot be read or
-/// whose name a log cannot hold.
+/// Fails with the path of an artifact that cannot be read or whose name a
+/// log cannot hold.
 pub fn collect_artifact_versions(
     work_unit_folder: &Path,
     latest: &ArtifactManifest,

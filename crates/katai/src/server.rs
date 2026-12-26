@@ -1,11 +1,10 @@
 //! `katai serve`: the start of the server, which takes the data folder's
 //! lock, reads the logs and binds the listener, and the serving on the
 //! listener until the user stops it or a task of a log panics. One server
-//! serves one data folder (ADR-7, ADR-17). This file also has the router:
-//! the check of the allowed hosts before any route, the routes of each API
-//! version, and the types of the requests, the responses and
-//! `ServerRecord`, the content of `server.json`, which `src/client.rs` uses
-//! too.
+//! serves one data folder (ADR-7, ADR-17).
+//!
+//! This file also has the router and the types of the requests and
+//! responses.
 
 use std::error::Error;
 use std::fmt;
@@ -516,11 +515,11 @@ async fn check_host_and_origin(
 /// Returns the router of the server. It mounts each version of the API
 /// under its prefix, and its routes serve the running logs `l`. Before any
 /// route, it refuses each request that `check_request` rejects on the
-/// allowed hosts `a`, also one to a route that does not exist (ADR-15). A
-/// server keeps the routes of each version of the API that it ever served,
-/// each under its own prefix (ADR-7).
+/// allowed hosts `a`, also one to a route that does not exist (ADR-15).
 fn router(l: Arc<RunningLogs>, a: AllowedHosts) -> Router {
     Router::new()
+        // A server keeps the routes of each version of the API that it ever
+        // served, each under its own prefix (ADR-7).
         .nest(API_V1_PREFIX, v1_routes())
         .with_state(l)
         // axum's layer on a router wraps its fallback too, so a request to a
@@ -661,11 +660,12 @@ pub struct BoundServer {
 
 /// Starts the server on the paths `f`: reads the settings, takes the
 /// data folder's lock, reads every log, binds the listener and writes the
-/// record. Fails with `AlreadyRunning` where another server holds the
-/// lock, and with `SettingsFile`, `File`, `State` or `Bind` where a step
-/// fails. A failed start writes no record, except where the sync of the
-/// data folder after the record's rename fails, which leaves the new
-/// record in place.
+/// record.
+///
+/// Fails with `AlreadyRunning` where another server holds the lock, and
+/// with `SettingsFile`, `File`, `State` or `Bind` where a step fails.
+/// The record is written last, so a failed start writes none, unless it
+/// fails after the record's rename.
 pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // The start reads and checks everything before it listens, so that a
     // server that answers has its lock, its state and its allowed hosts.
@@ -721,6 +721,8 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // `serde_json` encodes a number, a socket address and a text without
     // failing, so the encoding cannot fail.
     let bytes = serde_json::to_vec(&record).expect("a server record encodes as JSON");
+    // Where the sync of the data folder after the record's rename fails, the
+    // start fails and the new record stays in place.
     write_atomic(&record_path, &bytes).map_err(StartError::File)?;
     Ok(BoundServer {
         lock,

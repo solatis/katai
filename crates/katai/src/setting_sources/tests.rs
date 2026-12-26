@@ -1,9 +1,7 @@
-//! The tests of the sources of the settings. A property over drawn texts,
-//! which touches no disk, shows that a good settings file of a repository is
-//! read and that a wrong line in it is refused. Another one changes a real
-//! file in a temporary folder. The other tests are examples with a
-//! repository of the real `git` and real files. They show where each value
-//! comes from and how the error names a file that is wrong.
+//! The tests of the sources of the settings. One property runs on drawn
+//! texts and touches no disk. Another one changes a real file in a temporary
+//! folder. The other tests are examples with a repository of the real `git`
+//! and real files.
 
 use std::fs;
 use std::path::PathBuf;
