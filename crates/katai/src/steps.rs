@@ -19,6 +19,10 @@
 //! A run keeps each value under the name of its key, in a map of the same
 //! form, `RunState`, whatever its stage. The module `typed_key` says what a
 //! key is.
+//! A definition that breaks a rule of the step engine, such as two keys of
+//! one name, is a defect of katai's code, which no session can mend. The step
+//! engine returns no error for it and panics with one sentence that names the
+//! defect (ADR-10).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -387,104 +391,6 @@ impl fmt::Display for RecordedStepError {
 
 impl Error for RecordedStepError {}
 
-/// A defect of a stage's definition, which the step engine finds while it
-/// answers a call or reads a recorded run state back. The engine then
-/// panics with it through
-/// `panic_with_defect` (ADR-10).
-#[derive(Debug)]
-pub enum StageDefect {
-    /// No step from `from` to the end of the stage's steps has a guard that
-    /// the run passes.
-    NoEnabledStep {
-        stage: &'static str,
-        from: &'static str,
-    },
-    /// A destination or the initial step names a step that the stage's list
-    /// of steps lacks.
-    UnlistedStep {
-        stage: &'static str,
-        step: &'static str,
-    },
-    /// A transition's command shows an option that its target does not
-    /// accept. The target is `start`, or the step that the transition leads
-    /// to once the steps whose guard fails are skipped. This also holds for
-    /// a destination that computes the step from the run.
-    OptionNotAccepted {
-        stage: &'static str,
-        transition: &'static str,
-        option: &'static str,
-    },
-    /// Two transitions of `step` lead to one target, `start` or the step
-    /// reached after the skipped steps. One call can match the commands of
-    /// both by the rule of `call_matches`, so a call cannot tell which one
-    /// the session took. `first` and `second` are their labels.
-    ConflictingTransitions {
-        stage: &'static str,
-        step: &'static str,
-        first: &'static str,
-        second: &'static str,
-    },
-    /// A step is named `start`, which a call names as the start of a run,
-    /// so no call can name the step.
-    ReservedStepName { stage: &'static str },
-    /// Two keys of the stage's `STATE_KEYS` have one name. A run keeps each
-    /// value under its key's name, so a value of the second key would be
-    /// read as a value of the first.
-    DuplicateKeyName {
-        stage: &'static str,
-        name: &'static str,
-    },
-    /// A step asks for a missing setting that no repository may give, such as
-    /// a model. The answer to a missing setting is kept for the repository.
-    /// This case names no stage, because `format_missing_setting` gets only the
-    /// setting.
-    NotARepositorySetting { setting: &'static str },
-}
-
-impl fmt::Display for StageDefect {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoEnabledStep { stage, from } => write!(
-                f,
-                "no step of the stage `{stage}` from `{from}` on has a guard that the run passes"
-            ),
-            Self::UnlistedStep { stage, step } => write!(
-                f,
-                "the stage `{stage}` leads to the step `{step}`, which its list of steps lacks"
-            ),
-            Self::OptionNotAccepted {
-                stage,
-                transition,
-                option,
-            } => write!(
-                f,
-                "the transition `{transition}` of the stage `{stage}` shows `--{option}`, which its target does not accept"
-            ),
-            Self::ConflictingTransitions {
-                stage,
-                step,
-                first,
-                second,
-            } => write!(
-                f,
-                "the transitions `{first}` and `{second}` of the step `{step}` of the stage `{stage}` lead to one target, and one call can match the commands of both"
-            ),
-            Self::ReservedStepName { stage } => write!(
-                f,
-                "the stage `{stage}` has a step named `start`, which a call names as the start of a run"
-            ),
-            Self::DuplicateKeyName { stage, name } => write!(
-                f,
-                "two keys of the run state of the stage `{stage}` are named `{name}`"
-            ),
-            Self::NotARepositorySetting { setting } => write!(
-                f,
-                "a step asks for the setting `{setting}`, which no repository may give"
-            ),
-        }
-    }
-}
-
 // A stage's definition
 
 /// What a step changed about its unit, each `None` where it changed nothing. A
@@ -521,7 +427,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// skipped step on to the next one in this order. Rust gives no list of
     /// an enum's values, so a step that this list lacks is found only where
     /// a destination or the initial step leads to it, and the step engine
-    /// then panics with `StageDefect::UnlistedStep`.
+    /// then panics.
     const STEPS: &'static [Self::Step];
 
     /// Whether a `start` that names no unit makes one. For any other stage
@@ -536,7 +442,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// key of a value that the stage derives. A recorded value is read back
     /// through the key of its name in this list, so a value whose key the
     /// list lacks cannot be read back. Two keys of one name are a defect,
-    /// with which `parse_run_state` panics.
+    /// for which `parse_run_state` panics.
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
 
     /// The settings that the stage reads, also those that a step of it asks
@@ -717,14 +623,17 @@ struct MissingSettingTemplate<'a> {
 ///
 /// # Panics
 ///
-/// Panics with `StageDefect::NotARepositorySetting` where a repository may not
-/// give `s`, because the printed command would be refused.
+/// Panics where a repository may not give `s`, as it may not give a model,
+/// because the printed command would be refused. The panic's message names
+/// the setting and no stage, because this function gets only the setting.
 pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
     // `katai settings set` accepts the names of this same list, so the check
     // and the command agree on which setting is refused.
-    if !repository_setting_keys().any(|k| k.name == s.name) {
-        panic_with_defect(&StageDefect::NotARepositorySetting { setting: s.name });
-    }
+    assert!(
+        repository_setting_keys().any(|k| k.name == s.name),
+        "a step asks for the setting `{}`, which no repository may give",
+        s.name
+    );
     render_text(&MissingSettingTemplate {
         setting: s.name,
         expected_value: &describe_expected_value(s),
@@ -919,24 +828,17 @@ pub fn parse_call<S: StageDefinition>(
     }
 }
 
-/// Panics with the sentence of defect `e`. A defect of a stage's
-/// definition is a fault of katai's code, which no session can mend, so no
-/// caller handles it (ADR-10).
-fn panic_with_defect(e: &StageDefect) -> ! {
-    panic!("{e}")
-}
-
-/// Panics with `DuplicateKeyName` where two keys of `S::STATE_KEYS` have
-/// one name.
+/// Panics where two keys of `S::STATE_KEYS` have one name.
 fn check_key_names<S: StageDefinition>() {
     let mut names = BTreeSet::new();
     for k in S::STATE_KEYS {
-        if !names.insert(k.name) {
-            panic_with_defect(&StageDefect::DuplicateKeyName {
-                stage: S::NAME,
-                name: k.name,
-            });
-        }
+        let is_new = names.insert(k.name);
+        assert!(
+            is_new,
+            "two keys of the run state of the stage `{}` are named `{}`",
+            S::NAME,
+            k.name
+        );
     }
 }
 
@@ -951,8 +853,7 @@ fn check_key_names<S: StageDefinition>() {
 ///
 /// # Panics
 ///
-/// Panics with `DuplicateKeyName` where two keys of `S::STATE_KEYS` have
-/// one name.
+/// Panics where two keys of `S::STATE_KEYS` have one name.
 pub fn parse_run_state<S: StageDefinition>(
     run_values: &BTreeMap<String, String>,
     step_values: &BTreeMap<String, String>,
@@ -1034,36 +935,39 @@ pub fn parse_recorded_step<S: StageDefinition>(
 /// Returns step `s` where its guard passes for the context, and else the
 /// first step after it, in the order of `S::STEPS`, whose guard passes. A
 /// step without a guard always passes.
-/// Panics with `UnlistedStep` where `S::STEPS` lacks `s`, and with
-/// `NoEnabledStep` where no step from `s` on passes.
+/// Panics where `S::STEPS` lacks `s`, and where no step from `s` on passes.
 fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
     let Some(at) = S::STEPS.iter().position(|x| *x == s) else {
-        panic_with_defect(&StageDefect::UnlistedStep {
-            stage: S::NAME,
-            step: S::definition(s).name,
-        })
+        panic!(
+            "the stage `{}` leads to the step `{}`, which its list of steps lacks",
+            S::NAME,
+            S::definition(s).name
+        )
     };
     S::STEPS[at..]
         .iter()
         .copied()
         .find(|x| S::definition(*x).guard.is_none_or(|guard| guard(cx)))
         .unwrap_or_else(|| {
-            panic_with_defect(&StageDefect::NoEnabledStep {
-                stage: S::NAME,
-                from: S::definition(s).name,
-            })
+            panic!(
+                "no step of the stage `{}` from `{}` on has a guard that the run passes",
+                S::NAME,
+                S::definition(s).name
+            )
         })
 }
 
-/// Panics with `ReservedStepName` where step `s` is named `start`, because
-/// a call of `start` starts a run, so no call can reach the step.
+/// Panics where step `s` is named `start`, because a call of `start` starts
+/// a run, so no call can reach the step.
 /// The engine checks only the steps that it reaches: the step that `start`
 /// answers and the target of each command that `content` builds, so a step
 /// named `start` that nothing leads to is not found.
 fn check_name<S: StageDefinition>(s: S::Step) {
-    if S::definition(s).name == START {
-        panic_with_defect(&StageDefect::ReservedStepName { stage: S::NAME });
-    }
+    assert!(
+        S::definition(s).name != START,
+        "the stage `{}` has a step named `start`, which a call names as the start of a run",
+        S::NAME
+    );
 }
 
 /// The value of one option of a transition's command.
@@ -1091,7 +995,7 @@ pub struct NextOption {
 /// `Agent` option that it shows, with the need that the transition declares.
 /// `params` are the options that the command's target accepts, and `values`
 /// is the run state that the transition's `values` returned.
-/// Panics with `OptionNotAccepted` for an option that `params` lack.
+/// Panics for an option that `t` shows and `params` lack.
 fn fill_options<S: StageDefinition>(
     t: &StepTransition<S>,
     params: &[Parameter],
@@ -1102,13 +1006,13 @@ fn fill_options<S: StageDefinition>(
     // leaves out an option its target requires fails at the next call, in
     // `parse_call`.
     for command_option in t.options {
-        if !params.iter().any(|p| p.key.name == command_option.key.name) {
-            panic_with_defect(&StageDefect::OptionNotAccepted {
-                stage: S::NAME,
-                transition: t.label,
-                option: command_option.key.name,
-            });
-        }
+        assert!(
+            params.iter().any(|p| p.key.name == command_option.key.name),
+            "the transition `{}` of the stage `{}` shows `--{}`, which its target does not accept",
+            t.label,
+            S::NAME,
+            command_option.key.name
+        );
         let value = match command_option.source {
             Source::Agent(need) => OptionValue::Unfilled(need),
             // Only the transition's values fill the option. A value that an
@@ -1244,22 +1148,24 @@ fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>)
     call_matches(a, &call) && call_matches(b, &call)
 }
 
-/// Panics with `ConflictingTransitions` where two commands of step `s`
-/// lead to one target and one call can match both.
+/// Panics where two commands of step `s` lead to one target and one call can
+/// match both, because such a call cannot tell which of the two the session
+/// took.
 /// `next` holds the commands in the order of the step's transitions.
 fn check_distinct<S: StageDefinition>(s: S::Step, next: &[NextCommand<S>]) {
-    // Each command meets each one after it, so the defect names the earlier
-    // transition first.
+    // Each command meets each one after it, so the panic's message names the
+    // earlier transition first.
     for (i, a) in next.iter().enumerate() {
         for b in &next[i + 1..] {
-            if a.target == b.target && commands_conflict(a, b) {
-                panic_with_defect(&StageDefect::ConflictingTransitions {
-                    stage: S::NAME,
-                    step: S::definition(s).name,
-                    first: a.label,
-                    second: b.label,
-                });
-            }
+            let conflict = a.target == b.target && commands_conflict(a, b);
+            assert!(
+                !conflict,
+                "the transitions `{}` and `{}` of the step `{}` of the stage `{}` lead to one target, and one call can match the commands of both",
+                a.label,
+                b.label,
+                S::definition(s).name,
+                S::NAME
+            );
         }
     }
 }
@@ -1476,10 +1382,10 @@ pub fn answer_call<S: StageDefinition>(
 
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Panics with `UnlistedStep` or `NoEnabledStep` for the destination's step,
-/// with `ReservedStepName` for a step named `start`, and with
-/// `OptionNotAccepted` for an option that the command shows and the target
-/// does not accept.
+/// Panics where the stage's list of steps lacks the destination's step or no
+/// step from it on has a guard that passes, where the step that the command
+/// leads to is named `start`, and where the command shows an option that the
+/// target does not accept.
 fn next_command<S: StageDefinition>(
     t: &StepTransition<S>,
     cx: &Context<S>,
@@ -1546,10 +1452,10 @@ pub struct StepContent<S: StageDefinition> {
 /// and after them those of its shared rules, and the command of each
 /// transition that the run offers. A step that is not built has no text and
 /// no command here.
-/// Checks each transition that the run offers, in order, and panics with the
-/// first `StageDefect` that it finds. It then panics with
-/// `ConflictingTransitions` where two of the step's commands cannot be told
-/// apart. A transition that the run does not offer is not checked.
+/// Checks each transition that the run offers, in order, and panics at the
+/// first whose command has a defect, as `next_command` does. It then panics
+/// where two of the step's commands lead to one target and one call can
+/// match both. A transition that the run does not offer is not checked.
 /// A text can also panic where the run state lacks a value that the text
 /// names. The caller passes a state that has each value which the step
 /// requires: what a call of `s` sees after `parse_call` checked it, or the

@@ -19,7 +19,7 @@ use super::{
     Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommandOption,
     Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
     OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
-    Source, StageDefect, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
+    Source, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
     commands_to_itself, content, format_missing_setting, parse_call, parse_run_state, parse_target,
     render_text,
@@ -1629,7 +1629,8 @@ impl StageDefinition for BrokenStage {
             BrokenStep::Accepting => broken_definition("accepting", None, &[], None),
             // The transitions that show `word` lead here, and a target that
             // accepts no option would make the mixed and told-apart cases
-            // find `OptionNotAccepted` in place of the case's own outcome.
+            // panic for an option that it does not accept, in place of the
+            // case's own outcome.
             BrokenStep::TakesWord => StepDefinition {
                 params: WORD_PARAMS,
                 ..broken_definition("takes-word", None, &[], None)
@@ -1759,28 +1760,32 @@ proptest! {
     reason = "one table holds a case per defect of a stage's definition"
 )]
 fn stage_defects_panic() {
-    let no_enabled_step = StageDefect::NoEnabledStep {
-        stage: "broken",
-        from: "gated",
-    };
-    let unlisted_step = StageDefect::UnlistedStep {
-        stage: "broken",
-        step: "unlisted",
-    };
-    let reserved_name = StageDefect::ReservedStepName { stage: "broken" };
-    let conflicting = |step, first, second| StageDefect::ConflictingTransitions {
-        stage: "broken",
-        step,
-        first,
-        second,
+    let no_enabled_step =
+        "no step of the stage `broken` from `gated` on has a guard that the run passes".to_owned();
+    let unlisted_step =
+        "the stage `broken` leads to the step `unlisted`, which its list of steps lacks".to_owned();
+    let option_not_accepted =
+        "the transition `go` of the stage `broken` shows `--word`, which its target does not accept"
+            .to_owned();
+    let reserved_name =
+        "the stage `broken` has a step named `start`, which a call names as the start of a run"
+            .to_owned();
+    let conflicting = |step: &str, first: &str, second: &str| {
+        format!(
+            "the transitions `{first}` and `{second}` of the step `{step}` of the stage `broken` lead to one target, and one call can match the commands of both"
+        )
     };
     let conflict = conflicting("to-conflicting", "go", "go too");
     let start_conflict = conflicting("to-start-conflicting", "go", "go too");
     let mixed_conflict = conflicting("to-mixed-conflicting", "go", "go too");
+    let not_a_repository_setting = format!(
+        "a step asks for the setting `{}`, which no repository may give",
+        JUDGE_MODEL.untyped_key().name
+    );
     // Each case holds a name, the initial step, the step whose content the
-    // case asks for, and the defect that it expects, or `None` where the
-    // case expects no panic. The step is `None` where the case asks what
-    // `start` answers.
+    // case asks for, and the sentence of the panic that it expects, or
+    // `None` where the case expects no panic. The step is `None` where the
+    // case asks what `start` answers.
     let cases = [
         (
             "an initial step from which no step has a passing guard",
@@ -1835,11 +1840,7 @@ fn stage_defects_panic() {
             "an option that the target does not accept",
             BrokenStep::ToGated,
             Some(BrokenStep::ToMismatch),
-            Some(&StageDefect::OptionNotAccepted {
-                stage: "broken",
-                transition: "go",
-                option: "word",
-            }),
+            Some(&option_not_accepted),
         ),
         // `Skipped` is no step named `start`, so this case passes only where
         // the engine checks the name of the step after the skip, which
@@ -1878,9 +1879,7 @@ fn stage_defects_panic() {
             "a text that asks for a setting which only the user may give",
             BrokenStep::ToGated,
             Some(BrokenStep::AsksForModel),
-            Some(&StageDefect::NotARepositorySetting {
-                setting: JUDGE_MODEL.untyped_key().name,
-            }),
+            Some(&not_a_repository_setting),
         ),
         // The transition that fills `word` stands first. `Reply` of the test
         // stage has two such transitions in the other order, so a check that
@@ -1918,11 +1917,9 @@ fn stage_defects_panic() {
         }));
         match (outcome, expected) {
             (Ok(labels), None) => assert_eq!(labels, ["go", "go too"], "{name}"),
-            (Err(panic), Some(defect)) => assert_eq!(
-                panic.downcast_ref::<String>(),
-                Some(&defect.to_string()),
-                "{name}"
-            ),
+            (Err(panic), Some(sentence)) => {
+                assert_eq!(panic.downcast_ref::<String>(), Some(sentence), "{name}");
+            }
             (Ok(_), Some(_)) => panic!("{name}: expected a panic"),
             (Err(panic), None) => panic!(
                 "{name}: expected no panic, got {:?}",
@@ -2284,10 +2281,7 @@ proptest! {
 fn two_keys_of_one_name_panic_when_a_run_state_is_read_back() {
     // This test is an example, because the defect is one fixed definition
     // and no drawn input.
-    let defect = StageDefect::DuplicateKeyName {
-        stage: "broken",
-        name: "word",
-    };
+    let sentence = "two keys of the run state of the stage `broken` are named `word`".to_owned();
     // The read panics before it looks at a text. `word` is a key of run
     // scope and stands among the values of step scope here, so a read that
     // looked at the text first would fail with `WrongScope` and not panic.
@@ -2295,7 +2289,7 @@ fn two_keys_of_one_name_panic_when_a_run_state_is_read_back() {
     let misplaced = BTreeMap::from([("word".to_owned(), "x".to_owned())]);
     let outcome = catch_unwind(|| parse_run_state::<BrokenStage>(&none, &misplaced));
     match outcome {
-        Err(panic) => assert_eq!(panic.downcast_ref::<String>(), Some(&defect.to_string())),
+        Err(panic) => assert_eq!(panic.downcast_ref::<String>(), Some(&sentence)),
         Ok(read) => panic!("expected a panic, got {read:?}"),
     }
 }
