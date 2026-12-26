@@ -96,11 +96,9 @@ fn line_count(path: &Path) -> usize {
         .count()
 }
 
-/// Asks the root log's projection, through its mailbox `queries`, for the
-/// repository of each of `streams`, the drawn events of one main checkout
-/// each. The answer has to be the repository that
-/// the stream's first event names, or none where that event is not yet among
-/// `events`, the events that the log holds.
+/// Checks that the root log's projection answers, for the main checkout of
+/// each of `streams`, the repository that the stream's first event names,
+/// or none while `events`, the events that the log holds, lack that event.
 fn check_root(
     rt: &Runtime,
     queries: &mpsc::UnboundedSender<QueryMessage<RootLog>>,
