@@ -1,10 +1,10 @@
-//! What the running logs and their tasks share: the errors of an append, the
+//! What the event store and its tasks share: the errors of an append, the
 //! messages to a writer, to a projection, to the unit starter and to the
 //! index of the units, the status that a projection publishes, the channels
 //! of a writer and of a projection, the warning that a writer ends with, the
 //! spawn of a task with the guard that reports its panic, the wait for a
 //! task, the run of a blocking call, the sending of a message with a reply,
-//! and the join of the tasks. It uses no task and not the running logs, so
+//! and the join of the tasks. It uses no task and not the event store, so
 //! the dependencies point one way (ADR-17).
 
 use std::any::Any;
@@ -34,7 +34,7 @@ pub enum AppendError {
     /// the same call. Where that truncation failed, the writer truncates at
     /// its next message.
     Append(LogError),
-    /// The projection could not read the running log. The next append
+    /// The projection could not read the log. The next append
     /// makes it try again.
     Read(Arc<LogError>),
     /// The unit's log could not be read, truncated or opened at the start
@@ -175,7 +175,7 @@ pub struct FailedTruncation {
     pub error: LogError,
 }
 
-/// A task of the running logs panicked. It holds the panic's text, or a
+/// A task of the event store panicked. It holds the panic's text, or a
 /// fixed text where the panic carried none.
 #[derive(Debug)]
 pub struct Panicked(pub String);
@@ -273,7 +273,7 @@ pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
 /// Sends to `mailbox` the message that `message` makes around the sender of
 /// its reply, and returns the receiver of the reply. Fails with `Stopped`
 /// where the task of the mailbox is gone. It does not wait, so a caller can
-/// send under the lock of the running logs and await the reply after it.
+/// send under the lock of the event store and await the reply after it.
 pub fn request_reply<M, A>(
     mailbox: &mpsc::UnboundedSender<M>,
     message: impl FnOnce(oneshot::Sender<A>) -> M,

@@ -3,7 +3,7 @@
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::running::messages::FailedTruncation;
+use crate::event_store::messages::FailedTruncation;
 
 /// The turn of one call of a stage. The next call gets its turn once this one
 /// is dropped, also where the call panicked.

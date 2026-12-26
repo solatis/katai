@@ -1,4 +1,5 @@
-//! The logs of a running server.
+//! The event store: the logs of a running server,
+//! with the tasks that write and read them.
 //!
 //! Each log has two tasks:
 //! - The writer owns the open file, takes append messages from its mailbox
@@ -98,7 +99,7 @@ pub(crate) struct ServerTasks {
 }
 
 /// Every log of the running server.
-pub struct RunningLogs {
+pub struct EventStore {
     data_folder: PathBuf,
     // The field is `None` after `close`, so a clone of the router that
     // outlives the serve reaches no mailbox.
@@ -183,12 +184,12 @@ fn index_updater(
 /// Starts the writer task and the projection task of each log of `l`
 /// through `start_log_tasks`, the index of the units with what `l` holds of
 /// them, the queue of the stage calls and the unit starter. It returns the
-/// running logs of `data_folder` and the receiver of the notice that a task
+/// event store of `data_folder` and the receiver of the notice that a task
 /// panicked.
-pub fn start_running(
+pub fn start_event_store(
     l: LoadedLogs,
     data_folder: PathBuf,
-) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
+) -> (Arc<EventStore>, mpsc::UnboundedReceiver<()>) {
     // Each task needs something that an earlier step made.
     //
     // 1. We fill the index with the loaded units and start it. It is filled
@@ -196,9 +197,9 @@ pub fn start_running(
     //    complete.
     // 2. We start the two tasks of each log. The projection of a unit
     //    reports to the index.
-    // 3. We start the queue of the stage calls and build the running logs with
+    // 3. We start the queue of the stage calls and build the event store with
     //    its mailbox. The unit starter comes last, because it holds the
-    //    running logs.
+    //    event store.
     let (panicked, notices) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
@@ -248,7 +249,7 @@ pub fn start_running(
         &panicked,
         run_stage_call_queue(stage_calls_received),
     );
-    let logs = Arc::new(RunningLogs {
+    let store = Arc::new(EventStore {
         data_folder,
         logs: Mutex::new(Some(ServerTasks {
             root_log,
@@ -262,14 +263,14 @@ pub fn start_running(
     });
     // No caller holds the `Arc` yet, so the logs cannot be closed here, and
     // the case of closed logs has nothing to do.
-    if let Some(l) = logs.locked().as_mut() {
+    if let Some(l) = store.locked().as_mut() {
         spawn_guarded(
             &mut l.tasks,
-            &logs.panicked,
-            run_work_unit_starter(Arc::clone(&logs), work_unit_starts_received),
+            &store.panicked,
+            run_work_unit_starter(Arc::clone(&store), work_unit_starts_received),
         );
     }
-    (logs, notices)
+    (store, notices)
 }
 
 /// Claims the next number of a new unit of the repository whose folder is
@@ -339,9 +340,9 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
     }
 }
 
-impl RunningLogs {
-    /// Returns the data folder that the server serves. The running logs
-    /// keep it to create a new unit's log, and the route of the greeting
+impl EventStore {
+    /// Returns the data folder that the server serves. The event store
+    /// keeps it to create a new unit's log, and the route of the greeting
     /// reads it from here, so the server keeps it in one place.
     pub fn data_folder(&self) -> &Path {
         &self.data_folder
@@ -631,7 +632,7 @@ impl RunningLogs {
         replied.await.map_err(|_| AppendError::Stopped)
     }
 
-    /// Takes every handle out of the running logs and returns the set of
+    /// Takes every handle out of the event store and returns the set of
     /// every task. A log's two mailboxes each close once no request holds a
     /// handle of them. The mailboxes of the unit starter and of the queue of the
     /// stage calls close at once, and that of the index once every projection of
@@ -641,19 +642,19 @@ impl RunningLogs {
     }
 }
 
-/// Runs the unit starter, the task that starts every unit of the running
-/// logs `logs`. It serves the messages of its mailbox one at a time with
+/// Runs the unit starter, the task that starts every unit of the event store
+/// `store`. It serves the messages of its mailbox one at a time with
 /// `serve_work_unit_start`, until the mailbox is closed and empty, and
 /// replies to each. It leaves no warning.
 pub async fn run_work_unit_starter(
-    logs: Arc<RunningLogs>,
+    store: Arc<EventStore>,
     mut starts: mpsc::UnboundedReceiver<StartWorkUnitMessage>,
 ) -> Option<FailedTruncation> {
-    // The task holds the running logs, which hold its mailbox. The close
-    // drops the mailbox, the loop then ends, and the task drops the running
-    // logs.
+    // The task holds the event store, which holds its mailbox. The close
+    // drops the mailbox, the loop then ends, and the task drops the event
+    // store.
     while let Some(m) = starts.recv().await {
-        let started = logs
+        let started = store
             .serve_work_unit_start(m.repository_folder_name, m.origin)
             .await;
         // A closed oneshot means the caller left, and the start has done its

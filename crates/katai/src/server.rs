@@ -28,6 +28,8 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::event::AgentSession;
+use crate::event_store::messages::{FailedTruncation, Panicked, join_all_tasks, run_blocking};
+use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
     FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
     repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
@@ -35,8 +37,6 @@ use crate::files::{
 };
 use crate::log::{KATAI_VERSION, LogError};
 use crate::programs::escape_control_characters;
-use crate::running::messages::{FailedTruncation, Panicked, join_all_tasks, run_blocking};
-use crate::running::{RunningLogs, start_running};
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
     SettingsFileError, UrlHost, UserSettings, UserSettingsKey, host_and_port_of_url,
@@ -76,9 +76,9 @@ pub(crate) struct HelloResponse {
 }
 
 /// Answers a command's greeting with the data folder that the server
-/// serves, which the running logs `l` keep, and its katai version (ADR-7).
+/// serves, which the event store `store` keeps, and its katai version (ADR-7).
 async fn hello(
-    State(l): State<Arc<RunningLogs>>,
+    State(store): State<Arc<EventStore>>,
     Json(_): Json<HelloRequest>,
 ) -> Json<HelloResponse> {
     // The request is parsed so that a body without the command's version
@@ -87,7 +87,7 @@ async fn hello(
         // serde writes no path that is not UTF-8 as JSON, so the answer
         // carries the path's text. A command makes the text of its own path
         // the same way before it compares the two.
-        data_folder: l.data_folder().to_string_lossy().into_owned(),
+        data_folder: store.data_folder().to_string_lossy().into_owned(),
         version: KATAI_VERSION.to_owned(),
     })
 }
@@ -298,7 +298,7 @@ async fn set_repository_settings(
 
 /// Returns the routes of version 1 of the API, which `router` mounts under
 /// `API_V1_PREFIX`.
-fn v1_routes() -> Router<Arc<RunningLogs>> {
+fn v1_routes() -> Router<Arc<EventStore>> {
     Router::new()
         .route(HELLO_ROUTE, post(hello))
         .route(STATUS_ROUTE, get(status))
@@ -513,15 +513,15 @@ async fn check_host_and_origin(
 }
 
 /// Returns the router of the server. It mounts each version of the API
-/// under its prefix, and its routes serve the running logs `l`. Before any
+/// under its prefix, and its routes serve the event store `store`. Before any
 /// route, it refuses each request that `check_request` rejects on the
 /// allowed hosts `a`, also one to a route that does not exist (ADR-15).
-fn router(l: Arc<RunningLogs>, a: AllowedHosts) -> Router {
+fn router(store: Arc<EventStore>, a: AllowedHosts) -> Router {
     Router::new()
         // A server keeps the routes of each version of the API that it ever
         // served, each under its own prefix (ADR-7).
         .nest(API_V1_PREFIX, v1_routes())
-        .with_state(l)
+        .with_state(store)
         // axum's layer on a router wraps its fallback too, so a request to a
         // missing route at an unknown address gets 403 and no 404.
         .layer(from_fn_with_state(Arc::new(a), check_host_and_origin))
@@ -647,8 +647,8 @@ pub struct BoundServer {
     /// Every log as the start loaded it, which `serve` hands to the tasks of
     /// the logs (ADR-17).
     loaded_logs: LoadedLogs,
-    /// The data folder that the server serves, where the running logs
-    /// create a new unit's log and which the greeting names.
+    /// The data folder that the server serves, where the event store
+    /// creates a new unit's log and which the greeting names.
     data_folder: PathBuf,
     /// The hosts that katai allows, which it built at its start, so
     /// that an edit of the settings file changes them only at the next
@@ -883,7 +883,7 @@ pub async fn serve(
     };
 
     // 2. start the tasks of the logs
-    let (logs, mut panicked) = start_running(loaded, data_folder);
+    let (store, mut panicked) = start_event_store(loaded, data_folder);
 
     // 3. serve until the stop or a panic
     let (outcome, mut stopped) = oneshot::channel();
@@ -894,7 +894,7 @@ pub async fn serve(
             s = stop => {
                 outcome.send(s).ok();
             }
-            // The running logs hold a sender until the close, so the
+            // The event store holds a sender until the close, so the
             // channel gives no `None` while the serve runs.
             Some(()) = panicked.recv() => {}
         }
@@ -902,12 +902,12 @@ pub async fn serve(
     // On tokio's listener, axum's serve tries a failed accept again and
     // returns no error. Its signature still names one, which `Listener`
     // carries.
-    let served = axum::serve(listener, router(Arc::clone(&logs), hosts))
+    let served = axum::serve(listener, router(Arc::clone(&store), hosts))
         .with_graceful_shutdown(shutdown)
         .await;
 
     // 4. close the mailboxes, join the tasks, then unlock
-    let (task_warnings, panics) = join_all_tasks(logs.close()).await;
+    let (task_warnings, panics) = join_all_tasks(store.close()).await;
     drop(lock);
 
     // 5. return the outcome of the serving

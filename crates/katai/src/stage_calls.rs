@@ -25,12 +25,12 @@ use crate::event::{
     AgentSession, AgentSessionKey, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked,
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
 };
+use crate::event_store::EventStore;
+use crate::event_store::messages::{AppendError, await_task, request_reply, run_blocking};
 use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};
-use crate::running::RunningLogs;
-use crate::running::messages::{AppendError, await_task, request_reply, run_blocking};
 use crate::slug::Slug;
 use crate::state::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::steps::format::{
@@ -164,7 +164,7 @@ fn check_work_unit_takes_start<S: StageDefinition>(
 /// Records that the run `r` of the unit `u` ended, as `o` describes the event.
 /// Fails as `append_work_unit` does.
 async fn end_run(
-    logs: &RunningLogs,
+    store: &EventStore,
     u: &WorkUnitKey,
     r: &Run,
     o: &EventOrigin,
@@ -173,7 +173,8 @@ async fn end_run(
         run: r.id,
         stage: r.stage.clone(),
     };
-    logs.append_work_unit(u, ended, o.clone(), Vec::new())
+    store
+        .append_work_unit(u, ended, o.clone(), Vec::new())
         .await?;
     Ok(())
 }
@@ -183,17 +184,18 @@ async fn end_run(
 /// archived first (ADR-26). `o` describes each event. Fails as `find_work_unit`
 /// and `append_work_unit` do.
 async fn leave_work_unit(
-    logs: &RunningLogs,
+    store: &EventStore,
     u: &WorkUnitKey,
     session: &AgentSessionKey,
     o: &EventOrigin,
 ) -> Result<(), AppendError> {
-    let unit = logs.find_work_unit(u).await?;
+    let unit = store.find_work_unit(u).await?;
     if is_archived_when_left(&unit) {
         for r in unit.unfinished_runs() {
-            end_run(logs, u, r, o).await?;
+            end_run(store, u, r, o).await?;
         }
-        logs.append_work_unit(u, WorkUnitArchived {}, o.clone(), Vec::new())
+        store
+            .append_work_unit(u, WorkUnitArchived {}, o.clone(), Vec::new())
             .await?;
     }
     // The release comes last. Until then the session holds the unit, so a start
@@ -201,7 +203,8 @@ async fn leave_work_unit(
     let released = WorkUnitReleased {
         holder: session.clone(),
     };
-    logs.append_work_unit(u, released, o.clone(), Vec::new())
+    store
+        .append_work_unit(u, released, o.clone(), Vec::new())
         .await?;
     Ok(())
 }
@@ -212,24 +215,26 @@ async fn leave_work_unit(
 /// session that held the unit before loses it without an event of its own. `o`
 /// describes each event. Fails as `append_work_unit` does.
 async fn prepare_work_unit<S: StageDefinition>(
-    logs: &RunningLogs,
+    store: &EventStore,
     u: &WorkUnitKey,
     unit: &WorkUnit,
     session: &AgentSessionKey,
     o: &EventOrigin,
 ) -> Result<(), AppendError> {
     if unit.lifecycle_state == WorkUnitLifecycleState::Archived {
-        logs.append_work_unit(u, WorkUnitRestored {}, o.clone(), Vec::new())
+        store
+            .append_work_unit(u, WorkUnitRestored {}, o.clone(), Vec::new())
             .await?;
     }
     for r in runs_ended_by_start(unit, S::NAME) {
-        end_run(logs, u, r, o).await?;
+        end_run(store, u, r, o).await?;
     }
     if unit.holder.as_ref() != Some(session) {
         let acquired = WorkUnitAcquired {
             holder: session.clone(),
         };
-        logs.append_work_unit(u, acquired, o.clone(), Vec::new())
+        store
+            .append_work_unit(u, acquired, o.clone(), Vec::new())
             .await?;
     }
     Ok(())
@@ -239,7 +244,7 @@ async fn prepare_work_unit<S: StageDefinition>(
 /// finished, and ends its open runs. It writes an event only for what is not so
 /// yet. `o` describes each event. Fails as `append_work_unit` does.
 async fn finish_work_unit(
-    logs: &RunningLogs,
+    store: &EventStore,
     u: &WorkUnitKey,
     unit: &WorkUnit,
     o: &EventOrigin,
@@ -248,11 +253,12 @@ async fn finish_work_unit(
     // two, and the last call of a step run again finds it and ends it. A `start`
     // run again is refused in a finished unit, so the run then stays open.
     if unit.lifecycle_state != WorkUnitLifecycleState::Finished {
-        logs.append_work_unit(u, WorkUnitFinished {}, o.clone(), Vec::new())
+        store
+            .append_work_unit(u, WorkUnitFinished {}, o.clone(), Vec::new())
             .await?;
     }
     for r in unit.unfinished_runs() {
-        end_run(logs, u, r, o).await?;
+        end_run(store, u, r, o).await?;
     }
     Ok(())
 }
@@ -261,7 +267,7 @@ async fn finish_work_unit(
 /// no command and the work of the unit is done. `o` describes each event. Fails
 /// as `find_work_unit` and `append_work_unit` do.
 async fn finish_work_unit_if_work_done<S: StageDefinition>(
-    logs: &RunningLogs,
+    store: &EventStore,
     u: &WorkUnitKey,
     content: &StepContent<S>,
     o: &EventOrigin,
@@ -271,9 +277,9 @@ async fn finish_work_unit_if_work_done<S: StageDefinition>(
     }
     // The unit is read here, because the event of the step can have changed its
     // statuses.
-    let unit = logs.find_work_unit(u).await?;
+    let unit = store.find_work_unit(u).await?;
     if is_work_done(&unit) {
-        finish_work_unit(logs, u, &unit, o).await?;
+        finish_work_unit(store, u, &unit, o).await?;
     }
     Ok(())
 }
@@ -327,12 +333,12 @@ fn frame_values<S: StageDefinition>(c: &StageCall<S>) -> FrameValues<'_> {
 /// Reads the artifacts of the unit `u`, whose state is `unit`, and returns the
 /// version of each for the event of a step at `at`. Fails with `Artifact`.
 async fn read_artifacts(
-    logs: &RunningLogs,
+    store: &EventStore,
     u: &WorkUnitKey,
     unit: &WorkUnit,
     at: Timestamp,
 ) -> Result<Vec<EventFile>, StageCallError> {
-    let folder = work_unit_folder(logs.data_folder(), u);
+    let folder = work_unit_folder(store.data_folder(), u);
     // An artifact that did not change since the versions in `latest` gets no new
     // copy.
     let latest = unit.artifact_manifest.clone();
@@ -345,13 +351,13 @@ async fn read_artifacts(
 /// or `None` where the call names none. Fails with `Append` where the unit is
 /// unknown or damaged or the server stopped.
 async fn find_named_unit<S: StageDefinition>(
-    logs: &RunningLogs,
+    store: &EventStore,
     c: &StageCall<S>,
 ) -> Result<Option<(WorkUnitKey, WorkUnit)>, StageCallError> {
     let Some(number) = c.work_unit_number else {
         return Ok(None);
     };
-    let recorded = logs
+    let recorded = store
         .find_repository(&c.main_checkout)
         .await
         .map_err(StageCallError::Append)?;
@@ -364,7 +370,7 @@ async fn find_named_unit<S: StageDefinition>(
         ),
         number,
     };
-    let unit = logs
+    let unit = store
         .find_work_unit(&u)
         .await
         .map_err(StageCallError::Append)?;
@@ -376,19 +382,19 @@ async fn find_named_unit<S: StageDefinition>(
 /// describes each event. Fails as `find_or_record_repository` and
 /// `start_work_unit` do.
 async fn make_work_unit(
-    logs: &RunningLogs,
+    store: &EventStore,
     c: &MainCheckoutPath,
     o: &EventOrigin,
 ) -> Result<(WorkUnitKey, WorkUnit), AppendError> {
-    let repository = logs.find_or_record_repository(c, o.clone()).await?;
-    let started = logs
+    let repository = store.find_or_record_repository(c, o.clone()).await?;
+    let started = store
         .start_work_unit(&repository.folder_name, o.clone())
         .await?;
     let u = started
         .meta
         .work_unit
         .expect("the log adds the unit to each event of a unit");
-    let unit = logs.find_work_unit(&u).await?;
+    let unit = store.find_work_unit(&u).await?;
     Ok((u, unit))
 }
 
@@ -456,7 +462,7 @@ fn unfinished_run_commands<S: StageDefinition>(
 /// Serves the start `c` and returns what `call_stage` returns. The caller holds
 /// the turn, so no other call of a stage writes meanwhile.
 async fn serve_stage_start<S: StageDefinition>(
-    logs: &RunningLogs,
+    store: &EventStore,
     c: StageCall<S>,
 ) -> Result<String, StageCallError> {
     // Everything that can refuse the start or fail on what is there comes
@@ -483,7 +489,7 @@ async fn serve_stage_start<S: StageDefinition>(
     let session = c.session.key();
 
     // 1. find the named unit
-    let named = find_named_unit(logs, &c).await?;
+    let named = find_named_unit(store, &c).await?;
     if named.is_none() && !S::STARTS_WORK_UNIT {
         return Err(missing_work_unit::<S>());
     }
@@ -518,19 +524,19 @@ async fn serve_stage_start<S: StageDefinition>(
 
     // 3. read the artifacts
     let files = match &named {
-        Some((u, unit)) => read_artifacts(logs, u, unit, c.at).await?,
+        Some((u, unit)) => read_artifacts(store, u, unit, c.at).await?,
         None => Vec::new(),
     };
 
     // 4. leave the held units
     let o = origin_of(&c);
-    let held = logs
+    let held = store
         .find_held_work_units(&session)
         .await
         .map_err(StageCallError::Append)?;
     let called = named.as_ref().map(|(u, _)| u);
     for u in held.iter().filter(|u| Some(*u) != called) {
-        leave_work_unit(logs, u, &session, &o)
+        leave_work_unit(store, u, &session, &o)
             .await
             .map_err(StageCallError::Append)?;
     }
@@ -538,11 +544,11 @@ async fn serve_stage_start<S: StageDefinition>(
     // 5. prepare the unit for the run
     let (u, unit) = match named {
         Some(found) => found,
-        None => make_work_unit(logs, &c.main_checkout, &o)
+        None => make_work_unit(store, &c.main_checkout, &o)
             .await
             .map_err(StageCallError::Append)?,
     };
-    prepare_work_unit::<S>(logs, &u, &unit, &session, &o)
+    prepare_work_unit::<S>(store, &u, &unit, &session, &o)
         .await
         .map_err(StageCallError::Append)?;
 
@@ -554,7 +560,7 @@ async fn serve_stage_start<S: StageDefinition>(
             stage: S::NAME.to_owned(),
             checkout: c.checkout.clone(),
         };
-        let recorded = logs
+        let recorded = store
             .append_work_unit(&u, started, o.clone(), Vec::new())
             .await
             .map_err(StageCallError::Append)?;
@@ -573,12 +579,13 @@ async fn serve_stage_start<S: StageDefinition>(
             S::derive_work_unit_update(answer.step, &unit, &cx),
         )
     };
-    logs.append_work_unit(&u, step, o.clone(), files)
+    store
+        .append_work_unit(&u, step, o.clone(), files)
         .await
         .map_err(StageCallError::Append)?;
 
     // 7. finish the unit where its work is done
-    finish_work_unit_if_work_done(logs, &u, &content, &o)
+    finish_work_unit_if_work_done(store, &u, &content, &o)
         .await
         .map_err(StageCallError::Append)?;
     Ok(format_step(
@@ -690,7 +697,7 @@ fn build_transition<S: StageDefinition>(
 /// the target that the call names, or why it names none. The caller holds the
 /// turn, so no other call of a stage writes meanwhile.
 async fn serve_step_call<S: StageDefinition>(
-    logs: &RunningLogs,
+    store: &EventStore,
     c: StageCall<S>,
     t: Result<CallTarget<S>, CallError>,
 ) -> Result<String, StageCallError> {
@@ -716,7 +723,7 @@ async fn serve_step_call<S: StageDefinition>(
     //    the step and the finish.
 
     // 1. find the run
-    let Some((u, unit)) = find_named_unit(logs, &c).await? else {
+    let Some((u, unit)) = find_named_unit(store, &c).await? else {
         return Err(missing_work_unit::<S>());
     };
     let (run, recorded) = find_run::<S>(&unit, u.number)?;
@@ -744,8 +751,9 @@ async fn serve_step_call<S: StageDefinition>(
         CallKind::Repeat => (current.content, recorded.with_frame),
         CallKind::Transition { .. } => {
             let (content, event) = build_transition(run, &c, a, &unit);
-            let files = read_artifacts(logs, &u, &unit, c.at).await?;
-            logs.append_work_unit(&u, event, origin_of(&c), files)
+            let files = read_artifacts(store, &u, &unit, c.at).await?;
+            store
+                .append_work_unit(&u, event, origin_of(&c), files)
                 .await
                 .map_err(StageCallError::Append)?;
             (content, false)
@@ -756,7 +764,7 @@ async fn serve_step_call<S: StageDefinition>(
     };
 
     // 4. finish the unit where its work is done
-    finish_work_unit_if_work_done(logs, &u, &content, &origin_of(&c))
+    finish_work_unit_if_work_done(store, &u, &content, &origin_of(&c))
         .await
         .map_err(StageCallError::Append)?;
     let frame = with_frame.then(|| frame_values(&c));
@@ -784,14 +792,14 @@ async fn serve_step_call<S: StageDefinition>(
 /// about the unit.
 #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
 pub async fn call_stage<S: StageDefinition>(
-    logs: &Arc<RunningLogs>,
+    store: &Arc<EventStore>,
     c: StageCall<S>,
 ) -> Result<String, StageCallError> {
     // The turn is asked for before the spawn, because two spawned tasks can
     // reach the mailbox in either order. The message is the sender of the
     // permit alone.
     let turn = request_reply(
-        &logs
+        &store
             .locked()
             .as_ref()
             .ok_or(StageCallError::Append(AppendError::Stopped))?
@@ -799,7 +807,7 @@ pub async fn call_stage<S: StageDefinition>(
         |reply| reply,
     )
     .map_err(StageCallError::Append)?;
-    let logs = Arc::clone(logs);
+    let store = Arc::clone(store);
     // The call has a task of its own, so it runs to its end also where this
     // caller leaves. If the call ended with its caller, an event could still
     // be on its way to the disk, and the next call would not see it. The
@@ -809,10 +817,10 @@ pub async fn call_stage<S: StageDefinition>(
             .await
             .map_err(|_| StageCallError::Append(AppendError::Stopped))?;
         match parse_target::<S>(&c.target) {
-            Ok(CallTarget::Start) => serve_stage_start(&logs, c).await,
+            Ok(CallTarget::Start) => serve_stage_start(&store, c).await,
             // The commands of the run belong below an error of the target,
             // so the error goes to where the run is found.
-            t => serve_step_call(&logs, c, t).await,
+            t => serve_step_call(&store, c, t).await,
         }
     });
     await_task(served).await

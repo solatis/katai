@@ -1,9 +1,9 @@
-# The rules of the running logs
+# The rules of the event store
 
 ## Check an event before you send it to the writer
 
 - Do every check of an event in the code that sends the append message, as
-  `RunningLogs::work_unit` in `src/running.rs` does when it refuses a
+  `EventStore::work_unit` in `src/event_store.rs` does when it refuses a
   damaged unit. Keep checks and other rules of the program out of the
   writer (`writer.rs`), and out of the write that a message carries, which
   is the append of `src/log.rs`. For example, code that must refuse an
@@ -24,7 +24,7 @@
   before it checks, as `call_stage` in `src/stage_calls.rs` does. A command
   needs no turn where a second copy of its one event does no harm.
 
-The comments of `src/running.rs`, `writer.rs`, `messages.rs`,
+The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
 `src/stage_calls.rs` and `src/stage_calls/queue.rs` describe what each does
 under this rule, so a change of the rule changes them too.
 

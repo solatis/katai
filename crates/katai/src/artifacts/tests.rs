@@ -1,6 +1,6 @@
 //! The tests of the errors of the collection, on real files in a temporary
-//! folder. `src/running/tests.rs` tests which files a collection returns
-//! and which copies the append writes.
+//! folder. `src/event_store/tests.rs` tests which files a collection
+//! returns and which copies the append writes.
 
 // Each row needs a right or a name that Windows does not have, so the test
 // and all that it uses are there on Unix alone.

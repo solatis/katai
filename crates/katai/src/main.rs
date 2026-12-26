@@ -2,12 +2,12 @@
 // the function that looks a setting up. Each such module carries a pair of
 // attributes that allows its dead code, and the reason in the pair says what
 // the module waits for. In two modules that are in use, only some items wait.
-// In `running`, which holds the event logs of a running server, that is the
-// function that lists the units. In `stage_calls`, whose queue the running
-// logs start, it is the function that calls a stage and the error of a call.
+// In `event_store`, which holds the event logs of a running server, that is
+// the function that lists the units. In `stage_calls`, whose queue the event
+// store starts, it is the function that calls a stage and the error of a call.
 // Each of them carries an attribute of its own that expects dead code outside
-// the tests, in `src/running.rs` and `src/stage_calls.rs`. When a command uses
-// the last waiting item under an `expect`, the compiler warns that the
+// the tests, in `src/event_store.rs` and `src/stage_calls.rs`. When a command
+// uses the last waiting item under an `expect`, the compiler warns that the
 // `expect` finds no dead code. Clippy's `-D warnings` then fails the build
 // until the attributes are removed.
 #[cfg_attr(
@@ -42,6 +42,7 @@ mod client;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod event;
+mod event_store;
 #[cfg_attr(
     not(test),
     expect(
@@ -61,7 +62,6 @@ mod log;
 #[cfg_attr(test, allow(dead_code))]
 mod plan_header;
 mod programs;
-mod running;
 mod server;
 mod session;
 #[cfg_attr(
@@ -161,8 +161,8 @@ struct Cli {
 /// The commands of katai.
 #[derive(Subcommand)]
 enum Command {
-    /// Runs the server in the foreground, until the user stops it, or until
-    /// a task of the running logs panics.
+    /// Runs the server in the foreground, until the user stops it, or until one
+    /// of its background tasks panics.
     Serve,
     /// Prints the server that this katai reaches: the address where it
     /// reached it, its katai version, the API prefix that the command spoke
@@ -329,7 +329,7 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     //    after `start` wrote `server.json`, so the record already exists
     //    when the user sees the line.
     // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a task
-    //    of the running logs, and print a line for each warning of the
+    //    of the event store, and print a line for each warning of the
     //    serving on stderr before its outcome. Only this step builds the
     //    runtime, so that the start does its file work without one. A `kill`
     //    or a closed console ends the process without this stop. The system

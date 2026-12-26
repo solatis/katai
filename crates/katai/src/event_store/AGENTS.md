@@ -1,4 +1,4 @@
-# crates/katai/src/running/
+# crates/katai/src/event_store/
 
 The two tasks of each log of a running server, the index of the units, and
 the messages between them.
@@ -10,4 +10,4 @@ the messages between them.
 | `projection.rs`      | The task that folds a log into its state                                              | Changing when the state is read from the disk or how a query is answered                        |
 | `work_unit_index.rs` | The task that keeps the summary of every unit                                         | Changing what a list of units is answered from, or how the units that a session holds are found |
 | `writer.rs`          | The task that writes one log                                                          | Changing how a line is written, synced or truncated                                             |
-| `tests.rs`           | The tests of the running logs                                                         | Testing appends, starts and lists of units, or a stop at one moment                             |
+| `tests.rs`           | The tests of the event store                                                          | Testing appends, starts and lists of units, or a stop at one moment                             |

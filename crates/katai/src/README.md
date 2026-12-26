@@ -2,8 +2,8 @@
 
 - Before you change the append of `log.rs`, what a call of a stage checks in
   `stage_calls.rs`, or which calls wait for each other in
-  `stage_calls/queue.rs`, read `running/README.md`. The log's writer runs the
-  append, and that file says where a check of an event goes and when a
+  `stage_calls/queue.rs`, read `event_store/README.md`. The log's writer runs
+  the append, and that file says where a check of an event goes and when a
   command waits for its turn before it checks.
 
 Each entry below departs from a rule of the standards, for the code that it
@@ -94,7 +94,7 @@ file on code, and `tests.md` is their file on tests.
     and a stop that failed beside a panic. A stop that failed without a
     panic has a test.
   - A start of a unit whose folder cannot be made, `start_work_unit` in
-    `running.rs`, fails with `AppendError::Claim` and starts no task.
+    `event_store.rs`, fails with `AppendError::Claim` and starts no task.
   - `make_folder` in `files.rs` fails below a plain file, with
     `FileError::Io` whose `doing` is `Operation::MakeFolder`.
   - `RunId::started_by` in `event/run.rs` gives no id for an event that
