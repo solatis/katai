@@ -9,7 +9,7 @@ use std::fmt;
 use askama::Template;
 
 use super::{
-    CallError, Need, NextCommand, NextOption, OptionValue, RecordedStepError, Refusal,
+    CallError, Need, NextCommand, NextCommandOption, OptionValue, RecordedStepError, Refusal,
     StageDefinition, StepContent, format_shell_option, render_text, target_name,
 };
 
@@ -76,7 +76,7 @@ fn format_frame<S: StageDefinition>(v: &FrameValues, work_unit_number: Option<u3
 /// shows its words, as `--choice <first|second|third>`, or its name, as
 /// `--start-at <start-at>`, and stands in square brackets where it is
 /// optional.
-fn format_option(o: &NextOption) -> String {
+fn format_option(o: &NextCommandOption) -> String {
     match &o.value {
         OptionValue::Filled(text) => format_shell_option(o.name, text),
         OptionValue::Unfilled(need) => {

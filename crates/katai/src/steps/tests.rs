@@ -16,11 +16,11 @@ use super::test_stage::{
     START_AT, ShowTemplate, TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
-    Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommandOption,
-    Context, CurrentStep, Destination, Need, NextCommand, NextOption, OptionValue,
-    OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
-    Source, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
-    StepNotBuiltTemplate, StepTexts, StepTransition, Target, Token, answer_call, call_state,
+    Answer, Arrival, AskingRulesTemplate, CallError, CallNotOfferedTemplate, CommaFree, Context,
+    CurrentStep, Destination, FilledBy, Need, NextCommand, NextCommandOption, OptionDeclaration,
+    OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal,
+    RunState, Slug, StageDefinition, StateKey, StateScope, StepContent, StepDefinition,
+    StepNotBuiltTemplate, StepTexts, StepTransition, Target, answer_call, call_state,
     commands_to_itself, content, format_missing_setting, parse_call, parse_run_state, parse_target,
     render_text,
 };
@@ -96,7 +96,7 @@ fn paired_draws<T: Clone>(
 /// Returns a value per work item that holds the pairs of `paired_draws`. Where
 /// a slug comes twice in `work_items`, its later pair replaces the earlier
 /// one, as it does in a map that collects the pairs.
-fn per_work_item<T: Token>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkItem<T> {
+fn per_work_item<T: CommaFree>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkItem<T> {
     paired_draws(work_items, draws).fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v))
 }
 
@@ -115,7 +115,7 @@ impl TextSerializable for Assignment {
     }
 }
 
-impl Token for Assignment {}
+impl CommaFree for Assignment {}
 
 /// Returns the options of a call, each a name and the text of its value.
 fn call(options: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -189,8 +189,8 @@ fn state_at(work_item: &str, choices: &str, last_shown: &str) -> RunState {
 }
 
 /// Returns an option that the transition filled with `text`.
-fn filled(name: &'static str, text: &str) -> NextOption {
-    NextOption {
+fn filled(name: &'static str, text: &str) -> NextCommandOption {
+    NextCommandOption {
         name,
         value: OptionValue::Filled(text.to_owned()),
         allowed_words: Vec::new(),
@@ -201,7 +201,7 @@ fn filled(name: &'static str, text: &str) -> NextOption {
 fn command(
     label: &'static str,
     target: Target<TestStage>,
-    options: Vec<NextOption>,
+    options: Vec<NextCommandOption>,
 ) -> NextCommand<TestStage> {
     NextCommand {
         label,
@@ -268,7 +268,7 @@ fn expected_list_commands(repo: &RepoState, run: &GivenRun) -> Vec<NextCommand<T
     if repo.work_items.len() > 1 {
         // The command requires the work item that the owner picked, although
         // `start` also takes a call without one.
-        let mut options = vec![NextOption {
+        let mut options = vec![NextCommandOption {
             name: "start-at",
             value: OptionValue::Unfilled(Need::Required),
             allowed_words: Vec::new(),
@@ -297,7 +297,7 @@ fn expected_ask(
     if has_milestone_order {
         // The command requires the choice and lists the words of `Choice`,
         // although `Work` takes the choice as optional.
-        let choice = NextOption {
+        let choice = NextCommandOption {
             name: "choice",
             value: OptionValue::Unfilled(Need::Required),
             allowed_words: vec!["first", "second", "third"],
@@ -955,7 +955,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         Target::Step(TestStep::Show),
         vec![
             filled("work-item", "a"),
-            NextOption {
+            NextCommandOption {
                 name: "approved",
                 value: OptionValue::Unfilled(Need::Optional),
                 allowed_words: Vec::new(),
@@ -1371,14 +1371,14 @@ const WORD_AS_SLUG: StateKey<Slug> = StateKey::for_run("word");
 const BROKEN_STATE_KEYS: &[&UntypedKey<StateScope>] =
     &[WORD.untyped_key(), WORD_AS_SLUG.untyped_key()];
 
-const WORD_OPTIONS: &[CommandOption] = &[CommandOption {
+const WORD_OPTIONS: &[OptionDeclaration] = &[OptionDeclaration {
     key: WORD.untyped_key(),
-    source: Source::Transition,
+    filled_by: FilledBy::Transition,
 }];
 
-const WORD_FROM_AGENT_OPTIONS: &[CommandOption] = &[CommandOption {
+const WORD_FROM_AGENT_OPTIONS: &[OptionDeclaration] = &[OptionDeclaration {
     key: WORD.untyped_key(),
-    source: Source::Agent(Need::Optional),
+    filled_by: FilledBy::Agent(Need::Optional),
 }];
 
 const WORD_PARAMS: &[Parameter] = &[Parameter {
@@ -1391,7 +1391,7 @@ const WORD_PARAMS: &[Parameter] = &[Parameter {
 fn broken_transition(
     label: &'static str,
     to: Destination<BrokenStage>,
-    options: &'static [CommandOption],
+    options: &'static [OptionDeclaration],
 ) -> StepTransition<BrokenStage> {
     StepTransition {
         label,
@@ -1485,7 +1485,7 @@ fn to_told_apart_definition() -> StepDefinition<BrokenStage> {
 fn broken_definition(
     name: &'static str,
     to: Option<BrokenStep>,
-    options: &'static [CommandOption],
+    options: &'static [OptionDeclaration],
     guard: Option<fn(&Context<BrokenStage>) -> bool>,
 ) -> StepDefinition<BrokenStage> {
     StepDefinition {
@@ -2038,7 +2038,7 @@ proptest! {
 
 /// Draws a value per work item for up to three work items, each value from
 /// `value`.
-fn drawn_per_work_item<T: Token>(
+fn drawn_per_work_item<T: CommaFree>(
     value: impl Strategy<Value = T>,
 ) -> impl Strategy<Value = PerWorkItem<T>> {
     prop::collection::btree_map(drawn_slug(), value, 0..=3).prop_map(|m| {

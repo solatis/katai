@@ -14,10 +14,10 @@
 use askama::Template;
 
 use super::{
-    CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState,
-    SharedRules, Slug, Source, StageDefinition, StateKey, StateScope, StepDefinition, StepTexts,
-    StepTransition, Target, Token, WorkUnitUpdate, format_current_stage, format_missing_setting,
-    render_text, step_named,
+    CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration, Parameter, PerWorkItem,
+    Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey, StateScope, StepDefinition,
+    StepTexts, StepTransition, Target, WorkUnitUpdate, format_current_stage,
+    format_missing_setting, render_text, step_named,
 };
 use crate::adapter::Capability;
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
@@ -49,7 +49,7 @@ impl WordEnum for Choice {
     }
 }
 
-impl Token for Choice {}
+impl CommaFree for Choice {}
 
 /// What the test stage read for a call: the work items in landing order,
 /// which is the order in which a run works on them, the owner's selection of
@@ -210,41 +210,41 @@ const WORK_PARAMS: &[Parameter] = &[
 
 // The options that each transition's command shows.
 
-const WORK_ITEM_OPTIONS: &[CommandOption] = &[CommandOption {
+const WORK_ITEM_OPTIONS: &[OptionDeclaration] = &[OptionDeclaration {
     key: WORK_ITEM.untyped_key(),
-    source: Source::Transition,
+    filled_by: FilledBy::Transition,
 }];
 
-const WORK_ITEM_AND_APPROVED_OPTIONS: &[CommandOption] = &[
-    CommandOption {
+const WORK_ITEM_AND_APPROVED_OPTIONS: &[OptionDeclaration] = &[
+    OptionDeclaration {
         key: WORK_ITEM.untyped_key(),
-        source: Source::Transition,
+        filled_by: FilledBy::Transition,
     },
-    CommandOption {
+    OptionDeclaration {
         key: APPROVED.untyped_key(),
-        source: Source::Transition,
+        filled_by: FilledBy::Transition,
     },
 ];
 
-const CHOICE_OPTIONS: &[CommandOption] = &[
-    CommandOption {
+const CHOICE_OPTIONS: &[OptionDeclaration] = &[
+    OptionDeclaration {
         key: WORK_ITEM.untyped_key(),
-        source: Source::Transition,
+        filled_by: FilledBy::Transition,
     },
-    CommandOption {
+    OptionDeclaration {
         key: CHOICE.untyped_key(),
-        source: Source::Agent(Need::Required),
+        filled_by: FilledBy::Agent(Need::Required),
     },
 ];
 
-const START_AT_OPTIONS: &[CommandOption] = &[
-    CommandOption {
+const START_AT_OPTIONS: &[OptionDeclaration] = &[
+    OptionDeclaration {
         key: START_AT.untyped_key(),
-        source: Source::Agent(Need::Required),
+        filled_by: FilledBy::Agent(Need::Required),
     },
-    CommandOption {
+    OptionDeclaration {
         key: SELECTION.untyped_key(),
-        source: Source::Transition,
+        filled_by: FilledBy::Transition,
     },
 ];
 

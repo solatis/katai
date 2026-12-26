@@ -52,9 +52,9 @@ pub(crate) mod tests;
 /// listed word. `PerWorkItem` joins the texts of its values with commas and
 /// splits them there again. A text may contain `=`, because each pair splits
 /// at its first `=` and a slug has none.
-pub trait Token: TextSerializable {}
+pub trait CommaFree: TextSerializable {}
 
-impl Token for Slug {}
+impl CommaFree for Slug {}
 
 /// A value of the run state that keeps one value per work item, under the
 /// slug of the work item (ADR-10). Its text is `<slug>=<value>` per work
@@ -83,7 +83,7 @@ impl<T> PerWorkItem<T> {
     }
 }
 
-impl<T: Token> TextSerializable for PerWorkItem<T> {
+impl<T: CommaFree> TextSerializable for PerWorkItem<T> {
     fn parse(text: &str) -> Option<Self> {
         let mut values = BTreeMap::new();
         if text.is_empty() {
@@ -233,7 +233,7 @@ pub struct Parameter {
 
 /// Who fills an option that a transition's command shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
+pub enum FilledBy {
     /// The transition fills the option from its values, which its function
     /// `values` returns. A command whose transition has no value for the
     /// option leaves it out, as a command that reports no approved work
@@ -247,9 +247,9 @@ pub enum Source {
 }
 
 /// One option that a transition's command shows, and who fills it.
-pub struct CommandOption {
+pub struct OptionDeclaration {
     pub key: &'static UntypedKey<StateScope>,
-    pub source: Source,
+    pub filled_by: FilledBy,
 }
 
 /// Why what a session's call sent is wrong. The step engine finds every case but
@@ -513,7 +513,7 @@ pub enum Destination<S: StageDefinition> {
 pub struct StepTransition<S: StageDefinition> {
     pub label: &'static str,
     pub to: Destination<S>,
-    pub options: &'static [CommandOption],
+    pub options: &'static [OptionDeclaration],
     pub values: fn(&Context<S>) -> Option<RunState>,
 }
 
@@ -975,7 +975,7 @@ pub enum OptionValue {
 /// that the agent picks from, which are empty for a type without listed
 /// words.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NextOption {
+pub struct NextCommandOption {
     pub name: &'static str,
     pub value: OptionValue,
     pub allowed_words: Vec<&'static str>,
@@ -991,25 +991,25 @@ fn fill_options<S: StageDefinition>(
     t: &StepTransition<S>,
     params: &[Parameter],
     values: &RunState,
-) -> Vec<NextOption> {
+) -> Vec<NextCommandOption> {
     let mut options = Vec::new();
     // Only the options that the command shows are checked. A command that
     // leaves out an option its target requires fails at the next call, in
     // `parse_call`.
-    for command_option in t.options {
+    for declaration in t.options {
         assert!(
-            params.iter().any(|p| p.key.name == command_option.key.name),
+            params.iter().any(|p| p.key.name == declaration.key.name),
             "the transition `{}` of the stage `{}` shows `--{}`, which its target does not accept",
             t.label,
             S::NAME,
-            command_option.key.name
+            declaration.key.name
         );
-        let value = match command_option.source {
-            Source::Agent(need) => OptionValue::Unfilled(need),
+        let value = match declaration.filled_by {
+            FilledBy::Agent(need) => OptionValue::Unfilled(need),
             // Only the transition's values fill the option. A value that an
             // earlier call left in the run stays out, because a call of a
             // step sees it in the run and `start` drops it.
-            Source::Transition => match values.text_of(command_option.key.name) {
+            FilledBy::Transition => match values.text_of(declaration.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 // An option that the transition's values hold nothing for is
                 // left out, so the agent never fills a value that only the
@@ -1017,10 +1017,10 @@ fn fill_options<S: StageDefinition>(
                 None => continue,
             },
         };
-        options.push(NextOption {
-            name: command_option.key.name,
+        options.push(NextCommandOption {
+            name: declaration.key.name,
             value,
-            allowed_words: (command_option.key.allowed_words)(),
+            allowed_words: (declaration.key.allowed_words)(),
         });
     }
     options
@@ -1032,7 +1032,7 @@ fn fill_options<S: StageDefinition>(
 pub struct NextCommand<S: StageDefinition> {
     pub label: &'static str,
     pub target: Target<S>,
-    pub options: Vec<NextOption>,
+    pub options: Vec<NextCommandOption>,
 }
 
 /// Returns the name and the text of each option that command `c` filled.
