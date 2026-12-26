@@ -92,7 +92,7 @@ builds where everything stands from them
 - **The last step of finished work also finishes the unit and ends its
   runs**, because no stage starts there any more. The owner picked "The merge
   writes an event of its own" (owner, 2026-12-26). The program writes it where
-  a call prints a step that offers no command, the unit has a work item and it
+  a call prints a step that offers no command, the unit has a brief and it
   waits for no stage. It asks that of every stage and names none. The finish is
   written before the end of the runs. A crash between the two leaves the run
   open, so the last call run again finds the run and ends it.
@@ -168,7 +168,8 @@ builds where everything stands from them
   ([0022](0022-a-unit-is-held-by-one-session.md)).
 - **Where the recorded step of a run cannot be read back**, as after an update
   that renamed a value, a call of a step is an error that names the `start` of
-  the stage. That `start` drops the recorded values, so it repairs the run.
+  the stage. That `start` drops the recorded values, so it repairs the run. In
+  the unit of `setup` typed alone it is refused, as above.
 
 ### The headers
 

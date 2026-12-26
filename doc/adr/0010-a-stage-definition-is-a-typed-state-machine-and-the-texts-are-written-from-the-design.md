@@ -106,7 +106,8 @@ names in record
      step can have a transition to itself, as a review that leads to the next
      review, so a lost answer would count as a second review if the commands
      came first. A second review with exactly the options of the first counts
-     as a repeat too.
+     as a repeat too. So the command of such a transition carries an option
+     whose value differs on each pass, such as the milestone that was closed.
   2. The call matches a command that the run offers. It takes that transition
      and writes an event.
   3. The last call was a `start`, and the call names the step with the options
