@@ -30,7 +30,7 @@ use crate::event::{
 #[cfg(unix)]
 use crate::folders::sync_folder;
 use crate::folders::{
-    FoldersError, ResolvedPath, make_folder, parent_folder, read_from, write_atomic,
+    FoldersError, ResolvedPath, make_folder, parent_folder, read_from_offset, write_atomic,
 };
 
 #[cfg(test)]
@@ -246,7 +246,7 @@ pub fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile
 /// Fails with `Folders` where the file cannot be read, and with
 /// `UnreadableLine`, whose line counts from the start of the file, where a
 /// whole line cannot be read.
-pub fn read_after<L: Log>(
+pub fn read_events_after<L: Log>(
     path: &Path,
     log: &L,
     offset: u64,
@@ -263,7 +263,7 @@ pub fn read_after<L: Log>(
     //    it once its line feed is there.
 
     // 1. read from the offset
-    let found = read_from(path, offset).map_err(LogError::Folders)?;
+    let found = read_from_offset(path, offset).map_err(LogError::Folders)?;
     let bytes = found.as_deref().unwrap_or_default();
 
     // 2. split and read the whole lines

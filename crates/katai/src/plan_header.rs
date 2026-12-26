@@ -236,7 +236,7 @@ impl Error for PlanReadError {
 /// Reads the header of the plan at `file`. Fails with each case of
 /// `PlanReadError`.
 pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
-    let bytes = folders::read_from(file, folders::FROM_THE_START)
+    let bytes = folders::read_file(file)
         .map_err(PlanReadError::Unreadable)?
         .ok_or_else(|| PlanReadError::MissingFile {
             file: file.to_path_buf(),

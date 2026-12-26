@@ -17,8 +17,8 @@ use serde::de::DeserializeOwned;
 
 use crate::event::AgentSession;
 use crate::folders::{
-    FROM_THE_START, FoldersError, KataiPaths, canonical_or_given, lock_file_path,
-    paths_eq_ignore_case, read_from, server_record_path, try_lock,
+    FoldersError, KataiPaths, canonical_or_given, lock_file_path, paths_eq_ignore_case, read_file,
+    server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
@@ -286,7 +286,7 @@ fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result
 /// where it is no record.
 fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
     let path = server_record_path(data_folder);
-    let Some(bytes) = read_from(&path, FROM_THE_START).map_err(ClientError::Folders)? else {
+    let Some(bytes) = read_file(&path).map_err(ClientError::Folders)? else {
         return Ok(None);
     };
     serde_json::from_slice(&bytes)

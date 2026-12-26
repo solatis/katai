@@ -31,7 +31,8 @@ use crate::folders::{
     work_unit_log_path, work_units_folder,
 };
 use crate::log::{
-    EventBatch, LogError, MissingFile, OpenLog, Truncation, missing_files, open_log, read_after,
+    EventBatch, LogError, MissingFile, OpenLog, Truncation, missing_files, open_log,
+    read_events_after,
 };
 use crate::slug::Slug;
 
@@ -594,7 +595,7 @@ pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpRe
     // The events are applied only once the whole read succeeded, so a log
     // with a line that cannot be read changes nothing in the state, and its
     // cursor stays where it was.
-    match read_after(&c.path, &c.log, c.offset, c.line_count) {
+    match read_events_after(&c.path, &c.log, c.offset, c.line_count) {
         Ok(lines) => {
             let (s, moved) = apply_lines(s, c, &lines);
             (s, Ok(moved))
@@ -669,12 +670,12 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
 /// Reads the lines of the log of `c` after its offset, as `catch_up` does,
 /// and looks whether each file that an event of the lines names is there.
 /// `c` has applied no line, so the one read holds every event of the log.
-/// Returns the lines and each file that is gone. Fails as `read_after`
+/// Returns the lines and each file that is gone. Fails as `read_events_after`
 /// does.
 fn read_with_missing_files<L: Log>(
     c: &LogCursor<L>,
 ) -> Result<(EventBatch, Vec<MissingFileInLog>), LogError> {
-    let lines = read_after(&c.path, &c.log, c.offset, c.line_count)?;
+    let lines = read_events_after(&c.path, &c.log, c.offset, c.line_count)?;
     let missing = missing_at(
         &c.path,
         missing_files(parent_folder(&c.path), &lines.events),

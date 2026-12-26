@@ -61,7 +61,7 @@ fn read_and_open<L: Log>(
     path: &Path,
     log: L,
 ) -> Result<(EventBatch, OpenLog<L>, Option<Truncation>), LogError> {
-    let read = read_after(path, &log, 0, 0)?;
+    let read = read_events_after(path, &log, 0, 0)?;
     let (open, truncation) = open_log(path, log, read.offset)?;
     Ok((read, open, truncation))
 }
@@ -88,8 +88,8 @@ fn read_any(
     lines_before: usize,
 ) -> Result<EventBatch, LogError> {
     match log {
-        AnyLog::Root(l) => read_after(path, l, offset, lines_before),
-        AnyLog::WorkUnit(l) => read_after(path, l, offset, lines_before),
+        AnyLog::Root(l) => read_events_after(path, l, offset, lines_before),
+        AnyLog::WorkUnit(l) => read_events_after(path, l, offset, lines_before),
     }
 }
 
@@ -199,7 +199,7 @@ fn missing_files_names_a_file_that_is_gone_on_disk() {
     let (tmp, u) = a_claimed_work_unit();
     let path = work_unit_log_path(tmp.path(), &u);
     copy_fixture("missing-file.jsonl", &path);
-    let r = read_after(&path, &WorkUnitLog(u), 0, 0).unwrap();
+    let r = read_events_after(&path, &WorkUnitLog(u), 0, 0).unwrap();
     assert_eq!(r.events.len(), 1);
     assert_eq!(
         missing_files(parent_folder(&path), &r.events),

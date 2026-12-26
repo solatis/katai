@@ -833,13 +833,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     Ok(())
 }
 
-/// The byte offset at the start of a file, from which `read_from` reads the
-/// whole file.
-pub const FROM_THE_START: u64 = 0;
-
 /// Reads the file at `path` from the byte `offset` to its end, or returns
 /// `None` where no file is there. Fails with `Unreadable`.
-pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
+pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader of a file that katai wrote sees the old file or the new one
     // (ADR-25).
@@ -852,6 +848,12 @@ pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersErr
     let mut bytes = Vec::new();
     f.read_to_end(&mut bytes).map_err(unreadable(path))?;
     Ok(Some(bytes))
+}
+
+/// Reads the whole file at `path`, or returns `None` where no file is there.
+/// Fails with `Unreadable`.
+pub fn read_file(path: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
+    read_from_offset(path, 0)
 }
 
 /// The suffix of a lock file's name, as `config.yaml.lock` beside
@@ -948,7 +950,7 @@ pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FoldersError> {
     let lock = HeldLock { _file: f };
 
     // 2. read under the lock
-    let bytes = read_from(path, FROM_THE_START)?;
+    let bytes = read_file(path)?;
     Ok(LockedFile {
         path: path.to_path_buf(),
         lock,

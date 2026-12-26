@@ -947,8 +947,7 @@ pub fn read_settings_file<T>(
     let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock. katai replaces the file by a rename, and an
     // editor that writes the file takes no lock of katai's.
-    let bytes =
-        folders::read_from(&path, folders::FROM_THE_START).map_err(SettingsFileError::Folders)?;
+    let bytes = folders::read_file(&path).map_err(SettingsFileError::Folders)?;
     decode_utf8(bytes.as_deref())
         .and_then(parse)
         .map_err(|error| SettingsFileError::Parse {
