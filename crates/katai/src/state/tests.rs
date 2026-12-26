@@ -518,8 +518,8 @@ const HOLDERS: [(&str, &str); 3] = [("claude-code", "a"), ("claude-code", "b"), 
 
 /// Draws an event by which one of `HOLDERS` takes the unit or lets go of it,
 /// with the key of that session. The event gets its key from
-/// `AgentSession::key`, and the key beside it is written without that
-/// function.
+/// `AgentSession::key`, and the key beside it is made without that function,
+/// so a test that compares the two fails where the function gives a wrong key.
 fn drawn_holder_event() -> impl Strategy<Value = (Event, SessionKey)> {
     (prop::sample::select(HOLDERS.to_vec()), any::<bool>()).prop_map(
         |((name, session), acquires)| {
@@ -622,6 +622,9 @@ proptest! {
             })
             .map(|s| recorded_of(&u, s.into()))
             .collect();
+        // Both places count in the list of the steps alone, so the end goes in
+        // before the starts, which would move it. At least one step stands
+        // between the start and the end of the second run.
         let opens_at = opens.index(events.len());
         let ends_at = opens_at + 1 + ends.index(events.len() - opens_at);
         let ended = RunEnded { run: ids[1], stage: RUN_STAGES[0].to_owned() };
@@ -680,6 +683,9 @@ proptest! {
                     // without a status, has no earlier status.
                     let earlier = unit.work_items.iter().find(|b| b.slug == w.slug);
                     let earlier = earlier.map_or(&[][..], |b| &b.statuses);
+                    // The comparison with the list already pinned the latest
+                    // status. This one pins that the earlier statuses stay and
+                    // that a new one has the time of its event.
                     check_statuses(earlier, &w.statuses, latest_status(&w.statuses), at)?;
                 }
             } else {
