@@ -10,20 +10,24 @@
 //! the writer never does. The request answers once the projection folded past
 //! its event, so the event reaches the state from the disk first (ADR-5).
 //!
-//! Two more tasks belong to no log. The unit starter makes each new unit's
+//! Three more tasks belong to no log. The unit starter makes each new unit's
 //! log, starts the unit's two tasks and appends its first event, one unit at a
-//! time. The index keeps the `WorkUnitSummary` of every unit and answers the
-//! lists of units. The unit's projection sends the summary after each fold. A
-//! damaged unit, whose log the start could not load, has no tasks, so the
-//! index holds its error from the start on. An append reaches only a unit
-//! whose tasks run.
+//! time. The queue of the stage calls gives each call of a stage its turn, one
+//! call at a time, and the call itself runs in a task of its own. The index
+//! keeps the `WorkUnitSummary` of every unit and answers the lists of units.
+//! The unit's projection sends the summary after each fold. A damaged unit,
+//! whose log the start could not load, has no tasks, so the index holds its
+//! error from the start on. An append reaches only a unit whose tasks run.
 //!
 //! The stop closes every mailbox. Each writer then ends after the messages
 //! before the close, each projection once it has read past the writer's last
-//! publish, and the index after the last projection of a unit.
+//! publish, and the index after the last projection of a unit. The queue ends
+//! after the last call of a stage, whose next write fails.
 
 pub mod messages;
 mod projection;
+mod stage_call_queue;
+pub mod stage_calls;
 mod work_unit_index;
 mod writer;
 
@@ -31,7 +35,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::{
@@ -41,15 +45,16 @@ use crate::event::{
 use crate::folders::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, LogError, OpenLog, Origin};
 use crate::state::{
-    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnitSummary,
-    claim_work_unit, open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
+    WorkUnitSummary, claim_work_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, OnFoldFn, PanicGuard, ProjectionChannels, ProjectionStatus,
-    QueryMessage, StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage, WriteFn,
-    WriterChannels, query, request_reply, run_blocking,
+    QueryMessage, StageCallPermit, StartWorkUnitMessage, TruncateFailed, WorkUnitIndexMessage,
+    WriteFn, WriterChannels, query, request_reply, run_blocking,
 };
 use projection::run_projection;
+use stage_call_queue::run_stage_call_queue;
 use work_unit_index::run_work_unit_index;
 use writer::run_writer;
 
@@ -67,8 +72,8 @@ struct LogHandle<L: Folds> {
 }
 
 /// The handles of the root log and of every unit, the mailboxes of the unit
-/// starter and of the index of the units, and every task, which `close` takes
-/// out together.
+/// starter, of the index of the units and of the queue of the stage calls, and
+/// every task, which `close` takes out together.
 struct ServerTasks {
     root_log: LogHandle<RootLog>,
     /// Each unit that the start loaded or the unit starter made, with the
@@ -79,6 +84,8 @@ struct ServerTasks {
     work_units: BTreeMap<WorkUnitKey, Result<LogHandle<WorkUnitLog>, Arc<LogError>>>,
     work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     work_unit_index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
+    /// Takes the sender on which a call of a stage gets its turn.
+    stage_calls: mpsc::UnboundedSender<oneshot::Sender<StageCallPermit>>,
     tasks: JoinSet<Option<TruncateFailed>>,
 }
 
@@ -167,8 +174,9 @@ fn index_updater(
 
 /// Starts the writer task and the projection task of each log of `l`
 /// through `start_log_tasks`, the index of the units with what `l` holds of
-/// them, and the unit starter, and returns the running logs of `data_folder`
-/// and the receiver of the notice that a task panicked.
+/// them, the queue of the stage calls and the unit starter. It returns the
+/// running logs of `data_folder` and the receiver of the notice that a task
+/// panicked.
 pub fn start_running(
     l: LoadedLogs,
     data_folder: PathBuf,
@@ -180,8 +188,8 @@ pub fn start_running(
     //    complete.
     // 2. We start the two tasks of each log. The projection of a unit
     //    reports to the index.
-    // 3. We build the running logs and start the unit starter last, because
-    //    it holds them.
+    // 3. We start the queue of the stage calls, build the running logs with
+    //    its mailbox, and start the unit starter last, because it holds them.
     let (panicked, notices) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
@@ -224,7 +232,12 @@ pub fn start_running(
         work_units.insert(u, handle);
     }
 
-    // 3. build the running logs and start the unit starter
+    // 3. start the queue, build the running logs and start the unit starter
+    let (stage_calls, stage_calls_received) = mpsc::unbounded_channel();
+    tasks.spawn(run_stage_call_queue(
+        stage_calls_received,
+        PanicGuard(panicked.clone()),
+    ));
     let logs = Arc::new(RunningLogs {
         data_folder,
         logs: Mutex::new(Some(ServerTasks {
@@ -232,6 +245,7 @@ pub fn start_running(
             work_units,
             work_unit_starts,
             work_unit_index,
+            stage_calls,
             tasks,
         })),
         panicked,
@@ -327,9 +341,9 @@ impl RunningLogs {
     /// with the others.
     fn locked(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
-        // message to the unit starter or to the index, and spawns tasks on
-        // the runtime that it runs on. None of that panics, so a poisoned
-        // lock holds handles that are whole.
+        // message to the unit starter, the index or the queue, and spawns
+        // tasks on the runtime that it runs on. None of that panics, so a
+        // poisoned lock holds handles that are whole.
         self.logs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -400,10 +414,6 @@ impl RunningLogs {
     /// `Read` or `Stopped`, as `append_root` does. After `Read` or
     /// `Stopped` the event may be on the disk all the same. The repository
     /// is then found after the next append, or after a restart of the server.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no route or command records a repository yet")
-    )]
     pub async fn find_or_record_repository(
         &self,
         c: &MainCheckoutPath,
@@ -425,6 +435,20 @@ impl RunningLogs {
         // An append returns only once the state has folded its event, so the
         // state holds a repository at `c`.
         Ok(recorded.expect("the state holds the checkout that was just recorded"))
+    }
+
+    /// Returns the state of the unit `u`. Fails with `UnknownWorkUnit` where the
+    /// server runs no such unit, or its log holds no event that starts it, with
+    /// `WorkUnitDamaged` for a damaged unit, and with `Stopped` after the close.
+    async fn find_work_unit(&self, u: &WorkUnitKey) -> Result<WorkUnit, AppendError> {
+        // The query needs the projection's mailbox alone, as in
+        // `find_repository`.
+        let queries = self.work_unit(u)?.queries;
+        query(&queries, WorkUnitQuery::Started)
+            .await?
+            .ok_or_else(|| AppendError::UnknownWorkUnit {
+                work_unit: u.clone(),
+            })
     }
 
     /// Records the event `k` of the unit `u`, with the files that it names,
@@ -521,10 +545,6 @@ impl RunningLogs {
     /// unit's tasks while the server runs. A later append to the unit finds
     /// its tasks, and a restart finds the unit in its log. Fails as
     /// `serve_work_unit_start` does.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no route or command starts a unit yet")
-    )]
     pub async fn start_work_unit(
         &self,
         repository: &str,
@@ -579,8 +599,9 @@ impl RunningLogs {
 
     /// Takes every handle out of the running logs and returns the set of
     /// every task. A log's two mailboxes each close once no request holds a
-    /// handle of them. The unit starter's mailbox closes at once, and that of
-    /// the index once every projection of a unit ended.
+    /// handle of them. The mailboxes of the unit starter and of the queue of the
+    /// stage calls close at once, and that of the index once every projection of
+    /// a unit ended.
     pub fn close(&self) -> JoinSet<Option<TruncateFailed>> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }

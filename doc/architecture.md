@@ -121,10 +121,11 @@ The files below `<data>` are laid out the same on each system.
   projection, which reads the log's events from its file into the state,
   from the first line at the start and from where it stopped after each
   append. While the server runs, a projection task owns each log's state,
-  and a writer task writes the log. Two more tasks belong to no log. The
+  and a writer task writes the log. Three more tasks belong to no log. The
   unit starter makes the log of each new unit and starts the log's two
   tasks. The index keeps a summary of every unit and answers the lists of
-  units
+  units. The queue of the stage calls lets one call of a stage run at a
+  time
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)).
   There is one log per unit, which lies in the folder of the unit beside its
   artifacts. There is no database

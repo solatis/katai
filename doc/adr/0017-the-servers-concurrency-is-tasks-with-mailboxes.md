@@ -70,10 +70,10 @@ And of 2026-12-16:
   channel is the sentinel.
 - **A task of the logs that panics stops the server.** These tasks are
   the writer and the projection of each log, which "The logs" describes, the
-  index of the units, which keeps a summary of each unit for the lists, and
-  the unit starter. All but the unit starter own state. The server reports
-  every such panic from the tasks' join errors. A panic in a request ends
-  that request alone.
+  index of the units, which keeps a summary of each unit for the lists, the
+  unit starter and the queue of the stage calls. All but the last two own
+  state. The server reports every such panic from the tasks' join errors. A
+  panic in a request, or in a call of a stage, ends that one alone.
 
 ### The logs
 
@@ -92,8 +92,8 @@ log's state (owner, 2026-12-16: "Yes, this design").
   done _before_ the message is sent to the writer"). The write that a
   message carries is the log's own append. That append does make one check
   of its own: it never writes a file over one that is already there. Two
-  requests can pass one check at the same moment. The first command that this would harm brings its own way to run its checks one at a
-  time before the writer.
+  requests can pass one check at the same moment. A command that this would
+  harm waits for its turn before it checks, as the calls of the stages do.
 - **The projection reads after each publish.** It folds the new lines in
   one blocking call, and publishes its status: the offset that it folded
   to, and the error of its last read (owner, 2026-12-16).
@@ -110,6 +110,15 @@ log's state (owner, 2026-12-16: "Yes, this design").
 - **Starts run one at a time**, because a claim makes and syncs the
   folders above a repository's first unit, and a second claim at the same
   moment would find them made and not yet synced.
+- **One task, the queue of the stage calls, gives each call of a stage its
+  turn, one call at a time.** A call checks the state and then writes what it
+  checked, in several events. Without turns, two starts of one stage in one
+  unit would both find no run and both begin one. The task hands a permit to
+  the next call and waits until that call drops it.
+- **Each call of a stage runs in a task of its own**, and not in the queue's
+  task or in the request. A panic of a call then ends that call alone, and
+  the next one gets its turn. A call whose request is gone still writes all
+  of its events, unless the server stops.
 - **No task loads a log while the server runs.** An append reaches a unit
   that the server's start loaded or that the unit starter made, and is
   refused for any other.
@@ -183,8 +192,11 @@ that started last among those that have not ended.
   It ruled out that two requests pass one check. Rejected by the owner
   (2026-12-23), because it puts the rules of the program into the task that
   writes the file.
-- A task in front of each writer that checks one request at a time. Left
-  for the first command that needs it (owner, 2026-12-24).
+- A task in front of each writer that checks one request at a time. The owner
+  left it for the first command that needs it (2026-12-24), which is the
+  start of a stage. Rejected by the session that wrote the record: a start
+  writes into more than one log, and a task in front of one of them cannot
+  keep another call out of the others.
 
 ## Consequences
 
@@ -193,12 +205,13 @@ that started last among those that have not ended.
   An append with its sync takes 4.4 ms (this Mac, release build,
   2026-12-16).
 - A query waits behind a fold that runs.
-- Each log has two tasks, and the server has one index task and one unit
-  starter, for the life of the server.
+- Each log has two tasks, and the server has one index task, one unit starter
+  and one queue of the stage calls, for the life of the server.
 - Each fold of a unit's log copies one summary into the index.
-- A list shows only the unfinished run that started last. A unit can have
-  two, because a crash left one. When work goes on in the older one, the
-  list still shows the newer one until that ends.
+- A list shows only the unfinished run that started last. A unit has
+  two while `setup` runs for another stage, and the list then shows `setup`.
+  When work goes on in the older one, the list still shows the newer one
+  until that ends.
 - Every write to one log waits behind the one before it, and a request
   waits for the fold of its own event.
 - A mailbox has no bound, by the owner's rule that clients behave.
@@ -210,6 +223,8 @@ that started last among those that have not ended.
   that time leaves the line without a warning, and the next start reads it.
 - A start of a unit waits behind the start before it, with the sync of
   that start's first event.
+- A call of a stage waits behind every call before it, also behind one in
+  another unit, with the sync of each event that those calls write.
 - A start of a unit that fails after its claim leaves the claimed folder.
   Where it failed before the unit's tasks started, the folder takes no
   append. The next start of the server reports the folder where it holds

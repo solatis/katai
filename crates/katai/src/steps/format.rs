@@ -208,6 +208,12 @@ struct MissingOptionTemplate<'a> {
     option: &'a str,
 }
 
+#[derive(Template)]
+#[template(path = "shared/errors/missing-work-unit.md")]
+struct MissingWorkUnitTemplate<'a> {
+    stage: &'a str,
+}
+
 /// The text for an option without listed words.
 #[derive(Template)]
 #[template(path = "shared/errors/invalid-value.md")]
@@ -248,6 +254,7 @@ pub fn format_call_error<S: StageDefinition>(
             render_text(&DuplicateOptionTemplate { option, value })
         }
         CallError::MissingOption { option } => render_text(&MissingOptionTemplate { option }),
+        CallError::MissingWorkUnit { stage } => render_text(&MissingWorkUnitTemplate { stage }),
         // A template holds no condition, so an option with listed words has a
         // text of its own (ADR-27).
         CallError::InvalidValue {

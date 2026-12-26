@@ -839,9 +839,9 @@ pub async fn run(
     //    standard library only in non-blocking mode.
     // 2. We start the tasks of the logs: the writer of each log, its
     //    projection, which owns the log's state, the unit starter, which
-    //    starts each new unit, and the index, which answers the lists of
-    //    units. They start here and not in `start`, because only `run` has a
-    //    runtime.
+    //    starts each new unit, the index, which answers the lists of units,
+    //    and the queue, which gives each call of a stage its turn. They
+    //    start here and not in `start`, because only `run` has a runtime.
     // 3. We serve until `stop` resolves or a task's panic notice comes,
     //    whichever comes first. A stop that fails, as a signal handler that
     //    could not be set up does at once, still ends the run, and the

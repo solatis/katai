@@ -1,10 +1,11 @@
 //! What the running logs and their tasks share: the errors of an append, the
 //! messages to a writer, to a projection, to the unit starter and to the
-//! index of the units, the status that a projection publishes, the channels
-//! of a writer and of a projection, the warning that a writer ends with, the
-//! guard that reports a panic, the run of a blocking call, the sending of a
-//! message with a reply, and the join of the tasks. It uses no task and not
-//! the running logs, so the dependencies point one way (ADR-17).
+//! index of the units, the permit of a call of a stage, the status that a
+//! projection publishes, the channels of a writer and of a projection, the
+//! warning that a writer ends with, the guard that reports a panic, the wait
+//! for a task, the run of a blocking call, the sending of a message with a
+//! reply, and the join of the tasks. It uses no task and not the running logs,
+//! so the dependencies point one way (ADR-17).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -16,7 +17,7 @@ use std::sync::Arc;
 use std::thread;
 
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::task::JoinSet;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::event::RecordedEvent;
 use crate::folders::WorkUnitKey;
@@ -160,6 +161,12 @@ pub enum WorkUnitIndexMessage {
     },
 }
 
+/// The turn of one call of a stage. The next call gets its turn once this one
+/// is dropped, also where the call panicked.
+pub struct StageCallPermit(
+    #[expect(dead_code, reason = "the sender acts only when it drops")] pub oneshot::Sender<()>,
+);
+
 /// The warning that a writer leaves for the user when it ends. A write to
 /// the log at `path` failed, and the writer could not open the log again
 /// at `synced_offset`, at its last message and again at the stop. That open
@@ -233,18 +240,24 @@ pub struct ProjectionChannels<L: Folds> {
     pub guard: PanicGuard,
 }
 
-/// Runs `f` on a blocking thread of tokio and returns its result, with the
-/// panic of `f` resumed in the caller.
-pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
-    // `spawn_blocking` reaches the runtime of the task that awaits it, a
-    // process-wide service that changes no result, so no handle is passed.
-    match tokio::task::spawn_blocking(f).await {
+/// Waits for `task` and returns what it returned. A panic of the task goes on
+/// in the caller.
+pub async fn await_task<T>(task: JoinHandle<T>) -> T {
+    match task.await {
         Ok(t) => t,
         // Only a panic or a cancel gives a join error, and a cancel comes
         // only from a shutdown of the runtime, which also drops the task
         // that awaits this call. So `into_panic` meets a panic alone.
         Err(e) => panic::resume_unwind(e.into_panic()),
     }
+}
+
+/// Runs `f` on a blocking thread of tokio and returns its result, with the
+/// panic of `f` resumed in the caller.
+pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    // `spawn_blocking` reaches the runtime of the task that awaits it, a
+    // process-wide service that changes no result, so no handle is passed.
+    await_task(tokio::task::spawn_blocking(f)).await
 }
 
 /// Sends to `mailbox` the message that `message` makes around the sender of

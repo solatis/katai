@@ -359,6 +359,13 @@ fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
 #[serde(transparent)]
 pub struct ResolvedPath(String);
 
+impl ResolvedPath {
+    /// Returns the path as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// Resolves the path of a folder, through each link and to its full form.
 /// Fails with `CheckoutUnreadable` where the path does not resolve, as for a
 /// folder that is gone, and with `PathNotUtf8` where its resolved path is not

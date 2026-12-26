@@ -43,7 +43,10 @@ use tokio::runtime::Runtime;
 
 /// Loads the logs of `data` and starts the running logs on them, in the
 /// context of `rt`, which spawns their tasks.
-fn started(rt: &Runtime, data: &Path) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
+pub(super) fn started(
+    rt: &Runtime,
+    data: &Path,
+) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
     let (loaded, _) = load_logs(data).unwrap();
     let _entered = rt.enter();
     start_running(loaded, data.to_path_buf())
@@ -945,11 +948,12 @@ proptest! {
             .count();
         // `streams` holds every unit that the test started, except the
         // dropped start's. The close gives two tasks for the root log, the
-        // unit starter, the index of the units, and two for each usable unit,
-        // the dropped start's too. So each append ran on the tasks that the
-        // unit's start made, and a refused one started none.
+        // unit starter, the index of the units, the queue of the stage calls,
+        // and two for each usable unit, the dropped start's too. So each
+        // append ran on the tasks that the unit's start made, and a refused
+        // one started none.
         let usable = loaded_at_start + streams.len() + 1;
-        prop_assert_eq!(tasks.len(), 4 + 2 * usable);
+        prop_assert_eq!(tasks.len(), 5 + 2 * usable);
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         prop_assert!(panics.is_empty(), "{panics:?}");
         prop_assert!(warnings.is_empty(), "{warnings:?}");
@@ -1572,9 +1576,9 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
         (start.await, tasks)
     });
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
-    // The close gives the root log's two tasks, the unit starter and the index
-    // of the units, so the start made no task.
-    assert_eq!(tasks.len(), 4);
+    // The close gives the root log's two tasks, the unit starter, the index of
+    // the units and the queue of the stage calls, so the start made no task.
+    assert_eq!(tasks.len(), 5);
     rt.block_on(join_all_tasks(tasks));
 
     // 5. serve a start after the close

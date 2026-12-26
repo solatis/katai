@@ -19,10 +19,10 @@
   event.
 - Two requests can pass the same check at the same moment, and both events
   are then written, also where the first one should have made the check
-  refuse the second. A command that this would harm runs its checks one at a
-  time before the writer. No check of an event needs that yet, and the first
-  command that does adds the code for it. Only the starts of units are
-  served one at a time so far, by the unit starter in `src/running.rs`.
+  refuse the second. For example, two starts of a stage both find no run, and
+  both begin one. So a command that writes what it checked waits for its turn
+  before it checks, as `RunningLogs::start_stage` in `stage_calls.rs` does. A
+  command needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/running.rs`, `writer.rs` and `messages.rs` describe
 what each does under this rule, so a change of the rule changes them too.

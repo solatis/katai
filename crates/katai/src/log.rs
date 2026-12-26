@@ -202,7 +202,7 @@ pub enum EventFile {
 /// which session caused it, where one did, the folder that the session
 /// worked in, where one is known, and the event's cause, where it follows
 /// another event. The log adds the unit and katai's version.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Origin {
     pub at: Timestamp,
     pub agent: Option<AgentSession>,

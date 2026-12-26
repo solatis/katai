@@ -1,0 +1,718 @@
+//! The tests of the calls of a stage. Each runs `RunningLogs::start_stage` on
+//! real logs in a temporary data folder. Most starts are of the test stage,
+//! and the others are of `PlainStage`.
+
+use super::super::tests::started;
+use super::*;
+use crate::event::tests::checkout_path_of;
+use crate::event::{
+    BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitFinished,
+};
+use crate::folders::work_unit_log_path;
+use crate::running::messages::join_all_tasks;
+use crate::stage_settings::{LayeredSettings, SettingDefinition};
+use crate::state::tests::CASES_ON_DISK;
+use crate::steps::test_stage::{NoWorkItemTemplate, RepoState, TestStage, TestStep};
+use crate::steps::{Parameter, StepDefinition, StepTexts};
+use crate::typed_key::{TextSerializable, UntypedKey};
+use proptest::prelude::*;
+use proptest::sample::Index;
+use std::collections::BTreeMap;
+use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+use tokio::task::JoinSet;
+
+/// A stage with one step and no transition. The one named `setup` makes a unit,
+/// and the one named `later` makes none, as the later stages of the workflow.
+struct PlainStage<const IS_SETUP: bool>;
+
+type Setup = PlainStage<true>;
+type Later = PlainStage<false>;
+
+/// The steps of `PlainStage`. Its list of steps lacks `Unlisted`, so a start
+/// at that step finds a defect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlainStep {
+    Only,
+    Unlisted,
+}
+
+impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
+    type Step = PlainStep;
+    /// The step that a run starts at.
+    type RepoState = PlainStep;
+
+    const NAME: &'static str = if IS_SETUP { "setup" } else { "later" };
+    const STEPS: &'static [PlainStep] = &[PlainStep::Only];
+    const STARTS_WORK_UNIT: bool = IS_SETUP;
+    const START_PARAMS: &'static [Parameter] = &[];
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
+
+    fn definition(s: PlainStep) -> StepDefinition<Self> {
+        StepDefinition {
+            name: match s {
+                PlainStep::Only => "only",
+                PlainStep::Unlisted => "unlisted",
+            },
+            title: "The only step",
+            params: &[],
+            texts: StepTexts::Built {
+                own: |_| vec!["The text of the only step.".to_owned()],
+                shared_rules: &[],
+            },
+            transitions: Vec::new(),
+            guard: None,
+        }
+    }
+
+    fn frame() -> String {
+        "The frame of the plain stage.".to_owned()
+    }
+
+    fn initial(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
+        Ok(*cx.repo)
+    }
+
+    fn derive_state(_: Target<Self>, _: &PlainStep, state: RunState) -> RunState {
+        state
+    }
+}
+
+/// Returns what the test stage reads of a repository whose unit has the work
+/// items `work_items`.
+fn repo_state(work_items: &[&str]) -> RepoState {
+    RepoState {
+        work_items: work_items.iter().map(|i| Slug::parse(i).unwrap()).collect(),
+        selection: None,
+        settings: LayeredSettings::default(),
+    }
+}
+
+/// Returns the resolved path `text`. It is read as JSON, because
+/// `resolve_folder` needs a folder that exists.
+fn resolved_path_of(text: &str) -> ResolvedPath {
+    serde_json::from_value(text.into()).unwrap()
+}
+
+const CHECKOUT: &str = "/src/a-worktree";
+const FULL_NAME: &str = "octocat/feed";
+
+fn a_time() -> Timestamp {
+    "2026-12-08T10:41:07Z".parse().unwrap()
+}
+
+/// Returns the session `id` of an agent.
+fn session_of(id: &str) -> AgentSession {
+    AgentSession::new("claude-code".to_owned(), id.to_owned())
+}
+
+/// Returns a start of `S` by the session `session`, in the unit `number` of the
+/// repository whose main checkout is `/src/<repository>`.
+fn a_start<S: StageDefinition>(
+    repository: &str,
+    session: &str,
+    number: Option<u32>,
+    repo: S::RepoState,
+) -> StageCall<S> {
+    StageCall {
+        main_checkout: checkout_path_of(&format!("/src/{repository}")),
+        work_unit_number: number,
+        options: Vec::new(),
+        repo,
+        work_items_with_passing_checks: BTreeSet::new(),
+        session: session_of(session),
+        capabilities: Capabilities::default(),
+        folder: resolved_path_of("/src/a-folder"),
+        checkout: resolved_path_of(CHECKOUT),
+        repository_full_name: FULL_NAME.to_owned(),
+        ownership: Ownership::Own,
+        at: a_time(),
+    }
+}
+
+/// Returns the text that a start of `S` prints for its step `s` in the unit
+/// `number`.
+fn printed_step<S: StageDefinition>(s: S::Step, repo: &S::RepoState, number: u32) -> String {
+    let state = RunState::default();
+    let cx = Context::<S> {
+        repo,
+        state: &state,
+        capabilities: &Capabilities::default(),
+        current_stage: None,
+    };
+    let frame = FrameValues {
+        checkout: CHECKOUT,
+        repository_full_name: FULL_NAME,
+        ownership: Ownership::Own,
+    };
+    format_step(&content(s, &cx), Some(number), Some(&frame))
+}
+
+/// Which stage a drawn start is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DrawnStage {
+    Test,
+    Later,
+    Setup,
+}
+
+impl DrawnStage {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Test => TestStage::NAME,
+            Self::Later => Later::NAME,
+            Self::Setup => Setup::NAME,
+        }
+    }
+
+    /// Returns the name of the step that a run of the stage starts at.
+    fn first_step(self) -> &'static str {
+        match self {
+            Self::Test => "list",
+            Self::Later | Self::Setup => "only",
+        }
+    }
+
+    /// Returns the text that a start of the stage prints in the unit `number`.
+    fn printed(self, number: u32) -> String {
+        match self {
+            Self::Test => printed_step::<TestStage>(TestStep::List, &repo_state(&["a"]), number),
+            Self::Later => printed_step::<Later>(PlainStep::Only, &PlainStep::Only, number),
+            Self::Setup => printed_step::<Setup>(PlainStep::Only, &PlainStep::Only, number),
+        }
+    }
+
+    /// Starts the stage as `a_start` describes it.
+    async fn start(
+        self,
+        logs: &Arc<RunningLogs>,
+        repository: &str,
+        session: &str,
+        number: Option<u32>,
+    ) -> Result<String, StageCallError> {
+        match self {
+            Self::Test => {
+                let c = a_start::<TestStage>(repository, session, number, repo_state(&["a"]));
+                logs.start_stage(c).await
+            }
+            Self::Later => {
+                let c = a_start::<Later>(repository, session, number, PlainStep::Only);
+                logs.start_stage(c).await
+            }
+            Self::Setup => {
+                let c = a_start::<Setup>(repository, session, number, PlainStep::Only);
+                logs.start_stage(c).await
+            }
+        }
+    }
+}
+
+/// Returns the name of the folder of the repository at `/src/<repository>`.
+fn folder_name_of(repository: &str) -> String {
+    repository_folder_name(&checkout_path_of(&format!("/src/{repository}")))
+}
+
+fn key_of(repository: &str, number: u32) -> WorkUnitKey {
+    WorkUnitKey {
+        repository: folder_name_of(repository),
+        number,
+    }
+}
+
+/// Returns what the test knows of an event that it appends itself.
+fn an_origin() -> Origin {
+    Origin {
+        at: a_time(),
+        agent: None,
+        folder: None,
+        cause: None,
+    }
+}
+
+/// Which statuses the test gives a unit after its first start.
+#[derive(Clone, Copy, Debug)]
+enum GivenStatuses {
+    Nothing,
+    /// A seeded brief.
+    Brief,
+    /// Every status of finished work, without the event that finishes the unit.
+    AllDone,
+}
+
+/// Gives the unit `u` the statuses `g`, by one more event of the step that its
+/// last run is at, as a seed or a merge will.
+async fn give_statuses(logs: &RunningLogs, u: &WorkUnitKey, g: GivenStatuses) {
+    let unit = logs.find_work_unit(u).await.unwrap();
+    let step = unit.runs.last().unwrap().current_step.clone().unwrap();
+    let merged = WorkItem {
+        slug: Slug::parse("a").unwrap(),
+        ticket: None,
+        status: Some(WorkItemStatus::Merged),
+    };
+    let step = match g {
+        GivenStatuses::Nothing => return,
+        GivenStatuses::Brief => StepInvoked {
+            brief_status: Some(BriefStatus::Seeded),
+            ..step
+        },
+        GivenStatuses::AllDone => StepInvoked {
+            work_items: Some(WorkItems::try_from(vec![merged]).unwrap()),
+            brief_status: Some(BriefStatus::Planned),
+            lessons_status: Some(LessonsStatus::Recorded),
+            ..step
+        },
+    };
+    logs.append_work_unit(u, step, an_origin(), Vec::new())
+        .await
+        .unwrap();
+}
+
+/// The unit that a drawn start names.
+#[derive(Clone, Copy, Debug)]
+enum NamedUnit {
+    None,
+    /// One of the units of the repository, or none where it has none.
+    Earlier(Index),
+    /// A number that no unit has.
+    Unknown,
+}
+
+/// A drawn start, with what the test does around it.
+#[derive(Clone, Debug)]
+struct DrawnStart {
+    repository: &'static str,
+    session: &'static str,
+    stage: DrawnStage,
+    named: NamedUnit,
+    /// Whether an artifact of the named unit gets another text before.
+    edits_artifact: bool,
+    /// The session that holds a unit without a run, which the test makes before
+    /// the start, as a post outside a stage will.
+    holder_of_posted: Option<&'static str>,
+    /// What a unit gets where this start makes it.
+    given: GivenStatuses,
+}
+
+const SESSIONS: [&str; 3] = ["x", "y", "z"];
+
+fn drawn_start() -> impl Strategy<Value = DrawnStart> {
+    (
+        prop::sample::select(vec!["feed", "site"]),
+        prop::sample::select(SESSIONS.to_vec()),
+        prop::sample::select(vec![DrawnStage::Test, DrawnStage::Later, DrawnStage::Setup]),
+        prop_oneof![
+            2 => Just(NamedUnit::None),
+            5 => any::<Index>().prop_map(NamedUnit::Earlier),
+            1 => Just(NamedUnit::Unknown),
+        ],
+        any::<bool>(),
+        prop::option::weighted(0.2, prop::sample::select(SESSIONS.to_vec())),
+        prop::sample::select(vec![
+            GivenStatuses::Nothing,
+            GivenStatuses::Brief,
+            GivenStatuses::AllDone,
+        ]),
+    )
+        .prop_map(
+            |(repository, session, stage, named, edits_artifact, holder_of_posted, given)| {
+                DrawnStart {
+                    repository,
+                    session,
+                    stage,
+                    named,
+                    edits_artifact,
+                    holder_of_posted,
+                    given,
+                }
+            },
+        )
+}
+
+/// Returns the state of every unit of `keys`.
+fn states_of(
+    rt: &Runtime,
+    logs: &RunningLogs,
+    keys: &[WorkUnitKey],
+) -> BTreeMap<WorkUnitKey, WorkUnit> {
+    keys.iter()
+        .map(|u| (u.clone(), rt.block_on(logs.find_work_unit(u)).unwrap()))
+        .collect()
+}
+
+/// Makes a unit without a run in `repository` that `session` holds.
+async fn make_posted_unit(logs: &RunningLogs, repository: &str, session: &str) -> WorkUnitKey {
+    let c = checkout_path_of(&format!("/src/{repository}"));
+    let (u, _) = make_work_unit(logs, &c, &an_origin()).await.unwrap();
+    let acquired = WorkUnitAcquired {
+        holder: session_of(session).key(),
+    };
+    logs.append_work_unit(&u, acquired, an_origin(), Vec::new())
+        .await
+        .unwrap();
+    u
+}
+
+/// Returns the text of the refusal or the error that the start `s` of the unit
+/// `named` with the state `unit` has to get, or `None` where it gets a step.
+fn expected_refusal(
+    s: &DrawnStart,
+    number: Option<u32>,
+    unit: Option<&WorkUnit>,
+) -> Option<String> {
+    let is_alone = |u: &WorkUnit| !u.runs.is_empty() && u.runs.iter().all(|r| r.stage == "setup");
+    match (number, unit) {
+        (None, _) if s.stage == DrawnStage::Later => {
+            let error = CallError::MissingWorkUnit { stage: "later" };
+            Some(format_call_error::<Later>(&error, &[], None))
+        }
+        (Some(n), Some(u)) if is_alone(u) => {
+            let text = render_text(&SetupWorkUnitTemplate {
+                work_unit_number: n,
+            });
+            Some(format!("{text}\n"))
+        }
+        _ => None,
+    }
+}
+
+/// Checks the unit `after` that the start `s` was served in. `before` is its
+/// state before the start, or `None` where the start made it, and `artifact` is
+/// the text of its artifact on the disk, where it has one.
+fn check_called_unit(
+    s: &DrawnStart,
+    before: Option<&WorkUnit>,
+    after: &WorkUnit,
+    artifact: Option<&String>,
+) -> Result<(), TestCaseError> {
+    let open = |u: &WorkUnit, is_own: bool| -> Vec<RunId> {
+        u.unfinished_runs()
+            .filter(|r| (r.stage == s.stage.name()) == is_own)
+            .map(|r| r.id)
+            .collect()
+    };
+    prop_assert_eq!(after.lifecycle_state, WorkUnitLifecycleState::InFlight);
+    prop_assert_eq!(&after.holder, &Some(session_of(s.session).key()));
+
+    // The start picks the open run of its stage up, and begins one only where
+    // there is none.
+    let own = open(after, true);
+    prop_assert_eq!(own.len(), 1);
+    let own_before = before.map_or_else(Vec::new, |u| open(u, true));
+    if let [run] = own_before[..] {
+        prop_assert_eq!(own[0], run);
+    }
+    let runs_before = before.map_or(0, |u| u.runs.len());
+    prop_assert_eq!(
+        after.runs.len(),
+        runs_before + usize::from(own_before.is_empty())
+    );
+    let run = after.unfinished_run(s.stage.name()).unwrap();
+    prop_assert_eq!(run.checkout.as_str(), CHECKOUT);
+    let step = run.current_step.as_ref().unwrap();
+    prop_assert_eq!(step.step.as_str(), s.stage.first_step());
+    prop_assert!(step.with_frame);
+
+    // Only a start of `setup` leaves the open runs of other stages.
+    let others = if s.stage == DrawnStage::Setup {
+        before.map_or_else(Vec::new, |u| open(u, false))
+    } else {
+        Vec::new()
+    };
+    prop_assert_eq!(open(after, false), others);
+
+    let named: Vec<_> = after
+        .artifact_manifest
+        .values()
+        .map(|f| f.sha256.clone())
+        .collect();
+    let on_disk: Vec<_> = artifact
+        .map(|t| Sha256Hex::of(t.as_bytes()))
+        .into_iter()
+        .collect();
+    prop_assert_eq!(named, on_disk);
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_start_hands_its_unit_to_the_caller_on_disk(
+        starts in prop::collection::vec(drawn_start(), 1..=8),
+    ) {
+        // The test makes the drawn starts one after the other, and holds the
+        // units after each start against the units before it.
+        //
+        // 1. We make the unit without a run, where one is drawn, and give an
+        //    artifact of the named unit another text, where that is drawn.
+        // 2. We start the stage. The state before the start says whether it
+        //    gets a step.
+        // 3. A start without a step leaves every unit as it was.
+        // 4. A start with a step changes the called unit, and leaves every
+        //    other one as it was.
+        // 5. We give a unit that the start made its drawn statuses.
+        // 6. After the last start, a restart finds every unit as it was.
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let rt = Runtime::new().unwrap();
+        let (logs, _panicked) = started(&rt, data);
+        let mut keys: Vec<WorkUnitKey> = Vec::new();
+        let mut artifacts: BTreeMap<WorkUnitKey, String> = BTreeMap::new();
+
+        for (i, s) in starts.iter().enumerate() {
+            // 1. prepare
+            if let Some(holder) = s.holder_of_posted {
+                keys.push(rt.block_on(make_posted_unit(&logs, s.repository, holder)));
+            }
+            let of_repository: Vec<_> =
+                keys.iter().filter(|u| u.repository == folder_name_of(s.repository)).collect();
+            let number = match s.named {
+                NamedUnit::None => None,
+                NamedUnit::Earlier(_) if of_repository.is_empty() => None,
+                NamedUnit::Earlier(at) => Some(at.get(&of_repository).number),
+                NamedUnit::Unknown => Some(999),
+            };
+            let named = number.map(|n| key_of(s.repository, n)).filter(|u| keys.contains(u));
+            if let Some(u) = named.as_ref().filter(|_| s.edits_artifact) {
+                let path = work_unit_folder(data, u).join("artifacts/brief.md");
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, format!("text {i}")).unwrap();
+                artifacts.insert(u.clone(), format!("text {i}"));
+            }
+            let mut before = states_of(&rt, &logs, &keys);
+
+            // 2. start
+            let answer = rt.block_on(s.stage.start(&logs, s.repository, s.session, number));
+            let unit_before = named.as_ref().and_then(|u| before.get(u));
+            let refusal = expected_refusal(s, number, unit_before);
+
+            // 3. a start without a step
+            let is_unknown = number.is_some() && named.is_none();
+            if is_unknown || refusal.is_some() {
+                match (answer, refusal) {
+                    (Err(StageCallError::Refused { text }), Some(expected)) => {
+                        prop_assert_eq!(text, expected);
+                    }
+                    (Err(StageCallError::Append(AppendError::UnknownWorkUnit { work_unit })), None) => {
+                        prop_assert_eq!(work_unit, key_of(s.repository, 999));
+                    }
+                    (answer, _) => prop_assert!(false, "{answer:?}"),
+                }
+                prop_assert_eq!(states_of(&rt, &logs, &keys), before);
+                continue;
+            }
+
+            // 4. a start with a step
+            let u = named.clone().unwrap_or_else(|| {
+                let highest = of_repository.iter().map(|u| u.number).max().unwrap_or(0);
+                key_of(s.repository, highest + 1)
+            });
+            prop_assert_eq!(answer.unwrap(), s.stage.printed(u.number));
+            if named.is_none() {
+                keys.push(u.clone());
+            }
+            let mut after = states_of(&rt, &logs, &keys);
+            let called = after.remove(&u).unwrap();
+            check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u))?;
+            prop_assert_eq!(after, before);
+
+            // 5. give the statuses
+            if named.is_none() && s.stage == DrawnStage::Test {
+                rt.block_on(give_statuses(&logs, &u, s.given));
+            }
+        }
+
+        // 6. restart
+        let before = states_of(&rt, &logs, &keys);
+        rt.block_on(join_all_tasks(logs.close()));
+        let (logs, _panicked) = started(&rt, data);
+        prop_assert_eq!(states_of(&rt, &logs, &keys), before);
+        rt.block_on(join_all_tasks(logs.close()));
+    }
+}
+
+/// Returns the bytes of each file below `folder`, by its path.
+fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .flat_map(|p| {
+            if p.is_dir() {
+                files_below(&p)
+            } else {
+                BTreeMap::from([(p.clone(), fs::read(&p).unwrap())])
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_call_that_gets_no_step_writes_nothing_on_disk() {
+    // Each row is one call that gets no step, with the text that it gets. A
+    // panic and an artifact with a wrong name give no text, so they follow the
+    // table. The calling session holds the unit 1 of `feed`, and keeps it,
+    // because no call changes a byte of the data folder.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+    let start = |s: DrawnStage| rt.block_on(s.start(&logs, "feed", "x", None)).unwrap();
+    // Unit 1 has a seeded brief, so it waits for the plan. Unit 2 is finished.
+    start(DrawnStage::Test);
+    rt.block_on(give_statuses(
+        &logs,
+        &key_of("feed", 1),
+        GivenStatuses::Brief,
+    ));
+    start(DrawnStage::Test);
+    let second = key_of("feed", 2);
+    let finished = logs.append_work_unit(&second, WorkUnitFinished {}, an_origin(), Vec::new());
+    rt.block_on(finished).unwrap();
+    rt.block_on(DrawnStage::Test.start(&logs, "feed", "x", Some(1)))
+        .unwrap();
+
+    let no_work_item = render_text(&NoWorkItemTemplate);
+    let unknown_option = CallError::UnknownOption {
+        target: "start",
+        option: "nothing".to_owned(),
+        value: "v".to_owned(),
+    };
+    let rows: Vec<(&str, StageCall<TestStage>, String)> = vec![
+        (
+            "a repository that katai has not seen, whose unit would have no work item",
+            a_start("unseen", "x", None, repo_state(&[])),
+            // The call has no unit, so the text names no stage.
+            format!("{no_work_item}\n"),
+        ),
+        (
+            "a unit that the stage refuses",
+            a_start("feed", "x", Some(1), repo_state(&[])),
+            format!("{no_work_item}\n\nThe unit waits for the stage `plan`.\n"),
+        ),
+        (
+            "a finished unit",
+            a_start("feed", "x", Some(2), repo_state(&["a"])),
+            format!(
+                "{}\n",
+                render_text(&WorkUnitFinishedTemplate {
+                    work_unit_number: 2
+                })
+            ),
+        ),
+        (
+            "an option that `start` does not take",
+            StageCall {
+                options: vec![("nothing".to_owned(), "v".to_owned())],
+                ..a_start("feed", "x", None, repo_state(&["a"]))
+            },
+            format_call_error::<TestStage>(&unknown_option, &[], None),
+        ),
+    ];
+    let before = files_below(data);
+    for (name, c, expected) in rows {
+        let answer = rt.block_on(logs.start_stage(c));
+        let Err(StageCallError::Refused { text }) = answer else {
+            panic!("{name}: {answer:?}");
+        };
+        assert_eq!(text, expected, "{name}");
+        assert_eq!(files_below(data), before, "{name}");
+    }
+
+    // A defect of the stage panics in the caller, and the next start gets its
+    // turn all the same.
+    let defective = a_start::<Setup>("feed", "x", None, PlainStep::Unlisted);
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        rt.block_on(logs.start_stage(defective))
+    }));
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert_eq!(files_below(data), before);
+
+    // Windows takes the part of a file's name after a colon for a stream of
+    // the file, so only Unix has a file of this name.
+    #[cfg(unix)]
+    {
+        let artifacts = work_unit_folder(data, &key_of("feed", 1)).join("artifacts");
+        fs::create_dir_all(&artifacts).unwrap();
+        fs::write(artifacts.join("a:b.md"), "text").unwrap();
+        let before = files_below(data);
+        let c = a_start::<TestStage>("feed", "y", Some(1), repo_state(&["a"]));
+        let answer = rt.block_on(logs.start_stage(c));
+        assert!(
+            matches!(
+                answer,
+                Err(StageCallError::Artifact(ArtifactError::InvalidPath { .. }))
+            ),
+            "{answer:?}"
+        );
+        assert_eq!(files_below(data), before);
+        fs::remove_file(artifacts.join("a:b.md")).unwrap();
+    }
+
+    start(DrawnStage::Test);
+    rt.block_on(join_all_tasks(logs.close()));
+}
+
+/// Returns how many lines of the log of the unit `u` are of the kind `kind`.
+fn count_kind(data: &Path, u: &WorkUnitKey, kind: &str) -> usize {
+    fs::read_to_string(work_unit_log_path(data, u))
+        .unwrap()
+        .lines()
+        .filter(|l| l.contains(&format!("\"kind\":\"{kind}\"")))
+        .count()
+}
+
+#[test]
+fn starts_at_one_moment_begin_one_run_on_disk() {
+    // This test is an example, because the case is one order of calls.
+    //
+    // 1. We make a unit without a run.
+    // 2. Eight tasks start one stage in it at one moment, each with a session of
+    //    its own. The log then holds one run and eight steps.
+    // 3. We poll one more start once, so that it asks for its turn, and drop
+    //    it. The start after it returns only once the dropped one was served.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+
+    // 1. make the unit
+    let u = rt.block_on(make_posted_unit(&logs, "feed", "x"));
+
+    // 2. start at one moment
+    rt.block_on(async {
+        let mut set = JoinSet::new();
+        for i in 0..8 {
+            let logs = Arc::clone(&logs);
+            set.spawn(async move {
+                DrawnStage::Later
+                    .start(&logs, "feed", &format!("session-{i}"), Some(1))
+                    .await
+            });
+        }
+        for answer in set.join_all().await {
+            assert_eq!(answer.unwrap(), DrawnStage::Later.printed(1));
+        }
+    });
+    assert_eq!(count_kind(data, &u, "run_started"), 1);
+    assert_eq!(count_kind(data, &u, "step_invoked"), 8);
+
+    // 3. drop a start
+    rt.block_on(async {
+        tokio::select! {
+            biased;
+            _ = DrawnStage::Later.start(&logs, "feed", "y", Some(1)) => {}
+            () = std::future::ready(()) => {}
+        }
+        DrawnStage::Later
+            .start(&logs, "feed", "z", Some(1))
+            .await
+            .unwrap();
+    });
+    assert_eq!(count_kind(data, &u, "run_started"), 1);
+    assert_eq!(count_kind(data, &u, "step_invoked"), 10);
+    rt.block_on(join_all_tasks(logs.close()));
+}

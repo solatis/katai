@@ -1537,6 +1537,8 @@ impl StageDefinition for BrokenStage {
         BrokenStep::Gated,
     ];
 
+    const STARTS_WORK_UNIT: bool = false;
+
     const START_PARAMS: &'static [Parameter] = &[];
 
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = BROKEN_STATE_KEYS;

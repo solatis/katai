@@ -160,7 +160,7 @@ pub struct WorkUnitSummary {
 
 impl WorkUnit {
     /// Returns the runs that have not ended, the one that started last first.
-    fn unfinished_runs(&self) -> impl Iterator<Item = &Run> {
+    pub fn unfinished_runs(&self) -> impl Iterator<Item = &Run> {
         self.runs.iter().rev().filter(|r| !r.ended)
     }
 

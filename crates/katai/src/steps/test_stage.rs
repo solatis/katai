@@ -582,6 +582,8 @@ impl StageDefinition for TestStage {
         TestStep::Report,
     ];
 
+    const STARTS_WORK_UNIT: bool = true;
+
     const START_PARAMS: &'static [Parameter] = START_PARAMS;
 
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = STATE_KEYS;

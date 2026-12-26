@@ -5,13 +5,14 @@ The types of these templates are in `crates/katai/src/steps.rs` and
 above its first step. A refusal is the answer that a call gets in place of a
 step, because the stage cannot run for the unit, the run does not offer the
 call at its step, or the step is not built. An error is the answer to a call
-whose step or options do not parse.
+that names no unit where it has to, or whose step or options do not parse.
 
-- `refusals/` holds what the refusal of every stage can say at `start`. A
-  stage's own reason lies in `<stage>/refusals/`. Do not name another stage
-  there. The stage prints `refusals/current-stage.md` below its reason, and
-  the program fills in the stage that the unit waits for. Otherwise the text
-  names a wrong stage once the workflow changes.
+- `refusals/` holds what the refusal of every stage can say at `start`. The
+  program prints `work-unit-finished.md` and `setup-work-unit.md` before it
+  asks the stage. A stage's own reason lies in `<stage>/refusals/`. Do not
+  name another stage there. The stage prints `refusals/current-stage.md`
+  below its reason, and the program fills in the stage that the unit waits
+  for. Otherwise the text names a wrong stage once the workflow changes.
 - A text in `errors/` says what was wrong with the call and how the session
   goes on. Do not write the run's commands into it. The program prints them
   below the text where a run exists, so a session would read them twice.

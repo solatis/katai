@@ -268,6 +268,9 @@ pub enum CallError {
     DuplicateOption { option: String, value: String },
     /// The call leaves out an option that the step requires.
     MissingOption { option: &'static str },
+    /// The call has to name its unit and does not. The text says where the
+    /// number comes from, so that the session does not guess one.
+    MissingWorkUnit { stage: &'static str },
     /// The value is no value of the key's type. `choices` holds the words
     /// that a session may send, and is empty for a type without listed
     /// words.
@@ -450,8 +453,10 @@ impl fmt::Display for StageDefect {
 /// as the work items of a unit. It is the stage's own type, so the step
 /// engine requires no unit, no work item and no repository.
 pub trait StageDefinition: Sized + 'static {
-    type Step: Copy + Eq + fmt::Debug + 'static;
-    type RepoState;
+    // Both types cross threads, because the server serves a call of a stage
+    // in a task of its own.
+    type Step: Copy + Eq + fmt::Debug + Send + Sync + 'static;
+    type RepoState: Send + Sync + 'static;
 
     /// The stage's name, as `katai step <stage>` carries it.
     const NAME: &'static str;
@@ -462,6 +467,10 @@ pub trait StageDefinition: Sized + 'static {
     /// a destination or the initial step leads to it, and the step engine
     /// then panics with `StageDefect::UnlistedStep`.
     const STEPS: &'static [Self::Step];
+
+    /// Whether a `start` that names no unit makes one. For any other stage
+    /// such a call is an error (ADR-26).
+    const STARTS_WORK_UNIT: bool;
 
     /// The options that a call of `start` accepts.
     const START_PARAMS: &'static [Parameter];
@@ -734,6 +743,22 @@ pub struct CallNotOfferedTemplate<'a> {
 pub struct StepNotBuiltTemplate<'a> {
     pub stage: &'a str,
     pub step: &'a str,
+}
+
+/// The text of the refusal of a `start` in a finished unit, which every stage
+/// shares.
+#[derive(Template)]
+#[template(path = "shared/refusals/work-unit-finished.md")]
+pub struct WorkUnitFinishedTemplate {
+    pub work_unit_number: u32,
+}
+
+/// The text of the refusal of a `start` in the unit of `setup` typed alone,
+/// which every stage shares.
+#[derive(Template)]
+#[template(path = "shared/refusals/setup-work-unit.md")]
+pub struct SetupWorkUnitTemplate {
+    pub work_unit_number: u32,
 }
 
 /// The sentence of a stage's refusal at `start` that names the stage which
