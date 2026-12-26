@@ -50,7 +50,7 @@ pub enum RequestError {
     NoValidResponse(reqwest::Error),
     /// The server answered with the error status `status`. `reason` is there
     /// where the body is an `ErrorResponse`, as a route of the API sends it.
-    Refused {
+    ErrorStatus {
         status: StatusCode,
         reason: Option<String>,
     },
@@ -65,53 +65,53 @@ pub enum ClientError {
     /// process holds is no such error.
     Folders(FoldersError),
     /// The record at `path` is there and is no record.
-    RecordUnreadable {
+    InvalidServerRecord {
         path: PathBuf,
         source: serde_json::Error,
     },
     /// The HTTP client could not be built.
-    NoClient(reqwest::Error),
-    /// No server answered in time at `asked`, and no process holds the
+    HttpClientNotBuilt(reqwest::Error),
+    /// No server answered in time at `address`, and no process holds the
     /// data folder's lock (ADR-7).
     NoServer {
-        asked: SocketAddr,
+        address: SocketAddr,
     },
-    /// A katai server answered at `asked`, and it serves
+    /// A katai server answered at `address`, and it serves
     /// `other_data_folder`, another folder than this command's data folder
     /// (ADR-7).
     WrongDataFolder {
-        asked: SocketAddr,
+        address: SocketAddr,
         other_data_folder: String,
     },
     /// Another process holds the lock of `data_folder`, and no server that
     /// serves this command's API version and data folder answered at
-    /// `asked`. `asked` is the address that the record names, or the
+    /// `address`. `address` is the address that the record names, or the
     /// address of the settings where there is no record.
-    ServerSilent {
+    LockHeldWithoutServer {
         data_folder: PathBuf,
-        asked: SocketAddr,
+        address: SocketAddr,
     },
-    /// The server at `asked` does not serve this command's API version.
-    /// `server_version` is the version that the record names, where the
-    /// record names `asked` (ADR-7).
+    /// The server at `address` does not serve this command's API version.
+    /// `server_katai_version` is the version that the record names, where the
+    /// record names `address` (ADR-7).
     UnsupportedApiVersion {
-        asked: SocketAddr,
-        server_version: Option<String>,
+        address: SocketAddr,
+        server_katai_version: Option<String>,
     },
     /// The id of the calling session holds a character that no header can
     /// carry, so the request after the greeting was not sent.
     InvalidSessionId(AgentSession),
-    /// The server at `asked` answered the greeting, and the request after it
+    /// The server at `address` answered the greeting, and the request after it
     /// failed.
     RequestFailed {
-        asked: SocketAddr,
+        address: SocketAddr,
         error: RequestError,
     },
 }
 
 /// Returns the last error in the chain of sources of `e`. reqwest's own text
-/// says which request failed, and the last source says why.
-fn last_source(e: &reqwest::Error) -> &dyn Error {
+/// says which request failed, and the root cause says why.
+fn root_cause(e: &reqwest::Error) -> &dyn Error {
     let mut last: &dyn Error = e;
     while let Some(source) = last.source() {
         last = source;
@@ -124,38 +124,41 @@ impl fmt::Display for ClientError {
         match self {
             Self::Settings(e) => write!(f, "{e}"),
             Self::Folders(e) => write!(f, "{e}"),
-            Self::RecordUnreadable { path, source } => write!(
+            Self::InvalidServerRecord { path, source } => write!(
                 f,
                 "the server's record {} cannot be read: {source}",
                 path.display()
             ),
-            Self::NoClient(e) => write!(f, "cannot build the HTTP client: {e}"),
-            Self::NoServer { asked } => write!(
+            Self::HttpClientNotBuilt(e) => write!(f, "cannot build the HTTP client: {e}"),
+            Self::NoServer { address } => write!(
                 f,
-                "no katai server answers at {asked}; start one with `katai serve`"
+                "no katai server answers at {address}; start one with `katai serve`"
             ),
             Self::WrongDataFolder {
-                asked,
+                address,
                 other_data_folder,
             } => write!(
                 f,
-                "the katai server at {asked} serves the data folder {other_data_folder}; \
+                "the katai server at {address} serves the data folder {other_data_folder}; \
                  give this command that server's home, or give the settings of this home \
                  another address"
             ),
-            Self::ServerSilent { data_folder, asked } => write!(
+            Self::LockHeldWithoutServer {
+                data_folder,
+                address,
+            } => write!(
                 f,
                 "the lock of the data folder {} is held and no server of this katai and data \
-                 folder answers at {asked}; a server may still be starting, or another command held the lock \
+                 folder answers at {address}; a server may still be starting, or another command held the lock \
                  for a moment; run the command again",
                 data_folder.display()
             ),
             Self::UnsupportedApiVersion {
-                asked,
-                server_version,
+                address,
+                server_katai_version,
             } => {
-                write!(f, "the server at {asked} ")?;
-                if let Some(v) = server_version {
+                write!(f, "the server at {address} ")?;
+                if let Some(v) = server_katai_version {
                     write!(f, "(katai {v}) ")?;
                 }
                 write!(
@@ -176,30 +179,30 @@ impl fmt::Display for ClientError {
             // other line names the address and what is known of the cause.
             Self::RequestFailed {
                 error:
-                    RequestError::Refused {
+                    RequestError::ErrorStatus {
                         reason: Some(reason),
                         ..
                     },
                 ..
             } => write!(f, "{reason}"),
             Self::RequestFailed {
-                asked,
+                address,
                 error:
-                    RequestError::Refused {
+                    RequestError::ErrorStatus {
                         status,
                         reason: None,
                     },
             } => write!(
                 f,
-                "the katai server at {asked} answered {status} and gave no reason"
+                "the katai server at {address} answered {status} and gave no reason"
             ),
             Self::RequestFailed {
-                asked,
+                address,
                 error: RequestError::NoValidResponse(e),
             } => write!(
                 f,
-                "the katai server at {asked} gave no valid response to the request: {}",
-                last_source(e)
+                "the katai server at {address} gave no valid response to the request: {}",
+                root_cause(e)
             ),
         }
     }
@@ -210,19 +213,19 @@ impl Error for ClientError {
         match self {
             Self::Settings(e) => Some(e),
             Self::Folders(e) => Some(e),
-            Self::RecordUnreadable { source, .. } => Some(source),
-            Self::NoClient(e)
+            Self::InvalidServerRecord { source, .. } => Some(source),
+            Self::HttpClientNotBuilt(e)
             | Self::RequestFailed {
                 error: RequestError::NoValidResponse(e),
                 ..
             } => Some(e),
             Self::NoServer { .. }
             | Self::WrongDataFolder { .. }
-            | Self::ServerSilent { .. }
+            | Self::LockHeldWithoutServer { .. }
             | Self::UnsupportedApiVersion { .. }
             | Self::InvalidSessionId(_)
             | Self::RequestFailed {
-                error: RequestError::Refused { .. },
+                error: RequestError::ErrorStatus { .. },
                 ..
             } => None,
         }
@@ -236,10 +239,10 @@ pub struct DiscoveredServer {
     pub response: HelloResponse,
 }
 
-/// Returns the address that a command asks for the address `a`: the
+/// Returns the address that a command connects to for the address `a`: the
 /// loopback address of the same family where `a` binds every address of
 /// the machine, and `a` itself otherwise.
-fn address_to_ask(a: SocketAddr) -> SocketAddr {
+fn connect_address(a: SocketAddr) -> SocketAddr {
     if !a.ip().is_unspecified() {
         return a;
     }
@@ -260,26 +263,26 @@ fn http_client(t: Duration) -> Result<Client, ClientError> {
         .no_proxy()
         .timeout(t)
         .build()
-        .map_err(ClientError::NoClient)
+        .map_err(ClientError::HttpClientNotBuilt)
 }
 
 /// Reads the answer of type `T` from what came of a sent request. Fails with
-/// `NoValidResponse` or `Refused`.
+/// `NoValidResponse` or `ErrorStatus`.
 fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result<T, RequestError> {
     let r = sent.map_err(RequestError::NoValidResponse)?;
     let status = r.status();
     if status.is_client_error() || status.is_server_error() {
-        // An error status whose body has no reason in JSON is a refusal all
-        // the same, and its line names the status.
+        // An error status whose body has no reason in JSON gives
+        // `ErrorStatus` without a reason, and its line names the status.
         let reason = r.json::<ErrorResponse>().ok().map(|e| e.reason);
-        return Err(RequestError::Refused { status, reason });
+        return Err(RequestError::ErrorStatus { status, reason });
     }
     r.json().map_err(RequestError::NoValidResponse)
 }
 
 /// Returns the record in `data_folder`, with the address and the version of
 /// the server that wrote it, or `None` where there is no record. Fails with
-/// `Folders` where the file cannot be read, and with `RecordUnreadable`
+/// `Folders` where the file cannot be read, and with `InvalidServerRecord`
 /// where it is no record.
 fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
     let path = server_record_path(data_folder);
@@ -288,7 +291,7 @@ fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> 
     };
     serde_json::from_slice(&bytes)
         .map(Some)
-        .map_err(|source| ClientError::RecordUnreadable { path, source })
+        .map_err(|source| ClientError::InvalidServerRecord { path, source })
 }
 
 /// Takes the lock of the data folder `data_folder` for a moment and gives
@@ -319,7 +322,7 @@ enum AddressStatus {
     Ours(DiscoveredServer),
     /// The text of the data folder of the server that responded.
     WrongDataFolder(String),
-    NotServed,
+    UnsupportedApiVersion,
     NoValidResponse,
 }
 
@@ -347,10 +350,10 @@ fn send_hello(c: &Client, address: SocketAddr, ours: &Path) -> AddressStatus {
         }
         // The server there serves no greeting of this API version, which is
         // an outcome of its own.
-        Err(RequestError::Refused {
+        Err(RequestError::ErrorStatus {
             status: StatusCode::NOT_FOUND,
             ..
-        }) => AddressStatus::NotServed,
+        }) => AddressStatus::UnsupportedApiVersion,
         // A refused connection, a timeout, another error status and a body
         // that is no response to the greeting all mean that no katai server
         // answers there (ADR-29).
@@ -363,7 +366,7 @@ fn send_hello(c: &Client, address: SocketAddr, ours: &Path) -> AddressStatus {
 /// this data folder answered at the settings' address or no lock file is
 /// there. `Held` carries what the command learned at the record's address,
 /// where there is a record.
-enum LockFound {
+enum LockStatus {
     NotHeld,
     /// The record's address in the form that the command asks, the version
     /// that the record names, and what answered there.
@@ -371,58 +374,63 @@ enum LockFound {
 }
 
 /// Decides what a command reports. `at_settings` is what it learned at
-/// `asked`, the address of the settings, and `lock` is what it found of the
+/// `address`, the address of the settings, and `lock` is what it found of the
 /// lock of `data_folder`. Returns the server of this data folder, or the
 /// error that names why there is none.
 fn server_or_reason(
     at_settings: AddressStatus,
-    asked: SocketAddr,
-    lock: LockFound,
+    address: SocketAddr,
+    lock: LockStatus,
     data_folder: &Path,
 ) -> Result<DiscoveredServer, ClientError> {
     match (at_settings, lock) {
         // A server of this data folder answered at the settings' address or
         // at the record's address, and either one is the server.
         (AddressStatus::Ours(r), _)
-        | (_, LockFound::Held(Some((_, _, AddressStatus::Ours(r))))) => Ok(r),
+        | (_, LockStatus::Held(Some((_, _, AddressStatus::Ours(r))))) => Ok(r),
         // A server answered at the record's address, most likely an older
         // katai, as after an update while the old server still runs.
-        (_, LockFound::Held(Some((at_record, server_version, AddressStatus::NotServed)))) => {
-            Err(ClientError::UnsupportedApiVersion {
-                asked: at_record,
-                server_version: Some(server_version),
-            })
-        }
+        (
+            _,
+            LockStatus::Held(Some((
+                at_record,
+                server_katai_version,
+                AddressStatus::UnsupportedApiVersion,
+            ))),
+        ) => Err(ClientError::UnsupportedApiVersion {
+            address: at_record,
+            server_katai_version: Some(server_katai_version),
+        }),
         // A server answered at the settings' address, most likely an older
         // katai. Its line asks for a restart, where the line of a held lock
         // only asks to run the command again.
-        (AddressStatus::NotServed, lock) => Err(ClientError::UnsupportedApiVersion {
-            asked,
+        (AddressStatus::UnsupportedApiVersion, lock) => Err(ClientError::UnsupportedApiVersion {
+            address,
             // Where the record names this same address, the line takes the
-            // server's version from the record, also where the server
+            // server's katai version from the record, also where the server
             // stopped before the command greeted the record's address.
-            server_version: match lock {
-                LockFound::Held(Some((at_record, v, _))) if at_record == asked => Some(v),
+            server_katai_version: match lock {
+                LockStatus::Held(Some((at_record, v, _))) if at_record == address => Some(v),
                 _ => None,
             },
         }),
         // A held lock means that a process of this data folder runs or
         // starts, whatever answers elsewhere. The line names the record's
         // address, or the settings' address where there is no record.
-        (_, LockFound::Held(record)) => Err(ClientError::ServerSilent {
+        (_, LockStatus::Held(record)) => Err(ClientError::LockHeldWithoutServer {
             data_folder: data_folder.to_path_buf(),
-            asked: record.map_or(asked, |(at_record, _, _)| at_record),
+            address: record.map_or(address, |(at_record, _, _)| at_record),
         }),
         // A katai server answers here, so the line says whose it is, where
         // the line of no server would send the user to a `katai serve` that
         // cannot bind this address (ADR-7).
         (AddressStatus::WrongDataFolder(other_data_folder), _) => {
             Err(ClientError::WrongDataFolder {
-                asked,
+                address,
                 other_data_folder,
             })
         }
-        (AddressStatus::NoValidResponse, _) => Err(ClientError::NoServer { asked }),
+        (AddressStatus::NoValidResponse, _) => Err(ClientError::NoServer { address }),
     }
 }
 
@@ -430,17 +438,19 @@ fn server_or_reason(
 /// it responded and its response. Waits `t` for each response as
 /// `http_client` says.
 ///
-/// Fails with `Settings`, `Folders` or `NoClient` where a step cannot run.
+/// Fails with `Settings`, `Folders` or `HttpClientNotBuilt` where a step
+/// cannot run.
 /// Where no server of this data folder answers, it fails with the first of
 /// these that applies:
 ///
-/// - `RecordUnreadable` where a process holds the lock of the data folder
+/// - `InvalidServerRecord` where a process holds the lock of the data folder
 ///   and the server's record in it is no record.
 /// - `UnsupportedApiVersion` where a server answers that does not serve
 ///   this command's API version, at the address of the record or at the
 ///   address of the settings. Where both do, the error names the address
 ///   of the record.
-/// - `ServerSilent` where a process holds the lock of the data folder.
+/// - `LockHeldWithoutServer` where a process holds the lock of the data
+///   folder.
 /// - `WrongDataFolder` where a katai server of another data folder answers
 ///   at the address of the settings.
 /// - `NoServer` otherwise.
@@ -466,25 +476,25 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
         .map_err(ClientError::Settings)?;
     let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());
-    let asked = address_to_ask(settings.bind_or_default());
-    let at_settings = send_hello(&c, asked, &ours);
+    let address = connect_address(settings.bind_or_default());
+    let at_settings = send_hello(&c, address, &ours);
 
     // 2. test the lock and greet the record
     let lock = match at_settings {
-        AddressStatus::Ours(_) => LockFound::NotHeld,
+        AddressStatus::Ours(_) => LockStatus::NotHeld,
         _ if lock_is_held(f.data_folder())? => {
-            LockFound::Held(read_record(f.data_folder())?.map(|r| {
+            LockStatus::Held(read_record(f.data_folder())?.map(|r| {
                 // The server may have bound every address of the machine,
                 // and its record then names `0.0.0.0` or `[::]`.
-                let at_record = address_to_ask(r.address);
+                let at_record = connect_address(r.address);
                 (at_record, r.version, send_hello(&c, at_record, &ours))
             }))
         }
-        _ => LockFound::NotHeld,
+        _ => LockStatus::NotHeld,
     };
 
     // 3. decide
-    server_or_reason(at_settings, asked, lock, f.data_folder())
+    server_or_reason(at_settings, address, lock, f.data_folder())
 }
 
 /// Returns the headers with the name and the id of the session `c`. Fails
@@ -508,8 +518,8 @@ fn session_headers(c: &AgentSession) -> Result<HeaderMap, ClientError> {
 
 /// Sends the request that `build` makes for the URL of `route` on the server
 /// `s`, with the headers of the calling session `caller`, and returns its
-/// answer. Waits `t` as `http_client` says. Fails with `NoClient`,
-/// `InvalidSessionId` or `RequestFailed`.
+/// answer. Waits `t` as `http_client` says. Fails with
+/// `HttpClientNotBuilt`, `InvalidSessionId` or `RequestFailed`.
 fn send_http_request<T: DeserializeOwned>(
     s: &DiscoveredServer,
     route: &str,
@@ -523,7 +533,7 @@ fn send_http_request<T: DeserializeOwned>(
     // own.
     let sent = build(&http_client(t)?, &url).headers(headers).send();
     read_response(sent).map_err(|error| ClientError::RequestFailed {
-        asked: s.address,
+        address: s.address,
         error,
     })
 }

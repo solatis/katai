@@ -242,7 +242,7 @@ One server per user serves every repository, unit and session of that user
     old client = ok. older server + new client = not ok" (owner,
     2026-12-15). A command whose API version the server does not serve
     exits 2 with one line that names the command's katai version and API
-    version, and the server's version where its record names it. The line
+    version, and the server's katai version where its record names it. The line
     says to start `katai serve` of this katai where the server is an older
     katai, and to give the home another address where it is another
     program. No command ends a

@@ -82,10 +82,10 @@ enum Outcome {
     Discovered(SocketAddr),
     NoServer(SocketAddr),
     WrongDataFolder(SocketAddr, String),
-    RecordUnreadable(PathBuf),
-    ServerSilent(SocketAddr, PathBuf),
-    /// The address, and the server's version where the record names that
-    /// address.
+    InvalidServerRecord(PathBuf),
+    LockHeldWithoutServer(SocketAddr, PathBuf),
+    /// The address, and the server's katai version where the record names
+    /// that address.
     UnsupportedApiVersion(SocketAddr, Option<String>),
 }
 
@@ -179,27 +179,34 @@ type Prepare = fn(&KataiPaths) -> Prepared;
 fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
     match r {
         Ok(r) => Some(Outcome::Discovered(r.address)),
-        Err(ClientError::NoServer { asked }) => Some(Outcome::NoServer(*asked)),
+        Err(ClientError::NoServer { address }) => Some(Outcome::NoServer(*address)),
         Err(ClientError::WrongDataFolder {
-            asked,
+            address,
             other_data_folder,
-        }) => Some(Outcome::WrongDataFolder(*asked, other_data_folder.clone())),
-        Err(ClientError::RecordUnreadable { path, .. }) => {
-            Some(Outcome::RecordUnreadable(path.clone()))
-        }
-        Err(ClientError::ServerSilent { data_folder, asked }) => {
-            Some(Outcome::ServerSilent(*asked, data_folder.clone()))
-        }
-        Err(ClientError::UnsupportedApiVersion {
-            asked,
-            server_version,
-        }) => Some(Outcome::UnsupportedApiVersion(
-            *asked,
-            server_version.clone(),
+        }) => Some(Outcome::WrongDataFolder(
+            *address,
+            other_data_folder.clone(),
         )),
-        // `Settings`, `Folders` and `NoClient` are failures of a step that
-        // no row prepares, and `discover_server` gives no case of the
-        // request after the greeting. A row that gets one of them fails.
+        Err(ClientError::InvalidServerRecord { path, .. }) => {
+            Some(Outcome::InvalidServerRecord(path.clone()))
+        }
+        Err(ClientError::LockHeldWithoutServer {
+            data_folder,
+            address,
+        }) => Some(Outcome::LockHeldWithoutServer(
+            *address,
+            data_folder.clone(),
+        )),
+        Err(ClientError::UnsupportedApiVersion {
+            address,
+            server_katai_version,
+        }) => Some(Outcome::UnsupportedApiVersion(
+            *address,
+            server_katai_version.clone(),
+        )),
+        // `Settings`, `Folders` and `HttpClientNotBuilt` are failures of a
+        // step that no row prepares, and `discover_server` gives no case of
+        // the request after the greeting. A row that gets one of them fails.
         Err(_) => None,
     }
 }
@@ -208,17 +215,17 @@ fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
 fn named_in_line(o: &Outcome) -> Vec<String> {
     match o {
         Outcome::Discovered(_) => Vec::new(),
-        Outcome::NoServer(asked) => vec![asked.to_string()],
-        Outcome::WrongDataFolder(asked, other) => vec![asked.to_string(), other.clone()],
-        Outcome::RecordUnreadable(path) => vec![path.display().to_string()],
-        Outcome::ServerSilent(asked, data_folder) => {
-            vec![asked.to_string(), data_folder.display().to_string()]
+        Outcome::NoServer(address) => vec![address.to_string()],
+        Outcome::WrongDataFolder(address, other) => vec![address.to_string(), other.clone()],
+        Outcome::InvalidServerRecord(path) => vec![path.display().to_string()],
+        Outcome::LockHeldWithoutServer(address, data_folder) => {
+            vec![address.to_string(), data_folder.display().to_string()]
         }
         // The line names the address, both katai versions where it knows
         // them, and `API_PREFIX`, the prefix that this command speaks.
-        Outcome::UnsupportedApiVersion(asked, server_version) => [
-            Some(asked.to_string()),
-            server_version.clone(),
+        Outcome::UnsupportedApiVersion(address, server_katai_version) => [
+            Some(address.to_string()),
+            server_katai_version.clone(),
             Some(KATAI_VERSION.to_owned()),
             Some(API_PREFIX.to_owned()),
         ]
@@ -396,7 +403,10 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
                 Prepared {
                     servers: vec![serving],
                     kept: vec![held, Box::new(other_tmp)],
-                    ..Prepared::expecting(Outcome::ServerSilent(bound, f.data_folder().clone()))
+                    ..Prepared::expecting(Outcome::LockHeldWithoutServer(
+                        bound,
+                        f.data_folder().clone(),
+                    ))
                 }
             },
         ),
@@ -463,7 +473,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
             fs::write(&path, "no record").unwrap();
             Prepared {
                 kept: vec![held],
-                ..Prepared::expecting(Outcome::RecordUnreadable(path))
+                ..Prepared::expecting(Outcome::InvalidServerRecord(path))
             }
         }),
         (
@@ -475,7 +485,10 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 write_record(f, address, KATAI_VERSION);
                 Prepared {
                     kept: vec![held, Box::new(silent)],
-                    ..Prepared::expecting(Outcome::ServerSilent(address, f.data_folder().clone()))
+                    ..Prepared::expecting(Outcome::LockHeldWithoutServer(
+                        address,
+                        f.data_folder().clone(),
+                    ))
                 }
             },
         ),
@@ -500,7 +513,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
         // logs, and has written no record yet.
         ("the lock is held and there is no record", |f| Prepared {
             kept: vec![hold_lock(f)],
-            ..Prepared::expecting(Outcome::ServerSilent(
+            ..Prepared::expecting(Outcome::LockHeldWithoutServer(
                 settings_address(f),
                 f.data_folder().clone(),
             ))
@@ -696,7 +709,7 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
             is_expected: |e| {
                 matches!(
                     e,
-                    RequestError::Refused {
+                    RequestError::ErrorStatus {
                         status: StatusCode::INTERNAL_SERVER_ERROR,
                         reason: None,
                     }
@@ -711,7 +724,7 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
             is_expected: |e| {
                 matches!(
                     e,
-                    RequestError::Refused {
+                    RequestError::ErrorStatus {
                         status: StatusCode::BAD_REQUEST,
                         reason: Some(_),
                     }
@@ -738,14 +751,11 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
         // is the library's own and so is not written out here.
         if let ClientError::RequestFailed { error, .. } = &e {
             match error {
-                RequestError::Refused { reason, .. } => {
+                RequestError::ErrorStatus { reason, .. } => {
                     assert!(reason.as_ref().is_none_or(|r| *r == line), "{name}: {line}");
                 }
                 RequestError::NoValidResponse(e) => {
-                    assert!(
-                        line.ends_with(&last_source(e).to_string()),
-                        "{name}: {line}"
-                    );
+                    assert!(line.ends_with(&root_cause(e).to_string()), "{name}: {line}");
                 }
             }
         }
@@ -761,17 +771,17 @@ proptest! {
     ) {
         let at = |ip: IpAddr| SocketAddr::new(ip, port);
         prop_assert_eq!(
-            address_to_ask(at(Ipv4Addr::UNSPECIFIED.into())),
+            connect_address(at(Ipv4Addr::UNSPECIFIED.into())),
             at(Ipv4Addr::LOCALHOST.into())
         );
         prop_assert_eq!(
-            address_to_ask(at(Ipv6Addr::UNSPECIFIED.into())),
+            connect_address(at(Ipv6Addr::UNSPECIFIED.into())),
             at(Ipv6Addr::LOCALHOST.into())
         );
         // A drawn address is almost never unspecified, and the two checks
         // above cover the one that is.
         if !a.is_unspecified() {
-            prop_assert_eq!(address_to_ask(at(a)), at(a));
+            prop_assert_eq!(connect_address(at(a)), at(a));
         }
     }
 }
