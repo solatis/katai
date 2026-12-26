@@ -54,7 +54,7 @@ pub(super) fn started(
 
 /// Returns what the caller of an append knows of an event in these tests:
 /// a fixed time, and no session, folder or cause.
-fn an_origin() -> Origin {
+pub(super) fn an_origin() -> Origin {
     Origin {
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         agent: None,
