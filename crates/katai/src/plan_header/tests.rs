@@ -173,9 +173,13 @@ fn place_of(e: &mut ParseError) -> (&mut usize, &str) {
 
 proptest! {
     #[test]
-    fn every_error_of_a_header_is_reported(
+    fn a_header_reads_as_it_was_written_and_every_mistake_made_in_it_is_reported(
         (branch, base, title) in (drawn_branch(), drawn_branch(), drawn_title()),
         order in Just([0, 1, 2]).prop_shuffle(),
+        around in proptest::array::uniform3(prop_oneof![
+            Just((" ".to_owned(), String::new())),
+            ("[ \t]{0,2}", "[ \t]{0,2}"),
+        ]),
         mistakes in proptest::collection::vec((drawn_mistake(), any::<Index>()), 0..=6),
         missing in prop_oneof![
             2 => Just(Vec::new()),
@@ -185,20 +189,48 @@ proptest! {
         line_end in drawn_line_end(),
         body in drawn_body(),
     ) {
-        // 1. We put each drawn mistake into a good header. A wrong line takes
+        // 1. We write a good header and read it. It gives the drawn values,
+        //    whatever whitespace stands around a value and whatever blank
+        //    lines stand around a line.
+        // 2. We put each drawn mistake into the good header. A wrong line takes
         //    the place of the first line of its key, a second line goes
         //    anywhere below that one, and any other line goes anywhere.
-        // 2. We take out every line of the missing keys.
-        // 3. We write the lines and give each error its line. A missing key is
+        // 3. We take out every line of the missing keys.
+        // 4. We write the lines and give each error its line. A missing key is
         //    reported last, at the line below the header, which is the heading
         //    or, without one, the line after the last.
-        // 4. We read the text and compare the errors. Each one names its place
+        // 5. We read the text and compare the errors. Each one names its place
         //    and prints no control character.
 
-        // 1. put the mistakes in
-        let values = [branch, base, title];
-        let good_line = |i| (format!("{}: {}", KEYS[i], values[i]), Vec::new());
-        let mut lines: Vec<_> = order.into_iter().map(good_line).collect();
+        // 1. read the good header
+        let values = [&branch, &base, &title];
+        // `around` has the whitespace before and after the value of each line.
+        // Half of the lines have the usual form, one space before the value
+        // and nothing after it.
+        let good_lines: Vec<_> = order
+            .into_iter()
+            .zip(&around)
+            .map(|(i, (before, after))| format!("{}:{before}{}{after}", KEYS[i], values[i]))
+            .collect();
+        let mut good = Vec::new();
+        for (line, blank) in good_lines.iter().zip(&blank_lines) {
+            good.extend_from_slice(blank);
+            good.push(line.clone());
+        }
+        // The last entry of `blank_lines` stands below the last line.
+        good.extend_from_slice(&blank_lines[9]);
+        good.extend_from_slice(&body);
+        let header = PlanHeader {
+            branch: BranchName::parse(&branch).expect("a drawn branch is a branch"),
+            base: BranchName::parse(&base).expect("a drawn base is a branch"),
+            pr_title: FreeText::parse(&title).expect("a drawn title is a text"),
+        };
+        prop_assert_eq!(parse_plan_header(&join_lines(&good, line_end)), Ok(header));
+
+        // 2. put the mistakes in
+        // `lines` keeps each line of the header beside the errors that it
+        // gives. A good line gives none.
+        let mut lines: Vec<_> = good_lines.into_iter().map(|line| (line, Vec::new())).collect();
         let has_key = |line: &str, key: &str| line.split(':').next() == Some(key);
         for ((text, mut errors), place) in mistakes {
             let (_, key) = place_of(&mut errors[0]);
@@ -214,11 +246,10 @@ proptest! {
             lines.insert(above + place.index(lines.len() + 1 - above), (text, errors));
         }
 
-        // 2. take the missing keys out
+        // 3. take the missing keys out
         lines.retain(|(line, _)| !missing.iter().any(|key| has_key(line, key)));
 
-        // 3. write the lines
-        // The last entry of `blank_lines` stands below the last line.
+        // 4. write the lines
         let mut texts = Vec::new();
         let mut expected = Vec::new();
         for ((text, errors), blank) in lines.into_iter().zip(&blank_lines) {
@@ -234,7 +265,7 @@ proptest! {
         expected.extend(missing.iter().map(|&k| ParseError::MissingKey { key: k.to_owned(), line }));
         texts.extend(body);
 
-        // 4. read the text
+        // 5. read the text
         // A draw without a mistake reads, and then no error is expected.
         let errors = parse_plan_header(&join_lines(&texts, line_end)).err().unwrap_or_default();
         prop_assert_eq!(&errors, &expected);
