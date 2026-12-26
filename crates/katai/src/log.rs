@@ -58,28 +58,19 @@ pub enum LogError {
     NotOpened { path: PathBuf, source: io::Error },
     /// The log's file could not be truncated at the offset.
     NotTruncated { path: PathBuf, source: io::Error },
-    /// The event could not be written as a line. No kind of `Event`
-    /// reaches this, because each is a struct of texts, numbers and
-    /// options, all of which JSON writes. A kind that is added with a
-    /// value that JSON cannot write, such as a map whose keys are no
-    /// text, does.
-    NotEncoded {
-        path: PathBuf,
-        kind: &'static str,
-        source: serde_json::Error,
-    },
     /// An event brings a file, and its path already holds a file, a folder
     /// or a link.
     FileExists { path: PathBuf },
-    /// The line could not be appended or synced. The log may hold a part
-    /// of it, or the whole line where only the sync failed. The log's
-    /// writer then truncates the log to the offset that was last synced, in
-    /// the same blocking call, and the line is gone (ADR-5). Where that
-    /// truncation fails, the writer tries it again at its next message, and
-    /// once more at the stop of the server, whose warning names the log
-    /// where it still fails. A program that ends before then leaves the
-    /// line, and the next start reads it as an event, although its caller
-    /// was told that the append failed.
+    /// The event could not be written as a line, or the line could not be
+    /// appended or synced. The log may hold a part of the line, or the
+    /// whole line where only the sync failed. The log's writer then
+    /// truncates the log to the offset that was last synced, in the same
+    /// blocking call, and the line is gone (ADR-5). Where that truncation
+    /// fails, the writer tries it again at its next message, and once more
+    /// at the stop of the server, whose warning names the log where it
+    /// still fails. A program that ends before then leaves the line, and
+    /// the next start reads it as an event, although its caller was told
+    /// that the append failed.
     NotAppended {
         path: PathBuf,
         id: EventId,
@@ -104,11 +95,6 @@ impl fmt::Display for LogError {
                 "cannot truncate the log {} after its last whole line: {source}",
                 path.display()
             ),
-            Self::NotEncoded { path, kind, source } => write!(
-                f,
-                "cannot write an event of the kind `{kind}` as a line of the log {}: {source}",
-                path.display()
-            ),
             Self::FileExists { path } => write!(
                 f,
                 "an event brings the file {}, and its path already holds a file, a folder or a link",
@@ -131,7 +117,6 @@ impl Error for LogError {
             Self::NotOpened { source, .. }
             | Self::NotTruncated { source, .. }
             | Self::NotAppended { source, .. } => Some(source),
-            Self::NotEncoded { source, .. } => Some(source),
             Self::FileExists { .. } => None,
         }
     }
@@ -490,7 +475,7 @@ impl<L: Log> OpenLog<L> {
 
     /// Records an event of the kind `k`, which names `files`: writes the new
     /// ones among them, then appends its line, and returns the log and the
-    /// event as it was recorded. Fails with `Folders`, `FileExists`, `NotEncoded` or
+    /// event as it was recorded. Fails with `Folders`, `FileExists` or
     /// `NotAppended`, and the log is then gone, so the caller opens it
     /// again.
     fn append_event<K: Kind<Log = L>>(
@@ -538,16 +523,15 @@ impl<L: Log> OpenLog<L> {
         };
 
         // 3. append and sync
-        let line = r.to_line().map_err(|source| LogError::NotEncoded {
-            path: self.path.clone(),
-            kind: K::NAME,
-            source,
-        })?;
-        append_line(&mut self.file, &line).map_err(|source| LogError::NotAppended {
+        let not_appended = |source| LogError::NotAppended {
             path: self.path.clone(),
             id: r.id,
             source,
-        })?;
+        };
+        // No kind of `Event` fails in `to_line`, so that failure has no case
+        // of its own and is reported as a line that could not be appended.
+        let line = r.to_line().map_err(|e| not_appended(e.into()))?;
+        append_line(&mut self.file, &line).map_err(not_appended)?;
         self.end += line.len() as u64;
 
         // 4. give the log back
