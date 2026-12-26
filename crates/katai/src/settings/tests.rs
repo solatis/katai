@@ -5,11 +5,6 @@
 //! touches no disk. What only a real file shows, such as a missing file, a
 //! link or two writers, is an example that runs through `read_settings_file`
 //! and `change_settings_file` in a temporary folder.
-//!
-//! The tests of the server use the generators of an address, a host name and
-//! a list of hosts too. Those of `plan_header` use `join_lines`, and those of
-//! `setting_sources` use it, the drawn key, the quotes and
-//! `find_agent_by_name`.
 
 use super::*;
 use proptest::prelude::*;
@@ -888,7 +883,6 @@ fn every_role() -> impl Iterator<Item = RoleWords> {
         .flat_map(|agent| ROLE_WORDS.into_iter().map(move |role| (agent, role)))
 }
 
-/// Returns the coding agent with the name `name`.
 pub(crate) fn find_agent_by_name(name: &str) -> CodingAgent {
     let found = CodingAgent::all().into_iter().find(|a| a.as_str() == name);
     found.expect("the agent has an adapter")

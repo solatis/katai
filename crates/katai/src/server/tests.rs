@@ -1,8 +1,7 @@
 //! The tests of the server. A test that starts one runs on a temporary home
 //! with real files and a real socket on the loopback address. The properties
 //! of the list of the allowed hosts and of the parse of a `Host` run on
-//! values. The tests of the client use `a_home` and `serve_in_background`
-//! too.
+//! values.
 
 use super::*;
 use crate::event::tests::{copy_fixture, work_unit_of_feed};
