@@ -156,21 +156,9 @@ proptest! {
     ) {
         // The drawn events of each log are split into the part on the disk
         // and the part that is appended through the running logs.
-        //
-        // 1. It writes the first part of each log, starts the running logs
-        //    on them, and queries every projection.
-        // 2. It appends and awaits every event of the appended part but the
-        //    last of each log.
-        // 3. It queries every projection again.
-        // 4. It sends the last event of each log that has one left, polls
-        //    each append once so that its message is sent, drops it, and
-        //    closes at once.
-        // 5. It joins every task, and an append after the close fails.
-        // 6. It reads the logs again from the disk, which shows that the
-        //    messages of the dropped appends, which waited in the mailboxes
-        //    at the close, landed too.
 
-        // 1. start on the first part and query
+        // The first part of each log lies on the disk when the running logs
+        // start, and every projection answers what that part holds.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path().join("data");
         // The root log may have no event on the disk. A unit's log has its
@@ -207,7 +195,8 @@ proptest! {
             work_unit_parts.iter().map(|(u, first, _)| (u.clone(), first.clone())).collect();
         check_work_units(&rt, &logs, &on_disk_streams)?;
 
-        // 2. append and await
+        // Every event of the appended part but the last of each log is
+        // appended and awaited.
         let mut root_events = on_disk;
         let (root_awaited, root_last) = to_append.split_at(to_append.len().saturating_sub(1));
         for r in root_awaited {
@@ -237,13 +226,15 @@ proptest! {
             streams.push((u, stream));
         }
 
-        // 3. query every projection again
+        // Every projection is queried again, and answers what the part on
+        // the disk and the awaited appends hold.
         check_root(&rt, &root_queries, &repositories, &root_events)?;
         check_work_units(&rt, &logs, &streams)?;
 
-        // 4. send the last, drop and close
-        // The append's first poll sends its message and then waits for the
-        // reply, so the ready branch wins and drops the append.
+        // The last event of each log that has one left is sent, and the
+        // close follows at once. The append's first poll sends its message
+        // and then waits for the reply, so the ready branch wins and drops
+        // the append.
         rt.block_on(async {
             for r in root_last {
                 let Event::RepositorySeen(k) = r.event.clone() else {
@@ -271,7 +262,7 @@ proptest! {
         drop(root_queries);
         let tasks = logs.close();
 
-        // 5. join and append after the close
+        // Every task is joined, and an append after the close fails.
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         prop_assert!(panics.is_empty(), "{panics:?}");
         // No truncation is pending, so no writer leaves a warning.
@@ -279,13 +270,17 @@ proptest! {
         let after = rt.block_on(logs.append_root(seen("after"), an_origin()));
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
 
-        // 6. read again and compare
-        // A unit holds the id of its first event. Each unit's first
-        // event lies on the disk, so `streams` holds its id, and the
-        // dropped appends, whose ids the test never learns, are none of
-        // the first events.
+        // The message of a dropped append to the root log may still wait in
+        // the mailbox at the close. Where its event is the first of its
+        // checkout, a read of the logs from the disk shows that it landed
+        // too: the state holds every drawn repository.
         let (again, _) = load_logs(&data).unwrap();
         prop_assert_eq!(sorted_by_path(again.root_log.state.clone()), repositories_of(&repositories));
+        // A unit holds the id of its first event. Each unit's first event
+        // lies on the disk, so `streams` holds its id, and the dropped
+        // appends to the units, whose ids the test never learns, are none of
+        // the first events. So this comparison does not show whether those
+        // appends landed.
         let known: Vec<Vec<RecordedEvent>> = streams.into_iter().map(|(_, s)| s).collect();
         prop_assert_eq!(started_ids(&again), work_units_of(&known));
     }
@@ -322,31 +317,20 @@ proptest! {
     ) {
         // The test asks for each drawn checkout several times at one moment,
         // once more later, and again after a restart.
-        //
-        // 1. We look every checkout up. Each lookup gives none, and the root
-        //    log stays without a line.
-        // 2. We send every call at one moment, each as a task of its own.
-        //    The calls for one checkout return one repository, whose path is
-        //    one of the paths sent and whose name comes from that path. Two
-        //    checkouts have two names.
-        // 3. We count the lines. Two calls at one moment may both write one,
-        //    so there is at least one per checkout and at most one per call.
-        // 4. We call and look up each checkout again, in upper case, before
-        //    and after a restart. Each gives the repository of step 2 and
-        //    adds no line.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let root_log = root_log_path(data);
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
 
-        // 1. look up before any call
+        // Before any call, a lookup of each checkout gives none, and the
+        // root log stays without a line.
         for paths in &calls {
             prop_assert_eq!(rt.block_on(logs.find_repository(&paths[0])).unwrap(), None);
         }
         prop_assert_eq!(line_count(&root_log), 0);
 
-        // 2. send every call at one moment
+        // Every call is sent at one moment, each as a task of its own.
         let returned = rt.block_on(async {
             let mut set = JoinSet::new();
             for (i, paths) in calls.iter().enumerate() {
@@ -359,6 +343,8 @@ proptest! {
             }
             set.join_all().await
         });
+        // The calls for one checkout return one repository, whose path is
+        // one of the paths sent and whose name comes from that path.
         let mut found: BTreeMap<usize, Repository> = BTreeMap::new();
         for (i, r) in returned {
             let r = r.unwrap();
@@ -367,15 +353,19 @@ proptest! {
             let first = found.entry(i).or_insert_with(|| r.clone());
             prop_assert_eq!(&*first, &r);
         }
+        // Two checkouts have two names.
         let names: BTreeSet<&String> = found.values().map(|r| &r.folder_name).collect();
         prop_assert_eq!(names.len(), calls.len());
 
-        // 3. count the lines
+        // Two calls at one moment may both write a line, so the root log has
+        // at least one per checkout and at most one per call.
         let lines = line_count(&root_log);
         let sent = calls.iter().map(Vec::len).sum();
         prop_assert!((calls.len()..=sent).contains(&lines), "{} lines", lines);
 
-        // 4. ask again, before and after a restart
+        // Each checkout is called and looked up again, in upper case, before
+        // and after a restart. Each time it gives the repository that the
+        // calls at one moment returned, and adds no line.
         let ask_again = |logs: &RunningLogs| {
             for (i, r) in &found {
                 let path = calls[*i][0].as_path().to_str().unwrap().to_uppercase();
@@ -402,15 +392,9 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     // and each takes several runs of git. Every main checkout here is a
     // folder `feed`, so a lookup by the folder's name alone would take them
     // for one repository.
-    //
-    // 1. We make a repository, a linked worktree of it and a clone. The
-    //    worktree gives the repository of its main checkout, and the clone
-    //    gives another one.
-    // 2. We start a unit in the first repository and move its main checkout.
-    //    The moved checkout gives a new repository, whose first unit has the
-    //    number 1. The unit of the old one is still on the disk.
 
-    // 1. a worktree and a clone
+    // A repository gets a linked worktree and a clone. The worktree gives
+    // the repository of its main checkout, and the clone gives another one.
     let git = Git::find().unwrap();
     let tmp = TempDir::new().unwrap();
     let at = |name: &str| tmp.path().join(name);
@@ -435,7 +419,9 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     let clone = repository_of("second/feed");
     assert_ne!(clone.folder_name, first.folder_name);
 
-    // 2. move the main checkout
+    // The first repository gets a unit, and then its main checkout is moved.
+    // The moved checkout gives a new repository, whose first unit has the
+    // number 1. The unit of the old one is still on the disk.
     let start_unit = |r: &Repository| {
         let started = rt
             .block_on(logs.start_work_unit(&r.folder_name, an_origin()))
@@ -595,15 +581,8 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // Where a truncation fails and stays pending until the stop, the
     // writer's warning names the offset that the server's start loaded the
     // log to, because no write moved that offset.
-    //
-    // 1. The test writes the log of a unit before the start, so the start loads
-    //    it, and starts the running logs.
-    // 2. It leaves half a line, lets the log only be read, and makes an
-    //    append fail, so the truncation fails and stays pending.
-    // 3. It closes, and checks that the stop names the log at the offset
-    //    that its load reached.
 
-    // 1. load the unit at the start
+    // The log of a unit is written before the start, so the start loads it.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let u = work_unit_of_feed(1);
@@ -612,7 +591,8 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
 
-    // 2. make the truncation fail
+    // The test leaves half a line, lets the log only be read, and makes an
+    // append fail, so the truncation fails and stays pending.
     let loaded_to = fs::metadata(&path).unwrap().len();
     append_bytes(&path, HALF_A_LINE);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
@@ -623,7 +603,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     }
     fail_on_an_existing_path(&rt, &logs, data, &u, 1);
 
-    // 3. close and read the offset
+    // The stop names the log at the offset that its load reached.
     let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
     let truncations_failed: Vec<_> = warnings
@@ -644,17 +624,10 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
 fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     // The test takes the rights of the data folder, which holds the root
     // log, so that each new read of the projection fails. Only the rights
-    // make a read fail on demand. The writer keeps its file open, so its
-    // writes still go through.
-    //
-    // 1. It appends `a`, which the projection folds.
-    // 2. It takes the rights and appends `b`, whose line lands and whose
-    //    read fails, and then `c`, which writes nothing.
-    // 3. It gives the rights back and appends `d`. The projection reads
-    //    again and folds `b` and `d`.
+    // make a read fail on demand.
     use crate::state::tests::without_permissions;
 
-    // 1. append a line that is read
+    // The first event, `a`, is appended, and the projection folds it.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path().join("data");
     let rt = Runtime::new().unwrap();
@@ -667,7 +640,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
             .unwrap()
     };
 
-    // 2. append while no read succeeds
+    // The writer keeps its file open, so its writes still go through while
+    // the rights are taken: the line of `b` lands, and its read fails.
     let mut ran = false;
     without_permissions(&data, || {
         ran = true;
@@ -688,7 +662,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         return;
     }
 
-    // 3. append with the rights back
+    // With the rights back, `d` is appended. The projection reads again and
+    // folds `b` and `d`.
     rt.block_on(logs.append_root(seen("d"), an_origin()))
         .unwrap();
     assert!(answer("a").is_some() && answer("b").is_some() && answer("d").is_some());
@@ -775,8 +750,8 @@ proptest! {
     #[test]
     fn started_work_units_get_unique_numbers_and_are_listed_after_a_restart_on_disk(
         starts in drawn_starts_per_repository(),
-        // A drawn event. The starts of step 5 pass its time, session,
-        // folder and cause as their origin.
+        // A drawn event. The starts after the restart pass its time,
+        // session, folder and cause as their origin.
         described in a_recorded(
             &WorkUnitLog(work_unit_of_feed(1)),
             Just(Event::WorkUnitStarted(WorkUnitStarted {})),
@@ -786,36 +761,9 @@ proptest! {
         // whatever order the unit starter serves them, n starts after a
         // unit `h` take h + 1 to h + n, and 1 to n where the repository has
         // no unit.
-        //
-        // 1. We write the log of each unit that the disk already holds,
-        //    start the server, and start every drawn unit at one moment,
-        //    each start as a task of its own. Each event names its unit,
-        //    the numbers of a repository are the expected ones, and the
-        //    unit's projection answers the id of that event. The list of
-        //    each repository holds its units, with the damaged one as
-        //    damaged.
-        // 2. In the first repository, we poll one more start once, which
-        //    sends its message, and drop it, and then await another start.
-        //    The unit starter serves its mailbox in order, so the awaited
-        //    start returns after the dropped one ended, and it gets the
-        //    number after the dropped one's.
-        // 3. We append a second event to each unit whose event we hold.
-        //    Appends to a damaged unit and to the keys of no unit are
-        //    refused, each time with the same error and with no byte
-        //    written. We close, and start once more. We join the tasks
-        //    that the close gives, and none panicked or left a warning.
-        //    The start and the list after the close fail with `Stopped`.
-        // 4. We read the logs again from the disk. The read finds every
-        //    unit, the dropped start's too, each with the id of its first
-        //    event where the test holds it, and reports no folder without
-        //    a unit but the two that step 3 made, so the start after the
-        //    close made none.
-        // 5. We start the server again on the same files, and its lists hold
-        //    every unit of step 4. We start one more unit in each
-        //    repository, which gets the next number. Its event holds what
-        //    the caller of the start knew of it.
 
-        // 1. write the logs, start the units
+        // The test first writes the log of each unit that the disk holds
+        // before the server starts.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let key = |repository: &str, number: u32| WorkUnitKey {
@@ -846,9 +794,10 @@ proptest! {
         }
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
-        // tokio joins several futures of a list only as the tasks of a
-        // `JoinSet`, and katai does not depend on the `futures` crate. So
-        // each start is a task that holds a clone of the running logs.
+        // Every drawn unit is started at one moment. tokio joins several
+        // futures of a list only as the tasks of a `JoinSet`, and katai does
+        // not depend on the `futures` crate. So each start is a task that
+        // holds a clone of the running logs.
         let events: Vec<RecordedEvent> = rt
             .block_on(async {
                 let mut set = JoinSet::new();
@@ -863,7 +812,9 @@ proptest! {
             .into_iter()
             .collect::<Result<_, _>>()
             .unwrap();
-        // The damaged unit counts too, so the numbers follow it.
+        // Each event names its unit, and the numbers of a repository are the
+        // expected ones. The damaged unit counts too, so the numbers follow
+        // it.
         let highest = |s: &DrawnStarts| s.on_disk.map_or(0, |(number, _)| number);
         for s in &starts {
             let numbers: BTreeSet<u32> = events
@@ -877,20 +828,24 @@ proptest! {
             let h = highest(s);
             prop_assert_eq!(numbers, (h + 1..=h + s.count).collect::<BTreeSet<_>>());
         }
+        // The projection of each started unit answers the id of the event
+        // that its start returned.
         let mut streams: Vec<(WorkUnitKey, Vec<RecordedEvent>)> = events
             .into_iter()
             .map(|r| (r.meta.work_unit.clone().unwrap(), vec![r]))
             .collect();
         check_work_units(&rt, &logs, &streams)?;
+        // The list of each repository holds its units, with the damaged one
+        // as damaged.
         let mut usable_by_key: BTreeMap<WorkUnitKey, bool> =
             expected.iter().map(|(u, id)| (u.clone(), id.is_some())).collect();
         usable_by_key.extend(streams.iter().map(|(u, _)| (u.clone(), true)));
         check_lists(&rt, &logs, &usable_by_key, |summary| summary.is_ok())?;
 
-        // 2. drop one start and await the next
+        // In the first repository, one more start is dropped and another is
+        // awaited. The start's first poll sends its message and then waits
+        // for the reply, so the ready branch wins and drops the start.
         let first = &starts[0];
-        // The start's first poll sends its message and then waits for the
-        // reply, so the ready branch wins and drops the start.
         let after_dropped = rt
             .block_on(async {
                 tokio::select! {
@@ -901,13 +856,16 @@ proptest! {
                 logs.start_work_unit(&first.repository, an_origin()).await
             })
             .unwrap();
+        // The unit starter serves its mailbox in order, so the awaited start
+        // returns after the dropped one ended, and it gets the number after
+        // the dropped one's.
         let dropped = key(&first.repository, highest(first) + first.count + 1);
         let awaited = key(&first.repository, dropped.number + 1);
         prop_assert_eq!(after_dropped.meta.work_unit.as_ref(), Some(&awaited));
         usable_by_key.extend([(dropped.clone(), true), (awaited.clone(), true)]);
         streams.push((awaited, vec![after_dropped]));
 
-        // 3. append, close, join and start again
+        // Each unit whose event the test holds gets a second event.
         for (u, _) in &streams {
             rt.block_on(logs.append_work_unit(u, WorkUnitStarted {}, an_origin(), Vec::new()))
                 .unwrap();
@@ -925,6 +883,8 @@ proptest! {
         ];
         write_log(&work_unit_log_path(data, &unknown[1]), &[], b"");
         fs::create_dir_all(work_unit_folder(data, &unknown[2])).unwrap();
+        // Appends to a damaged unit and to the keys of no unit are refused,
+        // each time with the same error and with no byte written.
         let damaged = usable_by_key.iter().filter(|(_, usable)| !**usable).map(|(u, _)| u);
         for u in damaged.chain(&unknown) {
             let bytes = || fs::read(work_unit_log_path(data, u)).ok();
@@ -955,44 +915,55 @@ proptest! {
         // one started none.
         let usable = loaded_at_start + streams.len() + 1;
         prop_assert_eq!(tasks.len(), 5 + 2 * usable);
+        // None of the tasks that the close gives panics or leaves a warning.
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         prop_assert!(panics.is_empty(), "{panics:?}");
         prop_assert!(warnings.is_empty(), "{warnings:?}");
+        // A start and a list after the close fail with `Stopped`.
         let stopped = rt.block_on(logs.start_work_unit(&first.repository, an_origin()));
         prop_assert!(matches!(stopped, Err(AppendError::Stopped)), "{stopped:?}");
         let unlisted = rt.block_on(logs.list_work_units(&first.repository));
         prop_assert!(matches!(unlisted, Err(AppendError::Stopped)), "{unlisted:?}");
 
-        // 4. read the logs again
+        // A read of the logs from the disk finds every unit, the dropped
+        // start's too, each with the id of its first event where the test
+        // holds it.
         let (loaded, report) = load_logs(data).unwrap();
         let mut found = started_ids(&loaded);
         // The test never learned the id of the dropped start's event.
         prop_assert!(matches!(found.remove(&dropped), Some(Some(_))));
         expected.extend(streams.iter().map(|(u, stream)| (u.clone(), Some(stream[0].id))));
         prop_assert_eq!(found, expected);
+        // The read reports no folder without a unit but the two that the
+        // test made for keys of no unit, so the start after the close made
+        // none.
         prop_assert_eq!(&report.folders_without_work_unit[..], &unknown[1..3]);
         // The server below opens the logs itself.
         drop(loaded);
 
-        // 5. start again, and one more unit per repository
+        // The server starts again on the same files, and its lists hold
+        // every unit that the read found.
         let (logs, _panicked) = started(&rt, data);
         check_lists(&rt, &logs, &usable_by_key, |summary| summary.is_ok())?;
+        // One more unit in each repository gets the next number.
         for (i, s) in starts.iter().enumerate() {
             let next = rt
                 .block_on(logs.start_work_unit(&s.repository, origin_of(&described)))
                 .unwrap();
-            // The first repository got two more units in step 2.
+            // The first repository got two more units, of the dropped start
+            // and of the awaited one.
             let since = if i == 0 { 2 } else { 0 };
             let number = highest(s) + s.count + since + 1;
             prop_assert_eq!(&next.meta.work_unit, &Some(key(&s.repository, number)));
+            // The event holds what the caller of the start knew of it.
             prop_assert_eq!(next.at, described.at);
             prop_assert_eq!(
                 (&next.meta.agent, &next.meta.folder, &next.meta.cause),
                 (&described.meta.agent, &described.meta.folder, &described.meta.cause)
             );
         }
-        // Step 3 checked what a close leaves. This join only ends the tasks
-        // before the temporary folder goes.
+        // What a close leaves is checked at the first close. This join only
+        // ends the tasks before the temporary folder goes.
         rt.block_on(join_all_tasks(logs.close()));
     }
 }
@@ -1066,23 +1037,13 @@ proptest! {
     ) {
         // The test keeps the expected summary of each unit from what it
         // drew, and asks for the lists after each event that it records.
-        //
-        // 1. We start a unit for each entry of `LISTED_REPOSITORIES`, start a
-        //    run in it and append its drawn steps. The drawn steps name a run
-        //    that does not exist and any stage, so each gets the id and the
-        //    stage of the unit's run. Then a session takes the unit, a
-        //    lifecycle event follows, and some sessions let go again. So the
-        //    lists also show a unit that has a holder and is not in flight.
-        // 2. We stop the server and start it again on the same files. The
-        //    lists are the same.
-        // 3. We append one more step to each unit, which the start loaded,
-        //    and the lists show it.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
 
-        // 1. start the units and append their events
+        // Each entry of `LISTED_REPOSITORIES` gets a unit, a run in it and
+        // the drawn steps of that run.
         let mut expected = BTreeMap::new();
         let mut run_ids = Vec::new();
         let drawn = steps_by_unit.into_iter().zip(unit_changes);
@@ -1112,6 +1073,8 @@ proptest! {
             check_lists(&rt, &logs, &expected, Result::unwrap)?;
 
             for s in steps {
+                // The drawn steps name a run that does not exist and any
+                // stage, so each gets the id and the stage of the unit's run.
                 let s = StepInvoked { run: id, stage: "plan".to_owned(), ..s };
                 summary = summary_after_step(&summary, &s);
                 rt.block_on(append_event(&logs, &u, s.into()));
@@ -1119,6 +1082,9 @@ proptest! {
                 check_lists(&rt, &logs, &expected, Result::unwrap)?;
             }
 
+            // A session then takes the unit, a lifecycle event follows, and
+            // some sessions let go again. So the lists also show a unit that
+            // has a holder and is not in flight.
             let (agent, lifecycle_event, releases) = changes;
             let holder = agent.key();
             let held = WorkUnitSummary { holder: Some(holder.clone()), ..summary };
@@ -1142,12 +1108,13 @@ proptest! {
             }
         }
 
-        // 2. stop and start again
+        // After a stop and a start on the same files, the lists are the same.
         rt.block_on(join_all_tasks(logs.close()));
         let (logs, _panicked) = started(&rt, data);
         check_lists(&rt, &logs, &expected, Result::unwrap)?;
 
-        // 3. append to the loaded units
+        // Each unit, which the start loaded, gets one more step, and the
+        // lists show it.
         for ((u, id), s) in run_ids.into_iter().zip(later_steps) {
             let s = StepInvoked { run: id, stage: "plan".to_owned(), ..s };
             let summary = summary_after_step(&expected[&u], &s);
@@ -1439,24 +1406,12 @@ proptest! {
         // The test changes the artifacts of one unit before each step, and
         // compares what the step's event names with the artifacts that it
         // wrote and with the copies that the earlier events named.
-        //
-        // 1. We start a unit, append the drawn runs, of which some end, and
-        //    check that the unit holds them, also after a restart. We start
-        //    two more runs, and put a message and a draft into the unit's
-        //    folder, which are no artifacts.
-        // 2. For each step we restart the server where the step says so,
-        //    which leaves the unit as it was. We write the artifacts and
-        //    the leftover of a crash, and append the step with the versions
-        //    of its artifacts.
-        // 3. We check that the names of each artifact's copies sort in the
-        //    order of the steps that made them, and that every copy still
-        //    has its text.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
         let (mut logs, mut _panicked) = started(&rt, data);
 
-        // 1. start a unit with its runs
+        // A new unit gets the drawn runs, of which some end, and holds them.
         let first = rt
             .block_on(logs.start_work_unit("feed-518cce", an_origin()))
             .unwrap();
@@ -1494,16 +1449,22 @@ proptest! {
             let started = rt.block_on(append_event(&logs, &u, start.into()));
             RunId::started_by(&started).expect("the event starts a run")
         });
+        // The unit's folder also gets a message and a draft, which are no
+        // artifacts.
         for path in ["messages/m.md", "drafts/d.md"] {
             fs::create_dir_all(folder.join(path).parent().unwrap()).unwrap();
             fs::write(folder.join(path), "one").unwrap();
         }
 
-        // 2. write the artifacts and append each step
+        // Before each step, the test writes the artifacts and the leftover
+        // of a crash, and it appends the step with the versions of its
+        // artifacts.
         let mut copies = NamedCopies::default();
         let mut leftovers = BTreeSet::new();
         let mut at = an_origin().at;
         for s in &steps {
+            // Where the step says so, the server restarts first, which
+            // leaves the unit as it was.
             if s.restarts {
                 let before = unit(&logs);
                 rt.block_on(join_all_tasks(logs.close()));
@@ -1513,14 +1474,16 @@ proptest! {
             s.write(&folder);
             leftovers.extend(s.write_leftover(&folder));
             // The ids of two copies sort by time only where their events lie
-            // in different milliseconds, and step 3 compares that order.
+            // in different milliseconds, and the check after the last step
+            // compares that order.
             at += SignedDuration::from_secs(1);
             let run = *s.run.get(&runs);
             let named = rt.block_on(append_step_with_artifacts(&logs, &u, &folder, run, at));
             copies.check_and_add(s, &named, &leftovers)?;
         }
 
-        // 3. check the names and the texts of the copies
+        // The names of each artifact's copies sort in the order of the steps
+        // that made them, and every copy still has its text.
         for of_artifact in copies.of_artifact.values() {
             prop_assert!(of_artifact.is_sorted(), "{:?}", of_artifact);
         }
@@ -1537,21 +1500,9 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     // The test calls `serve_work_unit_start` itself and not through the unit
     // starter, because it could not know whether the unit starter has taken
     // the message when it closes.
-    //
-    // 1. We hold the runtime's one blocking thread with a call that waits
-    //    on a channel of the test.
-    // 2. We poll the start once. Its step 1 copies the keys, and its
-    //    blocking call waits behind the held thread.
-    // 3. We close the running logs, and only then let the held thread go.
-    // 4. We await the start, which claims its folder and then finds the
-    //    server closed. It fails with `Stopped`, and the close gave no task
-    //    of the unit.
-    // 5. We serve one more start, as the unit starter does for a message
-    //    that waited in its mailbox at the close. It fails with `Stopped`
-    //    before it claims a folder, so a read of the data folder reports
-    //    unit 1 alone as a folder without a unit.
 
-    // 1. hold the blocking thread
+    // A call that waits on a channel of the test holds the runtime's one
+    // blocking thread.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -1563,7 +1514,8 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     rt.spawn_blocking(move || held.recv().ok());
 
     let (failed, tasks) = rt.block_on(async {
-        // 2. poll the start once
+        // The start is polled once. It copies the keys of the units that the
+        // server knows, and its blocking call waits behind the held thread.
         let mut start =
             std::pin::pin!(logs.serve_work_unit_start("feed-518cce".to_owned(), an_origin()));
         tokio::select! {
@@ -1572,11 +1524,13 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
             () = std::future::ready(()) => {}
         }
 
-        // 3. close, then let the thread go
+        // The running logs are closed, and only then the held thread is let
+        // go.
         let tasks = logs.close();
         release.send(()).unwrap();
 
-        // 4. await the start
+        // The awaited start claims its folder and then finds the server
+        // closed, so it fails with `Stopped`.
         (start.await, tasks)
     });
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
@@ -1585,7 +1539,10 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     assert_eq!(tasks.len(), 5);
     rt.block_on(join_all_tasks(tasks));
 
-    // 5. serve a start after the close
+    // One more start is served, as the unit starter does for a message that
+    // waited in its mailbox at the close. It fails with `Stopped` before it
+    // claims a folder, so a read of the data folder reports unit 1 alone as
+    // a folder without a unit.
     let after = rt.block_on(logs.serve_work_unit_start("feed-518cce".to_owned(), an_origin()));
     assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
     let (_, report) = load_logs(data).unwrap();
