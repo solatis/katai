@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// Why a text is no slug.
 #[derive(Debug)]
 pub struct NotASlug {
-    pub given: String,
+    pub text: String,
 }
 
 impl fmt::Display for NotASlug {
@@ -19,7 +19,7 @@ impl fmt::Display for NotASlug {
         write!(
             f,
             "`{}` is no slug, which has one or more lowercase ASCII letters, digits and hyphens",
-            self.given
+            self.text
         )
     }
 }
@@ -43,7 +43,7 @@ impl TryFrom<String> for Slug {
         if valid {
             Ok(Self(s))
         } else {
-            Err(NotASlug { given: s })
+            Err(NotASlug { text: s })
         }
     }
 }

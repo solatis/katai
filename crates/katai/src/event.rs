@@ -37,7 +37,7 @@ pub use work_unit::{
 /// Why a UUID is no id of an event.
 #[derive(Debug)]
 pub struct NotAnEventId {
-    pub given: Uuid,
+    pub uuid: Uuid,
 }
 
 impl fmt::Display for NotAnEventId {
@@ -45,7 +45,7 @@ impl fmt::Display for NotAnEventId {
         write!(
             f,
             "{} is no id of an event, which is a UUID version 7",
-            self.given
+            self.uuid
         )
     }
 }
@@ -65,7 +65,7 @@ impl TryFrom<Uuid> for EventId {
         if u.get_version_num() == 7 {
             Ok(Self(u))
         } else {
-            Err(NotAnEventId { given: u })
+            Err(NotAnEventId { uuid: u })
         }
     }
 }
@@ -118,7 +118,7 @@ impl ArtifactVersionId {
 /// Why a text is no effort.
 #[derive(Debug)]
 pub struct NotAnEffort {
-    pub given: String,
+    pub text: String,
 }
 
 impl fmt::Display for NotAnEffort {
@@ -126,7 +126,7 @@ impl fmt::Display for NotAnEffort {
         write!(
             f,
             "`{}` is no effort, which is one of {}",
-            self.given,
+            self.text,
             Effort::words().join(", ")
         )
     }
@@ -176,7 +176,7 @@ impl TryFrom<String> for Effort {
     type Error = NotAnEffort;
 
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        Self::from_word(&s).ok_or(NotAnEffort { given: s })
+        Self::from_word(&s).ok_or(NotAnEffort { text: s })
     }
 }
 
@@ -280,18 +280,18 @@ const VERSIONS_FOLDER: &str = "versions";
 
 /// Why a text is no path of an event's file.
 #[derive(Debug)]
-pub struct NotAFilePath {
-    pub given: String,
+pub struct NotAnEventFilePath {
+    pub text: String,
 }
 
-impl Error for NotAFilePath {}
+impl Error for NotAnEventFilePath {}
 
-impl fmt::Display for NotAFilePath {
+impl fmt::Display for NotAnEventFilePath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
             "`{}` is no path of an event's file, which is relative, has forward slashes and no colon, and has no part `.` or `..`",
-            self.given
+            self.text
         )
     }
 }
@@ -301,10 +301,10 @@ impl fmt::Display for NotAFilePath {
 /// without a part `.` or `..`, so that it stays inside that folder (ADR-5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-pub struct FilePath(String);
+pub struct EventFilePath(String);
 
-impl TryFrom<String> for FilePath {
-    type Error = NotAFilePath;
+impl TryFrom<String> for EventFilePath {
+    type Error = NotAnEventFilePath;
 
     /// Takes `messages/a.md`, and refuses an empty text, `/a.md`,
     /// `messages\a.md`, `a//b.md`, `../a.md` and `C:/a.md`.
@@ -321,20 +321,20 @@ impl TryFrom<String> for FilePath {
         if has_no_backslash_or_colon && stays_below {
             Ok(Self(s))
         } else {
-            Err(NotAFilePath { given: s })
+            Err(NotAnEventFilePath { text: s })
         }
     }
 }
 
-impl From<FilePath> for String {
-    fn from(p: FilePath) -> Self {
+impl From<EventFilePath> for String {
+    fn from(p: EventFilePath) -> Self {
         p.0
     }
 }
 
-impl FilePath {
+impl EventFilePath {
     /// Returns the file's path below `folder`.
-    pub fn below(&self, folder: &Path) -> PathBuf {
+    pub fn resolve_against(&self, folder: &Path) -> PathBuf {
         // Each part is joined on its own, so that the path has the
         // separator of the system, which on Windows is a backslash.
         self.0
@@ -345,17 +345,17 @@ impl FilePath {
 
 /// The path of an artifact, a file that a stage writes for its unit. It is
 /// relative to the folder `artifacts` of the unit, as `checks/a.md`, and
-/// follows the rules of a `FilePath`, which is relative to the folder of
-/// the log.
+/// follows the rules of an `EventFilePath`, which is relative to the folder
+/// of the log.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ArtifactPath(FilePath);
+pub struct ArtifactPath(EventFilePath);
 
 impl TryFrom<String> for ArtifactPath {
-    type Error = NotAFilePath;
+    type Error = NotAnEventFilePath;
 
-    /// Refuses each text that `FilePath` refuses.
+    /// Refuses each text that `EventFilePath` refuses.
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        FilePath::try_from(s).map(Self)
+        EventFilePath::try_from(s).map(Self)
     }
 }
 
@@ -366,8 +366,8 @@ impl ArtifactPath {
     /// and the copy of `v1.2/notes` is `versions/v1.2/notes/<id>`. A name
     /// whose only dot is its first character, as `.DS_Store`, has no
     /// extension either.
-    pub fn version_path(&self, id: ArtifactVersionId) -> FilePath {
-        let Self(FilePath(artifact)) = self;
+    pub fn version_path(&self, id: ArtifactVersionId) -> EventFilePath {
+        let Self(EventFilePath(artifact)) = self;
         // The copy keeps the extension, so that an editor opens it as it
         // opens the artifact. `Path::extension` looks at the last part
         // alone, so the dot in `v1.2` gives none. The path is a `String`, so
@@ -377,11 +377,11 @@ impl ArtifactPath {
             .map_or_default(|e| format!(".{}", e.to_string_lossy()));
         // The parts of a checked path stay valid below `versions/`, so the
         // text needs no second check.
-        FilePath(format!("{VERSIONS_FOLDER}/{artifact}/{}{extension}", id.0))
+        EventFilePath(format!("{VERSIONS_FOLDER}/{artifact}/{}{extension}", id.0))
     }
 }
 
-impl FilePath {
+impl EventFilePath {
     /// Returns the artifact that the file at this path is a copy of, as
     /// `checks/a.md` for `versions/checks/a.md/<id>.md`, or `None` for a
     /// path that lies in no folder of copies, as `messages/a.md`. The name of
@@ -394,14 +394,14 @@ impl FilePath {
             .rsplit_once('/')?;
         // The path is built from the parts of a checked one, so the text
         // needs no second check.
-        Some(ArtifactPath(FilePath(artifact.to_owned())))
+        Some(ArtifactPath(EventFilePath(artifact.to_owned())))
     }
 }
 
 /// Why a text is no SHA-256 in hex.
 #[derive(Debug)]
 pub struct NotASha256 {
-    pub given: String,
+    pub text: String,
 }
 
 impl fmt::Display for NotASha256 {
@@ -409,7 +409,7 @@ impl fmt::Display for NotASha256 {
         write!(
             f,
             "`{}` is no SHA-256, which is 64 hex characters in lower case",
-            self.given
+            self.text
         )
     }
 }
@@ -441,7 +441,7 @@ impl TryFrom<String> for Sha256Hex {
         if s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             Ok(Self(s))
         } else {
-            Err(NotASha256 { given: s })
+            Err(NotASha256 { text: s })
         }
     }
 }
@@ -457,7 +457,7 @@ impl From<Sha256Hex> for String {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileRef {
-    pub path: FilePath,
+    pub path: EventFilePath,
     /// The file's length in bytes.
     pub size: u64,
     pub sha256: Sha256Hex,

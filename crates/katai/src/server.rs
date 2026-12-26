@@ -589,7 +589,10 @@ fn missing_warning(m: &MissingFileInLog) -> String {
     // it.
     format!(
         "the file {}, which an event of {} names, is gone",
-        m.file.path.below(folder_of(&m.log_path)).display(),
+        m.file
+            .path
+            .resolve_against(folder_of(&m.log_path))
+            .display(),
         m.log_path.display()
     )
 }

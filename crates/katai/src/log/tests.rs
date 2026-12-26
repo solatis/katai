@@ -202,7 +202,7 @@ fn missing_files_names_a_file_that_is_gone_on_disk() {
         missing_files(folder_of(&path), &r.events),
         [MissingFile {
             event_id: r.events[0].id,
-            path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+            path: EventFilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         }]
     );
 }
@@ -371,18 +371,21 @@ fn event_files() -> impl Strategy<Value = Vec<DrawnFile>> {
 /// Names the file `file` of the event `event`, as `ab/e2f0.md`. The name
 /// holds both numbers, so no two files of a run share a path, and a
 /// folder's name has no digit, so no file's path is a folder of another.
-fn path_of(event: usize, file: usize, f: &DrawnFile) -> FilePath {
+fn path_of(event: usize, file: usize, f: &DrawnFile) -> EventFilePath {
     let name = format!("e{event}f{file}.md");
     let text = match &f.folder {
         Some(folder) => format!("{folder}/{name}"),
         None => name,
     };
-    FilePath::try_from(text).unwrap()
+    EventFilePath::try_from(text).unwrap()
 }
 
 /// Returns the files of the event `event` as the append takes them, and
 /// the path of each with its bytes.
-fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FilePath, Vec<u8>)>) {
+fn given_files(
+    event: usize,
+    files: &[DrawnFile],
+) -> (Vec<EventFile>, Vec<(EventFilePath, Vec<u8>)>) {
     files
         .iter()
         .enumerate()
@@ -402,7 +405,7 @@ fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FileP
 type Appended = (
     OpenLog<WorkUnitLog>,
     RecordedEvent,
-    Vec<(FilePath, Vec<u8>)>,
+    Vec<(EventFilePath, Vec<u8>)>,
 );
 
 /// Appends `k` to `log`, the log of the unit `u`, with the drawn files of
@@ -468,8 +471,8 @@ fn at_a_fixed_time() -> Origin {
     }
 }
 
-fn file_path(text: &str) -> FilePath {
-    FilePath::try_from(text.to_owned()).unwrap()
+fn event_file_path(text: &str) -> EventFilePath {
+    EventFilePath::try_from(text.to_owned()).unwrap()
 }
 
 /// Where an event brings a file that the log cannot write.
@@ -508,7 +511,7 @@ fn append_refused(
     log: OpenLog<WorkUnitLog>,
     r: &RefusedFile,
     free: &str,
-    on_disk: &mut Vec<(FilePath, Vec<u8>)>,
+    on_disk: &mut Vec<(EventFilePath, Vec<u8>)>,
 ) -> Result<(), TestCaseError> {
     let folder = log.folder().to_path_buf();
     // The paths that the event brings a file to, and whether the last of
@@ -520,18 +523,18 @@ fn append_refused(
             (vec![e.get(on_disk).0.clone()], true)
         }
         RefusedFile::AtTheLog | RefusedFile::AtAnEarlierFile(_) => {
-            (vec![file_path("events.jsonl")], true)
+            (vec![event_file_path("events.jsonl")], true)
         }
         // The first file is written, so the second finds it at its path.
-        RefusedFile::TwiceAtOnePath => (vec![file_path(&format!("{free}/b.md")); 2], true),
+        RefusedFile::TwiceAtOnePath => (vec![event_file_path(&format!("{free}/b.md")); 2], true),
         // The path is free, and the folder of the file cannot be made.
         RefusedFile::BelowAPlainFile => {
             fs::write(folder.join(free), b"first").unwrap();
-            on_disk.push((file_path(free), b"first".to_vec()));
-            (vec![file_path(&format!("{free}/a.md"))], false)
+            on_disk.push((event_file_path(free), b"first".to_vec()));
+            (vec![event_file_path(&format!("{free}/a.md"))], false)
         }
     };
-    let brings = |p: &FilePath| EventFile::New {
+    let brings = |p: &EventFilePath| EventFile::New {
         path: p.clone(),
         bytes: b"second".to_vec(),
     };
@@ -540,7 +543,7 @@ fn append_refused(
     // The refusal names the path that holds something. Where the folder
     // cannot be made, the append fails with the error of the folders code.
     let as_expected = match &refused {
-        Err(LogError::FileExists { path }) => held && *path == paths[0].below(&folder),
+        Err(LogError::FileExists { path }) => held && *path == paths[0].resolve_against(&folder),
         Err(LogError::Folders(_)) => !held,
         _ => false,
     };
@@ -671,7 +674,7 @@ proptest! {
         // Each file that lay in the unit's folder before a refused event
         // holds its bytes.
         for (path, bytes) in on_disk {
-            prop_assert_eq!(fs::read(path.below(&folder)).unwrap(), bytes);
+            prop_assert_eq!(fs::read(path.resolve_against(&folder)).unwrap(), bytes);
         }
     }
 }
@@ -699,7 +702,7 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
 
     let (tmp, u, log) = a_work_unit_log();
     let brings = || EventFile::New {
-        path: file_path("messages/b.md"),
+        path: event_file_path("messages/b.md"),
         bytes: b"second".to_vec(),
     };
     // An event brings one path twice. Its first file is written before

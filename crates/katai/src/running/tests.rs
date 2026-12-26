@@ -10,7 +10,7 @@ use crate::checkout::tests::{add_worktree, make_repository, run_git};
 // and so do the helpers and the names marked `cfg(unix)`, which only they
 // use.
 #[cfg(unix)]
-use crate::event::FilePath;
+use crate::event::EventFilePath;
 use crate::event::tests::{
     a_recorded, a_resolved_path, an_agent, checkout_path_of, drawn_lifecycle_event,
     drawn_step_invoked, work_unit_of_feed,
@@ -485,7 +485,7 @@ fn event_file_at_existing_path(data: &Path, u: &WorkUnitKey, n: u32) -> EventFil
     fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
     fs::write(&disk_path, b"taken").unwrap();
     EventFile::New {
-        path: FilePath::try_from(relative_path).unwrap(),
+        path: EventFilePath::try_from(relative_path).unwrap(),
         bytes: b"new".to_vec(),
     }
 }

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    ArtifactManifest, ArtifactPath, ArtifactVersionId, FileRef, NotAFilePath, Sha256Hex,
+    ArtifactManifest, ArtifactPath, ArtifactVersionId, FileRef, NotAnEventFilePath, Sha256Hex,
 };
 use crate::folders::{FROM_THE_START, FoldersError, artifacts_folder, list_artifacts, read_from};
 use crate::log::EventFile;
@@ -27,7 +27,10 @@ pub enum ArtifactError {
     Folders(FoldersError),
     /// A log cannot hold the name of the artifact at `path`, as one with a
     /// colon.
-    InvalidPath { path: PathBuf, source: NotAFilePath },
+    InvalidPath {
+        path: PathBuf,
+        source: NotAnEventFilePath,
+    },
 }
 
 impl fmt::Display for ArtifactError {

@@ -155,14 +155,14 @@ fn a_meta(work_unit: Option<WorkUnitKey>) -> impl Strategy<Value = Meta> {
 }
 
 /// Draws the path of a file in up to two folders, as `ab/c.md`.
-pub(crate) fn a_file_path() -> impl Strategy<Value = FilePath> {
+pub(crate) fn an_event_file_path() -> impl Strategy<Value = EventFilePath> {
     prop::collection::vec("[a-z0-9]{1,6}", 1..=3)
-        .prop_map(|parts| FilePath::try_from(format!("{}.md", parts.join("/"))).unwrap())
+        .prop_map(|parts| EventFilePath::try_from(format!("{}.md", parts.join("/"))).unwrap())
 }
 
 fn a_file_ref() -> impl Strategy<Value = FileRef> {
     (
-        a_file_path(),
+        an_event_file_path(),
         any::<u64>(),
         prop::collection::vec(any::<u8>(), 0..8),
     )
@@ -647,7 +647,7 @@ proptest! {
     }
 }
 
-/// Draws a few parts of a path, among them the ones that `FilePath`
+/// Draws a few parts of a path, among them the ones that `EventFilePath`
 /// refuses.
 fn path_parts() -> impl Strategy<Value = Vec<&'static str>> {
     prop::collection::vec(
@@ -662,7 +662,7 @@ fn a_separator() -> impl Strategy<Value = &'static str> {
 
 proptest! {
     #[test]
-    fn a_file_path_that_is_taken_stays_below_its_folder(
+    fn an_event_file_path_that_is_taken_stays_below_its_folder(
         parts in path_parts(),
         separator in a_separator(),
     ) {
@@ -673,10 +673,10 @@ proptest! {
         // of `path_parts` that makes a path refused.
         let refused = (separator == "\\" && parts.len() > 1)
             || parts.iter().any(|p| matches!(*p, "." | ".." | "" | "C:" | "a:b"));
-        match FilePath::try_from(text) {
+        match EventFilePath::try_from(text) {
             Ok(p) => {
                 prop_assert!(!refused);
-                let below = p.below(folder);
+                let below = p.resolve_against(folder);
                 prop_assert!(below.starts_with(folder));
                 prop_assert!(below.components().all(|c| c != std::path::Component::ParentDir));
             }
@@ -686,7 +686,7 @@ proptest! {
 }
 
 #[test]
-fn file_path_takes_a_relative_path_and_refuses_the_others() {
+fn event_file_path_takes_a_relative_path_and_refuses_the_others() {
     let rows = [
         ("a file in a folder", "messages/a.md", true),
         ("a bare name", "a.md", true),
@@ -702,7 +702,11 @@ fn file_path_takes_a_relative_path_and_refuses_the_others() {
         ("a colon in a name", "a:b", false),
     ];
     for (name, text, taken) in rows {
-        assert_eq!(FilePath::try_from(text.to_owned()).is_ok(), taken, "{name}");
+        assert_eq!(
+            EventFilePath::try_from(text.to_owned()).is_ok(),
+            taken,
+            "{name}"
+        );
     }
 }
 
@@ -937,7 +941,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
             ..seen.meta.clone()
         },
         files: vec![FileRef {
-            path: FilePath::try_from("messages/a.md".to_owned()).unwrap(),
+            path: EventFilePath::try_from("messages/a.md".to_owned()).unwrap(),
             size: 3,
             sha256: Sha256Hex::of(b"abc"),
         }],

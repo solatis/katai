@@ -9,7 +9,7 @@ use crate::event::tests::{
     drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
 };
 use crate::event::{
-    AgentSession, FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
+    AgentSession, EventFilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
     WorkUnitReleased, WorkUnitStarted,
 };
 use crate::folders::work_unit_folder;
@@ -335,7 +335,7 @@ proptest! {
         // artifact that its folder is named after, here `a.md`. The name of
         // the copy, which katai makes from an id, can be any.
         let copy = FileRef {
-            path: FilePath::try_from("versions/a.md/b.md".to_owned()).unwrap(),
+            path: EventFilePath::try_from("versions/a.md/b.md".to_owned()).unwrap(),
             size: 0,
             sha256: Sha256Hex::of(b""),
         };
@@ -838,7 +838,7 @@ enum Holds {
     /// A log with these bytes.
     Log(Vec<u8>),
     /// A log with these bytes, and a file at this path below the folder.
-    LogAndFile(Vec<u8>, FilePath),
+    LogAndFile(Vec<u8>, EventFilePath),
     /// A log with these bytes that may only be read.
     #[cfg(unix)]
     ReadOnlyLog(Vec<u8>),
@@ -883,12 +883,12 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
     let line = |k: &WorkUnitKey| a_work_unit_started(k, Vec::new()).to_line().unwrap();
     let nothing = Reports::default;
     let gone = || FileRef {
-        path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+        path: EventFilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
     let there = || FileRef {
-        path: FilePath::try_from("messages/there.md".to_owned()).unwrap(),
+        path: EventFilePath::try_from("messages/there.md".to_owned()).unwrap(),
         ..gone()
     };
     // `u(n)` is the key of unit n of `feed-518cce`.
@@ -1100,7 +1100,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
             Holds::Log(bytes) => fs::write(&path, bytes).unwrap(),
             Holds::LogAndFile(bytes, file) => {
                 fs::write(&path, bytes).unwrap();
-                let file = file.below(&work_unit_folder(data, u));
+                let file = file.resolve_against(&work_unit_folder(data, u));
                 fs::create_dir_all(file.parent().unwrap()).unwrap();
                 fs::write(file, b"abc").unwrap();
             }

@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    AgentSession, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent,
-    RootLog, RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
+    AgentSession, Cause, EventFilePath, EventId, FileRef, Kind, LineError, Log, Meta,
+    RecordedEvent, RootLog, RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
 };
 #[cfg(unix)]
 use crate::folders::sync_folder;
@@ -147,7 +147,7 @@ pub struct Truncation {
 #[derive(Debug, PartialEq, Eq)]
 pub struct MissingFile {
     pub event_id: EventId,
-    pub path: FilePath,
+    pub path: EventFilePath,
 }
 
 /// What a read of a log found after an offset: the events of its whole
@@ -170,7 +170,7 @@ pub struct ReadLines {
 pub enum EventFile {
     /// A file that the event brings: where it goes below the folder of the
     /// log, and its bytes, which the log writes.
-    New { path: FilePath, bytes: Vec<u8> },
+    New { path: EventFilePath, bytes: Vec<u8> },
     /// A file that an earlier event brought. The append neither writes it
     /// nor looks whether it is still there, because only a deletion by hand
     /// removes it, and the next start of the server reports it as missing.
@@ -229,7 +229,7 @@ pub fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile
         // A file that the disk refuses to look at counts as not there,
         // because whoever needs it cannot read it either, and the event
         // still stands.
-        .filter(|(_, path)| !path.below(folder).is_file())
+        .filter(|(_, path)| !path.resolve_against(folder).is_file())
         .map(|(event_id, path)| MissingFile {
             event_id,
             path: path.clone(),
@@ -404,8 +404,8 @@ pub fn open_log<L: Log>(
 /// the disk, in a folder that `make_folder` makes where it is missing.
 /// Fails with `Folders`, and with `FileExists` where the path already holds
 /// a file, a folder or a link.
-fn write_file(folder: &Path, file_path: FilePath, bytes: &[u8]) -> Result<FileRef, LogError> {
-    let path = file_path.below(folder);
+fn write_file(folder: &Path, file_path: EventFilePath, bytes: &[u8]) -> Result<FileRef, LogError> {
+    let path = file_path.resolve_against(folder);
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
     make_folder(folder_of(&path)).map_err(LogError::Folders)?;
