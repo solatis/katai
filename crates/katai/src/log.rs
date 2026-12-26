@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    AgentSession, Cause, EventFilePath, EventId, FileRef, Kind, LineError, Log, Meta,
+    AgentSession, Cause, EventFilePath, EventId, EventKind, FileRef, LineError, Log, Meta,
     RecordedEvent, RootLog, RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
 };
 #[cfg(unix)]
@@ -473,7 +473,7 @@ impl<L: Log> OpenLog<L> {
     /// event as it was recorded. Fails with `Folders`, `FileExists` or
     /// `NotAppended`, and the log is then gone, so the caller opens it
     /// again.
-    fn append_event<K: Kind<Log = L>>(
+    fn append_event<K: EventKind<Log = L>>(
         mut self,
         k: K,
         o: Origin,

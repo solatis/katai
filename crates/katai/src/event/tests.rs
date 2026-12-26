@@ -209,9 +209,9 @@ pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
     log: &L,
     event: E,
 ) -> impl Strategy<Value = RecordedEvent> + use<L, E> {
-    let most_files = match L::WHICH {
-        WhichLog::Root => 0,
-        WhichLog::WorkUnit => MAX_FILES,
+    let most_files = match L::TYPE {
+        LogType::Root => 0,
+        LogType::WorkUnit => MAX_FILES,
     };
     (
         a_time(),

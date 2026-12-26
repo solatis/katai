@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AgentSessionKey, Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, WorkUnitLog,
+    AgentSessionKey, Event, EventKind, FIRST_VERSION, KindVersion, NoPreviousVersion, WorkUnitLog,
 };
 
 /// A unit was made. Its line says which unit and who made it under
@@ -21,7 +21,7 @@ impl From<NoPreviousVersion> for WorkUnitStarted {
     }
 }
 
-impl Kind for WorkUnitStarted {
+impl EventKind for WorkUnitStarted {
     const NAME: &'static str = "work_unit_started";
     type Log = WorkUnitLog;
 }
@@ -55,7 +55,7 @@ impl From<NoPreviousVersion> for WorkUnitAcquired {
     }
 }
 
-impl Kind for WorkUnitAcquired {
+impl EventKind for WorkUnitAcquired {
     const NAME: &'static str = "work_unit_acquired";
     type Log = WorkUnitLog;
 }
@@ -86,7 +86,7 @@ impl From<NoPreviousVersion> for WorkUnitReleased {
     }
 }
 
-impl Kind for WorkUnitReleased {
+impl EventKind for WorkUnitReleased {
     const NAME: &'static str = "work_unit_released";
     type Log = WorkUnitLog;
 }
@@ -115,7 +115,7 @@ impl From<NoPreviousVersion> for WorkUnitArchived {
     }
 }
 
-impl Kind for WorkUnitArchived {
+impl EventKind for WorkUnitArchived {
     const NAME: &'static str = "work_unit_archived";
     type Log = WorkUnitLog;
 }
@@ -143,7 +143,7 @@ impl From<NoPreviousVersion> for WorkUnitRestored {
     }
 }
 
-impl Kind for WorkUnitRestored {
+impl EventKind for WorkUnitRestored {
     const NAME: &'static str = "work_unit_restored";
     type Log = WorkUnitLog;
 }
@@ -174,7 +174,7 @@ impl From<NoPreviousVersion> for WorkUnitFinished {
     }
 }
 
-impl Kind for WorkUnitFinished {
+impl EventKind for WorkUnitFinished {
     const NAME: &'static str = "work_unit_finished";
     type Log = WorkUnitLog;
 }

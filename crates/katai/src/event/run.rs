@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BriefStatus, Event, EventId, FIRST_VERSION, Kind, KindVersion, LessonsStatus,
+    BriefStatus, Event, EventId, EventKind, FIRST_VERSION, KindVersion, LessonsStatus,
     NoPreviousVersion, RecordedEvent, WorkItems, WorkUnitLog,
 };
 use crate::folders::ResolvedPath;
@@ -48,7 +48,7 @@ impl From<NoPreviousVersion> for RunStarted {
     }
 }
 
-impl Kind for RunStarted {
+impl EventKind for RunStarted {
     const NAME: &'static str = "run_started";
     type Log = WorkUnitLog;
 }
@@ -142,7 +142,7 @@ impl From<NoPreviousVersion> for StepInvoked {
     }
 }
 
-impl Kind for StepInvoked {
+impl EventKind for StepInvoked {
     const NAME: &'static str = "step_invoked";
     type Log = WorkUnitLog;
 }
@@ -175,7 +175,7 @@ impl From<NoPreviousVersion> for RunEnded {
     }
 }
 
-impl Kind for RunEnded {
+impl EventKind for RunEnded {
     const NAME: &'static str = "run_ended";
     type Log = WorkUnitLog;
 }

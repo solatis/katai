@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RootLog};
+use super::{Event, EventKind, FIRST_VERSION, KindVersion, NoPreviousVersion, RootLog};
 use crate::folders::MainCheckoutPath;
 
 /// A command started something in a repository for the first time (ADR-23).
@@ -30,7 +30,7 @@ impl From<NoPreviousVersion> for RepositorySeen {
     }
 }
 
-impl Kind for RepositorySeen {
+impl EventKind for RepositorySeen {
     const NAME: &'static str = "repository_seen";
     type Log = RootLog;
 }

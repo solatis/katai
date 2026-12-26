@@ -480,7 +480,7 @@ pub fn artifact_manifest_of(files: &[FileRef]) -> ArtifactManifest {
 
 /// Which of the two logs: the root log, or a unit's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WhichLog {
+pub enum LogType {
     Root,
     WorkUnit,
 }
@@ -490,7 +490,7 @@ pub enum WhichLog {
 /// type, so the compiler tells the two logs apart. A `WorkUnitLog` holds
 /// the key of its unit, and a `RootLog` holds nothing.
 pub trait Log {
-    const WHICH: WhichLog;
+    const TYPE: LogType;
 
     /// Returns the unit of this log, or `None` for the root log.
     fn work_unit(&self) -> Option<&WorkUnitKey>;
@@ -501,7 +501,7 @@ pub trait Log {
 pub struct RootLog;
 
 impl Log for RootLog {
-    const WHICH: WhichLog = WhichLog::Root;
+    const TYPE: LogType = LogType::Root;
 
     fn work_unit(&self) -> Option<&WorkUnitKey> {
         None
@@ -513,7 +513,7 @@ impl Log for RootLog {
 pub struct WorkUnitLog(pub WorkUnitKey);
 
 impl Log for WorkUnitLog {
-    const WHICH: WhichLog = WhichLog::WorkUnit;
+    const TYPE: LogType = LogType::WorkUnit;
 
     fn work_unit(&self) -> Option<&WorkUnitKey> {
         Some(&self.0)
@@ -569,20 +569,20 @@ impl KindVersion for NoPreviousVersion {
 /// What every kind of event has beside its versions: the name that a line
 /// of a log carries in `kind`, and the log that it belongs in (ADR-5). A
 /// kind is written as a JSON object, under `data`, in its newest version.
-pub trait Kind: KindVersion + Serialize + Into<Event> {
+pub trait EventKind: KindVersion + Serialize + Into<Event> {
     const NAME: &'static str;
     type Log: Log;
 }
 
 /// A kind of the root log. Every kind whose `Log` is
 /// `RootLog` is one, so a kind names its log in one place.
-pub trait RootLogKind: Kind<Log = RootLog> {}
-impl<K: Kind<Log = RootLog>> RootLogKind for K {}
+pub trait RootLogKind: EventKind<Log = RootLog> {}
+impl<K: EventKind<Log = RootLog>> RootLogKind for K {}
 
 /// A kind of a unit's log. Every kind whose `Log` is `WorkUnitLog` is one,
 /// so a kind names its log in one place.
-pub trait WorkUnitLogKind: Kind<Log = WorkUnitLog> {}
-impl<K: Kind<Log = WorkUnitLog>> WorkUnitLogKind for K {}
+pub trait WorkUnitLogKind: EventKind<Log = WorkUnitLog> {}
+impl<K: EventKind<Log = WorkUnitLog>> WorkUnitLogKind for K {}
 
 /// Why a line of a log cannot be read as an event.
 #[derive(Debug)]
@@ -707,14 +707,14 @@ pub(crate) fn read_newest<V: KindVersion>(
 /// of the two logs, as the newest version of `K`. Fails with
 /// `KindInWrongLog` where `K` belongs in the other log, and as
 /// `read_newest` does.
-fn read_kind<K: Kind>(
-    which: WhichLog,
+fn read_kind<K: EventKind>(
+    which: LogType,
     v: u32,
     data: Map<String, Value>,
 ) -> Result<Event, LineError> {
     // The read refuses a kind of the other log, so the code that applies an
     // event to the state meets no such kind.
-    if K::Log::WHICH != which {
+    if K::Log::TYPE != which {
         return Err(LineError::KindInWrongLog { kind: K::NAME });
     }
     read_newest::<K>(K::NAME, v, data).map(Into::into)
@@ -726,13 +726,13 @@ impl Event {
     /// `UnknownKind` for a name that is not in the list, and as
     /// `read_kind` does.
     fn from_data(
-        which: WhichLog,
+        which: LogType,
         kind: &str,
         v: u32,
         data: Map<String, Value>,
     ) -> Result<Self, LineError> {
-        // Each case names its kind by `Kind::NAME`, so a kind's name has one
-        // home.
+        // Each case names its kind by `EventKind::NAME`, so a kind's name has
+        // one home.
         match kind {
             RepositorySeen::NAME => read_kind::<RepositorySeen>(which, v, data),
             WorkUnitStarted::NAME => read_kind::<WorkUnitStarted>(which, v, data),
@@ -824,7 +824,7 @@ struct LineIn {
 
 /// Writes `r` with the data of its kind `k` as one line. `k` is the kind
 /// that `r.event` holds, which `to_line` takes out of `r.event`.
-fn line_of<K: Kind>(r: &RecordedEvent, k: &K) -> Result<Vec<u8>, serde_json::Error> {
+fn line_of<K: EventKind>(r: &RecordedEvent, k: &K) -> Result<Vec<u8>, serde_json::Error> {
     let mut line = serde_json::to_vec(&LineOut {
         id: r.id,
         at: r.at,
@@ -876,10 +876,10 @@ impl RecordedEvent {
         // The folder of the root log is the whole data folder,
         // so a file of such an event could lie in a unit's folder, where
         // it would take the place of a file of that unit's events.
-        if L::WHICH == WhichLog::Root && !l.files.is_empty() {
+        if L::TYPE == LogType::Root && !l.files.is_empty() {
             return Err(LineError::FilesInRootLog);
         }
-        let event = Event::from_data(L::WHICH, &l.kind, l.v, l.data)?;
+        let event = Event::from_data(L::TYPE, &l.kind, l.v, l.data)?;
         Ok(Self {
             id: l.id,
             at: l.at,
