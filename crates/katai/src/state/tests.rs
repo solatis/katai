@@ -1188,7 +1188,7 @@ fn two_starts_give_each_work_unit_folder_its_state_and_one_that_cannot_list_them
             without_permissions(&folder, || {
                 let stopped = load_logs(data);
                 let folder = folder.display();
-                assert!(matches!(stopped, Err(StateError::Folders(_))), "{folder}");
+                assert!(matches!(stopped, Err(StateError::File(_))), "{folder}");
             });
         }
     }
@@ -1202,7 +1202,7 @@ enum StateErrorCase {
     /// A newer version in the log of this unit.
     NewerVersion(WorkUnitKey),
     /// The folders of the units could not be listed.
-    Folders,
+    File,
 }
 
 /// Puts into a data folder what a row of the table of failed starts says
@@ -1245,7 +1245,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
         (
             "`repos` is a file",
             |data, _| fs::write(data.join("repos"), b"").unwrap(),
-            StateErrorCase::Folders,
+            StateErrorCase::File,
         ),
     ];
     for (name, prepare, expected) in rows {
@@ -1259,7 +1259,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
             Err(StateError::NewerVersion { work_unit, .. }) => {
                 StateErrorCase::NewerVersion(work_unit)
             }
-            Err(StateError::Folders(_)) => StateErrorCase::Folders,
+            Err(StateError::File(_)) => StateErrorCase::File,
             Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root_log.state),
         };
         assert_eq!(stopped, expected, "{name}");

@@ -6,7 +6,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::files::{FoldersError, MainCheckoutPath, ResolvedPath, resolve_folder};
+use crate::files::{FileError, MainCheckoutPath, ResolvedPath, resolve_folder};
 use crate::programs::{Git, ProgramError, escape_control_characters};
 
 #[cfg(test)]
@@ -39,7 +39,7 @@ pub struct Checkout {
 #[derive(Debug)]
 pub enum CheckoutError {
     Git(ProgramError),
-    Folders(FoldersError),
+    File(FileError),
     /// The repository has no main checkout, as a bare clone, or git does not
     /// know it, as for a git folder that was split off to another name than
     /// `.git`. `folder` is the one that katai asked about.
@@ -63,7 +63,7 @@ impl fmt::Display for CheckoutError {
         let show = |folder: &Path| escape_control_characters(&folder.display().to_string());
         match self {
             Self::Git(e) => e.fmt(f),
-            Self::Folders(e) => e.fmt(f),
+            Self::File(e) => e.fmt(f),
             Self::NoMainCheckout { folder } => write!(
                 f,
                 "katai knows a repository by its main checkout, and git names none for {}",
@@ -91,7 +91,7 @@ impl Error for CheckoutError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Git(e) => Some(e),
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::NoMainCheckout { .. }
             | Self::InsideGitFolder { .. }
             | Self::UnexpectedOutput { .. } => None,
@@ -312,7 +312,7 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     };
 
     // 4. resolve the paths, read the origin
-    let resolve = |p: &str| resolve_folder(Path::new(p)).map_err(CheckoutError::Folders);
+    let resolve = |p: &str| resolve_folder(Path::new(p)).map_err(CheckoutError::File);
     Ok(Some(Checkout {
         path: resolve(&top)?,
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),

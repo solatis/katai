@@ -23,7 +23,7 @@ use yaml_edit::{
 
 use crate::adapter::CodingAgent;
 use crate::event::Effort;
-use crate::files::{self, FoldersError};
+use crate::files::{self, FileError};
 use crate::programs::escape_control_characters;
 use crate::word_enum::WordEnum;
 
@@ -454,7 +454,7 @@ pub enum SettingsFileError {
         // refuses a `Result`.
         error: Box<ParseError>,
     },
-    Folders(FoldersError),
+    File(FileError),
 }
 
 impl fmt::Display for SettingsFileError {
@@ -476,7 +476,7 @@ impl fmt::Display for SettingsFileError {
                 "the change of {} was not written and the file is unchanged, because the text that katai made for it does not read as settings: {error}",
                 file.display()
             ),
-            Self::Folders(e) => write!(f, "{e}"),
+            Self::File(e) => write!(f, "{e}"),
         }
     }
 }
@@ -485,7 +485,7 @@ impl Error for SettingsFileError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::PathUnresolved { source, .. } => Some(source),
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::Parse { .. } | Self::RoundTripFailed { .. } => None,
         }
     }
@@ -937,7 +937,7 @@ fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileErro
 
 /// Reads the settings file at `file` with `parse`, which gets its text. A
 /// missing file reads as an empty one. Fails with `Parse`, `PathUnresolved`
-/// or `Folders`.
+/// or `File`.
 pub fn read_settings_file<T>(
     file: &Path,
     parse: impl FnOnce(&str) -> Result<T, ParseError>,
@@ -947,7 +947,7 @@ pub fn read_settings_file<T>(
     let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock. katai replaces the file by a rename, and an
     // editor that writes the file takes no lock of katai's.
-    let bytes = files::read_file(&path).map_err(SettingsFileError::Folders)?;
+    let bytes = files::read_file(&path).map_err(SettingsFileError::File)?;
     decode_utf8(bytes.as_deref())
         .and_then(parse)
         .map_err(|error| SettingsFileError::Parse {
@@ -1396,8 +1396,8 @@ fn change_settings_text<T, K>(
 ///
 /// Returns `Conflict` or `Unchanged` where it wrote nothing. Fails with
 /// `Parse`, with `RoundTripFailed`, with `PathUnresolved` where a link of the
-/// path points at nothing, and with `Folders` where the file cannot be locked,
-/// read or written. After `Folders` the file may already have its new text,
+/// path points at nothing, and with `File` where the file cannot be locked,
+/// read or written. After `File` the file may already have its new text,
 /// where only the sync of its folder failed.
 pub(crate) fn change_settings_file<T, K>(
     file: &Path,
@@ -1427,7 +1427,7 @@ pub(crate) fn change_settings_file<T, K>(
     let path = canonicalize_existing_prefix(file)?;
 
     // 2. lock and read
-    let locked = files::lock_for_edit(&path).map_err(SettingsFileError::Folders)?;
+    let locked = files::lock_for_edit(&path).map_err(SettingsFileError::File)?;
     let text = decode_utf8(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text
@@ -1445,7 +1445,7 @@ pub(crate) fn change_settings_file<T, K>(
         TextChangeOutcome::Changed { text, settings } => {
             locked
                 .replace(text.as_bytes())
-                .map_err(SettingsFileError::Folders)?;
+                .map_err(SettingsFileError::File)?;
             Ok(ChangeOutcome::Written(settings))
         }
         TextChangeOutcome::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),

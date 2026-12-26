@@ -13,7 +13,7 @@ use jiff::Timestamp;
 use crate::event::{
     ArtifactManifest, ArtifactPath, ArtifactVersionId, FileRef, NotAnEventFilePath, Sha256Hex,
 };
-use crate::files::{FoldersError, artifacts_folder, list_artifacts, read_file};
+use crate::files::{FileError, artifacts_folder, list_artifacts, read_file};
 use crate::log::EventFile;
 
 #[cfg(test)]
@@ -24,7 +24,7 @@ mod tests;
 pub enum ArtifactError {
     /// A folder or a file of the artifacts cannot be read, or its name is
     /// not UTF-8.
-    Folders(FoldersError),
+    File(FileError),
     /// A log cannot hold the name of the artifact at `path`, as one with a
     /// colon.
     InvalidPath {
@@ -36,7 +36,7 @@ pub enum ArtifactError {
 impl fmt::Display for ArtifactError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Folders(e) => e.fmt(f),
+            Self::File(e) => e.fmt(f),
             Self::InvalidPath { path, source } => write!(
                 f,
                 "cannot keep a version of the file {}, so give it another name: {source}",
@@ -49,7 +49,7 @@ impl fmt::Display for ArtifactError {
 impl Error for ArtifactError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::InvalidPath { source, .. } => Some(source),
         }
     }
@@ -95,7 +95,7 @@ pub fn collect_artifact_versions(
 ) -> Result<Vec<EventFile>, ArtifactError> {
     let folder = artifacts_folder(work_unit_folder);
     let mut files = Vec::new();
-    for listed in list_artifacts(work_unit_folder).map_err(ArtifactError::Folders)? {
+    for listed in list_artifacts(work_unit_folder).map_err(ArtifactError::File)? {
         let disk_path = folder.join(&listed);
         let path = ArtifactPath::try_from(listed).map_err(|source| ArtifactError::InvalidPath {
             path: disk_path.clone(),
@@ -106,7 +106,7 @@ pub fn collect_artifact_versions(
         // during the call cannot make them disagree.
         // A session may be writing the artifact, and the copy then holds a
         // part of the text. The next step finds the whole text as a change.
-        let Some(bytes) = read_file(&disk_path).map_err(ArtifactError::Folders)? else {
+        let Some(bytes) = read_file(&disk_path).map_err(ArtifactError::File)? else {
             // The artifact was deleted after the listing, as a file that an
             // editor makes for a moment is. The event does not name it.
             continue;

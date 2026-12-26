@@ -26,7 +26,7 @@ use crate::event::{
     artifact_manifest_of,
 };
 use crate::files::{
-    FoldersError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
+    FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
     list_work_units, make_folder, parent_folder, paths_eq_ignore_case, root_log_path,
     work_unit_log_path, work_units_folder,
 };
@@ -522,7 +522,7 @@ pub fn claim_work_unit_number<'a>(
     data_folder: &Path,
     known: impl IntoIterator<Item = &'a WorkUnitKey>,
     repository_folder_name: &str,
-) -> Result<WorkUnitKey, FoldersError> {
+) -> Result<WorkUnitKey, FileError> {
     let number = claim_work_unit_folder(
         &work_units_folder(data_folder, repository_folder_name),
         next_work_unit_number(known, repository_folder_name),
@@ -721,7 +721,7 @@ pub enum StateError {
         source: LogError,
     },
     /// The units could not be listed.
-    Folders(FoldersError),
+    File(FileError),
 }
 
 impl fmt::Display for StateError {
@@ -735,7 +735,7 @@ impl fmt::Display for StateError {
                 "a newer katai wrote the log of unit {} of {}: {source}",
                 work_unit.number, work_unit.repository_folder_name
             ),
-            Self::Folders(e) => write!(f, "{e}"),
+            Self::File(e) => write!(f, "{e}"),
         }
     }
 }
@@ -744,7 +744,7 @@ impl Error for StateError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::RootLog { source } | Self::NewerVersion { source, .. } => Some(source),
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
         }
     }
 }
@@ -848,7 +848,7 @@ fn load_work_unit(
 /// writes, or the data folder that holds it cannot be made. Fails with
 /// `NewerVersion` where a unit's log has a line that
 /// cannot be read, and the first such line names a version of its kind
-/// that only a newer katai knows. Fails with `Folders` where the units
+/// that only a newer katai knows. Fails with `File` where the units
 /// cannot be listed.
 pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateError> {
     // We catch a cursor of each log up from its first line, and only then
@@ -874,7 +874,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     let cursor = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
-    make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
+    make_folder(data_folder).map_err(|e| root_log_error(LogError::File(e)))?;
     let (root_log, truncation) = open_log_at_cursor(cursor, state).map_err(root_log_error)?;
     let report = StartReport {
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
@@ -889,7 +889,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     };
 
     // 3. list the units
-    let work_units = list_work_units(data_folder).map_err(StateError::Folders)?;
+    let work_units = list_work_units(data_folder).map_err(StateError::File)?;
 
     // 4. load each unit's log
     work_units

@@ -242,7 +242,7 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
 #[derive(Debug, PartialEq)]
 enum StartErrorKind {
     SettingsFile,
-    Folders,
+    File,
     AlreadyRunning,
     State,
     Bind,
@@ -251,7 +251,7 @@ enum StartErrorKind {
 fn classify_start_error(e: &StartError) -> StartErrorKind {
     match e {
         StartError::SettingsFile(_) => StartErrorKind::SettingsFile,
-        StartError::Folders(_) => StartErrorKind::Folders,
+        StartError::File(_) => StartErrorKind::File,
         StartError::AlreadyRunning { .. } => StartErrorKind::AlreadyRunning,
         StartError::State(_) => StartErrorKind::State,
         StartError::Bind { .. } => StartErrorKind::Bind,
@@ -332,7 +332,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 fs::create_dir_all(server_record_path(f.data_folder())).unwrap();
                 None
             },
-            StartErrorKind::Folders,
+            StartErrorKind::File,
             |f| fs::remove_dir(server_record_path(f.data_folder())).unwrap(),
         ),
     ];

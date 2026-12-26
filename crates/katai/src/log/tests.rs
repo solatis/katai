@@ -551,7 +551,7 @@ fn append_refused(
     // cannot be made, the append fails with the error of making it.
     let as_expected = match &refused {
         Err(LogError::FileExists { path }) => held && *path == paths[0].resolve_against(&folder),
-        Err(LogError::Folders(_)) => !held,
+        Err(LogError::File(_)) => !held,
         _ => false,
     };
     prop_assert!(as_expected, "{r:?}: {refused:?}");

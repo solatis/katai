@@ -30,7 +30,7 @@ use crate::event::{
 #[cfg(unix)]
 use crate::files::sync_folder;
 use crate::files::{
-    FoldersError, ResolvedPath, make_folder, parent_folder, read_from_offset, write_atomic,
+    FileError, ResolvedPath, make_folder, parent_folder, read_from_offset, write_atomic,
 };
 
 #[cfg(test)]
@@ -46,7 +46,7 @@ pub(crate) const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub enum LogError {
     /// katai could not read the log, or it could not make a folder or a
     /// file of an event.
-    Folders(FoldersError),
+    File(FileError),
     /// A line that ends with its line feed cannot be read. `line` counts
     /// from 1. The read leaves the file as it was, so that whoever repairs
     /// it sees what the crash or the edit left.
@@ -79,7 +79,7 @@ pub enum LogError {
 impl fmt::Display for LogError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Folders(e) => write!(f, "{e}"),
+            Self::File(e) => write!(f, "{e}"),
             Self::UnreadableLine { path, line, source } => write!(
                 f,
                 "{}, line {line}: cannot read the line as an event: {source}",
@@ -110,7 +110,7 @@ impl fmt::Display for LogError {
 impl Error for LogError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::UnreadableLine { source, .. } => Some(source),
             Self::NotOpened { source, .. }
             | Self::NotTruncated { source, .. }
@@ -243,7 +243,7 @@ pub fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile
 /// `offset`, which ends a whole line or is 0, where `lines_before` lines
 /// lie before it. A log that is not there has no lines. It writes nothing,
 /// and it looks for no file that an event names.
-/// Fails with `Folders` where the file cannot be read, and with
+/// Fails with `File` where the file cannot be read, and with
 /// `UnreadableLine`, whose line counts from the start of the file, where a
 /// whole line cannot be read.
 pub fn read_events_after<L: Log>(
@@ -263,7 +263,7 @@ pub fn read_events_after<L: Log>(
     //    it once its line feed is there.
 
     // 1. read from the offset
-    let found = read_from_offset(path, offset).map_err(LogError::Folders)?;
+    let found = read_from_offset(path, offset).map_err(LogError::File)?;
     let bytes = found.as_deref().unwrap_or_default();
 
     // 2. split and read the whole lines
@@ -398,13 +398,13 @@ pub fn open_log<L: Log>(
 /// Writes `bytes` to `file_path` below `folder` and returns how the file's
 /// event names it: its path, its size and its digest. The file is synced to
 /// the disk, in a folder that `make_folder` makes where it is missing.
-/// Fails with `Folders`, and with `FileExists` where the path already holds
+/// Fails with `File`, and with `FileExists` where the path already holds
 /// a file, a folder or a link.
 fn write_file(folder: &Path, file_path: EventFilePath, bytes: &[u8]) -> Result<FileRef, LogError> {
     let path = file_path.resolve_against(folder);
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
-    make_folder(parent_folder(&path)).map_err(LogError::Folders)?;
+    make_folder(parent_folder(&path)).map_err(LogError::File)?;
     // A file is refused where its path holds anything, so that it replaces
     // neither the log nor the file of an earlier event, which never changes.
     // Only the server writes the folders of the files that an event brings,
@@ -416,7 +416,7 @@ fn write_file(folder: &Path, file_path: EventFilePath, bytes: &[u8]) -> Result<F
     if path.symlink_metadata().is_ok() {
         return Err(LogError::FileExists { path });
     }
-    write_atomic(&path, bytes).map_err(LogError::Folders)?;
+    write_atomic(&path, bytes).map_err(LogError::File)?;
     // The size and the SHA-256 are taken from the bytes that were written,
     // so the event names the file as the caller gave it.
     Ok(FileRef {
@@ -466,7 +466,7 @@ impl<L: Log> OpenLog<L> {
 
     /// Records an event of the kind `k`, which names `files`: writes the new
     /// ones among them, then appends its line, and returns the log and the
-    /// event as it was recorded. Fails with `Folders`, `FileExists` or
+    /// event as it was recorded. Fails with `File`, `FileExists` or
     /// `NotAppended`, and the log is then gone, so the caller opens it
     /// again.
     fn append_event<K: EventKind<Log = L>>(

@@ -31,14 +31,14 @@ fn user_base_folders(data: &str, settings: &str) -> UserBaseFolders {
     }
 }
 
-fn assert_katai_paths(name: &str, got: Result<KataiPaths, FoldersError>, expected: &Expected) {
+fn assert_katai_paths(name: &str, got: Result<KataiPaths, FileError>, expected: &Expected) {
     match (got, expected) {
         (Ok(f), Expected::Paths(data, settings)) => {
             assert_eq!(f.data_folder(), &PathBuf::from(data), "{name}");
             assert_eq!(f.user_settings_file(), &PathBuf::from(settings), "{name}");
         }
-        (Err(FoldersError::NoUserHomeFolder), Expected::NoUserHomeFolder)
-        | (Err(FoldersError::SettingsInsideData { .. }), Expected::SettingsInsideData) => {}
+        (Err(FileError::NoUserHomeFolder), Expected::NoUserHomeFolder)
+        | (Err(FileError::SettingsInsideData { .. }), Expected::SettingsInsideData) => {}
         (got, _) => panic!("{name}: got {got:?}"),
     }
 }
@@ -207,7 +207,7 @@ fn repository_folder_name_of_known_paths_and_none_for_a_path_not_utf8() {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
         let p = Path::new(OsStr::from_bytes(b"/a/\xff"));
-        assert!(matches!(to_slash(p), Err(FoldersError::PathNotUtf8 { .. })));
+        assert!(matches!(to_slash(p), Err(FileError::PathNotUtf8 { .. })));
     }
 }
 
@@ -449,7 +449,7 @@ fn write_atomic_fails_cleanly_when_the_path_is_held_on_disk() {
         .unwrap();
     assert!(matches!(
         write_atomic(&path, b"new"),
-        Err(FoldersError::Write { .. })
+        Err(FileError::NotWritten { .. })
     ));
     drop(held);
     assert_eq!(fs::read(&path).unwrap(), b"old");

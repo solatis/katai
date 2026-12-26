@@ -26,10 +26,10 @@ enum ArtifactErrorKind {
 fn collection_error(work_unit_folder: &Path) -> ArtifactErrorKind {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
     match collect_artifact_versions(work_unit_folder, &ArtifactManifest::new(), at) {
-        Err(ArtifactError::Folders(FoldersError::Unreadable { path, .. })) => {
+        Err(ArtifactError::File(FileError::Unreadable { path, .. })) => {
             ArtifactErrorKind::Unreadable(path)
         }
-        Err(ArtifactError::Folders(FoldersError::PathNotUtf8 { path })) => {
+        Err(ArtifactError::File(FileError::PathNotUtf8 { path })) => {
             ArtifactErrorKind::PathNotUtf8(path)
         }
         Err(ArtifactError::InvalidPath { path, .. }) => ArtifactErrorKind::InvalidPath(path),

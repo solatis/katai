@@ -60,7 +60,7 @@ pub enum Operation {
 
 /// What failed while katai found or wrote one of its paths.
 #[derive(Debug)]
-pub enum FoldersError {
+pub enum FileError {
     /// The system named no home folder and no home was given, so no base
     /// folder can be found.
     NoUserHomeFolder,
@@ -71,7 +71,7 @@ pub enum FoldersError {
     PathNotUtf8 {
         path: PathBuf,
     },
-    Write {
+    NotWritten {
         path: PathBuf,
         source: io::Error,
     },
@@ -88,7 +88,7 @@ pub enum FoldersError {
     },
 }
 
-impl fmt::Display for FoldersError {
+impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoUserHomeFolder => write!(
@@ -107,7 +107,7 @@ impl fmt::Display for FoldersError {
             Self::PathNotUtf8 { path } => {
                 write!(f, "the path {} is not UTF-8", path.display())
             }
-            Self::Write { path, source } => {
+            Self::NotWritten { path, source } => {
                 write!(f, "cannot write {}: {source}", path.display())
             }
             Self::Unreadable { path, source } => {
@@ -137,10 +137,10 @@ impl fmt::Display for FoldersError {
     }
 }
 
-impl Error for FoldersError {
+impl Error for FileError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Write { source, .. }
+            Self::NotWritten { source, .. }
             | Self::Unreadable { source, .. }
             | Self::Io { source, .. } => Some(source),
             Self::NoUserHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => {
@@ -150,9 +150,9 @@ impl Error for FoldersError {
     }
 }
 
-/// Wraps a system error of `doing` with `path` as `FoldersError::Io`.
-fn io_error(doing: Operation, path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::Io {
+/// Wraps a system error of `doing` with `path` as `FileError::Io`.
+fn io_error(doing: Operation, path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
+    move |source| FileError::Io {
         doing,
         path: path.to_path_buf(),
         source,
@@ -214,7 +214,7 @@ fn combine(options: RawPathOverrides, variables: RawPathOverrides) -> RawPathOve
 /// the disk, because the folder may not exist yet. Fixing it once lets the
 /// process find the same files after it changes its folder. Fails with `Io`
 /// where the current folder cannot be read.
-fn make_absolute(p: &Path) -> Result<PathBuf, FoldersError> {
+fn make_absolute(p: &Path) -> Result<PathBuf, FileError> {
     path::absolute(p).map_err(io_error(Operation::MakeAbsolute, p))
 }
 
@@ -223,7 +223,7 @@ fn make_absolute(p: &Path) -> Result<PathBuf, FoldersError> {
 /// folder. Fails with `Io` where the current folder cannot be read.
 pub fn path_overrides_from_options_and_variables(
     options: RawPathOverrides,
-) -> Result<PathOverrides, FoldersError> {
+) -> Result<PathOverrides, FileError> {
     let variables = RawPathOverrides {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
         user_settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
@@ -289,10 +289,10 @@ impl KataiPaths {
 pub fn katai_paths(
     o: &PathOverrides,
     base_folders: Option<&UserBaseFolders>,
-) -> Result<KataiPaths, FoldersError> {
+) -> Result<KataiPaths, FileError> {
     // Only a path that needs the base folders fails where the system
     // named none, so a home alone works without them.
-    let base_folders = || base_folders.ok_or(FoldersError::NoUserHomeFolder);
+    let base_folders = || base_folders.ok_or(FileError::NoUserHomeFolder);
     // A home folder moves the data below it, and the system is not asked.
     let data_folder = match &o.home {
         Some(h) => h.join(DATA_FOLDER),
@@ -317,7 +317,7 @@ pub fn katai_paths(
     // names the path can cause that, and the user starts the server that reads
     // the settings (ADR-7).
     if user_settings_file.starts_with(&data_folder) {
-        return Err(FoldersError::SettingsInsideData {
+        return Err(FileError::SettingsInsideData {
             user_settings_file,
             data_folder,
         });
@@ -330,8 +330,8 @@ pub fn katai_paths(
 
 /// Spells a resolved path as katai stores it: UTF-8, with forward slashes.
 /// Fails with `PathNotUtf8` where the path is not UTF-8.
-fn to_slash(resolved: &Path) -> Result<String, FoldersError> {
-    let s = resolved.to_str().ok_or_else(|| FoldersError::PathNotUtf8 {
+fn to_slash(resolved: &Path) -> Result<String, FileError> {
+    let s = resolved.to_str().ok_or_else(|| FileError::PathNotUtf8 {
         path: resolved.to_path_buf(),
     })?;
     // An event in katai's logs names a path with forward slashes (ADR-5).
@@ -366,7 +366,7 @@ impl ResolvedPath {
 /// Fails with `Io` where the path does not resolve, as for a folder that is
 /// gone, and with `PathNotUtf8` where its resolved path is not UTF-8. The
 /// first error speaks of a checkout, because every caller passes one.
-pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FoldersError> {
+pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
     // the same text at every call, and the repository's folder name comes
@@ -527,9 +527,9 @@ fn work_unit_number_of(name: &str) -> Option<u32> {
         .filter(|n| work_unit_folder_name(*n) == name)
 }
 
-/// Wraps a system error of the read of `path` as `FoldersError::Unreadable`.
-fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::Unreadable {
+/// Wraps a system error of the read of `path` as `FileError::Unreadable`.
+fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
+    move |source| FileError::Unreadable {
         path: path.to_path_buf(),
         source,
     }
@@ -538,7 +538,7 @@ fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// Returns the entries of `folder` in the order that the system gives, or
 /// `None` where `folder` is not there. Fails with `Unreadable` where
 /// `folder` is there and cannot be listed, such as when it is a file.
-fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FoldersError> {
+fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FileError> {
     match fs::read_dir(folder) {
         Ok(entries) => entries
             .collect::<Result<_, _>>()
@@ -553,7 +553,7 @@ fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FoldersErr
 /// where `folder` is not there. Fails with `Unreadable` where `folder` is
 /// there and cannot be listed, such as when it is a file, or where an entry
 /// cannot be looked at.
-fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
+fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
     let Some(entries) = folder_entries(folder)? else {
         return Ok(None);
     };
@@ -585,7 +585,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
 /// the repositories' names and the units' numbers. A data folder
 /// without `repos/` and a repository without `work_units/` have none. Fails
 /// with `Unreadable` where a folder is there and cannot be listed.
-pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FoldersError> {
+pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FileError> {
     // A data folder without `repos/` has no unit yet, which is how a
     // first start finds it. Only a folder in `repos/` is a repository, so
     // a file that a file browser leaves there, such as `.DS_Store`, is
@@ -632,7 +632,7 @@ fn collect_file_paths(
     folder: &Path,
     prefix: &str,
     found: &mut Vec<String>,
-) -> Result<(), FoldersError> {
+) -> Result<(), FileError> {
     // A folder that is not there has no files. A unit has no folder of
     // artifacts before its first artifact, and a folder may be deleted
     // while the folder that holds it is listed.
@@ -650,7 +650,7 @@ fn collect_file_paths(
         let name = entry
             .file_name()
             .into_string()
-            .map_err(|_| FoldersError::PathNotUtf8 { path: path.clone() })?;
+            .map_err(|_| FileError::PathNotUtf8 { path: path.clone() })?;
         if entry_type.is_dir() {
             collect_file_paths(&path, &format!("{prefix}{name}/"), found)?;
         } else {
@@ -667,7 +667,7 @@ fn collect_file_paths(
 /// names as the disk has them, also one that an `ArtifactPath` refuses, such
 /// as one with a colon, so that the caller can name that file. Fails with
 /// `Unreadable`, and with `PathNotUtf8` for a name that is not UTF-8.
-pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FoldersError> {
+pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FileError> {
     let mut paths = Vec::new();
     collect_file_paths(&artifacts_folder(work_unit_folder), "", &mut paths)?;
     // The system lists a folder in any order, and the sort gives an event
@@ -692,7 +692,7 @@ pub fn sync_folder(f: &Path) -> io::Result<()> {
 /// made, and on Linux and macOS where the folder that holds a new one
 /// cannot be synced. After a failed sync the new folder stays and may not
 /// survive a crash.
-pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
+pub fn make_folder(folder: &Path) -> Result<(), FileError> {
     // A folder survives a crash once the folder that holds it is synced.
     //
     // 1. We list the folders that are missing, from `folder` up to the
@@ -740,7 +740,7 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 ///
 /// Panics where every number from `from` up to `u32::MAX` has a folder. The
 /// numbers start at 1, and no repository holds four billion units.
-pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, FoldersError> {
+pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, FileError> {
     // The first unit of a repository finds no `work_units/` and no folder
     // of the repository. The unit's first event rests on both, so they
     // must survive a crash with it.
@@ -784,9 +784,9 @@ pub fn parent_folder(path: &Path) -> &Path {
     }
 }
 
-/// Wraps a system error of a write of `path` as `FoldersError::Write`.
-fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::Write {
+/// Wraps a system error of a write of `path` as `FileError::NotWritten`.
+fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
+    move |source| FileError::NotWritten {
         path: path.to_path_buf(),
         source,
     }
@@ -797,12 +797,12 @@ fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// returns. A link at `path` is replaced by a file, and on Linux and macOS
 /// the new file can be read only by its owner, as the temporary file was.
 ///
-/// Fails with `Write`, and leaves no temporary file, where the temporary
+/// Fails with `NotWritten`, and leaves no temporary file, where the temporary
 /// file cannot be written or cannot be renamed onto `path`, as on Windows
-/// when another program holds the old file open. Also fails with `Write`
+/// when another program holds the old file open. Also fails with `NotWritten`
 /// where the folder cannot be synced after the rename, and then the new
 /// bytes lie at `path` but may not survive a crash.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
     // We write the bytes into a temporary file beside the target path and
     // rename it onto that path (ADR-25).
     //
@@ -835,7 +835,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
 
 /// Reads the file at `path` from the byte `offset` to its end, or returns
 /// `None` where no file is there. Fails with `Unreadable`.
-pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
+pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FileError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader of a file that katai wrote sees the old file or the new one
     // (ADR-25).
@@ -852,7 +852,7 @@ pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, Fol
 
 /// Reads the whole file at `path`, or returns `None` where no file is there.
 /// Fails with `Unreadable`.
-pub fn read_file(path: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
+pub fn read_file(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
     read_from_offset(path, 0)
 }
 
@@ -891,7 +891,7 @@ pub fn lock_file_path(path: &Path) -> PathBuf {
 /// returns the lock file's path and its open handle, which holds no lock
 /// yet. Fails with `Io` where the folder cannot be made or synced, or the
 /// lock file cannot be opened.
-fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FoldersError> {
+fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FileError> {
     // The lock file lies in the folder of the path, which may not exist
     // yet, as on a first start. The folder must survive a crash, because
     // later writes put files into it.
@@ -916,7 +916,7 @@ fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FoldersError> {
 /// and returns `None` where one does. It does not wait and reads nothing.
 /// Fails with `Io` where the folder of `path` cannot be made or synced, or
 /// the lock file cannot be opened or locked.
-pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FoldersError> {
+pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
     let (lock_file, f) = open_lock_file(path)?;
     match f.try_lock() {
         Ok(()) => Ok(Some(HeldLock { _file: f })),
@@ -934,7 +934,7 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FoldersError> {
 /// replace the link by a file. Fails with `Io` where the folder of `path`
 /// cannot be made or synced, or the lock file cannot be opened or locked,
 /// and with `Unreadable`.
-pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FoldersError> {
+pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FileError> {
     // We take the lock and read the file under it.
     //
     // 1. We open the lock file beside the path and wait for its lock. A
@@ -965,8 +965,8 @@ impl LockedFile {
     }
 
     /// Replaces the file with `bytes` and gives the lock back. Fails with
-    /// `Write`.
-    pub fn replace(self, bytes: &[u8]) -> Result<(), FoldersError> {
+    /// `NotWritten`.
+    pub fn replace(self, bytes: &[u8]) -> Result<(), FileError> {
         let written = write_atomic(&self.path, bytes);
         // The lock is given back only after the rename, so the next holder
         // of the lock reads the new file.

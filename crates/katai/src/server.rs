@@ -30,7 +30,7 @@ use url::{Host, Url};
 
 use crate::event::AgentSession;
 use crate::files::{
-    FoldersError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
+    FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
     repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
     write_atomic,
 };
@@ -136,7 +136,7 @@ enum ApiError {
     },
     /// The path that the request gives for the main checkout does not
     /// resolve, as for a folder that is gone.
-    MainCheckoutNotFound(FoldersError),
+    MainCheckoutNotFound(FileError),
     /// An assignment of the request names no setting of a repository, has a
     /// wrong value, or gives a setting its second value.
     InvalidSettingAssignment(SettingAssignmentError),
@@ -534,7 +534,7 @@ pub enum StartError {
     SettingsFile(SettingsFileError),
     /// The data folder or the lock file could not be made or opened, or
     /// the record could not be written.
-    Folders(FoldersError),
+    File(FileError),
     /// Another process holds the lock of `data_folder`.
     AlreadyRunning {
         data_folder: PathBuf,
@@ -550,7 +550,7 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SettingsFile(e) => write!(f, "{e}"),
-            Self::Folders(e) => write!(f, "{e}"),
+            Self::File(e) => write!(f, "{e}"),
             Self::AlreadyRunning { data_folder } => write!(
                 f,
                 "a server already runs on the data folder {}",
@@ -566,7 +566,7 @@ impl Error for StartError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::SettingsFile(e) => Some(e),
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::AlreadyRunning { .. } => None,
             Self::State(e) => Some(e),
             Self::Bind { source, .. } => Some(source),
@@ -662,7 +662,7 @@ pub struct BoundServer {
 /// Starts the server on the paths `f`: reads the settings, takes the
 /// data folder's lock, reads every log, binds the listener and writes the
 /// record. Fails with `AlreadyRunning` where another server holds the
-/// lock, and with `SettingsFile`, `Folders`, `State` or `Bind` where a step
+/// lock, and with `SettingsFile`, `File`, `State` or `Bind` where a step
 /// fails. A failed start writes no record, except where the sync of the
 /// data folder after the record's rename fails, which leaves the new
 /// record in place.
@@ -696,7 +696,7 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // which the later write of the record leaves in place. `None` means
     // that another process holds the lock.
     let lock = try_lock(&record_path)
-        .map_err(StartError::Folders)?
+        .map_err(StartError::File)?
         .ok_or_else(|| StartError::AlreadyRunning {
             data_folder: data_folder.clone(),
         })?;
@@ -722,7 +722,7 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     // `serde_json` encodes a number, a socket address and a text without
     // failing, so the encoding cannot fail.
     let bytes = serde_json::to_vec(&record).expect("a server record encodes as JSON");
-    write_atomic(&record_path, &bytes).map_err(StartError::Folders)?;
+    write_atomic(&record_path, &bytes).map_err(StartError::File)?;
     Ok(BoundServer {
         lock,
         listener,

@@ -5,7 +5,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::files::{self, FoldersError};
+use crate::files::{self, FileError};
 use crate::settings::{ParseError, decode_utf8};
 use crate::stage_settings::{BASE_BRANCH, BranchName, FreeText, describe_expected_value};
 use crate::typed_key::TextSerializable;
@@ -207,7 +207,7 @@ pub enum PlanReadError {
         errors: Vec<ParseError>,
     },
     /// The system refused the read. The error inside names the file.
-    Unreadable(FoldersError),
+    Unreadable(FileError),
 }
 
 impl fmt::Display for PlanReadError {

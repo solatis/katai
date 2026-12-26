@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 
 use crate::event::AgentSession;
 use crate::files::{
-    FoldersError, KataiPaths, canonical_or_given, lock_file_path, paths_eq_ignore_case, read_file,
+    FileError, KataiPaths, canonical_or_given, lock_file_path, paths_eq_ignore_case, read_file,
     server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
@@ -63,7 +63,7 @@ pub enum ClientError {
     /// The server's record, `server.json`, could not be read, or the lock
     /// file of the data folder could not be locked. A lock that another
     /// process holds is no such error.
-    Folders(FoldersError),
+    File(FileError),
     /// The record at `path` is there and is no record.
     InvalidServerRecord {
         path: PathBuf,
@@ -123,7 +123,7 @@ impl fmt::Display for ClientError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SettingsFile(e) => write!(f, "{e}"),
-            Self::Folders(e) => write!(f, "{e}"),
+            Self::File(e) => write!(f, "{e}"),
             Self::InvalidServerRecord { path, source } => write!(
                 f,
                 "the server's record {} cannot be read: {source}",
@@ -212,7 +212,7 @@ impl Error for ClientError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::SettingsFile(e) => Some(e),
-            Self::Folders(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::InvalidServerRecord { source, .. } => Some(source),
             Self::HttpClientNotBuilt(e)
             | Self::RequestFailed {
@@ -282,11 +282,11 @@ fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result
 
 /// Returns the record in `data_folder`, with the address and the version of
 /// the server that wrote it, or `None` where there is no record. Fails with
-/// `Folders` where the file cannot be read, and with `InvalidServerRecord`
+/// `File` where the file cannot be read, and with `InvalidServerRecord`
 /// where it is no record.
 fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
     let path = server_record_path(data_folder);
-    let Some(bytes) = read_file(&path).map_err(ClientError::Folders)? else {
+    let Some(bytes) = read_file(&path).map_err(ClientError::File)? else {
         return Ok(None);
     };
     serde_json::from_slice(&bytes)
@@ -310,9 +310,7 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     // `try_lock` locks the lock file beside the record. `None` means that
     // another process holds the lock, and `Some` holds this call's lock,
     // which is given back when the value drops at the end of the statement.
-    Ok(try_lock(&record_path)
-        .map_err(ClientError::Folders)?
-        .is_none())
+    Ok(try_lock(&record_path).map_err(ClientError::File)?.is_none())
 }
 
 /// What a command learned at one address: a server of its data folder, a
@@ -438,7 +436,7 @@ fn server_or_reason(
 /// it responded and its response. Waits `t` for each response as
 /// `http_client` says.
 ///
-/// Fails with `SettingsFile`, `Folders` or `HttpClientNotBuilt` where a step
+/// Fails with `SettingsFile`, `File` or `HttpClientNotBuilt` where a step
 /// cannot run.
 /// Where no server of this data folder answers, it fails with the first of
 /// these that applies:
