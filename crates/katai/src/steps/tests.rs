@@ -780,12 +780,7 @@ proptest! {
         // The test prints a drawn step, sends each printed command back as a
         // call, and then calls `start` and a drawn step, the step also where
         // there is no run. The drawn values vary the commands that the run
-        // offers. A next work item that has a choice skips `Ask`. Without the
-        // order of the milestones, `Ask` offers only "the setting is
-        // recorded", which leads back to it, or to `Work` where the work item
-        // has a choice. The step that the run showed last, `Preview` or
-        // `Show`, is the one that the owner's changes lead back to. A drawn
-        // handover adds a text above the commands of those two steps.
+        // offers.
         //
         // 1. We print the step and find one entry under "Next" for each
         //    label, in the order of its transitions, and nothing beside them.
@@ -815,14 +810,21 @@ proptest! {
         //    refused, because the step is not built.
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
+        // A next work item that has a choice skips `Ask`.
         state.insert(&CHOICES, per_work_item(&work_items, &choices));
+        // The step that the run showed last, `Preview` or `Show`, is the one that
+        // the owner's changes lead back to.
         state.insert(&LAST_SHOWN, per_work_item(&work_items, &shown));
+        // Without the order of the milestones, `Ask` offers only "the setting is
+        // recorded", which leads back to it, or to `Work` where the work item has
+        // a choice.
         let settings = if has_milestone_order {
             milestone_order_given()
         } else {
             LayeredSettings::default()
         };
         let repo = RepoState { work_items, selection, settings };
+        // A handover adds a text above the commands of `Preview` and `Show`.
         let capabilities: Capabilities =
             has_handover.then_some(Capability::Handover).into_iter().collect();
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
@@ -971,12 +973,7 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 }
 
 // The cases of calls that the property above never sends, since it sends
-// each offered command's own call and calls with no option. The first three
-// rows call a step that the run is not at, with options that match no command
-// of the content. The last two rows call a command that leaves an option to the
-// agent as optional. The rows between them call the run's own step. The test
-// stage has no command with such an option and none from `Reply` to itself, so
-// the test builds both.
+// each offered command's own call and calls with no option.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -992,6 +989,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         capabilities: &none,
         current_stage: None,
     };
+    // The test stage has no command from `Reply` to itself, and none that leaves
+    // an option to the agent as optional, so the test builds both.
     let review_again = vec![command(
         "review again",
         Target::Step(TestStep::Reply),
@@ -1051,6 +1050,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         )
     };
     let cases: Vec<HeldCase> = vec![
+        // Calls of a step that the run is not at, with options that match no
+        // command of the content.
         (
             "an offered step with values of no command",
             at_reply(step_call("reply", &of_a)),
@@ -1137,6 +1138,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             call(&of_a),
             refused("reply", "reply --work-item a"),
         ),
+        // Calls of a command that leaves an option to the agent as optional.
         (
             "an option that the command leaves to the agent, given",
             run_at(
