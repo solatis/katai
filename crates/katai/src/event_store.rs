@@ -104,13 +104,13 @@ pub struct EventStore {
     // The field is `None` after `close`, so a clone of the router that
     // outlives the serve reaches no mailbox.
     logs: Mutex<Option<ServerTasks>>,
-    panicked: mpsc::UnboundedSender<()>,
+    panic_notices: mpsc::UnboundedSender<()>,
 }
 
 /// Starts the two tasks of the log `log`, which `l` holds loaded and open,
 /// and returns the log's handles. It makes the log's channels and spawns
 /// the writer and the projection into `tasks` through `spawn_guarded`, so a
-/// panic of either sends a notice on `panicked`. The projection calls
+/// panic of either sends a notice on `panic_notices`. The projection calls
 /// `on_fold` with the state after each fold. The synced offset starts at the
 /// loaded cursor's offset.
 /// The tasks run on the runtime whose context the caller runs in.
@@ -119,7 +119,7 @@ fn start_log_tasks<L: Folds>(
     l: LoadedLog<L>,
     on_fold: OnFoldFn<L>,
     tasks: &mut JoinSet<Option<FailedTruncation>>,
-    panicked: &mpsc::UnboundedSender<()>,
+    panic_notices: &mpsc::UnboundedSender<()>,
 ) -> LogHandle<L> {
     let path = l.writable_log.path().to_path_buf();
     let offset = l.cursor.offset();
@@ -137,7 +137,7 @@ fn start_log_tasks<L: Folds>(
     };
     spawn_guarded(
         tasks,
-        panicked,
+        panic_notices,
         run_writer(path, log, l.writable_log, writer_channels),
     );
     let projection_channels = ProjectionChannels {
@@ -148,7 +148,7 @@ fn start_log_tasks<L: Folds>(
     };
     spawn_guarded(
         tasks,
-        panicked,
+        panic_notices,
         run_projection(l.cursor, l.state, projection_channels),
     );
     LogHandle {
@@ -200,7 +200,7 @@ pub fn start_event_store(
     // 3. We start the queue of the stage calls and build the event store with
     //    its mailbox. The unit starter comes last, because it holds the
     //    event store.
-    let (panicked, notices) = mpsc::unbounded_channel();
+    let (panic_notices, panic_notices_received) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
 
@@ -221,13 +221,19 @@ pub fn start_event_store(
     let mut tasks = JoinSet::new();
     spawn_guarded(
         &mut tasks,
-        &panicked,
+        &panic_notices,
         run_work_unit_index(loaded_units, work_unit_index_received),
     );
 
     // 2. start the tasks of each log
     // Only a unit has a summary, so the root log's projection reports nothing.
-    let root_log = start_log_tasks(RootLog, l.root_log, Box::new(|_| {}), &mut tasks, &panicked);
+    let root_log = start_log_tasks(
+        RootLog,
+        l.root_log,
+        Box::new(|_| {}),
+        &mut tasks,
+        &panic_notices,
+    );
     let mut work_units = BTreeMap::new();
     for (u, loaded) in l.work_units {
         let handle = loaded.map(|log| {
@@ -236,7 +242,7 @@ pub fn start_event_store(
                 log,
                 index_updater(work_unit_index.clone(), u.clone()),
                 &mut tasks,
-                &panicked,
+                &panic_notices,
             )
         });
         work_units.insert(u, handle);
@@ -246,7 +252,7 @@ pub fn start_event_store(
     let (stage_calls, stage_calls_received) = mpsc::unbounded_channel();
     spawn_guarded(
         &mut tasks,
-        &panicked,
+        &panic_notices,
         run_stage_call_queue(stage_calls_received),
     );
     let store = Arc::new(EventStore {
@@ -259,25 +265,25 @@ pub fn start_event_store(
             stage_calls,
             tasks,
         })),
-        panicked,
+        panic_notices,
     });
     // No caller holds the `Arc` yet, so the logs cannot be closed here, and
     // the case of closed logs has nothing to do.
-    if let Some(l) = store.locked().as_mut() {
+    if let Some(l) = store.lock().as_mut() {
         spawn_guarded(
             &mut l.tasks,
-            &store.panicked,
+            &store.panic_notices,
             run_work_unit_starter(Arc::clone(&store), work_unit_starts_received),
         );
     }
-    (store, notices)
+    (store, panic_notices_received)
 }
 
 /// Claims the next number of a new unit of the repository whose folder is
 /// named `repository_folder_name`, in `data_folder` after the `known` units,
 /// makes the unit's log and opens it, and returns the unit's key with its
 /// log, which holds no event. Fails with `Claim`
-/// where the number cannot be taken, and with `Append` where the log cannot
+/// where the number cannot be taken, and with `Write` where the log cannot
 /// be made or opened. The claimed folder then stays.
 fn open_new_work_unit(
     data_folder: &Path,
@@ -290,13 +296,13 @@ fn open_new_work_unit(
     // The state is `None`, because no event of the new log started the unit
     // yet. The open made the log, so nothing followed offset 0, and it
     // reports no truncation.
-    let (log, _) = open_log_at_cursor(cursor, None).map_err(AppendError::Append)?;
+    let (log, _) = open_log_at_cursor(cursor, None).map_err(AppendError::Write)?;
     Ok((u, log))
 }
 
 /// Sends the write `w` to the writer of `l`, and returns its event once the
 /// projection's folded offset reached the end of the event. Fails with
-/// `Append` where the write failed, with `Read` where the projection could
+/// `Write` where the write failed, with `Read` where the projection could
 /// not read the log, and with `Stopped` where the server stopped.
 async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEvent, AppendError> {
     // We hand the write to the writer and answer only once the projection
@@ -329,7 +335,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: WriteFn<L>) -> Result<RecordedEven
 
     // 3. wait for the projection
     let reached = projection_status
-        .wait_for(|f| f.reached(end))
+        .wait_for(|f| f.reached_or_failed(end))
         .await
         .map_err(|_| AppendError::Stopped)?;
     // A failure that stands beside an offset past the event came from a
@@ -352,7 +358,7 @@ impl EventStore {
     /// alone and never a log's state. No caller holds it across an await or
     /// touches the disk under it, and a task that starts under it is closed
     /// with the others.
-    pub(crate) fn locked(&self) -> MutexGuard<'_, Option<ServerTasks>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
         // message to the unit starter, the index or the queue, and spawns
         // tasks on the runtime that it runs on. None of that panics, so a
@@ -363,7 +369,7 @@ impl EventStore {
     /// Returns the handles of the root log. Fails with `Stopped` after the
     /// close.
     fn root_log(&self) -> Result<LogHandle<RootLog>, AppendError> {
-        self.locked()
+        self.lock()
             .as_ref()
             .map(|l| l.root_log.clone())
             .ok_or(AppendError::Stopped)
@@ -372,8 +378,8 @@ impl EventStore {
     /// Returns the handles of the unit `u`. Fails with `UnknownWorkUnit`
     /// where no tasks run for it, with `WorkUnitDamaged` where the start
     /// found it damaged, and with `Stopped` after the close.
-    fn work_unit(&self, u: &WorkUnitKey) -> Result<LogHandle<WorkUnitLog>, AppendError> {
-        let locked = self.locked();
+    fn work_unit_log(&self, u: &WorkUnitKey) -> Result<LogHandle<WorkUnitLog>, AppendError> {
+        let locked = self.lock();
         match locked
             .as_ref()
             .ok_or(AppendError::Stopped)?
@@ -395,8 +401,8 @@ impl EventStore {
 
     /// Records the event `k` of the root log, as `o` describes it, and
     /// returns it once the root log's projection folded it. Fails with
-    /// `Append`, `Read` or `Stopped`.
-    pub async fn append_root(
+    /// `Write`, `Read` or `Stopped`.
+    pub async fn append_to_root_log(
         &self,
         k: impl EventKind<Log = RootLog> + Send + 'static,
         o: EventOrigin,
@@ -423,8 +429,8 @@ impl EventStore {
 
     /// Returns the repository whose main checkout is `c`, and records it
     /// first, with an event as `o` describes it, where katai does not know
-    /// it. A command that starts something calls it. Fails with `Append`,
-    /// `Read` or `Stopped`, as `append_root` does. After `Read` or
+    /// it. A command that starts something calls it. Fails with `Write`,
+    /// `Read` or `Stopped`, as `append_to_root_log` does. After `Read` or
     /// `Stopped` the event may be on the disk all the same. The repository
     /// is then found after the next append, or after a restart of the server.
     pub async fn find_or_record_repository(
@@ -439,7 +445,7 @@ impl EventStore {
             folder_name: repository_folder_name(c),
             main_checkout: c.clone(),
         };
-        self.append_root(seen, o).await?;
+        self.append_to_root_log(seen, o).await?;
         // Another request may have recorded the checkout after the lookup
         // above, perhaps in another case of its path. The first line of a
         // checkout counts, so we ask the state for the repository that it
@@ -456,7 +462,7 @@ impl EventStore {
     pub(crate) async fn find_work_unit(&self, u: &WorkUnitKey) -> Result<WorkUnit, AppendError> {
         // The query needs the projection's mailbox alone, as in
         // `find_repository`.
-        let queries = self.work_unit(u)?.queries;
+        let queries = self.work_unit_log(u)?.queries;
         query(&queries, WorkUnitQuery::WholeWorkUnit)
             .await?
             .ok_or_else(|| AppendError::UnknownWorkUnit {
@@ -466,16 +472,16 @@ impl EventStore {
 
     /// Records the event `k` of the unit `u`, with the files that it names,
     /// and returns it once the unit's projection folded it. Fails
-    /// with `WorkUnitDamaged`, `UnknownWorkUnit`, `Append`, `Read` or
+    /// with `WorkUnitDamaged`, `UnknownWorkUnit`, `Write`, `Read` or
     /// `Stopped`.
-    pub async fn append_work_unit(
+    pub async fn append_to_work_unit_log(
         &self,
         u: &WorkUnitKey,
         k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
         o: EventOrigin,
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {
-        let l = self.work_unit(u)?;
+        let l = self.work_unit_log(u)?;
         let write = Box::new(move |open: OpenLog<WorkUnitLog>| open.append(k, o, files));
         append(l, write).await
     }
@@ -485,7 +491,7 @@ impl EventStore {
     /// number, makes the unit's log, starts the unit's two tasks, records the
     /// unit's first event as `o` describes it, and returns that event. Fails
     /// with `Claim` where the number cannot be taken, with `Stopped` where
-    /// the server closed, and with `Append` or `Read` as an append does. A
+    /// the server closed, and with `Write` or `Read` as an append does. A
     /// failure after the claim leaves the claimed folder. The folder holds
     /// a unit only where the first event's line reached the disk, as it has
     /// after `Read`.
@@ -515,7 +521,7 @@ impl EventStore {
 
         // 1. copy the known keys
         let known: Vec<WorkUnitKey> = self
-            .locked()
+            .lock()
             .as_ref()
             .ok_or(AppendError::Stopped)?
             .work_units
@@ -532,14 +538,14 @@ impl EventStore {
         // 3. start the tasks
         // The block gives the lock back before the append awaits.
         {
-            let mut locked = self.locked();
+            let mut locked = self.lock();
             let l = locked.as_mut().ok_or(AppendError::Stopped)?;
             let handle = start_log_tasks(
                 WorkUnitLog(u.clone()),
                 log,
                 index_updater(l.work_unit_index.clone(), u.clone()),
                 &mut l.tasks,
-                &self.panicked,
+                &self.panic_notices,
             );
             l.work_units.insert(u.clone(), Ok(handle));
         }
@@ -547,7 +553,7 @@ impl EventStore {
         // 4. append the first event
         // The append looks the unit up again, as every later append does,
         // and so gives `Stopped` where the server closed since step 3.
-        self.append_work_unit(&u, WorkUnitStarted {}, o, Vec::new())
+        self.append_to_work_unit_log(&u, WorkUnitStarted {}, o, Vec::new())
             .await
     }
 
@@ -568,7 +574,7 @@ impl EventStore {
         // mailbox lies, and a closed server has none.
         let replied = request_reply(
             &self
-                .locked()
+                .lock()
                 .as_ref()
                 .ok_or(AppendError::Stopped)?
                 .work_unit_starts,
@@ -592,7 +598,7 @@ impl EventStore {
     ) -> Result<Vec<WorkUnitKey>, AppendError> {
         let replied = request_reply(
             &self
-                .locked()
+                .lock()
                 .as_ref()
                 .ok_or(AppendError::Stopped)?
                 .work_unit_index,
@@ -620,7 +626,7 @@ impl EventStore {
     ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, AppendError> {
         let replied = request_reply(
             &self
-                .locked()
+                .lock()
                 .as_ref()
                 .ok_or(AppendError::Stopped)?
                 .work_unit_index,
@@ -638,7 +644,7 @@ impl EventStore {
     /// stage calls close at once, and that of the index once every projection of
     /// a unit ended.
     pub fn close(&self) -> JoinSet<Option<FailedTruncation>> {
-        self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
+        self.lock().take().map_or_else(JoinSet::new, |l| l.tasks)
     }
 }
 

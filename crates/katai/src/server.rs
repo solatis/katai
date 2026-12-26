@@ -28,7 +28,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::event::AgentSession;
-use crate::event_store::messages::{FailedTruncation, Panicked, join_all_tasks, run_blocking};
+use crate::event_store::messages::{FailedTruncation, TaskPanic, join_all_tasks, run_blocking};
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
     FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
@@ -752,8 +752,8 @@ pub enum ServeError {
     /// others in order. `other_error` holds the error that the serving or
     /// the stop signal gave beside the panics, where there is one.
     TasksPanicked {
-        first: Panicked,
-        rest: Vec<Panicked>,
+        first: TaskPanic,
+        rest: Vec<TaskPanic>,
         other_error: Option<Box<ServeError>>,
     },
 }
@@ -814,7 +814,7 @@ fn task_warning(w: &FailedTruncation) -> String {
 /// Otherwise the result is `stopped`.
 fn outcome_of(
     task_warnings: &[FailedTruncation],
-    panics: Vec<Panicked>,
+    panics: Vec<TaskPanic>,
     stopped: Result<(), ServeError>,
 ) -> ServeOutcome {
     let warnings = task_warnings.iter().map(task_warning).collect();
@@ -883,7 +883,7 @@ pub async fn serve(
     };
 
     // 2. start the tasks of the logs
-    let (store, mut panicked) = start_event_store(loaded, data_folder);
+    let (store, mut panic_notices) = start_event_store(loaded, data_folder);
 
     // 3. serve until the stop or a panic
     let (outcome, mut stopped) = oneshot::channel();
@@ -896,7 +896,7 @@ pub async fn serve(
             }
             // The event store holds a sender until the close, so the
             // channel gives no `None` while the serve runs.
-            Some(()) = panicked.recv() => {}
+            Some(()) = panic_notices.recv() => {}
         }
     };
     // On tokio's listener, axum's serve tries a failed accept again and

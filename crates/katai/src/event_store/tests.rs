@@ -31,7 +31,7 @@ use crate::state::tests::{
 };
 use crate::state::{UnfinishedRun, WorkUnit, WorkUnitLifecycleState, WorkUnitQuery, load_logs};
 use jiff::{SignedDuration, Timestamp};
-use messages::{Panicked, join_all_tasks};
+use messages::{TaskPanic, join_all_tasks};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::collections::BTreeSet;
@@ -81,7 +81,7 @@ fn work_unit_queries(
     store: &EventStore,
     u: &WorkUnitKey,
 ) -> mpsc::UnboundedSender<QueryMessage<WorkUnitLog>> {
-    store.work_unit(u).unwrap().queries
+    store.work_unit_log(u).unwrap().queries
 }
 
 /// Returns how many lines the log at `path` holds, each with its line
@@ -187,7 +187,7 @@ proptest! {
             })
             .collect();
         let rt = Runtime::new().unwrap();
-        let (store, _panicked) = started(&rt, &data);
+        let (store, _panic_notices) = started(&rt, &data);
         let root_queries = store.root_log().unwrap().queries;
         check_root(&rt, &root_queries, &repositories, &on_disk)?;
         let on_disk_streams: Vec<_> =
@@ -202,7 +202,7 @@ proptest! {
             let Event::RepositorySeen(k) = r.event.clone() else {
                 unreachable!("the root log holds only repositories seen")
             };
-            rt.block_on(store.append_root(k, origin_of(r))).unwrap();
+            rt.block_on(store.append_to_root_log(k, origin_of(r))).unwrap();
             // The root log's answers depend on what each event says of its
             // repository and not on its id, so the drawn event stands for
             // the appended one.
@@ -217,7 +217,7 @@ proptest! {
                     unreachable!("a unit's log holds only `WorkUnitStarted` events")
                 };
                 let recorded = rt
-                    .block_on(store.append_work_unit(&u, k, origin_of(r), Vec::new()))
+                    .block_on(store.append_to_work_unit_log(&u, k, origin_of(r), Vec::new()))
                     .unwrap();
                 stream.push(recorded);
             }
@@ -241,7 +241,7 @@ proptest! {
                 };
                 tokio::select! {
                     biased;
-                    _ = store.append_root(k, origin_of(r)) => {}
+                    _ = store.append_to_root_log(k, origin_of(r)) => {}
                     () = std::future::ready(()) => {}
                 }
             }
@@ -251,7 +251,7 @@ proptest! {
                 };
                 tokio::select! {
                     biased;
-                    _ = store.append_work_unit(u, k, origin_of(r), Vec::new()) => {}
+                    _ = store.append_to_work_unit_log(u, k, origin_of(r), Vec::new()) => {}
                     () = std::future::ready(()) => {}
                 }
             }
@@ -266,7 +266,7 @@ proptest! {
         prop_assert!(panics.is_empty(), "{panics:?}");
         // No truncation is pending, so no writer leaves a warning.
         prop_assert!(warnings.is_empty(), "{warnings:?}");
-        let after = rt.block_on(store.append_root(seen("after"), an_origin()));
+        let after = rt.block_on(store.append_to_root_log(seen("after"), an_origin()));
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
 
         // The message of a dropped append to the root log may still wait in
@@ -320,7 +320,7 @@ proptest! {
         let data = tmp.path();
         let root_log = root_log_path(data);
         let rt = Runtime::new().unwrap();
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
 
         // Before any call, a lookup of each checkout gives none, and the
         // root log stays without a line.
@@ -379,7 +379,7 @@ proptest! {
         };
         ask_again(&store)?;
         rt.block_on(join_all_tasks(store.close()));
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
         ask_again(&store)?;
         rt.block_on(join_all_tasks(store.close()));
     }
@@ -399,7 +399,7 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     let at = |name: &str| tmp.path().join(name);
     let data = at("data");
     let rt = Runtime::new().unwrap();
-    let (store, _panicked) = started(&rt, &data);
+    let (store, _panic_notices) = started(&rt, &data);
     let repository_of = |folder: &str| {
         let c = read_checkout(&git, &at(folder)).unwrap().unwrap();
         rt.block_on(store.find_or_record_repository(&c.main_checkout, an_origin()))
@@ -450,17 +450,14 @@ fn fail_on_an_existing_path(
     u: &WorkUnitKey,
     n: u32,
 ) {
-    let failed = rt.block_on(store.append_work_unit(
+    let failed = rt.block_on(store.append_to_work_unit_log(
         u,
         WorkUnitStarted {},
         an_origin(),
         vec![event_file_at_existing_path(data, u, n)],
     ));
     assert!(
-        matches!(
-            failed,
-            Err(AppendError::Append(LogError::FileExists { .. }))
-        ),
+        matches!(failed, Err(AppendError::Write(LogError::FileExists { .. }))),
         "{failed:?}"
     );
 }
@@ -508,10 +505,11 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     let path = work_unit_log_path(data, &u);
     write_log(&path, &[a_work_unit_started(&u, Vec::new())], b"");
     let rt = Runtime::new().unwrap();
-    let (store, _panicked) = started(&rt, data);
+    let (store, _panic_notices) = started(&rt, data);
     let loaded = fs::read(&path).unwrap();
-    let append =
-        || rt.block_on(store.append_work_unit(&u, WorkUnitStarted {}, an_origin(), Vec::new()));
+    let append = || {
+        rt.block_on(store.append_to_work_unit_log(&u, WorkUnitStarted {}, an_origin(), Vec::new()))
+    };
 
     // A failed append truncates the log to the synced offset, also where a
     // whole line follows it, and the next append writes there.
@@ -544,7 +542,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     assert!(
         matches!(
             still,
-            Err(AppendError::Append(LogError::NotTruncated { .. }))
+            Err(AppendError::Write(LogError::NotTruncated { .. }))
         ),
         "{still:?}"
     );
@@ -588,7 +586,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     let path = work_unit_log_path(data, &u);
     write_log(&path, &[a_work_unit_started(&u, Vec::new())], b"");
     let rt = Runtime::new().unwrap();
-    let (store, _panicked) = started(&rt, data);
+    let (store, _panic_notices) = started(&rt, data);
 
     // The test leaves half a line, lets the log only be read, and makes an
     // append fail, so the truncation fails and stays pending.
@@ -630,8 +628,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let tmp = TempDir::new().unwrap();
     let data = tmp.path().join("data");
     let rt = Runtime::new().unwrap();
-    let (store, _panicked) = started(&rt, &data);
-    rt.block_on(store.append_root(seen("a"), an_origin()))
+    let (store, _panic_notices) = started(&rt, &data);
+    rt.block_on(store.append_to_root_log(seen("a"), an_origin()))
         .unwrap();
     let root_queries = store.root_log().unwrap().queries;
     let answer = |name: &str| {
@@ -644,7 +642,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let mut ran = false;
     without_permissions(&data, || {
         ran = true;
-        let failed = rt.block_on(store.append_root(seen("b"), an_origin()));
+        let failed = rt.block_on(store.append_to_root_log(seen("b"), an_origin()));
         assert!(matches!(failed, Err(AppendError::Read(_))), "{failed:?}");
         // The projection keeps the event that it folded before the read
         // failed.
@@ -652,7 +650,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         // Before its write, the writer waits for the projection, meets the
         // failure, makes the projection read again, and writes nothing
         // where that read fails too.
-        let again = rt.block_on(store.append_root(seen("c"), an_origin()));
+        let again = rt.block_on(store.append_to_root_log(seen("c"), an_origin()));
         assert!(matches!(again, Err(AppendError::Read(_))), "{again:?}");
     });
     // A user whom the rights do not stop, as root in a container, reads the
@@ -663,7 +661,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
 
     // With the rights back, `d` is appended. The projection reads again and
     // folds `b` and `d`.
-    rt.block_on(store.append_root(seen("d"), an_origin()))
+    rt.block_on(store.append_to_root_log(seen("d"), an_origin()))
         .unwrap();
     assert!(answer("a").is_some() && answer("b").is_some() && answer("d").is_some());
     assert!(answer("c").is_none());
@@ -792,7 +790,7 @@ proptest! {
             }
         }
         let rt = Runtime::new().unwrap();
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
         // Every drawn unit is started at one moment. tokio joins several
         // futures of a list only as the tasks of a `JoinSet`, and katai does
         // not depend on the `futures` crate. So each start is a task that
@@ -866,8 +864,13 @@ proptest! {
 
         // Each unit whose event the test holds gets a second event.
         for (u, _) in &streams {
-            rt.block_on(store.append_work_unit(u, WorkUnitStarted {}, an_origin(), Vec::new()))
-                .unwrap();
+            rt.block_on(store.append_to_work_unit_log(
+                u,
+                WorkUnitStarted {},
+                an_origin(),
+                Vec::new(),
+            ))
+            .unwrap();
         }
         // No key below is one of a unit, whatever its folder holds. The
         // first has no folder. The log of the second holds no event, as
@@ -891,7 +894,12 @@ proptest! {
             // The second append shows that the refusal stays.
             for _ in 0..2 {
                 let refused = rt
-                    .block_on(store.append_work_unit(u, WorkUnitStarted {}, an_origin(), Vec::new()));
+                    .block_on(store.append_to_work_unit_log(
+                        u,
+                        WorkUnitStarted {},
+                        an_origin(),
+                        Vec::new(),
+                    ));
                 let is_expected = match refused {
                     Err(AppendError::UnknownWorkUnit { .. }) => unknown.contains(u),
                     Err(AppendError::WorkUnitDamaged { .. }) => !unknown.contains(u),
@@ -942,7 +950,7 @@ proptest! {
 
         // The server starts again on the same files, and its lists hold
         // every unit that the read found.
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
         check_lists(&rt, &store, &usable_by_key, |summary| summary.is_ok())?;
         // One more unit in each repository gets the next number.
         for (i, s) in starts.iter().enumerate() {
@@ -973,14 +981,46 @@ async fn append_event(store: &EventStore, u: &WorkUnitKey, e: Event) -> Recorded
     // The append takes a kind and no `Event`, so each kind is appended as its
     // own type.
     let appended = match e {
-        Event::RunStarted(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::StepInvoked(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::RunEnded(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::WorkUnitAcquired(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::WorkUnitReleased(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::WorkUnitArchived(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::WorkUnitRestored(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
-        Event::WorkUnitFinished(k) => store.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::RunStarted(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::StepInvoked(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::RunEnded(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::WorkUnitAcquired(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::WorkUnitReleased(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::WorkUnitArchived(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::WorkUnitRestored(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
+        Event::WorkUnitFinished(k) => {
+            store
+                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .await
+        }
         Event::RepositorySeen(_) | Event::WorkUnitStarted(_) => {
             unreachable!("no test appends a repository or a second start of a unit here")
         }
@@ -1039,7 +1079,7 @@ proptest! {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
 
         // Each entry of `LISTED_REPOSITORIES` gets a unit, a run in it and
         // the drawn steps of that run.
@@ -1109,7 +1149,7 @@ proptest! {
 
         // After a stop and a start on the same files, the lists are the same.
         rt.block_on(join_all_tasks(store.close()));
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
         check_lists(&rt, &store, &expected, Result::unwrap)?;
 
         // Each unit, which the start loaded, gets one more step, and the
@@ -1326,7 +1366,7 @@ async fn append_step_with_artifacts(
     };
     let origin = EventOrigin { at, ..an_origin() };
     let recorded = store
-        .append_work_unit(u, step, origin, files)
+        .append_to_work_unit_log(u, step, origin, files)
         .await
         .unwrap();
     recorded.files
@@ -1410,7 +1450,7 @@ proptest! {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
-        let (mut store, mut _panicked) = started(&rt, data);
+        let (mut store, mut _panic_notices) = started(&rt, data);
 
         // A new unit gets the drawn runs, of which some end, and holds them.
         let first = rt
@@ -1438,7 +1478,7 @@ proptest! {
         // A restart leaves the unit as it was, also where its last run
         // ended, or all of them, as between two stages.
         rt.block_on(join_all_tasks(store.close()));
-        (store, _panicked) = started(&rt, data);
+        (store, _panic_notices) = started(&rt, data);
         prop_assert_eq!(unit(&store), held);
         let runs = ["plan", "build"].map(|stage| {
             let start = RunStarted {
@@ -1469,7 +1509,7 @@ proptest! {
             if s.restarts {
                 let before = unit(&store);
                 rt.block_on(join_all_tasks(store.close()));
-                (store, _panicked) = started(&rt, data);
+                (store, _panic_notices) = started(&rt, data);
                 prop_assert_eq!(unit(&store), before);
             }
             s.write(&folder);
@@ -1510,7 +1550,7 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
         .max_blocking_threads(1)
         .build()
         .unwrap();
-    let (store, _panicked) = started(&rt, data);
+    let (store, _panic_notices) = started(&rt, data);
     let (release, held) = std::sync::mpsc::channel::<()>();
     rt.spawn_blocking(move || held.recv().ok());
 
@@ -1556,13 +1596,13 @@ fn a_task_that_panics_sends_its_notice_and_its_text_on_disk() {
     // panics in place of the log's append.
     let tmp = TempDir::new().unwrap();
     let rt = Runtime::new().unwrap();
-    let (store, mut panicked) = started(&rt, tmp.path());
+    let (store, mut panic_notices) = started(&rt, tmp.path());
     let write: WriteFn<RootLog> = Box::new(|_| panic!("the test's write panics"));
     let failed = rt.block_on(append(store.root_log().unwrap(), write));
     // The writer's panic drops the message with its reply.
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
-    assert_eq!(rt.block_on(panicked.recv()), Some(()));
+    assert_eq!(rt.block_on(panic_notices.recv()), Some(()));
     let (_, panics) = rt.block_on(join_all_tasks(store.close()));
-    let texts: Vec<_> = panics.into_iter().map(|Panicked(p)| p).collect();
+    let texts: Vec<_> = panics.into_iter().map(|TaskPanic(p)| p).collect();
     assert_eq!(texts, vec!["the test's write panics".to_owned()]);
 }

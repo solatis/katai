@@ -30,7 +30,7 @@ enum WriterLog<L: Folds> {
 /// message starts from. It is boxed, because the two together are large
 /// enough for clippy's `result_large_err` to refuse them as an error where
 /// the system's errors are large, as on Windows.
-type Failed<L> = Box<(WriterLog<L>, LogError)>;
+type FailedWrite<L> = Box<(WriterLog<L>, LogError)>;
 
 /// Ensures that `file`, the writer's state of the log `log` at `path`, is
 /// an open log, and returns the open log. An open log is returned as it is.
@@ -68,7 +68,7 @@ async fn wait_for_projection(
 ) -> Result<(), AppendError> {
     let target = *synced_offset.borrow();
     let reached = projection_status
-        .wait_for(|f| f.reached(target))
+        .wait_for(|f| f.reached_or_failed(target))
         .await
         .map_err(|_| AppendError::Stopped)?
         .clone();
@@ -105,7 +105,7 @@ fn write_or_truncate<L: Folds>(
     path: &Path,
     log: L,
     synced_offset: u64,
-) -> Result<(OpenLog<L>, RecordedEvent), Failed<L>> {
+) -> Result<(OpenLog<L>, RecordedEvent), FailedWrite<L>> {
     write(open).map_err(|e| match open_log(path, log, synced_offset) {
         Ok((open, _)) => Box::new((WriterLog::Open(open), e)),
         // The writer replies with the write's error, and its next message
@@ -147,7 +147,7 @@ async fn serve_append<L: Folds>(
     let open = match ensure_open(path, log, file, synced_offset).await {
         Ok(open) => open,
         Err(e) => {
-            m.reply.send(Err(AppendError::Append(e))).ok();
+            m.reply.send(Err(AppendError::Write(e))).ok();
             return WriterLog::TruncatePending;
         }
     };
@@ -168,7 +168,7 @@ async fn serve_append<L: Folds>(
         Ok(done) => done,
         Err(failed) => {
             let (file, e) = *failed;
-            m.reply.send(Err(AppendError::Append(e))).ok();
+            m.reply.send(Err(AppendError::Write(e))).ok();
             return file;
         }
     };

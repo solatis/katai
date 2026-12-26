@@ -3,7 +3,7 @@
 ## Check an event before you send it to the writer
 
 - Do every check of an event in the code that sends the append message, as
-  `EventStore::work_unit` in `src/event_store.rs` does when it refuses a
+  `EventStore::work_unit_log` in `src/event_store.rs` does when it refuses a
   damaged unit. Keep checks and other rules of the program out of the
   writer (`writer.rs`), and out of the write that a message carries, which
   is the append of `src/log.rs`. For example, code that must refuse an

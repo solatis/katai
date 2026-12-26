@@ -162,7 +162,7 @@ fn check_work_unit_takes_start<S: StageDefinition>(
 }
 
 /// Records that the run `r` of the unit `u` ended, as `o` describes the event.
-/// Fails as `append_work_unit` does.
+/// Fails as `append_to_work_unit_log` does.
 async fn end_run(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -174,7 +174,7 @@ async fn end_run(
         stage: r.stage.clone(),
     };
     store
-        .append_work_unit(u, ended, o.clone(), Vec::new())
+        .append_to_work_unit_log(u, ended, o.clone(), Vec::new())
         .await?;
     Ok(())
 }
@@ -182,7 +182,7 @@ async fn end_run(
 /// Makes the session `session` let go of the unit `u`, which it holds. Where
 /// `is_archived_when_left` holds for the unit, its open runs end and it is
 /// archived first (ADR-26). `o` describes each event. Fails as `find_work_unit`
-/// and `append_work_unit` do.
+/// and `append_to_work_unit_log` do.
 async fn leave_work_unit(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -195,7 +195,7 @@ async fn leave_work_unit(
             end_run(store, u, r, o).await?;
         }
         store
-            .append_work_unit(u, WorkUnitArchived {}, o.clone(), Vec::new())
+            .append_to_work_unit_log(u, WorkUnitArchived {}, o.clone(), Vec::new())
             .await?;
     }
     // The release comes last. Until then the session holds the unit, so a start
@@ -204,7 +204,7 @@ async fn leave_work_unit(
         holder: session.clone(),
     };
     store
-        .append_work_unit(u, released, o.clone(), Vec::new())
+        .append_to_work_unit_log(u, released, o.clone(), Vec::new())
         .await?;
     Ok(())
 }
@@ -213,7 +213,7 @@ async fn leave_work_unit(
 /// the stage `S` goes on: in flight, held by `session`, and with no open run
 /// that a start of `S` ends. It writes an event only for what is not so yet. A
 /// session that held the unit before loses it without an event of its own. `o`
-/// describes each event. Fails as `append_work_unit` does.
+/// describes each event. Fails as `append_to_work_unit_log` does.
 async fn prepare_work_unit<S: StageDefinition>(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -223,7 +223,7 @@ async fn prepare_work_unit<S: StageDefinition>(
 ) -> Result<(), AppendError> {
     if unit.lifecycle_state == WorkUnitLifecycleState::Archived {
         store
-            .append_work_unit(u, WorkUnitRestored {}, o.clone(), Vec::new())
+            .append_to_work_unit_log(u, WorkUnitRestored {}, o.clone(), Vec::new())
             .await?;
     }
     for r in runs_ended_by_start(unit, S::NAME) {
@@ -234,7 +234,7 @@ async fn prepare_work_unit<S: StageDefinition>(
             holder: session.clone(),
         };
         store
-            .append_work_unit(u, acquired, o.clone(), Vec::new())
+            .append_to_work_unit_log(u, acquired, o.clone(), Vec::new())
             .await?;
     }
     Ok(())
@@ -242,7 +242,7 @@ async fn prepare_work_unit<S: StageDefinition>(
 
 /// Marks the unit `u`, whose state is `unit` and whose work is done, as
 /// finished, and ends its open runs. It writes an event only for what is not so
-/// yet. `o` describes each event. Fails as `append_work_unit` does.
+/// yet. `o` describes each event. Fails as `append_to_work_unit_log` does.
 async fn finish_work_unit(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -254,7 +254,7 @@ async fn finish_work_unit(
     // run again is refused in a finished unit, so the run then stays open.
     if unit.lifecycle_state != WorkUnitLifecycleState::Finished {
         store
-            .append_work_unit(u, WorkUnitFinished {}, o.clone(), Vec::new())
+            .append_to_work_unit_log(u, WorkUnitFinished {}, o.clone(), Vec::new())
             .await?;
     }
     for r in unit.unfinished_runs() {
@@ -265,7 +265,7 @@ async fn finish_work_unit(
 
 /// Finishes the unit `u` after a call that prints `content`, where that step has
 /// no command and the work of the unit is done. `o` describes each event. Fails
-/// as `find_work_unit` and `append_work_unit` do.
+/// as `find_work_unit` and `append_to_work_unit_log` do.
 async fn finish_work_unit_if_work_done<S: StageDefinition>(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -561,7 +561,7 @@ async fn serve_stage_start<S: StageDefinition>(
             checkout: c.checkout.clone(),
         };
         let recorded = store
-            .append_work_unit(&u, started, o.clone(), Vec::new())
+            .append_to_work_unit_log(&u, started, o.clone(), Vec::new())
             .await
             .map_err(StageCallError::Append)?;
         RunId::started_by(&recorded).expect("the event starts a run")
@@ -580,7 +580,7 @@ async fn serve_stage_start<S: StageDefinition>(
         )
     };
     store
-        .append_work_unit(&u, step, o.clone(), files)
+        .append_to_work_unit_log(&u, step, o.clone(), files)
         .await
         .map_err(StageCallError::Append)?;
 
@@ -753,7 +753,7 @@ async fn serve_step_call<S: StageDefinition>(
             let (content, event) = build_transition(run, &c, a, &unit);
             let files = read_artifacts(store, &u, &unit, c.at).await?;
             store
-                .append_work_unit(&u, event, origin_of(&c), files)
+                .append_to_work_unit_log(&u, event, origin_of(&c), files)
                 .await
                 .map_err(StageCallError::Append)?;
             (content, false)
@@ -800,7 +800,7 @@ pub async fn call_stage<S: StageDefinition>(
     // permit alone.
     let turn = request_reply(
         &store
-            .locked()
+            .lock()
             .as_ref()
             .ok_or(StageCallError::Append(AppendError::Stopped))?
             .stage_calls,

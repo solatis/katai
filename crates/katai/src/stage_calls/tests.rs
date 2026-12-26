@@ -355,7 +355,7 @@ async fn append_changed_step(
     let unit = store.find_work_unit(u).await.unwrap();
     let step = unit.runs.last().unwrap().current_step.clone().unwrap();
     store
-        .append_work_unit(u, change(step), an_origin(), Vec::new())
+        .append_to_work_unit_log(u, change(step), an_origin(), Vec::new())
         .await
         .unwrap();
 }
@@ -487,7 +487,7 @@ async fn make_posted_unit(store: &EventStore, repository: &str, session: &str) -
         holder: session_of(session).key(),
     };
     store
-        .append_work_unit(&u, acquired, an_origin(), Vec::new())
+        .append_to_work_unit_log(&u, acquired, an_origin(), Vec::new())
         .await
         .unwrap();
     u
@@ -678,7 +678,7 @@ proptest! {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
         let mut keys: Vec<WorkUnitKey> = Vec::new();
         let mut histories: BTreeMap<WorkUnitKey, UnitHistory> = BTreeMap::new();
         let mut artifacts: BTreeMap<WorkUnitKey, String> = BTreeMap::new();
@@ -779,7 +779,7 @@ proptest! {
         // After the last start, a restart finds every unit as it was.
         let before = states_of(&rt, &store, &keys);
         rt.block_on(join_all_tasks(store.close()));
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
         prop_assert_eq!(states_of(&rt, &store, &keys), before);
         rt.block_on(join_all_tasks(store.close()));
     }
@@ -815,7 +815,7 @@ async fn make_waiting_units(store: &Arc<EventStore>) {
     give_statuses(store, &key_of("feed", 1), GivenStatuses::Brief).await;
     start("x", None).await;
     store
-        .append_work_unit(
+        .append_to_work_unit_log(
             &key_of("feed", 2),
             WorkUnitFinished {},
             an_origin(),
@@ -854,7 +854,7 @@ async fn make_units_without_a_step(store: &Arc<EventStore>) {
         checkout: resolved_path_of(CHECKOUT),
     };
     store
-        .append_work_unit(&u, run_started, an_origin(), Vec::new())
+        .append_to_work_unit_log(&u, run_started, an_origin(), Vec::new())
         .await
         .unwrap();
 
@@ -871,7 +871,7 @@ async fn make_units_without_a_step(store: &Arc<EventStore>) {
     append_changed_step(store, &key_of("feed", 8), to_a_step_of_no_stage).await;
     let u = key_of("feed", 8);
     store
-        .append_work_unit(&u, WorkUnitFinished {}, an_origin(), Vec::new())
+        .append_to_work_unit_log(&u, WorkUnitFinished {}, an_origin(), Vec::new())
         .await
         .unwrap();
     start(DrawnStage::Test, "s9", None).await;
@@ -1122,7 +1122,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
-    let (store, _panicked) = started(&rt, data);
+    let (store, _panic_notices) = started(&rt, data);
     rt.block_on(make_waiting_units(&store));
     rt.block_on(make_units_without_a_step(&store));
     rt.block_on(make_finished_unit_with_two_runs(&store));
@@ -1426,7 +1426,7 @@ proptest! {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
-        let (store, _panicked) = started(&rt, data);
+        let (store, _panic_notices) = started(&rt, data);
 
         // A start makes the unit, and the walk starts again in it, because the
         // calls of the walk name the unit.
@@ -1600,12 +1600,13 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     };
 
     // The two units are made, and the files from before the start are kept.
-    let (store, _panicked) = started(&rt, data);
+    let (store, _panic_notices) = started(&rt, data);
     for session in ["x", "y"] {
         rt.block_on(DrawnStage::Test.start(&store, "feed", session, None))
             .unwrap();
     }
-    let archived = store.append_work_unit(&units[1], WorkUnitArchived {}, an_origin(), Vec::new());
+    let archived =
+        store.append_to_work_unit_log(&units[1], WorkUnitArchived {}, an_origin(), Vec::new());
     rt.block_on(archived).unwrap();
     let before = files_below(data);
 
@@ -1661,7 +1662,7 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
             fs::write(path, bytes).unwrap();
         }
         // The start run again in that folder leaves the same outcome.
-        let (store, _panicked) = started(&rt, cut.path());
+        let (store, _panic_notices) = started(&rt, cut.path());
         assert_eq!(start_in_second(&store), expected, "{kept} lines kept");
         rt.block_on(join_all_tasks(store.close()));
     }
@@ -1682,7 +1683,7 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
-    let (store, _panicked) = started(&rt, data);
+    let (store, _panic_notices) = started(&rt, data);
 
     // A unit without a run is made.
     let u = rt.block_on(make_posted_unit(&store, "feed", "x"));

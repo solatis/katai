@@ -33,7 +33,7 @@ pub enum AppendError {
     /// failed write, the writer truncated the log to the synced offset in
     /// the same call. Where that truncation failed, the writer truncates at
     /// its next message.
-    Append(LogError),
+    Write(LogError),
     /// The projection could not read the log. The next append
     /// makes it try again.
     Read(Arc<LogError>),
@@ -59,7 +59,7 @@ pub enum AppendError {
 impl fmt::Display for AppendError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Append(e) => write!(f, "{e}"),
+            Self::Write(e) => write!(f, "{e}"),
             Self::Read(e) => write!(f, "cannot read the log after the append: {e}"),
             Self::WorkUnitDamaged { work_unit } => {
                 write!(f, "{work_unit} is damaged and takes no event")
@@ -76,7 +76,7 @@ impl fmt::Display for AppendError {
 impl Error for AppendError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Append(e) => Some(e),
+            Self::Write(e) => Some(e),
             Self::Read(e) => Some(e.as_ref()),
             Self::Claim(e) => Some(e),
             Self::WorkUnitDamaged { .. } | Self::UnknownWorkUnit { .. } | Self::Stopped => None,
@@ -97,7 +97,7 @@ pub struct ProjectionStatus {
 impl ProjectionStatus {
     /// Says whether a waiter for `target` is done: the projection folded to
     /// `target`, or an error of its read is present.
-    pub fn reached(&self, target: u64) -> bool {
+    pub fn reached_or_failed(&self, target: u64) -> bool {
         // An error ends every wait, whatever offset the waiter wants. The
         // writer writes only while no error is present, so an error that a
         // request meets came from a read of its own event or of a later one.
@@ -175,18 +175,18 @@ pub struct FailedTruncation {
     pub error: LogError,
 }
 
-/// A task of the event store panicked. It holds the panic's text, or a
-/// fixed text where the panic carried none.
+/// The panic of a task of the event store: the panic's text, or a fixed text
+/// where the panic carried none.
 #[derive(Debug)]
-pub struct Panicked(pub String);
+pub struct TaskPanic(pub String);
 
-impl fmt::Display for Panicked {
+impl fmt::Display for TaskPanic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-impl Error for Panicked {}
+impl Error for TaskPanic {}
 
 /// The guard that `spawn_guarded` puts into the future of a task of the
 /// logs: where it drops while its thread panics, it sends a notice on its
@@ -208,15 +208,15 @@ impl Drop for PanicGuard {
 }
 
 /// Spawns `task` into `tasks` with a `PanicGuard` in its future, so that a
-/// panic of the task sends a notice on `panicked`. A task that ends or is
-/// dropped without a panic sends none. The task runs on the runtime whose
+/// panic of the task sends a notice on `panic_notices`. A task that ends or
+/// is dropped without a panic sends none. The task runs on the runtime whose
 /// context the caller runs in.
 pub fn spawn_guarded(
     tasks: &mut JoinSet<Option<FailedTruncation>>,
-    panicked: &mpsc::UnboundedSender<()>,
+    panic_notices: &mpsc::UnboundedSender<()>,
     task: impl Future<Output = Option<FailedTruncation>> + Send + 'static,
 ) {
-    let guard = PanicGuard(panicked.clone());
+    let guard = PanicGuard(panic_notices.clone());
     tasks.spawn(async move {
         // The binding keeps the guard in the spawned future for as long as
         // `task` runs. A panic of `task` unwinds through this block and
@@ -310,14 +310,14 @@ fn panic_text(p: &(dyn Any + Send)) -> String {
 /// and every panic's text.
 pub async fn join_all_tasks(
     mut tasks: JoinSet<Option<FailedTruncation>>,
-) -> (Vec<FailedTruncation>, Vec<Panicked>) {
+) -> (Vec<FailedTruncation>, Vec<TaskPanic>) {
     let (mut warnings, mut panics) = (Vec::new(), Vec::new());
     // `JoinSet::join_all` panics where a task panicked, so each task is
     // joined on its own and its panic kept.
     while let Some(joined) = tasks.join_next().await {
         match joined {
             Ok(w) => warnings.extend(w),
-            Err(e) if e.is_panic() => panics.push(Panicked(panic_text(&*e.into_panic()))),
+            Err(e) if e.is_panic() => panics.push(TaskPanic(panic_text(&*e.into_panic()))),
             // A cancel comes only from a shutdown of the runtime, which
             // also drops this call.
             Err(_) => {}
