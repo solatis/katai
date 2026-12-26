@@ -462,13 +462,10 @@ async fn serve_stage_start<S: StageDefinition>(
     // Everything that can refuse the start or fail on what is there comes
     // before the first write.
     //
-    // 1. We find the unit that the call names. Without a name the start makes
-    //    a unit later, where the stage may do so, and is else an error of the
-    //    call (ADR-26).
+    // 1. We find the unit that the call names.
     // 2. We ask the step engine for the answer. The recorded values of an open
     //    run are left out, so the first step comes from what holds now
-    //    (ADR-10). A finished unit and that of `setup` typed alone are refused
-    //    before that.
+    //    (ADR-10).
     // 3. We read the versions of the artifacts, because an artifact that
     //    cannot be read has to stop the start before it takes a unit. A unit
     //    that is not made yet has none.
@@ -697,15 +694,13 @@ async fn serve_step_call<S: StageDefinition>(
     c: StageCall<S>,
     t: Result<CallTarget<S>, CallError>,
 ) -> Result<String, StageCallError> {
-    // The call is held against the step that the run is at. A call of a step
-    // changes no holder, so we do not check who holds the unit (ADR-22). It does
-    // not take back a unit that the owner archived meanwhile either, because only
-    // a post or a `start` does (ADR-11).
+    // A call of a step changes no holder, so we do not check who holds the unit
+    // (ADR-22). It does not take back a unit that the owner archived meanwhile
+    // either, because only a post or a `start` does (ADR-11).
     //
     // 1. We find the run of the stage that has not ended. In a finished unit we
     //    take the last run of the stage, because the answer of its last step
-    //    can have been lost. The call is refused where there is no such run, or
-    //    where a crash left it before its first step.
+    //    can have been lost.
     // 2. We read the step that the run is at back and make its content, because
     //    the call is held against its commands. Then we ask the step engine for
     //    the answer. In a finished unit we answer only a repeat, whichever stage
