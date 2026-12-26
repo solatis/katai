@@ -115,7 +115,6 @@ fn a_time() -> Timestamp {
     "2026-12-08T10:41:07Z".parse().unwrap()
 }
 
-/// Returns the session `id` of an agent.
 fn session_of(id: &str) -> AgentSession {
     AgentSession::new("claude-code".to_owned(), id.to_owned())
 }
@@ -251,7 +250,6 @@ impl DrawnStage {
         }
     }
 
-    /// Returns the name of the step that a run of the stage starts at.
     fn first_step(self) -> &'static str {
         match self {
             Self::Test => "list",
@@ -470,7 +468,6 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
         )
 }
 
-/// Returns the state of every unit of `keys`.
 fn states_of(
     rt: &Runtime,
     logs: &RunningLogs,
@@ -508,7 +505,6 @@ struct UnitHistory {
     is_finished: bool,
 }
 
-/// Returns the text of the refusal of a call in the finished unit `number`.
 fn refused_in_finished(number: u32) -> String {
     let text = render_text(&WorkUnitFinishedTemplate {
         work_unit_number: number,
@@ -1663,7 +1659,6 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
     }
 }
 
-/// Returns how many lines of the log of the unit `u` are of the kind `kind`.
 fn count_kind(data: &Path, u: &WorkUnitKey, kind: &str) -> usize {
     fs::read_to_string(work_unit_log_path(data, u))
         .unwrap()
