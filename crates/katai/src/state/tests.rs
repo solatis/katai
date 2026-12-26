@@ -587,6 +587,7 @@ proptest! {
         //    changes the work items and the statuses, and only by what it
         //    carries. Only an event of the holder changes the holder, and
         //    only one of the lifecycle changes the lifecycle state.
+        // 4. We apply the start of the unit again, which changes nothing.
         let u = work_unit_of_feed(1);
 
         // 1. build the events
@@ -642,6 +643,8 @@ proptest! {
             .map(|e| recorded_of(&u, e))
             .collect();
         let events = interleaved(vec![events, holder_events, lifecycle_events], &picks);
+        // Without the start of the unit, no event makes one.
+        prop_assert_eq!(events.iter().fold(None, WorkUnitLog::apply), None);
 
         // 2. start the unit
         let start = a_work_unit_started(&u, Vec::new());
@@ -696,6 +699,9 @@ proptest! {
             prop_assert_eq!(after.lifecycle_state, lifecycle_state);
             unit = after;
         }
+
+        // 4. start the unit again
+        prop_assert_eq!(WorkUnitLog::apply(Some(unit.clone()), &start), Some(unit));
     }
 }
 
