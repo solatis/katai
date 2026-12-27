@@ -1,7 +1,7 @@
-//! Two stages for the tests: the test stage, and a plain stage with one step.
-//! There are two plain stages. The one that is named `setup` stands in the place
-//! of `setup` for the test stage. Its repository state is the step that it starts
-//! at, and each call of the test stage carries that state too.
+//! Three stages for the tests: the test stage, and two plain stages with one step
+//! each, `setup` and `later`. The plain stage `setup` stands in the place of the
+//! real `setup` for the test stage. Its repository state is the step that it
+//! starts at, and each call of the test stage carries that state too.
 //!
 //! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
@@ -15,7 +15,7 @@
 //! status of finished work.
 //! Except for `Handover`, its steps stand for no step of a real stage. Each
 //! one is named for what it does in the run.
-//! Both are part of the binary and not of the tests, because the server,
+//! All three are part of the binary and not of the tests, because the server,
 //! `katai serve`, is to offer the test stage to an owner who tries the steps by
 //! hand.
 
@@ -35,9 +35,9 @@ use crate::word_enum::WordEnum;
 
 // The plain stage
 
-/// A stage with one step, whose only transition leads back to a deferred start,
-/// which is the `start` of another stage that found a setting missing and led to
-/// `setup`. The text of the step names the capabilities that the stage was given.
+/// A stage with one step and one transition, which leads back to a deferred
+/// start. That is the `start` of another stage that found a setting missing and
+/// so ran `setup` first. The text of the step names the capabilities that the stage was given.
 /// The stage named `setup` makes a unit. The stage named `later` makes none, as
 /// the later stages of the workflow. No `start` of another stage leads to
 /// `later`, so its step prints no command.
