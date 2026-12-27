@@ -172,7 +172,9 @@ builds where everything stands from them
 - **A repeat writes the finish of the unit and the end of its runs where a
   crash cut them off.** In a finished unit a call that repeats the last step of
   the called stage's last run still gets that step, because its answer can be
-  lost too. Every other call is refused there.
+  lost too. Every other call is refused there. A repeat of `handover` is
+  refused too, because a finished unit waits for no stage, so its text has no
+  next stage to name.
 - **A call of a step is refused where the unit has no unfinished run of the
   stage**, or where a crash left that run before its first step. The refusal
   names the `start` of the stage. The call is not taken as a `start`, because a

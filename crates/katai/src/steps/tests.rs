@@ -1717,8 +1717,9 @@ impl StageDefinition for BrokenStage {
                 ..broken_definition("takes-word", None, &[], None)
             },
             // `StepTexts::NotBuilt` asks for an empty list of transitions, and
-            // this step has a transition all the same. So the test on the content of a step that is
-            // not built sees that the content leaves the command out.
+            // this step has a transition all the same. So the test on the
+            // content of a step that is not built sees that the content leaves
+            // the command out.
             BrokenStep::NotBuilt => StepDefinition {
                 texts: StepTexts::NotBuilt,
                 ..broken_definition("not-built", Some(BrokenStep::Accepting), &[], None)

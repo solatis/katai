@@ -1140,9 +1140,10 @@ fn refused_starts() -> Vec<RefusedCall> {
 #[test]
 fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // A panic, an artifact with a wrong name and a run that does not read back
-    // give no text, and a repeat in a finished unit gives a step, so they follow
-    // the table. Each calling session holds a unit, so a refused call that let go
-    // of it would change the data folder and fail the test.
+    // give no text, and a repeat of a step other than `handover` in a finished
+    // unit gives a step, so they follow the table. Each calling session holds a
+    // unit, so a refused call that let go of it would change the data folder and
+    // fail the test.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
@@ -1162,9 +1163,10 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         assert_eq!(files_below(data), before, "{name}");
     }
 
-    // A finished unit still gives the last step of the stage's last run. The runs
-    // of unit 10 began with a `start`, and a call of the first step repeats it
-    // where it has the same options. Only the second `start` had none.
+    // A finished unit still gives the last step of the stage's last run, except
+    // `handover`, which the table covers. The runs of unit 10 began with a
+    // `start`, and a call of the first step repeats it where it has the same
+    // options. Only the second `start` had none.
     let answer = rt.block_on(call_stage(
         &store,
         a_step_call("s10", Some(10), "list", &[]),
@@ -1399,12 +1401,14 @@ impl WalkedRun<'_> {
     /// one with another work item and one without each option that the call can
     /// leave out. A changed call that the step printed as a command is left out,
     /// because the run answers it. Each other one is refused with the commands of
-    /// the run. No call is sent in three cases: the call that led to the step was
-    /// a `start`, and so not a call of the step itself, the step is `Handover`,
-    /// whose call has no option, or a `Report` finished the unit. The end of the
-    /// walk checks what a finished unit answers.
+    /// the run.
     fn check_disagreeing_calls(&self) -> Result<(), TestCaseError> {
         let recorded = self.recorded_step();
+        // Three kinds of a step have no call to change here. A `start` led to
+        // the first step, and it is no call of the step itself. The call of
+        // `Handover` has no option. A `Report` in a unit that waits for no stage
+        // finishes the unit, and the end of the walk checks what that unit
+        // answers.
         match recorded.call.target.as_str() {
             "start" | "handover" => return Ok(()),
             "report" if !self.is_seeded => return Ok(()),

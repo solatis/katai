@@ -405,9 +405,9 @@ pub struct WorkUnitUpdate {
 /// The definition of one stage (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
-/// engine requires no repository. Only `derive_work_unit_update` is given a
-/// unit, and the step engine never calls it, so a stage that runs without a
-/// unit keeps its default.
+/// engine requires no repository. Only `derive_work_unit_update` is given the
+/// read model of a unit, and the step engine never calls it, so a stage that
+/// runs without a unit keeps its default.
 // The types that take the stage as a parameter, such as `CallTarget`, derive
 // their traits, and a derive requires its trait of each parameter, so the
 // stage type is `Copy`, `Eq` and `Debug`.
@@ -450,7 +450,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// The stage's step `handover`, which a transition to the next stage leads
-    /// to. It is `None` for a stage that hands its unit to no stage, as
+    /// to. It is `None` for a stage that hands its unit to no stage, such as
     /// `setup`.
     const HANDOVER_STEP: Option<Self::Step> = None;
 
@@ -496,7 +496,7 @@ pub struct ContextWorkUnit {
     /// command that starts the next stage.
     pub number: u32,
     /// The stage that the unit waits for, which a refusal and the text of
-    /// `handover` name. `None` where it waits for no stage.
+    /// `handover` name. It is `None` where the unit waits for no stage.
     pub current_stage: Option<WorkflowStage>,
 }
 
@@ -508,8 +508,8 @@ pub struct Context<'a, S: StageDefinition> {
     pub repo_state: &'a S::RepoState,
     pub state: &'a RunState,
     pub capabilities: &'a BTreeSet<Capability>,
-    /// The unit of the call. `None` where the call has none yet, as a `start`
-    /// that makes its unit.
+    /// The unit of the call. It is `None` where the call has no unit yet, such
+    /// as a `start` that makes one.
     pub work_unit: Option<ContextWorkUnit>,
 }
 
@@ -1478,10 +1478,10 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
 /// Panics where `t` leads to the next stage and the stage names no step
-/// `handover`, where the stage's list of steps lacks the destination's step or no step from
-/// it on has a guard that passes, where the step that the command leads to is
-/// named `start`, and where the command shows an option that the target does
-/// not accept.
+/// `handover`, where the stage's list of steps lacks the destination's step or
+/// no step from it on has a guard that passes, where the step that the command
+/// leads to is named `start`, and where the command shows an option that the
+/// target does not accept.
 fn next_command<S: StageDefinition>(
     t: &StepTransition<S>,
     cx: &Context<S>,

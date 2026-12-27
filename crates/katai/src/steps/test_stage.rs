@@ -5,10 +5,11 @@
 //! that asks for a setting that is missing, and `Inspect`, a step that is not
 //! built. A transition to the next stage leads to the shared step `handover`,
 //! which has one more text for a session with the capability `Handover`. The
-//! stage also refuses a run for a unit that has no work item. Where the unit waits for no stage, `Report` is the
-//! last step and gives the unit every status of finished work.
-//! Its steps stand for no step of a real stage. Each one is named for what
-//! it does in the run.
+//! stage also refuses a run for a unit that has no work item. Where the unit
+//! waits for no stage, `Report` is the last step and gives the unit every
+//! status of finished work.
+//! Except for `Handover`, its steps stand for no step of a real stage. Each
+//! one is named for what it does in the run.
 //! It is part of the binary and not of the tests, because the server,
 //! `katai serve`, is to offer it to an owner who tries the steps by hand.
 
@@ -763,15 +764,16 @@ impl StageDefinition for TestStage {
     fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context<Self>) -> WorkUnitUpdate {
         let work_items = |status| Some(work_items_with_status(u, cx.repo_state, status));
         match s {
-            // With these statuses, a unit whose brief was only seeded waits for
-            // the build after `Report` and not for the plan. So `handover` shows
-            // whether it names the stage of the unit as `Report` left it. The
-            // lessons keep what they have, because the end of the build gives
-            // them their first status. The guard sees the unit as it was before
-            // this call, so it asks whether the unit waited for a stage then.
+            // The guard sees the unit as it was before this call, so it asks
+            // whether the unit waited for a stage then.
             TestStep::Report if next_stage_values(cx).is_some() => WorkUnitUpdate {
+                // With these two statuses, a unit whose brief was only seeded
+                // waits for the build after `Report` and not for the plan. So
+                // `handover` shows whether it names the stage of the unit as
+                // `Report` left it.
                 work_items: work_items(WorkItemStatus::Approved),
                 brief_status: Some(BriefStatus::Planned),
+                // The end of the build gives the lessons their first status.
                 lessons_status: None,
             },
             TestStep::Report => WorkUnitUpdate {
