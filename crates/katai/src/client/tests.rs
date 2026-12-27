@@ -4,8 +4,8 @@
 use super::*;
 use crate::event::tests::resolved_path_of;
 use crate::event::{
-    EventKind, RunStarted, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
-    WorkUnitFinished, WorkUnitLog,
+    EventKind, RecordedEvent, RunEnded, RunId, RunStarted, StepInvoked, WorkItem, WorkItemStatus,
+    WorkItems, WorkUnitArchived, WorkUnitFinished, WorkUnitLog,
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
@@ -802,6 +802,8 @@ enum DrawnWorkUnit {
     BeforeFirstStep,
     /// A unit without a run, as a message outside a stage leaves it.
     NoRun,
+    /// A unit whose only run ended.
+    AfterRun,
     Archived,
     Finished,
     /// The log has a line that no katai reads.
@@ -846,22 +848,24 @@ fn drawn_work_unit() -> impl Strategy<Value = DrawnWorkUnit> {
         3 => drawn_work_items().prop_map(DrawnWorkUnit::AtStep),
         1 => Just(DrawnWorkUnit::BeforeFirstStep),
         1 => Just(DrawnWorkUnit::NoRun),
+        1 => Just(DrawnWorkUnit::AfterRun),
         1 => Just(DrawnWorkUnit::Archived),
         1 => Just(DrawnWorkUnit::Finished),
         1 => Just(DrawnWorkUnit::Damaged),
     ]
 }
 
-/// Appends the event `k` to the log of the unit `u`.
+/// Appends the event `k` to the log of the unit `u`, and returns the recorded
+/// event.
 async fn append_to_unit(
     store: &EventStore,
     u: &WorkUnitKey,
     k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
-) {
+) -> RecordedEvent {
     store
         .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
         .await
-        .unwrap();
+        .unwrap()
 }
 
 /// Makes the unit `drawn` with the number `number` in the repository whose main
@@ -902,17 +906,29 @@ async fn make_drawn_unit(
         .start_work_unit(&repository.folder_name, origin_at_a_fixed_time())
         .await
         .unwrap();
+    let run_started = RunStarted {
+        stage: TestStage::NAME.to_owned(),
+        checkout: resolved_path_of("/src/a-worktree"),
+        deferred_start: None,
+    };
     match drawn {
         DrawnWorkUnit::BeforeFirstStep => {
-            let run_started = RunStarted {
-                stage: TestStage::NAME.to_owned(),
-                checkout: resolved_path_of("/src/a-worktree"),
-                deferred_start: None,
-            };
             append_to_unit(store, &u, run_started).await;
         }
-        DrawnWorkUnit::Archived => append_to_unit(store, &u, WorkUnitArchived {}).await,
-        DrawnWorkUnit::Finished => append_to_unit(store, &u, WorkUnitFinished {}).await,
+        DrawnWorkUnit::AfterRun => {
+            let recorded = append_to_unit(store, &u, run_started).await;
+            let run_ended = RunEnded {
+                run: RunId::started_by(&recorded).expect("the event starts a run"),
+                stage: TestStage::NAME.to_owned(),
+            };
+            append_to_unit(store, &u, run_ended).await;
+        }
+        DrawnWorkUnit::Archived => {
+            append_to_unit(store, &u, WorkUnitArchived {}).await;
+        }
+        DrawnWorkUnit::Finished => {
+            append_to_unit(store, &u, WorkUnitFinished {}).await;
+        }
         DrawnWorkUnit::AtStep(_) | DrawnWorkUnit::NoRun | DrawnWorkUnit::Damaged => {}
     }
 }
@@ -952,7 +968,7 @@ fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
             DrawnWorkUnit::BeforeFirstStep => {
                 format!("unit {number}: test, before its first step\n")
             }
-            DrawnWorkUnit::NoRun => format!("unit {number}: no run\n"),
+            DrawnWorkUnit::NoRun | DrawnWorkUnit::AfterRun => format!("unit {number}: no run\n"),
             DrawnWorkUnit::Archived | DrawnWorkUnit::Finished | DrawnWorkUnit::Damaged => {
                 String::new()
             }
