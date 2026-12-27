@@ -34,9 +34,11 @@ use crate::word_enum::WordEnum;
 
 // The plain stage
 
-/// A stage with one step and no transition. The text of the step names the
-/// capabilities that the stage was given. The one named `setup` makes a unit,
-/// and the one named `later` makes none, as the later stages of the workflow.
+/// A stage with one step, whose only transition leads back to a deferred start.
+/// The text of the step names the capabilities that the stage was given. The
+/// one named `setup` makes a unit. The one named `later` makes none, as the
+/// later stages of the workflow, and no `start` leads to it, so its step prints
+/// no command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlainStage<const IS_SETUP: bool>;
 
@@ -83,7 +85,12 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
                 own: |cx| vec![format!("The session has {:?}.", cx.capabilities)],
                 shared_rules: &[],
             },
-            transitions: Vec::new(),
+            transitions: vec![StepTransition {
+                label: "the settings are recorded",
+                to: Destination::DeferredStart,
+                options: &[],
+                values: |_| Some(RunState::default()),
+            }],
             guard: None,
         }
     }

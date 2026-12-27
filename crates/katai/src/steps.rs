@@ -35,7 +35,9 @@ use std::fmt;
 use askama::Template;
 
 use crate::adapter::Capability;
-use crate::event::{BriefStatus, LessonsStatus, RecordedCall, StepInvoked, WorkItems};
+use crate::event::{
+    BriefStatus, DeferredStart, LessonsStatus, RecordedCall, StepInvoked, WorkItems,
+};
 use crate::read_model::WorkUnit;
 use crate::slug::Slug;
 use crate::stage_settings::{
@@ -535,6 +537,9 @@ pub struct Context<'a, S: StageDefinition> {
     /// The unit of the call. It is `None` where the call has no unit yet, such
     /// as a `start` that makes one.
     pub work_unit: Option<ContextWorkUnit>,
+    /// The `start` that led to the run, where it is a run of `setup` that the
+    /// `start` of another stage began, and `None` for every other run.
+    pub deferred_start: Option<&'a DeferredStart>,
 }
 
 /// Where a transition leads.
@@ -548,6 +553,10 @@ pub enum Destination<S: StageDefinition> {
     /// the workflow names next. The table of a stage in `doc/stages.md` names
     /// the next stage as the destination too, and not the step `handover`.
     NextStage,
+    /// Back to the `start` that led to `setup`, with its options (ADR-10). Only
+    /// a step of `setup` leads there, and the run offers it only where the
+    /// `start` of another stage led to the run.
+    DeferredStart,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
     Start,
@@ -1531,6 +1540,7 @@ fn next_command<S: StageDefinition>(
         state: &state,
         capabilities: cx.capabilities,
         work_unit: cx.work_unit,
+        deferred_start: cx.deferred_start,
     };
 
     // 3. find the target
@@ -1542,6 +1552,9 @@ fn next_command<S: StageDefinition>(
         // where the stage's list of steps lacks it.
         Destination::NextStage => {
             CallTarget::Step(first_step_passing_guard(handover_step::<S>(), &next))
+        }
+        Destination::DeferredStart => {
+            unreachable!("`step_content` makes the command back to a deferred start itself")
         }
     };
     if let CallTarget::Step(s) = target {
@@ -1557,15 +1570,36 @@ fn next_command<S: StageDefinition>(
     })
 }
 
+/// The command that leads from a step of `setup` back to the stage that was
+/// started. It is a call of another stage and so no `NextCommand`: no call of
+/// this run is held against it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeferredStartCommand {
+    pub label: &'static str,
+    pub start: DeferredStart,
+}
+
 /// What the step engine answers for a step: its title, its finished texts in
 /// the order in which a session reads them, and the command of each
 /// transition that the run offers, in the order of the definition's
-/// transitions.
+/// transitions. The command back to a deferred start stands apart from the
+/// commands of the run.
 #[derive(Debug, PartialEq)]
 pub struct StepContent<S: StageDefinition> {
     pub title: &'static str,
     pub texts: Vec<String>,
     pub next_commands: Vec<NextCommand<S>>,
+    pub deferred_start_command: Option<DeferredStartCommand>,
+}
+
+impl<S: StageDefinition> StepContent<S> {
+    /// Says whether the step prints any command. The command back to a deferred
+    /// start counts, because the stage that was started goes on after `setup`,
+    /// so a step with that command alone is not the end of the unit's work
+    /// (ADR-26).
+    pub fn has_command(&self) -> bool {
+        !self.next_commands.is_empty() || self.deferred_start_command.is_some()
+    }
 }
 
 /// Returns the content of step `s` for the context: its title, its own texts
@@ -1575,7 +1609,8 @@ pub struct StepContent<S: StageDefinition> {
 ///
 /// Panics as `next_command` does for a transition that the run offers, and
 /// where two of the step's commands lead to one target and one call can
-/// match both. A transition that the run does not offer is not checked.
+/// match both. A transition that the run does not offer is not checked. Two
+/// transitions of the step to a deferred start panic in every run.
 ///
 /// A text can also panic where the run state lacks a value that the text
 /// names. The caller passes a state that has each value which the step
@@ -1590,21 +1625,42 @@ pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepCont
             title: definition.title,
             texts: Vec::new(),
             next_commands: Vec::new(),
+            deferred_start_command: None,
         };
     };
-    // A transition whose values leave it out gives no command.
-    let next_commands: Vec<_> = definition
+    // `next_commands` holds only what a call of this run can match, so the
+    // transition back to a deferred start is taken out first.
+    let (to_deferred_start, within_run): (Vec<_>, Vec<_>) = definition
         .transitions
         .iter()
+        .partition(|t| matches!(t.to, Destination::DeferredStart));
+    assert!(
+        to_deferred_start.len() <= 1,
+        "the step `{}` of the stage `{}` has two transitions to the stage that was started",
+        definition.name,
+        S::NAME
+    );
+    // A transition whose values leave it out gives no command.
+    let next_commands: Vec<_> = within_run
+        .into_iter()
         .filter_map(|t| next_command(t, cx))
         .collect();
     check_commands_unambiguous(s, &next_commands);
+    let deferred_start_command = to_deferred_start
+        .first()
+        .filter(|t| (t.values)(cx).is_some())
+        .zip(cx.deferred_start)
+        .map(|(t, start)| DeferredStartCommand {
+            label: t.label,
+            start: start.clone(),
+        });
     let mut texts = own(cx);
     texts.extend(shared_rules.iter().map(|r| r.text()));
     StepContent {
         title: definition.title,
         texts,
         next_commands,
+        deferred_start_command,
     }
 }
 

@@ -456,6 +456,7 @@ fn context_of<'a, S: StageDefinition>(
                 number,
                 current_stage: current_stage(u, &c.work_items_with_passing_checks),
             }),
+        deferred_start: None,
     }
 }
 

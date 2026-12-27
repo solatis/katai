@@ -171,6 +171,7 @@ fn printed_step<S: StageDefinition>(
         state: &state,
         capabilities: &sent.capabilities(),
         work_unit: None,
+        deferred_start: None,
     };
     let frame = FrameValues {
         checkout: CHECKOUT,
@@ -907,6 +908,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         work_unit: None,
+        deferred_start: None,
     };
     let next_commands = step_content(TestStep::List, &cx).next_commands;
     let error = |e: CallError| format_call_error::<TestStage>(&e, &next_commands, Some(1));
@@ -1047,6 +1049,7 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
             number: 1,
             current_stage: Some(s),
         }),
+        deferred_start: None,
     };
     let no_work_item = render_text(&NoWorkItemTemplate);
     let current_stage = format_current_stage(&cx).unwrap();

@@ -7,8 +7,9 @@
 use askama::Template;
 
 use super::{
-    CallError, Need, NextCommand, NextCommandOption, OptionValue, RecordedStepError, Refusal,
-    StageDefinition, StepContent, format_shell_option, render_text, target_name,
+    CallError, DeferredStartCommand, Need, NextCommand, NextCommandOption, OptionValue,
+    RecordedStepError, Refusal, StageDefinition, StepContent, format_shell_option, render_text,
+    target_name,
 };
 
 /// The values of the part of the frame that every stage shares, which the
@@ -73,36 +74,67 @@ fn format_option(o: &NextCommandOption) -> String {
     }
 }
 
-/// Returns the shell command of `c`, as
-/// `katai step test work --work-unit 41 --work-item a`. Where the run has a
-/// unit, every command names it, and it stands before the options of the step.
-fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Option<u32>) -> String {
-    let step = format!("katai step {} {}", S::NAME, target_name(c.target));
-    std::iter::once(step)
+/// Returns the shell command of the target `target` of the stage named `stage`,
+/// with `options`, each of which is an option as a command shows it. Where the
+/// run has a unit, every command names it, and it stands before the options.
+fn join_command(
+    stage: &str,
+    target: &str,
+    work_unit_number: Option<u32>,
+    options: impl Iterator<Item = String>,
+) -> String {
+    std::iter::once(format!("katai step {stage} {target}"))
         .chain(work_unit_number.map(|n| format!("--work-unit {n}")))
-        .chain(c.options.iter().map(format_option))
+        .chain(options)
         .collect::<Vec<_>>()
         .join(" ")
 }
 
+/// Returns the shell command of `c`, as
+/// `katai step test work --work-unit 41 --work-item a`.
+fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Option<u32>) -> String {
+    let options = c.options.iter().map(format_option);
+    join_command(S::NAME, target_name(c.target), work_unit_number, options)
+}
+
+/// Returns the shell command of `c`, as
+/// `katai step test start --work-unit 41 --selection 'a and b'`. The stage is
+/// the one that was started and not the one that prints the command.
+fn format_deferred_start_command(
+    c: &DeferredStartCommand,
+    work_unit_number: Option<u32>,
+) -> String {
+    // The event holds each text as the call carried it, without the quotes of
+    // the shell.
+    let options = c
+        .start
+        .options
+        .iter()
+        .map(|(name, text)| format_shell_option(name, text));
+    join_command(&c.start.stage, "start", work_unit_number, options)
+}
+
 /// Returns the section "Next" with one entry per command of `next_commands`, as
 /// "- the work is done: `katai step test show --work-unit 41 --work-item a`",
-/// or `None` where there is no command, so that no heading stands above an
-/// empty list.
+/// and after them one for `deferred_start_command`, or `None` where there is no
+/// command, so that no heading stands above an empty list.
 fn format_next_commands<S: StageDefinition>(
     next_commands: &[NextCommand<S>],
+    deferred_start_command: Option<&DeferredStartCommand>,
     work_unit_number: Option<u32>,
 ) -> Option<String> {
-    if next_commands.is_empty() {
-        return None;
-    }
-    let entries: Vec<String> = next_commands
+    let within_run = next_commands
         .iter()
+        .map(|c| (c.label, format_command(c, work_unit_number)));
+    let back = deferred_start_command
+        .map(|c| (c.label, format_deferred_start_command(c, work_unit_number)));
+    let entries: Vec<String> = within_run
+        .chain(back)
         // A value with a line feed makes its entry span lines, and one with a
         // backtick ends the code mark early. The command itself stays right.
-        .map(|c| format!("- {}: `{}`", c.label, format_command(c, work_unit_number)))
+        .map(|(label, command)| format!("- {label}: `{command}`"))
         .collect();
-    Some(format!("## Next\n\n{}", entries.join("\n")))
+    (!entries.is_empty()).then(|| format!("## Next\n\n{}", entries.join("\n")))
 }
 
 /// Joins the parts of a text with one empty line between them, and ends the
@@ -137,6 +169,7 @@ pub fn format_step<S: StageDefinition>(
             .chain(content.texts.iter().cloned())
             .chain(format_next_commands(
                 &content.next_commands,
+                content.deferred_start_command.as_ref(),
                 work_unit_number,
             )),
     )
@@ -145,10 +178,11 @@ pub fn format_step<S: StageDefinition>(
 /// Returns the text of refusal `r` with its commands below it, in the form
 /// that the commands of a step have.
 pub fn format_refusal<S: StageDefinition>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
-    join_parts(
-        std::iter::once(r.text.clone())
-            .chain(format_next_commands(&r.next_commands, work_unit_number)),
-    )
+    join_parts(std::iter::once(r.text.clone()).chain(format_next_commands(
+        &r.next_commands,
+        None,
+        work_unit_number,
+    )))
 }
 
 // The templates of the errors of a call: one per case of `CallError`, where
@@ -267,5 +301,9 @@ pub fn format_call_error<S: StageDefinition>(
             allowed_words,
         }),
     };
-    join_parts(std::iter::once(text).chain(format_next_commands(next_commands, work_unit_number)))
+    join_parts(std::iter::once(text).chain(format_next_commands(
+        next_commands,
+        None,
+        work_unit_number,
+    )))
 }

@@ -494,6 +494,7 @@ fn expected_content(
         title,
         texts,
         next_commands,
+        deferred_start_command: None,
     }
 }
 
@@ -743,6 +744,7 @@ proptest! {
             state: &state,
             capabilities: &capabilities,
             work_unit,
+            deferred_start: None,
         };
         let content = step_content(at, &cx);
 
@@ -793,8 +795,12 @@ proptest! {
         if next_commands.is_empty() {
             let title = format!("# test: {}\n", content.title);
             prop_assert_eq!(&printed, &format!("{title}\n{}\n", content.texts.join("\n\n")));
-            let title_alone: StepContent<TestStage> =
-                StepContent { title: content.title, texts: Vec::new(), next_commands: Vec::new() };
+            let title_alone: StepContent<TestStage> = StepContent {
+                title: content.title,
+                texts: Vec::new(),
+                next_commands: Vec::new(),
+                deferred_start_command: None,
+            };
             prop_assert_eq!(format_step(&title_alone, work_unit_number, None), title);
         }
         // The printed text has one entry under "Next" for each label, in the
@@ -1016,6 +1022,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         state: &state,
         capabilities: &none,
         work_unit: None,
+        deferred_start: None,
     };
     // The test stage has no command from `Reply` to itself, and none that leaves
     // an option to the agent as optional, so the test builds both.
@@ -1045,6 +1052,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         title: "Title",
         texts: Vec::new(),
         next_commands: show_with_a_note.clone(),
+        deferred_start_command: None,
     };
     assert_eq!(
         format_step(&a_step, Some(41), None),
@@ -1222,6 +1230,7 @@ proptest! {
             state: &state,
             capabilities: &capabilities,
             work_unit,
+            deferred_start: None,
         };
         let work_unit_number = prints_work_unit.then_some(number);
         let content = step_content(s, &cx);
@@ -1411,6 +1420,7 @@ proptest! {
             state: &state,
             capabilities: &none,
             work_unit,
+            deferred_start: None,
         };
         let work_unit_number = prints_work_unit.then_some(number);
         let content = at.map(|s| step_content(s, &cx));
@@ -1450,6 +1460,7 @@ enum BrokenStep {
     ToMixedConflicting,
     ToToldApart,
     ToNextStage,
+    ToTwoDeferredStarts,
     AsksForModel,
     Handover,
     Accepting,
@@ -1668,6 +1679,7 @@ impl StageDefinition for BrokenStage {
         BrokenStep::ToMixedConflicting,
         BrokenStep::ToToldApart,
         BrokenStep::ToNextStage,
+        BrokenStep::ToTwoDeferredStarts,
         BrokenStep::AsksForModel,
         BrokenStep::Handover,
         BrokenStep::Accepting,
@@ -1717,6 +1729,12 @@ impl StageDefinition for BrokenStage {
             BrokenStep::ToNextStage => definition_with(
                 "to-next-stage",
                 vec![broken_transition("go", Destination::NextStage, &[])],
+            ),
+            BrokenStep::ToTwoDeferredStarts => definition_with(
+                "to-two-deferred-starts",
+                ["one", "two"]
+                    .map(|label| broken_transition(label, Destination::DeferredStart, &[]))
+                    .into(),
             ),
             BrokenStep::AsksForModel => StepDefinition {
                 texts: StepTexts::Built {
@@ -1778,6 +1796,7 @@ fn a_step_that_is_not_built_is_refused() {
         state: &call,
         capabilities: &BTreeSet::new(),
         work_unit: None,
+        deferred_start: None,
     };
     assert_eq!(
         answer_call(None, CallTarget::Start, &call, &cx),
@@ -1796,6 +1815,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         work_unit: None,
+        deferred_start: None,
     };
     // The definition of this step has a transition, which its content leaves
     // out.
@@ -1805,6 +1825,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
             title: "not-built",
             texts: Vec::new(),
             next_commands: Vec::new(),
+            deferred_start_command: None,
         }
     );
 }
@@ -1825,6 +1846,7 @@ proptest! {
             state: &call,
             capabilities: &none,
             work_unit: None,
+            deferred_start: None,
         };
         // The run refuses the call, because `Accepting` offers no command and the
         // call names another step, so it repeats nothing either.
@@ -1889,6 +1911,8 @@ fn stage_defects_panic() {
     let no_handover_step =
         "the stage `broken` has a transition to the next stage and names no step `handover`"
             .to_owned();
+    let two_deferred_starts = "the step `to-two-deferred-starts` of the stage `broken` has two transitions to the stage that was started"
+        .to_owned();
     let handover_without_unit =
         "the step `handover` of the stage `broken` is printed for a run without a unit".to_owned();
     let handover_without_stage =
@@ -1999,6 +2023,12 @@ fn stage_defects_panic() {
             Some(BrokenStep::ToNextStage),
             Some(&no_handover_step),
         ),
+        (
+            "two transitions of one step to the stage that was started",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToTwoDeferredStarts),
+            Some(&two_deferred_starts),
+        ),
         // The transition that fills `word` stands first. `Reply` of the test
         // stage has two such transitions in the other order, so a check that
         // depends on the order of the two commands fails here or there. The
@@ -2040,6 +2070,7 @@ fn stage_defects_panic() {
             state: &state,
             capabilities: &none,
             work_unit,
+            deferred_start: None,
         };
         // The closure only reads the context, which a panic leaves as it was.
         // It returns the labels of the commands that `step_content` answers,
