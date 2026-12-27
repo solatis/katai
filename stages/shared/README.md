@@ -31,6 +31,16 @@ back.
   no command below it, because the run's commands would send the session to
   the same step again. Alternatives and costs:
   [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
+- Name no stage in `handover.md` and `handover-fresh-session.md`. The program
+  fills in the stage that the unit waits for. Otherwise the text names a wrong
+  stage once the workflow changes. Name no coding agent there either, and no
+  tool that hands a session over, because a stage text speaks only of what
+  every agent has. `handover-fresh-session.md` is printed only for a session
+  that can be handed over to a fresh one, and it speaks of what such a session
+  can do.
+- Keep the command that starts the next stage at the end of `handover.md`. The
+  program prints no command below the step, because that command belongs to a
+  run of another stage. Without it in the text, the session has no way on.
 - `doc/stages.md`, "The shared rules", says which step prints which file of
   `rules/`.
 - What a template may hold and how a list is written is in
