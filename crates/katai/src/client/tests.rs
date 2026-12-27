@@ -800,7 +800,8 @@ enum DrawnWorkUnit {
     /// order. Beside each work item is the line that the status prints for it.
     AtStep(Vec<(WorkItem, String)>),
     BeforeFirstStep,
-    /// A unit without a run, as a message outside a stage leaves it.
+    /// A unit in which no stage has started, as where a session only posted a
+    /// message.
     NoRun,
     Archived,
     Finished,
@@ -843,6 +844,8 @@ fn drawn_work_items() -> impl Strategy<Value = Vec<(WorkItem, String)>> {
 
 fn drawn_work_unit() -> impl Strategy<Value = DrawnWorkUnit> {
     prop_oneof![
+        // Only this state has work items, which differ from draw to draw, so it is
+        // drawn more often than the others.
         3 => drawn_work_items().prop_map(DrawnWorkUnit::AtStep),
         1 => Just(DrawnWorkUnit::BeforeFirstStep),
         1 => Just(DrawnWorkUnit::NoRun),
@@ -888,6 +891,9 @@ async fn make_drawn_unit(
             // A session that starts a second unit leaves its first one, so each
             // unit has a session of its own.
             let session = format!("s{}", u.number);
+            // The test stage refuses a start without a work item, so the start
+            // has one, `a`. The status shows the work items of the latest step,
+            // which are the drawn ones after the append below.
             let start = StageCall {
                 main_checkout: c.clone(),
                 ..a_start::<TestStage>("feed", &session, None, repo_state(&["a"]))
@@ -933,6 +939,7 @@ fn make_drawn_units(data: &Path, c: &MainCheckoutPath, drawn: &[DrawnWorkUnit]) 
     for (number, d) in (1..).zip(drawn) {
         if matches!(d, DrawnWorkUnit::Damaged) {
             let u = key(number);
+            // The log then holds one line alone, of a kind that no katai knows.
             let line = a_changed_line(&u, "work_unit_started", "no_such_kind");
             write_log(&work_unit_log_path(data, &u), &[], &line);
         }
@@ -940,7 +947,8 @@ fn make_drawn_units(data: &Path, c: &MainCheckoutPath, drawn: &[DrawnWorkUnit]) 
 }
 
 /// Returns the lines that the status prints of the units `drawn`, numbered from
-/// 1: those of the units in flight and then the closing line.
+/// 1: those of the units in flight and then the line that counts the others.
+/// `test` is the name of the test stage, and `list` that of its first step.
 fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
     let in_flight: String = (1..)
         .zip(drawn)
