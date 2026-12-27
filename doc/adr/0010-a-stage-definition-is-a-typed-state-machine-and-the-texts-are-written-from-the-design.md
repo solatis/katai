@@ -505,9 +505,9 @@ names in record
   returns.
 - The first katai's record that says that no stage shares anything with
   another does not hold on this branch, for the code or for the texts.
-- The refusal of a step that is not built shows no other way to go on where the
-  run is at another step. A session finds such a way only in the step that it
-  already read.
+- A session can call a step that is not built while its run is at another step.
+  The refusal then prints no command. If the run offers another way to go on,
+  the session finds it only in the text of the step that it already read.
 - A value in a printed command is not quoted for PowerShell or cmd, so a
   session whose shell is one of them reads some values wrong.
 - The value per work item is keyed by the slug of a work item. A stage that
