@@ -49,8 +49,10 @@ proposed changes. These can be things like renames, small refactorings, etc."
   That is no cleanup, because no commit holds it.
 - **Each entry names its evidence**, such as the line that contradicts the
   comment. These are no defects: a matter of taste, a name or a form that the
-  owner or a rule of the repository settled, a mechanism that works, and a
-  weakness that nobody meets.
+  owner or a rule of the repository settled, a mechanism that works and that
+  the session would only have built in another way, and a weakness that nobody
+  meets. Repeated code, and code that a reader cannot follow, are defects
+  although they work.
 - **A session does not search for defects.** It takes those that it meets in
   the files that it reads for the work. The code audit of a plan and of a
   change reports those in the files that it reads for its task. A defect that
@@ -73,9 +75,13 @@ proposed changes. These can be things like renames, small refactorings, etc."
   else, the build cleans up only files that the pull request changes already,
   because a colleague reviews the pull request against its ticket, and any
   other defect is listed as a ticket to create.
-- **Tickets are created and corrected after the approval**, at the `report`
-  of the stage whose review listed them. Where no ticket can be created, the
-  message of `report` names the defect.
+- **The ticket of a larger defect is created after the approval**, and a
+  ticket or a milestone whose text is no longer true is corrected then too, at
+  the `report` of the stage whose review listed it. Where no ticket can be
+  created, the message of `report` names the defect. The work item that holds
+  only cleanups gets its ticket before the review, as every work item does.
+  Where the owner takes out all of its entries, the plan's `revise` drops it
+  and closes that ticket.
 - **No defect that a stage noted is dropped in silence.** Each ends as a
   commit, as a ticket, as a line in the message of `report`, or as an entry
   that the owner took out. Such an entry stays in the list with that mark, so
