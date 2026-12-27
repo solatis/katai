@@ -213,8 +213,9 @@ One server per user serves every repository, unit and session of that user
   the record of a unit's folder names
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
 - **It runs until the user stops it, or until a task of the event store
-  panics.** The event store is the logs and the tasks that write and read
-  them. Such a panic stops the server as Ctrl-C does, and the server names
+  panics.** The event store is the logs with the tasks that write and read
+  them, and the tasks that start the units, list them and give each call of a
+  stage its turn. Such a panic stops the server as Ctrl-C does, and the server names
   the panic. A panic in a request ends that request alone
   ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). It
   does not end by itself while nothing is open, because the page that

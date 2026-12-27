@@ -288,10 +288,12 @@ step also finishes the unit and ends its runs.
    collects a version of every artifact of the unit, which is a new copy where
    the artifact changed. It compares with the last event that named the unit's
    artifacts, which a step or a post of a stage wrote. At a `start`, the server
-   first writes the events of the unit: that the session let go of the unit
-   that it held, that this one was made or taken, that the unfinished runs of
-   other stages ended and that the run began. For every step, the server then
-   appends one event to the log of the run's unit. It names these versions,
+   first writes an event for each of these that is not so already: the session
+   let go of the other unit that it held, which is an event in the log of that
+   unit; this unit was made, or taken back from the archived units; the
+   unfinished runs of its other stages ended; the session took the unit; and a
+   run of the stage began. Then the server appends one event of the step to
+   the log of the run's unit. It names these versions,
    with the call as it was sent, the values that the run keeps after the step,
    the values that held for that call only, the repository state where the
    command read it, each status that the step earned and, where the step
@@ -300,9 +302,10 @@ step also finishes the unit and ends its runs.
    offers no command and the work of the unit is done, the server then
    finishes the unit and ends its runs, by an event each
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
-   A call of a step that repeats the last one writes no event of a step. A
-   `start` that is run again writes the event of its step each time. Where a
-   crash cut the finish off, the call writes what is missing of it. A call of
+   A call of a step that repeats the last one writes no event of a step. Where
+   a crash cut the finish off, such a repeat writes what is missing of it. A
+   `start` that is run again writes the event of its step each time, and a
+   finished unit refuses it. A call of
    the codebase analysis keeps no version and writes no event.
 5. It joins the frame, where the step has one, and the texts. The frame stands
    above the first step of a run. It also stands above the step at which a
@@ -429,8 +432,8 @@ The server has no login yet. It answers a request of either group only where
 the request's `Host` is one that katai allows. These are the loopback names,
 the address that the server binds and each name of the setting `hosts`, all
 on the bound port, and the address of the setting `public_url`. It refuses a
-browser's request that
-changes something and comes from a page of another host
+browser's request that changes something and comes from a page at any other
+host or port
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 
 | Route                                                                                                                                                                                                                                      | What it serves                                                                                          |

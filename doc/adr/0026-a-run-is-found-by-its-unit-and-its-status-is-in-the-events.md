@@ -112,8 +112,8 @@ builds where everything stands from them
   name it by its number with `--work-unit`, and a `start` that names it is refused, as below.
 - **A seed run without a brief, and a run of `setup` typed alone, end when
   their session starts or picks up another run**, and the program archives
-  their unit (owner, 2026-12-20). A session that was cleared and then begins
-  other work is an example. No
+  their unit (owner, 2026-12-20). An example is a session of Claude Code that
+  was cleared and then begins other work. No
   other stage can start for such a unit, so nothing else ends them. Neither
   run ends when the session posts into another unit or when the owner gives
   the session another unit.

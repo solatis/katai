@@ -78,9 +78,10 @@ A session is the pair of an agent and the agent's own id
   "an agent in the katai repo can never take over a thread of an agent in the
   rest api repo" (owner, 2026-12-09). A session posts into, starts a stage in
   and holds only the units of the repository that its command runs in. The
-  program refuses a post or a step for a unit of another repository, with an
-  error that says so, and the owner's control offers no session of another
-  repository.
+  number that such a command names is that of a unit of this repository
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)), so
+  no post and no step reaches a unit of another one, and the owner's control
+  offers no session of another repository.
 - A worktree of a repository is that repository. A unit of a folder that is
   no repository belongs to that folder in the same way.
 - **Reading stays open.** A session lists and views the units of every

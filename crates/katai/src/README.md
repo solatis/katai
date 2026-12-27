@@ -4,16 +4,13 @@
   `stage_calls.rs`, read `event_store/README.md`. The log's writer runs the
   append, and that file says where a check of an event goes and when a command
   waits for its turn before it checks.
-
-Each entry below departs from a rule of the standards, for the code that it
-names. The root `AGENTS.md` says what the standards are. `code.md` is their
-file on code, and `tests.md` is their file on tests.
-
-- **A part keeps its logic and its input and output in one file.**
+- **Keep the dependencies between modules in one direction.** A module uses
+  only modules on an earlier line of this list. The tests are outside this
+  rule. A part keeps its logic and its input and output in one file, as
   `settings.rs`, `log.rs`, `read_model.rs`, `plan_header.rs` and
-  `setting_sources.rs` hold both, and the events use types of `files.rs`.
-  Keep the dependencies in one direction: a module uses only modules on an
-  earlier line of this list. The tests are outside this rule.
+  `setting_sources.rs` do, and is not split for it (owner, 2026-12-11 for the
+  settings, 2026-12-12 for the log, the events and the read model, 2026-12-24
+  for a plan's header and the sources).
 
   1. `files.rs`, `programs.rs`, `adapter.rs`, `word_enum.rs`, `slug.rs`
   2. `typed_key.rs`, `event.rs`, `checkout.rs`
@@ -25,10 +22,9 @@ file on code, and `tests.md` is their file on tests.
   8. `client.rs`
   9. `main.rs`
 
-  This departs from rule 12 of `code.md`, a module of logic does not depend on
-  a module of input and output, because the crate keeps each part in one file
-  (owner, 2026-12-11 for the settings, 2026-12-12 for the log, the events and
-  the read model, 2026-12-24 for a plan's header and the sources).
+Each entry below departs from a rule of the standards, for the code that it
+names. The root `AGENTS.md` says what the standards are. `code.md` is their
+file on code, and `tests.md` is their file on tests.
 
 - **`StateKey` and `SettingKey` are type aliases of `TypedKey`.** Declare a
   value of the run state, which a run of a stage keeps, with the first and a

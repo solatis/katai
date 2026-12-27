@@ -2,8 +2,8 @@
 
 - Code may land before its caller where a work item of the same milestone
   brings that caller. Two fields of a plan's header, the branch and the
-  title, may land earlier than that, because one function reads the whole
-  header and its third field, the base branch, is needed first. The stage
+  title, may land earlier than that. One function reads the whole header, and
+  the header's third field, the base branch, is needed first. The stage
   `build`, which will use the two fields, comes in a later milestone. Mark
   waiting code, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under

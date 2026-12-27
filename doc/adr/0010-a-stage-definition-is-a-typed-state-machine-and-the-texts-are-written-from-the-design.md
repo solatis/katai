@@ -38,9 +38,12 @@ What a stage's texts are stands in record
 names in record
 [0028](0028-the-names-of-the-first-katai-and-what-replaced-them.md).
 
-- **Of the texts that a call of a stage can end with, only the one of a
-  defect is a sentence that the code writes.** Every other one is a
-  template. A defect is a fault of katai's own code that no session can
+- **A text that a call of a stage can end with is a template, with two
+  exceptions.** The code writes the sentence of a defect, and the one line of
+  a failure from outside, such as an artifact that cannot be read or a write
+  that fails
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  A defect is a fault of katai's own code that no session can
   mend, such as a stage's definition that breaks a rule of the step engine.
   The step engine panics with the
   sentence of a defect (owner, 2026-12-21). The call then ends as a crash

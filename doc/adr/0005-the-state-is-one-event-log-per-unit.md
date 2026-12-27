@@ -251,7 +251,8 @@ how a file is written.
   - A call of a stage writes an event for each thing that it changes, such as
     the holder of the unit, the start of a run, the step and the end of
     another run. A crash between two of them leaves the written ones true. The
-    same call with its `--work-unit`, run again, writes what is missing
+    same call with its `--work-unit`, run again, writes what is missing, except
+    a `start` whose unit is finished by then, which is refused
     ([0022](0022-a-unit-is-held-by-one-session.md),
     [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - **The read model of a unit follows from its own log.** What happens to a
@@ -535,8 +536,8 @@ how a file is written.
 - The server reads every log at each start, and holds the read model of every
   unit in memory. A scratch run read 1,000 logs of 150 events each,
   58 MB, in 0.29 seconds in Python. That says little about a start as a
-  whole. No measurement in Rust is recorded yet. It has to cover the walk
-  of the folders, the typed events, the read model, the memory at its peak,
+  whole. No measurement of the start in Rust is recorded yet. One has to
+  cover the walk of the folders, the typed events, the read model, the memory at its peak,
   and a post and a reply on a disk that is slow to sync.
 - Every event waits for the disk before its answer. A reply and a step
   are as slow as one sync of the disk.

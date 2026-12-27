@@ -21,9 +21,11 @@ back.
   stage once the workflow changes.
 - `errors/` holds the texts of a wrong call: each error, and the two refusals
   `call-not-offered.md` and `step-not-built.md`. A text there says why the
-  call got no step and how the session goes on. Do not write the run's
-  commands into it. The program itself prints them below the text, so a
-  session would read them twice.
+  call got no step and how the session goes on. Do not write the
+  commands that the run offers into it. Where the program knows them, it
+  prints them below the text, so a session would read them twice. It prints
+  none below `missing-work-unit.md`, `unreadable-run.md` and
+  `step-not-built.md`.
 - Keep `errors/step-not-built.md` on one line, because the design makes this
   refusal one line and a wrapped text would print as two. The program prints
   no command below it, because the run's commands would send the session to
