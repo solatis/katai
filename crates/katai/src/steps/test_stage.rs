@@ -766,8 +766,9 @@ impl StageDefinition for TestStage {
             // With these statuses, a unit whose brief was only seeded waits for
             // the build after `Report` and not for the plan. So `handover` shows
             // whether it names the stage of the unit as `Report` left it. The
-            // lessons get no status, because a unit has none before the end of
-            // its build.
+            // lessons keep what they have, because the end of the build gives
+            // them their first status. `cx` and `u` both hold the unit as it was
+            // before this call.
             TestStep::Report if next_stage_values(cx).is_some() => WorkUnitUpdate {
                 work_items: work_items(WorkItemStatus::Approved),
                 brief_status: Some(BriefStatus::Planned),
