@@ -25,12 +25,14 @@ back.
   call got no step and how the session goes on. Do not write the
   commands that the run offers into it. Where the program knows them, it
   prints them below the text, so a session would read them twice. It prints
-  none below `missing-work-unit.md`, `unreadable-run.md` and
-  `step-not-built.md`.
+  none below `missing-work-unit.md` and `unreadable-run.md`, and below
+  `step-not-built.md` only where the run is at the step that is not built.
 - Keep `errors/step-not-built.md` on one line, because the design makes this
-  refusal one line and a wrapped text would print as two. The program prints
-  no command below it, because the run's commands would send the session to
-  the same step again. Alternatives and costs:
+  refusal one line and a wrapped text would print as two. Do not write into
+  it that the session can or cannot go on. Where the run is at the refused
+  step, the program prints the commands that lead on from it below the text.
+  For every other call it prints none, because the run's commands would send
+  the session to the same step again. Alternatives and costs:
   [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
 - Name no stage in `handover.md` and `handover-fresh-session.md`. The program
   fills the stage that the unit waits for into `handover.md`, and the other

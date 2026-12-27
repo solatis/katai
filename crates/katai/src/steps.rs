@@ -608,8 +608,9 @@ pub enum StepTexts<S: StageDefinition> {
         shared_rules: &'static [SharedRules],
     },
     /// The step has its name, its title, its options and its guard, so that a
-    /// transition can lead to it. Its list of transitions is empty, because a
-    /// call that leads to the step is refused and no run is ever at it.
+    /// transition can lead to it. A call that leads to the step is refused, so
+    /// only a log that was prepared by hand puts a run at it. The step can list
+    /// transitions, which such a run can take.
     NotBuilt,
 }
 
@@ -1353,7 +1354,10 @@ fn format_shell_option(name: &str, text: &str) -> String {
 }
 
 /// Returns `answer`, or the refusal of its step where the step is not built.
+/// `current_step` is the step that the run is at, or `None` where no run holds
+/// the call.
 fn refuse_not_built<S: StageDefinition>(
+    current_step: Option<CurrentStep<'_, S>>,
     answer: AcceptedCall<S>,
 ) -> Result<AcceptedCall<S>, Refusal<S>> {
     let definition = S::step_definition(answer.step);
@@ -1364,10 +1368,13 @@ fn refuse_not_built<S: StageDefinition>(
                 stage: S::NAME,
                 step: definition.name,
             }),
-            // The text is one line with no command below it (ADR-10). Where
-            // the run offers the refused call, its commands would send the
-            // session here again.
-            next_commands: Vec::new(),
+            // Where the run is at the refused step, its commands lead on from
+            // there. For every other call there are none, because the run can
+            // offer the refused call, and its commands would send the session
+            // here again (ADR-10).
+            next_commands: current_step
+                .filter(|r| r.step == answer.step)
+                .map_or_else(Vec::new, |r| r.next_commands.to_vec()),
         }),
     }
 }
@@ -1497,7 +1504,7 @@ pub fn answer_call<S: StageDefinition>(
     };
 
     // 4. refuse a step that is not built
-    refuse_not_built(answer)
+    refuse_not_built(current_step, answer)
 }
 
 /// Returns the step `handover` of `S`.
@@ -1612,8 +1619,8 @@ impl<S: StageDefinition> StepContent<S> {
 
 /// Returns the content of step `s` for the context: its title, its own texts
 /// and after them those of its shared rules, and the command of each
-/// transition that the run offers. A step that is not built has no text and
-/// no command here.
+/// transition that the run offers. A step that is not built has no text, and
+/// the commands of its transitions.
 ///
 /// Panics as `next_command` does for a transition that the run offers, and
 /// where two of the step's commands lead to one target and one call can
@@ -1626,16 +1633,6 @@ impl<S: StageDefinition> StepContent<S> {
 /// the recorded run state where the run is at `s`.
 pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::step_definition(s);
-    let StepTexts::Built { own, shared_rules } = definition.texts else {
-        // `answer_call` refuses each call that leads to a step that is not
-        // built, so no run is at one and only a test asks for this content.
-        return StepContent {
-            title: definition.title,
-            texts: Vec::new(),
-            next_commands: Vec::new(),
-            deferred_start_command: None,
-        };
-    };
     // `next_commands` holds only what a call of this run can match, so the
     // transition back to a deferred start is taken out first.
     let (to_deferred_start, within_run): (Vec<_>, Vec<_>) = definition
@@ -1662,8 +1659,17 @@ pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepCont
             label: t.label,
             start: start.clone(),
         });
-    let mut texts = own(cx);
-    texts.extend(shared_rules.iter().map(|r| r.text()));
+    let texts = match definition.texts {
+        StepTexts::Built { own, shared_rules } => own(cx)
+            .into_iter()
+            .chain(shared_rules.iter().map(|r| r.text()))
+            .collect(),
+        // No call prints this content, because `answer_call` refuses each call
+        // that leads to such a step. Its commands are read all the same: a run
+        // that a prepared log put at the step goes on by them (ADR-10), and a
+        // refusal or an error of a call there lists them.
+        StepTexts::NotBuilt => Vec::new(),
+    };
     StepContent {
         title: definition.title,
         texts,

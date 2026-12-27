@@ -89,9 +89,13 @@ names in record
 - **A call that leads to a step that is not built is refused**, and nothing
   is recorded, so the log never says that a session did a step that does not
   exist (owner, 2026-12-23). A stage can name such a step before its texts
-  are written, so that a transition can lead to it. The refusal is one line
-  and has no calls below it. Where a run offered the refused call, its calls
-  would send the session to the same step again.
+  are written, so that a transition can lead to it. The refusal is one line.
+  It has no calls below it where the run is at another step, because a run
+  that offered the refused call would send the session to the same step again.
+- **A run that is at a step that is not built accepts the commands of that
+  step's transitions** (owner, 2026-12-27). Only a log that was prepared by
+  hand puts a run there. The step still has no text. A call that names the
+  step again is refused with the same line, and the commands stand below it.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
   each step offers (owner, 2026-12-17). The step engine is the code that
@@ -499,8 +503,9 @@ names in record
   returns.
 - The first katai's record that says that no stage shares anything with
   another does not hold on this branch, for the code or for the texts.
-- A session that has another way to go on after the refusal of a step that
-  is not built finds it only in the step that it already read.
+- Where the run is at another step than the refused one, a session that has
+  another way to go on after the refusal of a step that is not built finds it
+  only in the step that it already read.
 - A value in a printed command is not quoted for PowerShell or cmd, so a
   session whose shell is one of them reads some values wrong.
 - The value per work item is keyed by the slug of a work item. A stage that

@@ -63,7 +63,8 @@ fn step() -> impl Strategy<Value = TestStep> {
 }
 
 /// Returns the steps of the test stage whose definition has texts, as
-/// `StepTexts::Built`. A run can be at each of them and at no other step.
+/// `StepTexts::Built`. A run of the test stage can be at each of them and at no
+/// other step.
 fn built_steps() -> Vec<TestStep> {
     TestStage::STEPS
         .iter()
@@ -381,9 +382,9 @@ fn expected_reply_commands(
 /// The texts come from the templates themselves, so a comparison shows that a
 /// step uses its own template with the right values, and not how the text is
 /// worded.
-/// Panics for `Inspect`, which is not built, for a step that names the work item
-/// where `run` has none, and for `Handover` where `work_unit` lacks the unit or
-/// its stage.
+/// Panics for `Inspect`, because no run of the test stage is at it, for a step
+/// that names the work item where `run` has none, and for `Handover` where
+/// `work_unit` lacks the unit or its stage.
 fn expected_content(
     at: TestStep,
     repo: &RepoState,
@@ -435,7 +436,7 @@ fn expected_content(
             );
             ("Work on the work item", vec![text], vec![done, inspection])
         }
-        TestStep::Inspect => panic!("no run is at a step that is not built"),
+        TestStep::Inspect => panic!("no run of the test stage is at `Inspect`"),
         TestStep::Preview => {
             let work_item = work_item();
             let text = render_text(&PreviewTemplate { work_item });
@@ -1753,10 +1754,8 @@ impl StageDefinition for BrokenStage {
                 params: WORD_PARAMS,
                 ..broken_definition("takes-word", None, &[], None)
             },
-            // `StepTexts::NotBuilt` asks for an empty list of transitions, and
-            // this step has a transition all the same. So the test on the
-            // content of a step that is not built sees that the content leaves
-            // the command out.
+            // The step has a transition, so the test on the content of a step
+            // that is not built sees that the content holds its command.
             BrokenStep::NotBuilt => StepDefinition {
                 texts: StepTexts::NotBuilt,
                 ..broken_definition("not-built", Some(BrokenStep::Accepting), &[], None)
@@ -1808,7 +1807,7 @@ fn a_step_that_is_not_built_is_refused() {
 }
 
 #[test]
-fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
+fn the_content_of_a_step_that_is_not_built_has_no_text_and_the_command_of_its_transition() {
     let cx = Context::<BrokenStage> {
         repo_state: &BrokenStep::NotBuilt,
         settings: &LayeredSettings::default(),
@@ -1817,14 +1816,16 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
         work_unit: None,
         deferred_start: None,
     };
-    // The definition of this step has a transition, which its content leaves
-    // out.
     assert_eq!(
         step_content(BrokenStep::NotBuilt, &cx),
         StepContent {
             title: "not-built",
             texts: Vec::new(),
-            next_commands: Vec::new(),
+            next_commands: vec![NextCommand {
+                label: "go",
+                target: CallTarget::Step(BrokenStep::Accepting),
+                options: Vec::new(),
+            }],
             deferred_start_command: None,
         }
     );

@@ -862,8 +862,9 @@ fn find_run<S: StageDefinition>(
 /// Holds the call `c` of a step against `current`, the step that its run in the
 /// unit `unit` is at. `t` is the target that the call names, or why it names
 /// none. Fails with `Refused` where the call is wrong or the run does not offer
-/// it, with the commands of the run in the text, and where the step that it
-/// names is not built, with no command.
+/// it, with the commands of the run in the text. Fails with `Refused` too where
+/// the step that it names is not built, with the commands of the run only where
+/// the run is at that step.
 fn answer_step_call<S: StageDefinition>(
     current: &RecordedStep<'_, S>,
     c: &StageCall<S>,
