@@ -897,6 +897,29 @@ async fn make_finished_unit_with_two_runs(store: &Arc<EventStore>) {
     start(DrawnStage::Later, Some(10), Sent::Least).await;
 }
 
+/// Makes unit 11 of `feed`, which is finished and whose run of the test stage
+/// ended at `handover`.
+async fn make_finished_unit_after_handover(store: &Arc<EventStore>) {
+    let start = async |s: DrawnStage, number| {
+        s.start(store, "feed", "s11", number).await.unwrap();
+    };
+    start(DrawnStage::Test, None).await;
+    let u = key_of("feed", 11);
+    append_changed_step(store, &u, |s| StepInvoked {
+        step: "handover".to_owned(),
+        call: RecordedCall {
+            target: "handover".to_owned(),
+            options: BTreeMap::new(),
+        },
+        ..s
+    })
+    .await;
+    // The start of another stage finishes the unit, because its step has no
+    // command and the work is done.
+    give_statuses(store, &u, GivenStatuses::AllDone).await;
+    start(DrawnStage::Later, Some(11)).await;
+}
+
 /// One call of the test stage that gets no step, with its name and the text
 /// that it gets.
 type RefusedCall = (&'static str, StageCall<TestStage>, String);
@@ -904,7 +927,8 @@ type RefusedCall = (&'static str, StageCall<TestStage>, String);
 /// Returns the calls of a step that are refused. One row is a `start` with a
 /// wrong option instead, in a unit with an unfinished run, because its refusal
 /// also lists the commands of that run. The units are those of
-/// `make_waiting_units` and `make_units_without_a_step`.
+/// `make_waiting_units`, `make_units_without_a_step` and
+/// `make_finished_unit_after_handover`.
 fn refused_step_calls() -> Vec<RefusedCall> {
     let no_unfinished_run = |number| {
         let text = render_text(&NoUnfinishedRunTemplate {
@@ -975,6 +999,11 @@ fn refused_step_calls() -> Vec<RefusedCall> {
             "a finished unit whose step does not read back",
             a_step_call("s8", Some(8), "list", &[]),
             refused_in_finished(8),
+        ),
+        (
+            "the last call again, of a run that handed over a unit which is finished by now",
+            a_step_call("s11", Some(11), "handover", &[]),
+            refused_in_finished(11),
         ),
     ]
 }
@@ -1121,6 +1150,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     rt.block_on(make_waiting_units(&store));
     rt.block_on(make_units_without_a_step(&store));
     rt.block_on(make_finished_unit_with_two_runs(&store));
+    rt.block_on(make_finished_unit_after_handover(&store));
 
     let before = files_below(data);
     for (name, c, expected) in refused_starts().into_iter().chain(refused_step_calls()) {

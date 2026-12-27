@@ -642,7 +642,8 @@ struct AcceptedStepCall<S: StageDefinition> {
 /// Finds the run of the stage `S` for a call of a step in the unit `unit`, and
 /// returns its id and the event of the step that it is at. In a finished unit
 /// this is the last run of the stage, and in any other its unfinished run. Fails
-/// with `Refused` where there is none or a crash left it before its first step.
+/// with `Refused` where there is none, where a crash left it before its first
+/// step, and where it ended at `handover` in a unit that is finished by now.
 /// `number` is the number of the unit.
 fn find_run<S: StageDefinition>(
     unit: &WorkUnit,
@@ -654,7 +655,11 @@ fn find_run<S: StageDefinition>(
     } else {
         unit.unfinished_run(S::NAME)
     };
+    let handover = S::HANDOVER_STEP.map(|s| S::step_definition(s).name);
     run.and_then(|r| Some((r.id, r.current_step.as_ref()?)))
+        // A finished unit waits for no stage, so the text of `handover` has no
+        // next stage to name and cannot be printed again.
+        .filter(|(_, recorded)| !is_finished || handover != Some(recorded.step.as_str()))
         .ok_or_else(|| {
             if is_finished {
                 refuse_finished::<S>(number)
@@ -743,7 +748,8 @@ async fn serve_step_call<S: StageDefinition>(
     //
     // 1. We find the run of the stage that has not ended. In a finished unit we
     //    take the last run of the stage, because the answer of its last step
-    //    can have been lost.
+    //    can have been lost. We refuse the call there where that step is
+    //    `handover`.
     // 2. We read the step that the run is at back and make its content, because
     //    the call is held against its commands. Then we ask the step engine for
     //    the answer. In a finished unit we answer only a repeat, whichever stage
