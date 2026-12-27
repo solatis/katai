@@ -371,7 +371,7 @@ fn printed_lines(o: &Output) -> Vec<String> {
 }
 
 #[test]
-fn settings_set_writes_all_values_or_none_and_status_prints_the_closing_line_in_a_repository_and_fails_in_a_bare_clone()
+fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repository_and_fails_in_a_bare_clone()
  {
     // One repository with a linked worktree goes through several calls of
     // `katai settings set`, and each call starts from the file that the last one
@@ -476,11 +476,12 @@ fn settings_set_writes_all_values_or_none_and_status_prints_the_closing_line_in_
             .output()
             .unwrap()
     };
-    // No command has started a unit here, so the status counts none. It would
-    // count none for the path of the linked worktree too, so this step does not
-    // show that the command sends the main checkout. The call of
-    // `katai settings set` above shows that the function which both commands use
-    // finds it.
+    // The first five lines are on the server and the session, and the sixth
+    // counts the units. No command has started a unit here, so it counts none.
+    // The line would be the same if the command sent the path of the linked
+    // worktree, so this step does not show that it sends the main checkout. The
+    // call of `katai settings set` above shows that the function which both
+    // commands use finds the main checkout.
     let lines = printed_lines(&status_in(&below_linked));
     assert_eq!(lines[5..], ["other units: 0 archived, 0 finished"]);
     // katai finds no main checkout in a bare clone. The status prints its five
