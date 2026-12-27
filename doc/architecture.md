@@ -255,8 +255,10 @@ step also finishes the unit and ends its runs.
 1. The command finds the checkout from its folder and reads what the stage
    needs from git and GitHub: at `start` the whole repository state, and at
    a step that judges a pull request the pull requests again.
-2. It sends the stage, the step, the options, the repository state and the
-   calling session to `POST /api/v1/agent/step`.
+2. It sends the stage, the step, the options, the repository state, the
+   settings and the calling session to `POST /api/v1/agent/step`. With each call
+   of a stage it also sends what `setup` reads of the repository, because only
+   the server finds out whether a `start` leads to `setup`.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions
    leads to. It refuses a call of the step that the run is at where the options
@@ -293,8 +295,9 @@ step also finishes the unit and ends its runs.
    let go of the other unit that it held, which is an event in the log of that
    unit; this unit was made, or taken back from the archived units; the
    unfinished runs of its other stages ended; the session took the unit; and a
-   run of the stage began. Then the server appends one event of the step to
-   the log of the run's unit. It names these versions,
+   run of the stage began. A `start` that leads to `setup` then always begins a
+   new run of `setup`, and its step is the first one of that run. Then the
+   server appends one event of the step to the log of the run's unit. It names these versions,
    with the call as it was sent, the values that the run keeps after the step,
    the values that held for that call only, the repository state where the
    command read it, each status that the step earned and, where the step

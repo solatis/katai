@@ -178,6 +178,8 @@ pub fn format_step<S: StageDefinition>(
 /// Returns the text of refusal `r` with its commands below it, in the form
 /// that the commands of a step have.
 pub fn format_refusal<S: StageDefinition>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
+    // The command back to a deferred start is no command of the run, so a refusal
+    // does not list it.
     join_parts(std::iter::once(r.text.clone()).chain(format_next_commands(
         &r.next_commands,
         None,

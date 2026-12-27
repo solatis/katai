@@ -5,13 +5,12 @@
 //! The calls of all units are served one at a time, because each checks the
 //! read model and then writes what it checked (ADR-17).
 //!
-//! A start always writes the event of its step, and every other event only where
-//! the read model lacks it. So a session can repeat a start that a crash cut
-//! short, where the start names its unit. A start that names none makes a new
-//! unit each time (ADR-26). A start that leads to `setup` can be repeated too,
-//! but each time it ends the last run of `setup` and begins a new one. A call of
-//! a step writes the event of the step, except where it only repeats the step
-//! that the run is at.
+//! A start always writes the event of its step and, where it leads to `setup`, the
+//! event that starts a run of `setup`. It writes every other event only where the
+//! read model lacks it. So a session can repeat a start that a crash cut short,
+//! where the start names its unit. A start that names none makes a new unit each
+//! time (ADR-26). A call of a step writes the event of the step, except where it
+//! only repeats the step that the run is at.
 //!
 //! A call that prints the last step of finished work also finishes the unit, as
 //! far as the read model lacks that.
@@ -444,9 +443,10 @@ async fn start_work_unit_in_repository(
 /// Returns the deferred start of a run: the `start` of another stage that led to
 /// it. The run is the one of the stage named `stage` in the unit `unit` that the
 /// call goes on with. Returns `None` where no other stage led to the run, and
-/// where the run ended. `from_call` is the `start` that the call itself
-/// is, where it leads to `setup`. For every other call, the unit's unfinished
-/// run says it, also for a `start` of `setup` that picks that run up.
+/// where the run ended. `from_call` is given where this call is a `start` that
+/// leads to `setup`, and holds that `start`. For every other call, the deferred
+/// start comes from the event of the unit's unfinished run, also for a `start`
+/// of `setup` that picks that run up.
 fn deferred_start_of<'a>(
     from_call: Option<&'a DeferredStart>,
     stage: &str,
@@ -464,8 +464,8 @@ fn deferred_start_of<'a>(
 /// with. `T` is the stage of the call, or `setup` where the call leads there,
 /// and `repo_state` is what `T` reads of the repository. `state` is the run
 /// state, and `unit` the unit, or `None` where the call has none yet.
-/// `deferred_start` is the `start` that the call itself is, where it leads to
-/// `setup`, and `None` for every other call.
+/// `deferred_start` is given where the call is a `start` that leads to `setup`,
+/// and holds that `start`. It is `None` for every other call.
 fn context_of<'a, S: StageDefinition, T: StageDefinition>(
     c: &'a StageCall<S>,
     repo_state: &'a T::RepoState,
@@ -579,7 +579,8 @@ fn ask_first_step<S: StageDefinition, T: StageDefinition>(
         options.clone(),
     );
     let cx = context_of::<S, T>(c, repo_state, &state, unit, deferred_start);
-    // A start is answered as where no run exists, so no step of a run is given.
+    // No current step is given, because the first step of a start does not depend
+    // on the step that a run is at.
     let answer = answer_call(None, CallTarget::Start, options, &cx).map_err(|r| {
         StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
@@ -694,8 +695,8 @@ async fn serve_stage_start<S: StageDefinition>(
     //    stage. A refusal of the stage ends the call here, also where a setting
     //    is missing, so that a start which the stage refuses writes nothing.
     // 3. We look for a missing setting that is asked at `setup`. Where there is
-    //    one, the call leads to `setup`: we ask for the first step of `setup`,
-    //    which takes the place of the stage's own. If `setup` has no built
+    //    one, the call leads to `setup`. We then ask for the first step of
+    //    `setup`, which takes the place of the stage's own. If `setup` has no built
     //    first step, the start is refused here, so nothing is recorded (ADR-10).
     //    Only the step that the call prints gets its content, because the text
     //    of the stage's own step can read the setting that is missing.
@@ -717,8 +718,9 @@ async fn serve_stage_start<S: StageDefinition>(
     //    `setup` it would count as the unit of `setup` typed alone, which refuses
     //    the command back (ADR-26).
     // 8. Where the call leads to `setup`, we begin a run of `setup` that names
-    //    this start. It is always a new one: step 6 ended an older one, although
-    //    the read model from before it still shows that one as unfinished.
+    //    this start. It is always a new one, because step 6 ended an older one,
+    //    although the read model from before it still shows that one as
+    //    unfinished.
     //    We record the first step in that run, or else in the run of step 7. We
     //    then finish the unit where that step has no command and the work is
     //    done. What the step changes about the unit is derived from the unit as

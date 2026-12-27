@@ -15,9 +15,10 @@
 //! status of finished work.
 //! Except for `Handover`, its steps stand for no step of a real stage. Each
 //! one is named for what it does in the run.
-//! All three are part of the binary and not of the tests, because the server,
-//! `katai serve`, is to offer the test stage to an owner who tries the steps by
-//! hand.
+//! The test stage is part of the binary and not of the tests, because the server,
+//! `katai serve`, is to offer it to an owner who tries the steps by hand. The
+//! plain stage `setup` is there too, because the test stage names it as the stage
+//! that asks for its settings. Only the tests start `later`.
 
 use askama::Template;
 

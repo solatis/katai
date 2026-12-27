@@ -1745,8 +1745,8 @@ enum UnitBefore {
     Posted,
     /// A unit with a run of the test stage, a brief on the disk and every status
     /// of finished work. A call that prints a step without a command would finish
-    /// it. Each step that this test prints has one: `List` leads to `Ask`, and
-    /// the step of `Setup` leads back to the test stage.
+    /// it. Each step that this test prints has one. `List` leads to `Ask`, and the
+    /// step of `Setup` leads back to the test stage.
     WorkDone,
 }
 

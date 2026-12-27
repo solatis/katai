@@ -1521,7 +1521,8 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 /// `handover`, where the stage's list of steps lacks the destination's step or
 /// no step from it on has a guard that passes, where the step that the command
 /// leads to is named `start`, and where the command shows an option that the
-/// target does not accept.
+/// target does not accept. Panics also where `t` leads to a deferred start,
+/// because `step_content` makes that command itself.
 fn next_command<S: StageDefinition>(
     t: &StepTransition<S>,
     cx: &Context<S>,
@@ -1578,7 +1579,7 @@ fn next_command<S: StageDefinition>(
 }
 
 /// The command that leads from a step of `setup` back to the stage that was
-/// started. It is a call of another stage and so no `NextCommand`: no call of
+/// started. It is a call of another stage and so no `NextCommand`. No call of
 /// this run is held against it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeferredStartCommand {
