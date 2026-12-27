@@ -97,7 +97,7 @@ builds where everything stands from them
   a call prints a step that offers no command, the unit has a brief and it
   waits for no stage. This holds for every stage, and the program names none
   for it. The finish is written before the end of the runs. A crash between the
-  two leaves the run open. The last call run again then finds the run and ends
+  two leaves the run unfinished. The last call run again then finds the run and ends
   it, unless that call was a `start`, which a finished unit refuses.
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs.
@@ -267,8 +267,8 @@ builds where everything stands from them
 - A `start` that itself finished the unit is refused when it is run again. Its
   text can then be had only by a call of the step with the options of the
   `start`, which the refusal does not say. Where a crash came between the
-  finish and the end of the run, the refused `start` leaves that run open. No
-  stage has a first step that is also its last one.
+  finish and the end of the run, the refused `start` leaves that run
+  unfinished. No stage has a first step that is also its last one.
 - A `start` that names no unit makes a new unit each time, also where it is
   run again because its answer was lost. Where the first one took its unit
   and began its run, the second one ends that run and the program archives

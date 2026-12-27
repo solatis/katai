@@ -385,30 +385,30 @@ proptest! {
         // the expected run, because that search would be the code under
         // test again. It checks what holds of each answer.
         for stage in RUN_STAGES {
-            let unended_of_stage = |r: &Run| r.stage == stage && !r.ended;
+            let unfinished_of_stage = |r: &Run| r.stage == stage && !r.ended;
             match unit.unfinished_run(stage) {
-                // A run that is given is an unended run of the stage, and no
-                // run of the stage that started after it is unended.
+                // A run that is given is an unfinished run of the stage, and
+                // no run of the stage that started after it is unfinished.
                 Some(given) => {
-                    prop_assert!(unended_of_stage(given), "{given:?}");
+                    prop_assert!(unfinished_of_stage(given), "{given:?}");
                     let at = expected.iter().position(|r| r.id == given.id);
                     let at = at.expect("the given run is one of the unit's runs");
-                    prop_assert!(!expected[at + 1..].iter().any(unended_of_stage));
+                    prop_assert!(!expected[at + 1..].iter().any(unfinished_of_stage));
                 }
-                None => prop_assert!(!expected.iter().any(unended_of_stage)),
+                None => prop_assert!(!expected.iter().any(unfinished_of_stage)),
             }
         }
         match unit.summary().unfinished_run {
-            // The stage and the step are those of an unended run, and each
+            // The stage and the step are those of an unfinished run, and each
             // run that started after it ended.
             Some(shown) => {
                 let is_shown = |r: &Run| {
                     let step = r.current_step.as_ref().map(|s| &s.step);
                     !r.ended && r.stage == shown.stage && step == shown.current_step.as_ref()
                 };
-                let is_last_unended = |at: usize| expected[at + 1..].iter().all(|r| r.ended);
+                let is_last_unfinished = |at: usize| expected[at + 1..].iter().all(|r| r.ended);
                 let mut runs = expected.iter().enumerate();
-                prop_assert!(runs.any(|(at, r)| is_shown(r) && is_last_unended(at)), "{shown:?}");
+                prop_assert!(runs.any(|(at, r)| is_shown(r) && is_last_unfinished(at)), "{shown:?}");
             }
             None => prop_assert!(expected.iter().all(|r| r.ended)),
         }

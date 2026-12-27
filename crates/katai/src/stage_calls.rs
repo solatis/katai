@@ -194,7 +194,7 @@ async fn end_run(
 
 /// Releases the unit `u`, whose read model is `unit`, from the session
 /// `session`, which holds it. Where `is_archived_when_left` holds for the unit,
-/// its open runs end and it is archived first (ADR-26). `o` describes each
+/// its unfinished runs end and it is archived first (ADR-26). `o` describes each
 /// event. Fails as `append_to_work_unit_log` does.
 async fn release_work_unit(
     store: &EventStore,
@@ -242,10 +242,10 @@ async fn leave_work_unit(
 }
 
 /// Brings the unit `u`, whose read model is `unit`, into the state in which a
-/// run of the stage `S` goes on: in flight, held by `session`, and with no open
-/// run that a start of `S` ends. It writes an event only for what is not so
-/// yet. A session that held the unit before loses it without an event of its
-/// own. `o` describes each event. Fails as `append_to_work_unit_log` does.
+/// run of the stage `S` goes on: in flight, held by `session`, and with no
+/// unfinished run that a start of `S` ends. It writes an event only for what is
+/// not so yet. A session that held the unit before loses it without an event of
+/// its own. `o` describes each event. Fails as `append_to_work_unit_log` does.
 async fn prepare_work_unit<S: StageDefinition>(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -273,17 +273,19 @@ async fn prepare_work_unit<S: StageDefinition>(
 }
 
 /// Marks the unit `u`, whose read model is `unit` and whose work is done, as
-/// finished, and ends its open runs. It writes an event only for what is not so
-/// yet. `o` describes each event. Fails as `append_to_work_unit_log` does.
+/// finished, and ends its unfinished runs. It writes an event only for what is
+/// not so yet. `o` describes each event. Fails as `append_to_work_unit_log`
+/// does.
 async fn finish_work_unit(
     store: &EventStore,
     u: &WorkUnitKey,
     unit: &WorkUnit,
     o: &EventOrigin,
 ) -> Result<(), AppendError> {
-    // The finish comes first. The run is still open after a crash between the
-    // two, and the last call of a step run again finds it and ends it. A `start`
-    // run again is refused in a finished unit, so the run then stays open.
+    // The finish comes first. After a crash between the two the run is still
+    // unfinished, and the last call of a step run again finds it and ends it. A
+    // `start` run again is refused in a finished unit, so the run then stays
+    // unfinished.
     if unit.lifecycle_state != WorkUnitLifecycleState::Finished {
         store
             .append_to_work_unit_log(u, WorkUnitFinished {}, o.clone(), Vec::new())
@@ -525,9 +527,9 @@ async fn serve_stage_start<S: StageDefinition>(
     // before the first write.
     //
     // 1. We find the unit that the call names.
-    // 2. We ask the step engine for the answer. The recorded values of an open
-    //    run are left out, so the first step comes from what holds now
-    //    (ADR-10).
+    // 2. We ask the step engine for the answer. The recorded values of an
+    //    unfinished run are left out, so the first step comes from what holds
+    //    now (ADR-10).
     // 3. We read the versions of the artifacts, because an artifact that
     //    cannot be read has to stop the start before it takes a unit. A unit
     //    that is not made yet has none.
@@ -535,11 +537,11 @@ async fn serve_stage_start<S: StageDefinition>(
     //    the start takes its unit, so that a session never holds two
     //    (ADR-22).
     // 5. We make the unit, or take the named one, and bring it into the state
-    //    for the run: in flight and held by the session. The open runs of other
-    //    stages end, except where this is a start of `setup` (ADR-26).
-    // 6. We begin a run, or take the open one of the stage, and record the
-    //    step (ADR-10). Step 5 ended no run of this stage, so the read model
-    //    from before it still shows the open one.
+    //    for the run: in flight and held by the session. The unfinished runs of
+    //    other stages end, except where this is a start of `setup` (ADR-26).
+    // 6. We begin a run, or take the unfinished one of the stage, and record
+    //    the step (ADR-10). Step 5 ended no run of this stage, so the read
+    //    model from before it still shows the unfinished one.
     // 7. We finish the unit where the first step is also the last one and the
     //    work is done.
     let session = c.session.key();
@@ -822,9 +824,9 @@ async fn serve_step_call<S: StageDefinition>(
 /// Does what `katai step <stage> <target>` asks for, and returns the text of
 /// the step that the call gets. Fails with a `StageCallError` where the call
 /// gets no step or a write fails.
-/// A `start` begins a run or picks up the open one, and its text has the
-/// frame above the first step. The session then holds the unit, and lets go
-/// of the one that it held before. A call of a step brings the run to that
+/// A `start` begins a run or picks up the unfinished one, and its text has
+/// the frame above the first step. The session then holds the unit, and lets
+/// go of the one that it held before. A call of a step brings the run to that
 /// step, or prints the run's step again where its answer was lost, and moves
 /// no unit. A call that prints a step without a command finishes the unit
 /// and ends its runs where the work of the unit is done.

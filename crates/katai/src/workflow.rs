@@ -183,9 +183,9 @@ pub fn runs_ended_by_start<'a>(u: &'a WorkUnit, stage: &'a str) -> impl Iterator
         .filter(move |r| !is_setup && r.stage != stage)
 }
 
-/// Says whether the caller archives the unit `u`, after it ends the open runs
-/// of the unit, once the session of the unit goes on to another one. Such a
-/// unit is in flight, holds a run and has no brief, so no next stage can take
+/// Says whether the caller archives the unit `u`, after it ends the unfinished
+/// runs of the unit, once the session of the unit goes on to another one. Such
+/// a unit is in flight, holds a run and has no brief, so no next stage can take
 /// it up. A unit without a run, such as that of a post, keeps waiting for its
 /// replies (ADR-26).
 pub fn is_archived_when_left(u: &WorkUnit) -> bool {

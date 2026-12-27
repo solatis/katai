@@ -549,7 +549,7 @@ fn check_called_unit(
     artifact: Option<&String>,
     finishes: bool,
 ) -> Result<(), TestCaseError> {
-    let open = |u: &WorkUnit, is_own: bool| -> Vec<RunId> {
+    let unfinished = |u: &WorkUnit, is_own: bool| -> Vec<RunId> {
         u.unfinished_runs()
             .filter(|r| (r.stage == s.stage.name()) == is_own)
             .map(|r| r.id)
@@ -563,14 +563,14 @@ fn check_called_unit(
     prop_assert_eq!(after.lifecycle_state, lifecycle_state);
     prop_assert_eq!(&after.holder, &Some(session_of(s.session).key()));
 
-    // The start picks the open run of its stage up, and begins one only where
-    // there is none, so a stage never has two open runs in a unit. The run stays
-    // open unless the start finishes the unit.
+    // The start picks the unfinished run of its stage up, and begins one only
+    // where there is none, so a stage never has two unfinished runs in a unit.
+    // The run stays unfinished unless the start finishes the unit.
     let is_own = |r: &&Run| r.stage == s.stage.name();
     let run = after.runs.iter().rfind(is_own).unwrap();
-    prop_assert_eq!(open(after, true).len(), usize::from(!finishes));
+    prop_assert_eq!(unfinished(after, true).len(), usize::from(!finishes));
     prop_assert_eq!(run.ended, finishes);
-    let own_before = before.map_or_else(Vec::new, |u| open(u, true));
+    let own_before = before.map_or_else(Vec::new, |u| unfinished(u, true));
     if let Some(id) = own_before.first() {
         prop_assert_eq!(&run.id, id);
     }
@@ -590,14 +590,14 @@ fn check_called_unit(
     };
     prop_assert_eq!(&step.call, &call);
 
-    // Only a start of `setup` leaves the open runs of other stages, and only
-    // where it does not finish the unit.
+    // Only a start of `setup` leaves the unfinished runs of other stages, and
+    // only where it does not finish the unit.
     let others = if s.stage == DrawnStage::Setup && !finishes {
-        before.map_or_else(Vec::new, |u| open(u, false))
+        before.map_or_else(Vec::new, |u| unfinished(u, false))
     } else {
         Vec::new()
     };
-    prop_assert_eq!(open(after, false), others);
+    prop_assert_eq!(unfinished(after, false), others);
 
     check_artifacts(after, artifact)
 }
@@ -911,8 +911,8 @@ async fn make_finished_unit_with_two_runs(store: &Arc<EventStore>) {
 type RefusedCall = (&'static str, StageCall<TestStage>, String);
 
 /// Returns the calls of a step that are refused. One row is a `start` with a
-/// wrong option instead, in a unit with an open run, because its refusal also
-/// lists the commands of that run. The units are those of
+/// wrong option instead, in a unit with an unfinished run, because its refusal
+/// also lists the commands of that run. The units are those of
 /// `make_waiting_units` and `make_units_without_a_step`.
 fn refused_step_calls() -> Vec<RefusedCall> {
     let no_unfinished_run = |number| {
@@ -957,7 +957,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
             }),
         ),
         (
-            "a start with an unknown option, in a unit with an open run",
+            "a start with an unknown option, in a unit with an unfinished run",
             a_step_call("x", Some(1), "start", &[("nothing", "v")]),
             error(CallError::UnknownOption {
                 target: "start",
@@ -1585,10 +1585,10 @@ fn outcome_of(store: &EventStore, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
 
 #[test]
 fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_disk() {
-    // The session holds a unit with an open run and no brief, and starts in an
-    // archived unit with an open run of another stage. So the start writes every
-    // event that a start in a named unit can write, except the finish of a unit
-    // whose work is done.
+    // The session holds a unit with an unfinished run and no brief, and starts
+    // in an archived unit with an unfinished run of another stage. So the start
+    // writes every event that a start in a named unit can write, except the
+    // finish of a unit whose work is done.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
