@@ -23,8 +23,8 @@ use tokio::runtime::Runtime;
 
 /// Appends the start of a run of the seed and its step `breakdown` to the log of
 /// the unit `u`. No call brings a run to `breakdown`, because the step is not
-/// built. The stage has the name that the workflow gives the seed, so a seed of
-/// another name finds no run here.
+/// built. The events name the stage by the word of `WorkflowStage::Seed`. If
+/// `SeedStage` had another name, its calls would find no run in the unit.
 async fn put_run_at_breakdown(store: &EventStore, u: &WorkUnitKey) {
     let stage = WorkflowStage::Seed.word().to_owned();
     let run_started = RunStarted {
@@ -91,6 +91,8 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
     assert_eq!(u, key_of("feed", 1));
     rt.block_on(put_run_at_breakdown(&store, &u));
 
+    // The refused calls come first. They write nothing, so the run is still at
+    // `breakdown` when the call of `clarify` follows.
     let before = files_below(data);
     for (name, c, expected) in [
         (
