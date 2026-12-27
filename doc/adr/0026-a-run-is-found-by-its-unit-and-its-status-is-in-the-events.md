@@ -106,7 +106,12 @@ builds where everything stands from them
   two leaves the run unfinished. The last call run again then finds the run and ends
   it, unless that call was a `start`, which a finished unit refuses.
 - **The start of `setup` ends no run**, because the stage that led to it goes
-  on after it. A unit then has two unfinished runs.
+  on after it. A unit then has two unfinished runs. For the same reason, a step
+  of `setup` that offers only the command back to that stage finishes no unit.
+- **A `start` that leads to `setup` always begins a new run of `setup`.** The
+  `start` of another stage ends an unfinished run of `setup` in its unit, as it
+  ends that of any other stage. So a run of `setup` never leads back to an
+  older `start` than the last one.
 - **A seed whose run ends without a brief keeps its unit and its number**,
   and the program archives the unit when the run ends (owner, 2026-12-20).
   The unit then stands only among the archived units, until the owner takes

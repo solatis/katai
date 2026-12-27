@@ -238,10 +238,16 @@ names in record
   definition that all of them share, and names it to the step engine.
   `setup` hands its unit to no stage and names none.
 - "The stage that was started" is the destination of the last step of
-  `setup`. It leads back to the `start` that led to `setup`.
+  `setup`. It leads back to the `start` that led to `setup`. The event that
+  starts the run of `setup` names the stage and the options of that `start`,
+  and the last step of `setup` prints the `start` again from this event. A
+  `setup` typed alone prints no such command.
 - A stage declares the typed settings that it reads, and `start` runs
   `setup` first where one that is asked at `setup` is missing
-  ([0019](0019-a-setting-has-a-scope.md)).
+  ([0019](0019-a-setting-has-a-scope.md)). The stage is asked first whether
+  it can run, so a `start` that the stage refuses is refused also where a
+  setting is missing. Each stage names the stage that asks for its settings,
+  which is `setup`, and the tests put a stage of their own there.
 - The step engine holds the type of a value of the run state that keeps
   one value per work item, and no stage defines that type for itself,
   because the build and the merge both keep such values.
@@ -411,6 +417,10 @@ names in record
   the step: every step that a transition leads to is a value of the stage's
   enum of steps, and a call of it is held against the run and recorded as
   that of every other step.
+- The options of the `start` that led to `setup` in the event of each step of
+  `setup`, or as a value of its run state. Rejected by the session that
+  planned the way to `setup`: each step would copy them forward, and a session
+  could pass such a value itself as an option of the `start` of `setup`.
 - A flag of a step for whether a call may name it. Rejected with the
   design (owner, 2026-12-18): the program refuses a call of a step that is
   neither the run's current step nor one that a transition of it leads

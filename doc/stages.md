@@ -135,7 +135,9 @@ of the unit that `--work-unit` names, its files and its events:
 - Where a setting that is asked at `setup` is missing, it runs `setup`
   first. It records the start of its own run before that of `setup`, so
   the events of a unit that a seed made show the seed's run while `setup`
-  runs.
+  runs. Where the stage itself cannot run, it refuses as above and does not
+  run `setup`. Where the first step of `setup` is not built, the `start` is
+  refused and records nothing.
 - Where a review of the run waits for the owner or has their reply, it goes
   to that `review` step.
 
