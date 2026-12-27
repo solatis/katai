@@ -219,6 +219,15 @@ names in record
   as green.** The setting `ci_provider` is then `local`, `skill` or `none`,
   and no place holds the result for a later session to read. The build goes
   on to the review only once those checks passed.
+- **The owner's word wins over what a stage does by default**, for the work
+  that it names: "I can waive what I want, the workflow should not be too
+  strict and follow a user's instructions on these kind of things. It's a case
+  by case basis" (owner, 2026-12-27). The introduction to a run says so once
+  for every step. The session leaves the thing out, takes the transition that
+  fits as if it had been done, and tells the owner what was left out. The
+  program offers no option for it and refuses none of it. An instruction that
+  concerns a later step or stage goes into `brief.md`, where a cleared session
+  finds it.
 - "Next stage" is a destination of a transition. It leads to the step
   `handover` of the workflow, and no stage text names another stage.
 - "The stage that was started" is the destination of the last step of
@@ -300,7 +309,9 @@ names in record
   review", and the session takes the transition that fits the owner's
   answer. On the web, the program also checks that the latest message of
   the review holds the owner's approval before it writes `approved` or
-  `reviewed`. Two steps write one of them without that check. The merge's
+  `reviewed`. It does not check this where the session reports that the owner
+  left the review out. Two steps also write one of them without that check. The
+  merge's
   `withdraw-approval` writes `approved`, because it takes an approval back
   and gives none. The build's `report` writes `reviewed` for a pull request
   that was merged outside the stages

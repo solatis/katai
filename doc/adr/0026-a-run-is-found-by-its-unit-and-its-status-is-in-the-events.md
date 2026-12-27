@@ -45,11 +45,15 @@ builds where everything stands from them
 - **The build's `report` writes `reviewed` without an approval for a pull
   request that was merged outside the stages.** Such a work item counts as
   reviewed, and the unit would else wait for the build without end.
-- **No session edits a status.** Where a status is wrong, the owner sets it
-  in a terminal, with `katai work-unit set-status` for the brief or the
-  lessons and with `katai work-item set-status` for a work item. Each is an
-  event too. Both commands refuse to run where their environment names a
-  session of an agent, which keeps a session from using them by mistake.
+- **A wrong status is set by a command, when the owner says so**, with
+  `katai work-unit set-status` for the brief or the lessons and with
+  `katai work-item set-status` for a work item. The owner runs it in a
+  terminal, or tells a session in words to run it. That a session may do it
+  follows from what the owner said about leaving out a review: the workflow
+  "should not be too strict and follow a user's instructions on these kind of
+  things" (owner, 2026-12-27). A session never runs one by its own judgement,
+  and the command says so in its help. Each is an event, which names the
+  session where one ran it.
 - **The event of a step also carries what the step changed about the unit.**
   It carries the whole list of the unit's work items, in landing order, where
   it changed anything about them, and no list where it changed nothing
@@ -238,6 +242,10 @@ builds where everything stands from them
 - **A time beside each status in the list.** Rejected by the session,
   because the log already has the time of each event, and the two could
   differ.
+- **A status that only the owner can set, in a terminal.** The commands would
+  refuse to run in a session. Rejected by the session that wrote this rule: the
+  owner works through a session, often from another device, and the unit would
+  wait until they reach a terminal.
 - **The other lines of the first katai's header, such as the merge style and
   the reviewer.** Rejected by the session: they are settings of the
   repository, and a copy in each plan goes stale when the setting changes.
@@ -286,9 +294,9 @@ builds where everything stands from them
   number the old seed stays, with its replies waiting, until a session takes
   it up or the owner archives it. A `setup` typed alone that such a session
   left stays until the owner archives its unit.
-- A session can still write a status on purpose, with
-  `katai work-unit set-status` or `katai work-item set-status` in an
-  environment that it emptied.
+- katai cannot tell whether the owner asked for a status that a session sets.
+  A session that takes a remark for such an order writes a wrong status, and
+  the event shows which session did it.
 - A run no longer belongs to a checkout's path alone. Two sessions that call
   steps of one unit write one run, and each event names the session that
   called. The program cannot tell a late command of an earlier visit of a

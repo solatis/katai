@@ -37,6 +37,12 @@ wording. It answers a question of this stage, or it is a remark on what this
 stage produced. Start another stage only where a step tells you to, or where
 the owner types the skill of that stage.
 
+The owner may change how this stage runs, in their own words and for the case
+at hand. They may tell you to leave out something that a step asks for, such as
+the review of a pull request. Do as they say, for the work that they name and
+no more, and do not argue for the step. Take the entry under "Next" that fits
+as if the step had been done, and say in your next message what was left out.
+
 An example that the owner gives usually stands for a wider idea. Say in one
 sentence which idea you take it for, and build for that idea. Where the owner
 asks for that one case only, build that one case. Where the owner describes a

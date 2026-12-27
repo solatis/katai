@@ -531,6 +531,12 @@ into its brief or its plan, and a remark that asks for a change of a rule goes
 to `rule-change`. Where an answer departs from the note, the session asks
 whether the note changes or the answer holds for this unit alone.
 
+The owner may also change how a unit runs, in their own words, such as by
+leaving out the review of some of its pull requests (owner, 2026-12-27). The
+session does so without a question. Where the instruction concerns a later step
+or stage, it goes into `brief.md`
+([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+
 ### Settings
 
 A setting has a scope. Where two scopes give a value, the narrower one

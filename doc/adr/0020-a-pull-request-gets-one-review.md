@@ -36,6 +36,13 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   2026-12-25). A small repair, which the merge makes itself, needs no second
   review
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+- **The owner may leave out the review of any pull request**, in their own
+  words and case by case (owner, 2026-12-27), such as with the approval of the
+  plans: "i don't need to approve each individual PR, you are free to continue
+  without my explicit approval, as I already approved the high level outlines"
+  (owner, 2026-12-25). The build then writes `<work-item>-review.md`, shows no
+  review and gives the work item the status `reviewed`. The message of `report`
+  names what the plan did not show, such as a cleanup or a ticket to create.
 - **A restack takes no approval back.** A work item above a changed one
   gets a new head, stays `reviewed`, and has its CI run again. The rules of
   the host of the pull requests decide whether a new head needs a new
@@ -49,6 +56,9 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   after its approval, as the first katai had it. Rejected by the owner
   with the design of the stages (owner, 2026-12-18): 20 review messages
   become 12 in the four units that the design replayed.
+- **A review of every pull request, with no way around it**, and **no review
+  for a pull request that katai takes for a mechanical one**. Rejected by the
+  owner (owner, 2026-12-27), who decides case by case.
 
 ## Consequences
 
