@@ -1391,9 +1391,9 @@ fn refuse_not_built<S: StageDefinition>(
                 step: definition.name,
             }),
             // Where the run is at the refused step, its commands lead on from
-            // there. For every other call there are none, because the run can
-            // offer the refused call, and its commands would send the session
-            // here again (ADR-10).
+            // there. For every other call there are none (ADR-10). Where the run
+            // offers the refused step, its commands would send the session here
+            // again, and a `start` does not go on from the step of the run.
             next_commands: current_step
                 .filter(|r| r.step == answer.step)
                 .map_or_else(Vec::new, |r| r.next_commands.to_vec()),
