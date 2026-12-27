@@ -33,9 +33,9 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 - **The review is shown again in two cases**: where the owner asked for
   changes, and where the merge withdrew the approval because a failed check
   needs a complicated repair, which the build then makes (owner,
-  2026-12-25). A change that another reviewer asked for and the owner took over
-  counts as such a repair. A small repair, which the merge makes itself, needs
-  no second review
+  2026-12-25). The same holds for a complicated change that another reviewer
+  asked for and the owner took over. A small one of either kind, which the merge
+  makes itself, needs no second review
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The owner may leave out the review of any pull request**, in their own
   words and case by case (owner, 2026-12-27), such as with the approval of the

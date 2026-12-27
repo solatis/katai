@@ -44,8 +44,8 @@ no more, and do not argue for the step. Take the entry under "Next" that fits
 as if the step had been done, and say in your next message what was left out.
 Where their words concern a later step or stage, write them into `brief.md`
 too, because a session that was cleared finds them only there. For the same
-reason, look into `brief.md` for such words before the first step, and follow
-them.
+reason, where the unit has a `brief.md` already, look into it for such words
+before the first step, and follow them.
 
 An example that the owner gives usually stands for a wider idea. Say in one
 sentence which idea you take it for, and build for that idea. Where the owner

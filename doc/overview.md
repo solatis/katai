@@ -84,8 +84,8 @@ katai is one program, `katai`.
    code. It then lists each small repair and each ticket that the plans did
    not show, and ends with the diff. The owner approves it once, with
    comments on any line, or says beforehand that it needs no review. The pull
-   request is a draft until then. At the end of the build katai marks it as
-   ready and asks the reviewer that the settings name, where they name one.
+   request is a draft until the end of the build. katai then marks it as ready
+   and asks the reviewer that the settings name, where they name one.
 7. **The retrospective records** the lessons of the unit, from the owner's
    remarks on its reviews.
 8. **The merge lands** each pull request of the unit that is ready, also while
