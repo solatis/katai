@@ -117,7 +117,7 @@ which only the seed read, or it was asked again and kept nowhere:
   cherry-pick to another branch is an instruction of the user to the agent,
   which katai neither keeps nor checks.
 - **The model of each role of a subagent, with its optional effort, is a
-  setting of the user**, asked by the install or by `setup`.
+  setting of the user**, and only `setup` asks for it (owner, 2026-12-27).
 - **Who outside the repository uses a public piece of the code is a setting
   of the repository.**
 - **No setting says which rule wins where a rule of the repository and one of
@@ -182,6 +182,9 @@ which only the seed read, or it was asked again and kept nowhere:
   in the sandbox of an agent that allows no write outside its folder.
 - **The model of a role asked by the first seed.** Rejected by the owner
   with the design (owner, 2026-12-18): it is a fact about the user.
+- **The model of a role asked by the installer too.** The first stage would
+  start without that question. Rejected by the owner (owner, 2026-12-27):
+  `setup` already asks for every other setting that a stage needs at its start.
 - **A question per conflict between a rule of the repository and one of
   katai's**, with the answers kept in a setting of the repository. Rejected by
   the owner (owner, 2026-12-27): a rule of katai is a default, so there is
