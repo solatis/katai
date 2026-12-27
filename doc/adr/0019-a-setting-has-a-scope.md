@@ -129,8 +129,9 @@ which only the seed read, or it was asked again and kept nowhere:
   which katai neither keeps nor checks.
 - **The model of each role of a subagent, with its optional effort, is a
   setting of the owner**, and only `setup` asks for it (owner, 2026-12-27).
-- **Who outside the repository uses a public piece of the code is a setting
-  of the repository.**
+- **Who outside the repository uses its public code is no setting.** Where it
+  matters, the repository's own instruction files for agents say it (owner,
+  2026-12-27).
 - **No setting says which rule wins where a rule of the repository and one of
   katai's standards differ.** The repository's rule always does: "If a
   project's explicit rules conflict with katai's default rules, the project
@@ -204,6 +205,11 @@ which only the seed read, or it was asked again and kept nowhere:
   katai's**, with the answers kept in a setting of the repository. Rejected by
   the owner (owner, 2026-12-27): a rule of katai is a default, so there is
   nothing to ask.
+- **A setting `public_api_consumers`, which says who outside the repository
+  uses each public piece of the code.** Rejected by the owner (owner,
+  2026-12-27): it "adds very little value", because what matters about how a
+  codebase is used "can be assumed to be in the project's own agent docs
+  somewhere".
 - **A setting that lists the release lines, which are further branches such
   as `3.14.x`.** Every work item would land on each of them, or a rule per
   line would say which ones do. Rejected by the owner (owner, 2026-12-24): a
@@ -229,11 +235,10 @@ which only the seed read, or it was asked again and kept nowhere:
 - No command takes a key out of a file or adds a paragraph to a text, and a
   wrong setting is taken out by hand. The first stage that needs one of the
   two brings it.
-- `public_api_consumers` holds several answers, one per paragraph. A set
-  replaces the whole text, so it has to pass the earlier paragraphs too. The
-  printed old value lets a session put them back. The command prints it in quotes with escapes, so the session
-  writes a line feed where `\n` stands. Where the answer of the command never
-  arrives, the old text is lost.
+- A set of a setting that holds prose replaces the whole text. The command
+  prints the old value, so a session can put a lost part back. It prints the
+  value in quotes with escapes, so the session writes a line feed where `\n`
+  stands. Where the answer of the command never arrives, the old text is lost.
 - A key whose level holds a dot itself would need quotes. No setting of katai
   has such a level.
 - A command that ran into the time limit of its request reports a failure,

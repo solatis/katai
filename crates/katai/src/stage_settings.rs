@@ -396,13 +396,6 @@ pub const MILESTONE_ORDER: SettingKey<FreeText> = repository_only_key(
     "a text that says in which order the milestones are worked on",
     AskPolicy::AtStep,
 );
-/// Who outside the repository uses a public piece of the code, with one
-/// paragraph per piece.
-pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = repository_only_key(
-    "public_api_consumers",
-    "a text that says who uses each public piece of the code",
-    AskPolicy::AtStep,
-);
 
 /// Every setting that a stage may declare, each with a name of its own. The
 /// settings file of a repository may name those of the list that a repository
@@ -429,7 +422,6 @@ pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     CI_SKILL.untyped_key(),
     MERGE_SKILL.untyped_key(),
     MILESTONE_ORDER.untyped_key(),
-    PUBLIC_API_CONSUMERS.untyped_key(),
 ];
 
 /// Returns the settings that a repository may give, in the order of

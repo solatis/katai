@@ -130,7 +130,6 @@ pub(crate) const DOCUMENTED: &[DocumentedSetting] = &[
     skill("ci_skill"),
     skill("merge_skill"),
     prose("milestone_order", AskPolicy::AtStep),
-    prose("public_api_consumers", AskPolicy::AtStep),
 ];
 
 fn may_be_of_repository(d: &DocumentedSetting) -> bool {
