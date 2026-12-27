@@ -460,8 +460,9 @@ fn read_models_of(
         .collect()
 }
 
-/// Makes a unit without a run in `repository` that `session` holds, as a session
-/// has it that posts a message and starts no stage.
+/// Makes a unit in `repository`. The session `session` holds it, and no stage
+/// has run in it. A session that posts a message before it starts a stage has
+/// such a unit.
 pub(crate) async fn make_posted_unit(
     store: &EventStore,
     repository: &str,
