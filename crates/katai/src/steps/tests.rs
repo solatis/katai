@@ -1355,6 +1355,7 @@ enum BrokenStep {
     ToStartConflicting,
     ToMixedConflicting,
     ToToldApart,
+    ToNextStage,
     AsksForModel,
     Accepting,
     TakesWord,
@@ -1570,6 +1571,7 @@ impl StageDefinition for BrokenStage {
         BrokenStep::ToStartConflicting,
         BrokenStep::ToMixedConflicting,
         BrokenStep::ToToldApart,
+        BrokenStep::ToNextStage,
         BrokenStep::AsksForModel,
         BrokenStep::Accepting,
         BrokenStep::TakesWord,
@@ -1613,6 +1615,12 @@ impl StageDefinition for BrokenStage {
             BrokenStep::ToStartConflicting => to_start_conflicting_definition(),
             BrokenStep::ToMixedConflicting => to_mixed_conflicting_definition(),
             BrokenStep::ToToldApart => to_told_apart_definition(),
+            // The stage keeps the default of `HANDOVER_STEP`, so the engine
+            // finds no step for this transition.
+            BrokenStep::ToNextStage => definition_with(
+                "to-next-stage",
+                vec![broken_transition("go", Destination::NextStage, &[])],
+            ),
             BrokenStep::AsksForModel => StepDefinition {
                 texts: StepTexts::Built {
                     own: |_| vec![format_missing_setting(JUDGE_MODEL.untyped_key())],
@@ -1776,6 +1784,8 @@ fn stage_defects_panic() {
         "a step asks for the setting `{}`, which no repository may give",
         JUDGE_MODEL.untyped_key().name
     );
+    let no_handover_step =
+        "the stage `broken` has a transition to the next stage and no step `handover`".to_owned();
     // Each case holds a name, the initial step, the step whose content the
     // case asks for, and the sentence of the panic that it expects, or
     // `None` where the case expects no panic. The step is `None` where the
@@ -1874,6 +1884,12 @@ fn stage_defects_panic() {
             BrokenStep::ToGated,
             Some(BrokenStep::AsksForModel),
             Some(&not_a_repository_setting),
+        ),
+        (
+            "a transition to the next stage in a stage without a step handover",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToNextStage),
+            Some(&no_handover_step),
         ),
         // The transition that fills `word` stands first. `Reply` of the test
         // stage has two such transitions in the other order, so a check that

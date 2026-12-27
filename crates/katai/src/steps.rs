@@ -449,6 +449,11 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// author of a stage has to keep to the list.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
+    /// The stage's step `handover`, which a transition to the next stage leads
+    /// to. It is `None` for a stage that hands its unit to no stage, as
+    /// `setup`.
+    const HANDOVER_STEP: Option<Self::Step> = None;
+
     /// Returns the definition of step `s`.
     fn step_definition(s: Self::Step) -> StepDefinition<Self>;
 
@@ -504,6 +509,9 @@ pub enum Destination<S: StageDefinition> {
     /// To the step that the function gives for the context, such as the
     /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
+    /// To the stage's step `handover`, which hands the unit to the stage that
+    /// the workflow names next.
+    NextStage,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
     Start,
@@ -1368,12 +1376,28 @@ pub fn answer_call<S: StageDefinition>(
     refuse_not_built(answer)
 }
 
+/// Returns the step `handover` of `S`.
+///
+/// # Panics
+///
+/// Panics where `S` has none, which is a defect of a stage that has a
+/// transition to the next stage.
+fn handover_step<S: StageDefinition>() -> S::Step {
+    S::HANDOVER_STEP.unwrap_or_else(|| {
+        panic!(
+            "the stage `{}` has a transition to the next stage and no step `handover`",
+            S::NAME
+        )
+    })
+}
+
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Panics where the stage's list of steps lacks the destination's step or no
-/// step from it on has a guard that passes, where the step that the command
-/// leads to is named `start`, and where the command shows an option that the
-/// target does not accept.
+/// Panics where the stage has no step `handover` for a transition to the next
+/// stage, where its list of steps lacks the destination's step or no step from
+/// it on has a guard that passes, where the step that the command leads to is
+/// named `start`, and where the command shows an option that the target does
+/// not accept.
 fn next_command<S: StageDefinition>(
     t: &StepTransition<S>,
     cx: &Context<S>,
@@ -1383,8 +1407,9 @@ fn next_command<S: StageDefinition>(
     //    the guards see them, such as the work item that the transition is
     //    for.
     // 3. We find the target: `start`, or the first step from the
-    //    destination's step on whose guard passes. A step named `start`
-    //    there is a defect, because no call can name it.
+    //    destination's step on whose guard passes. For the next stage, the
+    //    destination's step is the stage's own `handover`. A step named
+    //    `start` there is a defect, because no call can name it.
     // 4. We fill the options of the command.
 
     // 1. ask for the values
@@ -1404,6 +1429,9 @@ fn next_command<S: StageDefinition>(
         Destination::Start => CallTarget::Start,
         Destination::Fixed(s) => CallTarget::Step(first_step_passing_guard(s, &next)),
         Destination::Computed(to) => CallTarget::Step(first_step_passing_guard(to(&next), &next)),
+        Destination::NextStage => {
+            CallTarget::Step(first_step_passing_guard(handover_step::<S>(), &next))
+        }
     };
     if let CallTarget::Step(s) = target {
         check_step_name::<S>(s);
