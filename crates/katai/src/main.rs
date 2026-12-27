@@ -176,8 +176,9 @@ enum Command {
     /// that ran the command, as the server received it, or `none`. Inside a
     /// repository it also prints each unit in flight of that repository, with
     /// the stage and the step of its run and its work items, and then how many
-    /// of the repository's units are archived and how many are finished. A unit
-    /// has `no run` where no stage has started or the last one ended.
+    /// of the repository's units are archived and how many are finished. Units
+    /// whose log the server could not open are counted as damaged. A unit has
+    /// `no run` where no stage has started in it or every run ended.
     Status,
     /// Changes settings.
     #[command(subcommand)]
@@ -326,8 +327,10 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     //    error for step 4.
     // 3. We ask the server and print its answer. After an error of step 2 the
     //    request names no main checkout, so only the lines of the server and
-    //    the session are printed. Where the request fails too, the command ends
-    //    with the error of the request, because a command prints one reason.
+    //    the session are printed. They are true all the same, and they tell the
+    //    owner that the server runs. Where the request fails too, the command
+    //    ends with the error of the request, because a command prints one
+    //    reason.
     // 4. We fail with the error of step 2. Without it, the printed lines would
     //    say that the folder lies in no repository.
 
