@@ -61,6 +61,13 @@ file on code, and `tests.md` is their file on tests.
   route picks an adapter by that name yet. A route that delivers something
   to the session will need the adapter, and the first such route has to
   refuse a name that no adapter has (owner, 2026-12-24).
+- **The status takes the main checkout of its query as text**, without a
+  check that it is a resolved path. This departs from rule 8 of `code.md`, a
+  value is checked where it enters the program, because the status writes
+  nothing, and a path that names no recorded repository gives counts of zero.
+  A route that writes to a checkout resolves its path first, as
+  `set_repository_settings` in `server.rs` does, because the write makes each
+  missing folder (owner, 2026-12-27).
 - **`checkout.rs` tells two failures of git apart by git's message**: a
   folder of no repository, and a folder inside a git folder. This departs
   from rule 6 of `code.md`, a caller tells errors apart by their type or

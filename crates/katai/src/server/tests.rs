@@ -946,7 +946,10 @@ fn the_greeting_refuses_a_body_without_the_version_and_a_request_names_its_agent
             match expected {
                 Ok(caller) => {
                     assert_eq!(status, 200, "{name}: {body}");
-                    assert_eq!(answer, serde_json::json!({ "agent": caller }), "{name}");
+                    // The request names no main checkout, so the answer has no
+                    // repository.
+                    let expected = serde_json::json!({ "agent": caller, "repository": null });
+                    assert_eq!(answer, expected, "{name}");
                 }
                 Err(header) => {
                     assert_eq!(status, 400, "{name}: {body}");

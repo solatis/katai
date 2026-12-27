@@ -6,6 +6,7 @@
 //! This file also has the router and the types of the requests and
 //! responses.
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::future::Future;
@@ -16,7 +17,7 @@ use std::process;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::uri::Authority;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -28,7 +29,9 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::event::AgentSession;
-use crate::event_store::messages::{FailedTruncation, TaskPanic, join_all_tasks, run_blocking};
+use crate::event_store::messages::{
+    FailedTruncation, Stopped, TaskPanic, join_all_tasks, run_blocking,
+};
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
     FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
@@ -38,7 +41,8 @@ use crate::files::{
 use crate::log::{KATAI_VERSION, LogError};
 use crate::programs::escape_control_characters;
 use crate::read_model::{
-    LoadedLogs, LogTruncation, MissingFileInLog, ReadModelError, StartReport, load_logs,
+    LoadedLogs, LogTruncation, MissingFileInLog, ReadModelError, StartReport,
+    WorkUnitLifecycleState, WorkUnitSummary, load_logs,
 };
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
@@ -141,6 +145,9 @@ enum ApiError {
     InvalidSettingAssignment(SettingAssignmentError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
+    /// The event store closed before it answered, as where the server stops
+    /// while it serves the request.
+    Stopped,
 }
 
 impl fmt::Display for ApiError {
@@ -165,6 +172,7 @@ impl fmt::Display for ApiError {
             Self::MainCheckoutNotFound(e) => write!(f, "{e}"),
             Self::InvalidSettingAssignment(e) => write!(f, "{e}"),
             Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
+            Self::Stopped => write!(f, "{Stopped}"),
         }
     }
 }
@@ -178,6 +186,9 @@ impl IntoResponse for ApiError {
             // The request is right here, also where the file on the disk has
             // a mistake.
             Self::SettingsFileChangeFailed(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            // The request is right here too, and the server can serve none any
+            // more.
+            Self::Stopped => StatusCode::SERVICE_UNAVAILABLE,
         };
         let body = ErrorResponse {
             // The path of a checkout can hold a line feed.
@@ -227,6 +238,33 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
     )))
 }
 
+/// The query of the request of `katai status`.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct StatusQuery {
+    /// The main checkout of the repository around the folder of the command, or
+    /// `None` where the command runs outside a repository. The command finds
+    /// it, because the server runs no git (ADR-4).
+    ///
+    /// The server takes the path as it arrives and trusts that it is a main
+    /// checkout, as it trusts whoever reaches it (ADR-15). The status writes
+    /// nothing, and a path that names no recorded repository gives counts of
+    /// zero.
+    pub(crate) main_checkout: Option<MainCheckoutPath>,
+}
+
+/// What the status says of the units of one repository.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct RepositoryStatus {
+    /// Each unit in flight by its number, so that the command prints them in
+    /// the order of their numbers.
+    pub(crate) in_flight_work_units: BTreeMap<u32, WorkUnitSummary>,
+    pub(crate) archived_count: usize,
+    pub(crate) finished_count: usize,
+    /// How many units cannot be read. Such a unit has no summary, so no other
+    /// field shows it.
+    pub(crate) damaged_count: usize,
+}
+
 /// The answer to the request of `katai status`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusResponse {
@@ -234,13 +272,73 @@ pub(crate) struct StatusResponse {
     /// owner that the agent's name and session reached the server. An event of
     /// the log calls this field `agent` too.
     pub(crate) agent: Option<AgentSession>,
+    /// `None` where the request names no main checkout.
+    pub(crate) repository: Option<RepositoryStatus>,
+}
+
+/// Returns what the status says of a repository whose units the event store
+/// listed as `listed`.
+fn repository_status_of(
+    listed: BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>,
+) -> RepositoryStatus {
+    let mut s = RepositoryStatus {
+        in_flight_work_units: BTreeMap::new(),
+        archived_count: 0,
+        finished_count: 0,
+        damaged_count: 0,
+    };
+    for (key, summary) in listed {
+        match summary {
+            // Nothing says whether a damaged unit is in flight, so it is counted
+            // and not shown.
+            Err(_) => s.damaged_count += 1,
+            Ok(u) => match u.lifecycle_state {
+                WorkUnitLifecycleState::InFlight => {
+                    s.in_flight_work_units.insert(key.number, u);
+                }
+                WorkUnitLifecycleState::Archived => s.archived_count += 1,
+                WorkUnitLifecycleState::Finished => s.finished_count += 1,
+            },
+        }
+    }
+    s
 }
 
 /// Answers the status with the calling session, which it reads from the
-/// request's headers `h`. Fails as `parse_calling_session` does.
-async fn status(h: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
+/// request's headers `h`, and with the units of the repository whose main
+/// checkout the query `q` names. Fails with `InvalidAgentHeader` as
+/// `parse_calling_session` does, and with `Stopped` where the event store
+/// closed.
+async fn status(
+    State(store): State<Arc<EventStore>>,
+    h: HeaderMap,
+    Query(q): Query<StatusQuery>,
+) -> Result<Json<StatusResponse>, ApiError> {
+    // A request that names half a session is refused before the event store is
+    // asked.
+    let agent = parse_calling_session(&h)?;
+    let Some(main_checkout) = q.main_checkout else {
+        return Ok(Json(StatusResponse {
+            agent,
+            repository: None,
+        }));
+    };
+    let found = store
+        .find_repository(&main_checkout)
+        .await
+        .map_err(|Stopped| ApiError::Stopped)?;
+    let listed = match found {
+        Some(r) => store
+            .list_work_units(&r.folder_name)
+            .await
+            .map_err(|Stopped| ApiError::Stopped)?,
+        // katai has not seen this repository, so it has no unit. The status
+        // does not record it.
+        None => BTreeMap::new(),
+    };
     Ok(Json(StatusResponse {
-        agent: parse_calling_session(&h)?,
+        agent,
+        repository: Some(repository_status_of(listed)),
     }))
 }
 

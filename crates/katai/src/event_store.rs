@@ -640,10 +640,6 @@ impl EventStore {
     /// last summary, or leaves a new unit out, until a read works again. A
     /// unit whose log holds no event that starts it is left out too. Fails with
     /// `Stopped` after the close.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no command lists the units yet")
-    )]
     pub async fn list_work_units(
         &self,
         repository_folder_name: &str,

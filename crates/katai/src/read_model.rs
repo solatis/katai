@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::event::{
     AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId, LessonsStatus,
@@ -105,7 +106,8 @@ pub struct WorkItemState {
 }
 
 /// Where a unit stands as a whole.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum WorkUnitLifecycleState {
     /// Work on it goes on or waits. A unit begins here.
     InFlight,
@@ -142,7 +144,7 @@ pub struct WorkUnit {
 }
 
 /// A run that has not ended, as a list shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnfinishedRun {
     pub stage: String,
     /// The name of the step that the run is at, or `None` before its first
@@ -151,8 +153,9 @@ pub struct UnfinishedRun {
 }
 
 /// What a list shows of a unit. It is not the whole unit, because a list
-/// would then copy every run and every artifact.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// would then copy every run and every artifact. The answer to `katai status`
+/// carries it, so a field added here also reaches the body of that route.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkUnitSummary {
     /// The session that holds the unit, which gets the owner's replies in it, or
     /// `None` where no session does.
