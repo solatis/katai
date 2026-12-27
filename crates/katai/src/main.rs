@@ -89,6 +89,9 @@ mod setting_sources;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod setup;
 mod slug;
 mod stage_calls;
 #[cfg_attr(

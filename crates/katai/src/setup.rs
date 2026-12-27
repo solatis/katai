@@ -1,0 +1,69 @@
+//! The stage `setup`, which asks the owner for the settings that a stage needs.
+//! Its first step is declared and not built, so that a stage can already name
+//! `setup` as the stage that asks for its settings.
+
+use askama::Template;
+
+use crate::stage_settings::SettingDefinition;
+use crate::steps::{
+    CallTarget, Context, Parameter, Refusal, RunState, StageDefinition, StateScope, StepDefinition,
+    not_built_definition, render_text,
+};
+use crate::typed_key::UntypedKey;
+
+/// The steps of `setup`, of which only the first is declared so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupStep {
+    Detect,
+}
+
+/// The stage `setup`. It reads nothing of the repository until its steps are
+/// built, so its repository state is empty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetupStage;
+
+/// The stage's own part of the introduction to a run.
+#[derive(Template)]
+#[template(path = "setup/frame.md")]
+struct FrameTemplate;
+
+impl StageDefinition for SetupStage {
+    type Step = SetupStep;
+    type RepoState = ();
+    // `setup` asks for its own settings, so its `start` is not checked for a
+    // missing one (ADR-19).
+    type SetupStage = Self;
+
+    const NAME: &'static str = "setup";
+    const STEPS: &'static [SetupStep] = &[SetupStep::Detect];
+    // `setup` typed alone makes a unit of its own (ADR-26).
+    const STARTS_WORK_UNIT: bool = true;
+    const START_PARAMS: &'static [Parameter] = &[];
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
+
+    fn step_definition(s: SetupStep) -> StepDefinition<Self> {
+        match s {
+            // The step lists no transition, because the step `confirm`, which it
+            // leads to, is not declared yet.
+            SetupStep::Detect => not_built_definition(
+                "detect",
+                "Read what the repository says about each setting",
+                &[],
+                Vec::new(),
+            ),
+        }
+    }
+
+    fn frame() -> String {
+        render_text(&FrameTemplate)
+    }
+
+    fn initial_step(_: &Context<Self>) -> Result<SetupStep, Refusal<Self>> {
+        Ok(SetupStep::Detect)
+    }
+
+    fn derive_state(_: CallTarget<Self>, (): &(), state: RunState) -> RunState {
+        state
+    }
+}

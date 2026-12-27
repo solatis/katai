@@ -627,6 +627,24 @@ pub struct StepDefinition<S: StageDefinition> {
     pub guard: Option<fn(&Context<S>) -> bool>,
 }
 
+/// Returns the definition of a step that is not built and that a run never
+/// skips.
+pub fn not_built_definition<S: StageDefinition>(
+    name: &'static str,
+    title: &'static str,
+    params: &'static [Parameter],
+    transitions: Vec<StepTransition<S>>,
+) -> StepDefinition<S> {
+    StepDefinition {
+        name,
+        title,
+        params,
+        texts: StepTexts::NotBuilt,
+        transitions,
+        guard: None,
+    }
+}
+
 /// Where a call leads: a step of the stage, or `start`, which starts a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallTarget<S: StageDefinition> {

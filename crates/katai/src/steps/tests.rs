@@ -22,8 +22,9 @@ use super::{
     OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem,
     RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey, StateScope,
     StepContent, StepDefinition, StepNotBuiltTemplate, StepTexts, StepTransition, answer_call,
-    commands_to_itself, format_missing_setting, handover_definition, parse_call_options,
-    parse_run_state, parse_target, render_text, run_state_for_call, step_content,
+    commands_to_itself, format_missing_setting, handover_definition, not_built_definition,
+    parse_call_options, parse_run_state, parse_target, render_text, run_state_for_call,
+    step_content,
 };
 use crate::adapter::Capability;
 use crate::event::RecordedCall;
@@ -1756,10 +1757,16 @@ impl StageDefinition for BrokenStage {
             },
             // The step has a transition, so the test on the content of a step
             // that is not built sees that the content holds its command.
-            BrokenStep::NotBuilt => StepDefinition {
-                texts: StepTexts::NotBuilt,
-                ..broken_definition("not-built", Some(BrokenStep::Accepting), &[], None)
-            },
+            BrokenStep::NotBuilt => not_built_definition(
+                "not-built",
+                "not-built",
+                &[],
+                vec![broken_transition(
+                    "go",
+                    Destination::Fixed(BrokenStep::Accepting),
+                    &[],
+                )],
+            ),
             BrokenStep::Skipped => broken_definition("skipped", None, &[], Some(|_| false)),
             BrokenStep::NamedStart => broken_definition("start", None, &[], None),
             BrokenStep::Gated => broken_definition("gated", None, &[], Some(|_| false)),

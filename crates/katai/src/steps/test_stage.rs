@@ -26,7 +26,7 @@ use super::{
     CallTarget, CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration, Parameter,
     PerWorkItem, Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey, StateScope,
     StepDefinition, StepTexts, StepTransition, WorkUnitUpdate, format_current_stage,
-    format_missing_setting, handover_definition, render_text, step_named,
+    format_missing_setting, handover_definition, not_built_definition, render_text, step_named,
 };
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::read_model::WorkUnit;
@@ -110,11 +110,9 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
         match s {
             PlainStep::Only => plain_definition("only"),
             #[cfg(test)]
-            PlainStep::NotBuilt => StepDefinition {
-                texts: StepTexts::NotBuilt,
-                transitions: Vec::new(),
-                ..plain_definition("not-built")
-            },
+            PlainStep::NotBuilt => {
+                not_built_definition("not-built", "The step without a text", &[], Vec::new())
+            }
             #[cfg(test)]
             PlainStep::Unlisted => plain_definition("unlisted"),
         }
@@ -585,20 +583,6 @@ fn list_definition() -> StepDefinition<TestStage> {
     )
 }
 
-/// Returns the definition of `Inspect`, the step that is not built. A run at
-/// `Work` offers it, and a call that leads to it is refused, as at a step of
-/// a real stage before its text is written.
-fn inspect_definition() -> StepDefinition<TestStage> {
-    StepDefinition {
-        name: "inspect",
-        title: "Inspect the work",
-        params: WORK_ITEM_PARAMS,
-        texts: StepTexts::NotBuilt,
-        transitions: Vec::new(),
-        guard: None,
-    }
-}
-
 /// Returns the definition of `Reply`, which acts on the owner's reply to
 /// what `Preview` or `Show` showed.
 fn reply_definition() -> StepDefinition<TestStage> {
@@ -756,7 +740,11 @@ impl StageDefinition for TestStage {
                     },
                 ],
             ),
-            TestStep::Inspect => inspect_definition(),
+            // A run at `Work` offers this step, and a call that leads to it is
+            // refused, as at a step of a real stage before its text is written.
+            TestStep::Inspect => {
+                not_built_definition("inspect", "Inspect the work", WORK_ITEM_PARAMS, Vec::new())
+            }
             // The two computed transitions of `Reply` lead to the step that
             // the run showed last, which is this one or `Show`.
             TestStep::Preview => unguarded_definition(
