@@ -123,7 +123,7 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
     let lines_before = count_lines();
     let c = a_step_call::<SeedStage>("x", Some(1), (), "clarify", &[]);
     let expected = StepContent {
-        title: "Put the open choices to the owner",
+        title: SeedStage::step_definition(SeedStep::Clarify).title,
         texts: vec![
             render_text(&ClarifyTemplate),
             render_text(&AskingRulesTemplate),
