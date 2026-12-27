@@ -83,7 +83,7 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     }
 
     fn initial_step(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
-        Ok(*cx.repo)
+        Ok(*cx.repo_state)
     }
 
     fn derive_state(_: CallTarget<Self>, _: &PlainStep, state: RunState) -> RunState {
@@ -132,7 +132,7 @@ fn a_start<S: StageDefinition>(
         work_unit_number: number,
         target: "start".to_owned(),
         options: Vec::new(),
-        repo,
+        repo_state: repo,
         work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
@@ -220,7 +220,7 @@ fn printed_step<S: StageDefinition>(
     // shows neither.
     let state = RunState::default();
     let cx = Context::<S> {
-        repo,
+        repo_state: repo,
         state: &state,
         capabilities: &sent.capabilities(),
         current_stage: None,
@@ -924,7 +924,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     };
     // The run of unit 1 is at `List`, so an error shows its commands.
     let cx = Context::<TestStage> {
-        repo: &repo_state(&["a"]),
+        repo_state: &repo_state(&["a"]),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         current_stage: None,
@@ -1054,7 +1054,7 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
 /// item for it and waits for the stage `s`.
 fn refused_waiting_for(s: WorkflowStage) -> String {
     let cx = Context::<TestStage> {
-        repo: &repo_state(&[]),
+        repo_state: &repo_state(&[]),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         current_stage: Some(s),
@@ -1272,7 +1272,7 @@ impl WalkedRun<'_> {
             StageCall {
                 target: c.target.clone(),
                 options: c.options.clone().into_iter().collect(),
-                repo: RepoState {
+                repo_state: RepoState {
                     settings,
                     ..repo_state(self.work_items)
                 },

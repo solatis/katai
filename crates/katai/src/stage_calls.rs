@@ -65,7 +65,7 @@ pub struct StageCall<S: StageDefinition> {
     pub options: Vec<(String, String)>,
     /// What the stage reads of the repository. The caller reads it, because
     /// the server runs neither `git` nor `gh` (ADR-4).
-    pub repo: S::RepoState,
+    pub repo_state: S::RepoState,
     /// The work items whose checks passed. `workflow::current_stage` says which
     /// ones belong here.
     pub work_items_with_passing_checks: BTreeSet<Slug>,
@@ -159,7 +159,7 @@ fn missing_work_unit<S: StageDefinition>() -> StageCallError {
 
 /// Refuses a start in the unit `unit`, whose number is `number`, where it is
 /// finished or is that of `setup` typed alone. No stage starts in either.
-fn check_work_unit_takes_start<S: StageDefinition>(
+fn check_stage_can_start<S: StageDefinition>(
     unit: &WorkUnit,
     number: u32,
 ) -> Result<(), StageCallError> {
@@ -391,7 +391,7 @@ async fn read_artifacts(
 /// model, or `None` where the call names none. Fails with `Stopped` where the
 /// server stopped before the answer on the repository, and with
 /// `FindWorkUnit` as `find_work_unit` does.
-async fn find_named_unit<S: StageDefinition>(
+async fn find_work_unit_of_call<S: StageDefinition>(
     store: &EventStore,
     c: &StageCall<S>,
 ) -> Result<Option<(WorkUnitKey, WorkUnit)>, StageCallError> {
@@ -464,7 +464,7 @@ fn context_of<'a, S: StageDefinition>(
     unit: Option<&WorkUnit>,
 ) -> Context<'a, S> {
     Context {
-        repo: &c.repo,
+        repo_state: &c.repo_state,
         state,
         capabilities: &c.capabilities,
         current_stage: unit.and_then(|u| current_stage(u, &c.work_items_with_passing_checks)),
@@ -472,7 +472,7 @@ fn context_of<'a, S: StageDefinition>(
 }
 
 /// The step that a run is at, read back from its event `recorded`.
-struct ReadStep<'a, S: StageDefinition> {
+struct RecordedStep<'a, S: StageDefinition> {
     recorded: &'a StepInvoked,
     step: S::Step,
     /// The run state that the step was printed with.
@@ -487,13 +487,13 @@ fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
     c: &StageCall<S>,
     unit: &WorkUnit,
-) -> Result<ReadStep<'a, S>, RecordedStepError> {
+) -> Result<RecordedStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
     // The content is made from the repository state of `c`, because the event
     // of the step holds none, which departs from ADR-5. So it differs from
     // what the step printed before where the repository changed meanwhile.
     let content = step_content(step, &context_of(c, &state, Some(unit)));
-    Ok(ReadStep {
+    Ok(RecordedStep {
         recorded,
         step,
         state,
@@ -547,14 +547,14 @@ async fn serve_stage_start<S: StageDefinition>(
     let session = c.session.key();
 
     // 1. find the named unit
-    let named = find_named_unit(store, &c).await?;
+    let named = find_work_unit_of_call(store, &c).await?;
     if named.is_none() && !S::STARTS_WORK_UNIT {
         return Err(missing_work_unit::<S>());
     }
 
     // 2. ask for the answer
     if let Some((u, unit)) = &named {
-        check_work_unit_takes_start::<S>(unit, u.number)?;
+        check_stage_can_start::<S>(unit, u.number)?;
     }
     let named_unit = named.as_ref().map(|(_, unit)| unit);
     let call = parse_call_options::<S>(CallTarget::Start, &c.options).map_err(|e| {
@@ -568,7 +568,7 @@ async fn serve_stage_start<S: StageDefinition>(
     })?;
     let state = run_state_for_call::<S>(
         CallTarget::Start,
-        &c.repo,
+        &c.repo_state,
         RunState::default(),
         call.clone(),
     );
@@ -689,7 +689,7 @@ fn find_run<S: StageDefinition>(
 /// it, with the commands of the run in the text, and where the step that it
 /// names is not built, with no command.
 fn answer_step_call<S: StageDefinition>(
-    current: &ReadStep<'_, S>,
+    current: &RecordedStep<'_, S>,
     c: &StageCall<S>,
     t: Result<CallTarget<S>, CallError>,
     unit: &WorkUnit,
@@ -703,7 +703,7 @@ fn answer_step_call<S: StageDefinition>(
     // The values that held for the last call alone, such as an approval, say
     // nothing about this call.
     let kept = current.state.clone().after_step();
-    let state = run_state_for_call::<S>(t, &c.repo, kept, call.clone());
+    let state = run_state_for_call::<S>(t, &c.repo_state, kept, call.clone());
     let current_step = CurrentStep {
         step: current.step,
         next_commands,
@@ -775,7 +775,7 @@ async fn serve_step_call<S: StageDefinition>(
     //    the step and the finish.
 
     // 1. find the run
-    let Some((u, unit)) = find_named_unit(store, &c).await? else {
+    let Some((u, unit)) = find_work_unit_of_call(store, &c).await? else {
         return Err(missing_work_unit::<S>());
     };
     let (run, recorded) = find_run::<S>(&unit, u.number)?;

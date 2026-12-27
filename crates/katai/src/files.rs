@@ -452,11 +452,12 @@ const REPOSITORIES_FOLDER: &str = "repos";
 const WORK_UNITS_FOLDER: &str = "work_units";
 
 /// Returns the folder that holds the units of the repository whose
-/// folder is named `repository`, as `repos/feed-518cce/work_units/`.
-pub fn work_units_folder(data_folder: &Path, repository: &str) -> PathBuf {
+/// folder is named `repository_folder_name`, as
+/// `repos/feed-518cce/work_units/`.
+pub fn work_units_folder(data_folder: &Path, repository_folder_name: &str) -> PathBuf {
     data_folder
         .join(REPOSITORIES_FOLDER)
-        .join(repository)
+        .join(repository_folder_name)
         .join(WORK_UNITS_FOLDER)
 }
 
@@ -580,7 +581,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
 /// the repositories' names and the units' numbers. A data folder
 /// without `repos/` and a repository without `work_units/` have none. Fails
 /// with `Unreadable` where a folder is there and cannot be listed.
-pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FileError> {
+pub fn list_work_unit_folders(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FileError> {
     // Only a folder in `repos/` is a repository, so a file that a file
     // browser leaves there, such as `.DS_Store`, is passed over.
     let repositories = subfolder_names(&data_folder.join(REPOSITORIES_FOLDER))?.unwrap_or_default();
@@ -774,7 +775,7 @@ pub fn parent_folder(path: &Path) -> &Path {
 }
 
 /// Wraps a system error of a write of `path` as `FileError::NotWritten`.
-fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
+fn not_written(path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
     move |source| FileError::NotWritten {
         path: path.to_path_buf(),
         source,
@@ -805,20 +806,20 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
     //    survives a crash before an event names the file.
 
     // 1. create beside the path
-    let mut t = NamedTempFile::new_in(parent_folder(path)).map_err(write_error(path))?;
+    let mut t = NamedTempFile::new_in(parent_folder(path)).map_err(not_written(path))?;
 
     // 2. write and flush
-    t.write_all(bytes).map_err(write_error(path))?;
-    t.as_file().sync_all().map_err(write_error(path))?;
+    t.write_all(bytes).map_err(not_written(path))?;
+    t.as_file().sync_all().map_err(not_written(path))?;
 
     // 3. rename onto the path
     // The error holds the temporary file, which is dropped here and so
     // removed.
-    t.persist(path).map_err(|e| write_error(path)(e.error))?;
+    t.persist(path).map_err(|e| not_written(path)(e.error))?;
 
     // 4. sync the folder
     #[cfg(unix)]
-    sync_folder(parent_folder(path)).map_err(write_error(path))?;
+    sync_folder(parent_folder(path)).map_err(not_written(path))?;
     Ok(())
 }
 

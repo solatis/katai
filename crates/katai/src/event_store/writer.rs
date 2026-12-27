@@ -29,18 +29,18 @@ enum WriterLog<L: Folds> {
 /// the system's errors are large, as on Windows.
 type FailedWrite<L> = Box<(WriterLog<L>, LogError)>;
 
-/// Ensures that `file`, the writer's state of the log `log` at `path`, is
-/// an open log, and returns the open log. A pending truncation truncates the
+/// Ensures that `writer_log`, the state of the log `log` at `path`, is an
+/// open log, and returns the open log. A pending truncation truncates the
 /// log at `synced_offset` and opens it. Fails as `open_log` does where the
 /// truncation or the open after it failed, and the truncation then stays
 /// pending.
 async fn ensure_open<L: Folds>(
     path: &Path,
     log: &L,
-    file: WriterLog<L>,
+    writer_log: WriterLog<L>,
     synced_offset: u64,
 ) -> Result<OpenLog<L>, LogError> {
-    match file {
+    match writer_log {
         WriterLog::Open(open) => Ok(open),
         WriterLog::TruncatePending => {
             let (path, log) = (path.to_path_buf(), log.clone());
@@ -111,13 +111,12 @@ fn write_or_truncate<L: Folds>(
     })
 }
 
-/// Serves one append message `m` on the log `log` at `path`, whose
-/// writer's log is `file`, and returns the writer's log for the next
-/// message.
+/// Serves one append message `m` on the log `log` at `path`, whose state is
+/// `writer_log`, and returns the state for the next message.
 async fn serve_append<L: Folds>(
     path: &Path,
     log: &L,
-    file: WriterLog<L>,
+    writer_log: WriterLog<L>,
     m: AppendMessage<L>,
     channels: &mut WriterChannels<L>,
 ) -> WriterLog<L> {
@@ -140,7 +139,7 @@ async fn serve_append<L: Folds>(
     // The offset is copied in a statement of its own, because the borrow of
     // a watch channel must not live across an await.
     let synced_offset = *channels.synced_offset.borrow();
-    let open = match ensure_open(path, log, file, synced_offset).await {
+    let open = match ensure_open(path, log, writer_log, synced_offset).await {
         Ok(open) => open,
         Err(e) => {
             m.reply.send(Err(AppendError::Write(e))).ok();
@@ -163,9 +162,9 @@ async fn serve_append<L: Folds>(
     let (open, recorded) = match written {
         Ok(done) => done,
         Err(failed) => {
-            let (file, e) = *failed;
+            let (writer_log, e) = *failed;
             m.reply.send(Err(AppendError::Write(e))).ok();
-            return file;
+            return writer_log;
         }
     };
 
@@ -188,15 +187,15 @@ pub async fn run_writer<L: Folds>(
     open: OpenLog<L>,
     mut channels: WriterChannels<L>,
 ) -> Option<FailedTruncation> {
-    let mut file = WriterLog::Open(open);
+    let mut writer_log = WriterLog::Open(open);
     while let Some(m) = channels.appends.recv().await {
-        file = serve_append(&path, &log, file, m, &mut channels).await;
+        writer_log = serve_append(&path, &log, writer_log, m, &mut channels).await;
     }
     // A stop must not leave a line after the synced offset without a word,
     // so a truncation that is still pending is tried once more, and a
     // failure is the writer's warning.
     let synced_offset = *channels.synced_offset.borrow();
-    ensure_open(&path, &log, file, synced_offset)
+    ensure_open(&path, &log, writer_log, synced_offset)
         .await
         .err()
         .map(|error| FailedTruncation {

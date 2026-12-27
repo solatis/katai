@@ -28,10 +28,13 @@ pub async fn run_work_unit_index(
             WorkUnitIndexMessage::Update { work_unit, summary } => {
                 units.insert(work_unit, Ok(summary));
             }
-            WorkUnitIndexMessage::List { repository, reply } => {
+            WorkUnitIndexMessage::List {
+                repository_folder_name,
+                reply,
+            } => {
                 let listed = units
                     .iter()
-                    .filter(|(u, _)| u.repository_folder_name == repository)
+                    .filter(|(u, _)| u.repository_folder_name == repository_folder_name)
                     .map(|(u, summary)| (u.clone(), summary.clone()))
                     .collect();
                 // A closed oneshot means that the asker left, and nothing is

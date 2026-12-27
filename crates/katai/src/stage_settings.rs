@@ -11,7 +11,7 @@ use std::fmt;
 
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
-use crate::settings::{RoleModel, is_single_word, list_keys, parse_subagent_model};
+use crate::settings::{RoleModel, format_key_list, is_single_word, parse_subagent_model};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };
@@ -280,7 +280,7 @@ const fn role_model_key(name: &'static str) -> SettingKey<RoleModel> {
 }
 
 /// Returns the key of a setting that only the repository gives.
-const fn of_repository<T: TextSerializable>(
+const fn repository_only_key<T: TextSerializable>(
     name: &'static str,
     value_description: &'static str,
     ask_policy: AskPolicy,
@@ -300,7 +300,7 @@ const fn of_repository<T: TextSerializable>(
 /// named takes the step, also where `MERGE_STYLE`, `CI_PROVIDER` or
 /// `TICKET_TRACKER` has another word than `skill`. That word only makes the
 /// step ask for a skill where none is named.
-const fn step_skill(name: &'static str) -> SettingKey<Option<SkillName>> {
+const fn step_skill_key(name: &'static str) -> SettingKey<Option<SkillName>> {
     SettingKey::new(
         name,
         SettingDefinition {
@@ -337,74 +337,75 @@ pub const BASE_BRANCH: SettingKey<BranchName> = SettingKey::new(
     },
 );
 pub const MERGE_STYLE: SettingKey<MergeStyle> =
-    of_repository("merge_style", "a merge style", AskPolicy::AtSetup);
-pub const CI_PROVIDER: SettingKey<CiProvider> = of_repository(
+    repository_only_key("merge_style", "a merge style", AskPolicy::AtSetup);
+pub const CI_PROVIDER: SettingKey<CiProvider> = repository_only_key(
     "ci_provider",
     "who checks a pull request",
     AskPolicy::AtSetup,
 );
 /// How the CI is started. A repository without a CI has no answer, so only
 /// the step that has to start it asks.
-pub const CI_TRIGGER_INSTRUCTIONS: SettingKey<FreeText> = of_repository(
+pub const CI_TRIGGER_INSTRUCTIONS: SettingKey<FreeText> = repository_only_key(
     "ci_trigger_instructions",
     "a text that says how the CI is started",
     AskPolicy::AtStep,
 );
-pub const TICKET_TRACKER: SettingKey<TicketTracker> = of_repository(
+pub const TICKET_TRACKER: SettingKey<TicketTracker> = repository_only_key(
     "ticket_tracker",
     "where the tickets are",
     AskPolicy::AtSetup,
 );
-pub const MILESTONE_CLOSE_POLICY: SettingKey<MilestoneClosePolicy> = of_repository(
+pub const MILESTONE_CLOSE_POLICY: SettingKey<MilestoneClosePolicy> = repository_only_key(
     "milestone_close_policy",
     "whether a met milestone is closed",
     AskPolicy::AtSetup,
 );
-pub const PULL_REQUEST_REVIEWER: SettingKey<FreeText> = of_repository(
+pub const PULL_REQUEST_REVIEWER: SettingKey<FreeText> = repository_only_key(
     "pull_request_reviewer",
     "a text that says who reviews a pull request",
     AskPolicy::AtSetup,
 );
 /// The form of the names in git, such as those of a branch and a commit.
-pub const GIT_NAMING_CONVENTION: SettingKey<FreeText> = of_repository(
+pub const GIT_NAMING_CONVENTION: SettingKey<FreeText> = repository_only_key(
     "git_naming_convention",
     "a text that says how a branch and a commit are named",
     AskPolicy::AtSetup,
 );
-pub const PULL_REQUEST_BODY_FORMAT: SettingKey<FreeText> = of_repository(
+pub const PULL_REQUEST_BODY_FORMAT: SettingKey<FreeText> = repository_only_key(
     "pull_request_body_format",
     "a text that says what the body of a pull request holds",
     AskPolicy::AtSetup,
 );
-pub const PRE_COMMIT_CHECKS: SettingKey<FreeText> = of_repository(
+pub const PRE_COMMIT_CHECKS: SettingKey<FreeText> = repository_only_key(
     "pre_commit_checks",
     "a text that says what is checked before a commit",
     AskPolicy::AtSetup,
 );
-pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> = step_skill("ticket_tracker_skill");
+pub const TICKET_TRACKER_SKILL: SettingKey<Option<SkillName>> =
+    step_skill_key("ticket_tracker_skill");
 /// The skill for the steps on a pull request. No other setting has the word
 /// `skill` for these steps.
-pub const PULL_REQUEST_SKILL: SettingKey<Option<SkillName>> = step_skill("pull_request_skill");
-pub const CI_SKILL: SettingKey<Option<SkillName>> = step_skill("ci_skill");
-pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill("merge_skill");
+pub const PULL_REQUEST_SKILL: SettingKey<Option<SkillName>> = step_skill_key("pull_request_skill");
+pub const CI_SKILL: SettingKey<Option<SkillName>> = step_skill_key("ci_skill");
+pub const MERGE_SKILL: SettingKey<Option<SkillName>> = step_skill_key("merge_skill");
 /// The order of the milestones. Only the stage `seed` needs it, and only where
 /// it takes the work of a new unit from the backlog, so the step that reads
 /// the backlog asks.
-pub const MILESTONE_ORDER: SettingKey<FreeText> = of_repository(
+pub const MILESTONE_ORDER: SettingKey<FreeText> = repository_only_key(
     "milestone_order",
     "a text that says in which order the milestones are worked on",
     AskPolicy::AtStep,
 );
 /// Which rule wins where the repository's rules and katai's disagree, with one
 /// paragraph per conflict.
-pub const RULE_CONFLICT_RESOLUTIONS: SettingKey<FreeText> = of_repository(
+pub const RULE_CONFLICT_RESOLUTIONS: SettingKey<FreeText> = repository_only_key(
     "rule_conflict_resolutions",
     "a text that says which rule wins in each conflict",
     AskPolicy::AtStep,
 );
 /// Who outside the repository uses a public piece of the code, with one
 /// paragraph per piece.
-pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = of_repository(
+pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = repository_only_key(
     "public_api_consumers",
     "a text that says who uses each public piece of the code",
     AskPolicy::AtStep,
@@ -622,7 +623,7 @@ impl fmt::Display for SettingAssignmentError {
                     // The name was typed, so it may hold any character, and
                     // the message has to stay on one line.
                     escape_control_characters(name),
-                    list_keys(&known)
+                    format_key_list(&known)
                 )
             }
             Self::Key(KeyLookupError::DuplicateKey { name, value }) => write!(

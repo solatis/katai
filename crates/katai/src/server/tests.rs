@@ -156,7 +156,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     let ended = serving.stop(Err(refused));
     assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
     assert!(
-        matches!(&ended.result, Err(ServeError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
+        matches!(&ended.result, Err(ServeError::StopSignal(e)) if e.kind() == io::ErrorKind::Unsupported),
         "{ended:?}"
     );
 

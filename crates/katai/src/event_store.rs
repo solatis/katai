@@ -87,7 +87,7 @@ struct LogHandle<L: Folds> {
 /// which `close` takes out together. The task of a caller that holds a turn is
 /// not among them. The turn queue ends only after that turn is dropped, so a
 /// wait for these tasks waits for that caller's writes too.
-struct ServerTasks {
+struct TaskHandles {
     root_log: LogHandle<RootLog>,
     /// Each unit that the start loaded or the unit starter made, with the
     /// handles of its log, or with the error of a damaged unit, which takes no
@@ -107,7 +107,7 @@ pub struct EventStore {
     data_folder: PathBuf,
     // The field is `None` after `close`, so a clone of the router that
     // outlives the serve reaches no mailbox.
-    logs: Mutex<Option<ServerTasks>>,
+    handles: Mutex<Option<TaskHandles>>,
     panic_notices: mpsc::UnboundedSender<()>,
 }
 
@@ -255,7 +255,7 @@ pub fn start_event_store(
     );
     let store = Arc::new(EventStore {
         data_folder,
-        logs: Mutex::new(Some(ServerTasks {
+        handles: Mutex::new(Some(TaskHandles {
             root_log,
             work_units,
             work_unit_starts,
@@ -283,7 +283,7 @@ pub fn start_event_store(
 /// log, which holds no event. Fails with `Claim`
 /// where the number cannot be taken, and with `Write` where the log cannot
 /// be made or opened. The claimed folder then stays.
-fn open_new_work_unit(
+fn create_work_unit_log(
     data_folder: &Path,
     known: &[WorkUnitKey],
     repository_folder_name: &str,
@@ -367,12 +367,12 @@ impl EventStore {
     /// alone and never a log's read model. No caller holds it across an await
     /// or touches the disk under it, and a task that starts under it is closed
     /// with the others.
-    fn lock(&self) -> MutexGuard<'_, Option<ServerTasks>> {
+    fn lock(&self) -> MutexGuard<'_, Option<TaskHandles>> {
         // The code under the lock only reads and changes the maps, sends a
         // message to the unit starter, the index or the turn queue, and spawns
         // tasks on the runtime that it runs on. None of that panics, so a
         // poisoned lock holds handles that are whole.
-        self.logs.lock().unwrap_or_else(PoisonError::into_inner)
+        self.handles.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Returns the handles of the root log. Fails with `Stopped` after the
@@ -435,7 +435,7 @@ impl EventStore {
         // drop here, before the wait, so that the query does not keep the
         // writer's mailbox open at a close.
         let queries = self.root_log()?.queries;
-        query(&queries, RootQuery::RepositoryAt(c.clone())).await
+        query(&queries, RootQuery::RepositoryByMainCheckout(c.clone())).await
     }
 
     /// Returns the repository whose main checkout is `c`, and records it
@@ -551,9 +551,10 @@ impl EventStore {
 
         // 2. claim the number and open the log
         let data_folder = self.data_folder.clone();
-        let (u, log) =
-            run_blocking(move || open_new_work_unit(&data_folder, &known, &repository_folder_name))
-                .await?;
+        let (u, log) = run_blocking(move || {
+            create_work_unit_log(&data_folder, &known, &repository_folder_name)
+        })
+        .await?;
 
         // 3. start the tasks
         // The block gives the lock back before the append awaits.
@@ -632,24 +633,25 @@ impl EventStore {
         replied.await.map_err(|_| Stopped)
     }
 
-    /// Returns the units of the repository whose folder is named `repository`,
-    /// each with its summary or with the error that damaged it. Once an append
-    /// has returned, every later list shows it. Where a projection could not
-    /// read a new line, the list shows the unit's last summary, or leaves a
-    /// new unit out, until a read works again. A unit whose log holds no event
-    /// that starts it is left out too. Fails with `Stopped` after the close.
+    /// Returns the units of the repository whose folder is named
+    /// `repository_folder_name`, each with its summary or with the error that
+    /// damaged it. Once an append has returned, every later list shows it.
+    /// Where a projection could not read a new line, the list shows the unit's
+    /// last summary, or leaves a new unit out, until a read works again. A
+    /// unit whose log holds no event that starts it is left out too. Fails with
+    /// `Stopped` after the close.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no command lists the units yet")
     )]
     pub async fn list_work_units(
         &self,
-        repository: &str,
+        repository_folder_name: &str,
     ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, Stopped> {
         let replied = request_reply(
             &self.lock().as_ref().ok_or(Stopped)?.work_unit_index,
             |reply| WorkUnitIndexMessage::List {
-                repository: repository.to_owned(),
+                repository_folder_name: repository_folder_name.to_owned(),
                 reply,
             },
         )?;

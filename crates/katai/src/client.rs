@@ -284,7 +284,7 @@ fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result
 /// the server that wrote it, or `None` where there is no record. Fails with
 /// `File` where the file cannot be read, and with `InvalidServerRecord`
 /// where it is no record.
-fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
+fn read_server_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
     let path = server_record_path(data_folder);
     let Some(bytes) = read_file(&path).map_err(ClientError::File)? else {
         return Ok(None);
@@ -375,7 +375,7 @@ enum LockStatus {
 /// `address`, the address of the settings, and `lock` is what it found of the
 /// lock of `data_folder`. Returns the server of this data folder, or the
 /// error that names why there is none.
-fn server_or_reason(
+fn discovery_result(
     at_settings: AddressStatus,
     address: SocketAddr,
     lock: LockStatus,
@@ -477,7 +477,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     let lock = match at_settings {
         AddressStatus::Ours(_) => LockStatus::NotHeld,
         _ if lock_is_held(f.data_folder())? => {
-            LockStatus::Held(read_record(f.data_folder())?.map(|r| {
+            LockStatus::Held(read_server_record(f.data_folder())?.map(|r| {
                 // The server may have bound every address of the machine,
                 // and its record then names `0.0.0.0` or `[::]`.
                 let at_record = connect_address(r.address);
@@ -488,7 +488,7 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     };
 
     // 3. decide
-    server_or_reason(at_settings, address, lock, f.data_folder())
+    discovery_result(at_settings, address, lock, f.data_folder())
 }
 
 /// Returns the headers with the name and the id of the session `c`. Fails

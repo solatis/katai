@@ -37,7 +37,7 @@ impl Error for Stopped {}
 
 /// Writes to `f` that the server runs no unit `u`, in the words that an
 /// append and a read share.
-fn write_unknown_work_unit(f: &mut fmt::Formatter<'_>, u: &WorkUnitKey) -> fmt::Result {
+fn fmt_unknown_work_unit(f: &mut fmt::Formatter<'_>, u: &WorkUnitKey) -> fmt::Result {
     write!(f, "{u} is no unit that the server runs")
 }
 
@@ -80,7 +80,7 @@ impl fmt::Display for AppendError {
             Self::WorkUnitDamaged { work_unit } => {
                 write!(f, "{work_unit} is damaged and takes no event")
             }
-            Self::UnknownWorkUnit { work_unit } => write_unknown_work_unit(f, work_unit),
+            Self::UnknownWorkUnit { work_unit } => fmt_unknown_work_unit(f, work_unit),
             Self::Claim(e) => write!(f, "{e}"),
             Self::Stopped => fmt::Display::fmt(&Stopped, f),
         }
@@ -118,7 +118,7 @@ pub enum FindWorkUnitError {
 impl fmt::Display for FindWorkUnitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownWorkUnit { work_unit } => write_unknown_work_unit(f, work_unit),
+            Self::UnknownWorkUnit { work_unit } => fmt_unknown_work_unit(f, work_unit),
             Self::WorkUnitDamaged { work_unit } => {
                 write!(f, "{work_unit} is damaged and cannot be read")
             }
@@ -192,11 +192,11 @@ pub enum WorkUnitIndexMessage {
         summary: WorkUnitSummary,
     },
     /// Asks for the units of the repository whose folder is named
-    /// `repository`: the last summary of each unit that has one, and the
-    /// error of each damaged unit. A list is of one repository, so that the
-    /// answer copies only what is asked.
+    /// `repository_folder_name`: the last summary of each unit that has one,
+    /// and the error of each damaged unit. A list is of one repository, so
+    /// that the answer copies only what is asked.
     List {
-        repository: String,
+        repository_folder_name: String,
         reply: oneshot::Sender<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>>,
     },
     /// Asks for the units that `session` holds, in all repositories. A damaged

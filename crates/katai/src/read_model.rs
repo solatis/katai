@@ -31,7 +31,7 @@ use crate::event::{
 };
 use crate::files::{
     FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
-    list_work_units, make_folder, parent_folder, paths_eq_ignore_case, root_log_path,
+    list_work_unit_folders, make_folder, parent_folder, paths_eq_ignore_case, root_log_path,
     work_unit_log_path, work_units_folder,
 };
 use crate::log::{
@@ -165,7 +165,7 @@ pub struct WorkUnitSummary {
     pub lessons_status: Option<LessonsStatus>,
     /// The unfinished run that started last, or `None` where the unit has no
     /// run yet or every run ended.
-    pub unfinished_run: Option<UnfinishedRun>,
+    pub latest_unfinished_run: Option<UnfinishedRun>,
 }
 
 impl WorkUnit {
@@ -205,7 +205,7 @@ impl WorkUnit {
             // A unit has a second unfinished run while `setup` runs for the
             // stage that led to it (ADR-26). `setup` started last, and the work
             // is there until it ends.
-            unfinished_run: self.unfinished_runs().next().map(|r| UnfinishedRun {
+            latest_unfinished_run: self.unfinished_runs().next().map(|r| UnfinishedRun {
                 stage: r.stage.clone(),
                 current_step: r.current_step.as_ref().map(|s| s.step.clone()),
             }),
@@ -292,7 +292,10 @@ fn set_lifecycle_state(s: &mut Option<WorkUnit>, l: WorkUnitLifecycleState) {
 
 /// Returns the repository whose main checkout is `c`, or `None` where the
 /// root log names none.
-fn repository_at<'a>(s: &'a [Repository], c: &MainCheckoutPath) -> Option<&'a Repository> {
+fn repository_by_main_checkout<'a>(
+    s: &'a [Repository],
+    c: &MainCheckoutPath,
+) -> Option<&'a Repository> {
     s.iter()
         .find(|r| paths_eq_ignore_case(r.main_checkout.as_path(), c.as_path()))
 }
@@ -322,7 +325,7 @@ pub trait Folds: Log + Clone + Send + Sync + 'static {
 pub enum RootQuery {
     /// The repository whose main checkout is at this path, in any case of
     /// its letters.
-    RepositoryAt(MainCheckoutPath),
+    RepositoryByMainCheckout(MainCheckoutPath),
 }
 
 /// What a request asks of a unit's log.
@@ -344,7 +347,7 @@ impl Folds for RootLog {
             // Two requests at one moment can both record a checkout. The
             // first line counts, so that both get one repository.
             Event::RepositorySeen(r) => {
-                if repository_at(&s, &r.main_checkout).is_none() {
+                if repository_by_main_checkout(&s, &r.main_checkout).is_none() {
                     s.push(Repository {
                         folder_name: r.folder_name.clone(),
                         main_checkout: r.main_checkout.clone(),
@@ -370,7 +373,7 @@ impl Folds for RootLog {
 
     fn answer(s: &Vec<Repository>, q: &RootQuery) -> Option<Repository> {
         match q {
-            RootQuery::RepositoryAt(c) => repository_at(s, c).cloned(),
+            RootQuery::RepositoryByMainCheckout(c) => repository_by_main_checkout(s, c).cloned(),
         }
     }
 }
@@ -658,7 +661,7 @@ fn attach_log_path(path: &Path, t: Option<Truncation>) -> Option<LogTruncation> 
 }
 
 /// Returns each file of `missing` as a file of the log at `path`.
-fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
+fn missing_files_in_log(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
     missing
         .into_iter()
         .map(|file| MissingFileInLog {
@@ -673,11 +676,11 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
 /// `c` has applied no line, so the one read holds every event of the log.
 /// Returns the lines and each file that is gone. Fails as `read_events_after`
 /// does.
-fn read_with_missing_files<L: Log>(
+fn read_events_and_find_missing_files<L: Log>(
     c: &LogCursor<L>,
 ) -> Result<(EventBatch, Vec<MissingFileInLog>), LogError> {
     let lines = read_events_after(&c.path, &c.log, c.offset, c.line_count)?;
-    let missing = missing_at(
+    let missing = missing_files_in_log(
         &c.path,
         missing_files(parent_folder(&c.path), &lines.events),
     );
@@ -784,7 +787,7 @@ fn load_work_unit(
 
     // 2. read the log, look for its files and catch the cursor up
     let unread = LogCursor::new(path.clone(), WorkUnitLog(u.clone()));
-    let (lines, missing) = match read_with_missing_files(&unread) {
+    let (lines, missing) = match read_events_and_find_missing_files(&unread) {
         Ok(found) => found,
         // This program would show the unit of a newer katai wrong.
         Err(
@@ -884,7 +887,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), ReadMo
     };
 
     // 3. list the units
-    let work_units = list_work_units(data_folder).map_err(ReadModelError::File)?;
+    let work_units = list_work_unit_folders(data_folder).map_err(ReadModelError::File)?;
 
     // 4. load each unit's log
     work_units

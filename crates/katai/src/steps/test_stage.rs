@@ -174,7 +174,7 @@ const START_PARAMS: &[Parameter] = &[
     },
 ];
 
-const WORK_ITEM_ONLY: &[Parameter] = &[Parameter {
+const WORK_ITEM_PARAMS: &[Parameter] = &[Parameter {
     key: WORK_ITEM.untyped_key(),
     need: Need::Required,
 }];
@@ -182,7 +182,7 @@ const WORK_ITEM_ONLY: &[Parameter] = &[Parameter {
 // The transitions of `Reply` that show `approved` lead to `Ask`, `Report`,
 // `Preview` and `Show`, and a run that skips `Ask` lands on `Work`. Each of
 // them accepts `approved`, and `Work` lists it among its own options.
-const WORK_ITEM_AND_APPROVED: &[Parameter] = &[
+const WORK_ITEM_AND_APPROVED_PARAMS: &[Parameter] = &[
     Parameter {
         key: WORK_ITEM.untyped_key(),
         need: Need::Required,
@@ -268,13 +268,13 @@ fn work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
 /// Returns the first work item that the stage read from the repository as
 /// the values of a transition, or `None` where it read none.
 fn first_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
-    cx.repo.work_items.first().map(work_item_state)
+    cx.repo_state.work_items.first().map(work_item_state)
 }
 
 /// Returns the work item after `current` in landing order, or `None` where
 /// `current` is the last.
 fn work_item_after<'a>(cx: &'a Context<TestStage>, current: &Slug) -> Option<&'a Slug> {
-    let work_items = &cx.repo.work_items;
+    let work_items = &cx.repo_state.work_items;
     let at = work_items.iter().position(|i| i == current)?;
     work_items.get(at + 1)
 }
@@ -316,14 +316,14 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
 /// the owner gave none. Returns `None` where fewer than two work items
 /// exist, because the run then has no other work item to start at.
 fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
-    if cx.repo.work_items.len() < 2 {
+    if cx.repo_state.work_items.len() < 2 {
         return None;
     }
     let mut state = RunState::default();
     // No step of the test stage reads the selection. The transition passes
     // it so that a command has an option that its transition may have no
     // value for.
-    if let Some(words) = &cx.repo.selection {
+    if let Some(words) = &cx.repo_state.selection {
         state.insert(&SELECTION, words.clone());
     }
     Some(state)
@@ -368,7 +368,7 @@ fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
 /// does nothing with the order. `Ask` asks for it so that a step exists that
 /// finds a setting missing.
 fn lacks_milestone_order(cx: &Context<TestStage>) -> bool {
-    cx.repo.settings.resolve(&MILESTONE_ORDER).is_none()
+    cx.repo_state.settings.resolve(&MILESTONE_ORDER).is_none()
 }
 
 /// Returns the text of `Ask`: the one that asks for the order of the
@@ -389,7 +389,7 @@ fn ask_definition() -> StepDefinition<TestStage> {
     StepDefinition {
         name: "ask",
         title: "Ask for a choice",
-        params: WORK_ITEM_AND_APPROVED,
+        params: WORK_ITEM_AND_APPROVED_PARAMS,
         texts: StepTexts::Built {
             own: |cx| vec![ask_text(cx)],
             shared_rules: ASKING_RULES,
@@ -465,7 +465,7 @@ fn list_definition() -> StepDefinition<TestStage> {
         &[],
         |cx| {
             vec![render_text(&ListTemplate {
-                work_items: &cx.repo.work_items,
+                work_items: &cx.repo_state.work_items,
             })]
         },
         NO_SHARED_RULES,
@@ -493,7 +493,7 @@ fn inspect_definition() -> StepDefinition<TestStage> {
     StepDefinition {
         name: "inspect",
         title: "Inspect the work",
-        params: WORK_ITEM_ONLY,
+        params: WORK_ITEM_PARAMS,
         texts: StepTexts::NotBuilt,
         transitions: Vec::new(),
         guard: None,
@@ -506,7 +506,7 @@ fn reply_definition() -> StepDefinition<TestStage> {
     unguarded_definition(
         "reply",
         "Act on the owner's reply",
-        WORK_ITEM_ONLY,
+        WORK_ITEM_PARAMS,
         |cx| {
             vec![render_text(&ReplyTemplate {
                 work_item: work_item(cx),
@@ -565,10 +565,10 @@ fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
 
 /// Returns the work items of the unit `u`, each with the status `merged`. Where
 /// `u` has none yet, they are those that the stage read from the repository.
-fn merged_work_items(u: &WorkUnit, repo: &RepoState) -> WorkItems {
+fn merged_work_items(u: &WorkUnit, repo_state: &RepoState) -> WorkItems {
     let mut work_items = u.summary().work_items;
     if work_items.is_empty() {
-        work_items = repo
+        work_items = repo_state
             .work_items
             .iter()
             .map(|i| WorkItem {
@@ -581,7 +581,8 @@ fn merged_work_items(u: &WorkUnit, repo: &RepoState) -> WorkItems {
     for w in &mut work_items {
         w.status = Some(WorkItemStatus::Merged);
     }
-    // The caller that records a step of this stage gives each slug of `repo` once.
+    // The caller that records a step of this stage gives each slug of
+    // `repo_state` once.
     WorkItems::try_from(work_items)
         .expect("neither the unit nor the repository state lists a slug twice")
 }
@@ -654,7 +655,7 @@ impl StageDefinition for TestStage {
             TestStep::Preview => unguarded_definition(
                 "preview",
                 "Show a preview",
-                WORK_ITEM_AND_APPROVED,
+                WORK_ITEM_AND_APPROVED_PARAMS,
                 |cx| {
                     let text = render_text(&PreviewTemplate {
                         work_item: work_item(cx),
@@ -672,7 +673,7 @@ impl StageDefinition for TestStage {
             TestStep::Show => unguarded_definition(
                 "show",
                 "Show the work",
-                WORK_ITEM_AND_APPROVED,
+                WORK_ITEM_AND_APPROVED_PARAMS,
                 |cx| {
                     let text = render_text(&ShowTemplate {
                         work_item: work_item(cx),
@@ -691,7 +692,7 @@ impl StageDefinition for TestStage {
             TestStep::Report => unguarded_definition(
                 "report",
                 "Post the report",
-                WORK_ITEM_AND_APPROVED,
+                WORK_ITEM_AND_APPROVED_PARAMS,
                 |_| vec![render_text(&ReportTemplate)],
                 &[SharedRules::OwnerMessage],
                 Vec::new(),
@@ -704,7 +705,7 @@ impl StageDefinition for TestStage {
     }
 
     fn initial_step(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
-        if cx.repo.work_items.is_empty() {
+        if cx.repo_state.work_items.is_empty() {
             Err(no_work_item_refusal(cx))
         } else {
             Ok(TestStep::List)
@@ -714,7 +715,7 @@ impl StageDefinition for TestStage {
     /// Keeps the call's choice under the call's work item for a call of a
     /// step, and records `Preview` or `Show` as the step shown last for the
     /// work item. A call of `start` gets nothing derived.
-    fn derive_state(t: CallTarget<Self>, _repo: &RepoState, mut state: RunState) -> RunState {
+    fn derive_state(t: CallTarget<Self>, _repo_state: &RepoState, mut state: RunState) -> RunState {
         match t {
             // A real stage derives the values per work item again from the
             // unit's files here. The test stage reads no files, so it has
@@ -754,7 +755,7 @@ impl StageDefinition for TestStage {
     fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context<Self>) -> WorkUnitUpdate {
         match s {
             TestStep::Report => WorkUnitUpdate {
-                work_items: Some(merged_work_items(u, cx.repo)),
+                work_items: Some(merged_work_items(u, cx.repo_state)),
                 brief_status: Some(BriefStatus::Planned),
                 lessons_status: Some(LessonsStatus::Recorded),
             },

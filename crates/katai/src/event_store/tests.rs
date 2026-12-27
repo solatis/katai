@@ -109,7 +109,7 @@ fn check_root(
         let answer = rt
             .block_on(query(
                 queries,
-                RootQuery::RepositoryAt(named.main_checkout.clone()),
+                RootQuery::RepositoryByMainCheckout(named.main_checkout.clone()),
             ))
             .unwrap();
         // The log gets the events of a stream in their order, so it holds
@@ -635,8 +635,11 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         .unwrap();
     let root_queries = store.root_log().unwrap().queries;
     let answer = |name: &str| {
-        rt.block_on(query(&root_queries, RootQuery::RepositoryAt(path_of(name))))
-            .unwrap()
+        rt.block_on(query(
+            &root_queries,
+            RootQuery::RepositoryByMainCheckout(path_of(name)),
+        ))
+        .unwrap()
     };
 
     // The writer keeps its file open, so its writes still go through while
@@ -1047,7 +1050,7 @@ fn summary_after_step(before: &WorkUnitSummary, s: &StepInvoked) -> WorkUnitSumm
             .map_or_else(|| before.work_items.clone(), |i| i.as_slice().to_vec()),
         brief_status: s.brief_status.or(before.brief_status),
         lessons_status: s.lessons_status.or(before.lessons_status),
-        unfinished_run: Some(UnfinishedRun {
+        latest_unfinished_run: Some(UnfinishedRun {
             stage: s.stage.clone(),
             current_step: Some(s.step.clone()),
         }),
@@ -1096,7 +1099,7 @@ proptest! {
                 work_items: Vec::new(),
                 brief_status: None,
                 lessons_status: None,
-                unfinished_run: None,
+                latest_unfinished_run: None,
             };
             expected.insert(u.clone(), summary.clone());
             check_lists(&rt, &store, &expected, Result::unwrap)?;
@@ -1105,7 +1108,7 @@ proptest! {
             let run_started = rt.block_on(append_event(&store, &u, run.into()));
             let id = RunId::started_by(&run_started).expect("the event starts a run");
             run_ids.push((u.clone(), id));
-            summary.unfinished_run = Some(UnfinishedRun {
+            summary.latest_unfinished_run = Some(UnfinishedRun {
                 stage: "plan".to_owned(),
                 current_step: None,
             });

@@ -47,7 +47,7 @@ const SESSION_MODEL: &str = "session";
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
 /// Spells the key `name` with its section in front, as `server.bind`.
-fn with_section(section: &str, name: &str) -> String {
+fn join_key_path(section: &str, name: &str) -> String {
     format!("{section}.{name}")
 }
 
@@ -135,7 +135,7 @@ pub struct RoleModel {
 /// Returns the path of the section that holds the roles of `coding_agent`, as
 /// `models.claude-code`.
 fn agent_section(coding_agent: CodingAgent) -> String {
-    with_section(MODELS_SECTION, coding_agent.as_str())
+    join_key_path(MODELS_SECTION, coding_agent.as_str())
 }
 
 /// A key of the user's settings file that the program knows.
@@ -180,7 +180,7 @@ impl UserSettingsKey {
     /// Returns the key's name with its section in front, as `server.bind` or
     /// `models.claude-code.judge`.
     pub(crate) fn key_path(self) -> String {
-        with_section(&self.section(), self.name())
+        join_key_path(&self.section(), self.name())
     }
 }
 
@@ -347,7 +347,7 @@ pub enum ParseError {
 }
 
 /// Lists `keys` for a message, as `` `server.bind`, `server.hosts` ``.
-pub(crate) fn list_keys(keys: &[impl AsRef<str>]) -> String {
+pub(crate) fn format_key_list(keys: &[impl AsRef<str>]) -> String {
     let quoted: Vec<String> = keys.iter().map(|k| format!("`{}`", k.as_ref())).collect();
     quoted.join(", ")
 }
@@ -378,7 +378,7 @@ impl fmt::Display for ParseError {
             } => write!(
                 f,
                 "line {line}: the file holds a list or a single value, and katai expects keys in it: {}",
-                list_keys(known_keys)
+                format_key_list(known_keys)
             ),
             Self::ExpectedMapping {
                 section: Some(section),
@@ -387,7 +387,7 @@ impl fmt::Display for ParseError {
             } => write!(
                 f,
                 "line {line}: `{section}` holds something other than keys, and katai expects its keys below it: {}",
-                list_keys(known_keys)
+                format_key_list(known_keys)
             ),
             Self::UnknownKey {
                 key,
@@ -399,7 +399,7 @@ impl fmt::Display for ParseError {
                 // A key or a value of the file can span several lines, and
                 // the error is one line.
                 escape_control_characters(key),
-                list_keys(known_keys)
+                format_key_list(known_keys)
             ),
             Self::InvalidValue {
                 key,
@@ -567,13 +567,14 @@ fn scalar_text(n: &YamlNode) -> Option<String> {
 
 /// Spells the key `name` for an error: with the path of its section in front,
 /// or alone where it stands at the top of the file.
-fn spell_key(section: Option<&str>, name: &str) -> String {
-    section.map_or_else(|| name.to_owned(), |s| with_section(s, name))
+fn key_path_in(section: Option<&str>, name: &str) -> String {
+    section.map_or_else(|| name.to_owned(), |s| join_key_path(s, name))
 }
 
-/// Spells each key of `names`, which share one section, as `spell_key` does.
-fn spell_keys(section: Option<&str>, names: &[&str]) -> Vec<String> {
-    names.iter().map(|n| spell_key(section, n)).collect()
+/// Returns the key path of each of `names`, which share one section, as
+/// `key_path_in` does.
+fn key_paths_in(section: Option<&str>, names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| key_path_in(section, n)).collect()
 }
 
 /// Fails with `UnknownKey` for the first key of `m` that is not in
@@ -589,9 +590,9 @@ fn refuse_unknown_keys(
         let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
         if !known_keys.contains(&name.as_str()) {
             return Err(ParseError::UnknownKey {
-                key: spell_key(section, &name),
+                key: key_path_in(section, &name),
                 line: line_number_of(text, k.byte_range()),
-                known_keys: spell_keys(section, known_keys),
+                known_keys: key_paths_in(section, known_keys),
             });
         }
     }
@@ -624,7 +625,7 @@ pub(crate) fn parse_root_mapping(
                 // The document's own range starts at the comments above
                 // its content.
                 line: line_number_of(text, n.byte_range()),
-                known_keys: spell_keys(None, known_keys),
+                known_keys: key_paths_in(None, known_keys),
             })
         });
     };
@@ -659,7 +660,7 @@ fn parse_section(
         return Err(ParseError::ExpectedMapping {
             section: Some(path.to_owned()),
             line: line_number_of(text, n.byte_range()),
-            known_keys: spell_keys(Some(path), known_keys),
+            known_keys: key_paths_in(Some(path), known_keys),
         });
     };
     refuse_unknown_keys(text, section, Some(path), known_keys)?;
@@ -766,7 +767,7 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<UrlHosts, ParseError>
 /// `None` where it names neither a model nor an effort. Fails with
 /// `InvalidValue`, or with `MissingKey` for an effort without a model.
 fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleModel>, ParseError> {
-    let model_path = with_section(path, MODEL_KEY);
+    let model_path = join_key_path(path, MODEL_KEY);
     let model = parse_key(
         text,
         m,
@@ -781,7 +782,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
         text,
         m,
         EFFORT_KEY,
-        &with_section(path, EFFORT_KEY),
+        &join_key_path(path, EFFORT_KEY),
         &format!("one of {}", Effort::words().join(", ")),
         Effort::from_word,
     )?;

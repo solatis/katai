@@ -386,7 +386,7 @@ impl EventFilePath {
     /// `checks/a.md` for `versions/checks/a.md/<id>.md`, or `None` for a
     /// path that lies in no folder of copies, as `messages/a.md`. The name of
     /// the copy is not checked.
-    fn versioned_artifact(&self) -> Option<ArtifactPath> {
+    fn artifact_path(&self) -> Option<ArtifactPath> {
         let (artifact, _) = self
             .0
             .strip_prefix(VERSIONS_FOLDER)?
@@ -474,7 +474,7 @@ pub type ArtifactManifest = BTreeMap<ArtifactPath, FileRef>;
 pub fn artifact_manifest_of(files: &[FileRef]) -> ArtifactManifest {
     files
         .iter()
-        .filter_map(|f| Some((f.path.versioned_artifact()?, f.clone())))
+        .filter_map(|f| Some((f.path.artifact_path()?, f.clone())))
         .collect()
 }
 

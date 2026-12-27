@@ -398,7 +398,7 @@ proptest! {
                 None => prop_assert!(!expected.iter().any(unfinished_of_stage)),
             }
         }
-        match unit.summary().unfinished_run {
+        match unit.summary().latest_unfinished_run {
             // The stage and the step are those of an unfinished run, and each
             // run that started after it ended.
             Some(shown) => {

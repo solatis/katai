@@ -698,7 +698,7 @@ proptest! {
         // A handover adds a text above the commands of `Preview` and `Show`.
         let capabilities: BTreeSet<Capability> =
             has_handover.then_some(Capability::Handover).into_iter().collect();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &capabilities, current_stage: None };
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, current_stage: None };
         let content = step_content(at, &cx);
 
         // The content equals the one that `expected_content` works out from
@@ -842,7 +842,7 @@ proptest! {
         // stage's reason alone and no command. The unit waits for no stage
         // here, so the refusal has no second paragraph that names one.
         let no_work_items = repo_state(&[], None);
-        let without_work_items = Context::<TestStage> { repo: &no_work_items, ..fresh };
+        let without_work_items = Context::<TestStage> { repo_state: &no_work_items, ..fresh };
         prop_assert_eq!(
             answer_call(None, CallTarget::Start, &call, &without_work_items),
             Err(Refusal { text: render_text(&NoWorkItemTemplate), next_commands: Vec::new() })
@@ -951,7 +951,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
     let state = state_at("a", "", "");
     let none: BTreeSet<Capability> = BTreeSet::new();
     let cx = Context::<TestStage> {
-        repo: &repo,
+        repo_state: &repo,
         state: &state,
         capabilities: &none,
         current_stage: None,
@@ -1145,7 +1145,7 @@ proptest! {
         let state = state_at("a", "", "");
         // With the handover, `Preview` and `Show` have two texts of their own.
         let handover: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover, current_stage: None };
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &handover, current_stage: None };
         let content = step_content(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
@@ -1330,7 +1330,7 @@ proptest! {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
-        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none, current_stage: None };
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &none, current_stage: None };
         let content = at.map(|s| step_content(s, &cx));
         let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
 
@@ -1659,7 +1659,7 @@ impl StageDefinition for BrokenStage {
     }
 
     fn initial_step(cx: &Context<Self>) -> Result<BrokenStep, Refusal<Self>> {
-        Ok(*cx.repo)
+        Ok(*cx.repo_state)
     }
 
     fn derive_state(_: CallTarget<Self>, _: &BrokenStep, state: RunState) -> RunState {
@@ -1676,7 +1676,7 @@ fn a_step_that_is_not_built_is_refused() {
     // The first step of the test stage is built, so the test runs on
     // `BrokenStage`, whose repository state is its initial step.
     let cx = Context::<BrokenStage> {
-        repo: &BrokenStep::NotBuilt,
+        repo_state: &BrokenStep::NotBuilt,
         state: &call,
         capabilities: &BTreeSet::new(),
         current_stage: None,
@@ -1693,7 +1693,7 @@ fn a_step_that_is_not_built_is_refused() {
 #[test]
 fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
     let cx = Context::<BrokenStage> {
-        repo: &BrokenStep::NotBuilt,
+        repo_state: &BrokenStep::NotBuilt,
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         current_stage: None,
@@ -1721,7 +1721,7 @@ proptest! {
         call.insert(&WORD, word.clone());
         let none: BTreeSet<Capability> = BTreeSet::new();
         let cx = Context::<BrokenStage> {
-            repo: &BrokenStep::Accepting,
+            repo_state: &BrokenStep::Accepting,
             state: &call,
             capabilities: &none,
             current_stage: None,
@@ -1900,7 +1900,7 @@ fn stage_defects_panic() {
     let state = RunState::default();
     for (name, initial, step, expected) in cases {
         let cx = Context::<BrokenStage> {
-            repo: &initial,
+            repo_state: &initial,
             state: &state,
             capabilities: &none,
             current_stage: None,

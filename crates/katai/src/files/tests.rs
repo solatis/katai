@@ -361,13 +361,13 @@ proptest::proptest! {
     #![proptest_config(proptest::test_runner::Config::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn list_work_units_gives_each_unit_in_order_and_nothing_else_on_disk(
+    fn list_work_unit_folders_gives_each_unit_in_order_and_nothing_else_on_disk(
         drawn in drawn_work_unit_numbers_by_repository(),
     ) {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path();
         // A data folder without `repos/` has no unit.
-        proptest::prop_assert_eq!(list_work_units(data).unwrap(), []);
+        proptest::prop_assert_eq!(list_work_unit_folders(data).unwrap(), []);
 
         // `mixed` is a repository that holds unit 1 beside entries that are
         // no unit. No draw gives its name, because a drawn name starts with
@@ -398,7 +398,7 @@ proptest::proptest! {
         // The listing has the drawn units and unit 1 of `mixed`, and none
         // of the entries that are no unit.
         proptest::prop_assert_eq!(
-            list_work_units(data).unwrap(),
+            list_work_unit_folders(data).unwrap(),
             work_units_in_order(&numbers_by_repository)
         );
 
@@ -425,7 +425,7 @@ proptest::proptest! {
             // The listing has the two new units and nothing for the links
             // to nothing.
             proptest::prop_assert_eq!(
-                list_work_units(data).unwrap(),
+                list_work_unit_folders(data).unwrap(),
                 work_units_in_order(&numbers_by_repository)
             );
         }

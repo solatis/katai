@@ -456,7 +456,7 @@ impl fmt::Display for HostRejection {
 /// hosts `a`, and where its method is unsafe and it carries an `Origin`,
 /// that `Origin` is one of them too. Returns the rejection where it does
 /// not pass.
-fn check_request(
+fn check_host_and_origin(
     a: &AllowedHosts,
     m: &Method,
     host: Option<&HeaderValue>,
@@ -489,16 +489,16 @@ fn check_request(
     }
 }
 
-/// Passes a request on to `next` where `check_request` passes its `Host`
-/// and its `Origin` on the allowed hosts `a`, and else answers 403 with
-/// the one line of its rejection (ADR-15).
-async fn check_host_and_origin(
+/// Passes a request on to `next` where `check_host_and_origin` passes its
+/// `Host` and its `Origin` on the allowed hosts `a`, and else answers 403
+/// with the one line of its rejection (ADR-15).
+async fn require_allowed_host_and_origin(
     State(a): State<Arc<AllowedHosts>>,
     r: Request,
     next: Next,
 ) -> Response {
     let headers = r.headers();
-    let checked = check_request(
+    let checked = check_host_and_origin(
         &a,
         r.method(),
         headers.get(header::HOST),
@@ -514,8 +514,8 @@ async fn check_host_and_origin(
 
 /// Returns the router of the server. It mounts each version of the API
 /// under its prefix, and its routes serve the event store `store`. Before any
-/// route, it refuses each request that `check_request` rejects on the
-/// allowed hosts `a`, also one to a route that does not exist (ADR-15).
+/// route, it refuses each request that `check_host_and_origin` rejects on
+/// the allowed hosts `a`, also one to a route that does not exist (ADR-15).
 fn router(store: Arc<EventStore>, a: AllowedHosts) -> Router {
     Router::new()
         // A server keeps the routes of each version of the API that it ever
@@ -524,7 +524,10 @@ fn router(store: Arc<EventStore>, a: AllowedHosts) -> Router {
         .with_state(store)
         // axum's layer on a router wraps its fallback too, so a request to a
         // missing route at an unknown address gets 403 and no 404.
-        .layer(from_fn_with_state(Arc::new(a), check_host_and_origin))
+        .layer(from_fn_with_state(
+            Arc::new(a),
+            require_allowed_host_and_origin,
+        ))
 }
 
 /// What failed at the start of the server.
@@ -582,8 +585,8 @@ fn format_truncation_warning(t: &LogTruncation) -> String {
     )
 }
 
-/// Returns the warning of the missing file `m`.
-fn missing_warning(m: &MissingFileInLog) -> String {
+/// Formats the warning of the missing file `m`.
+fn format_missing_file_warning(m: &MissingFileInLog) -> String {
     // The path of a file is relative to the folder of the log that names
     // it.
     format!(
@@ -596,8 +599,8 @@ fn missing_warning(m: &MissingFileInLog) -> String {
     )
 }
 
-/// Returns the warning of the unit `u`, damaged by the error `e`.
-fn damaged_warning(u: &WorkUnitKey, e: &LogError) -> String {
+/// Formats the warning of the unit `u`, damaged by the error `e`.
+fn format_damaged_work_unit_warning(u: &WorkUnitKey, e: &LogError) -> String {
     format!("{u} is damaged and takes no command: {e}")
 }
 
@@ -609,11 +612,12 @@ fn damaged_warning(u: &WorkUnitKey, e: &LogError) -> String {
 /// each event that names it.
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
-    let missing = r.missing_files.iter().map(missing_warning);
-    let damaged = l
-        .work_units
-        .iter()
-        .filter_map(|(u, log)| log.as_ref().err().map(|e| damaged_warning(u, e)));
+    let missing = r.missing_files.iter().map(format_missing_file_warning);
+    let damaged = l.work_units.iter().filter_map(|(u, log)| {
+        log.as_ref()
+            .err()
+            .map(|e| format_damaged_work_unit_warning(u, e))
+    });
     let without_work_unit = r.folders_without_work_unit.iter().map(|u| {
         format!(
             "the folder {} holds no unit",
@@ -747,7 +751,7 @@ pub enum ServeError {
     Listener(io::Error),
     /// The stop resolved to an error, as where the signal of Ctrl-C could
     /// not be set up.
-    Stop(io::Error),
+    StopSignal(io::Error),
     /// A task of the event store panicked, which stopped the server. `first`
     /// is the first panic that the join of the tasks met, and `rest` holds
     /// the others in order. `other_error` holds the error that the serving
@@ -764,7 +768,7 @@ impl fmt::Display for ServeError {
         match self {
             Self::Runtime(e) => write!(f, "cannot build the runtime of the server: {e}"),
             Self::Listener(e) => write!(f, "cannot hand the listener to the runtime: {e}"),
-            Self::Stop(e) => write!(f, "cannot wait for the signal to stop: {e}"),
+            Self::StopSignal(e) => write!(f, "cannot wait for the signal to stop: {e}"),
             Self::TasksPanicked {
                 first,
                 rest,
@@ -784,7 +788,7 @@ impl fmt::Display for ServeError {
 impl Error for ServeError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Runtime(e) | Self::Listener(e) | Self::Stop(e) => Some(e),
+            Self::Runtime(e) | Self::Listener(e) | Self::StopSignal(e) => Some(e),
             Self::TasksPanicked { first, .. } => Some(first),
         }
     }
@@ -798,8 +802,8 @@ pub struct ServeOutcome {
     pub result: Result<(), ServeError>,
 }
 
-/// Returns the warning of `w`.
-fn task_warning(w: &FailedTruncation) -> String {
+/// Formats the warning of the failed truncation `w`.
+fn format_failed_truncation_warning(w: &FailedTruncation) -> String {
     format!(
         "the log {} may hold bytes that a failed write left after offset {}, the end of its last synced line, and the next start reads them as a line or truncates them: {}",
         w.path.display(),
@@ -809,16 +813,19 @@ fn task_warning(w: &FailedTruncation) -> String {
 }
 
 /// Returns the outcome of the serving. Each `FailedTruncation` that a task
-/// left in `task_warnings` gives a warning. Where the tasks panicked,
+/// left in `failed_truncations` gives a warning. Where the tasks panicked,
 /// `panics` holds their texts, and the result is `TasksPanicked` with every
 /// panic, and with `stopped` beside them where the serve or the stop failed.
 /// Otherwise the result is `stopped`.
 fn outcome_of(
-    task_warnings: &[FailedTruncation],
+    failed_truncations: &[FailedTruncation],
     panics: Vec<TaskPanic>,
     stopped: Result<(), ServeError>,
 ) -> ServeOutcome {
-    let warnings = task_warnings.iter().map(task_warning).collect();
+    let warnings = failed_truncations
+        .iter()
+        .map(format_failed_truncation_warning)
+        .collect();
     let mut panics = panics.into_iter();
     let result = match panics.next() {
         None => stopped,
@@ -836,8 +843,8 @@ fn outcome_of(
 /// lock back. A connection that cannot be accepted is tried again and ends
 /// nothing. Returns the warnings of the tasks beside the result, which is
 /// `Listener` where the listener cannot be handed to the runtime,
-/// `TasksPanicked` where a task panicked, and `Stop` where `stop` resolves
-/// to an error.
+/// `TasksPanicked` where a task panicked, and `StopSignal` where `stop`
+/// resolves to an error.
 pub async fn serve(
     s: BoundServer,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
@@ -909,7 +916,7 @@ pub async fn serve(
         .await;
 
     // 4. close the mailboxes, join the tasks, then unlock
-    let (task_warnings, panics) = join_all_tasks(store.close()).await;
+    let (failed_truncations, panics) = join_all_tasks(store.close()).await;
     drop(lock);
 
     // 5. return the outcome of the serving
@@ -920,7 +927,7 @@ pub async fn serve(
         stopped
             .try_recv()
             .unwrap_or(Ok(()))
-            .map_err(ServeError::Stop)
+            .map_err(ServeError::StopSignal)
     });
-    outcome_of(&task_warnings, panics, stopped)
+    outcome_of(&failed_truncations, panics, stopped)
 }

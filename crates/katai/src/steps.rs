@@ -467,7 +467,8 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// call's options laid over it, or the call's options alone for `start`.
     /// A stage derives, for example, the values per work item again from the
     /// unit's files that it read, at a `start` that picks a run up.
-    fn derive_state(t: CallTarget<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
+    fn derive_state(t: CallTarget<Self>, repo_state: &Self::RepoState, state: RunState)
+    -> RunState;
 
     /// Returns what the call that `cx` describes changes about the unit `u` by
     /// reaching step `s`. A stage that changes the work items changes the list in
@@ -488,7 +489,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
 /// state, the capabilities of the calling session, which decide the texts that
 /// a step has, and the stage that the unit waits for.
 pub struct Context<'a, S: StageDefinition> {
-    pub repo: &'a S::RepoState,
+    pub repo_state: &'a S::RepoState,
     pub state: &'a RunState,
     pub capabilities: &'a BTreeSet<Capability>,
     /// The stage that the unit waits for, which a refusal names. `None` where
@@ -928,7 +929,7 @@ pub fn parse_recorded_step<S: StageDefinition>(
 /// first step after it, in the order of `S::STEPS`, whose guard passes. A
 /// step without a guard always passes.
 /// Panics where `S::STEPS` lacks `s`, and where no step from `s` on passes.
-fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
+fn first_step_passing_guard<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
     let Some(at) = S::STEPS.iter().position(|x| *x == s) else {
         panic!(
             "the stage `{}` leads to the step `{}`, which its list of steps lacks",
@@ -953,7 +954,7 @@ fn first_enabled<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> S::Step {
 /// a run, so no call can reach the step.
 /// The engine checks only the steps that it reaches, so a step named `start`
 /// that nothing leads to is not found.
-fn check_name<S: StageDefinition>(s: S::Step) {
+fn check_step_name<S: StageDefinition>(s: S::Step) {
     assert!(
         S::step_definition(s).name != START,
         "the stage `{}` has a step named `start`, which a call names as the start of a run",
@@ -1096,9 +1097,9 @@ pub fn commands_to_itself<S: StageDefinition>(
 /// `c`. It does where the call, leaving out the options that `c` leaves to
 /// the agent, holds exactly the options that `c` filled with the same texts,
 /// and holds each option that `c` requires of the agent.
-// `texts` is a map of texts and no `RunState`, so that `commands_conflict`
-// can build a candidate call from the texts of two commands without a value
-// of a key's type.
+// `texts` is a map of texts and no `RunState`, so that
+// `commands_are_ambiguous` can build a candidate call from the texts of two
+// commands without a value of a key's type.
 fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<String, String>) -> bool {
     let unfilled = unfilled_options(c);
     // An option that the agent fills may hold any value, so its text tells
@@ -1116,7 +1117,7 @@ fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<String,
 
 /// Says whether one call can match both `a` and `b`, two commands to the
 /// same target, by the rule of `call_matches`.
-fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>) -> bool {
+fn commands_are_ambiguous<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>) -> bool {
     // The call that this builds holds the options that either command
     // filled, and each option that either requires of the agent, with any
     // text. Any call that matches both holds at least these, and an added
@@ -1144,14 +1145,14 @@ fn commands_conflict<S: StageDefinition>(a: &NextCommand<S>, b: &NextCommand<S>)
 /// match both, because such a call cannot tell which of the two the session
 /// took.
 /// `next_commands` holds the commands in the order of the step's transitions.
-fn check_distinct<S: StageDefinition>(s: S::Step, next_commands: &[NextCommand<S>]) {
+fn check_commands_unambiguous<S: StageDefinition>(s: S::Step, next_commands: &[NextCommand<S>]) {
     // Each command meets each one after it, so the panic's message names the
     // earlier transition first.
     for (i, a) in next_commands.iter().enumerate() {
         for b in &next_commands[i + 1..] {
-            let conflict = a.target == b.target && commands_conflict(a, b);
+            let ambiguous = a.target == b.target && commands_are_ambiguous(a, b);
             assert!(
-                !conflict,
+                !ambiguous,
                 "the transitions `{}` and `{}` of the step `{}` of the stage `{}` lead to one target, and one call can match the commands of both",
                 a.label,
                 b.label,
@@ -1294,8 +1295,8 @@ fn refuse_not_offered<S: StageDefinition>(
 /// `cx` is the context of the call, whose run state is what
 /// `run_state_for_call` returned for it.
 ///
-/// Panics as `first_enabled` does, and as `check_name` does for the step
-/// of `start`.
+/// Panics as `first_step_passing_guard` does, and as `check_step_name` does
+/// for the step of `start`.
 pub fn answer_call<S: StageDefinition>(
     current_step: Option<CurrentStep<'_, S>>,
     t: CallTarget<S>,
@@ -1324,9 +1325,9 @@ pub fn answer_call<S: StageDefinition>(
         if t != CallTarget::Start && sent == *r.last_call {
             return Some(CallKind::Repeat);
         }
-        // Where `next_commands` came from `step_content`, `check_distinct` lets
-        // at most one command to a target match a call, so the first match is
-        // the only one.
+        // Where `next_commands` came from `step_content`,
+        // `check_commands_unambiguous` lets at most one command to a target
+        // match a call, so the first match is the only one.
         r.next_commands
             .iter()
             .find(|c| c.target == t && call_matches(c, &sent.options))
@@ -1338,8 +1339,8 @@ pub fn answer_call<S: StageDefinition>(
         CallTarget::Start => {
             // A refusal is no step, so no guard skips it and no step name is
             // checked.
-            let s = first_enabled(S::initial_step(cx)?, cx);
-            check_name::<S>(s);
+            let s = first_step_passing_guard(S::initial_step(cx)?, cx);
+            check_step_name::<S>(s);
             AcceptedCall {
                 step: s,
                 call_kind: taken.unwrap_or(CallKind::Start),
@@ -1392,7 +1393,7 @@ fn next_command<S: StageDefinition>(
     // 2. lay the values over the run state
     let state = cx.state.clone().with_call(values.clone());
     let next = Context {
-        repo: cx.repo,
+        repo_state: cx.repo_state,
         state: &state,
         capabilities: cx.capabilities,
         current_stage: cx.current_stage,
@@ -1401,11 +1402,11 @@ fn next_command<S: StageDefinition>(
     // 3. find the target
     let target = match t.to {
         Destination::Start => CallTarget::Start,
-        Destination::Fixed(s) => CallTarget::Step(first_enabled(s, &next)),
-        Destination::Computed(to) => CallTarget::Step(first_enabled(to(&next), &next)),
+        Destination::Fixed(s) => CallTarget::Step(first_step_passing_guard(s, &next)),
+        Destination::Computed(to) => CallTarget::Step(first_step_passing_guard(to(&next), &next)),
     };
     if let CallTarget::Step(s) = target {
-        check_name::<S>(s);
+        check_step_name::<S>(s);
     }
 
     // 4. fill the options
@@ -1458,7 +1459,7 @@ pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepCont
         .iter()
         .filter_map(|t| next_command(t, cx))
         .collect();
-    check_distinct(s, &next_commands);
+    check_commands_unambiguous(s, &next_commands);
     let mut texts = own(cx);
     texts.extend(shared_rules.iter().map(|r| r.text()));
     StepContent {
@@ -1472,11 +1473,11 @@ pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepCont
 /// the `recorded` run state, which is what the run kept after its last step,
 /// with the state of `call` laid over it. For `start` it is the state of
 /// `call` alone. The stage then adds what it derives from that state and
-/// from `repo`. At a `start` that picks a run up, `repo` is what the unit's
-/// files and events hold now.
+/// from `repo_state`. At a `start` that picks a run up, `repo_state` is what
+/// the unit's files and events hold now.
 pub fn run_state_for_call<S: StageDefinition>(
     t: CallTarget<S>,
-    repo: &S::RepoState,
+    repo_state: &S::RepoState,
     recorded: RunState,
     call: RunState,
 ) -> RunState {
@@ -1487,5 +1488,5 @@ pub fn run_state_for_call<S: StageDefinition>(
         CallTarget::Start => call,
         CallTarget::Step(_) => recorded.with_call(call),
     };
-    S::derive_state(t, repo, seen)
+    S::derive_state(t, repo_state, seen)
 }

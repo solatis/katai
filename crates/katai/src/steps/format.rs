@@ -111,7 +111,7 @@ fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Opti
 /// "- the work is done: `katai step test show --work-unit 41 --work-item a`",
 /// or `None` where there is no command, so that no heading stands above an
 /// empty list.
-fn format_next<S: StageDefinition>(
+fn format_next_commands<S: StageDefinition>(
     next_commands: &[NextCommand<S>],
     work_unit_number: Option<u32>,
 ) -> Option<String> {
@@ -157,7 +157,10 @@ pub fn format_step<S: StageDefinition>(
             .into_iter()
             .chain(std::iter::once(title))
             .chain(content.texts.iter().cloned())
-            .chain(format_next(&content.next_commands, work_unit_number)),
+            .chain(format_next_commands(
+                &content.next_commands,
+                work_unit_number,
+            )),
     )
 }
 
@@ -165,7 +168,8 @@ pub fn format_step<S: StageDefinition>(
 /// that the commands of a step have.
 pub fn format_refusal<S: StageDefinition>(r: &Refusal<S>, work_unit_number: Option<u32>) -> String {
     join_parts(
-        std::iter::once(r.text.clone()).chain(format_next(&r.next_commands, work_unit_number)),
+        std::iter::once(r.text.clone())
+            .chain(format_next_commands(&r.next_commands, work_unit_number)),
     )
 }
 
@@ -285,5 +289,5 @@ pub fn format_call_error<S: StageDefinition>(
             allowed_words,
         }),
     };
-    join_parts(std::iter::once(text).chain(format_next(next_commands, work_unit_number)))
+    join_parts(std::iter::once(text).chain(format_next_commands(next_commands, work_unit_number)))
 }

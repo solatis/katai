@@ -64,7 +64,7 @@ pub fn escape_control_characters(s: &str) -> String {
 
 /// Writes a call of a program for a message, on one line, as
 /// `/usr/bin/git status in /repo`.
-fn describe_call(program: &Path, arguments: &[OsString], folder: &Path) -> String {
+fn describe_invocation(program: &Path, arguments: &[OsString], folder: &Path) -> String {
     let mut words = vec![program.display().to_string()];
     words.extend(arguments.iter().map(|a| a.display().to_string()));
     // An argument can hold a line feed, as `--format=%H\n%s` of `git log`.
@@ -107,13 +107,13 @@ impl fmt::Display for ProgramError {
                 status,
                 stderr,
             } => {
-                let call = describe_call(program, arguments, folder);
+                let invocation = describe_invocation(program, arguments, folder);
                 // A failing command prints one line, so the message holds
                 // one line of the error text, or the exit status where the
                 // program printed none.
                 match find_reason(stderr) {
-                    Some(reason) => write!(f, "{call} failed: {reason}"),
-                    None => write!(f, "{call} failed: {status}"),
+                    Some(reason) => write!(f, "{invocation} failed: {reason}"),
+                    None => write!(f, "{invocation} failed: {status}"),
                 }
             }
             Self::ExitStatusUnreadable {
@@ -124,7 +124,7 @@ impl fmt::Display for ProgramError {
             } => write!(
                 f,
                 "cannot read the exit status of {}: {source}",
-                describe_call(program, arguments, folder)
+                describe_invocation(program, arguments, folder)
             ),
         }
     }
@@ -203,7 +203,7 @@ fn is_executable(_: &Metadata) -> bool {
 
 /// Says whether `p` is a file that is executable for someone. It does not say
 /// whether the user who runs katai may execute it.
-fn is_program(p: &Path) -> bool {
+fn is_executable_file(p: &Path) -> bool {
     // A file that katai cannot examine is one that it cannot start, so an
     // error here only sends the search on to the next folder.
     p.metadata().is_ok_and(|m| m.is_file() && is_executable(&m))
@@ -218,7 +218,7 @@ fn find_program(name: &'static str, folders: &[PathBuf]) -> Result<PathBuf, Prog
     folders
         .iter()
         .map(|p| p.join(&file_name))
-        .find(|p| is_program(p))
+        .find(|p| is_executable_file(p))
         .ok_or_else(|| ProgramError::NotFound {
             name,
             folders: folders.to_vec(),
