@@ -73,7 +73,9 @@ katai is one program, `katai`.
    command. The seed writes the brief and hands the unit to the plan
    stage.
 5. **The plan stage writes a plan per work item**, has each plan attacked and
-   audited, and posts the plans for review. The owner approves on the web,
+   audited, and posts the plans for review. The review also lists the small
+   defects that katai found near the work and wants to repair with it, such
+   as a false comment or a misleading name. The owner approves on the web,
    or remarks on single passages and proposals and asks for changes.
 6. **The build writes the code** of each work item on its branch, opens a
    pull request, and shows one review of it as one message. The review

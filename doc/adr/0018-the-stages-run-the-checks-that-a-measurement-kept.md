@@ -42,6 +42,10 @@ contract or scope.
   shows.
 - **No row closes without a trace**, because 11 of the cold reader's 13
   real findings came from rows that read as minor.
+- **"Outside the change" is no reason to decline a row.** A defect on a line
+  that the change does not touch becomes a cleanup or a ticket
+  ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)). The
+  code audit of a plan and of a change asks for such defects too.
 - **These checks run**, at the steps that the stages document gives
   ([stages.md](../stages.md), "The contract of each stage"):
 

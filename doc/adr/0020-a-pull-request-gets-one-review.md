@@ -15,7 +15,9 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 
 - **The build shows one review of a pull request in one message**: how the
   change works, then the diff in chapters. The owner gives one approval
-  (owner, 2026-12-18).
+  (owner, 2026-12-18). Between the two stands each cleanup that the plan did
+  not show, where there is one
+  ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)).
 - **The first part keeps the title "How it works".**
 - **That part gets one cold read before the message is shown.** In 18 runs
   such a read found 11 statements that the code contradicts and 65 that no
