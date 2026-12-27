@@ -45,8 +45,9 @@ use crate::word_enum::WordEnum;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlainStage<const IS_SETUP: bool>;
 
-/// The steps of `PlainStage`. A run starts at one of them and stays there. Only
-/// a test makes `NotBuilt` and `Unlisted`, so the binary does not hold them.
+/// The steps of `PlainStage`. A run starts at `Only` and stays there. A start at
+/// `NotBuilt` or `Unlisted` begins no run. Only a test makes these two, so the
+/// binary does not hold them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlainStep {
     #[default]
