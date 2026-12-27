@@ -453,10 +453,11 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
 
     /// The settings that the stage reads, also those that a step of it asks
-    /// for. A step looks up no other setting, because `lacks_setup_setting`
-    /// covers only the settings of this list, of which it checks those that
-    /// are asked at `setup` (ADR-19). No code finds a lookup of another
-    /// setting, so the author of a stage has to keep to the list.
+    /// for. A `start` checks the settings of this list that are asked at `setup`,
+    /// with `lacks_setup_setting`, and runs `setup` first where one is missing
+    /// (ADR-19). A step that looks up a setting outside the list can find it
+    /// missing. No code finds such a lookup, so the author of a stage has to
+    /// keep to the list.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// The stage's step `handover`, which a transition to the next stage leads
@@ -506,7 +507,8 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
 /// these settings are asked for (ADR-19).
 pub fn lacks_setup_setting<S: StageDefinition>(settings: &LayeredSettings) -> bool {
     // The program knows `setup` by its name, as `workflow::runs_ended_by_start`
-    // does.
+    // does. That `setup` names itself as its `SetupStage` could tell it too, but
+    // then there would be two rules for what `setup` is.
     S::NAME != WorkflowStage::Setup.word()
         && S::SETTINGS
             .iter()
@@ -558,8 +560,9 @@ pub enum Destination<S: StageDefinition> {
     /// Back to the `start` that led to `setup` (ADR-10). It is for the last
     /// step of `setup`. A run offers it only where the `start` of another stage
     /// led to the run, which no run of another stage has. The command shows the
-    /// options of that `start` and none of the transition's own, so the
-    /// transition lists no options.
+    /// options of that `start` alone. Options that the transition lists are
+    /// ignored, so it lists none. Its `values` only say whether the run offers
+    /// it.
     DeferredStart,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
