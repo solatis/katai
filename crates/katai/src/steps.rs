@@ -558,8 +558,8 @@ pub enum Destination<S: StageDefinition> {
     /// the next stage as the destination too, and not the step `handover`.
     NextStage,
     /// Back to the `start` that led to `setup` (ADR-10). It is for the last
-    /// step of `setup`. A run offers it only where the `start` of another stage
-    /// led to the run, which no run of another stage has. The command shows the
+    /// step of `setup`. A run of `setup` that the owner started by its name does
+    /// not offer it, because no `start` of another stage led there. The command shows the
     /// options of that `start` alone. Options that the transition lists are
     /// ignored, so it lists none. Its `values` only say whether the run offers
     /// it.
