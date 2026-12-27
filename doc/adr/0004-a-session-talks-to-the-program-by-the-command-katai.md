@@ -176,9 +176,10 @@ its start until it is archived, which gives it up, or finished
 ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)):
 
 - Where the server could not read the log of a unit, or not open it for
-  writes, the closing line counts the unit as damaged. The server then does
-  not know the unit's stage, step and work items, and a unit that is left out
-  without a word would pass for one that does not exist.
+  writes, the closing line counts the unit as damaged. In both cases the
+  server keeps only the error and nothing of what the log says, so it cannot
+  print the unit's stage, step and work items. A unit that is left out without
+  a word would pass for one that does not exist.
 - A unit in flight prints `no run` where no stage has started in it, and where
   every run in it ended.
 - Where the command finds the main checkout of a repository, the closing line
@@ -453,7 +454,7 @@ its start until it is archived, which gives it up, or finished
   session gains can therefore reach an answer, and a command of another
   version refuses an answer with a field that it does not know.
 - The answer to `katai status` carries the summary of a unit from the read
-  model, and in it the work items as the log has them. A field that the
+  model, which is what the server keeps in memory of each log, and in it the work items as the log has them. A field that the
   summary gains therefore changes the body of version 1 of the API, and an
   older command passes over it. The type of a work item refuses a field that it
   does not know, so a field that a work item gains makes an older command
