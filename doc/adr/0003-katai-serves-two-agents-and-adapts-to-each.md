@@ -46,7 +46,7 @@ without the capability there, and no text is chosen by an agent's name
 | wake               | the session ends its turn, and the owner's reply starts the next    | where the plugin's module runs in the session ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149    |
 | handover           | the stage replaces the conversation before it starts the next stage | where the handover plugin is installed                                                                                   | no: the stage goes on in the same session                     |
 | background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                                      | no: the session reads the running command again until it ends |
-| subagent model     | the session passes a model when it starts a subagent                | yes                                                                                                                      | where the user turned the feature on                          |
+| subagent model     | the session passes a model when it starts a subagent                | yes                                                                                                                      | where the owner turned the feature on                         |
 
 The program knows the first capability per session, from the module's
 calls. It knows the other three per install: that a plugin is installed
@@ -71,7 +71,7 @@ started:
   starts a turn in an idle session, and a fresh session acts on that
   prompt. A background hook that exits with code 2 also starts a turn, and
   a fresh session declined to act on its text.
-- In Claude Code a plugin's folder in the user's skills folder is loaded in
+- In Claude Code a plugin's folder in the owner's skills folder is loaded in
   a session that was started with no option, and its code runs.
 - In Codex a command in the sandbox reached a server on the loopback
   address, in the one profile of the sandbox that was run, with its network

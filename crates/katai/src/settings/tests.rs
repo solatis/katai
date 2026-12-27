@@ -384,7 +384,7 @@ fn plain_role(model: &str, effort: Option<&'static str>) -> PlainRole {
 /// text, the host names and the roles.
 type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>, PlainRoles);
 
-fn plain_settings_of(s: &UserSettings) -> PlainSettings {
+fn plain_settings_of(s: &OwnerSettings) -> PlainSettings {
     let role_models = s.role_models.iter().map(|((agent, role), m)| {
         let model = match &m.model {
             SubagentModel::Inherit => None,
@@ -611,7 +611,7 @@ proptest! {
             let mut changed = lines.clone();
             changed[line - 1] = format!("{indent}{found}");
 
-            let error = parse_user_settings(&file.join(&changed)).unwrap_err();
+            let error = parse_owner_settings(&file.join(&changed)).unwrap_err();
 
             let shown = error.to_string();
             prop_assert!(shown.contains(key));
@@ -651,7 +651,7 @@ proptest! {
         let mut changed = lines.clone();
         changed.insert(at, format!("{indent}{name}: x"));
 
-        let error = parse_user_settings(&file.join(&changed)).unwrap_err();
+        let error = parse_owner_settings(&file.join(&changed)).unwrap_err();
 
         prop_assert!(error.to_string().contains(&key));
         // The key went on the line below line `at`.
@@ -666,7 +666,7 @@ proptest! {
             let mut changed = lines.clone();
             changed.insert(last, format!("    - {again}"));
 
-            let error = parse_user_settings(&file.join(&changed)).unwrap_err();
+            let error = parse_owner_settings(&file.join(&changed)).unwrap_err();
 
             // The second entry is a host name, so only the words of `expected`
             // tell this refusal from that of an entry that is none, and they
@@ -777,7 +777,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
     ];
     for (name, bytes, expected) in rows {
         let (_tmp, file) = settings_file(Some(bytes));
-        let error = read_settings_file(&file, parse_user_settings).unwrap_err();
+        let error = read_settings_file(&file, parse_owner_settings).unwrap_err();
         // The error is one line, which names the file.
         let shown = error.to_string();
         assert!(shown.contains(&file.display().to_string()), "{name}");
@@ -908,7 +908,7 @@ fn role_model(value: &RoleValue) -> RoleModel {
 impl DrawnChange {
     /// Builds the change for a caller that found the settings `read` in the
     /// file and expects them there.
-    fn change(&self, file: &DrawnFile, read: &UserSettings) -> UserSettingsPatch {
+    fn change(&self, file: &DrawnFile, read: &OwnerSettings) -> OwnerSettingsPatch {
         let hosts = self.hosts.as_ref().map(|(fates, added)| {
             let edits_of_listed = file.hosts().iter().zip(fates).filter_map(|(h, f)| match f {
                 HostFate::Stays => None,
@@ -929,7 +929,7 @@ impl DrawnChange {
             let expected = read.role_models.get(&key).cloned();
             Some((key, new.compare_and_set(expected, role_model)?))
         });
-        UserSettingsPatch {
+        OwnerSettingsPatch {
             bind: self.bind.compare_and_set(read.bind, |a| *a),
             public_url: self
                 .public_url
@@ -1064,13 +1064,13 @@ fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleM
     }
 }
 
-/// Applies the patch `p` to the text of a user's file.
-fn patch_user_text(
+/// Applies the patch `p` to the text of an owner's file.
+fn patch_owner_text(
     text: &str,
-    p: &UserSettingsPatch,
-) -> Result<TextChangeOutcome<UserSettings, Vec<UserSettingsKey>>, TextChangeError> {
-    change_settings_text(text, parse_user_settings_yaml, |f, in_file| {
-        apply_user_settings_patch(f, p, in_file)
+    p: &OwnerSettingsPatch,
+) -> Result<TextChangeOutcome<OwnerSettings, Vec<OwnerSettingsKey>>, TextChangeError> {
+    change_settings_text(text, parse_owner_settings_yaml, |f, in_file| {
+        apply_owner_settings_patch(f, p, in_file)
     })
 }
 
@@ -1096,7 +1096,7 @@ proptest! {
         (file, drawn) in drawn_file_and_change(),
     ) {
         for text in [file.text(), file.flow_text()] {
-            let read = parse_user_settings(&text).unwrap();
+            let read = parse_owner_settings(&text).unwrap();
 
             // The read finds what the file names, in block and in flow style.
             let expected = (file.bind(), file.public_url(), file.host_names(), file.plain_roles());
@@ -1105,7 +1105,7 @@ proptest! {
             let default = SocketAddr::from(([127, 0, 0, 1], 5282));
             prop_assert_eq!(read.bind_or_default(), file.bind().unwrap_or(default));
 
-            let outcome = patch_user_text(&text, &drawn.change(&file, &read)).unwrap();
+            let outcome = patch_owner_text(&text, &drawn.change(&file, &read)).unwrap();
 
             let (new_text, settings) = match outcome {
                 TextChangeOutcome::Changed { text, settings } => (text, settings),
@@ -1115,7 +1115,7 @@ proptest! {
                 TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
             };
             prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
-            prop_assert_eq!(parse_user_settings(&new_text).unwrap(), settings);
+            prop_assert_eq!(parse_owner_settings(&new_text).unwrap(), settings);
 
             let removed = drawn.removed_comments(&file);
             let mut kept = comments_of(&text);
@@ -1149,8 +1149,8 @@ proptest! {
         ),
     ) {
         let text = file.text();
-        let in_file = parse_user_settings(&text).unwrap();
-        let read_stale = parse_user_settings(&other.text()).unwrap();
+        let in_file = parse_owner_settings(&text).unwrap();
+        let read_stale = parse_owner_settings(&other.text()).unwrap();
         // A stale read differs from the text in every key of the server.
         prop_assume!(read_stale.bind != in_file.bind);
         prop_assume!(read_stale.public_url != in_file.public_url);
@@ -1176,7 +1176,7 @@ proptest! {
                 (key, *is_stale, CompareAndSet { expected: read_value.clone(), new: read_value })
             })
             .collect();
-        let p = UserSettingsPatch {
+        let p = OwnerSettingsPatch {
             bind: named[0].then(|| CompareAndSet { expected: read(0).bind, new: read(0).bind }),
             public_url: named[1].then(|| CompareAndSet {
                 expected: read(1).public_url.clone(),
@@ -1192,12 +1192,12 @@ proptest! {
             role_models: role_changes.iter().map(|(key, _, change)| (*key, change.clone())).collect(),
         };
 
-        let outcome = patch_user_text(&text,&p).unwrap();
+        let outcome = patch_owner_text(&text,&p).unwrap();
 
         let stale_roles = role_changes.iter().filter(|(_, is_stale, _)| *is_stale).map(
-            |&((coding_agent, role), ..)| UserSettingsKey::RoleModel { coding_agent, role },
+            |&((coding_agent, role), ..)| OwnerSettingsKey::RoleModel { coding_agent, role },
         );
-        let keys: Vec<UserSettingsKey> = UserSettingsKey::SERVER_KEYS
+        let keys: Vec<OwnerSettingsKey> = OwnerSettingsKey::SERVER_KEYS
             .into_iter()
             .enumerate()
             .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
@@ -1251,19 +1251,19 @@ proptest! {
         // The edits apply one by one, and each is checked on the list that
         // it met.
         for e in edits {
-            let before = parse_user_settings(&text).unwrap().hosts;
-            let p = UserSettingsPatch {
+            let before = parse_owner_settings(&text).unwrap().hosts;
+            let p = OwnerSettingsPatch {
                 hosts: Some(HostsChange { expected: before.clone(), edits: vec![e.clone()] }),
-                ..UserSettingsPatch::default()
+                ..OwnerSettingsPatch::default()
             };
 
-            if let TextChangeOutcome::Changed { text: new_text, .. } = patch_user_text(&text,&p).unwrap() {
+            if let TextChangeOutcome::Changed { text: new_text, .. } = patch_owner_text(&text,&p).unwrap() {
                 text = new_text;
             }
 
             // The read of the new text refuses a name twice, so the list
             // holds each name once.
-            let after = parse_user_settings(&text).unwrap().hosts;
+            let after = parse_owner_settings(&text).unwrap().hosts;
             let (before, after) = (before.as_slice(), after.as_slice());
             match &e {
                 HostEdit::Add(n) => prop_assert!(after.contains(n)),
@@ -1280,23 +1280,23 @@ proptest! {
 
 // The file on the disk
 
-/// What a change of a user's file on the disk returns.
-type PatchResult = Result<ChangeOutcome<UserSettings, Vec<UserSettingsKey>>, SettingsFileError>;
+/// What a change of an owner's file on the disk returns.
+type PatchResult = Result<ChangeOutcome<OwnerSettings, Vec<OwnerSettingsKey>>, SettingsFileError>;
 
-/// Applies the patch `p` to the user's settings file at `file`.
-fn patch_user_file(file: &Path, p: &UserSettingsPatch) -> PatchResult {
-    change_settings_file(file, parse_user_settings_yaml, |f, in_file| {
-        apply_user_settings_patch(f, p, in_file)
+/// Applies the patch `p` to the owner's settings file at `file`.
+fn patch_owner_file(file: &Path, p: &OwnerSettingsPatch) -> PatchResult {
+    change_settings_file(file, parse_owner_settings_yaml, |f, in_file| {
+        apply_owner_settings_patch(f, p, in_file)
     })
 }
 
-fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> UserSettingsPatch {
-    UserSettingsPatch {
+fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> OwnerSettingsPatch {
+    OwnerSettingsPatch {
         bind: Some(CompareAndSet {
             expected: expected.map(bind),
             new: new.map(bind),
         }),
-        ..UserSettingsPatch::default()
+        ..OwnerSettingsPatch::default()
     }
 }
 
@@ -1305,18 +1305,18 @@ fn change_of_role(
     words: RoleWords,
     expected: Option<&RoleValue>,
     new: Option<&RoleValue>,
-) -> UserSettingsPatch {
+) -> OwnerSettingsPatch {
     let change = CompareAndSet {
         expected: expected.map(role_model),
         new: new.map(role_model),
     };
-    UserSettingsPatch {
+    OwnerSettingsPatch {
         role_models: BTreeMap::from([(agent_and_role(words), change)]),
-        ..UserSettingsPatch::default()
+        ..OwnerSettingsPatch::default()
     }
 }
 
-/// A user's file with comments above its keys, beside them and between hosts.
+/// An owner's file with comments above its keys, beside them and between hosts.
 const COMMENTED: &str = "\
 # katai's settings
 server:
@@ -1353,7 +1353,7 @@ models: # per agent
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "one table holds a row per change of a user's file on the disk"
+    reason = "one table holds a row per change of an owner's file on the disk"
 )]
 fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_value_where_none_is() {
     // The type of `written` is written out, so that the closure of each later
@@ -1371,7 +1371,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
     // file as it was, or missing.
     let nothing_set = |name, text: Option<&'static str>| {
         let no_value: fn(&PatchResult) -> bool =
-            |r| matches!(r, Ok(ChangeOutcome::Unchanged(s)) if *s == UserSettings::default());
+            |r| matches!(r, Ok(ChangeOutcome::Unchanged(s)) if *s == OwnerSettings::default());
         let after = text.map(str::to_owned);
         (name, text, change_of_bind(None, None), no_value, after)
     };
@@ -1474,7 +1474,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             "a key that conflicts",
             Some(by_hand),
             to_port_9000(),
-            |r| matches!(r, Ok(ChangeOutcome::Conflict(c)) if c.keys == [UserSettingsKey::Bind]),
+            |r| matches!(r, Ok(ChangeOutcome::Conflict(c)) if c.keys == [OwnerSettingsKey::Bind]),
             Some(by_hand.to_owned()),
         ),
         // A change that sets nothing finds no value in a file that names
@@ -1507,9 +1507,9 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             }
             // The first read finds no lock file beside the file, because no
             // change has run in the folder yet.
-            let first = read_settings_file(&file, parse_user_settings);
+            let first = read_settings_file(&file, parse_owner_settings);
 
-            let got = patch_user_file(&file, &change);
+            let got = patch_owner_file(&file, &change);
 
             assert!(returned(&got), "{name} at {path}: got {got:?}");
             let text = file.exists().then(|| fs::read_to_string(&file).unwrap());
@@ -1520,7 +1520,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             // no settings, and the row of a conflict checks its keys alone,
             // so neither is compared with a read.
             if let Ok(ChangeOutcome::Written(s) | ChangeOutcome::Unchanged(s)) = &got {
-                let read = read_settings_file(&file, parse_user_settings);
+                let read = read_settings_file(&file, parse_owner_settings);
                 assert_eq!(read.as_ref().ok(), Some(s), "{name} at {path}: {read:?}");
                 if matches!(got, Ok(ChangeOutcome::Unchanged(_))) {
                     assert_eq!(first.as_ref().ok(), Some(s), "{name} at {path}: {first:?}");
@@ -1545,11 +1545,11 @@ fn two_writers_of_different_keys_lose_no_change() {
             let mut expected = None;
             for port in ports.clone() {
                 let new = Some(bind(&format!("127.0.0.1:{port}")));
-                let p = UserSettingsPatch {
+                let p = OwnerSettingsPatch {
                     bind: Some(CompareAndSet { expected, new }),
-                    ..UserSettingsPatch::default()
+                    ..OwnerSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = patch_user_file(&file, &p).unwrap() else {
+                let ChangeOutcome::Written(settings) = patch_owner_file(&file, &p).unwrap() else {
                     panic!("port {port}:the change was not written");
                 };
                 expected = settings.bind;
@@ -1559,11 +1559,11 @@ fn two_writers_of_different_keys_lose_no_change() {
             let mut expected = UrlHosts::default();
             for h in &hosts {
                 let edits = vec![HostEdit::Add(host(h))];
-                let p = UserSettingsPatch {
+                let p = OwnerSettingsPatch {
                     hosts: Some(HostsChange { expected, edits }),
-                    ..UserSettingsPatch::default()
+                    ..OwnerSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = patch_user_file(&file, &p).unwrap() else {
+                let ChangeOutcome::Written(settings) = patch_owner_file(&file, &p).unwrap() else {
                     panic!("host {h}: the change was not written");
                 };
                 expected = settings.hosts;
@@ -1572,7 +1572,7 @@ fn two_writers_of_different_keys_lose_no_change() {
     });
 
     let (bound, _, listed, _) =
-        plain_settings_of(&read_settings_file(&file, parse_user_settings).unwrap());
+        plain_settings_of(&read_settings_file(&file, parse_owner_settings).unwrap());
     assert_eq!(bound, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
     assert_eq!(listed, hosts);
 }
@@ -1605,8 +1605,8 @@ fn the_read_and_the_change_refuse_a_link_that_points_at_nothing_and_go_through_o
         // While the link points at nothing, the read and the change are
         // refused with the link.
         let results = [
-            read_settings_file(&file, parse_user_settings).map(|_| ()),
-            patch_user_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).map(|_| ()),
+            read_settings_file(&file, parse_owner_settings).map(|_| ()),
+            patch_owner_file(&file, &change_of_bind(None, Some("0.0.0.0:9000"))).map(|_| ()),
         ];
         for r in results {
             assert!(
@@ -1621,12 +1621,12 @@ fn the_read_and_the_change_refuse_a_link_that_points_at_nothing_and_go_through_o
         // With its target, the link leads the read to the file behind it.
         fs::create_dir_all(behind.parent().unwrap()).unwrap();
         fs::write(&behind, "server:\n  bind: 127.0.0.1:5282 # loopback\n").unwrap();
-        let read = read_settings_file(&file, parse_user_settings).unwrap();
+        let read = read_settings_file(&file, parse_owner_settings).unwrap();
         assert_eq!(read.bind, Some(bind("127.0.0.1:5282")), "{name}");
 
         // The change writes that file and leaves the link in its place.
         let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
-        let got = patch_user_file(&file, &change).unwrap();
+        let got = patch_owner_file(&file, &change).unwrap();
         assert!(matches!(got, ChangeOutcome::Written(_)), "{name}: {got:?}");
         assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
         let after = "server:\n  bind: 0.0.0.0:9000 # loopback\n";

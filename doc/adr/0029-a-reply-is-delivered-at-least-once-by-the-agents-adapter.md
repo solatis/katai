@@ -248,7 +248,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
 ### How a reply reaches Claude Code
 
 - **The installer writes a plugin with one module of plain JavaScript and one
-  hook** into the user's skills folder, where Claude Code loads it
+  hook** into the owner's skills folder, where Claude Code loads it
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
   The plugin knows the names of five commands of katai and nothing of the
   server: no address and no route. It keeps no state of katai and decides
@@ -311,12 +311,12 @@ second delivery of one reply from a new reply. The third is in record 0006.
   again later. No server takes a request where none answers in time. A server
   that does not serve the command's API version takes none either: it answers
   the greeting, the command's first request, with 404
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
 - **The five commands keep their form over the versions of katai**, so a
   plugin that a session loaded before an update works with the command after
   it. No command starts a server, and one of the adapter stays silent where
-  none answers. After an update the user restarts the server
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)). Until then
+  none answers. After an update the owner restarts the server
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). Until then
   the adapter's commands talk to the old server where it serves their API
   version, and stay silent where it does not, so no reply is pushed in that
   case until the restart.
@@ -351,7 +351,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   a minute, and the reply is then queued again like any that was leased
   without word.
 - **The server runs the `codex` that it finds on its own `PATH`**, which is
-  the one of the terminal that the user started `katai serve` in, with the
+  the one of the terminal that the owner started `katai serve` in, with the
   home folder of Codex that this environment gives: "Just require codex to be
   in the path for now. If not, katai doesn't work (for now)" (owner,
   2026-12-09). Where no `codex` is on the `PATH`, the server says so when it
@@ -468,7 +468,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
     submits, and in every prompt of Codex, also one of `codex queue`, it
     stays plain text.
   - Told to read the file, Codex read it without a question. Claude Code
-    called its read tool and then asked the user, because the user's
+    called its read tool and then asked the owner, because their
     setting kept reads outside the working folders for a question, and
     katai's data folder lies outside every project. A session that
     nobody watches would wait there.
@@ -478,7 +478,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   model then judges a hook's notice for itself, which a fresh session
   declined to follow. A cleared session is such a session. A hook that
   cannot reach the server would also have to stay silent in every session
-  of the user, where an error exit starts a turn.
+  of the owner, where an error exit starts a turn.
 - **A command that the session starts in the background and whose end wakes
   it.** Rejected: the model would have to start it at every wait, and the
   owner expects a text that is put into the session.
@@ -531,7 +531,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   marked experimental in Codex's own help, and `codex queue` is one command
   that ends.
 - **A claim on disk that lets a reply be delivered once and never again**, as
-  the outside tool has it. Rejected: its stuck deliveries need the person.
+  the outside tool has it. Rejected: its stuck deliveries need the owner.
 - **A reply that is delivered again and again until a command arrives.**
   Rejected: a session that does not act on it would be woken at the end of
   every turn.
@@ -542,7 +542,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   plain JavaScript without a build, a few dozen lines, and no test of CI
   runs it ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
 - The module and the hook run in every session of a Claude Code that
-  loads plugins from the user's skills folder, also in one that never
+  loads plugins from the owner's skills folder, also in one that never
   uses katai. The module starts one short-lived process every 20 seconds
   per session while a server holds its request, and every 16 seconds
   while none runs. The hook starts one short-lived process after each
@@ -579,7 +579,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   where a stand-in named `katai` printed the reply and the step (run,
   Claude Code 2.1.334, 2026-12-10; run, Codex 0.173.0 with
   `--sandbox workspace-write`, 2026-12-10). Codex's shell takes its
-  `PATH` from the user's shell profile, and not from the process that
+  `PATH` from the owner's shell profile, and not from the process that
   started Codex, so its session found the stand-in only in a folder on
   the profile's `PATH` (run, Codex 0.173.0, 2026-12-10).
 - A reply costs the session one command more than a pushed text would,
@@ -595,7 +595,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   thread without a viewer is unloaded, and this record rests on no length
   of it. The work item that builds the adapter runs it. Hooks for Codex, which
   would tell the program of the new thread, come with a unit where that
-  cost a reply. They need the user's trust in the agent, again after each
+  cost a reply. They need the owner's trust in the agent, again after each
   change of a hook (read).
 - A reply that was delivered to a thread of Codex is stored by Codex, and
   katai cannot take it back. Where the owner assigns the unit to
@@ -612,7 +612,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   Codex 0.174.0 reached an idle session that the installed Codex 0.173.0
   had started, with the same home folder of Codex (run, Codex 0.173.0 and
   0.174.0, 2026-12-10). A copy with another home folder was not run.
-- A user whose Codex is not on the `PATH`, as where a package runner
+- An owner whose Codex is not on the `PATH`, as where a package runner
   starts it, gets no reply pushed into Codex until it is.
 - The text of a reply to Codex is an argument of a command, so it shows in
   the machine's list of processes while that command runs, and the

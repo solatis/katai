@@ -700,7 +700,7 @@ pub struct LoadedLogs {
     pub work_units: BTreeMap<WorkUnitKey, Result<LoadedLog<WorkUnitLog>, Arc<LogError>>>,
 }
 
-/// What a start found that the user should know. Only the server's start
+/// What a start found that the owner should know. Only the server's start
 /// reads it, once, to print its warnings. The first append makes it stale,
 /// so it stays apart from the logs that the server runs on.
 #[derive(Debug, Default)]
@@ -802,7 +802,7 @@ fn load_work_unit(
             });
         }
         // An unknown kind, or a log that cannot be read. ADR-5 stops a start
-        // only for a newer version of a kind, so that the user runs the
+        // only for a newer version of a kind, so that the owner runs the
         // newer katai, which reads the unit. A read that fails reports no
         // missing file, because the read did not finish.
         Err(error) => {
@@ -859,7 +859,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), ReadMo
     // 2. We open the root log for writes at the cursor's offset. The open
     //    comes only after the read, so that the truncation of an unfinished
     //    end drops only what the read model did not apply. The first start
-    //    of a user finds no data folder, so we make it first, and the log
+    //    of an owner finds no data folder, so we make it first, and the log
     //    is the first file in it.
     // 3. We list the folders of the units.
     // 4. We load each unit's log through `load_work_unit`. No log refers to

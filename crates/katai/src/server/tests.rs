@@ -9,7 +9,7 @@ use crate::files::{
     RawPathOverrides, katai_paths, path_overrides_from_options_and_variables, root_log_path,
     work_unit_log_path,
 };
-use crate::settings::parse_user_settings;
+use crate::settings::parse_owner_settings;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
 use proptest::prelude::*;
 use std::any::Any;
@@ -30,14 +30,14 @@ pub(crate) fn a_home(settings: &str) -> (TempDir, KataiPaths) {
     let tmp = TempDir::new().unwrap();
     let given = RawPathOverrides {
         home: Some(tmp.path().to_path_buf()),
-        user_settings_file: None,
+        owner_settings_file: None,
     };
     let f = katai_paths(
         &path_overrides_from_options_and_variables(given).unwrap(),
         None,
     )
     .unwrap();
-    fs::write(f.user_settings_file(), settings).unwrap();
+    fs::write(f.owner_settings_file(), settings).unwrap();
     (tmp, f)
 }
 
@@ -164,7 +164,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     // succeeds and gives that URL as its address.
     let url = "https://katai.example/";
     fs::write(
-        f.user_settings_file(),
+        f.owner_settings_file(),
         format!("{BIND_ANY_PORT}  public_url: {url}\n"),
     )
     .unwrap();
@@ -279,25 +279,25 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
         (
             "a misspelled key",
             |f| {
-                fs::write(f.user_settings_file(), MISSPELLED_KEY).unwrap();
+                fs::write(f.owner_settings_file(), MISSPELLED_KEY).unwrap();
                 None
             },
             StartErrorKind::SettingsFile,
-            |f| fs::write(f.user_settings_file(), BIND_ANY_PORT).unwrap(),
+            |f| fs::write(f.owner_settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The settings are read before the lock is taken, so a parse error in
         // them shows also while another server runs.
         (
             "a misspelled key while the lock is held",
             |f| {
-                fs::write(f.user_settings_file(), MISSPELLED_KEY).unwrap();
+                fs::write(f.owner_settings_file(), MISSPELLED_KEY).unwrap();
                 // No other process holds the lock of this new home, so the
                 // test takes it.
                 let held = try_lock(&server_record_path(f.data_folder())).unwrap();
                 Some(Box::new(held.unwrap()))
             },
             StartErrorKind::SettingsFile,
-            |f| fs::write(f.user_settings_file(), BIND_ANY_PORT).unwrap(),
+            |f| fs::write(f.owner_settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The second line of `unreadable-line.jsonl` is no event.
         (
@@ -315,14 +315,14 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 let busy = TcpListener::bind("127.0.0.1:0").unwrap();
                 let address = busy.local_addr().unwrap();
                 fs::write(
-                    f.user_settings_file(),
+                    f.owner_settings_file(),
                     format!("server:\n  bind: {address}\n"),
                 )
                 .unwrap();
                 Some(Box::new(busy))
             },
             StartErrorKind::Bind,
-            |f| fs::write(f.user_settings_file(), BIND_ANY_PORT).unwrap(),
+            |f| fs::write(f.owner_settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The record is written by a rename onto its path, which fails
         // onto a folder.
@@ -828,7 +828,7 @@ fn katai_answers_only_at_its_allowed_hosts() {
         let name = r.name;
         // A row passes where the route answers, whatever its status.
         assert_eq!(status != 403, r.passes, "{name}: {status} {body}");
-        // The line of the refusal is what the user reads, and ADR-15 holds
+        // The line of the refusal is what the owner reads, and ADR-15 holds
         // it to one line that names both settings.
         // An answer to HEAD carries no body.
         if !r.passes && r.method != "HEAD" {
@@ -1106,7 +1106,7 @@ proptest! {
         // The bound address is quoted, because YAML reads an IPv6 address in
         // brackets, such as `[::]:5282`, as a list.
         let text = format!("server:\n  bind: \"{bound}\"\n{public_url}{hosts_key}");
-        let s = parse_user_settings(&text).unwrap();
+        let s = parse_owner_settings(&text).unwrap();
         let allowed = allowed_hosts(&s, bound);
 
         // The names on the bound port go through `parse_url_host`, the one

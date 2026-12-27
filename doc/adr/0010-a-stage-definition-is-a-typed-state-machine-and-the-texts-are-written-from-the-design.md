@@ -25,7 +25,7 @@ decide about where a work item stands. Every value was a line of text with
 a label, and a step found a value by searching that text. Each stage's
 tests printed every step with each repository state and run state that
 they listed, so that a missing template and a misspelled placeholder
-failed a test and no user's call.
+failed a test and no owner's call.
 
 On how a defect of katai's own code ends, the owner asked: "Please capture
 more clearly in project docs / ADRs / agents.md that panic is the way to go
@@ -59,8 +59,8 @@ names in record
   message of the panic is one sentence. It names the defect, or, where it
   is the message of an `expect` or an `unreachable!`, it says what the code
   relies on. A defect has no error type, no case of an error enum and no
-  line for the user, because no caller can do anything about it, and such a
-  type is code and tests that only a defect reaches. What a user, a file,
+  line for the owner, because no caller can do anything about it, and such a
+  type is code and tests that only a defect reaches. What an owner, a file,
   the network, the system or another program can bring about is no defect.
   It is an error value, and a command that it ends prints it as its reason
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
@@ -301,7 +301,7 @@ names in record
   which is `katai lint`, the list of a change's parts, the watches of
   checks and reviews, and the command that records the model of a
   subagent's role, which is `katai settings set` once it can write the
-  user's settings file
+  owner's settings file
   ([0019](0019-a-setting-has-a-scope.md)).
   The command that prepares a check also saves the exact text that the
   check reads, beside the check's task, because a session can change a plan

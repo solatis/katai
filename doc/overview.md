@@ -11,9 +11,12 @@ its merge. `architecture.md` says how the program does it, and
 
 ## The words
 
-- **The owner** is the person who typed the skill of a stage in a session.
-  The owner answers each question and approves each review, on the web.
-  katai does not check who answers there ("Reading from another device").
+- **The owner** is the person who installs katai, starts its server and types
+  the skill of a stage in a session. The owner answers each question and
+  approves each review, on the web. katai does not check who answers there
+  ("Reading from another device"). No other word is used for this person. "User"
+  means a user of the program that the owner builds, or an account of the
+  operating system.
 - **A session** is one conversation of a coding agent, in a terminal.
   katai serves Claude Code and Codex.
 - **A work item** is a piece of a unit that can merge on its own: one
@@ -138,8 +141,8 @@ one, which the owner or the program gave up before its work was done.
 ## What lies on the owner's machine
 
 - The program `katai`, installed by a package.
-- The server, a process that the user starts with `katai serve` and that
-  runs until the user stops it.
+- The server, a process that the owner starts with `katai serve` and that
+  runs until they stop it.
 - A data folder, with one folder per repository and in it one folder per
   unit. The folder of a unit is named after the unit's number and never
   moves. The unit's title stands in its log. The folder holds the unit's
@@ -148,7 +151,7 @@ one, which the owner or the program gave up before its work was done.
   the owner's replies as text, and the log of what happened in the unit, one
   event per line. There is no database:
   everything is a file that a person and a session can read.
-- The user's settings file, `config.yaml`. `architecture.md` lists where the
+- The owner's settings file, `config.yaml`. `architecture.md` lists where the
   data folder and this file lie on each system.
 - In the main checkout of a repository, the settings file of the repository,
   `.katai/config.yaml`. It holds what the stages read for that repository,
@@ -178,7 +181,7 @@ is needed for that.
 katai has no login in this version. Whoever reaches the server can read
 everything, reply as the owner and call as a session. A reply becomes the
 next prompt of a session that runs commands, so whoever reaches the server
-can run commands as the user. The server allows only the hosts that it
+can run commands as the owner's account. The server allows only the hosts that it
 is set up with, a host and a port each. Without settings the allowed
 hosts are the names of the loopback address on the port that the server
 bound. The server refuses a request with an unsafe method from another
@@ -201,7 +204,7 @@ passes the browser's `Host` on works through `public_url`. One that
 replaces the `Host` has to send a `Host` that names one of katai's
 addresses, such as the loopback name with katai's port. A `Host` without a
 port names its host on port 80 and on port 443. These settings of the server
-lie in the user's settings file, and a page of the web changes them too.
+lie in the owner's settings file, and a page of the web changes them too.
 Whatever stands in front of the server has to pass a stream of events without
 buffering it.
 

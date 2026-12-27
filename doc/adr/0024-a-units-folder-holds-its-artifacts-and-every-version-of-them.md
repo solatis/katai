@@ -238,7 +238,7 @@ lies in the same folder
   history. What the owner gives up is a clear mark of what is official.
 - **Git below the unit's folder.** Rejected by the owner with the same pick.
   Plain files give the same diffs, and katai would have to guard against the
-  user's git settings and stale locks.
+  owner's git settings and stale locks.
 - **An overlay filesystem.** Rejected by the owner with the same pick,
   because it is tied to one operating system.
 - **A collection of the versions inside the write of the log**, which would

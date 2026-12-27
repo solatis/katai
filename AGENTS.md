@@ -4,7 +4,7 @@ katai is a staged workflow for coding agents: one program that runs the
 steps of each stage, keeps the state of every unit and serves a web view on
 which the owner replies to the messages that sessions post, such as
 questions and reviews. `doc/overview.md` says what
-it does for a user and what its words mean, such as a unit and a work
+it does for an owner and what its words mean, such as a unit and a work
 item. This file is for agents that change katai itself.
 
 This branch is the second katai, built from scratch beside the first one,
@@ -30,7 +30,7 @@ not exist yet.
 | `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
 | `.github/workflows/`  | CI, and the release workflow, which is planned. The documents of that folder say what each workflow checks and why a workflow copies a pin or a runner's label                                             | here    |
 | `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                              | here    |
-| `README.md`           | How a user installs katai                                                                                                                                                                                  | planned |
+| `README.md`           | How an owner installs katai                                                                                                                                                                                | planned |
 | `LICENSE`             | The MIT licence                                                                                                                                                                                            | here    |
 
 ## Where each kind of knowledge lives
@@ -78,7 +78,7 @@ not exist yet.
   layout turns its row from planned to here, or adds the row.
 - In the root, in `doc/` and in the folders below `doc/`, the `AGENTS.md` is
   not only an index. It also holds rules, and the root `README.md` is for
-  users ([0021](doc/adr/0021-a-folder-has-an-index-and-a-readme.md)).
+  owners ([0021](doc/adr/0021-a-folder-has-an-index-and-a-readme.md)).
 - What concerns one file is in its header comment, except a departure, and
   what concerns one function is in the comments of that function. What
   concerns a file that can hold no comment, such as a `.jsonl` file, is in
@@ -92,7 +92,7 @@ not exist yet.
 - A rule that a stage follows lives in the texts of that stage, in
   `stages/<stage>/`, in `stages/shared/` where every stage follows it, or
   in a rule file of the standards.
-- What a user needs is in the root `README.md` and `doc/overview.md`.
+- What an owner needs is in the root `README.md` and `doc/overview.md`.
 
 ## What may go into katai
 
@@ -105,7 +105,7 @@ repository could use it unchanged.
   of `LICENSE`, the install lines of the root `README.md`, and a plugin of
   a coding agent that the installer offers.
 - No tracker product other than GitHub, and no id of a real ticket.
-- No product for asking the user or showing a review. katai asks and shows
+- No product for asking the owner or showing a review. katai asks and shows
   on its own pages. Where a record has to speak of the tool that the first
   katai left, it says "the outside tool".
 - No coding agent by name in a stage text, a rule file or a subagent's
@@ -117,7 +117,7 @@ repository could use it unchanged.
 - No outside skill by name.
 - The owner's own words may be quoted in a record, as "owner, <date>".
 
-What holds for one user in every repository belongs in that user's own
+What holds for one owner in every repository belongs in that owner's own
 configuration of the coding agent. What holds in one repository belongs in
 that repository's instruction file.
 
@@ -189,17 +189,17 @@ that repository's instruction file.
   on. A stage's definition that breaks a rule of the step engine is a
   defect, and so is a missing value that the code itself should have set.
   Give a defect no error type, no case of an error enum and no line for the
-  user. No caller can do anything about a defect, so such a type is code
-  and tests that only a defect reaches. What a user, a file, the network,
+  owner. No caller can do anything about a defect, so such a type is code
+  and tests that only a defect reaches. What an owner, a file, the network,
   the system or another program can bring about is no defect. It is an
   error value, and a command that it ends prints it as its reason: the one
   line `katai: <reason>`, or for a call of a step the text of the error. A
-  panic there gives the user nothing that says what to mend. A setting that
+  panic there gives the owner nothing that says what to mend. A setting that
   no repository may give, such as `judge_model`, shows the line between the
   two. Where the text of a step asks the owner for it, only the stage's
   code brought that about, so `format_missing_setting` in
   `crates/katai/src/steps.rs` panics with "a step asks for the setting
-  `judge_model`, which no repository may give". Where a user passes it to
+  `judge_model`, which no repository may give". Where an owner passes it to
   `katai settings set`, `parse_setting_assignments` in
   `crates/katai/src/stage_settings.rs` returns a `SettingAssignmentError`,
   and the command prints its line. The code departs from this rule in the

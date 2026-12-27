@@ -29,9 +29,9 @@ pub struct Checkout {
     /// and so does this field (ADR-23).
     pub main_checkout: MainCheckoutPath,
     /// The URL of the remote `origin`, after git applied the `insteadOf` rules
-    /// of the user's settings. It can hold a password, from the repository or
-    /// from such a rule, so a caller removes it before it stores or prints the
-    /// URL.
+    /// of the account's settings. It can hold a password, from the repository
+    /// or from such a rule, so a caller removes it before it stores or prints
+    /// the URL.
     pub origin_url: Option<String>,
 }
 

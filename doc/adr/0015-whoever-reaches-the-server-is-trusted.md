@@ -7,8 +7,8 @@ Date: 2026-12-08
 The server holds the plans and the code of the owner's units, and an answer
 on its pages approves a plan or a pull request
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). Where it
-listens is the user's setting
-([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+listens is the owner's setting
+([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
 
 The owner decided: "right now no authentication, trust is assumed if
 someone has access -- proper trust is for later, and I'm thinking of
@@ -42,10 +42,10 @@ as the owner, and can call every route, also the ones that the command
     binds every address, such as `0.0.0.0`. The host and port of the
     setting `public_url` are an address too, and its port is the default
     of its scheme where it names none (owner, 2026-12-15)
-    ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+    ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
   - A request whose `Host`, host and port together, is none of these
     addresses is refused, with one line that names the settings
-    `server.hosts` and `server.public_url`. The line is what the user
+    `server.hosts` and `server.public_url`. The line is what the owner
     reads, so the tests hold it to one line that names both settings.
   - An unsafe method is any method but GET, HEAD and OPTIONS. Where a
     browser's request with an unsafe method carries an `Origin`, the
@@ -55,11 +55,11 @@ as the owner, and can call every route, also the ones that the command
   - So the `Origin` check stops CSRF, and the `Host` check stops DNS
     rebinding, because the rebound name is no allowed host.
 - Without settings the server listens on the loopback address, so "whoever
-  can reach it" is then what runs on the user's own machine.
-- A user who binds another address, or puts something in front of the
+  can reach it" is then what runs on the owner's own machine.
+- An owner who binds another address, or puts something in front of the
   server, decides who reaches it.
-- A reply does not prove that the owner sent it. A session runs as the user
-  and can run every command of katai. katai keeps a session from approving by
+- A reply does not prove that the owner sent it. A session runs as the owner's
+  account and can run every command of katai. katai keeps a session from approving by
   mistake, because an approval is a decision that the form of a reply sends.
   It does not keep a session from doing so on purpose.
 
@@ -93,7 +93,8 @@ one, and no more than this:
   Rejected: a proxy in front of that tool has to forge those headers to
   pass.
 - A signature on a reply, so that a session cannot forge an approval.
-  Rejected: the session runs as the user and could read any key.
+  Rejected: the session runs as the owner's account and could read any
+  key.
 - A check of the host alone, without its port. Rejected by the owner
   (2026-12-15): a page of another program on a loopback name and another
   port would pass.
@@ -106,17 +107,17 @@ one, and no more than this:
 ## Consequences
 
 - **Whoever reaches the server at a known address can run commands as the
-  user.** That is
+  owner's account.** That is
   more than a forged answer. A reply starts a turn of a session and is read
   there
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)), and that
-  session runs shell commands in the user's checkout. The
+  session runs shell commands in the owner's checkout. The
   owner accepted that: "if someone can access our server, they can
   already access our coding agents anyway. We'll implement proper auth
   protection later" (owner, 2026-12-08). No request names a program that
   the server runs: the server runs the `codex` of its own `PATH`
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
-- A user who binds the server to a network, or puts a proxy without a login
+- An owner who binds the server to a network, or puts a proxy without a login
   in front of it, gives that to everyone on that network. The overview
   says so.
 - Another user of the same machine can reach a loopback port, and so has
@@ -125,7 +126,7 @@ one, and no more than this:
   addresses gets a refusal that names the settings `server.hosts` and
   `server.public_url`. The owner adds the name in the file or on the page
   of the settings
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
 - A name of `hosts` serves on the port that katai bound. A proxy in front
   of katai can run on another port or under another host name. Where it
   passes the browser's `Host` on, it works only through `public_url`,

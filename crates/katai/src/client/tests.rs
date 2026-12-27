@@ -20,7 +20,7 @@ const TEST_TIMEOUT: Duration = Duration::from_millis(500);
 /// Writes settings into the home of `f` that bind `address`.
 fn write_bind_setting(f: &KataiPaths, address: SocketAddr) {
     fs::write(
-        f.user_settings_file(),
+        f.owner_settings_file(),
         format!("server:\n  bind: {address}\n"),
     )
     .unwrap();
@@ -69,7 +69,7 @@ fn serve_on(f: &KataiPaths) -> (Serving, SocketAddr) {
 /// home of `BIND_ANY_PORT` it is `127.0.0.1:0`, which the command asks as
 /// it is, and where no connection succeeds.
 fn settings_address(f: &KataiPaths) -> SocketAddr {
-    read_settings_file(f.user_settings_file(), parse_user_settings)
+    read_settings_file(f.owner_settings_file(), parse_owner_settings)
         .unwrap()
         .bind_or_default()
 }
@@ -338,12 +338,12 @@ fn folders_through_link(f: &KataiPaths) -> (tempfile::TempDir, KataiPaths) {
     use crate::files::{RawPathOverrides, katai_paths, path_overrides_from_options_and_variables};
     let links = tempfile::TempDir::new().unwrap();
     let link = links.path().join("home");
-    std::os::unix::fs::symlink(f.user_settings_file().parent().unwrap(), &link).unwrap();
+    std::os::unix::fs::symlink(f.owner_settings_file().parent().unwrap(), &link).unwrap();
     let given = RawPathOverrides {
         home: Some(link),
-        user_settings_file: None,
+        owner_settings_file: None,
     };
-    // `None` stands for the user's base folders, which a given home does not
+    // `None` stands for the account's base folders, which a given home does not
     // need.
     let through_link = katai_paths(
         &path_overrides_from_options_and_variables(given).unwrap(),

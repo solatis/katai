@@ -104,7 +104,7 @@ server).
 
 - katai becomes a compiled program with a long-lived server, a state of its own and
   a network port, where it was texts and scripts that a clone held.
-- A user needs a browser to answer katai.
+- An owner needs a browser to answer katai.
 - Every stage text that names the owner's review channel is written again
   when the stages ask on the web
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)). The first

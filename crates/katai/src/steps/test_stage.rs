@@ -9,7 +9,7 @@
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
 //! It is part of the binary and not of the tests, because the server,
-//! `katai serve`, is to offer it to a person who tries the steps by hand.
+//! `katai serve`, is to offer it to an owner who tries the steps by hand.
 
 use askama::Template;
 
@@ -611,7 +611,7 @@ impl StageDefinition for TestStage {
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = STATE_KEYS;
 
     // Three settings of different kinds: three scopes may give the base
-    // branch, only the user gives the model of the role `judge`, and the
+    // branch, only the owner gives the model of the role `judge`, and the
     // repository gives the order of the milestones. The first two are for
     // the stage `setup` to ask, and no step looks them up.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[

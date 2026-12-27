@@ -10,7 +10,7 @@ write events and pages are rendered from the read model
 ([0005](0005-the-state-is-one-event-log-per-unit.md),
 [0009](0009-pages-are-rendered-on-the-server.md)), and one server holds the
 data folder's lock
-([0007](0007-one-server-per-user-is-started-by-the-user.md)). Before this
+([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). Before this
 record, the server's start read the logs, and `server::serve` held them
 until the stop and read none of them.
 
@@ -132,7 +132,7 @@ log's read model (owner, 2026-12-16: "Yes, this design").
   stop, where a warning names it if it still fails.
 - **At the stop, the server closes every mailbox** and waits for every
   task, and only then gives back the lock of
-  [0007](0007-one-server-per-user-is-started-by-the-user.md).
+  [0007](0007-one-server-per-owner-is-started-by-the-owner.md).
 
 ### The reads
 

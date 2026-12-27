@@ -41,7 +41,7 @@ same commands, and explores with `katai work-unit list` and
 `katai work-unit view`.
 
 **What lies on disk.** `<data>` is katai's data folder, and
-`<settings file>` is the user's settings file. The table after the tree lists
+`<settings file>` is the owner's settings file. The table after the tree lists
 both for each system. `<main checkout>` is the folder of a repository's main
 checkout.
 
@@ -70,7 +70,7 @@ checkout.
       versions/brief.md/<id>.md          every version of one artifact, in the order of their ids
     worktrees/unit-0041/                 where the build works
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
-<settings file>                          the settings of the user: the address the server binds, the public address that links are printed with, the host names that the server accepts, and what the stages read at the user's scope
+<settings file>                          the settings of the owner: the address the server binds, the public address that links are printed with, the host names that the server accepts, and what the stages read at the owner's scope
 <main checkout>/.katai/config.yaml       the settings of the repository, which a person may edit and check in
 ```
 
@@ -112,11 +112,11 @@ The files below `<data>` are laid out the same on each system.
   the calling session, and turns the data of the answer into the text that it
   prints
   ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-- **The server** is the same binary run as `katai serve`, one per user. The
-  user starts it, a command that finds none says so, and it listens where the
+- **The server** is the same binary run as `katai serve`, one per owner. The
+  owner starts it, a command that finds none says so, and it listens where the
   settings say, which is a port of the loopback address where they say
   nothing
-  ([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
+  ([0007](adr/0007-one-server-per-owner-is-started-by-the-owner.md)).
   It alone writes the logs.
 - **The read model** says where each repository and each unit stands. The
   server builds it in its memory from the events of the logs, and each log
@@ -168,8 +168,8 @@ A command names a thing first and what is done to it second (owner,
 | `katai session next`, `now`, `ack`, `nack`, `changed`                         | an adapter                                  | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                                                                                                                                  |
 | `katai work-unit set-status ...`                                              | the owner, or a session on the owner's word | Corrects a wrong status of the brief or of the lessons                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `katai work-item set-status ...`                                              | the owner, or a session on the owner's word | Corrects a wrong status of a work item                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `katai install <agent>...`, `katai uninstall <agent>...`                      | the user                                    | Writes or removes what katai needs in an agent                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `katai serve`                                                                 | the user                                    | Runs the server in the foreground, until the user stops it                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `katai install <agent>...`, `katai uninstall <agent>...`                      | the owner                                   | Writes or removes what katai needs in an agent                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `katai serve`                                                                 | the owner                                   | Runs the server in the foreground, until the owner stops it                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 The commands of messages and units are general purpose. Any session runs
 them, inside a stage or outside one, in any repository or folder, and a
@@ -418,7 +418,7 @@ The `<n>` of a route is the version of the API, and a server keeps serving
 each version that it ever served. A newer server therefore answers an
 older command, and an older server answers the greeting of a newer
 command, its first request, with 404
-([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
+([0007](adr/0007-one-server-per-owner-is-started-by-the-owner.md)).
 
 A route below `/api/v<n>/` answers with JSON. Where it refuses a request that
 a command sends after its greeting, it gives the reason in JSON too. Such a

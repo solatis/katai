@@ -11,7 +11,7 @@ long path, and the installer wrote one permission rule per path.
 
 The program is now one binary with a long-lived server
 ([0001](0001-katai-is-one-program-with-a-web-view.md),
-[0007](0007-one-server-per-user-is-started-by-the-user.md)). A session has to
+[0007](0007-one-server-per-owner-is-started-by-the-owner.md)). A session has to
 reach it, and the program has to know which session calls, so that an answer
 finds that session
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
@@ -78,7 +78,7 @@ reads which session calls from the environment that the agent gives it,
 does the reads of git and GitHub in the session's checkout, and finds the
 server at the address that the settings name, which is the loopback address
 where they name none, or at the address that the server recorded
-([0007](0007-one-server-per-user-is-started-by-the-user.md)). It sends the
+([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). It sends the
 server its request, writes what the answer says as text and ends.
 Every command that a session runs returns at once. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request that waits is the
@@ -337,8 +337,8 @@ with the session").
   docs say" (2026-12-14).
 - A mistake on the command line printed as one line `katai: <reason>`,
   the first line of the parser's message. Rejected by the owner, who
-  picked "Keep the parser's block" (2026-12-15): its usage text helps the
-  person who mistyped.
+  picked "Keep the parser's block" (2026-12-15): its usage text helps
+  them when they mistype.
 - Two ways to name a unit. An option named a unit with work items, a bare
   `<thread>` named any other, and each was a fault where the other was
   meant. "Thread" was then the word for the container, and "unit" the word
@@ -407,12 +407,12 @@ with the session").
   owner something
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
   Whether a session outside a stage asks the owner through katai at all is
-  the user's own instruction to the agent.
+  their own instruction to the agent.
 - The commands of the adapter and of the owner follow the same pattern, as
   `katai session next` and `katai work-item set-status`. So does
   `katai settings set`, which a session runs too.
 - The command has two halves. The half that runs in the session reads the
-  checkout with the user's credentials, and the server keeps the state. The
+  checkout with the owner's credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.
 - The API and the log share the type of a session. A field that the log's
   session gains can therefore reach an answer, and a command of another
@@ -423,7 +423,7 @@ with the session").
   so that text is a value in the data of the answer. The work item that builds `katai step`
   settles its form.
 - In Codex the command runs inside the sandbox, so it needs the sandbox's
-  network access to reach the server and GitHub. A user who turns that off
+  network access to reach the server and GitHub. An owner who turns that off
   gets no katai in Codex, as in the first katai. Network access alone does
   not promise the rest: a profile that sends the network through a proxy
   can keep local addresses out, and a sandbox that only reads, or that

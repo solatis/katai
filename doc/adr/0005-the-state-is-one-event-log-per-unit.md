@@ -406,11 +406,11 @@ how a file is written.
 
 ### The settings
 
-- **What a user sets is a key of the settings file**
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)),
-  also a setting of the user that a stage reads, such as the model of
+- **What an owner sets is a key of the settings file**
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)),
+  also a setting of the owner that a stage reads, such as the model of
   each subagent's role. A setting has one of four scopes, and the settings
-  file holds the settings of the user's scope. Record
+  file holds the settings of the owner's scope. Record
   [0019](0019-a-setting-has-a-scope.md) holds the other three scopes: the
   repository, the unit and the work item. The server writes the file, so a
   command in a sandbox can set a key.
@@ -528,7 +528,7 @@ how a file is written.
   `thread_started`, so a data folder that holds `threads/` or such a line
   is not read. No release of katai wrote one, and nothing migrates it.
 - A log that names the key `katai` under `meta` does not read, which no
-  user meets yet.
+  owner meets yet.
 - The form of an event is read by more than the program. A session that
   reads a log by itself depends on that form, and a release can change
   it. The skills name the commands that view a unit as the way to read
@@ -551,7 +551,7 @@ how a file is written.
   the text of every answer stay in the folder. A backup of `<data>` holds
   everything.
 - One server at a time may write a data folder, which its lock keeps
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
   A second server on the same folder would append to the same logs, and
   neither read model would hold the other's events.
 - A command that views is no event, so the logs do not say that a session

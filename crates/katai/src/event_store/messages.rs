@@ -207,7 +207,7 @@ pub enum WorkUnitIndexMessage {
     },
 }
 
-/// The warning that the writer of the log at `path` leaves for the user
+/// The warning that the writer of the log at `path` leaves for the owner
 /// when it ends and the log may still hold bytes of a failed write. After
 /// such a write, the writer opens the log again, which truncates it to
 /// `synced_offset`. That open failed after the write, at each later

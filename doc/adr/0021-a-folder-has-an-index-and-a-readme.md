@@ -46,7 +46,7 @@ Date: 2026-12-24
   rules bind.
 - **The root and `doc/` are outside the rule.** Their `AGENTS.md` also
   holds rules that every reader there needs, and the root `README.md` is
-  for users.
+  for owners.
 - The rule itself stands in the root `AGENTS.md`, "Where each kind of
   knowledge lives".
 
@@ -61,7 +61,7 @@ Date: 2026-12-24
 - **An `AGENTS.md` required in each folder, or only in a folder with
   several files.** Rejected by the owner.
 - **One rule for all folders, the root and `doc/` included.** Rejected: the
-  root `README.md` cannot serve both users and agents, and every reader of
+  root `README.md` cannot serve both owners and agents, and every reader of
   the root and of `doc/` needs the rules there.
 - **Relying on the agent to load the files.** Rejected: Codex does not.
 - **Departures that stay in `AGENTS.md` or go into a comment.** Rejected:

@@ -152,7 +152,7 @@ says.
   as they read every other text.
 - **The texts in a folder beside the binary, read at each call.** Rejected
   by the session that wrote record 0010: a binary and a folder of texts of
-  two versions could meet, and a missing template would show at a user's
+  two versions could meet, and a missing template would show at an owner's
   call again.
 - **Conditions inside the texts, with one file per step that holds every
   case.** Rejected by the owner: it mixes logic with templates. The first

@@ -20,12 +20,12 @@ The research found three possible sources of a trail:
 - **What the program does itself.** It prints every step, takes every
   message, receives every reply and pushes it
   ([0005](0005-the-state-is-one-event-log-per-unit.md)).
-- **The hooks of the agents.** Both agents run a command of the user's at
+- **The hooks of the agents.** Both agents run a command of the owner's at
   the start and the end of a session, at a prompt, before and after a
   tool call and at the end of a turn, with the session's id. Both document
   this. Codex runs no hook for a tool that runs at the vendor, such as a
   search, gives a subagent's hook the id of its session, and asks for the
-  user's trust again when a hook changes (read).
+  owner's trust again when a hook changes (read).
 - **The session files.** Both agents append one JSON object per line to a
   file per session while a turn runs. Neither publishes a schema. Claude
   Code's documentation says that the format "changes between versions, so
@@ -113,7 +113,7 @@ The web has these in its first version:
 - **The settings.** The address that the server binds, the address that
   links are printed with, and the names that the server answers under,
   each with a control that changes it
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
 - **A message alone.** The document that a session posted, with the form
   of its reply ([0008](0008-a-document-is-markdown-with-marked-parts.md)),
   for a review that is long.

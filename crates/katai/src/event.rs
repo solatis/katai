@@ -133,7 +133,7 @@ impl fmt::Display for NotAnEffort {
 }
 
 /// How hard an agent was asked to reason, on katai's own scale (ADR-5). An
-/// event and the user's settings file name a level of the scale by the same
+/// event and the owner's settings file name a level of the scale by the same
 /// word. An agent's own value, where it differs, is turned into a level by the
 /// code that speaks to that agent, and no such code exists yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -84,7 +84,7 @@ mod setting_sources;
     not(test),
     expect(
         dead_code,
-        reason = "no command changes the user's settings or reads a plan's header yet"
+        reason = "no command changes the owner's settings or reads a plan's header yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
@@ -162,8 +162,8 @@ struct Cli {
 /// The commands of katai.
 #[derive(Subcommand)]
 enum Command {
-    /// Runs the server in the foreground, until the user stops it, or until one
-    /// of its background tasks panics.
+    /// Runs the server in the foreground, until the owner stops it, or until
+    /// one of its background tasks panics.
     Serve,
     /// Prints the server that this katai reaches: the address where it
     /// reached it, its katai version, the API prefix that the command spoke
@@ -328,7 +328,7 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
     //    after `start` wrote `server.json`, so the record already exists
-    //    when the user sees the line.
+    //    when the owner sees the line.
     // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a task
     //    of the event store, and print a line for each warning of the
     //    serving on stderr before its outcome. Only this step builds the
@@ -363,7 +363,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let o = RawPathOverrides {
         home: cli.home,
-        user_settings_file: cli.config,
+        owner_settings_file: cli.config,
     };
     let done = match cli.command {
         Command::Serve => serve(o),

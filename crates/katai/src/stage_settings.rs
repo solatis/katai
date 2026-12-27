@@ -28,7 +28,7 @@ pub enum SettingScope {
     WorkItem,
     WorkUnit,
     Repository,
-    User,
+    Owner,
 }
 
 impl fmt::Display for SettingScope {
@@ -37,7 +37,7 @@ impl fmt::Display for SettingScope {
             Self::WorkItem => "work item",
             Self::WorkUnit => "work unit",
             Self::Repository => "repository",
-            Self::User => "user",
+            Self::Owner => "owner",
         })
     }
 }
@@ -72,7 +72,7 @@ impl TextSerializable for FreeText {
     /// nothing is left.
     fn parse(text: &str) -> Option<Self> {
         // A text that YAML folds over several lines ends in a line end, which
-        // is no part of what the user wrote.
+        // is no part of what the owner wrote.
         let trimmed = text.trim();
         (!trimmed.is_empty()).then(|| Self(trimmed.to_owned()))
     }
@@ -258,14 +258,14 @@ pub struct SettingDefinition {
 }
 
 /// The key of a setting whose value has type `T`. Its name is the key of the
-/// setting in the settings file of a repository. The user's settings file and
+/// setting in the settings file of a repository. The owner's settings file and
 /// the header of a plan have words of their own for a setting.
 pub type SettingKey<T> = TypedKey<T, SettingDefinition>;
 
 // The settings, in the order of the stages document
 
-/// Returns the key of the model of a subagent's role, which only the user
-/// gives. `SubagentRole` says what each role does. The user's settings file
+/// Returns the key of the model of a subagent's role, which only the owner
+/// gives. `SubagentRole` says what each role does. The owner's settings file
 /// has a model of the role for each coding agent. The value of this setting is
 /// the model for the agent whose session calls.
 const fn role_model_key(name: &'static str) -> SettingKey<RoleModel> {
@@ -273,7 +273,7 @@ const fn role_model_key(name: &'static str) -> SettingKey<RoleModel> {
         name,
         SettingDefinition {
             value_description: "a model, or a model and an effort as in `opus high`",
-            allowed_scopes: &[SettingScope::User],
+            allowed_scopes: &[SettingScope::Owner],
             ask_policy: AskPolicy::AtSetup,
         },
     )
@@ -576,7 +576,7 @@ impl LayeredSettings {
         // of the range is the one that wins. Without its upper end the range
         // would go on to the next name.
         self.0
-            .range((name, SettingScope::WorkItem)..=(name, SettingScope::User))
+            .range((name, SettingScope::WorkItem)..=(name, SettingScope::Owner))
             .next()
             .map(|(_, v)| s.downcast(&**v))
     }
@@ -647,7 +647,7 @@ pub fn parse_setting_assignments(
 ) -> Result<LayeredSettings, SettingAssignmentError> {
     // These are the keys that a repository's settings file may hold. The
     // command refuses any other key as the file does, such as a model, which
-    // is a setting of the user.
+    // is a setting of the owner.
     let keys: Vec<_> = repository_setting_keys().collect();
     let mut settings = LayeredSettings::default();
     for found in find_keys_by_name(&keys, assignments) {

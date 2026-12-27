@@ -755,7 +755,7 @@ proptest! {
             let end = unfinished.next().unwrap_or_default();
             // Only the root log can be without a byte, because each drawn
             // unit's log starts its unit. Such a root log is not written,
-            // as at the first start of a user.
+            // as at the first start of an owner.
             if events.is_empty() && end.is_empty() {
                 return;
             }
@@ -1265,7 +1265,7 @@ fn a_start_fails_on_an_unreadable_root_log_a_newer_version_and_units_that_cannot
 #[test]
 fn a_first_start_makes_the_root_log_on_disk() {
     let tmp = TempDir::new().unwrap();
-    // The data folder is not there, as at the first start of a user.
+    // The data folder is not there, as at the first start of an owner.
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");

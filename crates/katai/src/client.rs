@@ -27,7 +27,7 @@ use crate::server::{
     REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, ServerRecord,
     SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse,
 };
-use crate::settings::{SettingsFileError, parse_user_settings, read_settings_file};
+use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 
 #[cfg(test)]
 mod tests;
@@ -420,7 +420,7 @@ fn discovery_result(
             address: record.map_or(address, |(at_record, _, _)| at_record),
         }),
         // A katai server answers here, so the line says whose it is, where
-        // the line of no server would send the user to a `katai serve` that
+        // the line of no server would send the owner to a `katai serve` that
         // cannot bind this address (ADR-7).
         (AddressStatus::WrongDataFolder(other_data_folder), _) => {
             Err(ClientError::WrongDataFolder {
@@ -460,13 +460,13 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
     //    where it is held we greet the address of the record, where there
     //    is one. A record stays after its server stops, so only a held lock
     //    says that its address may answer. A `katai serve` that starts
-    //    while this step holds the lock fails once, and the user runs it
+    //    while this step holds the lock fails once, and the owner runs it
     //    again.
     // 3. We decide from both steps together, because a held lock outranks
     //    some of what answered at the settings' address (ADR-7).
 
     // 1. greet the address of the settings
-    let settings = read_settings_file(f.user_settings_file(), parse_user_settings)
+    let settings = read_settings_file(f.owner_settings_file(), parse_owner_settings)
         .map_err(ClientError::SettingsFile)?;
     let c = http_client(t)?;
     let ours = canonical_or_given(f.data_folder());

@@ -1870,7 +1870,7 @@ fn stage_defects_panic() {
             Some(&mixed_conflict),
         ),
         (
-            "a text that asks for a setting which only the user may give",
+            "a text that asks for a setting which only the owner may give",
             BrokenStep::ToGated,
             Some(BrokenStep::AsksForModel),
             Some(&not_a_repository_setting),

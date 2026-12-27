@@ -6,7 +6,7 @@ use proptest::prelude::*;
 use std::fs;
 
 /// The settings of every git command that makes a scratch repository, so
-/// that it needs none of the user's. The last one lets git add a submodule
+/// that it needs none of the account's. The last one lets git add a submodule
 /// from a folder.
 const SCRATCH_SETTINGS: &[&str] = &[
     "-c",
@@ -52,7 +52,7 @@ fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
 }
 
 /// The origin of `main` and of the submodule of the layouts. The scheme and
-/// the host are made up, so that no rule in the user's own settings matches
+/// the host are made up, so that no rule in the account's own settings matches
 /// them.
 const ORIGIN: &str = "scratch://host.invalid/feed";
 /// The URL that git uses for `ORIGIN` in `main`, by a rule in its settings.

@@ -143,7 +143,7 @@ page.
 
 ## Consequences
 
-- A new layout is a change to the program and reaches a user with a
+- A new layout is a change to the program and reaches an owner with a
   release. A stage cannot ship one beside its texts.
 - The three scripts and the styles are tested in a browser by one test of
   CI ([0013](0013-ci-builds-tests-and-releases-the-binary.md)), and the

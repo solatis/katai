@@ -10,15 +10,15 @@ gets, and recorded each file it wrote in one manifest with a hash. It wrote
 a permission rule per path of a step script into Claude Code's settings,
 listed the settings that each agent still needed and asked once for the
 whole run, recorded each key it wrote, and took the keys back at an
-uninstall on the user's yes. Those decisions were the owner's (2026-11-30
+uninstall on the owner's yes. Those decisions were the owner's (2026-11-30
 to 2026-12-05), and they hold.
 
 What changes is what is installed. The steps are in a binary
 ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
 a session reaches it by one command
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)), the
-user starts a server
-([0007](0007-one-server-per-user-is-started-by-the-user.md)), and each agent
+owner starts a server
+([0007](0007-one-server-per-owner-is-started-by-the-owner.md)), and each agent
 needs what lets katai know and reach its sessions
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md),
 [0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
@@ -52,8 +52,8 @@ What an install writes:
 | The handover                     | the check of the handover plugin, and the offer to install it                                                                                                                                                                                                                                                                       | none                                                                                                                                                                           |
 
 An install writes no service of the operating system and starts no
-server. The user starts `katai serve`, and a service is left for later as
-a choice of the user (owner, 2026-12-08 and 2026-12-09). At its end the
+server. The owner starts `katai serve`, and a service is left for later as
+their choice (owner, 2026-12-08 and 2026-12-09). At its end the
 install prints that command.
 
 For Claude Code the install writes one plugin and checks another. katai's
@@ -85,16 +85,16 @@ decided it:
   unless `--force` is given.
 - An install writes what is missing or out of date and removes what the
   binary no longer holds. There is no upgrade command.
-- The settings that an agent still misses are listed in a user's words,
-  with one yes or no for the whole run. The manifest records each key that
+- The settings that an agent still misses are listed in plain words, with
+  one yes or no for the whole run. The manifest records each key that
   the install wrote, and an uninstall asks once whether to take them back.
-  A key that the user changed afterwards is the user's.
+  A key that the owner changed afterwards is theirs.
 - A settings file keeps its comments and the order of its keys.
 - The approval rule is written without a question, and it goes at an
   uninstall whatever the answer.
 - `--home <folder>` installs below a scratch folder and touches no real
   configuration.
-- On Windows `~` is the user's profile folder, and the installer writes
+- On Windows `~` is the account's profile folder, and the installer writes
   below it where each agent keeps its files there. Where that is for each
   agent was read and not run. CI tests the installer on Windows against a
   scratch home, and no agent is run there
@@ -102,7 +102,7 @@ decided it:
 - `katai install` restarts no server. Where a server of a lower version
   than its own runs, it says at its end that `katai serve` has to be
   started again
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
 
 ## Rejected alternatives
 
@@ -110,17 +110,17 @@ decided it:
   which is the usual way to bring a plugin to Claude Code. Rejected: the
   files in the agent and the binary would be two things with two versions,
   and a marketplace cannot write a subagent in each agent's form or a
-  setting. What a user gives up: katai's plugin is not installed and
-  updated with the agent's own command for marketplaces. It comes back with a user who expects to find katai in
+  setting. What an owner gives up: katai's plugin is not installed and
+  updated with the agent's own command for marketplaces. It comes back with an owner who expects to find katai in
   a marketplace, and the repository can then hold a marketplace file
   beside the installer.
 - The Python installer, kept beside the binary. Rejected by the owner, who
   picked one program for the scripts and the server, and with reason: a
-  user would need Python to install a binary.
+  they would need Python to install a binary.
 - One permission rule per command of katai. Rejected: the commands change
-  with the steps, and one rule on the program's name says what the user
+  with the steps, and one rule on the program's name says what the owner
   approves, which is katai.
-- Settings printed for the user to set by hand, and one question per
+- Settings printed for the owner to set by hand, and one question per
   setting. Both were rejected by the owner in the first katai.
 - An install that also downloads and updates the binary. Rejected: the
   package of each operating system does that
@@ -128,15 +128,15 @@ decided it:
 
 ## Consequences
 
-- A user installs twice: the binary by a package, and katai into each
-  agent by `katai install`. After an update of the binary the user starts
-  `katai serve` again and runs `katai install` again, and a command that
+- An owner installs twice: the binary by a package, and katai into each
+  agent by `katai install`. After an update of the binary they start
+  `katai serve` again and run `katai install` again, and a command that
   finds older files in its agent says so.
 - The rule `Bash(katai:*)` approves every command of katai in every
   session of Claude Code, also where no stage is open.
 - The plugin's module and hook run in every session of a Claude Code that loads
-  plugins from the user's skills folder, also in one that never uses
-  katai. That a plugin's folder in the user's skills folder is loaded with
+  plugins from the owner's skills folder, also in one that never uses
+  katai. That a plugin's folder in the owner's skills folder is loaded with
   its code was run on 2026-12-08 with Claude Code 2.1.334, in a session
   that a terminal started on the machine of the install. A session where
   the plugin is turned off, where an organisation's policy keeps it out,
@@ -146,7 +146,7 @@ decided it:
 - An install writes what the binary holds for the agents it names. An
   older binary may hold fewer files than a newer one, and the manifest
   lets the install of the newer one add the rest and remove nothing of
-  the user's.
+  the owner's.
 - A subagent's file names its role, and whether a session starts it with
   a fresh context and with the model that the session passes depends on
   settings of that agent which the install does not read (read). The
@@ -157,13 +157,13 @@ decided it:
   therefore runs `katai install` once more after the first katai is
   uninstalled ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - An install records no model of a subagent's role. The model is a setting
-  of the user, and `katai settings set` records it once it can write the
-  user's settings file
+  of the owner, and `katai settings set` records it once it can write the
+  owner's settings file
   ([0019](0019-a-setting-has-a-scope.md)).
 - Codex and any other agent that reads `~/.agents/skills/` see the same
   skills, as before.
 - The installer is Rust code with tests against scratch folders, and the
   one test that ran the old installer as a program is ported as a test that
   runs the binary.
-- A user without the handover plugin gets no handover, and a stage goes on
+- An owner without the handover plugin gets no handover, and a stage goes on
   in the same session.

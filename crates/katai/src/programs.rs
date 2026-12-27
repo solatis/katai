@@ -1,4 +1,4 @@
-//! Finds the programs of the user's machine that katai runs, and runs them
+//! Finds the programs of the owner's machine that katai runs, and runs them
 //! with a typed reason for a failure. `Git` is the one program so far.
 
 use std::env::{self, consts::EXE_SUFFIX};
@@ -202,7 +202,7 @@ fn is_executable(_: &Metadata) -> bool {
 }
 
 /// Says whether `p` is a file that is executable for someone. It does not say
-/// whether the user who runs katai may execute it.
+/// whether the account that runs katai may execute it.
 fn is_executable_file(p: &Path) -> bool {
     // A file that katai cannot examine is one that it cannot start, so an
     // error here only sends the search on to the next folder.
@@ -296,7 +296,7 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
 }
 
 /// How the environment of git differs from katai's own. The variables that
-/// pass settings, such as `GIT_CONFIG_COUNT`, stay, because a user can set
+/// pass settings, such as `GIT_CONFIG_COUNT`, stay, because an owner can set
 /// them on purpose.
 const GIT_VARIABLES: &[(&str, Option<&str>)] = &[
     // git fails where it would ask for a password on the terminal, because

@@ -52,7 +52,7 @@ fn calling_session(
             // because the agents write their ids in ASCII. katai trusts the
             // session variables and does not refuse such a value.
             let id = v?.into_string().ok()?;
-            // An empty value counts as not set, because a user clears a
+            // An empty value counts as not set, because an owner clears a
             // variable for one command with `VAR= cmd`, which leaves it set
             // and empty.
             (!id.is_empty()).then_some((a, id))

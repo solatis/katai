@@ -1,4 +1,4 @@
-# 0007. One server per user is started by the user, and listens where the settings say
+# 0007. One server per owner is started by the owner, and listens where the settings say
 
 Date: 2026-12-08
 
@@ -64,11 +64,11 @@ in the future, better add this role already" (owner, 2026-12-24).
 
 ## Decision
 
-One server per user serves every repository, unit and session of that user
+One server per owner serves every repository, unit and session of that owner
 (owner, 2026-12-08). It is the command `katai serve`.
 
-- **The user starts it** (owner, 2026-12-09). `katai serve` runs in the
-  foreground, in a terminal or under whatever the user runs their programs
+- **The owner starts it** (owner, 2026-12-09). `katai serve` runs in the
+  foreground, in a terminal or under whatever they run their programs
   with. Whoever started it stops it and starts it again, as with any
   program. No command of katai starts, stops or restarts a server.
 - **A command that finds no server of its data folder says why.** It
@@ -88,7 +88,7 @@ One server per user serves every repository, unit and session of that user
   by asking the server, and no lock.
 - **Where it listens is a setting.** Without settings the server listens on
   the loopback address, on port 5282, which is the simple case: the pages
-  open on the same machine. A user who wants more names the address to
+  open on the same machine. An owner who wants more names the address to
   bind, and the address that links are printed with:
 
   ```yaml
@@ -121,7 +121,7 @@ One server per user serves every repository, unit and session of that user
   2026-12-15) ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
   katai prescribes no proxy and no tunnel. A proxy in front of the loopback
   port, a bind to an address of a private network, and a tunnel are each
-  the user's own setup, and the overview names what each needs.
+  the owner's own setup, and the overview names what each needs.
 
 - **The settings are a file, and the web changes it too.** The owner
   asked for both: the settings lie in a file at one place, and "these
@@ -172,11 +172,11 @@ One server per user serves every repository, unit and session of that user
     because it knows no agent's models. An effort is a level of the scale of
     record [0005](0005-the-state-is-one-event-log-per-unit.md).
   - A role with an effort and no model is a parse error, because the effort
-    would run at a model that the user did not name.
+    would run at a model that the owner did not name.
   - A change of a role is a compare-and-set of its model and its effort
     together, because the two are one choice.
-  - The file holds only the keys that the user set. A default is never
-    written, so that a later default reaches every user who did not set
+  - The file holds only the keys that the owner set. A default is never
+    written, so that a later default reaches every owner who did not set
     the key, and a change can take a key out again (owner, 2026-12-11).
   - A list in the settings holds each entry once, and a name twice in
     `hosts` is a parse error. This is revisited when a list needs an entry
@@ -193,7 +193,7 @@ One server per user serves every repository, unit and session of that user
     the list of the file entry by entry and never puts a new list in its
     place, so a comment beside a name that stays or is changed is kept
     (owner, 2026-12-11).
-  - Only the user who owns the settings file can read and write it after
+  - Only the account that owns the settings file can read and write it after
     katai wrote it, where the system has a usual way for that (owner,
     2026-12-11).
 - **How a command finds the server.** It reads the address from the
@@ -205,14 +205,14 @@ One server per user serves every repository, unit and session of that user
   start. The command then asks the address that the server's record,
   `server.json`, names. The response names the data
   folder and the version of the server, so a command knows that the
-  listener is this user's katai, and no other program on that port.
+  listener is this owner's katai, and no other program on that port.
 - **What the server holds in memory.** The read model, which it builds from
   the logs of the data folder at its start, the open streams of pages and the
   waiting requests of sessions. Whatever has to outlive the server is a
   file of the data folder: an event in a log, or one of the files that
   the record of a unit's folder names
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
-- **It runs until the user stops it, or until a task of the event store
+- **It runs until the owner stops it, or until a task of the event store
   panics.** The event store is the logs with the tasks that write and read
   them, and the tasks that start the units, list them and give each call of a
   stage its turn. Such a panic stops the server as Ctrl-C does, and the server names
@@ -221,7 +221,7 @@ One server per user serves every repository, unit and session of that user
   does not end by itself while nothing is open, because the page that
   shows where each unit stands has to answer.
 - **A crash, or a restart of the machine.** Nothing starts the server until
-  the user does. An open page shows that it
+  the owner does. An open page shows that it
   lost the server, and connects again when one is there. The owner loses
   what they typed since the last save of their draft, which happens a second
   after each change. A session that waits for a reply keeps waiting,
@@ -231,7 +231,7 @@ One server per user serves every repository, unit and session of that user
   don't support self-updates (as of now). This may change in the future,
   but not a feature of the first version" (owner, 2026-12-09). It is the
   same on every system.
-  - After an update of the package the user stops `katai serve` and
+  - After an update of the package the owner stops `katai serve` and
     starts it again, where they run it, and runs `katai install` again
     ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
   - Until the restart the old server runs. Every command sends its katai
@@ -258,12 +258,12 @@ One server per user serves every repository, unit and session of that user
   settings file and an address of its own, through `--home <folder>` or
   its variable `KATAI_HOME` (owner, 2026-12-10). The data then lies in
   `<folder>/data/` and the settings in `<folder>/config.yaml`, so the
-  build's page of settings never writes the user's file. Where that file
+  build's page of settings never writes the owner's file. Where that file
   names an address other than the installed server's, the build never
   reaches that server. Without that file the build takes the default port
   5282, as the installed server does. `--config <file>` or `KATAI_CONFIG` names the settings
   file alone. An option beats its own variable, and `--home` also beats a
-  `KATAI_CONFIG` that the user's shell exports.
+  `KATAI_CONFIG` that the owner's shell exports.
 
 ## Rejected alternatives
 
@@ -277,7 +277,7 @@ One server per user serves every repository, unit and session of that user
   just the first command" (owner, 2026-12-08). They gave it up
   (2026-12-09). A server that a command starts has to outlive that
   command on three systems, two commands can start one at the same
-  moment, and a command has to wait until the server answers. A user of
+  moment, and a command has to wait until the server answers. An owner who uses
   Codex had to start the server by hand all the same, because a command
   in Codex's sandbox can start none, and whether a server that a command
   of Claude Code started outlives that Claude Code was never run. It also
@@ -298,7 +298,7 @@ One server per user serves every repository, unit and session of that user
 - `judge: sonnet` as a short form of a role with a model alone. Rejected by
   the session: a change would have to turn one form into the other.
 - A link that the write replaces by a plain file. Rejected by the owner
-  (2026-12-11): the user's dotfiles would stop following the settings.
+  (2026-12-11): their dotfiles would stop following the settings.
 - A write into the settings file itself. Rejected by the owner
   (2026-12-11): a crash or a full disk in the middle can leave half a
   file.
@@ -308,13 +308,13 @@ One server per user serves every repository, unit and session of that user
   (2026-12-11): an offset says which name is meant only against the list
   that the page read.
 - A `public_url` whose host must be listed in `hosts`. Rejected by the
-  owner (2026-12-11), because the user would write the name twice and the
+  owner (2026-12-11), because they would write the name twice and the
   example above would be refused.
-- A file of its own that tracks which values the user set. Rejected by the
+- A file of its own that tracks which values the owner set. Rejected by the
   owner's pick (2026-12-11), because the settings file already shows it.
 - The default written into the file at the first change. Rejected by the
-  owner's pick (2026-12-11), because a later default would not reach that
-  user.
+  owner's pick (2026-12-11), because a later default would not reach
+  them.
 - A digest of the whole file as the state that the page sends. Rejected by
   the owner's pick (2026-12-11), because it would refuse a change after
   any edit of the file, also of a comment.
@@ -322,7 +322,8 @@ One server per user serves every repository, unit and session of that user
   (2026-12-11), because an edit by name would not say which entry it
   means.
 - Wider permissions of the file after a write. Rejected by the owner's
-  pick (2026-12-11), because no reader other than the user needs the file.
+  pick (2026-12-11), because no reader other than the account that owns the
+  file needs it.
 - On macOS, the settings file in `~/Library/Application Support/katai`
   with the data in a subfolder `data/` of it, or in `~/.config/katai`.
   Rejected by the owner, who picked `~/Library/Preferences`, the folder
@@ -332,12 +333,12 @@ One server per user serves every repository, unit and session of that user
   below. Rejected by the owner: the installer already calls that folder
   `--home`, and a second word would name one idea twice.
 - An option that beats only its own variable. Rejected: `--home` with a
-  `KATAI_CONFIG` that the user's shell exports would read the user's
+  `KATAI_CONFIG` that the owner's shell exports would read their
   settings file and bind the installed server's address.
 - A service of the operating system that `katai install` writes, which was
   this record's first draft. Rejected by the owner for now: it is more to
   install and is there when nobody uses katai. It comes back as an option
-  that a user picks, in the idiom of each system, and is never forced.
+  that an owner picks, in the idiom of each system, and is never forced.
 - A fixed loopback port with a proxy as the way to another device.
   Rejected by the owner as the one way: the proxy is their own setup.
 - A server per review on a free port. Rejected by the owner: several
@@ -350,7 +351,7 @@ One server per user serves every repository, unit and session of that user
   its own, which was this record's form until a review of the design.
   Rejected: a command inside Codex's sandbox can ask a server to end and
   cannot start one, so the first command after an update would leave no
-  server, and a server that the user runs under a program of their own
+  server, and a server that the owner runs under a program of their own
   would be replaced by one that this program does not hold.
 - A server that replaces itself when a command of a higher version
   calls: it puts the new program in its own process and keeps its lock
@@ -398,7 +399,7 @@ One server per user serves every repository, unit and session of that user
   key that the older one does not know.
 - A known key with no value, such as `bind:` with nothing after it, reads
   as if the key were absent and is no mistake, and so does `server:` with
-  no value. A user's template starts that way, with every line under a
+  no value. An owner's template starts that way, with every line under a
   key commented out.
 - A mistake below `models` stops the server at its start and each command
   that looks for the server, because they read the same file.
@@ -411,8 +412,8 @@ One server per user serves every repository, unit and session of that user
   refused as a file with a value of the wrong kind.
 - A settings file that is a link that points at nothing is refused by the
   read and by the write, and is not taken for a missing file. The write
-  cannot know where the user wants the file, and a read that gave the
-  defaults would start the server on them without a word. So a user whose
+  cannot know where the owner wants the file, and a read that gave the
+  defaults would start the server on them without a word. So an owner whose
   dotfiles are not checked out yet cannot start the server, and no
   command that reads the settings runs.
 - Where the settings file has a second name by a hard link, a change
@@ -422,27 +423,27 @@ One server per user serves every repository, unit and session of that user
 - An editor that saves the settings file while katai changes it can lose
   its edit, because it takes no lock
   ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)).
-- The user starts `katai serve` once per login, in a terminal or under a
+- The owner starts `katai serve` once per login, in a terminal or under a
   program of their own, before the first command of a session. The
   overview and the README say so where they say how katai is installed.
   Until then every command of a session stops with its one line, and no
   page answers. The service that the owner left for later closes this.
 - While the server is down, nothing starts it: an open page waits for
   it, and so does the module of each session. A session that waits for a
-  reply goes on only after the user started the server and the owner sent
+  reply goes on only after the owner started the server and sent
   their reply.
-- After an update the old server runs until the user restarts it. The
+- After an update the old server runs until the owner restarts it. The
   commands work with it where it serves their API version, so what is new
-  in the server, such as a page, is not there until the restart. The user
+  in the server, such as a page, is not there until the restart. The owner
   learns of it only where the old server refuses a command, from that
   command's line. Where the old server does not know a command's request,
   that line says only that it answered 404. It does not tell the
-  user to restart the server. The owner left that out: "for now - we can assume the server and client always
+  owner to restart the server. The owner left that out: "for now - we can assume the server and client always
   are the exact same version" (2026-12-23). Where
   it does not serve their API version, every
   command of a session stops with the line that names the command's
   version, and the server's where its record names that address, which
-  tells the user to restart it, and the commands of an adapter stay
+  tells the owner to restart it, and the commands of an adapter stay
   silent, so no reply is pushed until the restart.
 - A restart drops the streams of the open pages and the waiting requests
   of the adapters, and each connects again.

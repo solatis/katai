@@ -1,4 +1,4 @@
-//! The user's settings file, as typed values: the keys of the server, and the
+//! The owner's settings file, as typed values: the keys of the server, and the
 //! model of each role of a subagent. A role is what a stage starts a subagent
 //! for, such as to judge a plan. The settings file of a repository is read and
 //! changed by this module too, with a parse of its own in the module
@@ -52,7 +52,7 @@ fn join_key_path(section: &str, name: &str) -> String {
 }
 
 /// What a subagent is started for. A stage starts each subagent for one of
-/// these roles, and the user picks the model of a role.
+/// these roles, and the owner picks the model of a role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SubagentRole {
     /// Finds and reads files.
@@ -138,9 +138,9 @@ fn agent_section(coding_agent: CodingAgent) -> String {
     join_key_path(MODELS_SECTION, coding_agent.as_str())
 }
 
-/// A key of the user's settings file that the program knows.
+/// A key of the owner's settings file that the program knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UserSettingsKey {
+pub enum OwnerSettingsKey {
     Bind,
     PublicUrl,
     Hosts,
@@ -152,11 +152,11 @@ pub enum UserSettingsKey {
     },
 }
 
-impl UserSettingsKey {
+impl OwnerSettingsKey {
     // The keys of the section `server`. The error of an unknown key lists
     // the keys in this order, and a conflict names its keys in the same
     // order.
-    const SERVER_KEYS: [UserSettingsKey; 3] = [Self::Bind, Self::PublicUrl, Self::Hosts];
+    const SERVER_KEYS: [OwnerSettingsKey; 3] = [Self::Bind, Self::PublicUrl, Self::Hosts];
 
     /// Returns the key's name inside its section, as `bind` or `judge`.
     fn name(self) -> &'static str {
@@ -269,10 +269,10 @@ impl UrlHosts {
     }
 }
 
-/// The user's settings as the file names them. A `bind` of `None` says that
+/// The owner's settings as the file names them. A `bind` of `None` says that
 /// the file names no address.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct UserSettings {
+pub struct OwnerSettings {
     /// The address that the server binds.
     pub bind: Option<SocketAddr>,
     pub public_url: Option<PublicUrl>,
@@ -281,7 +281,7 @@ pub struct UserSettings {
     pub role_models: BTreeMap<(CodingAgent, SubagentRole), RoleModel>,
 }
 
-impl UserSettings {
+impl OwnerSettings {
     /// Returns the address that the file names, or the default.
     pub fn bind_or_default(&self) -> SocketAddr {
         self.bind.unwrap_or(DEFAULT_BIND)
@@ -537,7 +537,7 @@ pub(crate) fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
         // A warning marks valid YAML, such as the word `yes`, which an
         // older YAML read as a boolean.
         .filter(|v| v.severity == Severity::Error);
-    // The user fixes the file from the top, so the first violation in the
+    // The owner fixes the file from the top, so the first violation in the
     // file is reported. One without a position counts as the first.
     if let Some(v) = violations.min_by_key(|v| v.text_range.map(|r| r.start)) {
         return Err(ParseError::NotYaml {
@@ -652,7 +652,7 @@ fn parse_section(
     known_keys: &[&str],
 ) -> Result<Option<Mapping>, ParseError> {
     // A section with every line under it commented out has no value, which
-    // is how a user's template starts.
+    // is how an owner's template starts.
     let Some(n) = value_of(parent, name) else {
         return Ok(None);
     };
@@ -710,7 +710,7 @@ pub(crate) fn parse_key<T>(
 }
 
 fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<SocketAddr>, ParseError> {
-    let key = UserSettingsKey::Bind;
+    let key = OwnerSettingsKey::Bind;
     parse_key(
         text,
         server,
@@ -724,7 +724,7 @@ fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<SocketAddr>, Pa
 }
 
 fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, ParseError> {
-    let key = UserSettingsKey::PublicUrl;
+    let key = OwnerSettingsKey::PublicUrl;
     let [first, second] = PUBLIC_URL_SCHEMES;
     parse_key(
         text,
@@ -740,7 +740,7 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
 /// value. Fails with `InvalidValue` where the value is no list, an entry is no
 /// host name, or an entry names the host of an earlier entry.
 fn parse_hosts_key(text: &str, server: &Mapping) -> Result<UrlHosts, ParseError> {
-    let key = UserSettingsKey::Hosts;
+    let key = OwnerSettingsKey::Hosts;
     let path = key.key_path();
     let expected = "a list of host names, each without a scheme, a port or a path";
     let Some(n) = value_of(server, key.name()) else {
@@ -789,7 +789,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
     match (model, effort) {
         (Some(model), effort) => Ok(Some(RoleModel { model, effort })),
         (None, None) => Ok(None),
-        // The file has an effort and does not say for which model. A user who
+        // The file has an effort and does not say for which model. An owner who
         // means the session's model writes `model: session`.
         (None, Some(_)) => Err(ParseError::MissingKey {
             key: model_path,
@@ -825,7 +825,7 @@ fn parse_role_models(
             continue;
         };
         for &role in SubagentRole::ALL {
-            let key = UserSettingsKey::RoleModel { coding_agent, role };
+            let key = OwnerSettingsKey::RoleModel { coding_agent, role };
             let path = key.key_path();
             let keys = parse_section(text, &roles, key.name(), &path, &[MODEL_KEY, EFFORT_KEY])?;
             let role_model = keys
@@ -842,38 +842,38 @@ fn parse_role_models(
 }
 
 /// Parses the settings from a parsed file. Fails with the first parse
-/// error, in the order that `parse_user_settings` gives.
-pub(crate) fn parse_user_settings_yaml(
+/// error, in the order that `parse_owner_settings` gives.
+pub(crate) fn parse_owner_settings_yaml(
     text: &str,
     f: &YamlFile,
-) -> Result<UserSettings, ParseError> {
+) -> Result<OwnerSettings, ParseError> {
     // Only the sections may stand at the top of the file. A `bind` there is
     // refused as an unknown key, because it would have no effect.
     let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
-        return Ok(UserSettings::default());
+        return Ok(OwnerSettings::default());
     };
-    let server_keys = UserSettingsKey::SERVER_KEYS.map(UserSettingsKey::name);
+    let server_keys = OwnerSettingsKey::SERVER_KEYS.map(OwnerSettingsKey::name);
     let section = parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)?;
     let server_settings = match section {
-        Some(server) => UserSettings {
+        Some(server) => OwnerSettings {
             bind: parse_bind_key(text, &server)?,
             public_url: parse_public_url_key(text, &server)?,
             hosts: parse_hosts_key(text, &server)?,
-            ..UserSettings::default()
+            ..OwnerSettings::default()
         },
-        None => UserSettings::default(),
+        None => OwnerSettings::default(),
     };
-    Ok(UserSettings {
+    Ok(OwnerSettings {
         role_models: parse_role_models(text, &root)?,
         ..server_settings
     })
 }
 
-/// Parses the text of the user's settings file. Fails with the first parse
+/// Parses the text of the owner's settings file. Fails with the first parse
 /// error of the text: one in the form of the file, then one in the keys of
 /// the server, then one in the models of the roles.
-pub fn parse_user_settings(text: &str) -> Result<UserSettings, ParseError> {
-    parse_user_settings_yaml(text, &parse_strict_yaml(text)?)
+pub fn parse_owner_settings(text: &str) -> Result<OwnerSettings, ParseError> {
+    parse_owner_settings_yaml(text, &parse_strict_yaml(text)?)
 }
 
 /// Returns the bytes of a settings file or a plan as text. Fails with
@@ -895,7 +895,7 @@ pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
 /// `PathUnresolved`.
 fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
     // 1. We walk from the file up to the first part that has an entry on
-    //    the disk. A user's whole settings folder can be a link into
+    //    the disk. An owner's whole settings folder can be a link into
     //    dotfiles that are not there yet, and the file then has no entry.
     // 2. We resolve that part, which fails for a link that points at
     //    nothing.
@@ -988,7 +988,7 @@ pub struct HostsChange {
 /// A role changes as a whole, because its model and its effort are one
 /// choice: a new model with the old effort is a pair that nobody chose.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct UserSettingsPatch {
+pub struct OwnerSettingsPatch {
     pub bind: Option<CompareAndSet<Option<SocketAddr>>>,
     pub public_url: Option<CompareAndSet<Option<PublicUrl>>>,
     pub hosts: Option<HostsChange>,
@@ -1037,24 +1037,24 @@ enum TextChangeError {
 
 /// Finds each key that `p` names whose value in `in_file` differs from the
 /// value that the caller expected.
-fn find_conflicting_keys(p: &UserSettingsPatch, in_file: &UserSettings) -> Vec<UserSettingsKey> {
+fn find_conflicting_keys(p: &OwnerSettingsPatch, in_file: &OwnerSettings) -> Vec<OwnerSettingsKey> {
     // Typed values are compared, so other quotes in the file, or capitals
     // in a host name, are no change.
     let differs_by_key = [
         (
-            UserSettingsKey::Bind,
+            OwnerSettingsKey::Bind,
             p.bind
                 .as_ref()
                 .is_some_and(|change| change.expected != in_file.bind),
         ),
         (
-            UserSettingsKey::PublicUrl,
+            OwnerSettingsKey::PublicUrl,
             p.public_url
                 .as_ref()
                 .is_some_and(|change| change.expected != in_file.public_url),
         ),
         (
-            UserSettingsKey::Hosts,
+            OwnerSettingsKey::Hosts,
             p.hosts
                 .as_ref()
                 .is_some_and(|h| h.expected != in_file.hosts),
@@ -1062,7 +1062,7 @@ fn find_conflicting_keys(p: &UserSettingsPatch, in_file: &UserSettings) -> Vec<U
     ];
     let role_differs = p.role_models.iter().map(|(&(coding_agent, role), change)| {
         (
-            UserSettingsKey::RoleModel { coding_agent, role },
+            OwnerSettingsKey::RoleModel { coding_agent, role },
             change.expected.as_ref() != in_file.role_models.get(&(coding_agent, role)),
         )
     });
@@ -1125,7 +1125,7 @@ fn adds_a_name(e: &HostEdit) -> bool {
 
 /// Applies the edits to the `hosts` key of the `server` section.
 fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
-    let key = UserSettingsKey::Hosts.name();
+    let key = OwnerSettingsKey::Hosts.name();
     // The clone is a second handle of the list in the file's tree.
     let existing = value_of(server, key).and_then(|n| n.as_sequence().cloned());
     // katai adds no `hosts` that names nothing. A list that the file has
@@ -1134,7 +1134,7 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
         return;
     }
     let made = || {
-        // A list in block style holds one name per line, as a user writes
+        // A list in block style holds one name per line, as an owner writes
         // it.
         server.set(key, Sequence::new_pending_block());
         server.get_sequence(key)
@@ -1152,7 +1152,7 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
 }
 
 /// Says whether the patch `p` puts a value into the section `server`.
-fn sets_a_server_key(p: &UserSettingsPatch) -> bool {
+fn sets_a_server_key(p: &OwnerSettingsPatch) -> bool {
     p.bind.as_ref().is_some_and(|k| k.new.is_some())
         || p.public_url.as_ref().is_some_and(|k| k.new.is_some())
         || p.hosts
@@ -1191,7 +1191,7 @@ fn ensure_section(parent: &Mapping, name: &str) -> Mapping {
 fn set_or_remove(m: &Mapping, name: &str, new: Option<String>) {
     match new {
         Some(value) => m.set(name, value),
-        // The file names only what the user set, so a key that goes back to
+        // The file names only what the owner set, so a key that goes back to
         // its default is taken out and not written with the default.
         None => {
             m.remove(name);
@@ -1208,7 +1208,7 @@ fn apply_new_value<T: PartialEq>(
     in_file: Option<&T>,
     as_text: impl Fn(&T) -> String,
 ) {
-    // Where the file already has the new value, its line stays as the user
+    // Where the file already has the new value, its line stays as the owner
     // wrote it, with its quotes. The removal of a key without a value, such
     // as `bind:`, leaves its line too.
     if new != in_file {
@@ -1218,7 +1218,7 @@ fn apply_new_value<T: PartialEq>(
 
 /// Applies the keys of the server that `p` names to the tree of the file,
 /// which reads as `in_file`.
-fn apply_server_change(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettings) {
+fn apply_server_change(f: &YamlFile, p: &OwnerSettingsPatch, in_file: &OwnerSettings) {
     // A change that sets nothing adds no empty `server` to the file.
     let server = if sets_a_server_key(p) {
         ensure_root_mapping(f, SERVER_SECTION).map(|root| ensure_section(&root, SERVER_SECTION))
@@ -1231,7 +1231,7 @@ fn apply_server_change(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettin
     if let Some(change) = &p.bind {
         apply_new_value(
             &server,
-            UserSettingsKey::Bind.name(),
+            OwnerSettingsKey::Bind.name(),
             change.new.as_ref(),
             in_file.bind.as_ref(),
             SocketAddr::to_string,
@@ -1240,7 +1240,7 @@ fn apply_server_change(f: &YamlFile, p: &UserSettingsPatch, in_file: &UserSettin
     if let Some(change) = &p.public_url {
         apply_new_value(
             &server,
-            UserSettingsKey::PublicUrl.name(),
+            OwnerSettingsKey::PublicUrl.name(),
             change.new.as_ref(),
             in_file.public_url.as_ref(),
             |u| u.as_str().to_owned(),
@@ -1304,14 +1304,14 @@ fn apply_role_change(
     );
 }
 
-/// Applies the patch `p` to the tree of the user's file, which reads as
+/// Applies the patch `p` to the tree of the owner's file, which reads as
 /// `in_file`. Fails with the keys that conflict, and then changes nothing
 /// (ADR-7).
-pub(crate) fn apply_user_settings_patch(
+pub(crate) fn apply_owner_settings_patch(
     f: &YamlFile,
-    p: &UserSettingsPatch,
-    in_file: &UserSettings,
-) -> Result<(), Vec<UserSettingsKey>> {
+    p: &OwnerSettingsPatch,
+    in_file: &OwnerSettings,
+) -> Result<(), Vec<OwnerSettingsKey>> {
     let keys = find_conflicting_keys(p, in_file);
     if !keys.is_empty() {
         return Err(keys);

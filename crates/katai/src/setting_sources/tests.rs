@@ -111,7 +111,7 @@ fn drawn_wrong_line() -> impl Strategy<Value = WrongLine> {
         })
     });
     let key = prop_oneof![
-        // These are the models, which only the user gives.
+        // These are the models, which only the owner gives.
         select(other_documented()).prop_map(|d| d.name.to_owned()),
         // The reader takes a key as text, so a word such as `null` is an
         // unknown key like any other.
@@ -298,7 +298,7 @@ struct Scratch {
     git: Git,
     main_checkout: MainCheckoutPath,
     repository_file: PathBuf,
-    user_file: PathBuf,
+    owner_file: PathBuf,
     plan_file: PathBuf,
 }
 
@@ -315,7 +315,7 @@ impl Scratch {
         fs::create_dir(&katai_folder).unwrap();
         Self {
             repository_file: katai_folder.join("config.yaml"),
-            user_file: tmp.path().join("config.yaml"),
+            owner_file: tmp.path().join("config.yaml"),
             plan_file: tmp.path().join("plan.md"),
             main_checkout,
             git,
@@ -328,7 +328,7 @@ impl Scratch {
     fn sources(&self) -> SettingSources<'_> {
         SettingSources {
             coding_agent: find_agent_by_name("claude-code"),
-            user_settings_file: &self.user_file,
+            owner_settings_file: &self.owner_file,
             main_checkout: &self.main_checkout,
             work_unit_settings: LayeredSettings::default(),
             plan_file: None,
@@ -397,7 +397,7 @@ fn a_lookup_finds_the_value_of_each_scope_the_models_of_the_calling_agent_and_an
 
     // The repository's file gives its values, and an edit of the file holds
     // at the next lookup. The first edit makes the file longer. The second
-    // keeps its length, as those of the plan and of the user's file below do.
+    // keeps its length, as those of the plan and of the owner's file below do.
     // A lookup that took a file for unchanged while its size is the same, or
     // that read it only up to its first length, would not find the new value.
     let of_repository = Some("of-the-repository");
@@ -436,9 +436,9 @@ fn a_lookup_finds_the_value_of_each_scope_the_models_of_the_calling_agent_and_an
     fs::write(&scratch.plan_file, plan_with_base("next")).unwrap();
     assert_found(with_unit_and_plan(), Some("next"), style, [None; 4]);
 
-    // The user's file gives the models of the calling agent, and none of
+    // The owner's file gives the models of the calling agent, and none of
     // those that it names for another agent.
-    let user_text = "\
+    let owner_text = "\
 models:
   claude-code:
     explore: {model: a}
@@ -448,7 +448,7 @@ models:
   codex:
     judge: {model: e}
 ";
-    fs::write(&scratch.user_file, user_text).unwrap();
+    fs::write(&scratch.owner_file, owner_text).unwrap();
     // `b low` is how `RoleModel::to_text` writes the model `b` with the
     // effort `low`.
     let models = [Some("a"), Some("b low"), Some("c"), Some("d")];
@@ -460,17 +460,17 @@ models:
     assert_found(of_codex, Some("next"), style, [None, None, Some("e"), None]);
 
     // An edit of one model holds at the next lookup too.
-    let edited = user_text.replace("model: c", "model: x");
-    fs::write(&scratch.user_file, edited).unwrap();
+    let edited = owner_text.replace("model: c", "model: x");
+    fs::write(&scratch.owner_file, edited).unwrap();
     let models = [Some("a"), Some("b low"), Some("x"), Some("d")];
     assert_found(with_unit_and_plan(), Some("next"), style, models);
 
     // Each source gives its values without the others. The plan needs no
-    // value of the unit, and an edit of the plan and of the user's file holds
+    // value of the unit, and an edit of the plan and of the owner's file holds
     // without one.
     assert_found(scratch.sources_with_plan(), Some("next"), style, models);
     fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
-    fs::write(&scratch.user_file, user_text).unwrap();
+    fs::write(&scratch.owner_file, owner_text).unwrap();
     let models = [Some("a"), Some("b low"), Some("c"), Some("d")];
     assert_found(scratch.sources_with_plan(), Some("main"), style, models);
 
@@ -480,7 +480,7 @@ models:
     assert_found(scratch.sources_with_plan(), Some("main"), style, models);
     // The merge style and the models need no plan.
     assert_found(scratch.sources(), None, style, models);
-    // The user's file alone gives the models, for a session of each agent.
+    // The owner's file alone gives the models, for a session of each agent.
     fs::remove_file(&scratch.repository_file).unwrap();
     assert_found(scratch.sources(), None, None, models);
     let of_codex = SettingSources {
@@ -526,7 +526,7 @@ fn faults_of(e: SettingsLoadError) -> (PathBuf, Vec<ParseError>) {
 #[derive(Clone, Copy)]
 enum WrongFile {
     Repository,
-    User,
+    Owner,
     Plan,
 }
 
@@ -590,8 +590,8 @@ fn wrong_rows() -> [WrongRow; 10] {
             vec![wrong_branch("base_branch", 2, "two words")],
         ),
         (
-            "an unknown key of the user's file",
-            WrongFile::User,
+            "an unknown key of the owner's file",
+            WrongFile::Owner,
             Some(b"server:\n  port: 1\n"),
             vec![unknown_key(
                 "server.port",
@@ -639,7 +639,7 @@ fn a_file_that_cannot_be_read_is_named() {
         fs::write(&scratch.plan_file, plan_with_base("main")).unwrap();
         let file = match wrong_file {
             WrongFile::Repository => &scratch.repository_file,
-            WrongFile::User => &scratch.user_file,
+            WrongFile::Owner => &scratch.owner_file,
             WrongFile::Plan => &scratch.plan_file,
         };
         match bytes {
@@ -650,7 +650,7 @@ fn a_file_that_cannot_be_read_is_named() {
         let error = load_layered_settings(scratch.sources_with_plan()).unwrap_err();
         let shown = error.to_string();
         assert_one_line_names(name, &shown, file);
-        // The error lists the keys that the file takes, so that the user can
+        // The error lists the keys that the file takes, so that the owner can
         // correct an unknown one.
         for e in &expected {
             if let ParseError::UnknownKey { known_keys, .. } = e {
@@ -682,7 +682,7 @@ fn a_file_that_cannot_be_read_is_named() {
 fn the_files_are_read_from_the_widest_scope_to_the_narrowest() {
     let scratch = Scratch::new();
     let files = [
-        &scratch.user_file,
+        &scratch.owner_file,
         &scratch.repository_file,
         &scratch.plan_file,
     ];

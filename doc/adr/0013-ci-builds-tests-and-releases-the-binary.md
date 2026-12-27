@@ -1,10 +1,10 @@
-# 0013. CI builds, tests and releases the binary, and a package per operating system brings it to a user
+# 0013. CI builds, tests and releases the binary, and a package per operating system brings it to an owner
 
 Date: 2026-12-08
 
 ## Context
 
-The first katai had no CI and no release. A user cloned the repository and
+The first katai had no CI and no release. An owner cloned the repository and
 ran the installer, and nothing was compiled. Its tests ran by hand, one
 command per folder of scripts.
 
@@ -41,7 +41,7 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
   - **A test of the server without a socket**: a request to the router, and
     the events of a scratch data folder after it. A list of events and
     the read model that they add up to is a test without a server.
-  - **A test of the binary**: the program run as a user runs it, against a
+  - **A test of the binary**: the program run as an owner runs it, against a
     scratch data folder and a scratch home, such as an install and a
     message from `katai message post` to the reply that
     `katai session next` prints.
@@ -104,7 +104,7 @@ binary for macOS on arm64 and on x86-64, for Linux on x86-64 and on
 arm64 and for Windows on x86-64, and publishes on GitHub Releases:
 
 - an archive per platform, with checksums,
-- a shell installer that fetches the archive of the user's platform,
+- a shell installer that fetches the archive of the owner's platform,
 - an installer for PowerShell that does the same on Windows,
 - a Homebrew formula in a tap of katai's own, and
 - a `.deb` and an `.rpm` for Linux.
@@ -112,20 +112,20 @@ arm64 and for Windows on x86-64, and publishes on GitHub Releases:
 The version is the one of the Cargo workspace, and `katai --version` prints
 it with the commit it was built from.
 
-A user installs the binary by one of these, and then runs `katai install`
+An owner installs the binary by one of these, and then runs `katai install`
 ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)). An
 update is the package's update and `katai install` again.
 
 ## Rejected alternatives
 
-- No release, with a build from a clone by each user. Rejected by the
-  owner. A user would need the Rust toolchain. A build from the worktree
-  serves the work on katai itself, and every user until the first release.
+- No release, with a build from a clone by each owner. Rejected by the
+  owner. An owner would need the Rust toolchain. A build from the worktree
+  serves the work on katai itself, and every owner until the first release.
 - An update command inside katai that replaces its own binary. Rejected: a
   package manager already does it, and a binary that a package installed
   must not be replaced behind the package's back.
 - A package for every Linux distribution's own repository. Rejected for
-  now: the release's files serve a user of any of them.
+  now: the release's files serve an owner of any of them.
 - Tests that run a coding agent in CI. Rejected for the reason above.
 - Browser tests written in TypeScript. Rejected by the owner's rule for
   the whole repository. The browser test is driven from a language that the
@@ -175,13 +175,13 @@ update is the package's update and `katai install` again.
   downloaded it. Homebrew and the shell installer fetch it without the mark
   that makes macOS ask, which was read and not run. Signing and
   notarization need a developer account of the publisher, and they come
-  with the first user whom macOS stops.
+  with the first owner whom macOS stops.
 - The tap is a second repository.
 - Every pull request has to pass on three systems, so a test of the data
   folder meets what differs between them at once: how a file is renamed
-  and locked, and where a user's folders lie
+  and locked, and where an account's folders lie
   ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md),
-  [0007](0007-one-server-per-user-is-started-by-the-user.md)).
+  [0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
 - **Windows is tested by CI alone**: "the only way we can/will run
   windows is through CI. Linux we could theoretically test through local
   docker, but probably also mostly through CI" (owner, 2026-12-09). CI
@@ -191,8 +191,8 @@ update is the package's update and `katai install` again.
 - No coding agent is run on Windows, because CI runs none. How each
   agent behaves there, such as where it names its session, how a reply
   reaches it and where it keeps its files, stays read and not run until
-  a user on Windows reports it.
+  an owner on Windows reports it.
 - A binary for Windows is not signed, and Windows may warn before it runs
   one that a browser downloaded (read, not run). A package of a package
-  manager of Windows, and a binary for Windows on arm64, come with a user
+  manager of Windows, and a binary for Windows on arm64, come with an owner
   who asks.

@@ -1,4 +1,4 @@
-//! Where katai keeps its files: the data folder and the user's settings file,
+//! Where katai keeps its files: the data folder and the owner's settings file,
 //! which lie where each system puts such files or below a home folder, the
 //! settings file of a repository, and the folder of a repository and of a
 //! unit.
@@ -23,9 +23,9 @@ mod tests;
 /// The name of katai's folder inside each base folder, which is the
 /// program's name.
 const KATAI_FOLDER: &str = "katai";
-/// The name of a settings file: the user's (ADR-7), in the user's base folder
-/// for settings and below a home, and a repository's (ADR-19), in its main
-/// checkout.
+/// The name of a settings file: the owner's (ADR-7), in the account's base
+/// folder for settings and below a home, and a repository's (ADR-19), in its
+/// main checkout.
 const SETTINGS_FILE: &str = "config.yaml";
 /// The name of katai's folder in a main checkout (ADR-19).
 const CHECKOUT_KATAI_FOLDER: &str = ".katai";
@@ -66,7 +66,7 @@ pub enum FileError {
     /// folder can be found.
     NoUserHomeFolder,
     SettingsInsideData {
-        user_settings_file: PathBuf,
+        owner_settings_file: PathBuf,
         data_folder: PathBuf,
     },
     PathNotUtf8 {
@@ -97,12 +97,12 @@ impl fmt::Display for FileError {
                 "the system names no home folder, so katai cannot find its folders; give --home or KATAI_HOME"
             ),
             Self::SettingsInsideData {
-                user_settings_file,
+                owner_settings_file,
                 data_folder,
             } => write!(
                 f,
                 "the settings file {} lies inside the data folder {}, which sessions may write",
-                user_settings_file.display(),
+                owner_settings_file.display(),
                 data_folder.display()
             ),
             Self::PathNotUtf8 { path } => {
@@ -165,19 +165,19 @@ fn io_error(doing: Operation, path: &Path) -> impl FnOnce(io::Error) -> FileErro
 #[derive(Debug)]
 pub struct RawPathOverrides {
     pub home: Option<PathBuf>,
-    pub user_settings_file: Option<PathBuf>,
+    pub owner_settings_file: Option<PathBuf>,
 }
 
-/// The home and the settings file that a user, or a build from a clone,
+/// The home and the settings file that an owner, or a build from a clone,
 /// named, each path non-empty and absolute. Only this module builds one, from
 /// `RawPathOverrides`.
 #[derive(Debug)]
 pub struct PathOverrides {
     /// The data moves below this folder into `data/`, and the settings file
-    /// to `config.yaml` beside it unless `user_settings_file` names one.
+    /// to `config.yaml` beside it unless `owner_settings_file` names one.
     home: Option<PathBuf>,
     /// The settings file, wherever the data lies.
-    user_settings_file: Option<PathBuf>,
+    owner_settings_file: Option<PathBuf>,
 }
 
 /// Drops an empty value, which is how a shell unsets a variable for one
@@ -186,7 +186,7 @@ fn without_empty(g: RawPathOverrides) -> RawPathOverrides {
     let non_empty = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
     RawPathOverrides {
         home: non_empty(g.home),
-        user_settings_file: non_empty(g.user_settings_file),
+        owner_settings_file: non_empty(g.owner_settings_file),
     }
 }
 
@@ -199,15 +199,15 @@ fn combine(options: RawPathOverrides, variables: RawPathOverrides) -> RawPathOve
     let o = without_empty(options);
     let v = without_empty(variables);
     // A build started with `--home` must not read the settings file that the
-    // user's shell exports, so `KATAI_CONFIG` counts only without `--home`.
+    // owner's shell exports, so `KATAI_CONFIG` counts only without `--home`.
     let settings_variable = if o.home.is_some() {
         None
     } else {
-        v.user_settings_file
+        v.owner_settings_file
     };
     RawPathOverrides {
         home: o.home.or(v.home),
-        user_settings_file: o.user_settings_file.or(settings_variable),
+        owner_settings_file: o.owner_settings_file.or(settings_variable),
     }
 }
 
@@ -227,7 +227,7 @@ pub fn path_overrides_from_options_and_variables(
 ) -> Result<PathOverrides, FileError> {
     let variables = RawPathOverrides {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
-        user_settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
+        owner_settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
     };
     let g = combine(options, variables);
     // A path that was not given stays unset, and a given one fails the call
@@ -235,11 +235,11 @@ pub fn path_overrides_from_options_and_variables(
     let absolute = |p: Option<PathBuf>| p.as_deref().map(make_absolute).transpose();
     Ok(PathOverrides {
         home: absolute(g.home)?,
-        user_settings_file: absolute(g.user_settings_file)?,
+        owner_settings_file: absolute(g.owner_settings_file)?,
     })
 }
 
-/// The two base folders of the user that katai's own folders go into.
+/// The two base folders of the account that katai's own folders go into.
 pub struct UserBaseFolders {
     /// `$XDG_DATA_HOME` on Linux, `~/Library/Application Support` on macOS
     /// and `%LOCALAPPDATA%` on Windows.
@@ -251,7 +251,7 @@ pub struct UserBaseFolders {
     pub settings_folder: PathBuf,
 }
 
-/// Asks the system for the user's base folders, or `None` where it
+/// Asks the system for the account's base folders, or `None` where it
 /// names no home folder.
 pub fn find_user_base_folders() -> Option<UserBaseFolders> {
     // `ProjectDirs` would add a `data` and a `config` level below `katai` on
@@ -265,11 +265,11 @@ pub fn find_user_base_folders() -> Option<UserBaseFolders> {
 /// katai's data folder and its settings file, which lies outside the data
 /// folder.
 /// Only `katai_paths` builds one, and `data_folder()` and
-/// `user_settings_file()` read it.
+/// `owner_settings_file()` read it.
 #[derive(Debug)]
 pub struct KataiPaths {
     data_folder: PathBuf,
-    user_settings_file: PathBuf,
+    owner_settings_file: PathBuf,
 }
 
 impl KataiPaths {
@@ -277,13 +277,13 @@ impl KataiPaths {
         &self.data_folder
     }
 
-    pub fn user_settings_file(&self) -> &PathBuf {
-        &self.user_settings_file
+    pub fn owner_settings_file(&self) -> &PathBuf {
+        &self.owner_settings_file
     }
 }
 
 /// Finds katai's data folder and settings file from the overrides and the
-/// user's base folders. Fails with `NoUserHomeFolder` where a path needs the
+/// account's base folders. Fails with `NoUserHomeFolder` where a path needs the
 /// base folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
 /// inside the data folder.
@@ -300,8 +300,8 @@ pub fn katai_paths(
         None => base_folders()?.data_folder.join(KATAI_FOLDER),
     };
     // A named settings file wins over the one of the home and the one in
-    // the user's base folder for settings.
-    let user_settings_file = match (&o.user_settings_file, &o.home) {
+    // the account's base folder for settings.
+    let owner_settings_file = match (&o.owner_settings_file, &o.home) {
         (Some(f), _) => f.clone(),
         (None, Some(h)) => h.join(SETTINGS_FILE),
         (None, None) => base_folders()?
@@ -313,18 +313,18 @@ pub fn katai_paths(
     // be one, and `--config` can name a file inside the data folder. The
     // check compares the texts of the paths and reads no disk. So it misses
     // a link into the data folder, and on Linux and macOS a `..`, which
-    // stays there in a given path that is made absolute. Only the user who
-    // names the path can cause that, and the user starts the server that
+    // stays there in a given path that is made absolute. Only the owner who
+    // names the path can cause that, and they start the server that
     // reads the settings (ADR-7).
-    if user_settings_file.starts_with(&data_folder) {
+    if owner_settings_file.starts_with(&data_folder) {
         return Err(FileError::SettingsInsideData {
-            user_settings_file,
+            owner_settings_file,
             data_folder,
         });
     }
     Ok(KataiPaths {
         data_folder,
-        user_settings_file,
+        owner_settings_file,
     })
 }
 
@@ -416,7 +416,7 @@ pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
             .filter(|n| !n.is_empty())
             .unwrap_or(ROOT_NAME);
     let d = Sha256::digest(c.0.as_bytes());
-    // The first three bytes give six hex characters. A person can type them
+    // The first three bytes give six hex characters. The owner can type them
     // into a search, and two repositories share them with a chance of one in
     // sixteen million (ADR-23).
     format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
@@ -424,8 +424,8 @@ pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
 
 /// Names a unit's folder by its number in at least four digits, as `0041`.
 pub fn work_unit_folder_name(n: u32) -> String {
-    // Four digits make the names sort as their numbers below 10000, so a
-    // person who lists `work_units/` sees the units in order.
+    // Four digits make the names sort as their numbers below 10000, so an
+    // owner who lists `work_units/` sees the units in order.
     format!("{n:04}")
 }
 

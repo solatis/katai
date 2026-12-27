@@ -133,7 +133,7 @@ switch at parity (owner, 2026-12-15).
 - **The names of the new katai stay after the switch.** The owner types
   `katai-setup`, `katai-start`, `katai-start-next`, `katai-plan`,
   `katai-build`, `katai-retrospective` and `katai-merge`, so that the
-  switch renames nothing that a user learned in between.
+  switch renames nothing that they learned in between.
 - **The binary before the switch** is built from the worktree at first, and
   comes from a release of the branch `master` once the release is set up
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).

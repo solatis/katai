@@ -42,8 +42,8 @@ assets, and the texts of the stages.
 | Code highlighting       | syntect, with classes in the HTML and its pure-Rust regex engine                       | Its grammars cover the common languages at 2 MB. A highlighter on tree-sitter cost 25 MB for 16 languages                                                                                                                                                          |
 | Assets                  | rust-embed                                                                             | A debug build reads the styles and the scripts from disk, and a release build holds them in the binary. The stage texts are templates and are compiled in every build                                                                                              |
 | Command line            | clap                                                                                   |                                                                                                                                                                                                                                                                    |
-| Settings files of Codex | toml_edit                                                                              | It keeps the comments and the order of a user's file                                                                                                                                                                                                               |
-| The settings of katai   | a YAML file, read and changed through yaml-edit                                        | The owner picked YAML. The crate keeps the comments of a user's file, which a test of the settings pins                                                                                                                                                            |
+| Settings files of Codex | toml_edit                                                                              | It keeps the comments and the order of an owner's file                                                                                                                                                                                                             |
+| The settings of katai   | a YAML file, read and changed through yaml-edit                                        | The owner picked YAML. The crate keeps the comments of an owner's file, which a test of the settings pins                                                                                                                                                          |
 
 The repository is a Cargo workspace. The document model, which is the
 parsing of a document, the placing of a comment and the typed reply, is a
@@ -60,7 +60,7 @@ server.
   the search path, because the entry could name a program that a repository
   holds.
 - A run has no time limit of katai's own (owner, 2026-12-26), because git
-  has limits of its own and can wait for the user, as for the touch of a
+  has limits of its own and can wait for the owner, as for the touch of a
   security key. A run lasts until git ended and each process that git
   started has closed its output.
 - A failed run keeps its reason. An exit keeps its status and its message.
@@ -105,7 +105,7 @@ server.
   a daemon running on purpose. On the other systems it puts git into a process
   group of its own, where git misses the Ctrl-C that ends katai.
 - A wait of katai's own that reads both outputs of git, so that a failed
-  read is an error with a line for the user. Rejected by the owner
+  read is an error with a line for the owner. Rejected by the owner
   (2026-12-27): it takes 31 lines and a thread, and only a broken system
   brings such a failure about.
 - The crate `which` for the search. Rejected by the session: on Windows it
@@ -117,7 +117,7 @@ server.
 - A change of the settings that is written without a read-back of the new
   text. Rejected by the session, because the YAML crate is young and a
   settings file that does not read would stop the server.
-- A changed value written with the quotes that the user wrote around it.
+- A changed value written with the quotes that the owner wrote around it.
   Rejected by the session, because the program would have to quote and
   escape a value itself, which the crate does.
 - An SDK for MCP. Rejected with MCP itself
@@ -125,9 +125,9 @@ server.
 
 ## Consequences
 
-- A user installs a binary for their platform, and nothing runs from a
+- An owner installs a binary for their platform, and nothing runs from a
   clone ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
-- A change to a stage text reaches a user with a new binary.
+- A change to a stage text reaches an owner with a new binary.
 - A clean build on a CI runner takes several times the 34 seconds, because
   a runner has 3 or 4 cores.
 - The versions of the crates are pinned and their licences and advisories
@@ -136,7 +136,7 @@ server.
 - The list of the usual install folders has to be kept up to date. An
   install of Git for Windows for one user, below `%LOCALAPPDATA%`, is found
   only through the search path.
-- A user whose only git lies behind a relative entry of the search path gets
+- An owner whose only git lies behind a relative entry of the search path gets
   the error that lists the folders.
 - With a short search path, git does not find a helper that lies in its own
   folder, such as `git-lfs`.
@@ -144,7 +144,7 @@ server.
   then counts as found, and each run fails with the text that names the
   missing tools.
 - A git that hangs, as in a folder of a drive that hangs, holds the command
-  until the user or the coding agent ends it.
+  until the owner or the coding agent ends it.
 - A command that waits for git in this way does not return at once, which
   requirement 8 of [the requirements](../requirements.md) asks of a command
   that a session runs. So far katai runs git only for short reads of the
@@ -152,7 +152,7 @@ server.
   settle this.
 - A process that git leaves running, such as a daemon, holds the command as
   long as it keeps git's output open.
-- A user who points git at a repository by `GIT_DIR` alone cannot use katai
+- An owner who points git at a repository by `GIT_DIR` alone cannot use katai
   there.
 - The first caller that has to tell a refusal by a sandbox or by the network
   apart adds a case to the error.
@@ -161,7 +161,7 @@ server.
   documentation and not run. The first work item that parses a document tests
   both.
 - katai's own settings are a YAML file, which the owner picked
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)), and the
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)), and the
   program reads it and changes it through one crate, yaml-edit, so that
   what the read accepts is what the write can change (owner, 2026-12-11).
 - The crate keeps the comments when a value changes, with a few exceptions,
@@ -172,8 +172,8 @@ server.
   strict check and refuses what it reports as an error.
 - It keeps the comments inside a list only while the list is edited entry
   by entry, so the host names change by single edits
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
-- A changed value loses the quotes that the user wrote around it, and a
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
+- A changed value loses the quotes that the owner wrote around it, and a
   key that is taken out takes the comment on its line with it.
 - The crate is young, so two things guard against a fault of a later
   version. Before the program writes a change, it reads the new text

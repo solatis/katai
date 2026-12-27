@@ -1,6 +1,6 @@
 //! `katai serve`: the start of the server, which takes the data folder's
 //! lock, reads the logs and binds the listener, and the serving on the
-//! listener until the user stops it or a task of the event store panics. One
+//! listener until the owner stops it or a task of the event store panics. One
 //! server serves one data folder (ADR-7, ADR-17).
 //!
 //! This file also has the router and the types of the requests and
@@ -42,8 +42,8 @@ use crate::read_model::{
 };
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
-    SettingsFileError, UrlHost, UserSettings, UserSettingsKey, host_and_port_of_url,
-    parse_url_host, parse_user_settings, read_settings_file,
+    OwnerSettings, OwnerSettingsKey, SettingsFileError, UrlHost, host_and_port_of_url,
+    parse_owner_settings, parse_url_host, read_settings_file,
 };
 use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
 
@@ -231,7 +231,7 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusResponse {
     /// The calling session as the server read it from the request. It shows the
-    /// user that the agent's name and session reached the server. An event of
+    /// owner that the agent's name and session reached the server. An event of
     /// the log calls this field `agent` too.
     pub(crate) agent: Option<AgentSession>,
 }
@@ -335,7 +335,7 @@ fn host_name_of_ip(ip: IpAddr) -> UrlHost {
 /// settings `s` after it bound `bound`: `localhost`, `127.0.0.1`, `[::1]`,
 /// the bound IP and each name of `hosts`, each on the bound port, and the
 /// host and port of `public_url` (ADR-15).
-fn allowed_hosts(s: &UserSettings, bound: SocketAddr) -> AllowedHosts {
+fn allowed_hosts(s: &OwnerSettings, bound: SocketAddr) -> AllowedHosts {
     // The text is a host name in lower case, so the parse cannot fail.
     let localhost = parse_url_host("localhost").expect("`localhost` is a host name");
     // The loopback addresses are those of the standard library, which the
@@ -427,8 +427,8 @@ enum HostRejection {
 impl fmt::Display for HostRejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (hosts, public_url) = (
-            UserSettingsKey::Hosts.key_path(),
-            UserSettingsKey::PublicUrl.key_path(),
+            OwnerSettingsKey::Hosts.key_path(),
+            OwnerSettingsKey::PublicUrl.key_path(),
         );
         match self {
             Self::NoHost => write!(
@@ -605,7 +605,7 @@ fn format_damaged_work_unit_warning(u: &WorkUnitKey, e: &LogError) -> String {
 }
 
 /// Returns one line for each thing that the read of the logs `l` in
-/// `data_folder` found and that the user should know, from its report `r`
+/// `data_folder` found and that the owner should know, from its report `r`
 /// and its damaged units: each log end that it truncated, each file that
 /// an event names and that is gone, each damaged unit and each unit's
 /// folder whose log starts no unit. A file that is gone has one line for
@@ -631,10 +631,10 @@ fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<Strin
         .collect()
 }
 
-/// Returns the URL that the server advertises for the user to open:
+/// Returns the URL that the server advertises for the owner to open:
 /// `public_url` where the settings set it, and else `http://` and the
 /// address the listener bound.
-fn advertised_url(s: &UserSettings, bound: SocketAddr) -> String {
+fn advertised_url(s: &OwnerSettings, bound: SocketAddr) -> String {
     match &s.public_url {
         Some(u) => u.as_str().to_owned(),
         None => format!("http://{bound}"),
@@ -690,7 +690,7 @@ pub fn start(f: &KataiPaths) -> Result<BoundServer, StartError> {
     //    which differs from the settings where they name port 0.
 
     // 1. read the settings
-    let s = read_settings_file(f.user_settings_file(), parse_user_settings)
+    let s = read_settings_file(f.owner_settings_file(), parse_owner_settings)
         .map_err(StartError::SettingsFile)?;
 
     // 2. take the lock
@@ -795,7 +795,7 @@ impl Error for ServeError {
 }
 
 /// What the serving ended with: a warning for each thing that the tasks of
-/// the event store left for the user, and the result of the stop.
+/// the event store left for the owner, and the result of the stop.
 #[derive(Debug)]
 pub struct ServeOutcome {
     pub warnings: Vec<String>,

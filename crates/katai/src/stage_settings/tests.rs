@@ -33,14 +33,14 @@ const EVERY_SCOPE: [SettingScope; 4] = [
     SettingScope::WorkItem,
     SettingScope::WorkUnit,
     SettingScope::Repository,
-    SettingScope::User,
+    SettingScope::Owner,
 ];
 
 /// Returns the documented setting of a role's model.
 const fn model(name: &'static str) -> DocumentedSetting {
     DocumentedSetting {
         name,
-        scopes: &[SettingScope::User],
+        scopes: &[SettingScope::Owner],
         ask_policy: AskPolicy::AtSetup,
         // `session` is the model of the calling session, and `none` is an
         // effort.
@@ -93,7 +93,7 @@ const fn skill(name: &'static str) -> DocumentedSetting {
     }
 }
 
-/// The table of the document, written out. A user's file depends on each name
+/// The table of the document, written out. An owner's file depends on each name
 /// and each word, so a change of one has to fail here.
 pub(crate) const DOCUMENTED: &[DocumentedSetting] = &[
     model("explore_model"),
@@ -172,7 +172,7 @@ fn scope_word(scope: SettingScope) -> &'static str {
         SettingScope::WorkItem => "work item",
         SettingScope::WorkUnit => "work unit",
         SettingScope::Repository => "repository",
-        SettingScope::User => "user",
+        SettingScope::Owner => "owner",
     }
 }
 
@@ -223,23 +223,23 @@ fn the_settings_are_those_of_the_stages_document() {
     // The insert of a typed value refuses a scope that the document does not
     // list too: one that is wider than those of its setting, and one that is
     // narrower.
-    let (repository, user) = (SettingScope::Repository, SettingScope::User);
+    let (repository, owner) = (SettingScope::Repository, SettingScope::Owner);
     let judge_model = JUDGE_MODEL.untyped_key();
     let mut values = LayeredSettings::default();
     values
         .insert(repository, &MERGE_STYLE, MergeStyle::Squash)
         .unwrap();
     values
-        .parse_and_insert(user, judge_model, "session")
+        .parse_and_insert(owner, judge_model, "session")
         .unwrap();
     // The values have no `==`, because their types are not known. The debug
     // text shows each value with its name and scope.
     let before = format!("{values:?}");
     let refused = [
         (
-            values.insert(user, &MERGE_STYLE, MergeStyle::Skill),
+            values.insert(owner, &MERGE_STYLE, MergeStyle::Skill),
             "merge_style",
-            user,
+            owner,
         ),
         (
             values.insert(SettingScope::WorkUnit, &MERGE_STYLE, MergeStyle::Skill),
@@ -295,7 +295,7 @@ proptest! {
             prop_assert_eq!(message.lines().count(), 1, "{}", &message);
             prop_assert!(message.contains(d.name), "{}", &message);
             prop_assert!(message.contains(scope_word(scope)), "{}", &message);
-            // The user picks one of the listed words, so the error has each.
+            // The owner picks one of the listed words, so the error has each.
             // The rest of `expected` is wording. The test takes it from the
             // program and does not write it out.
             let expected = describe_expected_value(s);
@@ -369,7 +369,7 @@ proptest! {
             model: parse_subagent_model(&model).expect("a drawn word is a model"),
             effort,
         };
-        check_reads_back(SettingScope::User, &TRACE_MODEL, &model, bare)?;
+        check_reads_back(SettingScope::Owner, &TRACE_MODEL, &model, bare)?;
         // Only free text may have whitespace around it, which is no part of
         // the value.
         let around = (around.0.as_str(), around.1.as_str());
@@ -518,7 +518,7 @@ fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
         // A name may hold dots, as the path of a model does, and characters
         // that would break the one line of the error.
         "[a-z.\n\t]{0,12}",
-        // These are the models, which only the user gives.
+        // These are the models, which only the owner gives.
         proptest::sample::select(other_documented()).prop_map(|d| d.name.to_owned()),
         Just("models.claude-code.judge.model".to_owned()),
     ]

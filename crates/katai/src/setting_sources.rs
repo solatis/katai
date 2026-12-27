@@ -1,6 +1,6 @@
 //! Where the values of each scope come from. A scope is where a setting holds,
 //! as `SettingScope` lists them. The values of a work item come from its plan,
-//! those of a repository and of the user from a settings file each (ADR-19),
+//! those of a repository and of the owner from a settings file each (ADR-19),
 //! and those of a unit are handed in. Nothing here keeps a value, so an edit
 //! of a file holds at the next lookup (ADR-7). The settings file of a
 //! repository is changed here too.
@@ -17,8 +17,8 @@ use crate::adapter::CodingAgent;
 use crate::files::{MainCheckoutPath, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    ChangeOutcome, ParseError, RoleModel, SettingsFileError, SubagentRole, UserSettings,
-    change_settings_file, parse_key, parse_root_mapping, parse_strict_yaml, parse_user_settings,
+    ChangeOutcome, OwnerSettings, ParseError, RoleModel, SettingsFileError, SubagentRole,
+    change_settings_file, parse_key, parse_owner_settings, parse_root_mapping, parse_strict_yaml,
     read_settings_file,
 };
 use crate::stage_settings::{
@@ -110,7 +110,7 @@ fn apply_repository_settings_to_yaml(
         };
         let old_value = in_file.value_as_text(SettingScope::Repository, key);
         // A value that the file already has keeps its line, with the quotes
-        // that the user wrote.
+        // that the owner wrote.
         if old_value.as_ref() != Some(&new_value) {
             // The settings of a repository stand at the top of the file, and
             // this makes the mapping there where the file has none.
@@ -163,17 +163,17 @@ fn model_setting(r: SubagentRole) -> &'static SettingKey<RoleModel> {
     }
 }
 
-/// Returns the settings of the user's scope for a session of `coding_agent`:
-/// the model of each role that the user's settings `s` name for it.
-fn user_scope_settings(s: &UserSettings, coding_agent: CodingAgent) -> LayeredSettings {
+/// Returns the settings of the owner's scope for a session of `coding_agent`:
+/// the model of each role that the owner's settings `s` name for it.
+fn owner_scope_settings(s: &OwnerSettings, coding_agent: CodingAgent) -> LayeredSettings {
     let mut settings = LayeredSettings::default();
     for &role in SubagentRole::ALL {
         // The models of the other agents are left out. A role that this agent
         // has no model for is missing, whatever another agent has.
         if let Some(model) = s.role_models.get(&(coding_agent, role)) {
             settings
-                .insert(SettingScope::User, model_setting(role), model.clone())
-                .expect("the user may give the model of a role");
+                .insert(SettingScope::Owner, model_setting(role), model.clone())
+                .expect("the owner may give the model of a role");
         }
     }
     settings
@@ -191,9 +191,9 @@ fn work_item_scope_settings(h: PlanHeader) -> LayeredSettings {
 
 /// Where the values of each scope come from for one lookup.
 pub struct SettingSources<'a> {
-    /// The agent of the calling session, whose models the user's scope gives.
+    /// The agent of the calling session, whose models the owner's scope gives.
     pub coding_agent: CodingAgent,
-    pub user_settings_file: &'a Path,
+    pub owner_settings_file: &'a Path,
     /// The main checkout of the session's folder. A linked worktree has no
     /// settings of its own, because a repository has one set (ADR-19).
     pub main_checkout: &'a MainCheckoutPath,
@@ -207,7 +207,7 @@ pub struct SettingSources<'a> {
 /// What failed while katai read the values of a scope.
 #[derive(Debug)]
 pub enum SettingsLoadError {
-    /// The user's or the repository's settings file.
+    /// The owner's or the repository's settings file.
     SettingsFile(SettingsFileError),
     Plan(PlanReadError),
 }
@@ -234,11 +234,11 @@ impl Error for SettingsLoadError {
 /// gives no value, and a missing plan is an error.
 ///
 /// Fails with the first file that the system does not read or whose content
-/// is wrong: the user's file comes first, then the repository's, then the
+/// is wrong: the owner's file comes first, then the repository's, then the
 /// plan. It hands no values on then, so that no lookup finds the value of a
 /// wider scope instead (ADR-19).
 pub fn load_layered_settings(s: SettingSources) -> Result<LayeredSettings, SettingsLoadError> {
-    let user = read_settings_file(s.user_settings_file, parse_user_settings)
+    let owner = read_settings_file(s.owner_settings_file, parse_owner_settings)
         .map_err(SettingsLoadError::SettingsFile)?;
     let repository =
         read_repository_settings(s.main_checkout).map_err(SettingsLoadError::SettingsFile)?;
@@ -250,7 +250,7 @@ pub fn load_layered_settings(s: SettingSources) -> Result<LayeredSettings, Setti
         .map_or_default(work_item_scope_settings);
     // Each of the four sets fills a scope of its own, so the order of the
     // merges decides nothing. The lookup picks the narrowest scope.
-    Ok(user_scope_settings(&user, s.coding_agent)
+    Ok(owner_scope_settings(&owner, s.coding_agent)
         .merge(repository)
         .merge(s.work_unit_settings)
         .merge(work_item))

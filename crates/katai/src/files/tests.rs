@@ -35,7 +35,7 @@ fn assert_katai_paths(name: &str, got: Result<KataiPaths, FileError>, expected: 
     match (got, expected) {
         (Ok(f), Expected::Paths(data, settings)) => {
             assert_eq!(f.data_folder(), &PathBuf::from(data), "{name}");
-            assert_eq!(f.user_settings_file(), &PathBuf::from(settings), "{name}");
+            assert_eq!(f.owner_settings_file(), &PathBuf::from(settings), "{name}");
         }
         (Err(FileError::NoUserHomeFolder), Expected::NoUserHomeFolder)
         | (Err(FileError::SettingsInsideData { .. }), Expected::SettingsInsideData) => {}
@@ -43,10 +43,10 @@ fn assert_katai_paths(name: &str, got: Result<KataiPaths, FileError>, expected: 
     }
 }
 
-fn raw_path_overrides(home: Option<&str>, user_settings_file: Option<&str>) -> RawPathOverrides {
+fn raw_path_overrides(home: Option<&str>, owner_settings_file: Option<&str>) -> RawPathOverrides {
     RawPathOverrides {
         home: home.map(PathBuf::from),
-        user_settings_file: user_settings_file.map(PathBuf::from),
+        owner_settings_file: owner_settings_file.map(PathBuf::from),
     }
 }
 
@@ -60,7 +60,7 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
     let nothing = || raw_path_overrides(None, None);
     let both_variables = || raw_path_overrides(Some("/vh"), Some("/vc"));
     // A row has its name, the paths of `--home` and `--config`, those of
-    // `KATAI_HOME` and `KATAI_CONFIG`, the user's base folders, and the
+    // `KATAI_HOME` and `KATAI_CONFIG`, the account's base folders, and the
     // expected data folder and settings file, or the refusal.
     let rows = [
         // An empty variable counts as unset, so these are also the paths
@@ -103,7 +103,7 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
             sys(),
             Expected::Paths("/vh/data", "/oc"),
         ),
-        // `--home` wins over `KATAI_CONFIG` too. The user's shell exports
+        // `--home` wins over `KATAI_CONFIG` too. The owner's shell exports
         // `KATAI_CONFIG`, and a build from a clone must not read that file.
         (
             "--home with both variables",
@@ -174,7 +174,7 @@ fn the_paths_come_from_the_options_then_the_variables_then_the_system_or_are_ref
         // on what `combine` returned.
         let o = PathOverrides {
             home: combined.home,
-            user_settings_file: combined.user_settings_file,
+            owner_settings_file: combined.owner_settings_file,
         };
         assert_katai_paths(name, katai_paths(&o, base_folders.as_ref()), &expected);
     }

@@ -67,9 +67,9 @@ outside tool] do" (owner, 2026-12-23).
   needs it.
 - Another project that is cloned to a known path takes over the units of
   that path.
-- A user who works only in linked worktrees of a bare clone cannot use
+- An owner who works only in linked worktrees of a bare clone cannot use
   katai. To support that layout, it has to be decided which path names such
-  a repository, because it has no main checkout. A user who sets
+  a repository, because it has no main checkout. An owner who sets
   `safe.bareRepository=explicit` sees git's own refusal in place of katai's
   line.
 - A repository whose git folder was split off to a folder named `.git` gets

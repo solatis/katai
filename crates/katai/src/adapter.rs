@@ -10,13 +10,13 @@ mod codex;
 /// What katai knows of one coding agent.
 pub trait Adapter {
     /// Returns the agent's name in an event, as `claude-code`. It is also the
-    /// agent's key below `models` in the user's settings file, so another
+    /// agent's key below `models` in the owner's settings file, so another
     /// name would make a file that has the key fail to read.
     fn name(&self) -> &'static str;
 
     /// Returns the variable that holds the session's id in each shell
     /// command of the agent. In a subagent's command it holds the id of the
-    /// main session, the one that the user started and that started the
+    /// main session, the one that the owner started and that started the
     /// subagent.
     fn session_variable(&self) -> &'static str;
 }

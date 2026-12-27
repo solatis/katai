@@ -26,13 +26,13 @@ which only the seed read, or it was asked again and kept nowhere:
 
 - **A setting has a scope, and where two scopes give a value the narrower
   one wins**: the work item, then the unit, then the repository, then the
-  user (owner, 2026-12-18).
+  owner (owner, 2026-12-18).
 - **A value of the wrong type, or at a scope that the setting may not have,
   is an error that names the setting and the scope.** The value is checked
   before any lookup, and no wider scope is asked in its place.
-- **Each scope has its place.** The user's settings are in the user's
+- **Each scope has its place.** The owner's settings are in their
   settings file
-  ([0007](0007-one-server-per-user-is-started-by-the-user.md)), the
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)), the
   repository's in `.katai/config.yaml` of its main checkout, the unit's in
   `brief.md`, and the work item's in the header of its plan.
 - **The settings file of a repository is YAML** (owner, 2026-12-20 for the
@@ -54,8 +54,8 @@ which only the seed read, or it was asked again and kept nowhere:
     one repository each have their own: "I could have two checkouts of the
     same repo with different [katai] settings" (owner, 2026-12-25).
   - The file follows the rules that record
-    [0007](0007-one-server-per-user-is-started-by-the-user.md) gives for the
-    user's file. An unknown key (owner, 2026-12-24) or an invalid value
+    [0007](0007-one-server-per-owner-is-started-by-the-owner.md) gives for the
+    owner's file. An unknown key (owner, 2026-12-24) or an invalid value
     refuses the whole file, with an error that names the file and the line. A
     missing file, or a key without a value, gives no value.
   - The local note is prose for the agent, and the program looks nothing up
@@ -77,7 +77,7 @@ which only the seed read, or it was asked again and kept nowhere:
 - **One command sets every setting**, `katai settings set <key>=<value>...`,
   and a session does not edit the file: "We need commands to edit the yaml
   file, but the agent edits the AGENTS.md itself" (owner, 2026-12-25). Each
-  key belongs to one file: no setting may stand in both the user's file and
+  key belongs to one file: no setting may stand in both the owner's file and
   that of a repository.
   - A key is the path of the setting in its file, with a dot between the
     levels. A setting of the repository has one level, as `merge_style`, and
@@ -91,7 +91,7 @@ which only the seed read, or it was asked again and kept nowhere:
   - It replaces the value that is there and prints the old one beside the
     new one (owner, 2026-12-25). A change from a page is refused where the
     file no longer has the value that the page showed
-    ([0007](0007-one-server-per-user-is-started-by-the-user.md)). The command
+    ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). The command
     has no such check, because the owner just gave the new answer.
   - The file is changed under its lock and written whole
     ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)), and
@@ -116,7 +116,7 @@ which only the seed read, or it was asked again and kept nowhere:
 - **The answer to a missing setting is kept for the repository**, also where
   it names the skill that does a step in katai's place, such as the merge
   (owner, 2026-12-25, "Always the repository"), so no later unit asks again.
-  A model is kept in the user's file. A question about one unit, such as its base branch or which of two
+  A model is kept in the owner's file. A question about one unit, such as its base branch or which of two
   skills the owner's words name, is no missing setting, and its answer holds
   for that unit.
 - **The merge style, who checks a pull request, where the tickets are and
@@ -125,10 +125,10 @@ which only the seed read, or it was asked again and kept nowhere:
 - **The base is a setting of the repository** that a unit or a work item
   may give a value of its own, and every stage that needs it reads it.
 - **A unit merges into one branch, its base** (owner, 2026-12-24). A
-  cherry-pick to another branch is an instruction of the user to the agent,
+  cherry-pick to another branch is an instruction of the owner to the agent,
   which katai neither keeps nor checks.
 - **The model of each role of a subagent, with its optional effort, is a
-  setting of the user**, and only `setup` asks for it (owner, 2026-12-27).
+  setting of the owner**, and only `setup` asks for it (owner, 2026-12-27).
 - **Who outside the repository uses a public piece of the code is a setting
   of the repository.**
 - **No setting says which rule wins where a rule of the repository and one of
@@ -196,7 +196,7 @@ which only the seed read, or it was asked again and kept nowhere:
   server. Rejected by the session that planned the command: the write fails
   in the sandbox of an agent that allows no write outside its folder.
 - **The model of a role asked by the first seed.** Rejected by the owner
-  with the design (owner, 2026-12-18): it is a fact about the user.
+  with the design (owner, 2026-12-18): it is a fact about them.
 - **The model of a role asked by the installer too.** The first stage would
   start without that question. Rejected by the owner (owner, 2026-12-27):
   `setup` already asks for every other setting that a stage needs at its start.
@@ -224,7 +224,7 @@ which only the seed read, or it was asked again and kept nowhere:
   the later ones too, until it is set again.
 - A missing setting costs the session one more call, and each step that can
   ask for one declares the transition back to itself.
-- The command refuses the models until it can write them into the user's
+- The command refuses the models until it can write them into the owner's
   file.
 - No command takes a key out of a file or adds a paragraph to a text, and a
   wrong setting is taken out by hand. The first stage that needs one of the
@@ -247,7 +247,7 @@ which only the seed read, or it was asked again and kept nowhere:
   `setup` hid has to say so, or to add it with `git add --force`.
 - A comment on a line of its own between a key and its value goes with the
   old value.
-- After a set, only the user who runs the server can read the file on Linux
+- After a set, only the account that runs the server can read the file on Linux
   and macOS, as every file that katai writes. Another account that shares
   the checkout cannot.
 - An edit of the file on a branch holds once the main checkout has it.
