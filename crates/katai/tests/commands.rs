@@ -175,7 +175,8 @@ fn start_server(home: &Path) -> (RunningServer, String) {
 fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reaches_the_server() {
     // One home sees a status before any server, a server that starts in it
     // although the variables name another home, a second server that is
-    // refused, statuses with and without a session, and a mistyped command.
+    // refused, a status that finds the home by the variables, statuses with
+    // and without a session, and a mistyped command.
 
     let home = a_home();
     // Before any server ran, `katai status` fails with its one line
@@ -232,6 +233,24 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
         )
     };
     assert_eq!(String::from_utf8_lossy(&reached.stdout), expected("none"));
+
+    // Without `--home`, `KATAI_HOME` names the home, so the command reaches
+    // the same server. A command that took `KATAI_CONFIG` for it, and the
+    // other way round, would read the home, a folder, as its settings file and
+    // fail. One that passed over `KATAI_HOME` would look for a server in the
+    // data folder of the user, on Windows that of the user who runs the tests,
+    // where `katai status` writes nothing.
+    let by_variables = katai_of_user(&user_home_beside(home.path()))
+        .env("KATAI_HOME", home.path())
+        .env("KATAI_CONFIG", &other_settings)
+        .arg("status")
+        .output()
+        .unwrap();
+    assert_eq!(by_variables.status.code(), Some(0), "{by_variables:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&by_variables.stdout),
+        expected("none")
+    );
 
     // In a session, `katai status` prints that session as the server
     // received it. The id holds a tab, which a header carries and the line
