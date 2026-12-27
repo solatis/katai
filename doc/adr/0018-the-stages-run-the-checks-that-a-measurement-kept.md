@@ -35,17 +35,20 @@ contract or scope.
 ## Decision
 
 - **The session closes each row of a reader's saved answer with one
-  line**: `applied <sha>`, `fixed <sha>`, `declined: <reason>` or
+  line**: `applied <sha>`, `fixed <sha>`, `ticket`, `declined: <reason>` or
   `question`. One line may close many rows that close alike (owner,
   2026-12-18). `applied` says that a commit made the change that the row
   asks for, and `fixed` that a commit repaired the defect that the row
-  shows.
+  shows. `ticket` says that the defect is listed for the owner as a ticket to
+  create.
 - **No row closes without a trace**, because 11 of the cold reader's 13
   real findings came from rows that read as minor.
 - **"Outside the change" is no reason to decline a row.** A defect on a line
-  that the change does not touch becomes a cleanup or a ticket
-  ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)). The
-  code audit of a plan and of a change asks for such defects too.
+  that the change does not touch becomes a cleanup or a ticket, or the row is
+  declined for another reason, such as that the owner took the defect out of
+  the list ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)).
+  The code audit of a plan and of a change also reports such defects in the
+  files that it reads for its task.
 - **These checks run**, at the steps that the stages document gives
   ([stages.md](../stages.md), "The contract of each stage"):
 

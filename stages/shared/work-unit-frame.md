@@ -8,5 +8,5 @@ commands do, because katai never guesses the unit.
 
 - A work item is a piece of the unit that can merge on its own. It has one
   branch, one pull request and one plan.
-- A ticket is the tracker's entry for a work item, such as a GitHub issue. A
+- A ticket is an entry in the repository's tracker, such as a GitHub issue. A
   work item has one ticket, or none where the repository uses no tracker.

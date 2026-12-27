@@ -6,10 +6,14 @@ Date: 2026-12-27
 
 A session that works on a unit reads existing code, comments, documents and
 tickets, and some of them are wrong: a comment that the code contradicts, a
-name that says something else than its thing, two copies of one function.
-The first katai held a change to the lines that it touches. A finding on any
-other line was declined as "outside the change", and a poor name in existing
-code was a sentence in a report. The next unit met the same defect again.
+name that does not say what the thing is or does, two copies of one function.
+
+The first katai held code and tests to the lines that a change adds or
+rewrites, and in a repository that other people work in also comments and
+documents. A finding on any other line was declined as "outside the change",
+and a poor name in existing code was a sentence in a report. A repair of
+existing files ran only when the owner asked for it, and it changed comments
+and documents but no code. So the next unit could meet the same defect again.
 
 The owner asked for the opposite: the workflow "needs to ensure it always
 leaves the codebase in a better shape than it previously was", and "needs to
@@ -25,53 +29,63 @@ proposed changes. These can be things like renames, small refactorings, etc."
   2026-12-27). Such a repair is a cleanup. The defect was there before the
   unit, and the unit's own work can be done without the cleanup. It is one
   of these:
-  - a comment, a document or a row of an index that is false or missing;
-  - a name that says something else than its thing, or a second name for a
-    thing that has one;
+  - a comment or a document that is false or missing, also a line in the
+    `AGENTS.md` that lists the files of a folder;
+  - a name that does not say what the thing is or does, or a second name for
+    a thing that already has one: "it is ok to change other names, beyond the
+    current scope, if it helps you make the current code quality better"
+    (owner, 2026-12-25);
   - code that nothing reaches, or that repeats other code;
   - a function that has to be split or simplified before a reader can follow
     it;
-  - a small error in what the program does, where it is certain what is right;
-  - a ticket or a milestone whose text is no longer true.
-- **Each cleanup names its evidence**, such as the line that contradicts the
-  comment. A matter of taste is no defect, and neither is a name or a form
-  that the owner or a rule of the repository settled.
-- **A session does not search for defects.** It takes those that it meets in
-  the files that the unit reads or changes and in the documents that describe
-  them.
+  - a small error in what the program does, where it is certain what is
+    right.
 - **A cleanup is small**: one commit holds it, there is one right way to do
   it, and nobody outside the repository has to change anything. A larger
-  defect gets a ticket of its own. The owner asked of such a defect: "We want
-  to file an issue for this and tackle it soon I assume?" (owner,
-  2026-12-27). Where the repository has no tracker, the report of the stage
-  names the defect.
+  defect becomes a ticket. Of one defect that a report had called a change of
+  the design, the owner asked: "We want to file an issue for this and tackle
+  it soon I assume?" (owner, 2026-12-27).
+- **A ticket or a milestone whose text is no longer true is corrected too.**
+  That is no cleanup, because no commit holds it.
+- **Each entry names its evidence**, such as the line that contradicts the
+  comment. These are no defects: a matter of taste, a name or a form that the
+  owner or a rule of the repository settled, a mechanism that works, and a
+  weakness that nobody meets.
+- **A session does not search for defects.** It takes those that it meets in
+  the files that it reads for the work. The code audit of a plan and of a
+  change reports those in the files that it reads for its task. A defect that
+  the session knows to occur in several places is repaired in all of them.
 - **The owner confirms the cleanups with the plans.** The plan review lists
   each one with its place, what is wrong and what changes, and each ticket
   that katai would create or correct. An approval confirms the list, and a
   remark takes an entry out. No cleanup is a question of its own.
 - **Each cleanup is a commit of its own** that holds nothing else, so that a
-  reviewer can read it apart from the work and it can be taken back alone. A
-  cleanup in a file that a work item changes comes first in that work item.
-  All others form one work item, which lands first, so that the rest of the
-  unit builds on the clean code. A ticket is created or corrected after the
-  approval, at the plan's `report`.
-- **A defect that the build finds is cleaned up too**, in a commit after
-  those of the plan. The review of the pull request lists it before the diff,
-  and the owner may have it taken out. In a repository that is `shared`, the
-  build does this only in files that the pull request changes already, and
-  proposes a ticket for any other defect, because a colleague reviews the pull
-  request against its ticket.
+  reviewer can read it apart from the work and it can be taken back alone. It
+  comes first in the first work item, in landing order, that changes one of
+  its files. The cleanups in files that no work item changes form one work
+  item, which lands first, so that the rest of the unit builds on the clean
+  code.
+- **A small defect that the build finds is cleaned up too**, in a commit
+  after those of the plan. That is no deviation from the plan, so the build
+  does not ask before the commit. The review of the pull request lists it
+  before the diff, and the owner may have it taken out. A larger defect is
+  listed there as a ticket to create. In a repository that belongs to someone
+  else, the build cleans up only files that the pull request changes already,
+  because a colleague reviews the pull request against its ticket, and any
+  other defect is listed as a ticket to create.
+- **Tickets are created and corrected after the approval**, at the `report`
+  of the stage whose review listed them. Where no ticket can be created, the
+  message of `report` names the defect.
+- **No defect that a stage noted is dropped in silence.** Each ends as a
+  commit, as a ticket, as a line in the message of `report`, or as an entry
+  that the owner took out. Such an entry stays in the list with that mark, so
+  that no later step repairs it after all.
 - **A row of a check is never declined because its line lies outside the
-  change.** It becomes a cleanup or a ticket, or it is declined on another
-  ground. The code audit of a plan and of a change also asks what is wrong
-  beside the change.
-- **No defect that a stage noted is dropped in silence.** The brief holds
-  those of the seed, each plan holds those of its work item, and the review
-  of a pull request holds those of the build. Each ends as a commit, as a
-  ticket, or as an entry that the owner took out.
+  change.** It becomes a cleanup or a ticket, or it is declined for another
+  reason.
 
-A piece of code that the unit's work replaces is no cleanup. Its end is part
-of the work.
+Removing code that the unit's work replaces is no cleanup. It is part of the
+work.
 
 ## Rejected alternatives
 
@@ -102,4 +116,6 @@ Each was rejected by the session that wrote this record.
   cleanups take longer than the work is the evidence to narrow "near its
   work".
 - A cleanup of a name changes lines that another open branch may change too,
-  so that branch gets a conflict when it is put on top.
+  so a rebase of that branch can meet a conflict.
+- The ticket of a larger defect gets no milestone. In a repository that plans
+  by milestones, the seed finds it only after the owner gave it one.

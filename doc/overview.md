@@ -18,7 +18,7 @@ its merge. `architecture.md` says how the program does it, and
   katai serves Claude Code and Codex.
 - **A work item** is a piece of a unit that can merge on its own: one
   branch, one pull request, one plan.
-- **A ticket** is the entry of a work item in the tracker, such as a GitHub
+- **A ticket** is an entry in the repository's tracker, such as a GitHub
   issue. A work item has one ticket or none.
 - **A unit** is the numbered container of one piece of work and its
   conversation. It holds the messages, the owner's replies, the event log and
@@ -75,13 +75,15 @@ katai is one program, `katai`.
 5. **The plan stage writes a plan per work item**, has each plan attacked and
    audited, and posts the plans for review. The review also lists the small
    defects that katai found near the work and wants to repair with it, such
-   as a false comment or a misleading name. The owner approves on the web,
-   or remarks on single passages and proposals and asks for changes.
+   as a false comment or a misleading name, and each larger one for which it
+   would create a ticket. The owner approves on the web, or remarks on single
+   passages and proposals and asks for changes.
 6. **The build writes the code** of each work item on its branch, opens a
    pull request, and shows one review of it as one message. The review
    first says how the change works by following one input through the new
-   code, and then shows the diff. The owner approves it once, with comments
-   on any line.
+   code. It then lists each small repair and each ticket that the plans did
+   not show, and ends with the diff. The owner approves it once, with
+   comments on any line.
 7. **The retrospective records** the lessons of the unit, from the owner's
    remarks on its reviews.
 8. **The merge lands** each pull request of the unit. Where a check fails
