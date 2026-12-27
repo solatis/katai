@@ -270,12 +270,14 @@ names in record
   stage's module holds what is the stage's own: its definition and its
   conditions.
 - **A stage hands its unit to the next stage by the one shared step
-  `handover`.** The step has the session write each fact that a later stage
-  needs into the file of the unit where that stage reads it, so that the fact
-  is there after a clear too, and where the agent has no handover. The
-  handover note for the next session points to these files, and adds what was
-  said with the owner that the next session needs to talk with them. The step
-  then starts the next stage with
+  `handover`.** Each fact that a later stage needs stands in the file of the
+  unit where that stage reads it, so that the fact is there after a clear too,
+  and where the agent has no handover. The step that learns the fact writes
+  it, and `handover` has the session check that none is missing. The handover
+  note for the next session points to these files and says where the talk with
+  the owner stands. After a withdrawn approval it also says what failed and
+  why, as above, which a session without the note finds out again by itself.
+  The step then starts the next stage with
   `katai step <next stage> start --work-unit <work-unit>`, in a fresh session where
   the session has the handover and else in the same one. The unit
   comes along with the handover, which is a clear, and a session that the

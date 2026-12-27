@@ -118,8 +118,8 @@ switch at parity (owner, 2026-12-15).
   branches and pull requests. The second is the settings of each agent
   that both need, such as the network access of Codex's sandbox, which the
   first katai's installer wrote and recorded as its own. Each keeps its
-  own local note of a repository, the facts of the repository's workflow
-  that `setup` writes. The first katai keeps it in `.katai/AGENTS.md` of
+  own local note of a repository, the facts of the repository's workflow. The
+  first katai keeps it in `.katai/AGENTS.md` of
   the main checkout, and the new one keeps it in its data folder. The new
   katai starts with no note and never reads the first one's: "no (forced)
   backwards compatibility" (owner, 2026-12-10). The folder `.katai/` of the
