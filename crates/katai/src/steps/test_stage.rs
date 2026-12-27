@@ -1,6 +1,7 @@
 //! Two stages for the tests: the test stage, and a plain stage with one step.
 //! The plain stage that is named `setup` stands in the place of `setup` for the
-//! test stage.
+//! test stage, so a call of the test stage also carries the step at which that
+//! one starts.
 //!
 //! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
@@ -42,14 +43,40 @@ use crate::word_enum::WordEnum;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlainStage<const IS_SETUP: bool>;
 
-/// The steps of `PlainStage`. Its list of steps lacks `Unlisted`, so a start
-/// at that step finds a defect. Only a test makes that case, so the binary does
-/// not hold it.
+/// The steps of `PlainStage`. A run starts at one of them and stays there. Only
+/// a test makes `NotBuilt` and `Unlisted`, so the binary does not hold them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlainStep {
     Only,
+    /// A step whose texts are not built, so a start at it is refused.
+    #[cfg(test)]
+    NotBuilt,
+    /// A step that the stage's list of steps lacks, so a start at it finds a
+    /// defect.
     #[cfg(test)]
     Unlisted,
+}
+
+/// Returns the definition of a step of `PlainStage` that is built.
+fn plain_definition<const IS_SETUP: bool>(
+    name: &'static str,
+) -> StepDefinition<PlainStage<IS_SETUP>> {
+    StepDefinition {
+        name,
+        title: "The only step",
+        params: &[],
+        texts: StepTexts::Built {
+            own: |cx| vec![format!("The session has {:?}.", cx.capabilities)],
+            shared_rules: &[],
+        },
+        transitions: vec![StepTransition {
+            label: "the settings are recorded",
+            to: Destination::DeferredStart,
+            options: &[],
+            values: |_| Some(RunState::default()),
+        }],
+        guard: None,
+    }
 }
 
 impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
@@ -59,7 +86,11 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = if IS_SETUP { "setup" } else { "later" };
-    const STEPS: &'static [PlainStep] = &[PlainStep::Only];
+    const STEPS: &'static [PlainStep] = &[
+        PlainStep::Only,
+        #[cfg(test)]
+        PlainStep::NotBuilt,
+    ];
     const STARTS_WORK_UNIT: bool = IS_SETUP;
     const START_PARAMS: &'static [Parameter] = &[];
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
@@ -73,25 +104,16 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     };
 
     fn step_definition(s: PlainStep) -> StepDefinition<Self> {
-        StepDefinition {
-            name: match s {
-                PlainStep::Only => "only",
-                #[cfg(test)]
-                PlainStep::Unlisted => "unlisted",
+        match s {
+            PlainStep::Only => plain_definition("only"),
+            #[cfg(test)]
+            PlainStep::NotBuilt => StepDefinition {
+                texts: StepTexts::NotBuilt,
+                transitions: Vec::new(),
+                ..plain_definition("not-built")
             },
-            title: "The only step",
-            params: &[],
-            texts: StepTexts::Built {
-                own: |cx| vec![format!("The session has {:?}.", cx.capabilities)],
-                shared_rules: &[],
-            },
-            transitions: vec![StepTransition {
-                label: "the settings are recorded",
-                to: Destination::DeferredStart,
-                options: &[],
-                values: |_| Some(RunState::default()),
-            }],
-            guard: None,
+            #[cfg(test)]
+            PlainStep::Unlisted => plain_definition("unlisted"),
         }
     }
 
