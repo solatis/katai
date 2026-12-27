@@ -4,33 +4,12 @@
 //! step that it gets. `format_step` says which calls print it. The functions
 //! return the text, and the command that a session runs writes it out.
 
-use std::fmt;
-
 use askama::Template;
 
 use super::{
     CallError, Need, NextCommand, NextCommandOption, OptionValue, RecordedStepError, Refusal,
     StageDefinition, StepContent, format_shell_option, render_text, target_name,
 };
-
-/// Whose the repository is, which the frame tells the session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ownership {
-    /// It belongs to the owner.
-    Own,
-    /// It belongs to someone else, and other people work on its files.
-    Shared,
-}
-
-/// Prints the word that the frame uses and explains.
-impl fmt::Display for Ownership {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Own => "own",
-            Self::Shared => "shared",
-        })
-    }
-}
 
 /// The values of the part of the frame that every stage shares, which the
 /// caller read for the run. The type is the template of that part.
@@ -44,7 +23,6 @@ pub struct FrameValues<'a> {
     /// that of the repository's folder in the data folder, such as
     /// `feed-518cce`.
     pub repository_full_name: &'a str,
-    pub ownership: Ownership,
 }
 
 /// The part of the frame on the unit, the numbered container of the work that

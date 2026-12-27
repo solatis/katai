@@ -22,10 +22,7 @@ Change a form only where it stands outside quotes. Text in quotes is a value
 that katai filled in, so `--selection '<first|second>'` stays as it is.
 
 The checkout is `{{ checkout }}`. The repository is
-`{{ repository_full_name }}`, and it is `{{ ownership }}`: `own` means that it
-belongs to the owner, and `shared` means that it belongs to someone else and
-that other people work on its files too. Where the difference matters, the
-step says what to do.
+`{{ repository_full_name }}`.
 
 ## The owner
 

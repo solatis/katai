@@ -9,7 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use clap::Parser as _;
 use proptest::prelude::*;
 
-use super::format::{FrameValues, Ownership, format_call_error, format_refusal, format_step};
+use super::format::{FrameValues, format_call_error, format_refusal, format_step};
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
     NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
@@ -1136,7 +1136,6 @@ proptest! {
     fn the_frame_stands_above_the_title_in_its_order(
         s in built_step(),
         work_unit_number in proptest::option::of(any::<u32>()),
-        ownership in proptest::sample::select(vec![Ownership::Own, Ownership::Shared]),
         // No text of the stages has a word of this form.
         checkout in "/zq[0-9]{6}",
         repository_full_name in "zq[0-9]{6}/zq[0-9]{6}",
@@ -1150,23 +1149,14 @@ proptest! {
         let frame = FrameValues {
             checkout: &checkout,
             repository_full_name: &repository_full_name,
-            ownership,
         };
         let framed = format_step(&content, work_unit_number, Some(&frame));
         let bare = format_step(&content, work_unit_number, None);
 
-        // The text explains both words of the ownership, so it always holds
-        // them. Only the sentence on this repository has the word before a
-        // colon.
-        let ownership_part = match ownership {
-            Ownership::Own => "is `own`:",
-            Ownership::Shared => "is `shared`:",
-        };
         let title = format!("# test: {}\n", content.title);
         let mut parts = vec![
             format!("`{checkout}`"),
             format!("`{repository_full_name}`"),
-            ownership_part.to_owned(),
         ];
         // The part on the unit names the number twice: in the sentence that says
         // which unit the run works on, and in the option to pass.

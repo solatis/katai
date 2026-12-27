@@ -134,7 +134,6 @@ fn a_start<S: StageDefinition>(
         working_folder: resolved_path_of(FOLDER),
         checkout: resolved_path_of(CHECKOUT),
         repository_full_name: FULL_NAME.to_owned(),
-        ownership: Ownership::Own,
         at: a_time(),
     }
 }
@@ -160,10 +159,9 @@ fn a_step_call(
 /// What a start sends beside its unit and its session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sent {
-    /// No option and no capability, for a repository that belongs to the owner.
+    /// No option and no capability.
     Least,
-    /// An option where the stage takes one, and a capability, for a repository
-    /// that belongs to someone else.
+    /// An option where the stage takes one, and a capability.
     More,
 }
 
@@ -172,13 +170,6 @@ impl Sent {
         match self {
             Self::Least => BTreeSet::new(),
             Self::More => [Capability::Handover].into_iter().collect(),
-        }
-    }
-
-    fn ownership(self) -> Ownership {
-        match self {
-            Self::Least => Ownership::Own,
-            Self::More => Ownership::Shared,
         }
     }
 
@@ -193,11 +184,10 @@ impl Sent {
             .collect()
     }
 
-    /// Returns the start `c` with the capabilities and the ownership.
+    /// Returns the start `c` with the capabilities.
     fn put_into<S: StageDefinition>(self, c: StageCall<S>) -> StageCall<S> {
         StageCall {
             capabilities: self.capabilities(),
-            ownership: self.ownership(),
             ..c
         }
     }
@@ -223,7 +213,6 @@ fn printed_step<S: StageDefinition>(
     let frame = FrameValues {
         checkout: CHECKOUT,
         repository_full_name: FULL_NAME,
-        ownership: sent.ownership(),
     };
     format_step(&step_content(s, &cx), Some(number), Some(&frame))
 }

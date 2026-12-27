@@ -35,9 +35,7 @@ use crate::files::{
 use crate::log::{EventFile, EventOrigin};
 use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::slug::Slug;
-use crate::steps::format::{
-    FrameValues, Ownership, format_call_error, format_refusal, format_step,
-};
+use crate::steps::format::{FrameValues, format_call_error, format_refusal, format_step};
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, CurrentStep, NextCommand,
     NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
@@ -83,7 +81,6 @@ pub struct StageCall<S: StageDefinition> {
     pub checkout: ResolvedPath,
     /// The repository as GitHub names it, for the frame.
     pub repository_full_name: String,
-    pub ownership: Ownership,
     pub at: Timestamp,
 }
 
@@ -355,7 +352,6 @@ fn frame_values<S: StageDefinition>(c: &StageCall<S>) -> FrameValues<'_> {
     FrameValues {
         checkout: c.checkout.as_str(),
         repository_full_name: &c.repository_full_name,
-        ownership: c.ownership,
     }
 }
 
