@@ -43,6 +43,13 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   (owner, 2026-12-25). The build then writes `<work-item>-review.md`, shows no
   review and gives the work item the status `reviewed`. The message of `report`
   names what the plan did not show, such as a cleanup or a ticket to create.
+- **Another reviewer is asked only after the owner's approval** (owner,
+  2026-12-27). The pull request opens as a draft, so that its checks run. The
+  build's `report` marks it as ready and asks the reviewer that the settings
+  name. What that reviewer writes then arrives in the merge. The session that
+  wrote this down chose what follows there: a request for changes stops the
+  pull request, a plain comment is shown to the owner, and a change that the
+  owner takes over goes the way of a failed check.
 - **A restack takes no approval back.** A work item above a changed one
   gets a new head, stays `reviewed`, and has its CI run again. The rules of
   the host of the pull requests decide whether a new head needs a new
@@ -59,9 +66,16 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 - **A review of every pull request, with no way around it**, and **no review
   for a pull request that katai takes for a mechanical one**. Rejected by the
   owner (owner, 2026-12-27), who decides case by case.
+- **The other reviewer asked when the pull request opens**, as in the first
+  katai, or **at the moment that a setting names**. Rejected by the owner
+  (owner, 2026-12-27). Both reviews would run at the same time and the merge
+  would wait less, but the reviewer would read code that the owner's remarks
+  still change.
 
 ## Consequences
 
+- The merge waits for the other reviewer, who starts only once the owner is
+  done with every pull request of the unit.
 - The one review costs rework in 2 of the 13 units of the first katai that
   had both messages. In those 2, the owner sent the explanation back more
   than once, and under one review each such round shows the chapters of

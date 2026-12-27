@@ -61,6 +61,14 @@ which only the seed read, or it was asked again and kept nowhere:
   - The local note is prose for the agent, and the program looks nothing up
     in it.
 
+- **`setup` hides the folder `.katai/` from git in the exclude file of the
+  clone**, `.git/info/exclude`: "exclude works best, but can ask the user to
+  use .gitignore instead" (owner, 2026-11-30). Nothing of katai then shows in
+  `git status` or reaches a repository that others share. `setup` asks nothing
+  about it. Its message says what it did, and that a line in `.gitignore` or a
+  checked-in settings file is there for the asking. Where the repository
+  ignores the folder already, `setup` adds nothing. Where a file of the folder
+  is checked in, it hides only the lock files, `.katai/*.lock`.
 - **A file is read again at each lookup**, so an edit by hand holds at once
   (owner, 2026-12-24).
 - **One command sets every setting**, `katai settings set <key>=<value>...`,
@@ -123,7 +131,11 @@ which only the seed read, or it was asked again and kept nowhere:
 - **No setting says which rule wins where a rule of the repository and one of
   katai's standards differ.** The repository's rule always does: "If a
   project's explicit rules conflict with katai's default rules, the project
-  rules win" (owner, 2026-12-27).
+  rules win" (owner, 2026-12-27). The instructions that the owner gave their
+  agent for every repository stand between the two: they win over a default of
+  katai, and a rule of the repository wins over them. The owner did not decide
+  this place. The session that wrote it down chose it, because a rule of the
+  repository also binds the others who work there.
 - The table of the settings, with the type, the scopes, where each is
   asked and who reads it, is in the stages document
   ([stages.md](../stages.md), "Settings").
@@ -228,9 +240,8 @@ which only the seed read, or it was asked again and kept nowhere:
 - The command changes only a file that reads without an error. A file with an
   unknown key or an invalid value is repaired by hand first, also where the
   call would replace that value.
-- The lock file `.katai/config.yaml.lock` lies in the checkout. `git status`
-  shows it where the repository does not ignore `.katai/`, and katai writes
-  no ignore file.
+- An owner who wants to check in the settings file of a repository whose folder
+  `setup` hid has to say so, or to add it with `git add --force`.
 - A comment on a line of its own between a key and its value goes with the
   old value.
 - After a set, only the user who runs the server can read the file on Linux

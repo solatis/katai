@@ -83,7 +83,8 @@ proposed changes. These can be things like renames, small refactorings, etc."
   projects equally and be equally eager to fix issues" (owner, 2026-12-27). It
   does not ask or guess whose a repository is. Only a rule that the repository
   states or its local note can narrow what a unit cleans up there, such as to
-  the files that the pull request changes already.
+  the files that the pull request changes already. A small defect that such a
+  rule keeps out is listed as a ticket to create.
 - **The ticket of a larger defect is created after the approval**, and a
   ticket or a milestone whose text is no longer true is corrected then too, at
   the `report` of the stage whose review listed it. Where no ticket can be
@@ -139,5 +140,5 @@ names the owner.
   work".
 - A cleanup of a name changes lines that another open branch may change too,
   so a rebase of that branch can meet a conflict.
-- The ticket of a larger defect gets no milestone. In a repository that plans
-  by milestones, the seed finds it only after the owner gave it one.
+- A ticket that the review shows with no milestone is found by the seed only
+  after the owner gave it one, in a repository that plans by milestones.
