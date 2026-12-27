@@ -757,8 +757,9 @@ proptest! {
 }
 
 /// Returns the event that starts a run of `setup` which another stage led to,
-/// with the parts of its line that `lines_of_a_run` gives. The start of a run
-/// there has no `deferred_start`, so only this line shows the names in it.
+/// with the same two parts of its line as `lines_of_a_run`. No event of
+/// `lines_of_a_run` has a `deferred_start`, so only this line shows how its
+/// fields are named in the log.
 fn line_of_a_run_of_setup() -> (Event, &'static str, &'static str) {
     let started = RunStarted {
         stage: "setup".to_owned(),
