@@ -40,7 +40,7 @@ type Later = PlainStage<false>;
 
 /// Returns what the test stage reads of a repository whose unit has the work
 /// items `work_items`.
-fn repo_state(work_items: &[&str]) -> RepoState {
+pub(crate) fn repo_state(work_items: &[&str]) -> RepoState {
     RepoState {
         work_items: work_items.iter().map(|i| Slug::parse(i).unwrap()).collect(),
         selection: None,
@@ -328,7 +328,7 @@ enum GivenStatuses {
 
 /// Records once more the step that the last run of the unit `u` is at, as
 /// `change` returns it.
-async fn append_changed_step(
+pub(crate) async fn append_changed_step(
     store: &EventStore,
     u: &WorkUnitKey,
     change: impl FnOnce(StepInvoked) -> StepInvoked,

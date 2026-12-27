@@ -2,15 +2,35 @@
 //! servers, real sockets on the loopback address and real files.
 
 use super::*;
+use crate::event::tests::resolved_path_of;
+use crate::event::{
+    EventKind, RunStarted, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
+    WorkUnitFinished, WorkUnitLog,
+};
+use crate::event_store::EventStore;
+use crate::event_store::messages::join_all_tasks;
+use crate::event_store::tests::started;
+use crate::files::{WorkUnitKey, repository_folder_name, resolve_folder, work_unit_log_path};
+use crate::log::tests::origin_at_a_fixed_time;
+use crate::read_model::tests::{CASES_ON_DISK, a_changed_line, write_log};
 use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
+use crate::slug::drawn_slug;
+use crate::stage_calls::tests::{a_start, append_changed_step, repo_state};
+use crate::stage_calls::{StageCall, call_stage};
+use crate::status_lines;
+use crate::steps::StageDefinition as _;
+use crate::steps::test_stage::TestStage;
 use proptest::prelude::*;
 use std::any::Any;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread;
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
 
 /// How long a command of the tests waits for each response: long enough
 /// for a server of the tests, and short, because a row with a listener that
@@ -771,6 +791,213 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
         }
     }
     serving.stop_cleanly();
+}
+
+/// What the test of the units makes of one unit.
+#[derive(Clone, Debug)]
+enum DrawnWorkUnit {
+    /// A run of the test stage at its first step, with work items in landing
+    /// order. Beside each work item is the line that the status prints for it.
+    AtStep(Vec<(WorkItem, String)>),
+    BeforeFirstStep,
+    /// A unit without a run, as a message outside a stage leaves it.
+    NoRun,
+    Archived,
+    Finished,
+    /// The log has a line that no katai reads.
+    Damaged,
+}
+
+/// Draws work items with different slugs in any order, each with or without a
+/// ticket and a status. A ticket can hold a line feed.
+fn drawn_work_items() -> impl Strategy<Value = Vec<(WorkItem, String)>> {
+    let status = prop::sample::select(vec![
+        (None, "no status"),
+        (Some(WorkItemStatus::Draft), "draft"),
+        (Some(WorkItemStatus::Approved), "approved"),
+        (Some(WorkItemStatus::Reviewed), "reviewed"),
+        (Some(WorkItemStatus::Merged), "merged"),
+    ]);
+    let ticket = prop::option::of("#[0-9]{1,3}(\n[a-z]{1,3})?");
+    prop::collection::btree_map(drawn_slug(), (ticket, status), 0..4)
+        .prop_map(|drawn| {
+            drawn
+                .into_iter()
+                .map(|(slug, (ticket, (status, word)))| {
+                    let line = match &ticket {
+                        None => format!("  {slug}: {word}\n"),
+                        Some(t) => format!("  {slug} {}: {word}\n", t.replace('\n', r"\n")),
+                    };
+                    let work_item = WorkItem {
+                        slug,
+                        ticket,
+                        status,
+                    };
+                    (work_item, line)
+                })
+                .collect::<Vec<_>>()
+        })
+        // The map is sorted by the slugs, and the landing order need not be.
+        .prop_shuffle()
+}
+
+fn drawn_work_unit() -> impl Strategy<Value = DrawnWorkUnit> {
+    prop_oneof![
+        3 => drawn_work_items().prop_map(DrawnWorkUnit::AtStep),
+        1 => Just(DrawnWorkUnit::BeforeFirstStep),
+        1 => Just(DrawnWorkUnit::NoRun),
+        1 => Just(DrawnWorkUnit::Archived),
+        1 => Just(DrawnWorkUnit::Finished),
+        1 => Just(DrawnWorkUnit::Damaged),
+    ]
+}
+
+/// Appends the event `k` to the log of the unit `u`.
+async fn append_to_unit(
+    store: &EventStore,
+    u: &WorkUnitKey,
+    k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
+) {
+    store
+        .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
+        .await
+        .unwrap();
+}
+
+/// Makes the unit `drawn` with the number `number` in the repository whose main
+/// checkout is `c`. A damaged unit is only started here, because its log gets
+/// the wrong line once the event store is closed.
+async fn make_drawn_unit(
+    store: &Arc<EventStore>,
+    c: &MainCheckoutPath,
+    number: u32,
+    drawn: &DrawnWorkUnit,
+) {
+    let u = WorkUnitKey {
+        repository_folder_name: repository_folder_name(c),
+        number,
+    };
+    if let DrawnWorkUnit::AtStep(work_items) = drawn {
+        // A session that starts a second unit leaves its first one, so each unit
+        // has a session of its own.
+        let session = format!("s{number}");
+        let start = StageCall {
+            main_checkout: c.clone(),
+            ..a_start::<TestStage>("feed", &session, None, repo_state(&["a"]))
+        };
+        call_stage(store, start).await.unwrap();
+        let work_items: Vec<WorkItem> = work_items.iter().map(|(w, _)| w.clone()).collect();
+        append_changed_step(store, &u, |s| StepInvoked {
+            work_items: Some(WorkItems::try_from(work_items).unwrap()),
+            ..s
+        })
+        .await;
+        return;
+    }
+    let repository = store
+        .find_or_record_repository(c, origin_at_a_fixed_time())
+        .await
+        .unwrap();
+    store
+        .start_work_unit(&repository.folder_name, origin_at_a_fixed_time())
+        .await
+        .unwrap();
+    match drawn {
+        DrawnWorkUnit::BeforeFirstStep => {
+            let run_started = RunStarted {
+                stage: TestStage::NAME.to_owned(),
+                checkout: resolved_path_of("/src/a-worktree"),
+                deferred_start: None,
+            };
+            append_to_unit(store, &u, run_started).await;
+        }
+        DrawnWorkUnit::Archived => append_to_unit(store, &u, WorkUnitArchived {}).await,
+        DrawnWorkUnit::Finished => append_to_unit(store, &u, WorkUnitFinished {}).await,
+        DrawnWorkUnit::AtStep(_) | DrawnWorkUnit::NoRun | DrawnWorkUnit::Damaged => {}
+    }
+}
+
+/// Makes the units `drawn`, numbered from 1, in the repository whose main
+/// checkout is `c`, on an event store of the data folder `data` that is closed
+/// again at the end.
+fn make_drawn_units(data: &Path, c: &MainCheckoutPath, drawn: &[DrawnWorkUnit]) {
+    let rt = Runtime::new().unwrap();
+    let (store, _panic_notices) = started(&rt, data);
+    for (number, d) in (1..).zip(drawn) {
+        rt.block_on(make_drawn_unit(&store, c, number, d));
+    }
+    rt.block_on(join_all_tasks(store.close()));
+    for (number, d) in (1..).zip(drawn) {
+        if matches!(d, DrawnWorkUnit::Damaged) {
+            let u = WorkUnitKey {
+                repository_folder_name: repository_folder_name(c),
+                number,
+            };
+            let line = a_changed_line(&u, "work_unit_started", "no_such_kind");
+            write_log(&work_unit_log_path(data, &u), &[], &line);
+        }
+    }
+}
+
+/// Returns the lines that the status prints of the units `drawn`, numbered from
+/// 1: those of the units in flight and then the closing line.
+fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
+    let in_flight: String = (1..)
+        .zip(drawn)
+        .map(|(number, d): (u32, _)| match d {
+            DrawnWorkUnit::AtStep(work_items) => {
+                let lines: String = work_items.iter().map(|(_, line)| line.as_str()).collect();
+                format!("unit {number}: test at list\n{lines}")
+            }
+            DrawnWorkUnit::BeforeFirstStep => {
+                format!("unit {number}: test, before its first step\n")
+            }
+            DrawnWorkUnit::NoRun => format!("unit {number}: no run\n"),
+            DrawnWorkUnit::Archived | DrawnWorkUnit::Finished | DrawnWorkUnit::Damaged => {
+                String::new()
+            }
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let count =
+        |is_counted: fn(&DrawnWorkUnit) -> bool| drawn.iter().filter(|d| is_counted(d)).count();
+    let archived = count(|d| matches!(d, DrawnWorkUnit::Archived));
+    let finished = count(|d| matches!(d, DrawnWorkUnit::Finished));
+    let damaged = match count(|d| matches!(d, DrawnWorkUnit::Damaged)) {
+        0 => String::new(),
+        n => format!(", {n} damaged"),
+    };
+    format!("{in_flight}other units: {archived} archived, {finished} finished{damaged}\n")
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn the_status_prints_the_units_in_flight_and_counts_the_others(
+        drawn in prop::collection::vec(drawn_work_unit(), 0..6),
+    ) {
+        let (_tmp, f) = a_home(BIND_ANY_PORT);
+        let checkout = TempDir::new().unwrap();
+        // The command sends the resolved path of the main checkout.
+        let c = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
+        // The server hands its event store to nobody. It reads every log at its
+        // start, so the units are made before that.
+        make_drawn_units(f.data_folder(), &c, &drawn);
+        let (serving, bound) = serve_on(&f);
+        let server = discovered_at(bound);
+
+        // The five lines on the server and the session come first, and they are
+        // all that the status prints where the request names no main checkout.
+        let status_of = |c: Option<&MainCheckoutPath>| {
+            let s = request_status(&server, c, None, REQUEST_TIMEOUT).unwrap();
+            status_lines(&server, &s)
+        };
+        let outside = status_of(None);
+        prop_assert_eq!(outside.lines().count(), 5);
+        prop_assert_eq!(status_of(Some(&c)), outside + &expected_unit_lines(&drawn));
+        serving.stop_cleanly();
+    }
 }
 
 proptest! {
