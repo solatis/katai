@@ -756,6 +756,27 @@ proptest! {
 
 }
 
+/// Returns the event that starts a run of `setup` which another stage led to,
+/// with the parts of its line that `lines_of_a_run` gives.
+fn line_of_a_run_of_setup() -> (Event, &'static str, &'static str) {
+    let started = RunStarted {
+        stage: "setup".to_owned(),
+        checkout: resolved_path_of("/Users/a/feed"),
+        deferred_start: Some(DeferredStart {
+            stage: "build".to_owned(),
+            options: BTreeMap::from([("work-item".to_owned(), "retry-backoff".to_owned())]),
+        }),
+    };
+    (
+        Event::RunStarted(started),
+        "run_started",
+        concat!(
+            r#"{"stage":"setup","checkout":"/Users/a/feed","#,
+            r#""deferred_start":{"stage":"build","options":{"work-item":"retry-backoff"}}}"#,
+        ),
+    )
+}
+
 /// Returns events of each kind of a run, each with two parts of its line
 /// written out by hand, which are the kind's name and the object under
 /// `data`.
@@ -987,9 +1008,11 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     ]
     .map(|e| (e, (WorkUnitStarted {}.into(), "work_unit_started", "{}")));
     let run = lines_of_a_run().map(|l| ((Effort::High, "high"), l));
+    let of_setup = ((Effort::High, "high"), line_of_a_run_of_setup());
     let unit = lines_of_a_unit().map(|l| ((Effort::High, "high"), l));
 
     let rows = efforts.into_iter().chain(run).chain(unit);
+    let rows = rows.chain([of_setup]);
     let rows = rows.map(|((effort, word), (event, kind, data))| {
         let line = line_with_every_part
             .replace("KIND", kind)

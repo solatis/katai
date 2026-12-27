@@ -277,8 +277,13 @@ impl DrawnStage {
                 let c = a_start::<Later>(repository, session, number, only);
                 call_stage(store, sent.put_into(c)).await
             }
+            // The setting that `setup` itself declares is missing, because a
+            // start of `setup` never leads to `setup`.
             Self::Setup => {
-                let c = a_start::<Setup>(repository, session, number, only);
+                let c = StageCall {
+                    settings: LayeredSettings::default(),
+                    ..a_start::<Setup>(repository, session, number, only)
+                };
                 call_stage(store, sent.put_into(c)).await
             }
         }
@@ -548,6 +553,8 @@ fn check_called_unit(
         runs_before + usize::from(own_before.is_empty())
     );
     prop_assert_eq!(run.checkout.as_str(), CHECKOUT);
+    // No other stage led to a run here, also not to one of `setup`.
+    prop_assert_eq!(&run.deferred_start, &None);
     let step = run.current_step.as_ref().unwrap();
     prop_assert_eq!(step.step.as_str(), s.stage.first_step());
     prop_assert!(step.with_frame);
@@ -1701,11 +1708,9 @@ fn printed_setup(option: &str) -> String {
     )
 }
 
-/// Returns the runs of unit 1 of `feed`.
-fn runs_of_first_unit(rt: &Runtime, store: &EventStore) -> Vec<Run> {
+fn first_unit(rt: &Runtime, store: &EventStore) -> WorkUnit {
     rt.block_on(store.find_work_unit(&key_of("feed", 1)))
         .unwrap()
-        .runs
 }
 
 /// Returns the deferred start of the test stage with the option `--selection`
@@ -1725,6 +1730,55 @@ fn step_of(r: &Run) -> Option<&str> {
     r.current_step.as_ref().map(|s| s.step.as_str())
 }
 
+/// The unit that a start which can lead to `setup` runs in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum UnitBefore {
+    /// The start makes the unit.
+    None,
+    /// A unit without a run.
+    Posted,
+    /// A unit with a run of the test stage, a brief on the disk and every status
+    /// of finished work. Only a step without a command finishes it.
+    WorkDone,
+}
+
+impl UnitBefore {
+    /// Makes the unit as unit 1 of `feed`, which the session `x` holds, and
+    /// returns its number, or `None` where the start makes the unit.
+    async fn make(self, store: &Arc<EventStore>, data: &Path) -> Option<u32> {
+        match self {
+            Self::None => return None,
+            Self::Posted => {
+                make_posted_unit(store, "feed", "x").await;
+            }
+            Self::WorkDone => {
+                let u = key_of("feed", 1);
+                DrawnStage::Test
+                    .start(store, "feed", "x", None)
+                    .await
+                    .unwrap();
+                give_statuses(store, &u, GivenStatuses::AllDone).await;
+                write_brief(data, &u, BRIEF);
+            }
+        }
+        Some(1)
+    }
+}
+
+/// The text of the brief of `UnitBefore::WorkDone`.
+const BRIEF: &str = "text";
+
+/// Returns the value of the option `--selection` of a drawn start, and how a
+/// command shows the option.
+fn drawn_selection() -> impl Strategy<Value = (Option<&'static str>, &'static str)> {
+    prop::sample::select(vec![
+        (None, ""),
+        (Some("a"), " --selection a"),
+        (Some("a and b"), " --selection 'a and b'"),
+        (Some("$x"), " --selection '$x'"),
+    ])
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
@@ -1734,49 +1788,69 @@ proptest! {
         // The order of the milestones is asked at a step, so it never leads to
         // `setup`.
         has_order in any::<bool>(),
-        // The option of the start, and how the command back shows it.
-        (selection, shown) in prop::sample::select(vec![
-            (None, ""),
-            (Some("a"), " --selection a"),
-            (Some("a and b"), " --selection 'a and b'"),
-            (Some("$x"), " --selection '$x'"),
+        unit_before in prop::sample::select(vec![
+            UnitBefore::None,
+            UnitBefore::Posted,
+            UnitBefore::WorkDone,
         ]),
-        names_unit in any::<bool>(),
+        first in drawn_selection(),
+        // A start that comes before `setup` is done.
+        second in prop::option::of(drawn_selection()),
         restarts in any::<bool>(),
     ) {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
         let (mut store, _panic_notices) = started(&rt, data);
-        let number = names_unit.then(|| rt.block_on(make_posted_unit(&store, "feed", "x")).number);
-        let order = if has_order { milestone_order_given() } else { LayeredSettings::default() };
-        let settings = settings_with(has_base_branch, has_judge_model).merge(order);
+        let number = rt.block_on(unit_before.make(&store, data));
+        let settings = || {
+            let order = if has_order { milestone_order_given() } else { LayeredSettings::default() };
+            settings_with(has_base_branch, has_judge_model).merge(order)
+        };
         let printed_first_step = DrawnStage::Test.printed(1, Sent::Least);
 
         // The stage is started. With every setting that is asked at `setup`, it
-        // begins its own run alone.
-        let start = a_test_start(number, settings, selection);
-        let text = rt.block_on(call_stage(&store, start)).unwrap();
-        let runs = runs_of_first_unit(&rt, &store);
+        // goes on with its own run alone.
+        let start = a_test_start(number, settings(), first.0);
+        let mut text = rt.block_on(call_stage(&store, start)).unwrap();
         if has_base_branch && has_judge_model {
             prop_assert_eq!(text, printed_first_step);
-            let stages: Vec<_> = runs.iter().map(|r| r.stage.as_str()).collect();
+            let unit = first_unit(&rt, &store);
+            let stages: Vec<_> = unit.runs.iter().map(|r| r.stage.as_str()).collect();
             prop_assert_eq!(stages, ["test"]);
             rt.block_on(join_all_tasks(store.close()));
             return Ok(());
         }
 
-        // Else it leads to `setup`. The log has the run of the stage first, which
-        // is at no step yet, and the event of the other run names the start.
-        prop_assert_eq!(&text, &printed_setup(shown));
-        let [own, setup] = runs.as_slice() else {
-            return Err(TestCaseError::fail(format!("{runs:?}")));
+        // Else it leads to `setup`. A second start does so too, and ends the run
+        // of `setup` that the first one began.
+        prop_assert_eq!(&text, &printed_setup(first.1));
+        if let Some((selection, shown)) = second {
+            let start = a_test_start(Some(1), settings(), selection);
+            text = rt.block_on(call_stage(&store, start)).unwrap();
+            prop_assert_eq!(&text, &printed_setup(shown));
+        }
+
+        // The log has the one run of the stage first, which is at no step that
+        // these starts recorded. The event of each other run names its start, and
+        // only the last run of `setup` is unfinished. The unit is not finished,
+        // also where its work is done, and it keeps its artifact.
+        let unit = first_unit(&rt, &store);
+        let found: Vec<_> = unit
+            .runs
+            .iter()
+            .map(|r| (&*r.stage, r.ended, step_of(r), r.deferred_start.clone()))
+            .collect();
+        let own_step = (unit_before == UnitBefore::WorkDone).then_some("list");
+        let of_setup = |ended, (selection, _)| {
+            ("setup", ended, Some("only"), Some(deferred_test_start(selection)))
         };
-        prop_assert_eq!((own.stage.as_str(), setup.stage.as_str()), ("test", "setup"));
-        prop_assert_eq!((step_of(own), step_of(setup)), (None, Some("only")));
-        prop_assert_eq!(&own.deferred_start, &None);
-        prop_assert_eq!(&setup.deferred_start, &Some(deferred_test_start(selection)));
-        prop_assert!(!own.ended && !setup.ended);
+        let mut expected = vec![("test", false, own_step, None), of_setup(second.is_some(), first)];
+        expected.extend(second.map(|s| of_setup(false, s)));
+        prop_assert_eq!(&found, &expected);
+        prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
+        let brief = (unit_before == UnitBefore::WorkDone).then(|| BRIEF.to_owned());
+        check_artifacts(&unit, brief.as_ref())?;
 
         // The step of `setup` called again and a `start` of `setup` that names
         // the unit print the same text, also after a restart of the server.
@@ -1788,7 +1862,7 @@ proptest! {
             let again = rt.block_on(call_stage(&store, a_setup_call(target))).unwrap();
             prop_assert_eq!(&again, &text, "{}", target);
         }
-        prop_assert_eq!(runs_of_first_unit(&rt, &store).len(), 2);
+        prop_assert_eq!(first_unit(&rt, &store).runs.len(), unit.runs.len());
 
         // The command back, once the settings are given, ends the run of `setup`
         // and goes on with the stage's own run.
@@ -1800,114 +1874,40 @@ proptest! {
             ..a_test_start(Some(1), setup_settings_given(), None)
         };
         prop_assert_eq!(rt.block_on(call_stage(&store, back)).unwrap(), printed_first_step);
-        let after = runs_of_first_unit(&rt, &store);
-        let ended: Vec<_> = after.iter().map(|r| (r.id, r.ended)).collect();
-        prop_assert_eq!(ended, [(own.id, false), (setup.id, true)]);
-        prop_assert_eq!(step_of(&after[0]), Some("list"));
+        let after = first_unit(&rt, &store).runs;
+        let ended: Vec<_> = after.iter().map(|r| r.ended).collect();
+        prop_assert_eq!(ended, [&[false][..], &vec![true; unit.runs.len() - 1]].concat());
         let step = after[0].current_step.as_ref().unwrap();
-        prop_assert_eq!(&step.call.options, &deferred_test_start(selection).options);
+        let options = deferred_test_start(second.unwrap_or(first).0).options;
+        prop_assert_eq!((step.step.as_str(), &step.call.options), ("list", &options));
         rt.block_on(join_all_tasks(store.close()));
     }
 }
 
-#[test]
-fn a_setup_started_alone_is_not_led_to_itself_and_prints_no_command_back_on_disk() {
-    let tmp = TempDir::new().unwrap();
-    let rt = Runtime::new().unwrap();
-    let (store, _panic_notices) = started(&rt, tmp.path());
-    let alone = StageCall {
-        work_unit_number: None,
-        ..a_setup_call("start")
-    };
-    let text = rt.block_on(call_stage(&store, alone)).unwrap();
-    assert_eq!(text, DrawnStage::Setup.printed(1, Sent::Least));
-    let runs = runs_of_first_unit(&rt, &store);
-    let started: Vec<_> = runs
-        .iter()
-        .map(|r| (&*r.stage, &r.deferred_start))
-        .collect();
-    assert_eq!(started, [("setup", &None)]);
-    rt.block_on(join_all_tasks(store.close()));
-}
-
-#[test]
-fn a_second_start_that_leads_to_setup_begins_a_new_run_of_setup_with_its_own_options_on_disk() {
-    let tmp = TempDir::new().unwrap();
-    let rt = Runtime::new().unwrap();
-    let (store, _panic_notices) = started(&rt, tmp.path());
-    // The first start makes unit 1, and the second one names it.
-    for (number, selection) in [(None, "a"), (Some(1), "b")] {
-        let start = a_test_start(number, LayeredSettings::default(), Some(selection));
-        let text = rt.block_on(call_stage(&store, start)).unwrap();
-        assert_eq!(text, printed_setup(&format!(" --selection {selection}")));
-    }
-
-    let runs = runs_of_first_unit(&rt, &store);
-    let found: Vec<_> = runs
-        .iter()
-        .map(|r| (&*r.stage, r.ended, step_of(r), r.deferred_start.clone()))
-        .collect();
-    let of_setup = |ended, selection| {
-        let deferred_start = Some(deferred_test_start(Some(selection)));
-        ("setup", ended, Some("only"), deferred_start)
-    };
-    let expected = [
-        ("test", false, None, None),
-        of_setup(true, "a"),
-        of_setup(false, "b"),
-    ];
-    assert_eq!(found, expected);
-
-    // A call of the step of `setup` finds the new run.
-    let text = rt
-        .block_on(call_stage(&store, a_setup_call("only")))
-        .unwrap();
-    assert_eq!(text, printed_setup(" --selection b"));
-    rt.block_on(join_all_tasks(store.close()));
-}
-
-#[test]
-fn a_start_that_leads_to_setup_finishes_no_unit_whose_work_is_done_on_disk() {
-    let tmp = TempDir::new().unwrap();
-    let rt = Runtime::new().unwrap();
-    let (store, _panic_notices) = started(&rt, tmp.path());
-    let u = key_of("feed", 1);
-    rt.block_on(DrawnStage::Test.start(&store, "feed", "x", None))
-        .unwrap();
-    rt.block_on(give_statuses(&store, &u, GivenStatuses::AllDone));
-
-    let start = a_test_start(Some(1), LayeredSettings::default(), None);
-    let text = rt.block_on(call_stage(&store, start)).unwrap();
-    assert_eq!(text, printed_setup(""));
-    let unit = rt.block_on(store.find_work_unit(&u)).unwrap();
-    assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
-    assert_eq!(unit.unfinished_runs().count(), 2);
-    rt.block_on(join_all_tasks(store.close()));
-}
-
 /// What the crash test compares of a unit. A start that ran whole and one that
 /// was cut short and run again have to leave the same. The ids of the runs are
-/// not in it, because each start gives a new run a new id. The ended runs are
-/// not in it either, because a start that leads to `setup` ends the run of
-/// `setup` that the start before it began.
+/// not in it, because each start gives a new run a new id. The ended runs of
+/// `setup` are not in it either, because a start that leads to `setup` ends the
+/// run of `setup` that the start before it began.
 #[derive(Debug, PartialEq)]
 struct Outcome {
     holder: Option<AgentSessionKey>,
     lifecycle_state: WorkUnitLifecycleState,
-    /// The stage of each unfinished run, the latest run first, and its step.
-    unfinished_runs: Vec<(String, Option<String>)>,
+    /// The stage of each run, whether it ended, and its step.
+    runs: Vec<(String, bool, Option<String>)>,
 }
 
 fn outcome_of(store: &EventStore, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
     let unit = rt.block_on(store.find_work_unit(u)).unwrap();
-    let unfinished_runs = unit
-        .unfinished_runs()
-        .map(|r| (r.stage.clone(), step_of(r).map(str::to_owned)))
-        .collect();
     Outcome {
         holder: unit.holder,
         lifecycle_state: unit.lifecycle_state,
-        unfinished_runs,
+        runs: unit
+            .runs
+            .into_iter()
+            .filter(|r| r.stage != "setup" || !r.ended)
+            .map(|r| (r.stage, r.ended, r.current_step.map(|s| s.step)))
+            .collect(),
     }
 }
 
