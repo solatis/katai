@@ -163,11 +163,28 @@ katai step <stage> <step> [--work-unit <work-unit>] [--<option> <value>]...
 katai status                                     the server that it reached, with its address,
                                                  katai version, API version and data folder,
                                                  the calling session as the server received it,
-                                                 and where each unit of this repository stands
+                                                 each unit of this repository in flight, with its
+                                                 stage, its step and its work items, and how many
+                                                 of its units are archived and how many finished
 ```
 
 `katai status` prints the calling session too (owner, 2026-12-23, "Add a line
-with the session").
+with the session"). It prints the units in flight in full, and one closing
+line with the counts of the archived and the finished units (owner,
+2026-12-27, "In flight, and a count of the others"):
+
+- Where units of the repository cannot be read, the closing line counts them
+  as damaged. Nothing says whether such a unit is in flight, and a unit that
+  is left out without a word would pass for one that does not exist.
+- Inside a repository the closing line is always there, also with counts of
+  zero. Outside a repository the command prints the server and the session
+  alone.
+- The command finds the main checkout and sends its path in the query of a GET.
+  The server takes the path as it arrives.
+- Where the command cannot tell which checkout its folder lies in, as without
+  git or in a bare clone, it prints the server and the session, and then fails
+  with the reason. What it printed is still true, and a success would say
+  that the folder lies in no repository.
 
 - **The server answers with data, and the command writes the text.** The
   owner said: "I consider the server to be more like an API and the other
@@ -370,6 +387,18 @@ with the session").
 - A `katai status` of four lines, where only the tests show that the session
   arrives. Rejected by the owner (2026-12-23), who picked the line with the
   session.
+- A `katai status` with every unit of the repository in full, or with the units
+  in flight alone. Rejected by the owner, who picked "In flight, and a count of
+  the others" (2026-12-27) and gave no reason. The session that planned this
+  saw against the first that the list grows with every unit that the
+  repository ever had.
+- The status asked by a POST with the main checkout in its body, as the
+  settings are set. Rejected by the session that planned this, because the
+  status changes nothing.
+- A server that resolves the path of the main checkout before it answers the
+  status, as it does before it sets a setting. Rejected by the same session:
+  the status writes nothing, and a path that names no recorded repository only
+  gives counts of zero.
 - The calling session as a field of each request's body. Rejected by the agent
   that planned this: every request would need the field, and a request that
   only reads would need a body for it.
@@ -417,6 +446,13 @@ with the session").
 - The API and the log share the type of a session. A field that the log's
   session gains can therefore reach an answer, and a command of another
   version refuses an answer with a field that it does not know.
+- The answer to `katai status` carries the summary of a unit from the read
+  model, and in it the work items as the log has them. A field that the
+  summary gains therefore changes the body of version 1 of the API. A field
+  that a work item gains makes an older command refuse the whole answer.
+- `katai status` exits 2 on a machine without git, also for an owner who only
+  wants to know whether the server runs. The lines on the server are printed
+  before that.
 - The step engine, the part of the server that answers `katai step`, makes the
   text of a step
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
