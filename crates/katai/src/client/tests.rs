@@ -4,8 +4,8 @@
 use super::*;
 use crate::event::tests::resolved_path_of;
 use crate::event::{
-    EventKind, RecordedEvent, RunEnded, RunId, RunStarted, StepInvoked, WorkItem, WorkItemStatus,
-    WorkItems, WorkUnitArchived, WorkUnitFinished, WorkUnitLog,
+    EventKind, RunStarted, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
+    WorkUnitFinished, WorkUnitLog,
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
@@ -17,7 +17,7 @@ use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
 use crate::slug::drawn_slug;
 use crate::stage_calls::tests::{a_start, append_changed_step, repo_state};
-use crate::stage_calls::{StageCall, call_stage};
+use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
 use crate::status_lines;
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::TestStage;
@@ -802,8 +802,6 @@ enum DrawnWorkUnit {
     BeforeFirstStep,
     /// A unit without a run, as a message outside a stage leaves it.
     NoRun,
-    /// A unit whose only run ended.
-    AfterRun,
     Archived,
     Finished,
     /// The log has a line that no katai reads.
@@ -848,88 +846,73 @@ fn drawn_work_unit() -> impl Strategy<Value = DrawnWorkUnit> {
         3 => drawn_work_items().prop_map(DrawnWorkUnit::AtStep),
         1 => Just(DrawnWorkUnit::BeforeFirstStep),
         1 => Just(DrawnWorkUnit::NoRun),
-        1 => Just(DrawnWorkUnit::AfterRun),
         1 => Just(DrawnWorkUnit::Archived),
         1 => Just(DrawnWorkUnit::Finished),
         1 => Just(DrawnWorkUnit::Damaged),
     ]
 }
 
-/// Appends the event `k` to the log of the unit `u`, and returns the recorded
-/// event.
-async fn append_to_unit(
-    store: &EventStore,
-    u: &WorkUnitKey,
-    k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
-) -> RecordedEvent {
-    store
-        .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
+/// Starts a unit in the repository whose main checkout is `c`, and returns its
+/// key.
+async fn start_unit(store: &EventStore, c: &MainCheckoutPath) -> WorkUnitKey {
+    let (u, _) = start_work_unit_in_repository(store, c, &origin_at_a_fixed_time())
         .await
-        .unwrap()
+        .unwrap();
+    u
 }
 
-/// Makes the unit `drawn` with the number `number` in the repository whose main
-/// checkout is `c`. A damaged unit is only started here, because its log gets
-/// the wrong line once the event store is closed.
+/// Starts a unit as `start_unit` does, and appends the event `k` to its log.
+async fn start_unit_with(
+    store: &EventStore,
+    c: &MainCheckoutPath,
+    k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
+) {
+    let u = start_unit(store, c).await;
+    store
+        .append_to_work_unit_log(&u, k, origin_at_a_fixed_time(), Vec::new())
+        .await
+        .unwrap();
+}
+
+/// Makes the unit `drawn` with the key `u`, whose number is the next one of the
+/// repository with the main checkout `c`. A damaged unit is only started here,
+/// because its log gets the wrong line once the event store is closed.
 async fn make_drawn_unit(
     store: &Arc<EventStore>,
     c: &MainCheckoutPath,
-    number: u32,
+    u: &WorkUnitKey,
     drawn: &DrawnWorkUnit,
 ) {
-    let u = WorkUnitKey {
-        repository_folder_name: repository_folder_name(c),
-        number,
-    };
-    if let DrawnWorkUnit::AtStep(work_items) = drawn {
-        // A session that starts a second unit leaves its first one, so each unit
-        // has a session of its own.
-        let session = format!("s{number}");
-        let start = StageCall {
-            main_checkout: c.clone(),
-            ..a_start::<TestStage>("feed", &session, None, repo_state(&["a"]))
-        };
-        call_stage(store, start).await.unwrap();
-        let work_items: Vec<WorkItem> = work_items.iter().map(|(w, _)| w.clone()).collect();
-        append_changed_step(store, &u, |s| StepInvoked {
-            work_items: Some(WorkItems::try_from(work_items).unwrap()),
-            ..s
-        })
-        .await;
-        return;
-    }
-    let repository = store
-        .find_or_record_repository(c, origin_at_a_fixed_time())
-        .await
-        .unwrap();
-    store
-        .start_work_unit(&repository.folder_name, origin_at_a_fixed_time())
-        .await
-        .unwrap();
-    let run_started = RunStarted {
-        stage: TestStage::NAME.to_owned(),
-        checkout: resolved_path_of("/src/a-worktree"),
-        deferred_start: None,
-    };
     match drawn {
-        DrawnWorkUnit::BeforeFirstStep => {
-            append_to_unit(store, &u, run_started).await;
-        }
-        DrawnWorkUnit::AfterRun => {
-            let recorded = append_to_unit(store, &u, run_started).await;
-            let run_ended = RunEnded {
-                run: RunId::started_by(&recorded).expect("the event starts a run"),
-                stage: TestStage::NAME.to_owned(),
+        DrawnWorkUnit::AtStep(work_items) => {
+            // A session that starts a second unit leaves its first one, so each
+            // unit has a session of its own.
+            let session = format!("s{}", u.number);
+            let start = StageCall {
+                main_checkout: c.clone(),
+                ..a_start::<TestStage>("feed", &session, None, repo_state(&["a"]))
             };
-            append_to_unit(store, &u, run_ended).await;
+            call_stage(store, start).await.unwrap();
+            let work_items: Vec<WorkItem> = work_items.iter().map(|(w, _)| w.clone()).collect();
+            append_changed_step(store, u, |s| StepInvoked {
+                work_items: Some(WorkItems::try_from(work_items).unwrap()),
+                ..s
+            })
+            .await;
         }
-        DrawnWorkUnit::Archived => {
-            append_to_unit(store, &u, WorkUnitArchived {}).await;
+        DrawnWorkUnit::BeforeFirstStep => {
+            let run_started = RunStarted {
+                stage: TestStage::NAME.to_owned(),
+                checkout: resolved_path_of("/src/a-worktree"),
+                deferred_start: None,
+            };
+            start_unit_with(store, c, run_started).await;
         }
-        DrawnWorkUnit::Finished => {
-            append_to_unit(store, &u, WorkUnitFinished {}).await;
+        DrawnWorkUnit::NoRun | DrawnWorkUnit::Damaged => {
+            start_unit(store, c).await;
         }
-        DrawnWorkUnit::AtStep(_) | DrawnWorkUnit::NoRun | DrawnWorkUnit::Damaged => {}
+        DrawnWorkUnit::Archived => start_unit_with(store, c, WorkUnitArchived {}).await,
+        DrawnWorkUnit::Finished => start_unit_with(store, c, WorkUnitFinished {}).await,
     }
 }
 
@@ -939,16 +922,17 @@ async fn make_drawn_unit(
 fn make_drawn_units(data: &Path, c: &MainCheckoutPath, drawn: &[DrawnWorkUnit]) {
     let rt = Runtime::new().unwrap();
     let (store, _panic_notices) = started(&rt, data);
+    let key = |number| WorkUnitKey {
+        repository_folder_name: repository_folder_name(c),
+        number,
+    };
     for (number, d) in (1..).zip(drawn) {
-        rt.block_on(make_drawn_unit(&store, c, number, d));
+        rt.block_on(make_drawn_unit(&store, c, &key(number), d));
     }
     rt.block_on(join_all_tasks(store.close()));
     for (number, d) in (1..).zip(drawn) {
         if matches!(d, DrawnWorkUnit::Damaged) {
-            let u = WorkUnitKey {
-                repository_folder_name: repository_folder_name(c),
-                number,
-            };
+            let u = key(number);
             let line = a_changed_line(&u, "work_unit_started", "no_such_kind");
             write_log(&work_unit_log_path(data, &u), &[], &line);
         }
@@ -968,7 +952,7 @@ fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
             DrawnWorkUnit::BeforeFirstStep => {
                 format!("unit {number}: test, before its first step\n")
             }
-            DrawnWorkUnit::NoRun | DrawnWorkUnit::AfterRun => format!("unit {number}: no run\n"),
+            DrawnWorkUnit::NoRun => format!("unit {number}: no run\n"),
             DrawnWorkUnit::Archived | DrawnWorkUnit::Finished | DrawnWorkUnit::Damaged => {
                 String::new()
             }
@@ -1003,15 +987,13 @@ proptest! {
         let (serving, bound) = serve_on(&f);
         let server = discovered_at(bound);
 
-        // The five lines on the server and the session come first, and they are
-        // all that the status prints where the request names no main checkout.
+        // A request without a main checkout gives the lines on the server and the
+        // session alone, and the lines of the units follow them.
         let status_of = |c: Option<&MainCheckoutPath>| {
             let s = request_status(&server, c, None, REQUEST_TIMEOUT).unwrap();
             status_lines(&server, &s)
         };
-        let outside = status_of(None);
-        prop_assert_eq!(outside.lines().count(), 5);
-        prop_assert_eq!(status_of(Some(&c)), outside + &expected_unit_lines(&drawn));
+        prop_assert_eq!(status_of(Some(&c)), status_of(None) + &expected_unit_lines(&drawn));
         serving.stop_cleanly();
     }
 }

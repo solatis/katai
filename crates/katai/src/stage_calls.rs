@@ -416,7 +416,7 @@ async fn find_work_unit_of_call<S: StageDefinition>(
 /// where katai has not seen it, and returns the unit's key and its read model.
 /// `o` describes each event. Fails with `Append` as `find_or_record_repository`
 /// and `start_work_unit` do, and with `FindWorkUnit` as `find_work_unit` does.
-async fn start_work_unit_in_repository(
+pub(crate) async fn start_work_unit_in_repository(
     store: &EventStore,
     c: &MainCheckoutPath,
     o: &EventOrigin,
