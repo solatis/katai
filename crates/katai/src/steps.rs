@@ -521,8 +521,8 @@ pub enum Destination<S: StageDefinition> {
     /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
     /// To the stage's step `handover`, which hands the unit to the stage that
-    /// the workflow names next. A definition then says where the unit goes, in
-    /// the words of `doc/stages.md`, and not by which step.
+    /// the workflow names next. The table of a stage in `doc/stages.md` names
+    /// the next stage as the destination too, and not the step `handover`.
     NextStage,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
@@ -1477,8 +1477,8 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Panics where the stage names no step `handover` for a transition to the next
-/// stage, where its list of steps lacks the destination's step or no step from
+/// Panics where `t` leads to the next stage and the stage names no step
+/// `handover`, where the stage's list of steps lacks the destination's step or no step from
 /// it on has a guard that passes, where the step that the command leads to is
 /// named `start`, and where the command shows an option that the target does
 /// not accept.
@@ -1513,8 +1513,8 @@ fn next_command<S: StageDefinition>(
         Destination::Start => CallTarget::Start,
         Destination::Fixed(s) => CallTarget::Step(first_step_passing_guard(s, &next)),
         Destination::Computed(to) => CallTarget::Step(first_step_passing_guard(to(&next), &next)),
-        // `handover` has no guard. The call finds a `handover` that the stage's
-        // list of steps lacks.
+        // `handover` has no guard, but `first_step_passing_guard` also panics
+        // where the stage's list of steps lacks it.
         Destination::NextStage => {
             CallTarget::Step(first_step_passing_guard(handover_step::<S>(), &next))
         }
