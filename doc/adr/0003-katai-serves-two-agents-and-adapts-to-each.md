@@ -89,7 +89,7 @@ interrupted or closed, a reply into a session that was resumed or that
 `codex exec` started, the whole loop of the plugin's module, a reply of
 many kilobytes, and a handover
 ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
-The milestone on reaching the agents runs each.
+The change that comes to rest on one of these runs it first.
 
 The handover in Claude Code is the plugin
 [solatis/claude-code-handover](https://github.com/solatis/claude-code-handover).

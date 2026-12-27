@@ -143,9 +143,9 @@ decided it:
   or that runs on another machine does not load it (read), and gets no
   wake
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
-- An install writes what the binary holds for the agents it names. A
-  binary of an early milestone holds fewer files than a later one, and
-  the manifest lets the later install add the rest and remove nothing of
+- An install writes what the binary holds for the agents it names. An
+  older binary may hold fewer files than a newer one, and the manifest
+  lets the install of the newer one add the rest and remove nothing of
   the user's.
 - A subagent's file names its role, and whether a session starts it with
   a fresh context and with the model that the session passes depends on

@@ -109,8 +109,6 @@ it only if a stranger with a GitHub repository could use it unchanged.
 - Until its stage is built on this branch, the rule of a stage that no
   record of this branch decides is read from the first katai's texts, as
   one source, and the old record on `main` says why.
-- The plan in milestones holds the record of each subject as work of the
-  work item that builds its stage.
 - A decision of the owner in an old record does not bind the new branch by
   itself. Where the new record departs from it, the work item asks the owner.
 - The numbers of the first katai's records name nothing on this branch. A

@@ -97,8 +97,8 @@ same commands before it.
 A release is a tag `v<version>`. Until the switch
 ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)) the tags are
 cut on the branch `master`, as versions below 1.0, so that the new katai can
-be installed and run on real units before it replaces the first one. Before
-the milestone that sets the release up, the binary is built from the
+be installed and run on real units before it replaces the first one. Until
+the release workflow exists, the binary is built from the
 worktree with `cargo install`. The release workflow builds the
 binary for macOS on arm64 and on x86-64, for Linux on x86-64 and on
 arm64 and for Windows on x86-64, and publishes on GitHub Releases:
@@ -120,7 +120,7 @@ update is the package's update and `katai install` again.
 
 - No release, with a build from a clone by each user. Rejected by the
   owner. A user would need the Rust toolchain. A build from the worktree
-  serves the work on katai itself, and the first milestones.
+  serves the work on katai itself, and every user until the first release.
 - An update command inside katai that replaces its own binary. Rejected: a
   package manager already does it, and a binary that a package installed
   must not be replaced behind the package's back.

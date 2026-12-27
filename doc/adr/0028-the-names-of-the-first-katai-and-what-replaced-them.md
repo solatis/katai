@@ -134,7 +134,6 @@ The templates, the files and the statuses:
 ## Consequences
 
 - These names concern the stages and are not settled:
-  - "the frame"
   - "the guide" for two things
   - the plan sections "Knowledge" and "Where"
   - "mark" beside "remark"

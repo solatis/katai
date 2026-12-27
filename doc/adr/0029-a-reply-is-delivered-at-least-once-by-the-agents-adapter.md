@@ -388,8 +388,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   was pushed is not pushed.
 - **A view by a session that does not hold the unit changes the state of
   no reply.**
-- **Every milestone before the one on the agents works by views alone**,
-  because the push is not built yet.
+- **Until the push is built, every session works by views alone.**
 - **A `start` that takes a unit
   ([0022](0022-a-unit-is-held-by-one-session.md)) prints each reply that
   waits in the unit as new**, which is the read by the session that calls.
