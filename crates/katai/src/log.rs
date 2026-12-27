@@ -86,11 +86,9 @@ impl fmt::Display for LogError {
             Self::NotOpened { path, source } => {
                 write!(f, "cannot open the log {}: {source}", path.display())
             }
-            Self::NotTruncated { path, source } => write!(
-                f,
-                "cannot truncate the log {} after its last whole line: {source}",
-                path.display()
-            ),
+            Self::NotTruncated { path, source } => {
+                write!(f, "cannot truncate the log {}: {source}", path.display())
+            }
             Self::FileExists { path } => write!(
                 f,
                 "an event brings the file {}, and its path already holds a file, a folder or a link",

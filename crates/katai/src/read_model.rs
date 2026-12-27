@@ -715,8 +715,8 @@ pub struct StartReport {
 /// What failed at a start.
 #[derive(Debug)]
 pub enum ReadModelError {
-    /// The root log could not be read or opened for writes, or holds a
-    /// line that cannot be read.
+    /// The root log could not be read or opened for writes, holds a line
+    /// that cannot be read, or has a data folder that could not be made.
     RootLog { source: LogError },
     /// A unit's log holds an event in a version that a newer katai
     /// wrote. The source names the file and the line.
@@ -732,7 +732,7 @@ impl fmt::Display for ReadModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::RootLog { source } => {
-                write!(f, "cannot read the root log: {source}")
+                write!(f, "cannot load the root log: {source}")
             }
             Self::NewerVersion { work_unit, source } => write!(
                 f,
