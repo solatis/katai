@@ -40,6 +40,10 @@ wording. It answers a question of this stage, or it is a remark on what this
 stage produced. Start another stage only where a step tells you to, or where
 the owner types the skill of that stage.
 
+An example that the owner gives stands for a wider idea. Work that idea out,
+and do not build for the example alone. Where the owner describes a design in
+their own words, say what you understood before you offer choices.
+
 ## What you write between commands
 
 What you write costs the owner reading time and the session tokens. Between
