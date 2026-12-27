@@ -118,9 +118,12 @@ which only the seed read, or it was asked again and kept nowhere:
   which katai neither keeps nor checks.
 - **The model of each role of a subagent, with its optional effort, is a
   setting of the user**, asked by the install or by `setup`.
-- **Which rule wins where the repository's rules and katai's disagree, and
-  who outside the repository uses a public piece of the code, are settings
+- **Who outside the repository uses a public piece of the code is a setting
   of the repository.**
+- **No setting says which rule wins where a rule of the repository and one of
+  katai's standards differ.** The repository's rule always does: "If a
+  project's explicit rules conflict with katai's default rules, the project
+  rules win" (owner, 2026-12-27).
 - The table of the settings, with the type, the scopes, where each is
   asked and who reads it, is in the stages document
   ([stages.md](../stages.md), "Settings").
@@ -179,6 +182,10 @@ which only the seed read, or it was asked again and kept nowhere:
   in the sandbox of an agent that allows no write outside its folder.
 - **The model of a role asked by the first seed.** Rejected by the owner
   with the design (owner, 2026-12-18): it is a fact about the user.
+- **A question per conflict between a rule of the repository and one of
+  katai's**, with the answers kept in a setting of the repository. Rejected by
+  the owner (owner, 2026-12-27): a rule of katai is a default, so there is
+  nothing to ask.
 - **A setting that lists the release lines, which are further branches such
   as `3.14.x`.** Every work item would land on each of them, or a rule per
   line would say which ones do. Rejected by the owner (owner, 2026-12-24): a
@@ -204,10 +211,9 @@ which only the seed read, or it was asked again and kept nowhere:
 - No command takes a key out of a file or adds a paragraph to a text, and a
   wrong setting is taken out by hand. The first stage that needs one of the
   two brings it.
-- `rule_conflict_resolutions` and `public_api_consumers` each hold several
-  answers, one per paragraph. A set replaces the whole text, so it has to pass
-  the earlier paragraphs too. The printed old value lets a session
-  put them back. The command prints it in quotes with escapes, so the session
+- `public_api_consumers` holds several answers, one per paragraph. A set
+  replaces the whole text, so it has to pass the earlier paragraphs too. The
+  printed old value lets a session put them back. The command prints it in quotes with escapes, so the session
   writes a line feed where `\n` stands. Where the answer of the command never
   arrives, the old text is lost.
 - A key whose level holds a dot itself would need quotes. No setting of katai

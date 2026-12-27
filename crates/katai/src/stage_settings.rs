@@ -396,13 +396,6 @@ pub const MILESTONE_ORDER: SettingKey<FreeText> = repository_only_key(
     "a text that says in which order the milestones are worked on",
     AskPolicy::AtStep,
 );
-/// Which rule wins where the repository's rules and katai's disagree, with one
-/// paragraph per conflict.
-pub const RULE_CONFLICT_RESOLUTIONS: SettingKey<FreeText> = repository_only_key(
-    "rule_conflict_resolutions",
-    "a text that says which rule wins in each conflict",
-    AskPolicy::AtStep,
-);
 /// Who outside the repository uses a public piece of the code, with one
 /// paragraph per piece.
 pub const PUBLIC_API_CONSUMERS: SettingKey<FreeText> = repository_only_key(
@@ -436,7 +429,6 @@ pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     CI_SKILL.untyped_key(),
     MERGE_SKILL.untyped_key(),
     MILESTONE_ORDER.untyped_key(),
-    RULE_CONFLICT_RESOLUTIONS.untyped_key(),
     PUBLIC_API_CONSUMERS.untyped_key(),
 ];
 
