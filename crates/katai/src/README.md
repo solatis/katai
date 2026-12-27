@@ -61,8 +61,8 @@ file on code, and `tests.md` is their file on tests.
   route picks an adapter by that name yet. A route that delivers something
   to the session will need the adapter, and the first such route has to
   refuse a name that no adapter has (owner, 2026-12-24).
-- **The status takes the main checkout of its query as text**, without a
-  check that it is a resolved path. This departs from rule 8 of `code.md`, a
+- **The route of `katai status` takes the main checkout in its query as
+  text**, without a check that it is a resolved path. This departs from rule 8 of `code.md`, a
   value is checked where it enters the program, because the status writes
   nothing, and a path that names no recorded repository gives counts of zero.
   A route that writes to a checkout resolves its path first, as
