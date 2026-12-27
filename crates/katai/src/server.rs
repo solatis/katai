@@ -145,8 +145,8 @@ enum ApiError {
     InvalidSettingAssignment(SettingAssignmentError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
-    /// The event store closed before it answered, as where the server stops
-    /// while it serves the request.
+    /// The event store did not answer, as where one of its tasks panicked. The
+    /// server then stops.
     Stopped,
 }
 
@@ -260,8 +260,9 @@ pub(crate) struct RepositoryStatus {
     pub(crate) in_flight_work_units: BTreeMap<u32, WorkUnitSummary>,
     pub(crate) archived_count: usize,
     pub(crate) finished_count: usize,
-    /// How many units cannot be read. Such a unit has no summary, so no other
-    /// field shows it.
+    /// How many units are damaged, because the server could not read their log
+    /// or not open it for writes. The event store has no summary of such a unit,
+    /// so no other field shows it.
     pub(crate) damaged_count: usize,
 }
 
@@ -289,8 +290,8 @@ fn repository_status_of(
     };
     for (key, summary) in listed {
         match summary {
-            // Nothing says whether a damaged unit is in flight, so it is counted
-            // and not shown.
+            // The error of a damaged unit does not say whether the unit is in
+            // flight, so the unit is counted and not shown.
             Err(_) => s.damaged_count += 1,
             Ok(u) => match u.lifecycle_state {
                 WorkUnitLifecycleState::InFlight => {
@@ -307,8 +308,8 @@ fn repository_status_of(
 /// Answers the status with the calling session, which it reads from the
 /// request's headers `h`, and with the units of the repository whose main
 /// checkout the query `q` names. Fails with `InvalidAgentHeader` as
-/// `parse_calling_session` does, and with `Stopped` where the event store
-/// closed.
+/// `parse_calling_session` does, and with `Stopped` where the event store does
+/// not answer.
 async fn status(
     State(store): State<Arc<EventStore>>,
     h: HeaderMap,

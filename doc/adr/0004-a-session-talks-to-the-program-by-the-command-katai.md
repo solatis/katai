@@ -173,9 +173,12 @@ with the session"). It prints the units in flight in full, and one closing
 line with the counts of the archived and the finished units (owner,
 2026-12-27, "In flight, and a count of the others"):
 
-- Where units of the repository cannot be read, the closing line counts them
-  as damaged. Nothing says whether such a unit is in flight, and a unit that
-  is left out without a word would pass for one that does not exist.
+- Where the server could not read the log of a unit, or not open it for
+  writes, the closing line counts the unit as damaged. The server has no
+  summary of such a unit, and a unit that is left out without a word would
+  pass for one that does not exist.
+- A unit in flight without an unfinished run prints `no run`, whether no stage
+  has started in it or the last one ended.
 - Inside a repository the closing line is always there, also with counts of
   zero. Outside a repository the command prints the server and the session
   alone.

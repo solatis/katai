@@ -176,7 +176,8 @@ enum Command {
     /// that ran the command, as the server received it, or `none`. Inside a
     /// repository it also prints each unit in flight of that repository, with
     /// the stage and the step of its run and its work items, and then how many
-    /// of the repository's units are archived and how many are finished.
+    /// of the repository's units are archived and how many are finished. A unit
+    /// has `no run` where no stage has started or the last one ended.
     Status,
     /// Changes settings.
     #[command(subcommand)]
@@ -279,8 +280,8 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
         .iter()
         .map(|(number, u)| work_unit_lines(*number, u))
         .collect();
-    // A repository rarely has a unit that cannot be read, so the line names
-    // these units only where there is one.
+    // A repository rarely has a damaged unit, so the line counts these units
+    // only where there is one.
     let damaged = match repository.damaged_count {
         0 => String::new(),
         n => format!(", {n} damaged"),
@@ -305,8 +306,9 @@ fn discover_session_and_server(
 }
 
 /// Reads the main checkout of the repository around `folder`, or returns `None`
-/// where the folder lies in no repository. Fails where git is not found, and as
-/// `read_checkout` does.
+/// where git finds no repository around it, as also for a repository whose
+/// `HEAD` is damaged. Fails where git is not found, and as `read_checkout`
+/// does.
 fn read_main_checkout_around(folder: &Path) -> Result<Option<MainCheckoutPath>, Box<dyn Error>> {
     // A linked worktree has the units and the settings of its main checkout
     // (ADR-19, ADR-23).
