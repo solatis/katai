@@ -18,5 +18,8 @@ does not repeat it.
 
 `architecture.md` and `stages.md` describe the program that this branch is
 building, including the parts that it has not built yet. The layout of the
-root `AGENTS.md` marks such a part planned, and that file says when the
-part's row turns from planned to here.
+root `AGENTS.md` marks a file or a folder that does not exist yet as planned,
+and says when its row turns to here. It does not say what a crate still
+lacks. The commands that exist are the cases of `Command` in
+`crates/katai/src/main.rs`, and the routes that exist are those that
+`crates/katai/src/server.rs` mounts.

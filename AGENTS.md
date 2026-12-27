@@ -245,9 +245,9 @@ that repository's instruction file.
 - A test of code that reads or writes files, or that talks to a service,
   runs against the real files in a temporary folder, or the real service,
   through the functions that a caller uses. Only a drawn test, which runs
-  hundreds of cases, runs on values alone. This departs from rule 6 of
-  `tests.md` of the standards, a behavior is tested at the lowest kind that
-  reaches it, because the repository prefers tests with real files and
-  real services. Where a behavior holds for a set of inputs, its test draws
-  the inputs, and the cases that matter on their own are rows of one table
-  (owner, 2026-12-11).
+  hundreds of cases, runs on values alone. This is stricter than rule 2 of
+  `tests.md` of the standards, which also allows a unit test for a piece of
+  logic such as a parser, because the repository prefers tests with real
+  files and real services. Where a behavior holds for a set of inputs, its
+  test draws the inputs, and the cases that matter on their own are rows of
+  one table (owner, 2026-12-11).

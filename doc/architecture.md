@@ -30,12 +30,12 @@ changes.
 
 **What a session runs and receives.** It runs `katai step seed start`, and
 receives the text of one step, which ends with the command of each way the
-step can end. To ask or to show something, it writes a Markdown document
-and runs `katai message post <file>`, which prints the message's id and
-returns at once, and ends its turn. When the owner replied, the session
-receives a short text as its next prompt, which names the reply and the
-command that prints it, `katai message view` with the id of the
-message. It runs that command and goes on. A session outside a stage posts
+step can end. To ask or to show something, the session writes a Markdown
+document and runs `katai message post <file>`. The command prints the
+message's id and returns at once, and the session ends its turn. When the
+owner replied, the session receives a short text as its next prompt, which
+names the reply and the command that prints it, `katai message view` with the
+id of the message. It runs that command and goes on. A session outside a stage posts
 with the same command. A session that nothing was pushed to reads with the
 same commands, and explores with `katai work-unit list` and
 `katai work-unit view`.
@@ -107,9 +107,10 @@ The files below `<data>` are laid out the same on each system.
 ```
 
 - **The command** is the binary run in a session or a terminal. It reads
-  which session calls from its environment, reads the checkout and greets the
-  server. Then it sends its request, which names the calling session, and
-  turns the data of the answer into the text that it prints
+  which session calls from its environment, greets the server, and reads the
+  checkout where the command needs it. Then it sends its request, which names
+  the calling session, and turns the data of the answer into the text that it
+  prints
   ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **The server** is the same binary run as `katai serve`, one per user. The
   user starts it, a command that finds none says so, and it listens where the
@@ -286,18 +287,23 @@ step also finishes the unit and ends its runs.
    step whose texts cannot be made is not recorded. For a stage, it then
    collects a version of every artifact of the unit, which is a new copy where
    the artifact changed. It compares with the last event that named the unit's
-   artifacts, which a step or a post of a stage wrote. Then it appends one event to the log of the run's unit, which names these
-   versions, with the call as it was sent, the values that
-   the run keeps after the step, the values that held for that call only,
-   the repository state where the command read it, each status that the step
-   earned and, where the step changed anything about them, all work items of
-   the unit. The server applies the event to its read model. Where the step
+   artifacts, which a step or a post of a stage wrote. At a `start`, the server
+   first writes the events of the unit: that the session let go of the unit
+   that it held, that this one was made or taken, that the unfinished runs of
+   other stages ended and that the run began. For every step, the server then
+   appends one event to the log of the run's unit. It names these versions,
+   with the call as it was sent, the values that the run keeps after the step,
+   the values that held for that call only, the repository state where the
+   command read it, each status that the step earned and, where the step
+   changed anything about them, all work items of the unit. The server applies
+   the event to its read model. Where the step
    offers no command and the work of the unit is done, the server then
    finishes the unit and ends its runs, by an event each
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
-   A call that repeats the last one writes no event of a step. Where a crash
-   cut the finish off, the call writes what is missing of it. A call of the
-   codebase analysis keeps no version and writes no event.
+   A call of a step that repeats the last one writes no event of a step. A
+   `start` that is run again writes the event of its step each time. Where a
+   crash cut the finish off, the call writes what is missing of it. A call of
+   the codebase analysis keeps no version and writes no event.
 5. It joins the frame, where the step has one, and the texts. The frame stands
    above the first step of a run. It also stands above the step at which a
    `start` picks a run up, where the program cannot tell that the session still holds the frame
@@ -420,8 +426,10 @@ Record
 says what an adapter uses those routes for.
 
 The server has no login yet. It answers a request of either group only where
-the request's `Host` is one that katai allows, which are the server's own
-address and the hosts of its settings. It refuses a browser's request that
+the request's `Host` is one that katai allows. These are the loopback names,
+the address that the server binds and each name of the setting `hosts`, all
+on the bound port, and the address of the setting `public_url`. It refuses a
+browser's request that
 changes something and comes from a page of another host
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 

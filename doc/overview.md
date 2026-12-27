@@ -11,7 +11,7 @@ its merge. `architecture.md` says how the program does it, and
 
 ## The words
 
-- **The owner** is the person who typed a stage's command in a session.
+- **The owner** is the person who typed the skill of a stage in a session.
   The owner answers each question and approves each review, on the web.
   katai does not check who answers there ("Reading from another device").
 - **A session** is one conversation of a coding agent, in a terminal.
@@ -109,19 +109,20 @@ question, a proposal to accept. It writes a Markdown document and runs
 `--work-unit <work-unit>` to post into the unit of that number. Word of the
 owner's reply arrives in that session by itself, with the command that prints
 it. A session reads a unit with `katai work-unit view --work-unit <work-unit>`
-and `katai message view`. `katai work-unit list` lists the active units, and a
-session that the owner told in words what to pick up finds its number
-there. Nothing restricts where a session does this.
+and `katai message view`. `katai work-unit list` lists the active units. A
+session that the owner told in words what to pick up finds the number of that
+unit there. Nothing restricts where a session does this.
 
 A unit belongs to one session at a time, and the owner's replies in it
 go to that session. It is the session that posted into the unit last,
 so a session that asks gets its answer. A session that starts a stage of a
 unit takes the unit too. A session holds one unit at a time:
 when it takes another one, it lets go of the first, whose replies then
-wait. Where the first unit holds a seed that wrote no brief yet and the
-session starts or picks up another run, the seed ends instead, and the
-program archives its unit, as the [stages document](stages.md) says. A
-post into another unit ends no seed. The owner can also give a unit
+wait. Where the first unit has a run and no brief, as after a seed that wrote
+none yet or after `setup` typed alone, and the session starts or picks up
+another run, the program ends the run of the first unit and archives that
+unit, as the [stages document](stages.md) says. A post into another unit ends
+no run. The owner can also give a unit
 to another session of the same repository, on the web. A session reads
 the units of every repository and posts only into those of its own.
 
@@ -136,13 +137,12 @@ one, which the owner or the program gave up before its work was done.
 - The server, a process that the user starts with `katai serve` and that
   runs until the user stops it.
 - A data folder, with one folder per repository and in it one folder per
-  unit. Its folder is named after its number and
-  never moves, and the unit's log says what the unit is called. It
-  holds
-  the unit's artifacts, which are its brief, its plans and the other files
-  that the stages write, every version of each artifact, the messages, the
-  owner's replies as text, and the log of
-  what happened in the unit, one event per line. There is no database:
+  unit. The folder of a unit is named after the unit's number and never
+  moves. The unit's title stands in its log. The folder holds the unit's
+  artifacts, which are its brief, its plans and the other files that the
+  stages write. It also holds every version of each artifact, the messages,
+  the owner's replies as text, and the log of what happened in the unit, one
+  event per line. There is no database:
   everything is a file that a person and a session can read.
 - The user's settings file, `config.yaml`. `architecture.md` lists where the
   data folder and this file lie on each system.
@@ -161,8 +161,8 @@ one, which the owner or the program gave up before its work was done.
 2. Run `katai install claude-code codex`, with the agents in use. It lists
    the settings that each agent still needs and asks once.
 3. Run `katai serve` in a terminal, or under whatever runs your programs,
-   once per login. It prints the address of its web view. No command
-   starts the server, and one that finds none says so.
+   once per login. It prints the address of its web view. No other command
+   starts the server. A command that finds no server says so.
 4. Type `katai-start` with a piece of work in a session.
 
 ## Reading from another device
