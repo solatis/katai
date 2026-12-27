@@ -246,8 +246,9 @@ names in record
   `setup` first where one that is asked at `setup` is missing
   ([0019](0019-a-setting-has-a-scope.md)). The stage is asked first whether
   it can run, so a `start` that the stage refuses is refused also where a
-  setting is missing. Each stage names the stage that asks for its settings,
-  which is `setup`, and the tests put a stage of their own there.
+  setting is missing. The definition of a stage says which stage asks the
+  owner for the missing settings. This is always `setup`, but a test stage
+  can name a stage of the tests in its place.
 - The step engine holds the type of a value of the run state that keeps
   one value per work item, and no stage defines that type for itself,
   because the build and the merge both keep such values.
