@@ -2,8 +2,9 @@
 
 - Code may land before its caller where a work item of the same milestone
   brings that caller. Two fields of a plan's header, the branch and the
-  title, may land earlier than that. The stage `build`, which will use them,
-  comes in a later milestone, and one reader reads the whole header. Mark
+  title, may land earlier than that, because one function reads the whole
+  header and its third field, the base branch, is needed first. The stage
+  `build`, which will use the two fields, comes in a later milestone. Mark
   waiting code, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.

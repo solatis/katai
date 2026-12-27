@@ -6,8 +6,9 @@
   `EventStore::work_unit_log` in `src/event_store.rs` does when it refuses a
   damaged unit. Keep checks and other rules of the program out of the
   writer (`writer.rs`), and out of the write that a message carries, which
-  is the append of `src/log.rs`. For example, code that must refuse an
-  empty event refuses it before it sends the message.
+  is the append of `src/log.rs`. For example,
+  `serve_stage_start` in `src/stage_calls.rs` refuses a start in a finished
+  unit before it sends the first append.
 - Otherwise the rules of the program end up in the task that writes the
   file, and every other write to the log waits behind them, because the
   writer takes one message at a time.
@@ -29,7 +30,7 @@ The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
 `turn_queue.rs` and `src/stage_calls.rs` describe what each does under this
 rule, so a change of the rule changes them too.
 
-## Report the read model after a fold before you publish its offset
+## After a fold, report the read model first and then publish the offset
 
 - In `run_projection` (`projection.rs`), keep the call of `on_fold` before
   the publish of the folded offset. The call sends the unit's summary to the

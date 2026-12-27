@@ -20,5 +20,5 @@ that its stage prints:
 | `<stage>/tasks/<task>.md`       | What a step gives a subagent to do                                                                                          |
 | `<stage>/refusals/<refusal>.md` | A refusal of the stage at `start`                                                                                           |
 
-- `cargo test -p katai --locked --bins stage_templates` checks every file
-  below this folder.
+- `cargo test -p katai --locked --bins stage_templates` checks that no file
+  below this folder holds a template block other than a loop.

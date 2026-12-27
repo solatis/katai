@@ -11,42 +11,25 @@ file on code, and `tests.md` is their file on tests.
 
 - **A part keeps its logic and its input and output in one file.**
   `settings.rs`, `log.rs`, `read_model.rs`, `plan_header.rs` and
-  `setting_sources.rs` hold both, and `event.rs` uses two types of
-  `files.rs`. Keep the dependencies in one direction: the read model
-  uses the log, the log uses the events, each of them and the settings use
-  `files.rs`, and `files.rs` uses none of them. The settings also use
-  `adapter.rs`, `event.rs` for the effort, `programs.rs` for the escape of
-  control characters, and `word_enum.rs`, and none of these four uses the
-  settings. The step engine, `steps.rs`, uses the stages' settings,
-  `stage_settings.rs`, and those use `settings.rs` for the type of the model
-  that a subagent's role runs on, the test for a single word and the list of
-  keys in a message. `settings.rs` uses neither of the two, and
-  `stage_settings.rs` does not use the step engine. `steps.rs` and
-  `stage_settings.rs` build their keys on `typed_key.rs`, which uses no
-  settings and no step engine. The reader of a plan's header,
-  `plan_header.rs`, uses `settings.rs` for `ParseError`, the error that a
-  settings file and a plan's header share, `stage_settings.rs` for the types
-  of the values, `files.rs` for the read of the file, `typed_key.rs` and
-  `word_enum.rs`, and none of them uses it. The sources of the settings,
-  `setting_sources.rs`, use `settings.rs`, `stage_settings.rs`,
-  `plan_header.rs`, `adapter.rs`, `files.rs` and `word_enum.rs`, and none
-  of them uses the sources. The workflow, `workflow.rs`, uses the read model,
-  the events, `slug.rs` and `word_enum.rs`, and none of them uses it. The step
-  engine uses the workflow for the stage that a unit waits for, the
-  events for the call that led to a step and for the work items and statuses
-  that a step gives, and the read model for the unit that gets them. None of
-  the three uses the step engine. The event store, `event_store.rs`, uses the
-  read model, the log, the events and `files.rs`, and none of them uses it. The
-  calls of the stages, `stage_calls.rs`, use the event store, also for their
-  turns, the step engine, the workflow, the parts that these three use, and
-  `artifacts.rs`, and none of them uses the calls of the stages. The server,
-  `server.rs`, uses the event store, `setting_sources.rs` and
-  `stage_settings.rs`, and none of the three uses the server.
-  This departs from rule 12 of `code.md`, a
-  module of logic does not depend on a module of input and output, because
-  the crate keeps each part in one file (owner, 2026-12-11 for the settings, 2026-12-12 for the
-  log, the events and the read model, 2026-12-24 for a plan's header and the
-  sources).
+  `setting_sources.rs` hold both, and the events use types of `files.rs`.
+  Keep the dependencies in one direction: a module uses only modules on an
+  earlier line of this list. The tests are outside this rule.
+
+  1. `files.rs`, `programs.rs`, `adapter.rs`, `word_enum.rs`, `slug.rs`
+  2. `typed_key.rs`, `event.rs`, `checkout.rs`
+  3. `settings.rs`, `log.rs`, `session.rs`
+  4. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
+  5. `workflow.rs`, `plan_header.rs`, `event_store.rs`
+  6. `steps.rs`, `setting_sources.rs`
+  7. `stage_calls.rs`, `server.rs`
+  8. `client.rs`
+  9. `main.rs`
+
+  This departs from rule 12 of `code.md`, a module of logic does not depend on
+  a module of input and output, because the crate keeps each part in one file
+  (owner, 2026-12-11 for the settings, 2026-12-12 for the log, the events and
+  the read model, 2026-12-24 for a plan's header and the sources).
+
 - **`StateKey` and `SettingKey` are type aliases of `TypedKey`.** Declare a
   value of the run state, which a run of a stage keeps, with the first and a
   setting with the second, and add no alias for another type. This departs
