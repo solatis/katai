@@ -6,11 +6,11 @@
 //! read model and then writes what it checked (ADR-17).
 //!
 //! A start always writes the event of its step, and every other event only where
-//! the read model lacks it. A start that leads to `setup` is an exception. It
-//! ends an unfinished run of `setup` and begins a new one each time. A session
-//! can therefore repeat a start that a crash cut short, where the start names
-//! its unit. A start that names none makes a new unit each time (ADR-26). A call
-//! of a step writes the event of the step, except where it only repeats the step
+//! the read model lacks it. So a session can repeat a start that a crash cut
+//! short, where the start names its unit. A start that names none makes a new
+//! unit each time (ADR-26). A start that leads to `setup` can be repeated too,
+//! but each time it ends the last run of `setup` and begins a new one. A call of
+//! a step writes the event of the step, except where it only repeats the step
 //! that the run is at.
 //!
 //! A call that prints the last step of finished work also finishes the unit, as
@@ -441,9 +441,10 @@ async fn start_work_unit_in_repository(
     Ok((u, unit))
 }
 
-/// Returns the `start` that led to the run of the stage named `stage` which a
-/// call in the unit `unit` goes on with, or `None` where no other stage led to
-/// it or where the run ended. `from_call` is the `start` that the call itself
+/// Returns the deferred start of a run: the `start` of another stage that led to
+/// it. The run is the one of the stage named `stage` in the unit `unit` that the
+/// call goes on with. Returns `None` where no other stage led to the run, and
+/// where the run ended. `from_call` is the `start` that the call itself
 /// is, where it leads to `setup`. For every other call, the unit's unfinished
 /// run says it, also for a `start` of `setup` that picks that run up.
 fn deferred_start_of<'a>(
@@ -453,9 +454,9 @@ fn deferred_start_of<'a>(
 ) -> Option<&'a DeferredStart> {
     // `from_call` wins, because `unit` can still show an older run of `setup` as
     // unfinished, which the call ends only later. The event of that run holds
-    // the options of an older `start`. A call goes on with an ended run only in
-    // a finished unit. No stage starts there, so a command back would be
-    // refused.
+    // the options of an older `start`. An ended run is not looked at, although a
+    // call can repeat the last step of one in a finished unit. No stage starts
+    // in such a unit, so a command back would be refused.
     from_call.or_else(|| unit?.unfinished_run(stage)?.deferred_start.as_ref())
 }
 
@@ -640,8 +641,9 @@ fn build_first_step<S: StageDefinition, T: StageDefinition>(
     unit: &WorkUnit,
     deferred_start: Option<&DeferredStart>,
 ) -> StepInvoked {
-    // Where the start made the unit, the context has no unit, as when the content
-    // was made. What the step changes is derived from `unit` itself.
+    // A start that made its unit names no number, and `context_of` then leaves
+    // the unit out of the context, although it is given here. What the step
+    // changes is derived from `unit` itself.
     let cx = context_of::<S, T>(c, repo_state, &first.state, Some(unit), deferred_start);
     StepInvoked {
         with_frame: true,
