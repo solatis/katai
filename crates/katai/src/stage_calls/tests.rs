@@ -1,6 +1,6 @@
 //! The tests of the calls of a stage. Each runs `call_stage` on real logs in a
-//! temporary data folder. The starts are of the test stage and of `PlainStage`,
-//! and the calls of a step are of the test stage.
+//! temporary data folder. The calls are of the test stage and of the two stages
+//! of `PlainStage`.
 
 use super::*;
 use crate::adapter::Capability;
@@ -1965,9 +1965,9 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     };
 
     // The two units are made, and the files from before the start are kept. For
-    // a start of the test stage, the run of another stage is one of `Later`. Its
-    // start ends the run of the test stage in unit 2, so each unit has one
-    // unfinished run.
+    // a start of the test stage, the run of another stage is one of `Later`. The
+    // start of `Later` here ends the run of the test stage in unit 2, so each
+    // unit has one unfinished run.
     let (store, _panic_notices) = started(&rt, data);
     for session in ["x", "y"] {
         rt.block_on(DrawnStage::Test.start(&store, "feed", session, None))
