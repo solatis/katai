@@ -29,8 +29,9 @@ proposed changes. These can be things like renames, small refactorings, etc."
   2026-12-27). Such a repair is a cleanup. The defect was there before the
   unit, and the unit's own work can be done without the cleanup. It is one
   of these:
-  - a comment or a document that is false or missing, also a line in the
-    `AGENTS.md` that lists the files of a folder;
+  - a comment or a document that is false or missing, or that a reader who has
+    only the code cannot follow, also a line in the `AGENTS.md` that lists the
+    files of a folder;
   - a name that does not say what the thing is or does, or a second name for
     a thing that already has one: "it is ok to change other names, beyond the
     current scope, if it helps you make the current code quality better"
@@ -44,9 +45,14 @@ proposed changes. These can be things like renames, small refactorings, etc."
   it, and nobody outside the repository has to change anything. A larger
   defect becomes a ticket. Of one defect that a report had called a change of
   the design, the owner asked: "We want to file an issue for this and tackle
-  it soon I assume?" (owner, 2026-12-27).
-- **A ticket or a milestone whose text is no longer true is corrected too.**
-  That is no cleanup, because no commit holds it.
+  it soon I assume?" (owner, 2026-12-27). Where an open ticket covers the
+  defect already, it is added there, and defects of one kind share one ticket.
+- **A defect that stands in the way of the unit's work is no cleanup.** Its
+  repair is a work item of its own, on which the work item that needs it is
+  stacked.
+- **A ticket or a milestone whose text is no longer true is corrected too**,
+  and a ticket of which nothing applies any more is closed. That is no
+  cleanup, because no commit holds it.
 - **Each entry names its evidence**, such as the line that contradicts the
   comment. These are no defects: a matter of taste, a name or a form that the
   owner or a rule of the repository settled, a mechanism that works and that
@@ -90,8 +96,9 @@ proposed changes. These can be things like renames, small refactorings, etc."
   change.** It becomes a cleanup or a ticket, or it is declined for another
   reason.
 
-Removing code that the unit's work replaces is no cleanup. It is part of the
-work.
+What the unit's own work makes unused or false is no cleanup either. It is
+part of the work and changes in the same pull request, such as code that the
+work replaces, or a document that describes the old behavior.
 
 ## Rejected alternatives
 

@@ -199,9 +199,12 @@ shape than it found them. Three stages have a part in that
   and its evidence, and `brief.md` lists them. `breakdown` puts each cleanup
   into the first work item, in landing order, that changes one of its files.
   The cleanups in files that no work item changes form one work item, which
-  lands first. A defect that is too large for a cleanup is listed as a ticket
-  to create, and a ticket or a milestone whose text is no longer true as one
-  to correct.
+  lands first. A defect that has to be repaired before the work can be done is
+  no cleanup but a work item of its own, below the one that needs it. A
+  defect that is too large for a cleanup is listed as a ticket to create, or
+  under the open ticket that covers it already. A ticket or a milestone whose
+  text is no longer true is listed as one to correct, or to close where
+  nothing of it applies any more.
 - **The plan** adds to that list what the planner and the checks find, by the
   same rule. It gives each cleanup a commit of its own, before the commits of
   the work. The owner confirms the list with the plan review. An entry that
@@ -223,8 +226,10 @@ In a repository that belongs to someone else, the build repairs what it finds
 only in files that the pull request changes already, and lists any other
 defect as a ticket to create. Where no ticket can be created, because the
 ticket tracker is `none`, or is `other` and no skill is named, the message of
-`report` names the defect. A ticket that `report` creates gets no milestone,
-and the message says so where the repository plans by milestones.
+`report` names the defect. The message also names each ticket that the step
+created, corrected or closed, by its number and its title. A ticket that
+`report` creates gets no milestone, and the message says so where the
+repository plans by milestones.
 
 ### The shared rules
 
