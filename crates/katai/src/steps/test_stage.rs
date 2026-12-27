@@ -1,7 +1,7 @@
 //! Two stages for the tests: the test stage, and a plain stage with one step.
-//! The plain stage that is named `setup` stands in the place of `setup` for the
-//! test stage, so a call of the test stage also carries the step at which that
-//! one starts.
+//! There are two plain stages. The one that is named `setup` stands in the place
+//! of `setup` for the test stage. Its repository state is the step that it starts
+//! at, and each call of the test stage carries that state too.
 //!
 //! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
@@ -35,11 +35,12 @@ use crate::word_enum::WordEnum;
 
 // The plain stage
 
-/// A stage with one step, whose only transition leads back to a deferred start.
-/// The text of the step names the capabilities that the stage was given. The
-/// one named `setup` makes a unit. The one named `later` makes none, as the
-/// later stages of the workflow, and no `start` leads to it, so its step prints
-/// no command.
+/// A stage with one step, whose only transition leads back to a deferred start,
+/// which is the `start` of another stage that found a setting missing and led to
+/// `setup`. The text of the step names the capabilities that the stage was given.
+/// The stage named `setup` makes a unit. The stage named `later` makes none, as
+/// the later stages of the workflow. No `start` of another stage leads to
+/// `later`, so its step prints no command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlainStage<const IS_SETUP: bool>;
 
@@ -94,9 +95,10 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     const STARTS_WORK_UNIT: bool = IS_SETUP;
     const START_PARAMS: &'static [Parameter] = &[];
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
-    // The one named `setup` declares a setting that is asked at `setup`. So a
-    // start of it with the setting missing shows that the start of `setup` is
-    // not checked.
+    // The stage named `setup` declares a setting that is asked at `setup`. A
+    // start of any other stage with such a setting missing leads to `setup`. A
+    // test starts this one with the setting missing and expects its own step,
+    // because a start of `setup` is not checked for missing settings.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = if IS_SETUP {
         &[BASE_BRANCH.untyped_key()]
     } else {
