@@ -25,9 +25,9 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use crate::event::{
-    AgentSessionKey, ArtifactManifest, BriefStatus, Event, EventId, LessonsStatus, LineError, Log,
-    RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitLog,
-    artifact_manifest_of,
+    AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId, LessonsStatus,
+    LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus,
+    WorkItems, WorkUnitLog, artifact_manifest_of,
 };
 use crate::files::{
     FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
@@ -63,6 +63,9 @@ pub struct Run {
     /// The checkout that the run was begun in. A session that picks the run up
     /// may work in another one, and no event names that checkout.
     pub checkout: ResolvedPath,
+    /// The `start` of another stage that led to the run, where it is a run of
+    /// `setup` that such a `start` began.
+    pub deferred_start: Option<DeferredStart>,
     /// The latest event of a step of the run, which says the step that the
     /// run is at and the values of that step, or `None` before the run's
     /// first step. The values are recorded texts, because the fold knows
@@ -440,6 +443,7 @@ impl Folds for WorkUnitLog {
                         id,
                         stage: r.stage.clone(),
                         checkout: r.checkout.clone(),
+                        deferred_start: r.deferred_start.clone(),
                         current_step: None,
                         ended: false,
                     });

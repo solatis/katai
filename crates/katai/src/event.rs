@@ -27,7 +27,7 @@ mod work_unit;
 pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
-pub use run::{RecordedCall, RunEnded, RunId, RunStarted, StepInvoked};
+pub use run::{DeferredStart, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked};
 pub use work_item::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 pub use work_unit::{
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,

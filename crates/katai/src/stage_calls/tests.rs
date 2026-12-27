@@ -838,6 +838,7 @@ async fn make_units_without_a_step(store: &Arc<EventStore>) {
     let run_started = RunStarted {
         stage: TestStage::NAME.to_owned(),
         checkout: resolved_path_of(CHECKOUT),
+        deferred_start: None,
     };
     store
         .append_to_work_unit_log(&u, run_started, origin_at_a_fixed_time(), Vec::new())

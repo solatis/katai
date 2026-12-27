@@ -24,6 +24,20 @@ impl RunId {
     }
 }
 
+/// The `start` of another stage that led to a run of `setup`, because a setting
+/// of that stage was missing. The last step of `setup` prints the same `start`
+/// again from it (ADR-10).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeferredStart {
+    /// The name of the stage that was started, as `katai step <stage>` carries
+    /// it.
+    pub stage: String,
+    /// The text of each option of the stage that the `start` carried, by its
+    /// name. `--work-unit` is none of them.
+    pub options: BTreeMap<String, String>,
+}
+
 /// A run of a stage started in the unit of the log. The id of this event
 /// names the run in the events that follow (ADR-5).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,6 +49,11 @@ pub struct RunStarted {
     /// be a linked worktree. The comment of `ResolvedPath` says who
     /// can build one.
     pub checkout: ResolvedPath,
+    /// The `start` that led to this run, where it is a run of `setup` that the
+    /// `start` of another stage began. It is `None` for every other run, also
+    /// for one of `setup` that was started by its own name (ADR-26).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_start: Option<DeferredStart>,
 }
 
 impl KindVersion for RunStarted {
@@ -208,11 +227,23 @@ fn drawn_values() -> impl proptest::strategy::Strategy<Value = BTreeMap<String, 
     proptest::collection::btree_map(drawn_name(), drawn_value_text(), 0..=3)
 }
 
+/// Draws the start of a run of any stage. Its deferred start is drawn too,
+/// although only a run of `setup` has one.
 #[cfg(test)]
 pub fn drawn_run_started() -> impl proptest::strategy::Strategy<Value = RunStarted> {
     use proptest::prelude::*;
-    (drawn_name(), super::tests::a_resolved_path())
-        .prop_map(|(stage, checkout)| RunStarted { stage, checkout })
+    let deferred_start = (drawn_name(), drawn_values())
+        .prop_map(|(stage, options)| DeferredStart { stage, options });
+    (
+        drawn_name(),
+        super::tests::a_resolved_path(),
+        prop::option::of(deferred_start),
+    )
+        .prop_map(|(stage, checkout, deferred_start)| RunStarted {
+            stage,
+            checkout,
+            deferred_start,
+        })
 }
 
 /// Draws the id of a run that no event started.

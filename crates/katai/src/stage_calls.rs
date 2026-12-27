@@ -597,6 +597,7 @@ async fn serve_stage_start<S: StageDefinition>(
         let started = RunStarted {
             stage: S::NAME.to_owned(),
             checkout: c.checkout.clone(),
+            deferred_start: None,
         };
         let recorded = store
             .append_to_work_unit_log(&u, started, o.clone(), Vec::new())

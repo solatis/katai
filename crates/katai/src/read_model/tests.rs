@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::event::tests::{
-    FOLDER_PATH_PATTERN, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
-    drawn_lifecycle_event, drawn_root_event, drawn_run_ended, drawn_step_invoked,
+    FOLDER_PATH_PATTERN, a_recorded, a_work_unit_key, checkout_path_of, drawn_lifecycle_event,
+    drawn_root_event, drawn_run_ended, drawn_run_started, drawn_step_invoked,
     drawn_work_item_status, drawn_work_unit_started, fixture_path, resolved_path_of,
     work_unit_of_feed,
 };
@@ -263,6 +263,7 @@ impl DrawnRun {
             id,
             stage: self.started.stage.clone(),
             checkout: self.started.checkout.clone(),
+            deferred_start: self.started.deferred_start.clone(),
             current_step: last.map(|s| self.step_of(id, s)),
             ended: self.ended,
         }
@@ -275,15 +276,15 @@ pub(crate) fn drawn_runs() -> impl Strategy<Value = Vec<DrawnRun>> {
     let steps = || prop::collection::vec(drawn_step_invoked(), 0..=MAX_STEPS);
     let run = (
         proptest::sample::select(&RUN_STAGES[..]),
-        a_resolved_path(),
+        drawn_run_started(),
         steps(),
         any::<bool>(),
         steps(),
     )
-        .prop_map(|(stage, checkout, steps, ended, after)| DrawnRun {
+        .prop_map(|(stage, started, steps, ended, after)| DrawnRun {
             started: RunStarted {
                 stage: stage.to_owned(),
-                checkout,
+                ..started
             },
             steps,
             ended,
@@ -577,6 +578,7 @@ proptest! {
             let started = RunStarted {
                 stage: RUN_STAGES[0].to_owned(),
                 checkout: resolved_path_of("/a"),
+                deferred_start: None,
             };
             recorded_of(&u, started.into())
         };

@@ -339,11 +339,12 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 14] = [
+const OPTIONAL_FIELDS: [&str; 15] = [
     "agent",
     "brief_status",
     "cause",
     "commands_to_itself",
+    "deferred_start",
     "effort",
     "files",
     "lessons_status",
@@ -812,6 +813,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
             Event::RunStarted(RunStarted {
                 stage: stage.clone(),
                 checkout,
+                deferred_start: None,
             }),
             "run_started",
             r#"{"stage":"build","checkout":"/Users/a/feed"}"#,

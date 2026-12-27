@@ -1099,7 +1099,11 @@ proptest! {
             expected.insert(u.clone(), summary.clone());
             check_lists(&rt, &store, &expected, Result::unwrap)?;
 
-            let run = RunStarted { stage: "plan".to_owned(), checkout: checkout.clone() };
+            let run = RunStarted {
+                stage: "plan".to_owned(),
+                checkout: checkout.clone(),
+                deferred_start: None,
+            };
             let run_started = rt.block_on(append_event(&store, &u, run.into()));
             let id = RunId::started_by(&run_started).expect("the event starts a run");
             run_ids.push((u.clone(), id));
@@ -1486,6 +1490,7 @@ proptest! {
             let start = RunStarted {
                 stage: stage.to_owned(),
                 checkout: resolved_path_of("/src/a"),
+                deferred_start: None,
             };
             let started = rt.block_on(append_event(&store, &u, start.into()));
             RunId::started_by(&started).expect("the event starts a run")
