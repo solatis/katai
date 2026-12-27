@@ -534,8 +534,9 @@ fn send_http_request<T: DeserializeOwned>(
 
 /// Asks the server `s` for its status. The request names the calling session
 /// `caller` and the main checkout `main_checkout` of the repository whose units
-/// the answer holds. `main_checkout` is `None` for a command outside a
-/// repository. Waits `t` and fails as `send_http_request` does.
+/// the answer holds. `main_checkout` is `None` for a command that runs outside a
+/// repository or could not find the main checkout, and the answer then holds no
+/// units. Waits `t` and fails as `send_http_request` does.
 pub fn request_status(
     s: &DiscoveredServer,
     main_checkout: Option<&MainCheckoutPath>,
