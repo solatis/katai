@@ -38,7 +38,8 @@ katai also carried words of their own for what now is the step engine.
   "part" for a template. Rejected by the owner on 2026-12-17, who decided
   the names of record 0010 and wrote of the old ones: "These old names,
   copied from the wording of the work, are still in use elsewhere and need
-  the same treatment". In a review of the same day he asked of one of them:
+  the same treatment". In a review of the same day the owner asked of one of
+  them:
   "Why is a "fact" called a fact? Is that the answer to a question? Or what
   is it?"
 - **"The table of steps"** for what a stage declares and for the code that
@@ -58,15 +59,15 @@ katai also carried words of their own for what now is the step engine.
 
 The stages and the commands:
 
-| The first katai                              | Here                                         | Reason                                                                                                                                                                                        |
-| -------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the project seed (the seed's step `project`) | the stage `setup`, `katai-setup`             | The field's word for configuring something once. It is a stage of its own in the map of the stages document.                                                                                  |
-| `start` beside "the seed"                    | the stage `seed` and the skill `katai-start` | The owner's choice. The stage is named for what it does. The skill is what he types to start work.                                                                                            |
-| `kt-start-next`                              | `katai-start-next`                           | The owner's choice. Its own skill, because what follows `katai-start` is read as a description of work.                                                                                       |
-| `postmortem`, `kt-postmortem`                | `retrospective`, `katai-retrospective`       | The owner's choice. The field's word for the look back at finished work. A postmortem follows a failure.                                                                                      |
-| `kt-plan`, `kt-build`, `kt-merge`            | `katai-plan`, `katai-build`, `katai-merge`   | The stages keep their names. The prefix is that of this branch.                                                                                                                               |
-| `open`                                       | `start`                                      | The owner's choice. The word an engineer expects for the first call of a run. It means one act with the skill `katai-start`: to start. He starts work, and a session starts a run of a stage. |
-| `handover` (a step in four stages)           | `handover` (one step of the workflow)        | The word stays for what it is: the session is handed over.                                                                                                                                    |
+| The first katai                              | Here                                         | Reason                                                                                                                                                                                               |
+| -------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the project seed (the seed's step `project`) | the stage `setup`, `katai-setup`             | The field's word for configuring something once. It is a stage of its own in the map of the stages document.                                                                                         |
+| `start` beside "the seed"                    | the stage `seed` and the skill `katai-start` | The owner's choice. The stage is named for what it does. The skill is what they type to start work.                                                                                                  |
+| `kt-start-next`                              | `katai-start-next`                           | The owner's choice. Its own skill, because what follows `katai-start` is read as a description of work.                                                                                              |
+| `postmortem`, `kt-postmortem`                | `retrospective`, `katai-retrospective`       | The owner's choice. The field's word for the look back at finished work. A postmortem follows a failure.                                                                                             |
+| `kt-plan`, `kt-build`, `kt-merge`            | `katai-plan`, `katai-build`, `katai-merge`   | The stages keep their names. The prefix is that of this branch.                                                                                                                                      |
+| `open`                                       | `start`                                      | The owner's choice. The word an engineer expects for the first call of a run. It means one act with the skill `katai-start`: to start. The owner starts work, and a session starts a run of a stage. |
+| `handover` (a step in four stages)           | `handover` (one step of the workflow)        | The word stays for what it is: the session is handed over.                                                                                                                                           |
 
 The steps:
 
@@ -98,7 +99,7 @@ The steps:
 | `how-it-works`, `review`                                                                                                 | build            | `review`            | One review per pull request. Its first part keeps the title "How it works".                                                                                              |
 | `message` (build), `closing` (merge), `after` (postmortem), the "plan-stage message", the "closing lines"                | four stages      | `report`            | The stage reports to the owner. `summary` is taken on this branch by a unit's summary.                                                                                   |
 | `candidates`                                                                                                             | postmortem       | `collect`           | The reader collects candidate lessons.                                                                                                                                   |
-| `pick`                                                                                                                   | postmortem       | `select`            | The owner selects the lessons, as he selects the work in the seed.                                                                                                       |
+| `pick`                                                                                                                   | postmortem       | `select`            | The owner selects the lessons, as they select the work in the seed.                                                                                                      |
 | `pulls`                                                                                                                  | merge            | `queue`             | The field says merge queue.                                                                                                                                              |
 | `outside`                                                                                                                | merge            | none                | `land` finds the pull request merged and goes on.                                                                                                                        |
 | `release-lines`                                                                                                          | merge            | none                | A unit merges into one branch ([0019](0019-a-setting-has-a-scope.md)).                                                                                                   |

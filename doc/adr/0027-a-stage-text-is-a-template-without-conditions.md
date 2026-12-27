@@ -18,7 +18,7 @@ think it's best that these files are actually embedded into the rust
 binary at compile time. they could also be more like rust templates,
 right? i'm thinking of using a same type of template-rendering engine as a
 webserver would" (owner, 2026-12-08). Shown one step of the first katai in
-both forms, he picked one file per case: "putting if/else into templates
+both forms, the owner picked one file per case: "putting if/else into templates
 is a bit of a slippery slope to mix logic with templates. I think
 iteration _may_ be ok, but conditionals seem one step too far" (owner,
 2026-12-08).

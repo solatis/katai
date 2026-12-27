@@ -4,8 +4,8 @@ Date: 2026-12-08
 
 ## Context
 
-Several sessions work side by side, and each asks the owner something. His
-reply answers one message in one unit, so the program has to know which
+Several sessions work side by side, and each asks the owner something. The
+owner's reply answers one message in one unit, so the program has to know which
 session gets it.
 
 The owner decided the rule in steps. A unit goes to one session at a time:
@@ -14,15 +14,16 @@ to a single agent (i.e. responses only go to a single agent)" (owner,
 2026-12-08). Posting gives a session the unit: "When any coding agent posts
 in a thread / replies to a message / whatever, it assumes ownership of that
 thread and be the next target for a response" (owner, 2026-12-08). Asked
-whether the start of a stage does the same, he picked "Open takes the
+whether the start of a stage does the same, they picked "Open takes the
 thread": "A thread and steps are somewhat the same. If, at any point, we
 capture full trace logs and progress logs of steps, those would be
-collected under the same thread" (owner, 2026-12-08). A day later he bound
+collected under the same thread" (owner, 2026-12-08). A day later they bound
 the session as well: "each thread can be assigned to only a single agent,
 and a single agent can hold only a single thread" (owner, 2026-12-09, who
 picked it as the "Simplest design").
 
-He spoke of threads and of `open` then. He later renamed the thread to unit
+The owner spoke of threads and of `open` then. They later renamed the thread
+to unit
 ([0005](0005-the-state-is-one-event-log-per-unit.md)) and `open` to `start`
 ([0028](0028-the-names-of-the-first-katai-and-what-replaced-them.md)).
 A session is the pair of an agent and the agent's own id
@@ -48,9 +49,9 @@ A session is the pair of an agent and the agent's own id
   posted" and called it the simplest). So a session that posts a question
   gets the reply, with no word of the owner's in between. Where session A
   posts a question and session B posts into the same unit before the owner
-  answers, his reply to A's question goes to B, and the pushed text names
-  the message that it answers. The owner read that case and marked it "Looks
-  good" (2026-12-08).
+  answers, the owner's reply to A's question goes to B, and the pushed text
+  names the message that it answers. The owner read that case and marked it
+  "Looks good" (2026-12-08).
 - **The `start` of a stage takes the unit** (owner, 2026-12-08), where it
   begins a run or picks one up. A `start` that is refused, or that is an
   error of the call, such as a later stage's `start` without `--work-unit`,
@@ -126,7 +127,7 @@ A session is the pair of an agent and the agent's own id
   and does not own the unit: "to me it seems like they should be identical"
   (owner, 2026-12-08).
 - **A unit that every step of a stage moves** to the session that calls it.
-  Rejected by the owner with his pick of "Open takes the thread": two
+  Rejected by the owner with their pick of "Open takes the thread": two
   sessions that cross on one run would pass the unit back and forth with
   each step.
 - **A `start` that hands the waiting replies to the calling session and

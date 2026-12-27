@@ -86,13 +86,13 @@ builds where everything stands from them
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - **A run ends when another stage starts for its unit**, and not when its last
   step is printed (owner, 2026-12-26, who picked "When the unit moves on").
-  His reason is that this "allows for any interactions with katai in between
-  the last step of a stage and the first step of the next stage to map to a
-  stage", and that it "ensures a stage is always open".
+  The owner's reason is that this "allows for any interactions with katai in
+  between the last step of a stage and the first step of the next stage to map
+  to a stage", and that it "ensures a stage is always open".
 - **The last step of finished work also finishes the unit and ends its
   runs**, because no stage starts there any more. The owner's words are "The
   final step of the final stage I think should be an exception, and would
-  trigger a formal close of the entire work unit", and he picked "The merge
+  trigger a formal close of the entire work unit", and they picked "The merge
   writes an event of its own" (owner, 2026-12-26). The program writes it where
   a call prints a step that offers no command, the unit has a brief and it
   waits for no stage. This holds for every stage, and the program names none
@@ -208,8 +208,8 @@ builds where everything stands from them
 ## Rejected alternatives
 
 - **A seed's `start` that searches the checkout for an unfinished seed and
-  names it to the session.** Rejected by the owner (2026-12-22). What he
-  gives up: a cleared session no longer learns of the seed that it left,
+  names it to the session.** Rejected by the owner (2026-12-22). What they
+  give up: a cleared session no longer learns of the seed that it left,
   unless the owner tells it in words.
 - **A run that ends when its last step is printed.** Rejected by the owner
   (2026-12-26): what a session does after that step would belong to no stage.
@@ -260,7 +260,7 @@ builds where everything stands from them
   decided status lines one day before this record, against reading the stage
   from which files exist, and approved the exact header lines of the
   lessons. This record moves the states out of the files and renames one of
-  those lines, `Review channel:`, to `Messages:`. Asked, he picked the
+  those lines, `Review channel:`, to `Messages:`. Asked, the owner picked the
   program as the home of the state (owner, 2026-12-08).
 - Between two stages, a unit shows the last step of the earlier one, because
   its run has not ended.

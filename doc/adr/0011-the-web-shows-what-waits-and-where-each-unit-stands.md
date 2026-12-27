@@ -7,10 +7,10 @@ Date: 2026-12-08
 The owner asked for "some kind of integrated whole (e.g. when a workflow
 starts, a background server starts and we can somehow follow the process a
 bit on the web as well, not verbatim, but you get what I mean)" (owner,
-2026-12-08). Asked what the web shows beyond the page of one review, he
+2026-12-08). Asked what the web shows beyond the page of one review, they
 picked "Also a live trail" and added: "the live trail is not a strict
 requirement for the first version, but this should be taken into
-consideration for design". His direction for its source is a parser of the
+consideration for design". Their direction for its source is a parser of the
 session files of Claude Code and Codex: "if no existing crate is available
 for this, we could create a new crate for this, open for the wider
 ecosystem" (owner, 2026-12-08).
@@ -34,9 +34,9 @@ The research found three possible sources of a trail:
   them exist, each a few months old, and none names the versions of the
   agents it was tested against.
 
-His first reply to a review took 8 minutes at the median and 166 minutes at
-the 90th percentile, so a page has to say what waits without him looking
-for it.
+The owner's first reply to a review took 8 minutes at the median and 166
+minutes at the 90th percentile, so a page has to say what waits without the
+owner looking for it.
 
 ## Decision
 
@@ -83,7 +83,7 @@ The web has these in its first version:
 - **The conversation of a unit.** The unit's messages and the owner's replies
   in order: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
-  and what he picked. Each message names the agent and the session that
+  and what the owner picked. Each message names the agent and the session that
   posted it, and each reply shows whether it is queued, leased, delivered or
   read, by which session, and when that session next called a step or
   posted. Every reply that was delivered or read has a button that queues
@@ -145,7 +145,7 @@ each with the evidence that brings it up:
    event of a kind of its own in the log of the unit. In Claude Code the interface of a
    plugin's module has an event for a tool call as well, which was read in
    another plugin and not run. This step comes with a unit where the owner
-   says that he could not tell whether a session still worked.
+   says that they could not tell whether a session still worked.
 2. A reader of the session files adds the session's own words. It is a
    crate of its own, open to others, as the owner said. It comes with a
    review where the owner asks what a session was thinking.
@@ -187,13 +187,14 @@ page can add finished HTML for each new event.
   able to 'group' things together visually" (owner, 2026-12-08). A session
   groups nothing, because its id changes at a clear.
 - A mark for what is new in a unit since the owner last looked is left
-  out of the first version, by his pick. It comes back with a unit that
-  grew long enough for him to lose his place.
+  out of the first version, by their pick. It comes back with a unit that
+  grew long enough for the owner to lose their place.
 - The trail of the first version has one event per step, so a step that takes
   an hour shows nothing for an hour. Step 1 above answers that.
 - The list of what waits is where the owner starts on every device, and no
-  message leaves katai to tell him that something waits. A notice on a
-  phone comes back with a message that waited because he did not look.
+  message leaves katai to tell them that something waits. A notice on a
+  phone comes back with a message that waited because the owner did not
+  look.
 - A log grows by a line per step, message and reply. With tool calls it
   grows by a line per call, and the server reads every line at its start,
   so a rule for where those lines are kept and for how long comes with

@@ -17,7 +17,7 @@ until the stop and read none of them.
 The owner asked for a record of the concurrency model as a whole, to which
 the other records refer: "i think we should have an adr for concurrency
 model, and written as such, and other adrs should refer to it (and/or vice
-versa)" (owner, 2026-12-15). His words on the model, of 2026-12-15:
+versa)" (owner, 2026-12-15). The owner's words on the model, of 2026-12-15:
 
 - "easy concurrency / parallelism -- ideally each projection is folded in
   a separate thread"

@@ -10,7 +10,7 @@ GitHub. A review and its answer were in no file at all.
 
 The owner proposed that the unit's number comes from its folder: "you can
 just create a directory and derive the next number from that" (owner,
-2026-12-09). He picked the folders by repository and the number: "let's go
+2026-12-09). They picked the folders by repository and the number: "let's go
 for the number" (owner, 2026-12-09). The log of a unit, `events.jsonl`,
 lies in the same folder
 ([0005](0005-the-state-is-one-event-log-per-unit.md)).
@@ -137,7 +137,7 @@ lies in the same folder
   keeps its name. Each post has a new id, so no later post gets a file of
   the same name.
 - **The owner's reply to a message is also written as a Markdown file** into
-  `messages/` of the unit's folder, beside the document as he saw it. The
+  `messages/` of the unit's folder, beside the document as they saw it. The
   event holds the typed reply that the program acts on. The file holds the
   same reply as text, for the retrospective's reader and for a search across
   units. The file is derived, so the event does not name it under `files`:
@@ -151,7 +151,7 @@ lies in the same folder
   the message that it answers.
 - **A draft of the owner's reply is a file of its own**, in `drafts/` of the
   unit's folder, named by what it answers: a message, or the unit itself for
-  words that he writes unasked. It is written whole at each save with its
+  words that the owner writes unasked. It is written whole at each save with its
   revision and the idempotency key of its form. It is no event. The server
   removes it after the event of the reply, and at its start it removes each
   draft whose idempotency key a sent reply holds.
@@ -184,15 +184,15 @@ lies in the same folder
 - **A folder that carries the unit's name and is renamed when the name comes
   or changes**, as `work_units/0041-feed-paging/`. An earlier form of record
   0005 renamed the folder of a seed's run to the folder of its unit.
-  Rejected by the owner after he weighed it: a name comes in the middle of a
+  Rejected by the owner after they weighed it: a name comes in the middle of a
   seed, when a session and its subagents hold the folder's path, and a
   rename by the owner can meet a session at work. The server knows that a
   session works only in Claude Code, so it could not refuse such a rename
   for both agents.
 - **Links by name beside the folders**, as `by-name/0041-feed-paging`, which
   the owner picked first and record 0005 held for some hours. Rejected by
-  him: they rest on what a filesystem offers, which differs on Windows, and
-  `katai work-unit list` already says the same.
+  the owner: they rest on what a filesystem offers, which differs on Windows,
+  and `katai work-unit list` already says the same.
 - **A file per name that points to the folder.** Rejected: it repeats what
   `katai work-unit list` says.
 - **A random short id for a unit**, as `7c3f9a`. It is found by a search and

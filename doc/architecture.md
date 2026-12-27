@@ -15,14 +15,14 @@ what it was given or finds from the owner's words, and the owner tracks no
 number.
 
 **What the owner sees and does on the web.** One address, on any device. It
-opens on a list of what waits for him, by repository and unit, the oldest
-first, and of the units in flight. A unit shows its messages and his
-replies in order: each message that still asks something in full, and the
-others as one line each.
-A message is a document that a session wrote, with a form: he picks a
+opens on a list of what waits for the owner, by repository and unit, the
+oldest first, and of the units in flight. A unit shows its messages and the
+owner's replies in order: each message that still asks something in full, and
+the others as one line each.
+A message is a document that a session wrote, with a form: the owner picks a
 choice per question, adds a note, accepts or overrules a proposal, comments
-on any passage, writes words of his own, and gives a "Looks good" or "Needs
-changes" where the message asks for it. He sends all of it as one reply. He
+on any passage, writes words of their own, and gives a "Looks good" or "Needs
+changes" where the message asks for it. They send all of it as one reply. They
 can also write into a unit unasked. The view of a unit shows its messages
 with its work items, the step its session is at, its artifacts and a trail of
 what happened. Everything on the web changes by itself when the state
@@ -58,12 +58,12 @@ checkout.
       events.jsonl                       what happened in it, one event per line
       messages/m-<id>-notes.md           a message as the owner saw it
       messages/r-<id>.md                 a reply to it, or the owner's own words in the unit, as text
-      drafts/                            the owner's replies that he has not sent
+      drafts/                            the owner's replies that they have not sent
     work_units/0041/                     a unit with work items
       events.jsonl                       what happened in the unit, one event per line
       artifacts/                         what the stages wrote: brief.md, <work-item>-plan.md, ...
       artifacts/checks/                  the tasks and answers of the readers
-      drafts/                            the owner's replies that he has not sent
+      drafts/                            the owner's replies that they have not sent
       messages/m-<id>-plan-review.md     a message as the owner saw it
       messages/m-<id>-figure-1.png       a figure of it, as it was posted
       messages/r-<id>.md                 each reply to it, as text
@@ -333,8 +333,8 @@ step also finishes the unit and ends its runs.
 4. Every page that is open in a browser gets the HTML of its changed
    region on its stream. A message that asks something stands in the
    list of what waits, and a report apart from it.
-5. The owner opens the unit. Each change of his reply is saved as a
-   draft, which is a file and no event. He sends.
+5. The owner opens the unit. Each change of their reply is saved as a
+   draft, which is a file and no event. They send.
 6. The server checks the reply against the document and appends one event
    to the unit's log, which holds the reply as it was sent and queues it
    for the unit. After that it
@@ -436,17 +436,17 @@ browser's request that changes something and comes from a page at any other
 host or port
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 
-| Route                                                                                                                                                                                                                                      | What it serves                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `/`                                                                                                                                                                                                                                        | The list of what waits for the owner, and of the units in flight                                        |
-| `/units/<id>`                                                                                                                                                                                                                              | A unit: its messages and replies, its work items and its artifacts                                      |
-| `/messages/<id>`                                                                                                                                                                                                                           | One message in its layout, with the form of its reply                                                   |
-| `POST /messages/<id>/draft`, `/reply`, `POST /units/<id>/draft`, `/reply`                                                                                                                                                                  | The draft of a reply and the reply, to a message and of the owner's own words in a unit                 |
-| `POST /units/<id>/archive`, `/restore`                                                                                                                                                                                                     | The owner's archiving of a unit that he gave up, and taking back a unit that he or the program archived |
-| `POST /units/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                                                                                      | The owner's assignment of a unit to another session, and his queueing of a reply again                  |
-| `/settings`, `POST /settings`                                                                                                                                                                                                              | The settings of the server, and a change of them                                                        |
-| `/events`                                                                                                                                                                                                                                  | The stream of a page, on which the server sends the HTML of each region that changed                    |
-| `/api/v1/agent/hello`, `/api/v1/agent/status`, `/api/v1/agent/repository/settings`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/units`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/now`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                                           |
+| Route                                                                                                                                                                                                                                      | What it serves                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `/`                                                                                                                                                                                                                                        | The list of what waits for the owner, and of the units in flight                                            |
+| `/units/<id>`                                                                                                                                                                                                                              | A unit: its messages and replies, its work items and its artifacts                                          |
+| `/messages/<id>`                                                                                                                                                                                                                           | One message in its layout, with the form of its reply                                                       |
+| `POST /messages/<id>/draft`, `/reply`, `POST /units/<id>/draft`, `/reply`                                                                                                                                                                  | The draft of a reply and the reply, to a message and of the owner's own words in a unit                     |
+| `POST /units/<id>/archive`, `/restore`                                                                                                                                                                                                     | The owner's archiving of a unit that they gave up, and taking back a unit that they or the program archived |
+| `POST /units/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                                                                                      | The owner's assignment of a unit to another session, and their queueing of a reply again                    |
+| `/settings`, `POST /settings`                                                                                                                                                                                                              | The settings of the server, and a change of them                                                            |
+| `/events`                                                                                                                                                                                                                                  | The stream of a page, on which the server sends the HTML of each region that changed                        |
+| `/api/v1/agent/hello`, `/api/v1/agent/status`, `/api/v1/agent/repository/settings`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/units`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/now`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                                               |
 
 Everything on the web is HTML from a template. A part that shows state
 names the address of its own HTML. Three scripts in plain JavaScript follow

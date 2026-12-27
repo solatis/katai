@@ -9,7 +9,7 @@ changes and writes back while another process may do the same. The owner
 asked for a lock around such a change and for none around a read: "pure
 reads (e.g. startup config read or whatever) do not acquire locks, nor
 check for locks. Only "read before write" acquire locks, before the read"
-(owner, 2026-12-11). He asked for one place that does it: "This logic for
+(owner, 2026-12-11). They asked for one place that does it: "This logic for
 managing writes to files should be written as a general-purpose utility: I
 can imagine this to be come our standard way to apply edits to files"
 (owner, 2026-12-11).

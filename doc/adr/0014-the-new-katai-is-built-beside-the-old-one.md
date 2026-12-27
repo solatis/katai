@@ -10,18 +10,18 @@ of the first katai and keeps what the owner sees or answers there. The
 first katai is in daily use, and
 its units are in flight in several repositories.
 
-The owner decided how the two meet. He picked "Beside, then switch" over a
+The owner decided how the two meet. They picked "Beside, then switch" over a
 replacement in steps, and "An orphan branch of this repository": "Inclined
 to make an entire orphan new branch for this which starts from scratch,
-properly", worked on in a "git worktree" (owner, 2026-12-08). He picked "The
+properly", worked on in a "git worktree" (owner, 2026-12-08). They picked "The
 seed's questions" as the first thing that works end to end, because it is
-"the first that anyone encounters and easiest to test". He decided that the
+"the first that anyone encounters and easiest to test". They decided that the
 design ends with "something like a base repository layout, docs-only", and
 that "We should then plan in milestones + issues in github to proceed
-towards our goal", proposed in a file first and created after his yes
-(owner, 2026-12-08). He then asked to "work towards feature-parity of the
+towards our goal", proposed in a file first and created after their yes
+(owner, 2026-12-08). They then asked to "work towards feature-parity of the
 'legacy' katai first, before implementing the [outside tool]-style web
-interface", with the owner asked as the first katai asks him and the
+interface", with the owner asked as the first katai asks them and the
 switch at parity (owner, 2026-12-15).
 
 ## Decision
@@ -87,7 +87,7 @@ switch at parity (owner, 2026-12-15).
   | the lessons are written and not reviewed                                            | retrospective `record`                                                                                                                                    |
   | the merge asks nothing, and the owner may overrule it where it stops a pull request | merge `queue`, `wait`, `report`. The merge now asks what to do where a red base, an outage of the CI or a conflict stops a repair, at `fix-failed-checks` |
   | a pull request that was merged outside the stages                                   | merge `land` finds it merged                                                                                                                              |
-  | a met milestone is closed, with his word where the repository asks                  | merge `close-milestone`                                                                                                                                   |
+  | a met milestone is closed, with the owner's word where the repository asks          | merge `close-milestone`                                                                                                                                   |
   | a stage in a fresh session, with a note from the one before                         | `handover`                                                                                                                                                |
   | every version of each file of a unit is kept                                        | each step call                                                                                                                                            |
 
@@ -174,7 +174,7 @@ switch at parity (owner, 2026-12-15).
   katai moved its own files once by hand for the same reason, that only its
   author used it then.
 - Milestones and issues created by the design session. Rejected by the
-  owner: an issue in GitHub is public, and he cuts and reorders the plan
+  owner: an issue in GitHub is public, and they cut and reorder the plan
   first.
 - A milestone per thing that the owner can do, such as a round of the
   seed's questions on the web as the first one, each of which builds a
@@ -202,7 +202,7 @@ switch at parity (owner, 2026-12-15).
   stages on the web.
 - After the switch, the new katai asks through the owner's own
   configuration until the stages on the web are built.
-- The owner types longer names, which he accepted: "katai-start for good"
+- The owner types longer names, which they accepted: "katai-start for good"
   (owner, 2026-12-08).
 - Two units with one branch name, one in each katai, would meet in one
   worktree, because the build of either takes a checkout that already

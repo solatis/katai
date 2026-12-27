@@ -18,7 +18,7 @@ finds that session
 
 The owner's direction was MCP: "i don't think we should reinvent this
 poorly, so if mcp works for [the outside tool], it'll likely work for us as
-well" (owner, 2026-12-08). He also decided that a session does not wait for
+well" (owner, 2026-12-08). They also decided that a session does not wait for
 an answer inside a tool call of MCP: "claude code's mcp tool calls also end
 after X seconds, so MCP tool calls aren't suitable for 'blocking'" (owner,
 2026-12-08). What was read since: Codex ends such a call after a time that
@@ -41,24 +41,24 @@ So "MCP" there is two mechanisms, and the one for Claude Code needs code of
 its own inside the agent.
 
 Shown a first set of commands, in which each stage had its own and one
-pair asked the owner, he asked for general ones: "we need slightly more
+pair asked the owner, they asked for general ones: "we need slightly more
 general purpose tools [...] these are _not_ the step commands, by the way,
 but rather 'present a page to the user', for example. any page can have
 different types of rich content -- code snippets, questions, an 'accepted'
 / 'looks good', etc. they should be general purpose" (owner, 2026-12-08).
 
-Shown a pair of commands, one to show and one to read the answer, he
-corrected the workflow. The answer is pushed into the session, so no
+Shown a pair of commands, one to show and one to read the answer, the
+owner corrected the workflow. The answer is pushed into the session, so no
 command reads it, and there are two ways: "realtime/dynamic", in which the
 post "yields immediately" and "can return some unique message identifier",
 and "manual", "a set of commands that are available to the agent that it
 can explore anything. existing threads, list threads, list responses,
-read, etc." He found the name `show` ambiguous beside such commands
+read, etc." They found the name `show` ambiguous beside such commands
 (owner, 2026-12-08).
 
 Shown a `start` of a later stage that found the unit that waits for it
 and listed several, and two ways to name a unit, `--unit` and a bare
-number, he chose one way: "the LLM agent should always provide a unit in
+number, the owner chose one way: "the LLM agent should always provide a unit in
 its parameters. the unit is 'managed' in the agent's state ... even when
 you list all units, the implication still is that the LLM somehow 'knows'
 which one is his. you overcomplicated this and did not choose the simple
@@ -310,9 +310,9 @@ with the session").
   questions and one for reviews. Rejected by the owner, who asked for
   general-purpose commands.
 - The names `katai show` and `katai read`, which the owner first accepted.
-  Rejected by him: `show` is ambiguous beside commands that list and view,
+  Rejected by the owner: `show` is ambiguous beside commands that list and view,
   and a command that reads the answer has no place where the answer is
-  pushed. He named "render" and "post-message" as directions. "Render"
+  pushed. They named "render" and "post-message" as directions. "Render"
   reads as output in the terminal, and "post" is the usual word for
   putting a message into a unit.
 - Short verbs, `katai post`, `katai units`. Rejected by the owner for
@@ -320,11 +320,11 @@ with the session").
 - One line `katai: <reason>` and the exit code 2 where a write to standard
   output fails, as where `head` closes the pipe early. Rejected by the
   owner (2026-12-26): the case is rare, and the line needed a write
-  function of katai's own in place of the standard print. What he gives up:
+  function of katai's own in place of the standard print. What they give up:
   such a command prints the four lines of a panic of Rust, also where the
   write fails for another reason, such as a full disk behind a redirect.
 - A post only inside a stage, and refused elsewhere. Rejected by the
-  owner. What he gives up: the narrow scope of the first brief, in which
+  owner. What they give up: the narrow scope of the first brief, in which
   katai's web view served katai's units and nothing else
   ([0001](0001-katai-is-one-program-with-a-web-view.md)).
 - `katai server status`, a command of its own for the server. Rejected by
@@ -343,7 +343,7 @@ with the session").
   `<thread>` named any other, and each was a fault where the other was
   meant. "Thread" was then the word for the container, and "unit" the word
   for a thread with work items. Rejected by the owner, who picked one option and then "Docs and
-  code" for the one word "unit" (2026-12-22). What he gives up: no command
+  code" for the one word "unit" (2026-12-22). What they give up: no command
   refuses a number where the session meant another unit, except a post
   outside a stage into a unit of a stage.
 - `--unit`, `katai unit list` and `katai unit view`. Rejected by the owner
@@ -351,17 +351,17 @@ with the session").
   with other words. `katai state set`, one command for the status of a unit
   and of a work item, went with them, because "state" does not say whose
   status is set. `katai work-unit set-status` and `katai work-item set-status`
-  take its place. What he gives up: shorter commands.
+  take its place. What the owner gives up: shorter commands.
 - A later stage's `start` that finds the unit that waits for that stage,
   derives it where one waits, and lists several with the command of each.
   The first katai's `start` asked the owner "which unit" where several
   units waited, and ran each in turn on the answer "all of them". Rejected
-  by the owner (2026-12-22). What he gives up: that question and that
+  by the owner (2026-12-22). What they give up: that question and that
   answer, and a session without a number and
   without the owner's words cannot start a later stage.
 - A resume line on each unit's web page, which the owner pastes into a new
   session after a crash. Rejected by the owner (2026-12-22), who tells the
-  session in words instead. What he gives up: a crash recovery that needs
+  session in words instead. What they give up: a crash recovery that needs
   no words.
 - An answer that is finished text, which the command prints as it is. The
   agent that planned this recommended it, because the server makes the text

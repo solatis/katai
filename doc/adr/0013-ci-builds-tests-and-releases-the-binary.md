@@ -8,11 +8,11 @@ The first katai had no CI and no release. A user cloned the repository and
 ran the installer, and nothing was compiled. Its tests ran by hand, one
 command per folder of scripts.
 
-The owner decided that "new iteration should have CI", and named his
+The owner decided that "new iteration should have CI", and named their
 direction for releases: "i think we'll want to use github releases + proper
 per-OS packages" (owner, 2026-12-08). The program is a compiled binary
 ([0002](0002-the-program-is-written-in-rust.md)). Asked whether CI also
-tests on Windows, he picked "Windows fully, with a release" over tests
+tests on Windows, the owner picked "Windows fully, with a release" over tests
 alone and over no Windows (owner, 2026-12-09).
 
 What the research found about releases of a Rust program: one tool writes

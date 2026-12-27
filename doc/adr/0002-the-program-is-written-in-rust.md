@@ -10,7 +10,7 @@ pages needs more than the standard library offers
 ([0001](0001-katai-is-one-program-with-a-web-view.md)). The owner has much
 more experience with Rust than with the alternatives, and named it:
 "very rich type system, solid web frameworks and a solid asyncio story", and
-"I don't like typescript personally" (owner, 2026-12-08). He picked "Rust is
+"I don't like typescript personally" (owner, 2026-12-08). They picked "Rust is
 decided" over a comparison of languages, and "It can hold any dependency it
 needs/wants".
 

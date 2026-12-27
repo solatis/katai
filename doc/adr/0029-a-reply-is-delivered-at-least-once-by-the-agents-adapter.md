@@ -5,16 +5,16 @@ Date: 2026-12-08
 ## Context
 
 The owner replies to a message on the web, minutes or hours after a session
-posted it. His first reply to a review took 8 minutes at the median and 166
-minutes at the 90th percentile. He decided that "after the owner answers on
-the web, the session goes on by itself where the agent can" (owner,
-2026-12-08). He expects the wake to work by "putting a message into the
+posted it. The owner's first reply to a review took 8 minutes at the median
+and 166 minutes at the 90th percentile. They decided that "after the owner
+answers on the web, the session goes on by itself where the agent can" (owner,
+2026-12-08). They expect the wake to work by "putting a message into the
 session", as in Codex, and not by a command that the session leaves running.
 
 A first design pushed one line that named a command, and the session ran
 that command to read the reply. The owner corrected it: "we're already
 pushing the responses into the session, right? so why would it then need
-to invoke `read` manually". He described two ways (owner, 2026-12-08):
+to invoke `read` manually". They described two ways (owner, 2026-12-08):
 
 - "realtime/dynamic -- this is with the responses being pushed. [The post]
   triggers the UI in the background, and yields immediately. it can return
@@ -108,9 +108,9 @@ second delivery of one reply from a new reply. The third is in record 0006.
   it. The owner set the bound: "we can cap responses at, say, 128kb
   (let's be strict until we have a reason not to)" (owner, 2026-12-08).
   The server counts when the owner sends and refuses a longer reply with
-  the count, and his draft stays. The pushed text is at most three lines, so
+  the count, and their draft stays. The pushed text is at most three lines, so
   no command line of any system holds the bound. It is the owner's own, and
-  it stays until he lifts it.
+  it stays until the owner lifts it.
 
 ### Who gets a reply
 
@@ -454,7 +454,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
   that can be pushed to would leave a reply printed and not read.
 - **The reply's own text as the pushed prompt**, so that the session runs no
   command to read it. The owner picked it first (2026-12-08), over a
-  line that names a command, and record 0006 held it for a day. He gave
+  line that names a command, and record 0006 held it for a day. They gave
   it up when Windows came in (2026-12-09): a command line of Windows
   holds 32,767 characters, which is below the bound of a reply, and
   Codex takes the pushed text as one argument. It also gave no event
@@ -462,7 +462,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
 - **A pushed line that names the reply's file**, which the session reads, as
   the owner proposed first: "maybe we should just communicate by files
   [...] and call it a day", with `@<file>` so that the agent puts the
-  file's text into the prompt by itself. Rejected by him after a run
+  file's text into the prompt by itself. Rejected by the owner after a run
   (2026-12-09, Claude Code 2.1.334 and Codex 0.174.0):
   - `@<file>` is put into the prompt only where a person types it into
     Claude Code or passes it to `claude -p`. In a prompt that a plugin
@@ -515,8 +515,8 @@ second delivery of one reply from a new reply. The third is in record 0006.
   home folder. Record 0006 held it, and the owner had accepted that a
   request thereby names a program that the server runs: "Leave it and
   state it" (owner, 2026-12-08). An audit of the design then showed that
-  such a path goes stale with every update of a runner's cache, and he
-  picked the `PATH` (2026-12-09). What he gives up: a Codex that is
+  such a path goes stale with every update of a runner's cache, and the
+  owner picked the `PATH` (2026-12-09). What they give up: a Codex that is
   started through a package runner and is not on the `PATH` is not
   reached, and neither is a session of a second home of Codex.
 - **A key of the settings file that names the command of Codex where it is

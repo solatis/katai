@@ -10,37 +10,37 @@ a pull request, and reports. In the first katai each
 was a message for an outside tool, and the answer came back as prose.
 
 The owner decided the form: "Must be relatively 'simple', markdown-centric
-communication", and he picked "Markdown with marked blocks" over a JSON
+communication", and they picked "Markdown with marked blocks" over a JSON
 document: a session writes Markdown, prose is plain Markdown, and a typed
-part is a marked block (owner, 2026-12-08). He also decided that a closed
+part is a marked block (owner, 2026-12-08). They also decided that a closed
 browser tab ends nothing: "The review stays open" (owner, 2026-12-08), and
 that the first thing to work is a round of the seed's questions.
 
-He then asked for one general thing in place of a form per sort, which
+The owner then asked for one general thing in place of a form per sort, which
 "can have different types of rich content -- code snippets, questions, an
 'accepted' / 'looks good', etc. they should be general purpose" (owner,
-2026-12-08). He picked its words: a session posts a message into a
+2026-12-08). They picked its words: a session posts a message into a
 thread, and the owner replies (owner, 2026-12-08, "Thread, message,
 reply")
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-He later renamed the thread to unit (owner, 2026-12-22,
+They later renamed the thread to unit (owner, 2026-12-22,
 [0005](0005-the-state-is-one-event-log-per-unit.md)),
 so this record says unit.
 
-A study of five weeks of his answers gave the requirements:
+A study of five weeks of the owner's answers gave the requirements:
 
-- He answers item by item, with accept, defer or redirect. In 64
-  submissions of feedback he left 138 marks on single passages and 192
+- The owner answers item by item, with accept, defer or redirect. In 64
+  submissions of feedback they left 138 marks on single passages and 192
   comments. 194 of 435 answers to questions answered two to eight questions
-  at once, and 268 of 942 answers carried a note in his words. He says of
-  the notes: "which i use a lot" (owner, 2026-12-08).
+  at once, and 268 of 942 answers carried a note in their words. The owner
+  says of the notes: "which i use a lot" (owner, 2026-12-08).
 - A mark on a single line was once not carried into the next version of a
   plan: "I gave a lot of explicit 'looks good' approvals, why did you not
   make them 'settled' but rather still 'proposed'?" (owner, 2026-12-06).
-- He repeated one remark on 15 lines of one diff and on 18 of another, and
-  pointed back at an earlier comment five times in one review.
+- The owner repeated one remark on 15 lines of one diff and on 18 of another,
+  and pointed back at an earlier comment five times in one review.
 - A proposal had no pointer to its code, and a section took no comment.
-- A session judged from his words whether a reply approved.
+- A session judged from the owner's words whether a reply approved.
 
 The outside tool that katai leaves gave four more: its block ids are
 positions, which move with every edit; its page composes a feedback text
@@ -48,7 +48,7 @@ beside the structured fields, so the two can differ; a line that only looks
 like the end of a question block ends the block, also inside a sample; and a
 choice's label ends at the first hyphen with a space on each side. It also
 gave what the owner wants kept: a note on every question, the reason for a
-recommendation shown beside it, which he calls "very useful", one draft
+recommendation shown beside it, which they call "very useful", one draft
 that collects a whole reply, and a place to write into a unit unasked
 (owner, 2026-12-08).
 
@@ -76,7 +76,7 @@ marked block, as the owner decided: a block of the document that carries a
 mark which the program reads. Two kinds of block are marked, a section on
 its heading and a fenced block on its first line. Everything else is plain
 Markdown. The owner decided the marked block against a JSON document, and
-he picked the heading with braces as the form of the mark (owner,
+they picked the heading with braces as the form of the mark (owner,
 2026-12-08).
 
 ````markdown
@@ -126,7 +126,7 @@ is.
   item. A `.question` offers the choices of its task list, and it holds
   one task list: a second one is a fault, because a list of things to do
   that stands before the choices would be taken for them. `pick=several`
-  lets him take more than one, and the form then also offers "none of
+  lets the owner take more than one, and the form then also offers "none of
   these", which answers with no pick. A question with `pick=text` offers
   no choice and holds no task list. A `.proposal` offers accept and
   overrule with no list. The label of a choice is the bold words that open
@@ -134,7 +134,7 @@ is.
   Two choices of one item have two labels. A paragraph that opens
   with `Recommended:` names the label that the session recommends, in
   bold, and the rest of the paragraph is the reason, which the web shows
-  beside the choices as "Why". The owner can add a note in his words to
+  beside the choices as "Why". The owner can add a note in their words to
   every item. A note alone answers an item that offers no choice, and it
   does not answer one that offers choices.
 - **An embed** is a fenced block whose first word names what the program
@@ -268,13 +268,13 @@ the commit or the checkout is gone
   commits that apply the owner's remarks, and the session decides whether
   it posts the review again. The step tells and does not refuse: asked
   whether it should do nothing, tell the session or refuse, the owner
-  picked "Tell the session" (2026-12-08). A refusal would ask him a
-  second time after every review that he approved with remarks.
+  picked "Tell the session" (2026-12-08). A refusal would ask the owner a
+  second time after every review that they approved with remarks.
 
 ### The reply
 
-- **A reply is one draft that the owner sends once.** It collects his pick
-  and his note on each item, his comments on passages, a decision where the
+- **A reply is one draft that the owner sends once.** It collects their pick
+  and their note on each item, their comments on passages, a decision where the
   message asks for one, and words of its own that belong to no item. The
   draft is saved with each change, and a save names the draft it was based
   on. The server refuses a save that is based on an older draft and answers
@@ -285,19 +285,20 @@ the commit or the checkout is gone
   repeats after a lost answer is one reply.
 - **A reply may leave an item open.** The message then stays open with that
   item, and a later reply to it can answer it. The owner can also skip an
-  item, which says that he will not answer it. Each item offers "leave open",
+  item, which says that they will not answer it. Each item offers "leave open",
   which is where the form starts, and "skip" beside its choices, and a
   decision offers "not yet" in the same way, so the form has one button
   that sends and needs no script
   ([0009](0009-pages-are-rendered-on-the-server.md)). What a stage does
   with a skipped question is the stage's own rule. A reply that holds
   nothing is not sent.
-- **A reply holds only what the owner touched.** An item that he left at
-  "leave open" and a decision that he left at "not yet" are not in the
-  reply, and stay as they were. The form of a message that he answered
-  before starts there too: it shows beside each item what he picked last,
-  as text, and selects nothing for him. So a form that stood open in an
-  old tab cannot send an earlier pick or an earlier "Looks good" again.
+- **A reply holds only what the owner touched.** An item that they left at
+  "leave open" and a decision that they left at "not yet" are not in the
+  reply, and stay as they were. The form of a message that the owner
+  answered before starts there too: it shows beside each item what they
+  picked last, as text, and selects nothing for them. So a form that stood
+  open in an old tab cannot send an earlier pick or an earlier "Looks good"
+  again.
 - **A later reply can answer again.** The owner can pick again on an item
   that an earlier reply answered or skipped, and give a decision again
   (owner, 2026-12-08, "Changeable"). The program keeps each reply as it was sent and
@@ -313,8 +314,8 @@ the commit or the checkout is gone
   list of what waits names a message while an item or a decision of it has
   no answer and no skip in any reply. An approval is the latest decision
   that any reply gave on the message.
-- **The owner can write first.** He writes into a unit without a message
-  that asks, and his words are a reply to no message (owner, 2026-12-08,
+- **The owner can write first.** They write into a unit without a message
+  that asks, and their words are a reply to no message (owner, 2026-12-08,
   who picked "You write first"). They go to the session that holds the
   unit.
 - **A reply is at most 128 kilobytes**, and the web refuses to send a
@@ -406,16 +407,16 @@ a phone offers ([0009](0009-pages-are-rendered-on-the-server.md)). A
 selection that runs over several parts becomes one anchor per part.
 
 The server places an anchor, because it drew the text that the owner
-selected. An anchor keeps what the owner selected, as he selected it, for
-good, and it belongs to the message that he read.
+selected. An anchor keeps what the owner selected, as they selected it, for
+good, and it belongs to the message that they read.
 
 **A comment stays on the revision that the owner read.** A revision of a
 message places nothing again and keeps no place of its own. It shows a
 comment of an earlier message of its chain in the margin where the part
-of the same id is unchanged since the message that he read. Where the
+of the same id is unchanged since the message that the owner read. Where the
 part changed or is gone, the comment stands in a list of earlier
 comments, with the words that it was made on and a link to the passage
-in the message that he read. No anchor is drawn on words that differ
+in the message that they read. No anchor is drawn on words that differ
 from the ones it quotes.
 
 The owner picked it: "A comment stays on the revision that you read"
@@ -425,11 +426,11 @@ The owner picked it: "A comment stays on the revision that you read"
 
 - Later posts of a session without `--work-unit` joining the unit of its
   earlier post. Rejected by the owner (2026-12-22): it guesses the unit
-  that the session did not name. What he gives up: a session that posts
+  that the session did not name. What they give up: a session that posts
   again without `--work-unit` starts a second unit.
 - Two ways to address a unit, an option for a unit with work items and a
   bare number for any other, each a fault where the other was meant.
-  Rejected by the owner, who picked one option (2026-12-22). What he gives
+  Rejected by the owner, who picked one option (2026-12-22). What they give
   up: a post outside a stage that gives another number by mistake reaches
   that unit, unless the unit holds a run of a stage.
 - A JSON document of typed blocks. Rejected by the owner: the session would
@@ -437,7 +438,7 @@ The owner picked it: "A comment stays on the revision that you read"
 - Every anchor placed again on every revision, as exact, moved, outdated
   or unplaced, with each place kept for good in the event of the post.
   This record held it until an audit of the design. Rejected by the
-  owner (2026-12-09). What he gives up: an edit elsewhere in a part moves
+  owner (2026-12-09). What they give up: an edit elsewhere in a part moves
   a comment on that part out of the margin into the list. It comes back
   with a review where that hurts.
 - A message of a stage that is found by the name of its file, as
@@ -499,12 +500,12 @@ The owner picked it: "A comment stays on the revision that you read"
   Rejected: the owner wants no restriction, and the check of an approval
   needs only that the stage's definition names the message it reads.
 - Files that the owner attaches to a reply, and a mark for what is new in
-  a unit since he last looked. The owner left both out of the first
-  version (2026-12-08). Each comes back with a reply where he misses it.
+  a unit since the owner last looked. The owner left both out of the first
+  version (2026-12-08). Each comes back with a reply where they miss it.
 - A reply above 128 kilobytes. Every reply is now read by a command, so
   no command line holds the bound any more
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). It
-  stays as the owner set it, and he lifts it with the first reply that
+  stays as the owner set it, and they lift it with the first reply that
   it refuses.
 
 ## Consequences
@@ -533,10 +534,10 @@ The owner picked it: "A comment stays on the revision that you read"
   of any age.
 - A comment on a region of a figure has no anchor. It comes back with a
   review where the owner points at a part of a diagram in words.
-- The mark's form departs from the one that the owner saw when he picked
+- The mark's form departs from the one that the owner saw when they picked
   marked blocks, which was a line of three colons. The alternative that
-  stays closest to what he saw is every item as a fenced block, which the
-  same parser reads. Asked, he picked the heading with braces (owner,
+  stays closest to what they saw is every item as a fenced block, which the
+  same parser reads. Asked, the owner picked the heading with braces (owner,
   2026-12-08).
 - The program parses what a session wrote, and a session can get the form
   wrong. No such document reaches the owner: the command that posts it
@@ -546,7 +547,7 @@ The owner picked it: "A comment stays on the revision that you read"
 - A message cannot be approved once a revision of it is posted, also where
   the revision differs by a word.
 - What the owner types into the reply of a message after it was replaced
-  is not carried to the revision. The web keeps his words on the screen
+  is not carried to the revision. The web keeps their words on the screen
   and says so.
 - A session receives a reply for each time the owner sends one, so a
   message with five questions can bring several replies. A stage's step

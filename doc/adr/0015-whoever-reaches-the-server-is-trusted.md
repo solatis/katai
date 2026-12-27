@@ -14,8 +14,8 @@ The owner decided: "right now no authentication, trust is assumed if
 someone has access -- proper trust is for later, and I'm thinking of
 jupyter-notebook-style 'enter token'-style trust" (owner, 2026-12-08). The
 first draft of this record put a token on the routes that only the command
-`katai` uses. He rejected it: "i explicitly asked for 'no authentication',
-please follow my directions" (owner, 2026-12-08).
+`katai` uses. The owner rejected it: "i explicitly asked for 'no
+authentication', please follow my directions" (owner, 2026-12-08).
 
 ## Decision
 
@@ -80,7 +80,7 @@ one, and no more than this:
 - A token on the routes of the command, which a page never needs. Rejected
   by the owner: it is authentication, and this iteration has none.
 - No check of a request at all, which this record held until a review of
-  the design. Rejected by the owner with his answer above: the setup
+  the design. Rejected by the owner with their answer above: the setup
   without settings trusted every page that the owner opened in a browser
   while the server ran.
 - A check only of whether a browser says that a request comes from

@@ -10,12 +10,13 @@ selecting text. No TypeScript (owner, 2026-12-08). The pages work on a
 phone, a tablet and a desktop: "phone _could_ be used for commenting lines,
 but it's an edge case, assume larger screen for that" (owner, 2026-12-08).
 
-He wants freedom in how each stage presents a review, with "How it works"
+The owner wants freedom in how each stage presents a review, with "How it works"
 as the direction, because the fixed forms of the outside tool were what
 made its guided reviews hard to comprehend
 ([0001](0001-katai-is-one-program-with-a-web-view.md)).
 
-He named, as a direction and no pick, the way of an earlier program of his:
+The owner named, as a direction and no pick, the way of an earlier program of
+theirs:
 a projection on the server, and differences sent to the browser. That
 program was studied
 ([0005](0005-the-state-is-one-event-log-per-unit.md)).
@@ -39,11 +40,11 @@ page.
   an HTML form: a choice is a radio button or a checkbox, a note is a text
   field, and the owner's own words are a text field. Each item also offers
   "leave open", where the form starts, and "skip", a question that lets
-  him pick several offers "none of these", and a decision that the
+  the owner pick several offers "none of these", and a decision that the
   document names offers "not yet" beside its decisions. The form has one
-  button, which sends. The form of a message that he answered before
+  button, which sends. The form of a message that the owner answered before
   starts at "leave open" and "not yet" again, and shows beside each item
-  what he picked last, as text. What he leaves there is not sent, so an
+  what they picked last, as text. What they leave there is not sent, so an
   old tab sends no earlier pick again
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A message
   can be answered on a phone, and a failed script costs comfort and no
@@ -147,8 +148,8 @@ page.
 - The three scripts and the styles are tested in a browser by one test of
   CI ([0013](0013-ci-builds-tests-and-releases-the-binary.md)), and the
   rendering of each layout by snapshots without a browser.
-- The owner cannot take an answer back to "open" with the form. He
-  answers again, or says it in a note or in his own words.
+- The owner cannot take an answer back to "open" with the form. They
+  answer again, or say it in a note or in their own words.
 - A page in the background shows what it showed when it left the
   foreground, and catches up when the owner returns to it.
 - A text that grows while the owner watches, such as a session's words in

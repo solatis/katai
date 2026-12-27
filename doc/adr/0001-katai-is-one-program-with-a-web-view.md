@@ -19,7 +19,7 @@ The owner asked for katai to own this: "the core problem we're solving is to
 be able to 'own' all this" (owner, 2026-12-07), and "The idea is to,
 eventually, move off [the outside tool] entirely" (owner, 2026-12-08). A
 first design kept the step scripts and added a server beside them. While the
-owner answered its questions, he widened the goal (owner, 2026-12-08):
+owner answered its questions, they widened the goal (owner, 2026-12-08):
 
 > Must be relatively "simple", markdown-centric communication. It appears
 > that we must be able to have multiple sessions live next to each other.
@@ -32,9 +32,9 @@ owner answered its questions, he widened the goal (owner, 2026-12-08):
 > mean)
 
 A study of five weeks of the owner's reviews showed where the outside tool's
-fixed forms cost him. 117 of 178 guided reviews of a pull request ended with
-a bare approval, and none of the 26 with line comments was approved in the
-same round. He says of it: "the guided reviews are still too difficult to
+fixed forms cost the owner. 117 of 178 guided reviews of a pull request ended
+with a bare approval, and none of the 26 with line comments was approved in
+the same round. The owner says of it: "the guided reviews are still too difficult to
 comprehend.. the 'how it works' is more in the direction i'm thinking, but
 [the outside tool] lacks the freedom and expressibility that i would want
 here" (owner, 2026-12-08).
@@ -98,7 +98,7 @@ server).
   Rejected by the owner.
 - A web view for katai's units alone, which refuses a message from a
   session outside a stage. Rejected by the owner, who first asked for it and then
-  picked "Any session". What he gives up: the narrow scope.
+  picked "Any session". What they give up: the narrow scope.
 
 ## Consequences
 

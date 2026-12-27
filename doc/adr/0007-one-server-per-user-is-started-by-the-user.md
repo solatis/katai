@@ -5,8 +5,8 @@ Date: 2026-12-08
 ## Context
 
 The owner reads and answers from another device: "Remote support is
-actually important" (owner, 2026-12-08). He picked "One shared server" over
-a server per review (owner, 2026-12-08). He pictures that "when a workflow
+actually important" (owner, 2026-12-08). They picked "One shared server" over
+a server per review (owner, 2026-12-08). They picture that "when a workflow
 starts, a background server starts".
 
 The first draft of this record ran the server as a service of the operating
@@ -21,7 +21,7 @@ possible" (owner, 2026-12-08).
 
 An audit of the whole design then counted what a server costs that a
 command starts, and the owner picked "The user starts it, with
-`katai serve`" over the first command (owner, 2026-12-09). The same day he
+`katai serve`" over the first command (owner, 2026-12-09). The same day they
 had picked a restart by hand over a server that updates itself.
 
 What the research found, and what this record has to live with:
@@ -223,7 +223,7 @@ One server per user serves every repository, unit and session of that user
 - **A crash, or a restart of the machine.** Nothing starts the server until
   the user does. An open page shows that it
   lost the server, and connects again when one is there. The owner loses
-  what he typed since the last save of his draft, which happens a second
+  what they typed since the last save of their draft, which happens a second
   after each change. A session that waits for a reply keeps waiting,
   because its message and what is queued for it are in the data folder.
 - **An update is a restart by hand.** The server never replaces itself,
@@ -274,7 +274,7 @@ One server per user serves every repository, unit and session of that user
   server that runs, gives the server the new addresses itself.
 - A server that the first command starts in the background, which the
   owner pictured first and this record held until the audit: "For now,
-  just the first command" (owner, 2026-12-08). He gave it up
+  just the first command" (owner, 2026-12-08). They gave it up
   (2026-12-09). A server that a command starts has to outlive that
   command on three systems, two commands can start one at the same
   moment, and a command has to wait until the server answers. A user of
@@ -285,7 +285,7 @@ One server per user serves every repository, unit and session of that user
   restarts it.
 
 - A settings file in TOML, which this record held first. Rejected by the
-  owner, who uses YAML in all his applications.
+  owner, who uses YAML in all their applications.
 - The default for a key with a bad value, with a warning. Rejected by the
   owner (2026-12-11): a server that binds another address than the file
   says is harder to notice than one that does not start.
@@ -339,7 +339,7 @@ One server per user serves every repository, unit and session of that user
   install and is there when nobody uses katai. It comes back as an option
   that a user picks, in the idiom of each system, and is never forced.
 - A fixed loopback port with a proxy as the way to another device.
-  Rejected by the owner as the one way: the proxy is his own setup.
+  Rejected by the owner as the one way: the proxy is their own setup.
 - A server per review on a free port. Rejected by the owner: several
   sessions share one server, and one address is what a second device opens.
 - A port that moves between runs, with a file that says where the server
@@ -374,7 +374,7 @@ One server per user serves every repository, unit and session of that user
   versions that the server serves, which the session recommended. Rejected
   by the owner, who picked "Greeting versioned too", because "servers
   will - likely - never drop old versions, but instead provide backwards
-  compatibility" (owner, 2026-12-15). What he gives up: a server older
+  compatibility" (owner, 2026-12-15). What they give up: a server older
   than the command answers 404 and cannot name its own version, which
   the command then reads from the record where it can.
 - A greeting without the command's version, which the session
@@ -430,7 +430,7 @@ One server per user serves every repository, unit and session of that user
 - While the server is down, nothing starts it: an open page waits for
   it, and so does the module of each session. A session that waits for a
   reply goes on only after the user started the server and the owner sent
-  his reply.
+  their reply.
 - After an update the old server runs until the user restarts it. The
   commands work with it where it serves their API version, so what is new
   in the server, such as a page, is not there until the restart. The user

@@ -14,7 +14,7 @@ of katai's own server bent around each of these.
 The owner dropped pi for now: "This is just to keep the initial surface
 minimal -- pi is a bit of a weird duckling, as it doesn't support many
 things out of the box, and almost everything goes through plugins" (owner,
-2026-12-08). He also asked for the opposite of the lowest common
+2026-12-08). They also asked for the opposite of the lowest common
 denominator: "i think it's important that [katai] is designed to dynamically
 be able to adapt to the coding agent, e.g. claude code has the `handover`
 mod which is used, but codex does not, which is then, well, not used"
@@ -128,7 +128,7 @@ the state first, and never only into the handover.
 - The handover plugin offers its tool only in the main conversation of a
   terminal. It replaces the conversation and then submits the text for the
   new one, as two calls. Where the second is dropped, the owner finds an
-  empty conversation with that text in its prompt and sends it himself
+  empty conversation with that text in its prompt and sends it themselves
   (read in the plugin's own description).
 - Each release of an agent can change what a run showed. The runs above name
   their versions, and an adapter's tests cannot run an agent in CI.

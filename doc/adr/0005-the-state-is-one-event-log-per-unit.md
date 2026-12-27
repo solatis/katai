@@ -17,7 +17,7 @@ directions for the state were: "I very much think of a combination of
 sqlite + vanilla markdown, but we can also do .json / .jsonl + markdown.
 actually, i'm not sure at all", and "I think very much in a 'projection' +
 'events' + 'subscribe to projection changes' way", as in an earlier program
-of his, of which he adds that it "may be complete overkill" and that it
+of the owner's, of which they add that it "may be complete overkill" and that it
 "eventually crumbled under technical debt" (owner, 2026-12-08).
 
 That earlier program was studied before anything was taken from it. It
@@ -48,7 +48,7 @@ from a projection that is sent to the browser, and from reads that are
 events. The owner picked "Event logs per thread, no database": "moving
 away from SQLite is the right choice, because it makes things much more
 transparent and SQLite doesn't necessarily solve any real problems for us"
-(owner, 2026-12-08). He likes lines of JSON "because of their simplicity
+(owner, 2026-12-08). They like lines of JSON "because of their simplicity
 and agents can analyze them easily for e.g. postmortems".
 
 When the server came to be built, the read model had two ways in. The start
@@ -64,8 +64,8 @@ The record first had two words for one numbered thing: a thread held the
 messages and the log, and a unit was a thread that holds work items. The
 owner asked: "what about renaming thread to unit instead? that the concept
 of thread disappears, and we replace it with work unit?" Asked whether the
-rename reaches the code too, he picked "Docs and code" (owner,
-2026-12-22). He then had the code and the stored names write it out in
+rename reaches the code too, they picked "Docs and code" (owner,
+2026-12-22). They then had the code and the stored names write it out in
 full: "it's not just "unit" it's "work unit", if fully named. just like
 "item" is shorthand for "work item"", and picked "Code and stored names"
 (owner, 2026-12-22). So the code says `WorkUnit` and `work_unit`, as it
@@ -83,7 +83,7 @@ and most are Markdown. There is no database.
 | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | A text that a session or a reader wrote: the brief, a plan, the review of a pull request, a message for the owner, a reader's answer | a model or a person, as text             | a file in the folder `artifacts/` of the unit, or in `messages/` for a message, and most are Markdown |
 | What happened: a step, a post, a reply with what the owner picked, a reply that was delivered or read, a state that was reached      | the program, and a model or a person too | one line of the log of its unit, `events.jsonl` in the folder of that unit                            |
-| What the owner replied and remarked, as he would read it back                                                                        | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event                           |
+| What the owner replied and remarked, as they would read it back                                                                      | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event                           |
 | Where everything stands now                                                                                                          | the program alone                        | the server's memory, which is built from the logs                                                     |
 
 One rule says where a thing goes. A fact of the workflow is an event in
@@ -427,7 +427,7 @@ how a file is written.
 - Two words for one numbered thing: "thread" for the container of the
   messages and the log, and "unit" for a thread that holds work items.
   Rejected by the owner (2026-12-22), who made the unit the one word. What
-  he gives up: "unit" no longer means only the work items that the owner
+  they give up: "unit" no longer means only the work items that the owner
   does in one go.
 - One SQLite database as the truth, with a journal of events beside its
   tables, which was this record's first form. Rejected by the owner, with
@@ -460,14 +460,14 @@ how a file is written.
   its log. It starts faster with many units. Rejected by the owner: a
   copy that a build with a fault wrote would stay wrong until it is built
   again, and the read of every log is fast enough. It comes back with a
-  start that he finds slow.
+  start that the owner finds slow.
 - One log for everything. Rejected: a unit's history would not lie in the
   unit's folder, and a damaged line would stop every unit.
 - Files alone, with status lines and one JSON file per message, as the first
   katai and its first design of a server had it. Rejected: several sessions
   and the server would write the same files, and a status that a session
   edits by hand is a status that the program cannot trust. What the owner
-  gives up: the state of a work item no longer shows when he opens its plan.
+  gives up: the state of a work item no longer shows when they open its plan.
 - Differences of a projection sent to the browser, as the earlier program
   had it. Rejected: the browser would hold the read model a second time. A page
   asks the server for its changed part again.
