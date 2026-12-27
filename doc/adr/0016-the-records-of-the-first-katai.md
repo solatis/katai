@@ -4,15 +4,15 @@ Date: 2026-12-08
 
 ## Context
 
-The first katai has 30 decision records on its branch `main`. The new katai
+The first katai has its decision records on its branch `main`. The new katai
 starts on a branch without history
 ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)), so none of them
 is on it, and a reader of the new branch has to learn which of those
 decisions still hold.
 
-The records are of two kinds. About ten decide how the first katai ran: its
+The records are of two kinds. Some decide how the first katai ran: its
 step scripts, its installer, its agents, the handover, the unit folders and
-the status lines. This design decides each of those again. About twenty are
+the status lines. This design decides each of those again. The others are
 rules of the stages: what the retrospective records, how the cold read
 closes its rows, what the plan stage asks. Their subjects come back,
 because the new katai has stages for the same work. Each of them cites
@@ -28,8 +28,8 @@ No record of the first katai is copied or ported. Each is inspiration for
 the new branch (owner, 2026-12-08), and has one of two verdicts in the
 table below.
 
-- **Written again**: a record of this branch decides its subject and
-  stands in its place.
+- **Written again**: a record of this branch, or a document that the row
+  names, decides its subject and stands in its place.
 - **From scratch**: its subject is a rule of a stage or of the standards,
   which no record of this branch decides yet, or of which a record decides
   only the part that the row names. Where the subject, or the rest of it,
@@ -84,6 +84,9 @@ In the first column, each title stays as it is on `main`.
 | 0028 Each unit has a numbered folder of its own                                                                             | Written again as a part of [0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md). The folder, its number and `checks/` hold, in the new data folder                                                                                                                                                                                                                                |
 | 0029 A unit keeps every file and reads its stage from status lines                                                          | Written again as a part of [0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md) and [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md). A unit keeps every file. The status lines end. The header of the lessons holds, written by the program, and its line `Review channel:` becomes `Messages:`                                                        |
 | 0030 The step scripts keep every version of a unit's files                                                                  | Written again as a part of [0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md). The program keeps the versions, in the same folders                                                                                                                                                                                                                                              |
+| 0031 A document says what holds today, and a change rewrites it as if it had always been so                                 | From scratch, with the standards. For the records of this branch, `AGENTS.md` beside this file has the rule                                                                                                                                                                                                                                                                                               |
+| 0032 A unit is a set of work items, and a work item has one ticket or none                                                  | Written again in [overview.md](../overview.md), "The words"                                                                                                                                                                                                                                                                                                                                               |
+| 0033 A directory's `AGENTS.md` is an index, and the `README.md` beside it holds the rules and reasons                       | Written again as [0021](0021-a-folder-has-an-index-and-a-readme.md) for this repository. For the repositories that katai works in, from scratch with the standards                                                                                                                                                                                                                                        |
 
 The rule of the first katai on what may go into it stands in the root
 instruction file of this branch: katai is public, and a sentence belongs in
@@ -108,7 +111,7 @@ it only if a stranger with a GitHub repository could use it unchanged.
 - The plan in milestones holds the record of each subject as work of the
   work item that builds its stage.
 - A decision of the owner in an old record does not bind the new branch by
-  itself. Where the new record departs from it, the work item asks him.
+  itself. Where the new record departs from it, the work item asks the owner.
 - The numbers of the first katai's records name nothing on this branch. A
   text of this branch cites the records of this branch.
 - This record changes with each stage that is built: a row gets the number
