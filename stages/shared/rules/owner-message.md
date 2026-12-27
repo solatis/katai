@@ -3,8 +3,10 @@
 A question, a review and a report are each read on their own, because the
 owner may not have read the rest of the session.
 
-- Where the owner asked something, answer that first and in full. Take in
-  every remark of a reply before you ask for an approval again.
+- Where the owner asked something, answer that first and in full. An answer to
+  what a thing is opens with its files and what each one holds, or with an
+  example of its data, and only then says what the thing is for. Take in every
+  remark of a reply before you ask for an approval again.
 - Repeat what the owner needs to follow the message, and leave out what the
   owner does not need.
 - Say in plain words what the owner decides, may overrule or must act on.
