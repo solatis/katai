@@ -32,8 +32,9 @@ back.
   the same step again. Alternatives and costs:
   [0010](../../doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).
 - Name no stage in `handover.md` and `handover-fresh-session.md`. The program
-  fills in the stage that the unit waits for. Otherwise the text names a wrong
-  stage once the workflow changes. Name no coding agent there either, and no
+  fills the stage that the unit waits for into `handover.md`, and the other
+  text needs none. A stage that is written into a text is wrong once the
+  workflow changes. Name no coding agent there either, and no
   tool that hands a session over, because a stage text speaks only of what
   every agent has. `handover-fresh-session.md` is printed only for a session
   that can be handed over to a fresh one, and it speaks of what such a session

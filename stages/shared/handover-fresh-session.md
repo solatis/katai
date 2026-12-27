@@ -2,7 +2,9 @@
 
 This session can start a fresh session with a first prompt. Do so now, with the
 handover note as that prompt. The fresh session runs the command at the end of
-the note, so do not run it in this session.
+the note, so do not run it in this session. Once the fresh session has started,
+this one has nothing left to do for the unit.
 
-Where you find no tool that starts a fresh session, go on in this session and
-run the command yourself.
+katai knows that your coding agent can do this, and not whether this session
+has the tool for it. Where you find no such tool, go on in this session and run
+the command yourself.
