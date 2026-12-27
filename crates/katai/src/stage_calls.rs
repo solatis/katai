@@ -7,10 +7,11 @@
 //!
 //! A start always writes the event of its step, and every other event only where
 //! the read model lacks it. A start that leads to `setup` is an exception. It
-//! ends an unfinished run of `setup` and begins a new one each time. So a call
-//! that names its unit and that a crash cut short can be run again. A start that
-//! names none makes a new unit each time (ADR-26). A call of a step writes the
-//! event of the step, except where it only repeats the step that the run is at.
+//! ends an unfinished run of `setup` and begins a new one each time. A session
+//! can therefore repeat a start that a crash cut short, where the start names
+//! its unit. A start that names none makes a new unit each time (ADR-26). A call
+//! of a step writes the event of the step, except where it only repeats the step
+//! that the run is at.
 //!
 //! A call that prints the last step of finished work also finishes the unit, as
 //! far as the read model lacks that.
@@ -450,10 +451,11 @@ fn deferred_start_of<'a>(
     stage: &str,
     unit: Option<&'a WorkUnit>,
 ) -> Option<&'a DeferredStart> {
-    // The call comes first. The unit was read before the call ends an older run
-    // of `setup`, whose event holds the options of an older `start`. A call goes
-    // on with an ended run only in a finished unit. No stage starts there, so a
-    // command back would be refused.
+    // `from_call` wins, because `unit` can still show an older run of `setup` as
+    // unfinished, which the call ends only later. The event of that run holds
+    // the options of an older `start`. A call goes on with an ended run only in
+    // a finished unit. No stage starts there, so a command back would be
+    // refused.
     from_call.or_else(|| unit?.unfinished_run(stage)?.deferred_start.as_ref())
 }
 
@@ -638,6 +640,8 @@ fn build_first_step<S: StageDefinition, T: StageDefinition>(
     unit: &WorkUnit,
     deferred_start: Option<&DeferredStart>,
 ) -> StepInvoked {
+    // Where the start made the unit, the context has no unit, as when the content
+    // was made. What the step changes is derived from `unit` itself.
     let cx = context_of::<S, T>(c, repo_state, &first.state, Some(unit), deferred_start);
     StepInvoked {
         with_frame: true,
@@ -705,12 +709,15 @@ async fn serve_stage_start<S: StageDefinition>(
     //    `setup` (ADR-26).
     // 7. We take the unfinished run of the stage, or begin one (ADR-10). Step 6
     //    ended no run of this stage, so the read model from before it still
-    //    shows the unfinished one. Where the call leads to `setup`, we then
-    //    begin a run of `setup` that names this start, so the log shows the run
-    //    of the stage first. That run is always a new one: step 6 ended an older
-    //    one, although the read model from before it still shows that one as
-    //    unfinished.
-    // 8. We record the first step in the run that step 7 took or began last. We
+    //    shows the unfinished one. Where the call leads to `setup`, the stage's
+    //    run gets no step yet, and the command back from `setup` picks it up. A
+    //    unit that this start made needs that run now. With only a run of
+    //    `setup` it would count as the unit of `setup` typed alone, which refuses
+    //    the command back (ADR-26).
+    // 8. Where the call leads to `setup`, we begin a run of `setup` that names
+    //    this start. It is always a new one: step 6 ended an older one, although
+    //    the read model from before it still shows that one as unfinished.
+    //    We record the first step in that run, or else in the run of step 7. We
     //    then finish the unit where that step has no command and the work is
     //    done. What the step changes about the unit is derived from the unit as
     //    it was before step 6, which changes no work item and no status.
@@ -782,13 +789,13 @@ async fn serve_stage_start<S: StageDefinition>(
         .await
         .map_err(StageCallError::Append)?;
 
-    // 7. take or begin the runs
+    // 7. take or begin the stage's run
     let own_run = match unit.unfinished_run(S::NAME) {
         Some(r) => r.id,
         None => begin_run(store, &c, &u, S::NAME, None, &o).await?,
     };
 
-    // 8. record the step
+    // 8. record the step, for `setup` in a new run
     match answer {
         StartAnswer::OfStage(first, content) => {
             let commands = &content.next_commands;
@@ -797,8 +804,7 @@ async fn serve_stage_start<S: StageDefinition>(
         }
         StartAnswer::OfSetup(first, content, deferred_start) => {
             let setup = <S::SetupStage as StageDefinition>::NAME;
-            let named = Some(deferred_start.clone());
-            let run = begin_run(store, &c, &u, setup, named, &o).await?;
+            let run = begin_run(store, &c, &u, setup, Some(deferred_start.clone()), &o).await?;
             let repo = &c.setup_repo_state;
             let commands = &content.next_commands;
             let d = Some(&deferred_start);
