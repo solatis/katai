@@ -322,6 +322,9 @@ fn read_main_checkout_around(folder: &Path) -> Result<Option<MainCheckoutPath>, 
 /// main checkout around the current folder cannot be found, it prints the lines
 /// of the server and the session, and then fails with that error.
 fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
+    // We print the server's answer even where the main checkout cannot be
+    // found, and only then fail with that error.
+    //
     // 1. We find the session and the server. A command that finds no server
     //    fails here, before it runs git.
     // 2. We look for the main checkout around the current folder, and keep an
