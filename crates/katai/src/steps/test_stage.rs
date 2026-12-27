@@ -767,8 +767,8 @@ impl StageDefinition for TestStage {
             // the build after `Report` and not for the plan. So `handover` shows
             // whether it names the stage of the unit as `Report` left it. The
             // lessons keep what they have, because the end of the build gives
-            // them their first status. `cx` and `u` both hold the unit as it was
-            // before this call.
+            // them their first status. The guard sees the unit as it was before
+            // this call, so it asks whether the unit waited for a stage then.
             TestStep::Report if next_stage_values(cx).is_some() => WorkUnitUpdate {
                 work_items: work_items(WorkItemStatus::Approved),
                 brief_status: Some(BriefStatus::Planned),
