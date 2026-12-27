@@ -64,13 +64,12 @@ pub enum LogError {
     /// An event brings a file, and its path already holds a file, a folder
     /// or a link.
     FileExists { path: PathBuf },
-    /// The event could not be written as a line, or the line could not be
-    /// appended or synced. The log may hold a part of the line, or the
-    /// whole line where only the sync failed. The log's writer then
-    /// truncates the log to the offset that was last synced, in the same
-    /// blocking call, and the line is gone (ADR-5). Where that truncation
-    /// fails, the writer tries it again. A program that ends before the
-    /// log is truncated leaves the line, and the next start reads it as an
+    /// The line of an event could not be appended or synced. The log may hold
+    /// a part of the line, or the whole line where only the sync failed. The
+    /// log's writer then truncates the log to the offset that was last synced,
+    /// in the same blocking call, and the line is gone (ADR-5). Where that
+    /// truncation fails, the writer tries it again. A program that ends before
+    /// the log is truncated leaves the line, and the next start reads it as an
     /// event, although its caller was told that the append failed.
     NotAppended { path: PathBuf, source: io::Error },
 }
@@ -518,9 +517,7 @@ impl<L: Log> OpenLog<L> {
             path: self.path.clone(),
             source,
         };
-        // No kind of `Event` fails in `to_line`, so that failure has no case
-        // of its own and is reported as a line that could not be appended.
-        let line = r.to_line().map_err(|e| not_appended(e.into()))?;
+        let line = r.to_line();
         append_line(&mut self.file, &line).map_err(not_appended)?;
         self.end += line.len() as u64;
 

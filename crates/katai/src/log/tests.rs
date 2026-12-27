@@ -112,7 +112,7 @@ proptest! {
         // line feed. With 0, and after the last line, the file holds whole
         // lines only. So a log without a line and a log with every line are
         // drawn too.
-        let lines: Vec<Vec<u8>> = recorded.iter().map(|r| r.to_line().unwrap()).collect();
+        let lines: Vec<Vec<u8>> = recorded.iter().map(RecordedEvent::to_line).collect();
         let bytes = lines.concat();
         let whole_lines = cut_line.index(lines.len() + 1);
         let whole_bytes: usize = lines[..whole_lines].iter().map(Vec::len).sum();

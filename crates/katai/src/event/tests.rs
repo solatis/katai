@@ -249,7 +249,7 @@ fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, RecordedEvent)> {
 proptest! {
     #[test]
     fn a_recorded_event_reads_back_from_its_line((log, r) in a_log_and_one_recorded()) {
-        let line = r.to_line().unwrap();
+        let line = r.to_line();
         prop_assert_eq!(line.iter().position(|b| *b == b'\n'), Some(line.len() - 1));
         prop_assert_eq!(read_line(&line, &log).unwrap(), r);
     }
@@ -538,7 +538,7 @@ proptest! {
         second in drawn_work_item(),
         cut in any::<prop::sample::Index>(),
     ) {
-        let bytes = r.to_line().unwrap();
+        let bytes = r.to_line();
         let line: Value = serde_json::from_slice(&bytes).unwrap();
         // Every changed line below goes through a `Value`, so the line has
         // to read after that alone.
@@ -626,13 +626,13 @@ proptest! {
         }
         // `meta` names the unit of the log, so the kind is the only thing
         // that is wrong with the line.
-        let own: Value = serde_json::from_slice(&r.to_line().unwrap()).unwrap();
+        let own: Value = serde_json::from_slice(&r.to_line()).unwrap();
         let of_the_other_log = RecordedEvent { event: event_of_the_other_log, ..r };
         // A line that takes only the name of a kind of the other log keeps
         // its own data, which is not the data of that kind. The kind is
         // refused all the same, because the log is checked before the data is
         // read.
-        let other: Value = serde_json::from_slice(&of_the_other_log.to_line().unwrap()).unwrap();
+        let other: Value = serde_json::from_slice(&of_the_other_log.to_line()).unwrap();
         let renamed = with_field(&own, "", "kind", Some(other["kind"].clone()));
         let got = read_line(renamed.to_string().as_bytes(), &log);
         prop_assert_eq!(
@@ -642,7 +642,7 @@ proptest! {
         );
         rows.push((log, of_the_other_log, LineErrorKind::KindInWrongLog));
         for (log, r, expected) in rows {
-            let got = read_line(&r.to_line().unwrap(), &log);
+            let got = read_line(&r.to_line(), &log);
             prop_assert_eq!(
                 got.as_ref().map_err(classify_line_error).err(),
                 Some(expected),
@@ -995,7 +995,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         (without_a_session, line_without_a_session),
     ];
     for (r, line) in with_parts_left_out.into_iter().chain(rows) {
-        assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), line);
+        assert_eq!(String::from_utf8(r.to_line()).unwrap(), line);
     }
 }
 

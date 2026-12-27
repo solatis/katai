@@ -698,7 +698,7 @@ proptest! {
 /// Writes the lines of `events` and then `end` into the log at `path`,
 /// and makes the folder of the log first.
 pub(crate) fn write_log(path: &Path, events: &[RecordedEvent], end: &[u8]) {
-    let lines: Vec<Vec<u8>> = events.iter().map(|r| r.to_line().unwrap()).collect();
+    let lines: Vec<Vec<u8>> = events.iter().map(RecordedEvent::to_line).collect();
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, [lines.concat().as_slice(), end].concat()).unwrap();
 }
@@ -816,7 +816,7 @@ pub(crate) fn a_work_unit_started(u: &WorkUnitKey, files: Vec<FileRef>) -> Recor
 /// Returns the line of a `WorkUnitStarted` event of `u` with `from` replaced by
 /// `to`, as a line that another katai or a person wrote.
 pub(crate) fn a_changed_line(u: &WorkUnitKey, from: &str, to: &str) -> Vec<u8> {
-    let line = String::from_utf8(a_work_unit_started(u, Vec::new()).to_line().unwrap()).unwrap();
+    let line = String::from_utf8(a_work_unit_started(u, Vec::new()).to_line()).unwrap();
     assert!(line.contains(from), "the line holds no `{from}`");
     line.replace(from, to).into_bytes()
 }
@@ -880,7 +880,7 @@ type WorkUnitRow = (&'static str, WorkUnitKey, Holds, WorkUnitOutcome, Reports);
     reason = "one table holds a row per thing that a start finds in the folder of a unit"
 )]
 fn work_unit_rows() -> Vec<WorkUnitRow> {
-    let line = |k: &WorkUnitKey| a_work_unit_started(k, Vec::new()).to_line().unwrap();
+    let line = |k: &WorkUnitKey| a_work_unit_started(k, Vec::new()).to_line();
     let nothing = Reports::default;
     let gone = || FileRef {
         path: EventFilePath::try_from("messages/gone.md".to_owned()).unwrap(),
@@ -906,7 +906,7 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
         (
             "a file that is gone",
             u(2),
-            Holds::Log(a_work_unit_started(&u(2), vec![gone()]).to_line().unwrap()),
+            Holds::Log(a_work_unit_started(&u(2), vec![gone()]).to_line()),
             WorkUnitOutcome::Ok,
             Reports {
                 missing: true,
@@ -991,7 +991,7 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
             u(9),
             Holds::ReadOnlyLog(
                 [
-                    a_work_unit_started(&u(9), vec![gone()]).to_line().unwrap(),
+                    a_work_unit_started(&u(9), vec![gone()]).to_line(),
                     HALF_A_LINE.to_vec(),
                 ]
                 .concat(),
@@ -1010,7 +1010,7 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
             u(10),
             Holds::Log(
                 [
-                    a_work_unit_started(&u(10), vec![gone()]).to_line().unwrap(),
+                    a_work_unit_started(&u(10), vec![gone()]).to_line(),
                     HALF_A_LINE.to_vec(),
                 ]
                 .concat(),
@@ -1049,9 +1049,7 @@ fn work_unit_rows() -> Vec<WorkUnitRow> {
             "a file that is there",
             u(13),
             Holds::LogAndFile(
-                a_work_unit_started(&u(13), vec![there()])
-                    .to_line()
-                    .unwrap(),
+                a_work_unit_started(&u(13), vec![there()]).to_line(),
                 there().path,
             ),
             WorkUnitOutcome::Ok,

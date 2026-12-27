@@ -515,11 +515,11 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
 
     // A failed append truncates the log to the synced offset, also where a
     // whole line follows it, and the next append writes there.
-    let whole_line = a_work_unit_started(&u, Vec::new()).to_line().unwrap();
+    let whole_line = a_work_unit_started(&u, Vec::new()).to_line();
     append_bytes(&path, &[whole_line.as_slice(), HALF_A_LINE].concat());
     fail_on_an_existing_path(&rt, &store, data, &u, 1);
     assert_eq!(fs::read(&path).unwrap(), loaded);
-    let second = append().unwrap().to_line().unwrap();
+    let second = append().unwrap().to_line();
     let after_second = [loaded, second].concat();
     assert_eq!(fs::read(&path).unwrap(), after_second);
     // The same holds at the offset that this append moved.
@@ -549,7 +549,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         "{still:?}"
     );
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    let third = append().unwrap().to_line().unwrap();
+    let third = append().unwrap().to_line();
     let after_third = [after_second, third].concat();
     assert_eq!(fs::read(&path).unwrap(), after_third);
 
@@ -1214,7 +1214,7 @@ fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
     // when it reaches the index before the summary does, and a test cannot
     // force that.
     let u = work_unit_of_feed(1);
-    let line = a_work_unit_started(&u, Vec::new()).to_line().unwrap();
+    let line = a_work_unit_started(&u, Vec::new()).to_line();
     let end = line.len() as u64;
     let unknown_kind = a_changed_line(&u, "work_unit_started", "no_such_kind");
     // Each case ends with the published offset and whether an error stands.

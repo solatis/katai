@@ -817,7 +817,7 @@ struct LineIn {
 
 /// Writes `r` with the data of its kind `k` as one line. `k` is the kind
 /// that `r.event` holds, which `to_line` takes out of `r.event`.
-fn line_of<K: EventKind>(r: &RecordedEvent, k: &K) -> Result<Vec<u8>, serde_json::Error> {
+fn line_of<K: EventKind>(r: &RecordedEvent, k: &K) -> Vec<u8> {
     let mut line = serde_json::to_vec(&LineOut {
         id: r.id,
         at: r.at,
@@ -826,19 +826,19 @@ fn line_of<K: EventKind>(r: &RecordedEvent, k: &K) -> Result<Vec<u8>, serde_json
         meta: &r.meta,
         files: &r.files,
         data: k,
-    })?;
+    })
+    .expect("an event encodes as JSON");
     // The line ends with a line feed and holds no other one, because JSON
     // writes a line feed inside a text as `\n`. So a reader finds the end
     // of an event by the line feed.
     line.push(b'\n');
-    Ok(line)
+    line
 }
 
 impl RecordedEvent {
     /// Writes the event as one line of a log: one JSON object and a line
-    /// feed, on every system (ADR-5). Fails where a value of the event
-    /// cannot be written as JSON. No kind of `Event` holds such a value.
-    pub fn to_line(&self) -> Result<Vec<u8>, serde_json::Error> {
+    /// feed, on every system (ADR-5).
+    pub fn to_line(&self) -> Vec<u8> {
         match &self.event {
             Event::RepositorySeen(k) => line_of(self, k),
             Event::WorkUnitStarted(k) => line_of(self, k),
