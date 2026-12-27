@@ -71,7 +71,7 @@ And of 2026-12-16:
 - **A task of the event store that panics stops the server.** These tasks are
   the writer and the projection of each log, which "The logs" describes, the
   index of the units, which keeps a summary of each unit for the lists, the
-  unit starter and the queue of the stage calls. All but the last two own
+  unit starter and the turn queue. All but the last two own
   state. The server reports every such panic from the tasks' join errors. A
   panic in a request, or in a call of a stage, ends that one alone.
 
@@ -110,13 +110,15 @@ log's read model (owner, 2026-12-16: "Yes, this design").
 - **Starts run one at a time**, because a claim makes and syncs the
   folders above a repository's first unit, and a second claim at the same
   moment would find them made and not yet synced.
-- **One task, the queue of the stage calls, gives each call of a stage its
-  turn, one call at a time.** A call checks the read model and then writes what
-  it checked, in several events. Without turns, two starts of one stage in one
-  unit would both find no run and both begin one. The task hands a permit to
-  the next call and waits until that call drops it.
-- **Each call of a stage runs in a task of its own**, and not in the queue's
-  task or in the request. A panic of a call then ends that call alone, and
+- **One task, the turn queue, gives each call of a stage its turn, one call at
+  a time.** A call checks the read model and then writes what it checked, in
+  several events. Without turns, two starts of one stage in one unit would both
+  find no run and both begin one. The task hands a turn to the next call and
+  waits until that call drops it. It is a part of the event store and knows
+  nothing of a stage, so the calls of the stages use the event store, and the
+  event store does not use them (owner, 2026-12-27).
+- **Each call of a stage runs in a task of its own**, and not in the task of the
+  turn queue or in the request. A panic of a call then ends that call alone, and
   the next one gets its turn. A call whose request is gone still writes all
   of its events, unless the server stops.
 - **No task loads a log while the server runs.** An append reaches a unit
@@ -197,7 +199,7 @@ that started last among those that have not ended.
   start of a stage. Rejected by the session that wrote the record: a start
   writes into more than one log, and a task in front of one of them cannot
   keep another call out of the others.
-- A queue of the stage calls for each unit. Rejected by the session that
+- A turn queue for each unit. Rejected by the session that
   wrote the record: a start writes into two units, the one that the session
   leaves and the one that it takes, so two starts could wait for each other.
 
@@ -209,7 +211,7 @@ that started last among those that have not ended.
   2026-12-16).
 - A query waits behind a fold that runs.
 - Each log has two tasks, and the server has one index task, one unit starter
-  and one queue of the stage calls, for the life of the server.
+  and one turn queue, for the life of the server.
 - Each fold of a unit's log copies one summary into the index.
 - A list shows only the unfinished run that started last. A unit has
   two while `setup` runs for another stage, and the list then shows `setup`.

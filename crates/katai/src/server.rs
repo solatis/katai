@@ -846,8 +846,9 @@ pub async fn serve(
     // 2. We start the tasks of the event store: the writer of each log, its
     //    projection, which owns the log's read model, the unit starter, which
     //    starts each new unit, the index, which answers the lists of units,
-    //    and the queue, which gives each call of a stage its turn. They
-    //    start here and not in `start`, because only `serve` has a runtime.
+    //    and the turn queue, which lets one call of a stage run at a time.
+    //    They start here and not in `start`, because only `serve` has a
+    //    runtime.
     // 3. We serve until `stop` resolves or a task's panic notice comes. A
     //    stop that fails, as a signal handler that could not be set up does
     //    at once, still ends the serving, and the shutdown keeps its error

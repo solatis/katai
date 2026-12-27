@@ -1183,7 +1183,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // This check also repairs the runs, which writes, so it follows the others.
     check_unreadable_runs(&rt, &store, data);
 
-    // The queue still gives a call its turn after the panic and the errors.
+    // A call still gets its turn after the panic and the errors.
     rt.block_on(DrawnStage::Test.start(&store, "feed", "x", None))
         .unwrap();
     rt.block_on(join_all_tasks(store.close()));

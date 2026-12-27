@@ -1,10 +1,9 @@
 # The rules of the source
 
-- Before you change the append of `log.rs`, what a call of a stage checks in
-  `stage_calls.rs`, or which calls wait for each other in
-  `stage_calls/queue.rs`, read `event_store/README.md`. The log's writer runs
-  the append, and that file says where a check of an event goes and when a
-  command waits for its turn before it checks.
+- Before you change the append of `log.rs`, or what a call of a stage checks in
+  `stage_calls.rs`, read `event_store/README.md`. The log's writer runs the
+  append, and that file says where a check of an event goes and when a command
+  waits for its turn before it checks.
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their
@@ -36,8 +35,13 @@ file on code, and `tests.md` is their file on tests.
   engine uses the workflow for the stage that a unit waits for, the
   events for the call that led to a step and for the work items and statuses
   that a step gives, and the read model for the unit that gets them. None of
-  the three uses the step engine. The server, `server.rs`, uses
-  `setting_sources.rs` and `stage_settings.rs`, and neither uses the server.
+  the three uses the step engine. The event store, `event_store.rs`, uses the
+  read model, the log, the events and `files.rs`, and none of them uses it. The
+  calls of the stages, `stage_calls.rs`, use the event store, also for their
+  turns, the step engine, the workflow, the parts that these three use, and
+  `artifacts.rs`, and none of them uses the calls of the stages. The server,
+  `server.rs`, uses the event store, `setting_sources.rs` and
+  `stage_settings.rs`, and none of the three uses the server.
   This departs from rule 12 of `code.md`, a
   module of logic does not depend on a module of input and output, because
   the crate keeps each part in one file (owner, 2026-12-11 for the settings, 2026-12-12 for the

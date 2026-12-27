@@ -27,7 +27,7 @@ use crate::event::{
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::{
-    AppendError, FindWorkUnitError, Stopped, await_task, request_reply, run_blocking,
+    AppendError, FindWorkUnitError, Stopped, await_task, run_blocking,
 };
 use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
@@ -49,7 +49,6 @@ use crate::workflow::{
     current_stage, is_archived_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
 };
 
-pub mod queue;
 #[cfg(test)]
 mod tests;
 
@@ -844,24 +843,17 @@ pub async fn call_stage<S: StageDefinition>(
     c: StageCall<S>,
 ) -> Result<String, StageCallError> {
     // The turn is asked for before the spawn, because two spawned tasks can
-    // reach the mailbox in either order. The message is the sender of the
-    // permit alone.
-    let turn = request_reply(
-        &store
-            .lock()
-            .as_ref()
-            .ok_or(StageCallError::Stopped)?
-            .stage_calls,
-        |reply| reply,
-    )
-    .map_err(|Stopped| StageCallError::Stopped)?;
+    // reach the turn queue in either order.
+    let turn = store
+        .request_turn()
+        .map_err(|Stopped| StageCallError::Stopped)?;
     let store = Arc::clone(store);
     // The call has a task of its own, so it runs to its end also where this
     // caller leaves. If the call ended with its caller, an event could still
-    // be on its way to the disk, and the next call would not see it. The
-    // permit is the turn, and its drop at the end of the task ends the turn.
+    // be on its way to the disk, and the next call would not see it. The turn
+    // ends where `_turn` drops, at the end of the task.
     let served = tokio::spawn(async move {
-        let _permit = turn.await.map_err(|_| StageCallError::Stopped)?;
+        let _turn = turn.await.map_err(|_| StageCallError::Stopped)?;
         match parse_target::<S>(&c.target) {
             Ok(CallTarget::Start) => serve_stage_start(&store, c).await,
             // The commands of the run belong below an error of the target,

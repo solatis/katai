@@ -18,9 +18,10 @@
 //! Three more tasks belong to no log:
 //! - The unit starter makes each new unit's log, starts the unit's two tasks
 //!   and appends its first event, one unit at a time.
-//! - The queue of the stage calls gives each of them its turn, one at a time,
-//!   and the call itself runs in a task of its own. A call of a stage is what
-//!   `katai step <stage> ...` asks for.
+//! - The turn queue gives a turn to each caller that asks for one, one at a
+//!   time. Where two callers that pass the same check would do harm, each takes
+//!   a turn before it checks, so that neither writes between the other's check
+//!   and its write.
 //! - The index keeps the `WorkUnitSummary` of every unit and answers the
 //!   lists of units. The unit's projection sends the summary after each fold.
 //!
@@ -30,12 +31,14 @@
 //!
 //! The stop closes every mailbox. Each writer then ends after the messages
 //! before the close, each projection once it has read past the writer's last
-//! publish, and the index after the last projection of a unit. The next write
-//! of a call of a stage that still runs fails, which ends the call, and the
-//! queue ends after it.
+//! publish, and the index after the last projection of a unit. A caller that
+//! asked for a turn before the close still gets it, but each write that it
+//! begins after the close fails. The turn queue ends once the last of these
+//! callers dropped its turn.
 
 pub mod messages;
 mod projection;
+mod turn_queue;
 mod work_unit_index;
 mod writer;
 
@@ -56,13 +59,13 @@ use crate::read_model::{
     Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
     WorkUnitSummary, claim_work_unit_number, open_log_at_cursor,
 };
-use crate::stage_calls::queue::{StageCallPermit, run_stage_call_queue};
 use messages::{
     AppendError, AppendMessage, FailedTruncation, FindWorkUnitError, OnFoldFn, ProjectionChannels,
     ProjectionStatus, QueryMessage, StartWorkUnitMessage, Stopped, WorkUnitIndexMessage, WriteFn,
     WriterChannels, query, request_reply, run_blocking, spawn_guarded,
 };
 use projection::run_projection;
+use turn_queue::{Turn, run_turn_queue};
 use work_unit_index::run_work_unit_index;
 use writer::run_writer;
 
@@ -80,11 +83,11 @@ struct LogHandle<L: Folds> {
 }
 
 /// The handles of the root log and of every unit, the mailboxes of the unit
-/// starter, of the index of the units and of the queue of the stage calls, and
-/// their tasks, which `close` takes out together. The task of a running call of
-/// a stage is not among them. The queue waits for it, so it ends before the
-/// queue does.
-pub(crate) struct ServerTasks {
+/// starter, of the index of the units and of the turn queue, and their tasks,
+/// which `close` takes out together. The task of a caller that holds a turn is
+/// not among them. The turn queue ends only after that turn is dropped, so a
+/// wait for these tasks waits for that caller's writes too.
+struct ServerTasks {
     root_log: LogHandle<RootLog>,
     /// Each unit that the start loaded or the unit starter made, with the
     /// handles of its log, or with the error of a damaged unit, which takes no
@@ -94,8 +97,8 @@ pub(crate) struct ServerTasks {
     work_units: BTreeMap<WorkUnitKey, Result<LogHandle<WorkUnitLog>, Arc<LogError>>>,
     work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     work_unit_index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
-    /// Takes the sender on which a call of a stage gets its turn.
-    pub(crate) stage_calls: mpsc::UnboundedSender<oneshot::Sender<StageCallPermit>>,
+    /// Takes the sender on which a caller gets its turn.
+    turn_requests: mpsc::UnboundedSender<oneshot::Sender<Turn>>,
     tasks: JoinSet<Option<FailedTruncation>>,
 }
 
@@ -182,9 +185,8 @@ fn index_updater(
 
 /// Starts the writer task and the projection task of each log of `l`
 /// through `start_log_tasks`, the index of the units with what `l` holds of
-/// them, the queue of the stage calls and the unit starter. It returns the
-/// event store of `data_folder` and the receiver of the notice that a task
-/// panicked.
+/// them, the turn queue and the unit starter. It returns the event store of
+/// `data_folder` and the receiver of the notice that a task panicked.
 pub fn start_event_store(
     l: LoadedLogs,
     data_folder: PathBuf,
@@ -194,9 +196,8 @@ pub fn start_event_store(
     //    complete.
     // 2. We start the two tasks of each log. The projection of a unit
     //    reports to the index.
-    // 3. We start the queue of the stage calls and build the event store with
-    //    its mailbox. The unit starter comes last, because it holds the
-    //    event store.
+    // 3. We start the turn queue and build the event store with its mailbox.
+    //    The unit starter comes last, because it holds the event store.
     let (panic_notices, panic_notices_received) = mpsc::unbounded_channel();
     let (work_unit_starts, work_unit_starts_received) = mpsc::unbounded_channel();
     let (work_unit_index, work_unit_index_received) = mpsc::unbounded_channel();
@@ -245,12 +246,12 @@ pub fn start_event_store(
         work_units.insert(u, handle);
     }
 
-    // 3. start the queue and the unit starter
-    let (stage_calls, stage_calls_received) = mpsc::unbounded_channel();
+    // 3. start the turn queue and the unit starter
+    let (turn_requests, turn_requests_received) = mpsc::unbounded_channel();
     spawn_guarded(
         &mut tasks,
         &panic_notices,
-        run_stage_call_queue(stage_calls_received),
+        run_turn_queue(turn_requests_received),
     );
     let store = Arc::new(EventStore {
         data_folder,
@@ -259,7 +260,7 @@ pub fn start_event_store(
             work_units,
             work_unit_starts,
             work_unit_index,
-            stage_calls,
+            turn_requests,
             tasks,
         })),
         panic_notices,
@@ -366,9 +367,9 @@ impl EventStore {
     /// alone and never a log's read model. No caller holds it across an await
     /// or touches the disk under it, and a task that starts under it is closed
     /// with the others.
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<ServerTasks>> {
+    fn lock(&self) -> MutexGuard<'_, Option<ServerTasks>> {
         // The code under the lock only reads and changes the maps, sends a
-        // message to the unit starter, the index or the queue, and spawns
+        // message to the unit starter, the index or the turn queue, and spawns
         // tasks on the runtime that it runs on. None of that panics, so a
         // poisoned lock holds handles that are whole.
         self.logs.lock().unwrap_or_else(PoisonError::into_inner)
@@ -653,11 +654,28 @@ impl EventStore {
         replied.await.map_err(|_| Stopped)
     }
 
+    /// Asks for a turn, and returns the receiver on which it comes. Turns come
+    /// one at a time, in the order of the calls of this function.
+    ///
+    /// A caller checks only once it has its turn, and keeps the `Turn` until
+    /// its last append has returned, because only then does the read model hold
+    /// the event. The next turn and the stop of the server wait until the `Turn`
+    /// is dropped, or the receiver where nothing awaited it.
+    ///
+    /// Fails with `Stopped` after the close. The receiver fails only where the
+    /// turn queue is gone, as where the runtime ends.
+    pub fn request_turn(&self) -> Result<oneshot::Receiver<Turn>, Stopped> {
+        request_reply(
+            &self.lock().as_ref().ok_or(Stopped)?.turn_requests,
+            |reply| reply,
+        )
+    }
+
     /// Takes every handle out of the event store and returns the set of
     /// every task. A log's two mailboxes each close once no request holds a
-    /// handle of them. The mailboxes of the unit starter and of the queue of the
-    /// stage calls close at once, and that of the index once every projection of
-    /// a unit ended.
+    /// handle of them. The mailboxes of the unit starter and of the turn queue
+    /// close at once, and that of the index once every projection of a unit
+    /// ended.
     pub fn close(&self) -> JoinSet<Option<FailedTruncation>> {
         self.lock().take().map_or_else(JoinSet::new, |l| l.tasks)
     }

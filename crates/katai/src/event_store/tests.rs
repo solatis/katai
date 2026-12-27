@@ -918,10 +918,9 @@ proptest! {
             .count();
         // `streams` holds every unit that the test started, except the
         // dropped start's. The close gives two tasks for the root log, the
-        // unit starter, the index of the units, the queue of the stage calls,
-        // and two for each usable unit, the dropped start's too. So each
-        // append ran on the tasks that the unit's start made, and a refused
-        // one started none.
+        // unit starter, the index of the units, the turn queue, and two for
+        // each usable unit, the dropped start's too. So each append ran on the
+        // tasks that the unit's start made, and a refused one started none.
         let usable = loaded_at_start + streams.len() + 1;
         prop_assert_eq!(tasks.len(), 5 + 2 * usable);
         // None of the tasks that the close gives panics or leaves a warning.
@@ -1578,7 +1577,7 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     });
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
     // The close gives the root log's two tasks, the unit starter, the index of
-    // the units and the queue of the stage calls, so the start made no task.
+    // the units and the turn queue, so the start made no task.
     assert_eq!(tasks.len(), 5);
     rt.block_on(join_all_tasks(tasks));
 
