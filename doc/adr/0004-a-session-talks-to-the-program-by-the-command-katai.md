@@ -173,7 +173,8 @@ with the session"). It prints the units in flight in full, and one closing
 line with the counts of the archived and the finished units (owner,
 2026-12-27, "In flight, and a count of the others"). A unit is in flight from
 its start until it is archived, which gives it up, or finished
-([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)):
+([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
+The rest of what the command prints follows these rules:
 
 - Where the server could not read the log of a unit, or not open it for
   writes, the closing line counts the unit as damaged. In both cases the
@@ -192,6 +193,8 @@ its start until it is archived, which gives it up, or finished
   git or in a bare clone, it prints the server and the session, and then fails
   with the reason. What it printed is still true, and a success would say
   that the folder lies in no repository.
+
+The commands and the server work together as follows:
 
 - **The server answers with data, and the command writes the text.** The
   owner said: "I consider the server to be more like an API and the other
@@ -453,8 +456,9 @@ its start until it is archived, which gives it up, or finished
 - The API and the log share the type of a session. A field that the log's
   session gains can therefore reach an answer, and a command of another
   version refuses an answer with a field that it does not know.
-- The answer to `katai status` carries the summary of a unit from the read
-  model, which is what the server keeps in memory of each log, and in it the work items as the log has them. A field that the
+- The answer to `katai status` carries the summary of each unit in flight from
+  the read model, which the server keeps in memory. The summary contains the
+  work items in the type that the log has for them. A field that the
   summary gains therefore changes the body of version 1 of the API, and an
   older command passes over it. The type of a work item refuses a field that it
   does not know, so a field that a work item gains makes an older command
