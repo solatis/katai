@@ -92,9 +92,9 @@ fn session_of(id: &str) -> AgentSession {
 /// Returns a start of `S` by the session `session`, in the unit `number` of the
 /// repository whose main checkout is `/src/<repository>`. Its settings are those
 /// of `setup_settings_given`, so no setting that is asked at `setup` is
-/// missing. Where a test takes one of them away, a start of the test stage, which
-/// declares both, prints the step `Only` of `Setup`, the stage of the tests that
-/// is named `setup`.
+/// missing. The test stage declares two such settings. Where a test takes one of
+/// them away, a start of the test stage prints the step `Only` of `Setup`, the
+/// stage of the tests that is named `setup`.
 pub(crate) fn a_start<S: StageDefinition>(
     repository: &str,
     session: &str,
@@ -460,7 +460,8 @@ fn read_models_of(
         .collect()
 }
 
-/// Makes a unit without a run in `repository` that `session` holds.
+/// Makes a unit without a run in `repository` that `session` holds, as a session
+/// has it that posts a message and starts no stage.
 pub(crate) async fn make_posted_unit(
     store: &EventStore,
     repository: &str,
@@ -1368,9 +1369,8 @@ impl WalkedRun<'_> {
             StageCall {
                 target: c.target.clone(),
                 options: c.options.clone().into_iter().collect(),
-                repo_state: repo_state(self.work_items),
                 settings,
-                ..a_step_call::<TestStage>("x", Some(1), repo_state(&["a"]), "start", &[])
+                ..a_start::<TestStage>("feed", "x", Some(1), repo_state(self.work_items))
             },
         ))
     }
