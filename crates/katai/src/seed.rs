@@ -1,7 +1,9 @@
 //! The seed, the stage that turns the owner's words or the backlog into a
-//! brief. A step that is not built is declared with its name, so that a
-//! transition can lead to it. Of those steps only `breakdown` lists its
-//! transition, because a log that was prepared by hand can put a run there.
+//! brief, the file that says what a unit is to do. A step that is not built is
+//! declared with its name, so that a transition can lead to it. Of those steps
+//! only `breakdown` lists its transition. No call brings a run to `breakdown`
+//! yet, so whoever tries `clarify` first writes the events of such a run into
+//! the log, as the test of the seed does.
 
 use askama::Template;
 
@@ -29,8 +31,8 @@ pub enum SeedStep {
     Brief,
 }
 
-/// The seed. No step that is built reads anything of the repository, so its
-/// repository state is empty.
+/// The seed. Its repository state, which is what a stage reads of the
+/// repository for a call, is empty, because no built step reads anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SeedStage;
 
@@ -51,6 +53,8 @@ fn transition_to(label: &'static str, to: SeedStep) -> StepTransition<SeedStage>
         label,
         to: Destination::Fixed(to),
         options: &[],
+        // `None` would leave the transition out. The empty state offers it and
+        // passes no value on.
         values: |_| Some(RunState::default()),
     }
 }
@@ -69,6 +73,8 @@ fn clarify_definition() -> StepDefinition<SeedStage> {
             shared_rules: ASKING_RULES,
         },
         transitions: vec![
+            // An answer of the owner can change what a work item is, and the work
+            // is then cut again.
             transition_to("a new direction", SeedStep::Breakdown),
             transition_to("settled", SeedStep::Brief),
         ],
@@ -134,6 +140,7 @@ impl StageDefinition for SeedStage {
         Ok(SeedStep::Intake)
     }
 
+    // The seed declares no key of a value yet, so there is none to derive.
     fn derive_state(_: CallTarget<Self>, (): &(), state: RunState) -> RunState {
         state
     }
