@@ -1,4 +1,8 @@
-//! The test stage: a small stage whose definition has one step for each kind
+//! Two stages for the tests: the test stage, and a plain stage with one step.
+//! The plain stage that is named `setup` stands in the place of `setup` for the
+//! test stage.
+//!
+//! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start`, two
 //! transitions to one step that a value of their commands tells apart, a step
@@ -10,8 +14,9 @@
 //! status of finished work.
 //! Except for `Handover`, its steps stand for no step of a real stage. Each
 //! one is named for what it does in the run.
-//! It is part of the binary and not of the tests, because the server,
-//! `katai serve`, is to offer it to an owner who tries the steps by hand.
+//! Both are part of the binary and not of the tests, because the server,
+//! `katai serve`, is to offer the test stage to an owner who tries the steps by
+//! hand.
 
 use askama::Template;
 
@@ -23,11 +28,80 @@ use super::{
 };
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::read_model::WorkUnit;
-use crate::stage_settings::{
-    BASE_BRANCH, JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition,
-};
+use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, MILESTONE_ORDER, SettingDefinition};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
+
+// The plain stage
+
+/// A stage with one step and no transition. The text of the step names the
+/// capabilities that the stage was given. The one named `setup` makes a unit,
+/// and the one named `later` makes none, as the later stages of the workflow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlainStage<const IS_SETUP: bool>;
+
+/// The steps of `PlainStage`. Its list of steps lacks `Unlisted`, so a start
+/// at that step finds a defect. Only a test makes that case, so the binary does
+/// not hold it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlainStep {
+    Only,
+    #[cfg(test)]
+    Unlisted,
+}
+
+impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
+    type Step = PlainStep;
+    /// The step that a run starts at.
+    type RepoState = PlainStep;
+    type SetupStage = PlainStage<true>;
+
+    const NAME: &'static str = if IS_SETUP { "setup" } else { "later" };
+    const STEPS: &'static [PlainStep] = &[PlainStep::Only];
+    const STARTS_WORK_UNIT: bool = IS_SETUP;
+    const START_PARAMS: &'static [Parameter] = &[];
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
+    // The one named `setup` declares a setting that is asked at `setup`. So a
+    // start of it with the setting missing shows that the start of `setup` is
+    // not checked.
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = if IS_SETUP {
+        &[BASE_BRANCH.untyped_key()]
+    } else {
+        &[]
+    };
+
+    fn step_definition(s: PlainStep) -> StepDefinition<Self> {
+        StepDefinition {
+            name: match s {
+                PlainStep::Only => "only",
+                #[cfg(test)]
+                PlainStep::Unlisted => "unlisted",
+            },
+            title: "The only step",
+            params: &[],
+            texts: StepTexts::Built {
+                own: |cx| vec![format!("The session has {:?}.", cx.capabilities)],
+                shared_rules: &[],
+            },
+            transitions: Vec::new(),
+            guard: None,
+        }
+    }
+
+    fn frame() -> String {
+        "The frame of the plain stage.".to_owned()
+    }
+
+    fn initial_step(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
+        Ok(*cx.repo_state)
+    }
+
+    fn derive_state(_: CallTarget<Self>, _: &PlainStep, state: RunState) -> RunState {
+        state
+    }
+}
+
+// The test stage
 
 /// The owner's answer to `Ask`, given once per work item: one of three
 /// listed words.
@@ -53,13 +127,11 @@ impl WordEnum for Choice {
 impl CommaFree for Choice {}
 
 /// What the test stage read for a call: the work items in landing order,
-/// which is the order in which a run works on them, the owner's selection of
-/// work items, in the owner's words, where the owner gave one, and the
-/// settings.
+/// which is the order in which a run works on them, and the owner's selection
+/// of work items, in the owner's words, where the owner gave one.
 pub struct RepoState {
     pub work_items: Vec<Slug>,
     pub selection: Option<String>,
-    pub settings: LayeredSettings,
 }
 
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
@@ -374,7 +446,7 @@ fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
 /// does nothing with the order. `Ask` asks for it so that a step exists that
 /// finds a setting missing.
 fn lacks_milestone_order(cx: &Context<TestStage>) -> bool {
-    cx.repo_state.settings.resolve(&MILESTONE_ORDER).is_none()
+    cx.settings.is_missing(MILESTONE_ORDER.untyped_key())
 }
 
 /// Returns the text of `Ask`: the one that asks for the order of the
@@ -589,6 +661,7 @@ fn work_items_with_status(
 impl StageDefinition for TestStage {
     type Step = TestStep;
     type RepoState = RepoState;
+    type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = "test";
 

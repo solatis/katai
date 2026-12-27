@@ -35,6 +35,7 @@ use crate::files::{
 use crate::log::{EventFile, EventOrigin};
 use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::slug::Slug;
+use crate::stage_settings::LayeredSettings;
 use crate::steps::format::{FrameValues, format_call_error, format_refusal, format_step};
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
@@ -64,6 +65,8 @@ pub struct StageCall<S: StageDefinition> {
     /// What the stage reads of the repository. The caller reads it, because
     /// the server runs neither `git` nor `gh` (ADR-4).
     pub repo_state: S::RepoState,
+    /// The settings at every scope, which the caller reads as well.
+    pub settings: LayeredSettings,
     /// The work items whose checks passed. `workflow::current_stage` says which
     /// ones belong here.
     pub work_items_with_passing_checks: BTreeSet<Slug>,
@@ -440,6 +443,7 @@ fn context_of<'a, S: StageDefinition>(
 ) -> Context<'a, S> {
     Context {
         repo_state: &c.repo_state,
+        settings: &c.settings,
         state,
         capabilities: &c.capabilities,
         // The number is the one that the call names. A `start` that makes its

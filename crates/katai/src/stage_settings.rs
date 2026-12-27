@@ -562,6 +562,19 @@ impl LayeredSettings {
         self
     }
 
+    /// Returns the value of the setting named `name` at the narrowest scope that
+    /// gives one, or `None` where the setting is missing at every scope.
+    fn narrowest_value(&self, name: &'static str) -> Option<&dyn DynValue> {
+        // The map sorts the values of one name by their scope, and
+        // `SettingScope` lists the narrowest scope first, so the first value
+        // of the range is the one that wins. Without its upper end the range
+        // would go on to the next name.
+        self.0
+            .range((name, SettingScope::WorkItem)..=(name, SettingScope::Owner))
+            .next()
+            .map(|(_, v)| &**v)
+    }
+
     /// Returns the value of `s` at the narrowest scope that gives one, or
     /// `None` where the setting is missing at every scope.
     ///
@@ -570,15 +583,13 @@ impl LayeredSettings {
     /// Panics where the value under the name of `s` has another type, which
     /// only two settings of one name cause.
     pub fn resolve<T: TextSerializable>(&self, s: &SettingKey<T>) -> Option<&T> {
-        let name = s.untyped_key().name;
-        // The map sorts the values of one name by their scope, and
-        // `SettingScope` lists the narrowest scope first, so the first value
-        // of the range is the one that wins. Without its upper end the range
-        // would go on to the next name.
-        self.0
-            .range((name, SettingScope::WorkItem)..=(name, SettingScope::Owner))
-            .next()
-            .map(|(_, v)| s.downcast(&**v))
+        self.narrowest_value(s.untyped_key().name)
+            .map(|v| s.downcast(v))
+    }
+
+    /// Says whether the setting `s` is missing at every scope.
+    pub fn is_missing(&self, s: &UntypedKey<SettingDefinition>) -> bool {
+        self.narrowest_value(s.name).is_none()
     }
 
     /// Returns the value that `scope` gives the setting `key`, as text, or

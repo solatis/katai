@@ -38,7 +38,9 @@ use crate::adapter::Capability;
 use crate::event::{BriefStatus, LessonsStatus, RecordedCall, StepInvoked, WorkItems};
 use crate::read_model::WorkUnit;
 use crate::slug::Slug;
-use crate::stage_settings::{SettingDefinition, describe_expected_value, repository_setting_keys};
+use crate::stage_settings::{
+    AskPolicy, LayeredSettings, SettingDefinition, describe_expected_value, repository_setting_keys,
+};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
 };
@@ -417,6 +419,12 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     type Step: Copy + Eq + fmt::Debug + Send + Sync + 'static;
     type RepoState: Send + Sync + 'static;
 
+    /// The stage that asks the owner for the settings of this one. It is
+    /// `setup` for every stage of the workflow, and `setup` names itself. It is
+    /// a type of the definition, so that the tests can put a stage of their own
+    /// in the place of `setup` (ADR-10).
+    type SetupStage: StageDefinition;
+
     /// The stage's name, as `katai step <stage>` carries it.
     const NAME: &'static str;
 
@@ -443,10 +451,10 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
 
     /// The settings that the stage reads, also those that a step of it asks
-    /// for. A step looks up no other setting, because the check of `start`
-    /// for a missing setting is to cover only these (ADR-19). `start` has no
-    /// such check yet, and no code finds a lookup of another setting, so the
-    /// author of a stage has to keep to the list.
+    /// for. A step looks up no other setting, because `lacks_setup_setting`
+    /// covers only the settings of this list, of which it checks those that
+    /// are asked at `setup` (ADR-19). No code finds a lookup of another
+    /// setting, so the author of a stage has to keep to the list.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
     /// The stage's step `handover`, which a transition to the next stage leads
@@ -489,6 +497,18 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     }
 }
 
+/// Says whether `settings` lacks, at every scope, a setting of `S` that is asked
+/// at `setup`. It is never so for `setup` itself, because `setup` is where
+/// these settings are asked for (ADR-19).
+pub fn lacks_setup_setting<S: StageDefinition>(settings: &LayeredSettings) -> bool {
+    // The program knows `setup` by its name, as `workflow::runs_ended_by_start`
+    // does.
+    S::NAME != WorkflowStage::Setup.word()
+        && S::SETTINGS
+            .iter()
+            .any(|s| s.attributes.ask_policy == AskPolicy::AtSetup && settings.is_missing(s))
+}
+
 /// What the step engine reads of the unit of a call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextWorkUnit {
@@ -501,11 +521,15 @@ pub struct ContextWorkUnit {
 }
 
 /// What `answer_call`, `step_content` and the other functions of the step
-/// engine read of a run: what the stage read from the repository, the run
-/// state, the capabilities of the calling session, which decide the texts that
-/// a step has, and the unit.
+/// engine read of a run: what the stage read from the repository, the settings,
+/// the run state, the capabilities of the calling session, which decide the
+/// texts that a step has, and the unit.
 pub struct Context<'a, S: StageDefinition> {
     pub repo_state: &'a S::RepoState,
+    /// The settings of the call, at every scope. They are no part of
+    /// `repo_state`, because every stage reads settings, and the check of
+    /// `start` reads them for any stage.
+    pub settings: &'a LayeredSettings,
     pub state: &'a RunState,
     pub capabilities: &'a BTreeSet<Capability>,
     /// The unit of the call. It is `None` where the call has no unit yet, such
@@ -1503,6 +1527,7 @@ fn next_command<S: StageDefinition>(
     let state = cx.state.clone().with_call(values.clone());
     let next = Context {
         repo_state: cx.repo_state,
+        settings: cx.settings,
         state: &state,
         capabilities: cx.capabilities,
         work_unit: cx.work_unit,

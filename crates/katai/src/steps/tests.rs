@@ -12,8 +12,8 @@ use proptest::prelude::*;
 use super::format::{FrameValues, format_call_error, format_refusal, format_step};
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, LAST_SHOWN, ListTemplate, NoWorkItemTemplate,
-    PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION, START_AT, ShowTemplate,
-    TestStage, TestStep, WORK_ITEM, WorkTemplate,
+    PlainStage, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION, START_AT,
+    ShowTemplate, TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
     AcceptedCall, AskingRulesTemplate, CallError, CallKind, CallNotOfferedTemplate, CallTarget,
@@ -163,13 +163,12 @@ fn slug_of(t: &str) -> Slug {
     Slug::parse(t).expect("a test names a valid slug")
 }
 
-/// Returns a repository state with `work_items` in landing order, the owner's
-/// `selection` of work items, and the settings of `milestone_order_given`.
+/// Returns a repository state with `work_items` in landing order and the owner's
+/// `selection` of work items.
 fn repo_state(work_items: &[&str], selection: Option<&str>) -> RepoState {
     RepoState {
         work_items: work_items.iter().map(|i| slug_of(i)).collect(),
         selection: selection.map(str::to_owned),
-        settings: milestone_order_given(),
     }
 }
 
@@ -725,7 +724,7 @@ proptest! {
         } else {
             LayeredSettings::default()
         };
-        let repo = RepoState { work_items, selection, settings };
+        let repo = RepoState { work_items, selection };
         // A session that can be handed over gets a second text at `Handover`.
         let capabilities: BTreeSet<Capability> =
             has_handover.then_some(Capability::Handover).into_iter().collect();
@@ -738,7 +737,13 @@ proptest! {
             current_stage: (waits_for_stage || is_at_handover).then_some(stage),
         });
         let work_unit_number = work_unit.map(|u| u.number);
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, work_unit };
+        let cx = Context::<TestStage> {
+            repo_state: &repo,
+            settings: &settings,
+            state: &state,
+            capabilities: &capabilities,
+            work_unit,
+        };
         let content = step_content(at, &cx);
 
         // The content equals the one that `expected_content` works out from
@@ -1007,6 +1012,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
     let none: BTreeSet<Capability> = BTreeSet::new();
     let cx = Context::<TestStage> {
         repo_state: &repo,
+        settings: &milestone_order_given(),
         state: &state,
         capabilities: &none,
         work_unit: None,
@@ -1210,7 +1216,13 @@ proptest! {
         // With the capability, `Handover` has two texts of its own.
         let capabilities: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
         let work_unit = Some(waiting_work_unit(number));
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, work_unit };
+        let cx = Context::<TestStage> {
+            repo_state: &repo,
+            settings: &milestone_order_given(),
+            state: &state,
+            capabilities: &capabilities,
+            work_unit,
+        };
         let work_unit_number = prints_work_unit.then_some(number);
         let content = step_content(s, &cx);
         let frame = FrameValues {
@@ -1393,7 +1405,13 @@ proptest! {
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
         let work_unit = Some(waiting_work_unit(number));
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &none, work_unit };
+        let cx = Context::<TestStage> {
+            repo_state: &repo,
+            settings: &milestone_order_given(),
+            state: &state,
+            capabilities: &none,
+            work_unit,
+        };
         let work_unit_number = prints_work_unit.then_some(number);
         let content = at.map(|s| step_content(s, &cx));
         let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
@@ -1631,6 +1649,7 @@ fn to_computed_definition() -> StepDefinition<BrokenStage> {
 impl StageDefinition for BrokenStage {
     type Step = BrokenStep;
     type RepoState = BrokenStep;
+    type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = "broken";
 
@@ -1755,6 +1774,7 @@ fn a_step_that_is_not_built_is_refused() {
     // `BrokenStage`, whose repository state is its initial step.
     let cx = Context::<BrokenStage> {
         repo_state: &BrokenStep::NotBuilt,
+        settings: &LayeredSettings::default(),
         state: &call,
         capabilities: &BTreeSet::new(),
         work_unit: None,
@@ -1772,6 +1792,7 @@ fn a_step_that_is_not_built_is_refused() {
 fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
     let cx = Context::<BrokenStage> {
         repo_state: &BrokenStep::NotBuilt,
+        settings: &LayeredSettings::default(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         work_unit: None,
@@ -1800,6 +1821,7 @@ proptest! {
         let none: BTreeSet<Capability> = BTreeSet::new();
         let cx = Context::<BrokenStage> {
             repo_state: &BrokenStep::Accepting,
+            settings: &LayeredSettings::default(),
             state: &call,
             capabilities: &none,
             work_unit: None,
@@ -2014,6 +2036,7 @@ fn stage_defects_panic() {
     for (name, initial, step, work_unit, expected) in cases {
         let cx = Context::<BrokenStage> {
             repo_state: &initial,
+            settings: &LayeredSettings::default(),
             state: &state,
             capabilities: &none,
             work_unit,

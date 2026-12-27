@@ -13,15 +13,17 @@ use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::CASES_ON_DISK;
-use crate::stage_settings::{LayeredSettings, SettingDefinition};
+use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, LayeredSettings, SettingScope};
 use crate::steps::format::format_unreadable_run;
-use crate::steps::test_stage::{NoWorkItemTemplate, RepoState, TestStage, TestStep};
+use crate::steps::test_stage::{
+    NoWorkItemTemplate, PlainStage, PlainStep, RepoState, TestStage, TestStep,
+};
 use crate::steps::tests::{milestone_order_given, next_section, read_command};
 use crate::steps::{
-    CallNotOfferedTemplate, Parameter, RecordedValueError, StepDefinition, StepNotBuiltTemplate,
-    StepTexts, format_current_stage, step_named,
+    CallNotOfferedTemplate, RecordedValueError, StepNotBuiltTemplate, format_current_stage,
+    step_named,
 };
-use crate::typed_key::{TextSerializable, UntypedKey};
+use crate::typed_key::TextSerializable;
 use crate::workflow::WorkflowStage;
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -33,64 +35,8 @@ use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use tokio::task::JoinSet;
 
-/// A stage with one step and no transition. The text of the step names the
-/// capabilities that the stage was given. The one named `setup` makes a unit,
-/// and the one named `later` makes none, as the later stages of the workflow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct PlainStage<const IS_SETUP: bool>;
-
 type Setup = PlainStage<true>;
 type Later = PlainStage<false>;
-
-/// The steps of `PlainStage`. Its list of steps lacks `Unlisted`, so a start
-/// at that step finds a defect.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PlainStep {
-    Only,
-    Unlisted,
-}
-
-impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
-    type Step = PlainStep;
-    /// The step that a run starts at.
-    type RepoState = PlainStep;
-
-    const NAME: &'static str = if IS_SETUP { "setup" } else { "later" };
-    const STEPS: &'static [PlainStep] = &[PlainStep::Only];
-    const STARTS_WORK_UNIT: bool = IS_SETUP;
-    const START_PARAMS: &'static [Parameter] = &[];
-    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
-    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
-
-    fn step_definition(s: PlainStep) -> StepDefinition<Self> {
-        StepDefinition {
-            name: match s {
-                PlainStep::Only => "only",
-                PlainStep::Unlisted => "unlisted",
-            },
-            title: "The only step",
-            params: &[],
-            texts: StepTexts::Built {
-                own: |cx| vec![format!("The session has {:?}.", cx.capabilities)],
-                shared_rules: &[],
-            },
-            transitions: Vec::new(),
-            guard: None,
-        }
-    }
-
-    fn frame() -> String {
-        "The frame of the plain stage.".to_owned()
-    }
-
-    fn initial_step(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
-        Ok(*cx.repo_state)
-    }
-
-    fn derive_state(_: CallTarget<Self>, _: &PlainStep, state: RunState) -> RunState {
-        state
-    }
-}
 
 /// Returns what the test stage reads of a repository whose unit has the work
 /// items `work_items`.
@@ -98,8 +44,20 @@ fn repo_state(work_items: &[&str]) -> RepoState {
     RepoState {
         work_items: work_items.iter().map(|i| Slug::parse(i).unwrap()).collect(),
         selection: None,
-        settings: LayeredSettings::default(),
     }
+}
+
+/// Returns settings that give the two settings of the test stage which are
+/// asked at `setup`, and no order of the milestones.
+fn setup_settings_given() -> LayeredSettings {
+    let mut settings = LayeredSettings::default();
+    for (scope, key, text) in [
+        (SettingScope::Repository, BASE_BRANCH.untyped_key(), "main"),
+        (SettingScope::Owner, JUDGE_MODEL.untyped_key(), "opus high"),
+    ] {
+        settings.parse_and_insert(scope, key, text).unwrap();
+    }
+    settings
 }
 
 const CHECKOUT: &str = "/src/a-worktree";
@@ -115,7 +73,9 @@ fn session_of(id: &str) -> AgentSession {
 }
 
 /// Returns a start of `S` by the session `session`, in the unit `number` of the
-/// repository whose main checkout is `/src/<repository>`.
+/// repository whose main checkout is `/src/<repository>`. Its settings are those
+/// of `setup_settings_given`, so no setting that is asked at `setup` is
+/// missing.
 fn a_start<S: StageDefinition>(
     repository: &str,
     session: &str,
@@ -128,6 +88,7 @@ fn a_start<S: StageDefinition>(
         target: "start".to_owned(),
         options: Vec::new(),
         repo_state: repo,
+        settings: setup_settings_given(),
         work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
@@ -206,6 +167,7 @@ fn printed_step<S: StageDefinition>(
     let state = RunState::default();
     let cx = Context::<S> {
         repo_state: repo,
+        settings: &setup_settings_given(),
         state: &state,
         capabilities: &sent.capabilities(),
         work_unit: None,
@@ -941,6 +903,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     // The run of unit 1 is at `List`, so an error shows its commands.
     let cx = Context::<TestStage> {
         repo_state: &repo_state(&["a"]),
+        settings: &setup_settings_given(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         work_unit: None,
@@ -1076,6 +1039,7 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
 fn refused_waiting_for(s: WorkflowStage) -> String {
     let cx = Context::<TestStage> {
         repo_state: &repo_state(&[]),
+        settings: &setup_settings_given(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         // The refusal names the stage and not the number.
@@ -1294,19 +1258,17 @@ struct WalkedRun<'a> {
 impl WalkedRun<'_> {
     fn call(&self, c: &RecordedCall) -> Result<String, StageCallError> {
         let settings = if self.has_order {
-            milestone_order_given()
+            setup_settings_given().merge(milestone_order_given())
         } else {
-            LayeredSettings::default()
+            setup_settings_given()
         };
         self.rt.block_on(call_stage(
             &self.store,
             StageCall {
                 target: c.target.clone(),
                 options: c.options.clone().into_iter().collect(),
-                repo_state: RepoState {
-                    settings,
-                    ..repo_state(self.work_items)
-                },
+                repo_state: repo_state(self.work_items),
+                settings,
                 ..a_step_call("x", Some(1), "start", &[])
             },
         ))

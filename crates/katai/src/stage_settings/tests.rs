@@ -476,6 +476,7 @@ proptest! {
         // the value that wins, or none where the draw is empty.
         let merged = first.merge(second);
         prop_assert_eq!(merged.resolve(&TESTED), expected.as_ref());
+        prop_assert_eq!(merged.is_missing(TESTED.untyped_key()), given.is_empty());
     }
 }
 
