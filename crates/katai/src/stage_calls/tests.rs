@@ -92,8 +92,8 @@ fn session_of(id: &str) -> AgentSession {
 /// Returns a start of `S` by the session `session`, in the unit `number` of the
 /// repository whose main checkout is `/src/<repository>`. Its settings are those
 /// of `setup_settings_given`, so no setting that is asked at `setup` is
-/// missing. A test that leaves one out gets the step `Only` of the stage in the
-/// place of `setup`.
+/// missing. Where a test takes one of them away, the start prints the step
+/// `Only` of `Setup`, the stage of the tests that is named `setup`.
 fn a_start<S: StageDefinition<SetupStage = Setup>>(
     repository: &str,
     session: &str,
@@ -182,7 +182,8 @@ fn printed_step<S: StageDefinition>(
     sent: Sent,
 ) -> String {
     // The state is empty and the context has no unit, because the text of a first
-    // step shows neither.
+    // step shows neither. It shows no setting either, so the settings here can
+    // differ from those that the start sent.
     let state = RunState::default();
     let cx = Context::<S> {
         repo_state: repo,
@@ -277,8 +278,9 @@ impl DrawnStage {
                 let c = a_start::<Later>(repository, session, number, only);
                 call_stage(store, sent.put_into(c)).await
             }
-            // The setting that `setup` itself declares is missing, because a
-            // start of `setup` never leads to `setup`.
+            // The start sends no settings, although `Setup` declares one that is
+            // asked at `setup`. It still has to print its own step, because a
+            // start of `setup` is not checked for missing settings.
             Self::Setup => {
                 let c = StageCall {
                     settings: LayeredSettings::default(),
@@ -553,7 +555,8 @@ fn check_called_unit(
         runs_before + usize::from(own_before.is_empty())
     );
     prop_assert_eq!(run.checkout.as_str(), CHECKOUT);
-    // No other stage led to a run here, also not to one of `setup`.
+    // The test starts every stage itself, so no run has a deferred start. This
+    // also holds for a run of `setup`.
     prop_assert_eq!(&run.deferred_start, &None);
     let step = run.current_step.as_ref().unwrap();
     prop_assert_eq!(step.step.as_str(), s.stage.first_step());
@@ -1148,6 +1151,8 @@ fn refused_starts() -> Vec<RefusedCall> {
                 settings: settings_with(false, true),
                 ..a_start("feed", "s4", Some(4), repo_state(&[]))
             },
+            // The unit has no brief and no run of the seed, so it waits for no
+            // stage that the text could name.
             format!("{}\n", render_text(&NoWorkItemTemplate)),
         ),
         (
@@ -1689,8 +1694,9 @@ fn a_test_start(
     }
 }
 
-/// Returns the call of `target`, `start` or `only`, of the stage in the place of
-/// `setup`, by the session `x` in unit 1 of `feed`. Its own setting is missing.
+/// Returns the call of `target`, `start` or `only`, of `Setup`, by the session
+/// `x` in unit 1 of `feed`. `Setup` is the stage of the tests that is named
+/// `setup`. The setting that it declares is missing.
 fn a_setup_call(target: &str) -> StageCall<Setup> {
     StageCall {
         target: target.to_owned(),
@@ -1738,7 +1744,9 @@ enum UnitBefore {
     /// A unit without a run.
     Posted,
     /// A unit with a run of the test stage, a brief on the disk and every status
-    /// of finished work. Only a step without a command finishes it.
+    /// of finished work. A call that prints a step without a command would finish
+    /// it. Each step that this test prints has one: `List` leads to `Ask`, and
+    /// the step of `Setup` leads back to the test stage.
     WorkDone,
 }
 
@@ -1831,10 +1839,11 @@ proptest! {
             prop_assert_eq!(&text, &printed_setup(shown));
         }
 
-        // The log has the one run of the stage first, which is at no step that
-        // these starts recorded. The event of each other run names its start, and
-        // only the last run of `setup` is unfinished. The unit is not finished,
-        // also where its work is done, and it keeps its artifact.
+        // The log has the one run of the test stage first. The starts recorded no
+        // step in it, so it has a step only where it had one before. Each other
+        // run is of `setup`, and its event names the start that led to it. Only
+        // the last of them is unfinished. The unit is not finished, also where
+        // its work is done, and it keeps its artifact.
         let unit = first_unit(&rt, &store);
         let found: Vec<_> = unit
             .runs
@@ -1865,7 +1874,10 @@ proptest! {
         prop_assert_eq!(first_unit(&rt, &store).runs.len(), unit.runs.len());
 
         // The command back, once the settings are given, ends the run of `setup`
-        // and goes on with the stage's own run.
+        // and goes on with the stage's own run. `read_command` takes a value for
+        // the option `--start-at`, which this command never has. The text of the
+        // first step does not show `--selection`, so it is the same for each
+        // drawn value, and the event is checked for the option.
         let command = commands_in(&text).remove(0);
         let (target, options) = read_command(&command, Some(1), &Slug::parse("a").unwrap());
         let back = StageCall {
@@ -1953,7 +1965,9 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     };
 
     // The two units are made, and the files from before the start are kept. For
-    // a start of the test stage, the run of another stage is one of `Later`.
+    // a start of the test stage, the run of another stage is one of `Later`. Its
+    // start ends the run of the test stage in unit 2, so each unit has one
+    // unfinished run.
     let (store, _panic_notices) = started(&rt, data);
     for session in ["x", "y"] {
         rt.block_on(DrawnStage::Test.start(&store, "feed", session, None))
@@ -1995,6 +2009,8 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
         .collect();
     // The start writes all its events in the unit that it leaves before the first
     // one in the unit that it takes. So a cut of this list is what a crash leaves.
+    // The unit that it leaves has a run and no brief, so it is archived before
+    // the session releases it (ADR-26).
     let mut expected_kinds = vec![
         "run_ended",
         "work_unit_archived",
