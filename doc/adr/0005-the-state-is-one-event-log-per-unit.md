@@ -141,9 +141,10 @@ how a file is written.
     `low`, `medium`, `high`, `xhigh` or `max` (owner, 2026-12-12), and
     the adapter of each agent turns the agent's value into it (owner,
     2026-12-11).
-  - An event may name its cause under `meta`: `causation`, the id of the
-    event that it is a direct answer to, and `correlation`, the id of the
-    first event of that chain. An event that names another as its
+  - An event may name its cause under `meta`, in the field `cause`:
+    `causation`, the id of the event that it is a direct answer to, and
+    `correlation`, the id of the first event of that chain. An event that
+    names another as its
     `causation` takes the
     other's `correlation`, or the other's id where it has none (owner,
     2026-12-12).
@@ -247,6 +248,12 @@ how a file is written.
     is read by an event after the print
     ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)). A
     command that is killed between the two leaves the reply as it was.
+  - A call of a stage writes an event for each thing that it changes, such as
+    the holder of the unit, the start of a run, the step and the end of
+    another run. A crash between two of them leaves the written ones true. The
+    same call with its `--work-unit`, run again, writes what is missing
+    ([0022](0022-a-unit-is-held-by-one-session.md),
+    [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - **The read model of a unit follows from its own log.** What happens to a
   unit is an event of that unit, also where another thing caused it, such as
   a session that takes another unit or that is cleared. Record
@@ -279,10 +286,11 @@ how a file is written.
   through a query to the log's projection, before it sends the write to the
   log's writer
   ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). Each
-  file that the event names is then put on the disk, with the folder that holds it, also a log's own
-  folder when the log is new. Then the writer appends the whole line with
-  its line feed, goes on where the system wrote only a part, has the
-  system write the log to the disk, and publishes how far the log is
+  file that the event brings is then put on the disk, with the folder that
+  holds it, also a log's own folder when the log is new. A file that an
+  earlier event brought is only named. Then the writer appends the whole
+  line with its line feed, goes on where the system wrote only a part, has
+  the system write the log to the disk, and publishes how far the log is
   synced. Then the projection of the log reads the line and applies the
   event, and the server answers. So "sent" on the owner's page means that
   the reply is on the disk. A reply is leased to an adapter only after
@@ -315,8 +323,8 @@ how a file is written.
   reaches the read model from its log on the disk, and the code that replays
   runs at every start and at every write (owner, 2026-12-14). A fix of
   the function that applies an event reaches every unit at the next
-  start. It finds a log only where a unit's folder lies, and never
-  inside a folder of versions. It reads the root log first and then each
+  start. The server finds a unit's log only in the folder of that unit, and
+  never inside a folder of versions. It reads the root log first and then each
   unit's log, one after another, and no log refers to an event of
   another (owner, 2026-12-11). A unit's log that cannot be read at all
   damages its unit as a line that cannot be read does. A unit's folder that holds no log, or a log without the
@@ -527,7 +535,7 @@ how a file is written.
 - The server reads every log at each start, and holds the read model of every
   unit in memory. A scratch run read 1,000 logs of 150 events each,
   58 MB, in 0.29 seconds in Python. That says little about a start as a
-  whole. The work item that builds the server measures it in Rust: the walk
+  whole. No measurement in Rust is recorded yet. It has to cover the walk
   of the folders, the typed events, the read model, the memory at its peak,
   and a post and a reply on a disk that is slow to sync.
 - Every event waits for the disk before its answer. A reply and a step
@@ -547,14 +555,13 @@ how a file is written.
   neither read model would hold the other's events.
 - A command that views is no event, so the logs do not say that a session
   only looked.
-- The server keeps the log of every unit that is not archived, one open
-  file each (owner, 2026-12-12). A process on macOS may hold 256 files by
-  default, so a data folder near 250 units brings back a server that
-  raises that limit at its start or closes the logs of idle units. Each
-  seed that ends without work adds a unit and its log. The program
-  archives that unit, and no decision says whether the server keeps the
-  log of an archived unit open. Where it does, such seeds bring that
-  limit nearer.
+- The server keeps the log of every unit open, one open file each. The
+  owner decided it for the units that are not archived (owner, 2026-12-12).
+  No decision covers an archived unit, and the code keeps its log open too.
+  A process on macOS may hold 256 files by default, so a data folder near
+  250 units brings back a server that raises that limit at its start or
+  closes the logs of idle units. Each seed that ends without work adds an
+  archived unit and its log, and so brings that limit nearer.
 - Two events of one millisecond in two logs have no order, and a clock
   that steps back orders a later event first. Where a rule asks which of
   two events in two logs came first, as

@@ -73,9 +73,7 @@ server).
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
   Messages and the owner's replies stand in units, and a unit may have no
   work item (owner, 2026-12-08)
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The brief of
-  this design had said that katai is no inbox for every agent and project,
-  and has no units outside a stage. His answers replace both.
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - katai may hold any dependency it needs (owner, 2026-12-08: "It can hold
   any dependency it needs/wants").
 

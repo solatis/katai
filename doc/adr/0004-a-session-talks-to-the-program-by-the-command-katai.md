@@ -111,9 +111,9 @@ katai work-unit view --work-unit <work-unit> [--repo <path>]
                                                   --repo reads the unit of another repository
 ```
 
-The owner picked the four commands by their names. Every command and option
-writes the words `work-unit` and `work-item` in full (owner, 2026-12-24). The
-options keep a call from reaching a unit by mistake
+The owner picked the four commands by their names (owner, 2026-12-08). Every
+command and option writes the words `work-unit` and `work-item` in full
+(owner, 2026-12-24). The options keep a call from reaching a unit by mistake
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). One option
 names a unit in every command that names one, `--work-unit <work-unit>`, with
 the unit's number, whether or not the unit holds work items (owner,
@@ -331,9 +331,10 @@ with the session").
   the owner, who picked "Early katai status" (2026-12-14): `katai status`
   prints the server that it reached now, and no command outside the
   architecture's table is added.
-- The tree's `error: <reason>` with exit 1 for every failure, or the one
-  line only for the commands that talk to the server. Rejected by the
-  owner, who picked "Every command as the docs say" (2026-12-14).
+- The line `error: <reason>` with exit code 1 for every failure, as the code
+  had it before, or the one line `katai: <reason>` only for the commands that
+  talk to the server. Rejected by the owner, who picked "Every command as the
+  docs say" (2026-12-14).
 - A mistake on the command line printed as one line `katai: <reason>`,
   the first line of the parser's message. Rejected by the owner, who
   picked "Keep the parser's block" (2026-12-15): its usage text helps the

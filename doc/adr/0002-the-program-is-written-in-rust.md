@@ -20,7 +20,7 @@ stripped binary of 9 MB. The probe also held an SDK for MCP and a cleaner
 of HTML, which this record does not pick, and it lacked the editor of TOML
 files. Without the SDK the binary is about 2 MB smaller. The bundled
 SQLite, the code highlighter and the final link dominate both numbers.
-The probe held SQLite, which this record no longer picks
+The probe held SQLite too, which katai does not use
 ([0005](0005-the-state-is-one-event-log-per-unit.md)),
 so the program is smaller than the probe by that much.
 
@@ -46,7 +46,7 @@ assets, and the texts of the stages.
 | The settings of katai   | a YAML file, read and changed through yaml-edit                                        | The owner picked YAML. The crate keeps the comments of a user's file, which a test of the settings pins                                                                                                                                                            |
 
 The repository is a Cargo workspace. The document model, which is the
-parsing of a document, the placing of a comment and the typed result, is a
+parsing of a document, the placing of a comment and the typed reply, is a
 crate of its own without a web framework, so that its tests run without a
 server.
 
@@ -164,8 +164,9 @@ server.
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)), and the
   program reads it and changes it through one crate, yaml-edit, so that
   what the read accepts is what the write can change (owner, 2026-12-11).
-- The crate keeps every comment when a value changes, and a test of the
-  settings pins that.
+- The crate keeps the comments when a value changes, with a few exceptions,
+  which the comment of `change_settings_text` in
+  `crates/katai/src/settings.rs` lists. A test of the settings pins that.
 - Its parser accepts a file that is no YAML, such as one with a tab as
   indentation or a key given twice, so the read also runs the crate's
   strict check and refuses what it reports as an error.

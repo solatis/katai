@@ -58,8 +58,8 @@ as the owner, and can call every route, also the ones that the command
   can reach it" is then what runs on the user's own machine.
 - A user who binds another address, or puts something in front of the
   server, decides who reaches it.
-- A result is no proof against a session. A session runs as the user and
-  can run every command of katai. katai keeps a session from approving by
+- A reply does not prove that the owner sent it. A session runs as the user
+  and can run every command of katai. katai keeps a session from approving by
   mistake, because an approval is a decision that the form of a reply sends.
   It does not keep a session from doing so on purpose.
 
@@ -92,7 +92,7 @@ one, and no more than this:
   the headers of a proxy, as the outside tool that katai leaves does.
   Rejected: a proxy in front of that tool has to forge those headers to
   pass.
-- A signature on a result, so that a session cannot forge an approval.
+- A signature on a reply, so that a session cannot forge an approval.
   Rejected: the session runs as the user and could read any key.
 - A check of the host alone, without its port. Rejected by the owner
   (2026-12-15): a page of another program on a loopback name and another

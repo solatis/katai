@@ -18,7 +18,7 @@ can imagine this to be come our standard way to apply edits to files"
 
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its target path and renames it, so no reader meets
-  half a reply.
+  half a file.
 - **A log is the one file that it appends to**
   ([0005](0005-the-state-is-one-event-log-per-unit.md)).
 - **A file that is read, changed and written back is changed under a lock.**

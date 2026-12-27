@@ -8,8 +8,8 @@ The program keeps the units of each repository in a folder of their own
 below its data folder
 ([0005](0005-the-state-is-one-event-log-per-unit.md)),
 so it has to know which calls come from one repository. The owner's words
-are "We use directories as identifiers, just like Claude Code and Plannotator
-do" (owner, 2026-12-23).
+are "We use directories as identifiers, just like Claude Code and [the
+outside tool] do" (owner, 2026-12-23).
 
 ## Decision
 

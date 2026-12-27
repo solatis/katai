@@ -20,7 +20,7 @@ design ends with "something like a base repository layout, docs-only", and
 that "We should then plan in milestones + issues in github to proceed
 towards our goal", proposed in a file first and created after his yes
 (owner, 2026-12-08). He then asked to "work towards feature-parity of the
-'legacy' katai first, before implementing the plannotator-style web
+'legacy' katai first, before implementing the [outside tool]-style web
 interface", with the owner asked as the first katai asks him and the
 switch at parity (owner, 2026-12-15).
 
@@ -32,9 +32,8 @@ switch at parity (owner, 2026-12-15).
   targets it (owner, 2026-12-22). The branch shares
   no commit with `main`. Its first commit holds the licence alone. The
   documents of the design, which are the decision records, the overview,
-  the architecture, the requirements and the instruction files, are a
-  branch off that commit, so that they can be reviewed as one change
-  before any code exists.
+  the architecture, the requirements and the instruction files, came next,
+  as one change, so that they could be reviewed before any code existed.
 - **The work proceeds by milestones and issues in GitHub** (owner,
   2026-12-08). A milestone is one part of the program, and the milestones
   stand in the order in which one part rests on another. The owner asked

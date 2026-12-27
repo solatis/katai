@@ -50,8 +50,8 @@ builds where everything stands from them
   lessons and with `katai work-item set-status` for a work item. Each is an
   event too. Both commands refuse to run where their environment names a
   session of an agent, which keeps a session from using them by mistake.
-- **A step invoked also carries what the step changed about the unit.** It
-  carries the whole list of the unit's work items, in landing order, where
+- **The event of a step also carries what the step changed about the unit.**
+  It carries the whole list of the unit's work items, in landing order, where
   it changed anything about them, and no list where it changed nothing
   (owner, 2026-12-22). An empty list says that the unit has no work item.
 - **A work item that the latest list leaves out is no longer part of the
@@ -111,8 +111,9 @@ builds where everything stands from them
   it. That unit holds no work item. A post of the stage `setup` and a view
   name it by its number with `--work-unit`, and a `start` that names it is refused, as below.
 - **A seed run without a brief, and a run of `setup` typed alone, end when
-  their session starts or picks up another run**, as a session does after it
-  was cleared, and the program archives their unit (owner, 2026-12-20). No
+  their session starts or picks up another run**, and the program archives
+  their unit (owner, 2026-12-20). A session that was cleared and then begins
+  other work is an example. No
   other stage can start for such a unit, so nothing else ends them. Neither
   run ends when the session posts into another unit or when the owner gives
   the session another unit.

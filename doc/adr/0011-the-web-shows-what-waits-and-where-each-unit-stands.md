@@ -49,6 +49,17 @@ The web has these in its first version:
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). Below them
   the list names each reply that no agent took yet, as not delivered. Apart from what waits it names the messages that ask
   for nothing, which are reports. Below those stand the units in flight.
+
+  ```
+  What waits for you
+
+  katai
+    41 Paging for the feed (plan)        Review of the plans          12 min
+    44 Review server                     Two questions on commands     3 min
+  dotfiles
+     3 Tidy the shell profile            One question                  1 h
+  ```
+
 - **A unit that the owner gave up is archived.** The view of a unit
   has a button that archives it and one that takes it back, each as one
   event (owner, 2026-12-09: "Yes, archive and restore"). The program
@@ -61,16 +72,6 @@ The web has these in its first version:
   a stage that may run in it, takes it back, because there is something new for
   the owner. Nothing deletes a unit.
 
-  ```
-  What waits for you
-
-  katai
-    41 Paging for the feed (plan)        Review of the plans          12 min
-    44 Review server                     Two questions on commands     3 min
-  dotfiles
-     3 Tidy the shell profile            One question                  1 h
-  ```
-
 - **A unit whose work is done is finished, and not archived** (owner,
   2026-12-26: "Archive is not the same as finishing."). Every work item of
   it is merged and the lessons of its retrospective are recorded, while an
@@ -79,8 +80,8 @@ The web has these in its first version:
   event of its own"). A finished unit leaves the units in flight. The
   session that holds the unit stays its holder, as with an archived unit, so
   a reply that is on its way still reaches it.
-- **A unit.** Its messages and the owner's replies in order, as a
-  conversation: each message that still asks something in full with the
+- **The conversation of a unit.** The unit's messages and the owner's replies
+  in order: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
   and what he picked. Each message names the agent and the session that
   posted it, and each reply shows whether it is queued, leased, delivered or

@@ -22,8 +22,9 @@ the session as well: "each thread can be assigned to only a single agent,
 and a single agent can hold only a single thread" (owner, 2026-12-09, who
 picked it as the "Simplest design").
 
-He spoke of threads then, and later renamed the thread to unit
-([0005](0005-the-state-is-one-event-log-per-unit.md)).
+He spoke of threads and of `open` then. He later renamed the thread to unit
+([0005](0005-the-state-is-one-event-log-per-unit.md)) and `open` to `start`
+([0028](0028-the-names-of-the-first-katai-and-what-replaced-them.md)).
 A session is the pair of an agent and the agent's own id
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 
@@ -76,9 +77,10 @@ A session is the pair of an agent and the agent's own id
 - **No session holds a unit of another repository.** The owner expects that
   "an agent in the katai repo can never take over a thread of an agent in the
   rest api repo" (owner, 2026-12-09). A session posts into, starts a stage in
-  and holds only the units of the repository that its command runs in. A
-  post or a step for a unit of another repository is a fault that says so,
-  and the owner's control offers no session of another repository.
+  and holds only the units of the repository that its command runs in. The
+  program refuses a post or a step for a unit of another repository, with an
+  error that says so, and the owner's control offers no session of another
+  repository.
 - A worktree of a repository is that repository. A unit of a folder that is
   no repository belongs to that folder in the same way.
 - **Reading stays open.** A session lists and views the units of every

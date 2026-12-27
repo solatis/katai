@@ -154,7 +154,7 @@ and where the module could not tell a change, is in
 - A session of one agent that runs inside the other cannot run the
   commands of katai that need to know which session calls them, because
   such a command is refused where both agents' variables are set.
-- Codex calls a conversation a thread. In this record "the thread of
-  Codex" is that.
+- Codex calls a conversation a thread. In this record a thread is always
+  that.
 - Nothing proves an id. Whatever reaches the server can call as any
   session ([0015](0015-whoever-reaches-the-server-is-trusted.md)).

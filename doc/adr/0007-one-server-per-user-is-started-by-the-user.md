@@ -84,8 +84,8 @@ One server per user serves every repository, unit and session of that user
   `katai serve` from the folder: it says that a server runs there, and
   exits. The lock is one file that is never replaced or removed. The
   server writes a record of itself into the data folder: its process, its
-  address and its build. The record is a hint that a command checks by
-  asking the server, and no lock.
+  address and its katai version. The record is a hint that a command checks
+  by asking the server, and no lock.
 - **Where it listens is a setting.** Without settings the server listens on
   the loopback address, on port 5282, which is the simple case: the pages
   open on the same machine. A user who wants more names the address to
@@ -212,9 +212,10 @@ One server per user serves every repository, unit and session of that user
   file of the data folder: an event in a log, or one of the files that
   the record of a unit's folder names
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
-- **It runs until the user stops it, or until a task that owns state
-  panics**, such as a task of one of its logs, which stops it as Ctrl-C
-  does and names the panic. A panic in a request ends that request alone
+- **It runs until the user stops it, or until a task of the event store
+  panics.** The event store is the logs and the tasks that write and read
+  them. Such a panic stops the server as Ctrl-C does, and the server names
+  the panic. A panic in a request ends that request alone
   ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). It
   does not end by itself while nothing is open, because the page that
   shows where each unit stands has to answer.
@@ -386,8 +387,10 @@ One server per user serves every repository, unit and session of that user
 
 ## Consequences
 
-- No code says which key holds at once and which at the next start. The
-  page brings that code with its first caller (owner, 2026-12-15).
+- No code says yet which key of the settings holds at once and which from
+  the next start of the server. The work item that builds the page of the
+  settings adds that code, because the page is the first to need it (owner,
+  2026-12-15).
 - On macOS katai keeps a YAML file in `~/Library/Preferences`, where Apple
   keeps the property lists of its own settings system.
 - An older katai refuses a settings file into which a newer one wrote a

@@ -108,9 +108,9 @@ which only the seed read, or it was asked again and kept nowhere:
   A model is kept in the user's file. A question about one unit, such as its base branch or which of two
   skills the owner's words name, is no missing setting, and its answer holds
   for that unit.
-- **The merge style, whether a CI checks pull requests, how tickets are
-  made and whether a met milestone is closed are settings of the
-  repository.** No step asks for one of them per work item.
+- **The merge style, who checks a pull request, where the tickets are and
+  whether a met milestone is closed are settings of the repository.** No
+  step asks for one of them per work item.
 - **The base is a setting of the repository** that a unit or a work item
   may give a value of its own, and every stage that needs it reads it.
 - **A unit merges into one branch, its base** (owner, 2026-12-24). A

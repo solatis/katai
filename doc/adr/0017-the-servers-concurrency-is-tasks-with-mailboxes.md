@@ -59,9 +59,11 @@ And of 2026-12-16:
   different parts run in parallel. Code reaches the runtime through the
   context of the task that runs it.
 - **File work runs on tokio's blocking threads.** Rust has no portable
-  async file I/O. A task makes one `spawn_blocking` call per unit of work,
-  such as one write with its truncation after a failure, or one fold, and keeps
-  little logic in it, so that no worker waits on the disk (owner,
+  async file I/O. A task makes one `spawn_blocking` call per piece of file
+  work, such as one write with its truncation after a failure, or one fold,
+  which reads the new lines of a log and applies their events to the read
+  model. It keeps little logic in the call, so that no worker waits on the
+  disk (owner,
   2026-12-15: "as long as we don't push too much logic into such a
   thread").
 - **A task stops in order.** Its owner closes its mailbox or its channel.
@@ -234,5 +236,5 @@ that started last among those that have not ended.
   Where it failed before the unit's tasks started, the folder takes no
   append. The next start of the server reports the folder where it holds
   no unit, and its number stays unused.
-- The start still reads the logs one after another. A start that takes
-  long brings back a start that folds the logs in parallel.
+- The start of the server still reads the logs one after another. Where that
+  takes too long, the server can fold the logs in parallel.

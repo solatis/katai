@@ -186,8 +186,7 @@ second delivery of one reply from a new reply. The third is in record 0006.
     the running turn.
   - Claude Code's module tells the server whether a turn runs, and the
     plugin's hook puts a text that was sent now into the running turn
-    (below). The owner picked a run of such a hook, on which the button
-    in Claude Code rested, and settled its form in this record (owner,
+    (below). The owner decided this after a run of such a hook (owner,
     2026-12-10). A prompt that the plugin submitted while a turn waited on
     a shell command did not reach that turn. Claude Code queued it and
     started it as a turn of its own after that turn ended (run, Claude

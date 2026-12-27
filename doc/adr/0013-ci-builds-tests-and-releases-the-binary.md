@@ -69,9 +69,10 @@ The module of the plugin for Claude Code has no test of its own. Claude
 Code has a runner for the tests of a plugin, with stand-ins for a process
 and for a model, and it takes test files in TypeScript (read), which this
 repository does not hold. The module therefore decides nothing: what it
-runs is the four `katai session` commands, and a test of the binary covers
-each of them with every answer that a module can give, among them a report
-that comes late and one that never comes.
+runs is four of the five `katai session` commands, `next`, `ack`, `nack` and
+`changed`, and a test of the binary covers each of them with every answer
+that a module can give, among them a report that comes late and one that
+never comes.
 
 Every version that katai chooses is pinned and moves only by a commit: the
 Rust version in `rust-toolchain.toml`, each dependency in `Cargo.lock`,

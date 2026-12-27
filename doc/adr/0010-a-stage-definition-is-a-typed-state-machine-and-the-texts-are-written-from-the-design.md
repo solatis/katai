@@ -38,9 +38,11 @@ What a stage's texts are stands in record
 names in record
 [0028](0028-the-names-of-the-first-katai-and-what-replaced-them.md).
 
-- **Only a hard, unexpected failure is a sentence that the code writes.**
-  Such a failure is a fault of katai's own code that no session can mend,
-  such as a defect of a stage's definition. The step engine panics with the
+- **Of the texts that a call of a stage can end with, only the one of a
+  defect is a sentence that the code writes.** Every other one is a
+  template. A defect is a fault of katai's own code that no session can
+  mend, such as a stage's definition that breaks a rule of the step engine.
+  The step engine panics with the
   sentence of a defect (owner, 2026-12-21). The call then ends as a crash
   of katai: the session reads the sentence on standard error, and the exit
   code is not the 2 of a refused call. A defect is a bug of katai, so a
@@ -486,12 +488,3 @@ names in record
   stage: a ticket of katai opened in the middle of a unit, an approval for
   a whole session, a design deck inside a plan review, and a standing
   preference that reached neither the local note nor a rule.
-- The checks of the design's documents found sixteen cases that the
-  design of the stages left open. The owner asked that each be decided
-  where it can be (owner, 2026-12-20). The session decided eleven of them
-  in the stages document ([stages.md](../stages.md)), and the owner five
-  (owner, 2026-12-20). Each of the five stands in the Decision of this
-  record or of record
-  [0005](0005-the-state-is-one-event-log-per-unit.md),
-  [0020](0020-a-pull-request-gets-one-review.md) or
-  [0028](0028-the-names-of-the-first-katai-and-what-replaced-them.md).

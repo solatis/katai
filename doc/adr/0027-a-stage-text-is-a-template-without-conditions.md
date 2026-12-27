@@ -95,7 +95,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   together. The compiler checks that the template's type has each value that
   the template names. It cannot see that a run state lacks a value or that a
   value fails to print. A template that cannot be filled in for such a
-  reason is a fault of katai's code and stops the call as a defect does
+  reason is a defect of katai's code and ends the call in a panic
   (owner, 2026-12-22). Record
   [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
   says what a defect does.
