@@ -302,8 +302,7 @@ names in record
   and where the agent has no handover. The step that learns the fact writes
   it, and `handover` has the session check that none is missing. The owner's
   answers in the seed's `clarify` are the one exception: the session keeps them
-  in its context until `brief`, the next step, writes them (owner,
-  2026-12-27). The handover
+  in its context until `brief` writes them (owner, 2026-12-27). The handover
   note for the next session points to these files. It repeats from them the
   owner's decisions on which the next stage builds and each view that turned
   out to be wrong, and it says where the talk with the owner stands. After a
