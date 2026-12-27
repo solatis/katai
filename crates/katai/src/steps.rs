@@ -521,7 +521,8 @@ pub enum Destination<S: StageDefinition> {
     /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
     /// To the stage's step `handover`, which hands the unit to the stage that
-    /// the workflow names next.
+    /// the workflow names next. A definition then says where the unit goes, in
+    /// the words of `doc/stages.md`, and not by which step.
     NextStage,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
@@ -721,8 +722,9 @@ pub fn handover_definition<S: StageDefinition>() -> StepDefinition<S> {
             // The step asks the owner nothing and tells the owner nothing.
             shared_rules: &[],
         },
-        // The text ends with the command that starts the next stage. That
-        // command belongs to a run of another stage, so this run offers none.
+        // The text for every session ends with the command that starts the next
+        // stage. That command belongs to a run of another stage, so this run
+        // offers none.
         transitions: Vec::new(),
         guard: None,
     }
@@ -1462,12 +1464,12 @@ pub fn answer_call<S: StageDefinition>(
 ///
 /// # Panics
 ///
-/// Panics where `S` has none, which is a defect of a stage that has a
+/// Panics where `S` names none, which is a defect of a stage that has a
 /// transition to the next stage.
 fn handover_step<S: StageDefinition>() -> S::Step {
     S::HANDOVER_STEP.unwrap_or_else(|| {
         panic!(
-            "the stage `{}` has a transition to the next stage and no step `handover`",
+            "the stage `{}` has a transition to the next stage and names no step `handover`",
             S::NAME
         )
     })
@@ -1475,7 +1477,7 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Panics where the stage has no step `handover` for a transition to the next
+/// Panics where the stage names no step `handover` for a transition to the next
 /// stage, where its list of steps lacks the destination's step or no step from
 /// it on has a guard that passes, where the step that the command leads to is
 /// named `start`, and where the command shows an option that the target does
@@ -1511,6 +1513,8 @@ fn next_command<S: StageDefinition>(
         Destination::Start => CallTarget::Start,
         Destination::Fixed(s) => CallTarget::Step(first_step_passing_guard(s, &next)),
         Destination::Computed(to) => CallTarget::Step(first_step_passing_guard(to(&next), &next)),
+        // `handover` has no guard. The call finds a `handover` that the stage's
+        // list of steps lacks.
         Destination::NextStage => {
             CallTarget::Step(first_step_passing_guard(handover_step::<S>(), &next))
         }

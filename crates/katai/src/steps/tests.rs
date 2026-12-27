@@ -754,9 +754,10 @@ proptest! {
 
         let next_commands = &content.next_commands;
         // No command to a step itself shows `approved`, so none of those that
-        // the test sends is the last call. `Reply` does not accept `approved`. That
-        // does no harm, because the program only compares the last call with others
-        // and does not parse it.
+        // the test sends is the last call. The last call sent again would be
+        // answered as a repeat, and the test expects a transition. `Reply` does
+        // not accept `approved`. That does no harm, because the program only
+        // compares the last call with others and does not parse it.
         let work_item = current.get(&repo.work_items).as_str();
         let at_name = TestStage::step_definition(at).name;
         let last_call = match at {
@@ -774,8 +775,9 @@ proptest! {
 
         // The step is printed. `Handover` offers no command, and neither does
         // `Report` where the unit waits for no stage. The text of such a step has
-        // no heading "Next": it ends after the last of its texts, and after its
-        // title where the step is printed without them.
+        // no heading "Next" and ends after the last of its texts. A content
+        // without texts, such as that of a step that is not built, ends after its
+        // title.
         let printed = format_step(&content, work_unit_number, None);
         // A session copies the command at the end of `Handover` as it stands.
         if is_at_handover {
@@ -1862,7 +1864,8 @@ fn stage_defects_panic() {
         JUDGE_MODEL.untyped_key().name
     );
     let no_handover_step =
-        "the stage `broken` has a transition to the next stage and no step `handover`".to_owned();
+        "the stage `broken` has a transition to the next stage and names no step `handover`"
+            .to_owned();
     let handover_without_unit =
         "the step `handover` of the stage `broken` is printed for a run without a unit".to_owned();
     let handover_without_stage =
@@ -1968,7 +1971,7 @@ fn stage_defects_panic() {
             Some(&not_a_repository_setting),
         ),
         (
-            "a transition to the next stage in a stage without a step handover",
+            "a transition to the next stage in a stage that names no step handover",
             BrokenStep::ToGated,
             Some(BrokenStep::ToNextStage),
             Some(&no_handover_step),
@@ -1990,7 +1993,8 @@ fn stage_defects_panic() {
             Some(&handover_without_unit),
         ),
     ];
-    // Only the step `handover` reads the unit, so the cases above have none.
+    // Only the case below has a unit, because no step but `handover` reads it.
+    // It is chained on, so that the other rows need no field for the unit.
     let cases = cases
         .map(|(name, initial, step, expected)| (name, initial, step, None, expected))
         .into_iter()
