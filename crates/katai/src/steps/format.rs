@@ -8,8 +8,8 @@ use askama::Template;
 
 use super::{
     CallError, DeferredStartCommand, Need, NextCommand, NextCommandOption, OptionValue,
-    RecordedStepError, Refusal, StageDefinition, StepContent, format_shell_option, render_text,
-    target_name,
+    RecordedStepError, Refusal, START, StageDefinition, StepContent, format_shell_option,
+    render_text, target_name,
 };
 
 /// The values of the part of the frame that every stage shares, which the
@@ -111,7 +111,7 @@ fn format_deferred_start_command(
         .options
         .iter()
         .map(|(name, text)| format_shell_option(name, text));
-    join_command(&c.start.stage, "start", work_unit_number, options)
+    join_command(&c.start.stage, START, work_unit_number, options)
 }
 
 /// Returns the section "Next" with one entry per command of `next_commands`, as

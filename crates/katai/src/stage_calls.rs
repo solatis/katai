@@ -6,10 +6,11 @@
 //! read model and then writes what it checked (ADR-17).
 //!
 //! A start always writes the event of its step, and every other event only where
-//! the read model lacks it. So a call that names its unit and that a crash cut
-//! short can be run again. A start that names none makes a new unit each time
-//! (ADR-26). A call of a step writes the event of the step, except where it only
-//! repeats the step that the run is at.
+//! the read model lacks it. A start that leads to `setup` is an exception. It
+//! ends an unfinished run of `setup` and begins a new one each time. So a call
+//! that names its unit and that a crash cut short can be run again. A start that
+//! names none makes a new unit each time (ADR-26). A call of a step writes the
+//! event of the step, except where it only repeats the step that the run is at.
 //!
 //! A call that prints the last step of finished work also finishes the unit, as
 //! far as the read model lacks that.
@@ -441,30 +442,33 @@ async fn start_work_unit_in_repository(
 
 /// Returns the `start` that led to the run of the stage named `stage` which a
 /// call in the unit `unit` goes on with, or `None` where no other stage led to
-/// it. `leading` is the `start` that the call itself is, where it leads to
-/// `setup`. For every other call, the unit's unfinished run says it, also for a
-/// `start` of `setup` that picks that run up.
+/// it or where the run ended. `from_call` is the `start` that the call itself
+/// is, where it leads to `setup`. For every other call, the unit's unfinished
+/// run says it, also for a `start` of `setup` that picks that run up.
 fn deferred_start_of<'a>(
-    leading: Option<&'a DeferredStart>,
+    from_call: Option<&'a DeferredStart>,
     stage: &str,
     unit: Option<&'a WorkUnit>,
 ) -> Option<&'a DeferredStart> {
     // The call comes first. The unit was read before the call ends an older run
-    // of `setup`, whose event holds the options of an older `start`.
-    leading.or_else(|| unit?.unfinished_run(stage)?.deferred_start.as_ref())
+    // of `setup`, whose event holds the options of an older `start`. A call goes
+    // on with an ended run only in a finished unit. No stage starts there, so a
+    // command back would be refused.
+    from_call.or_else(|| unit?.unfinished_run(stage)?.deferred_start.as_ref())
 }
 
 /// Returns what the step engine reads for a run of `T` that the call `c` goes on
 /// with. `T` is the stage of the call, or `setup` where the call leads there,
 /// and `repo_state` is what `T` reads of the repository. `state` is the run
-/// state, and `unit` the unit, or `None` where the call has none yet. `leading`
-/// is as `deferred_start_of` takes it.
+/// state, and `unit` the unit, or `None` where the call has none yet.
+/// `deferred_start` is the `start` that the call itself is, where it leads to
+/// `setup`, and `None` for every other call.
 fn context_of<'a, S: StageDefinition, T: StageDefinition>(
     c: &'a StageCall<S>,
     repo_state: &'a T::RepoState,
     state: &'a RunState,
     unit: Option<&'a WorkUnit>,
-    leading: Option<&'a DeferredStart>,
+    deferred_start: Option<&'a DeferredStart>,
 ) -> Context<'a, T> {
     Context {
         repo_state,
@@ -481,7 +485,7 @@ fn context_of<'a, S: StageDefinition, T: StageDefinition>(
                 number,
                 current_stage: current_stage(u, &c.work_items_with_passing_checks),
             }),
-        deferred_start: deferred_start_of(leading, T::NAME, unit),
+        deferred_start: deferred_start_of(deferred_start, T::NAME, unit),
     }
 }
 
@@ -535,22 +539,33 @@ fn unfinished_run_commands<S: StageDefinition>(
 /// The first step of a run of `T`, as a `start` answers it before it writes.
 struct FirstStep<T: StageDefinition> {
     step: T::Step,
-    content: StepContent<T>,
     /// The run state that the step is printed with.
     state: RunState,
     call: RecordedCall,
 }
 
+/// The step that a `start` of `S` prints, with its content.
+enum StartAnswer<S: StageDefinition> {
+    /// The first step of the stage itself.
+    OfStage(FirstStep<S>, StepContent<S>),
+    /// The first step of `setup`, and the `start` that `setup` leads back to.
+    OfSetup(
+        FirstStep<S::SetupStage>,
+        StepContent<S::SetupStage>,
+        DeferredStart,
+    ),
+}
+
 /// Asks the step engine for the first step of a run of `T`, for the start `c`
 /// in the unit `unit`. `options` are those of the `start` of `T`. `repo_state`
-/// and `leading` are as `context_of` takes them. Fails with `Refused` where the
-/// stage refuses the unit and where its first step is not built.
+/// and `deferred_start` are as `context_of` takes them. Fails with `Refused`
+/// where the stage refuses the unit and where its first step is not built.
 fn ask_first_step<S: StageDefinition, T: StageDefinition>(
     c: &StageCall<S>,
     repo_state: &T::RepoState,
     options: &RunState,
     unit: Option<&WorkUnit>,
-    leading: Option<&DeferredStart>,
+    deferred_start: Option<&DeferredStart>,
 ) -> Result<FirstStep<T>, StageCallError> {
     // The recorded values of an unfinished run are left out, so the first step
     // comes from what holds now (ADR-10).
@@ -560,20 +575,31 @@ fn ask_first_step<S: StageDefinition, T: StageDefinition>(
         RunState::default(),
         options.clone(),
     );
-    let cx = context_of::<S, T>(c, repo_state, &state, unit, leading);
+    let cx = context_of::<S, T>(c, repo_state, &state, unit, deferred_start);
     // A start is answered as where no run exists, so no step of a run is given.
     let answer = answer_call(None, CallTarget::Start, options, &cx).map_err(|r| {
         StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
         }
     })?;
-    let content = step_content(answer.step, &cx);
     Ok(FirstStep {
         step: answer.step,
-        content,
         call: build_recorded_call::<T>(CallTarget::Start, options),
         state,
     })
+}
+
+/// Returns the content of `first`. The other parameters are those that
+/// `ask_first_step` took for it. Panics as `step_content` does.
+fn first_step_content<S: StageDefinition, T: StageDefinition>(
+    c: &StageCall<S>,
+    repo_state: &T::RepoState,
+    first: &FirstStep<T>,
+    unit: Option<&WorkUnit>,
+    deferred_start: Option<&DeferredStart>,
+) -> StepContent<T> {
+    let cx = context_of::<S, T>(c, repo_state, &first.state, unit, deferred_start);
+    step_content(first.step, &cx)
 }
 
 /// Begins a run of the stage named `stage` in the unit `u`, for the start `c`,
@@ -599,25 +625,27 @@ async fn begin_run<S: StageDefinition>(
     Ok(RunId::started_by(&recorded).expect("the event starts a run"))
 }
 
-/// Returns the event that records `first` as the step of the run `run` of `T`,
-/// with the frame and with what the step changes about the unit `unit`. The
-/// other parameters are as `context_of` takes them.
+/// Returns the event that records `first`, whose commands are `next_commands`,
+/// as the step of the run `run` of `T`, with the frame and with what the step
+/// changes about the unit `unit`. The other parameters are as `context_of` takes
+/// them.
 fn build_first_step<S: StageDefinition, T: StageDefinition>(
     c: &StageCall<S>,
     repo_state: &T::RepoState,
     first: &FirstStep<T>,
+    next_commands: &[NextCommand<T>],
     run: RunId,
     unit: &WorkUnit,
-    leading: Option<&DeferredStart>,
+    deferred_start: Option<&DeferredStart>,
 ) -> StepInvoked {
-    let cx = context_of::<S, T>(c, repo_state, &first.state, Some(unit), leading);
+    let cx = context_of::<S, T>(c, repo_state, &first.state, Some(unit), deferred_start);
     StepInvoked {
         with_frame: true,
         ..build_step_invoked::<T>(
             run,
             first.step,
             first.call.clone(),
-            &first.content.next_commands,
+            next_commands,
             &first.state,
             T::derive_work_unit_update(first.step, unit, &cx),
         )
@@ -663,6 +691,8 @@ async fn serve_stage_start<S: StageDefinition>(
     //    one, the call leads to `setup`: we ask for the first step of `setup`,
     //    which takes the place of the stage's own. If `setup` has no built
     //    first step, the start is refused here, so nothing is recorded (ADR-10).
+    //    Only the step that the call prints gets its content, because the text
+    //    of the stage's own step can read the setting that is missing.
     // 4. We read the versions of the artifacts, because an artifact that
     //    cannot be read has to stop the start before it takes a unit. A unit
     //    that is not made yet has none.
@@ -682,7 +712,8 @@ async fn serve_stage_start<S: StageDefinition>(
     //    unfinished.
     // 8. We record the first step in the run that step 7 took or began last. We
     //    then finish the unit where that step has no command and the work is
-    //    done.
+    //    done. What the step changes about the unit is derived from the unit as
+    //    it was before step 6, which changes no work item and no status.
     let session = c.session.key();
 
     // 1. find the named unit
@@ -708,24 +739,22 @@ async fn serve_stage_start<S: StageDefinition>(
     let of_stage = ask_first_step::<S, S>(&c, &c.repo_state, &call, named_unit, None)?;
 
     // 3. ask `setup` where a setting is missing
-    let leading = lacks_setup_setting::<S>(&c.settings).then(|| DeferredStart {
-        stage: S::NAME.to_owned(),
-        options: of_stage.call.options.clone(),
-    });
-    let of_setup = leading
-        .as_ref()
-        .map(|l| {
-            // The options of this start are those of the stage, and `setup` is
-            // started without any.
-            ask_first_step::<S, S::SetupStage>(
-                &c,
-                &c.setup_repo_state,
-                &RunState::default(),
-                named_unit,
-                Some(l),
-            )
-        })
-        .transpose()?;
+    let answer = if lacks_setup_setting::<S>(&c.settings) {
+        let deferred_start = DeferredStart {
+            stage: S::NAME.to_owned(),
+            options: of_stage.call.options,
+        };
+        let repo = &c.setup_repo_state;
+        // The options of this start are those of the stage, and `setup` is
+        // started without any.
+        let options = RunState::default();
+        let first = ask_first_step(&c, repo, &options, named_unit, Some(&deferred_start))?;
+        let content = first_step_content(&c, repo, &first, named_unit, Some(&deferred_start));
+        StartAnswer::OfSetup(first, content, deferred_start)
+    } else {
+        let content = first_step_content(&c, &c.repo_state, &of_stage, named_unit, None);
+        StartAnswer::OfStage(of_stage, content)
+    };
 
     // 4. read the artifacts
     let files = match &named {
@@ -759,17 +788,23 @@ async fn serve_stage_start<S: StageDefinition>(
         None => begin_run(store, &c, &u, S::NAME, None, &o).await?,
     };
 
-    // 8. record the step. What it changes about the unit is derived from the
-    //    unit as it was before step 6, which changes no work item and no status.
-    if let Some(first) = of_setup {
-        let setup = <S::SetupStage as StageDefinition>::NAME;
-        let run = begin_run(store, &c, &u, setup, leading.clone(), &o).await?;
-        let repo = &c.setup_repo_state;
-        let step = build_first_step(&c, repo, &first, run, &unit, leading.as_ref());
-        record_first_step(store, &c, &u, step, &first.content, files).await
-    } else {
-        let step = build_first_step(&c, &c.repo_state, &of_stage, own_run, &unit, None);
-        record_first_step(store, &c, &u, step, &of_stage.content, files).await
+    // 8. record the step
+    match answer {
+        StartAnswer::OfStage(first, content) => {
+            let commands = &content.next_commands;
+            let step = build_first_step(&c, &c.repo_state, &first, commands, own_run, &unit, None);
+            record_first_step(store, &c, &u, step, &content, files).await
+        }
+        StartAnswer::OfSetup(first, content, deferred_start) => {
+            let setup = <S::SetupStage as StageDefinition>::NAME;
+            let named = Some(deferred_start.clone());
+            let run = begin_run(store, &c, &u, setup, named, &o).await?;
+            let repo = &c.setup_repo_state;
+            let commands = &content.next_commands;
+            let d = Some(&deferred_start);
+            let step = build_first_step(&c, repo, &first, commands, run, &unit, d);
+            record_first_step(store, &c, &u, step, &content, files).await
+        }
     }
 }
 

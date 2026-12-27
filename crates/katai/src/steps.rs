@@ -473,7 +473,9 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
 
     /// Returns the step that a run starts at, before the steps whose guard
     /// fails are skipped, or the stage's refusal where it cannot run for
-    /// what it read.
+    /// what it read. A `start` asks it before it looks for a missing setting,
+    /// so here and in a guard a setting that is asked at `setup` can be
+    /// missing.
     fn initial_step(cx: &Context<Self>) -> Result<Self::Step, Refusal<Self>>;
 
     /// Returns `state` with the values that the stage derives for a call of
@@ -553,9 +555,11 @@ pub enum Destination<S: StageDefinition> {
     /// the workflow names next. The table of a stage in `doc/stages.md` names
     /// the next stage as the destination too, and not the step `handover`.
     NextStage,
-    /// Back to the `start` that led to `setup`, with its options (ADR-10). Only
-    /// a step of `setup` leads there, and the run offers it only where the
-    /// `start` of another stage led to the run.
+    /// Back to the `start` that led to `setup` (ADR-10). It is for the last
+    /// step of `setup`. A run offers it only where the `start` of another stage
+    /// led to the run, which no run of another stage has. The command shows the
+    /// options of that `start` and none of the transition's own, so the
+    /// transition lists no options.
     DeferredStart,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
