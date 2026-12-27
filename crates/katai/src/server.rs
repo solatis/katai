@@ -531,8 +531,8 @@ fn router(store: Arc<EventStore>, a: AllowedHosts) -> Router {
 #[derive(Debug)]
 pub enum StartError {
     SettingsFile(SettingsFileError),
-    /// The data folder or the lock file could not be made or opened, or
-    /// the record could not be written.
+    /// The data folder could not be made or synced, the lock file could not
+    /// be opened or locked, or the record could not be written.
     File(FileError),
     /// Another process holds the lock of `data_folder`.
     AlreadyRunning {
@@ -640,7 +640,8 @@ fn advertised_url(s: &UserSettings, bound: SocketAddr) -> String {
 /// A server that took its lock, read the logs, bound its listener and
 /// wrote its record, and that does not serve yet. `serve` serves it.
 pub struct BoundServer {
-    /// The lock lives as long as this value, so that no second server
+    /// The lock of the data folder. `serve` takes it out of this value and
+    /// releases it only after every task ended, so that no second server
     /// starts while this one runs.
     lock: HeldLock,
     listener: TcpListener,

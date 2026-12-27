@@ -34,8 +34,7 @@ tempfile = "3"
 # The server needs the runtime that runs the listener, the listener itself
 # and the signal of Ctrl-C. The writer and the projection of each log talk
 # through tokio's channels (`sync`), and the projection and `server::serve`
-# wait for the first of two events with `select!`, which the tests' `join!`
-# needs too (`macros`).
+# wait for the first of two events with `select!` (`macros`).
 tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "sync", "macros"] }
 url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }

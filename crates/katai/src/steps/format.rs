@@ -169,8 +169,8 @@ pub fn format_refusal<S: StageDefinition>(r: &Refusal<S>, work_unit_number: Opti
     )
 }
 
-// The templates of the errors of a call, one per case of `CallError`, and two
-// for a value that does not fit.
+// The templates of the errors of a call: one per case of `CallError`, where
+// `InvalidValue` has two, and one for a run whose step cannot be read back.
 
 #[derive(Template)]
 #[template(path = "shared/errors/unknown-step.md")]

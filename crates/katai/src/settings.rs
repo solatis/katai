@@ -184,9 +184,9 @@ impl UserSettingsKey {
     }
 }
 
-/// A name of `hosts`: a host name, an IPv4 address or an IPv6 address in
-/// brackets. It is in lower case, so two names that name one host are
-/// equal.
+/// The host of a URL, of a `Host` header or of an entry of `hosts`: a host
+/// name, an IPv4 address or an IPv6 address in brackets. It is in lower case
+/// and has no dot at its end, so two spellings of one host are equal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UrlHost(String);
 

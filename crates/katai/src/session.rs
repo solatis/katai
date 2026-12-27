@@ -58,9 +58,6 @@ fn calling_session(
             (!id.is_empty()).then_some((a, id))
         })
         .collect();
-    // Where both variables are set, one agent runs inside the other, and
-    // each set its own variable. The command cannot tell which of the two
-    // runs it, so it is refused.
     if set.len() > 1 {
         return Err(SessionError::AmbiguousSession {
             agents: set.iter().map(|(a, _)| a.name()).collect(),

@@ -169,7 +169,7 @@ One server per user serves every repository, unit and session of that user
     key exists for the subagent that is planned (owner, 2026-12-24).
   - A model is the word that the agent takes when it starts a subagent, or
     `session` for the session's own model. katai checks it against no list,
-    because it knows no agent's models. An effort is a step of the scale of
+    because it knows no agent's models. An effort is a level of the scale of
     record [0005](0005-the-state-is-one-event-log-per-unit.md).
   - A role with an effort and no model is a parse error, because the effort
     would run at a model that the user did not name.

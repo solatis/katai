@@ -1052,7 +1052,7 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
 
 /// Returns a value of a role that differs from `in_file`: `drawn`, or
 /// another one where the two are equal. A `prop_assume` would drop each draw
-/// in which one of the eight roles is equal, which is most of them, because
+/// in which one of the roles is equal, which is most of them, because
 /// a role is often absent on both sides.
 fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleModel> {
     if drawn.as_ref() != in_file {

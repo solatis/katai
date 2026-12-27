@@ -71,8 +71,8 @@ pub enum ClientError {
     },
     /// The HTTP client could not be built.
     HttpClientNotBuilt(reqwest::Error),
-    /// No server answered in time at `address`, and no process holds the
-    /// data folder's lock (ADR-7).
+    /// No katai server answered in time at `address`, and no process holds
+    /// the data folder's lock (ADR-7).
     NoServer {
         address: SocketAddr,
     },
@@ -93,7 +93,7 @@ pub enum ClientError {
     },
     /// The server at `address` does not serve this command's API version.
     /// `server_katai_version` is the version that the record names, where the
-    /// record names `address` (ADR-7).
+    /// data folder's lock is held and the record names `address` (ADR-7).
     UnsupportedApiVersion {
         address: SocketAddr,
         server_katai_version: Option<String>,

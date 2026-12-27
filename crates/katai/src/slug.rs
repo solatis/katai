@@ -1,6 +1,6 @@
 //! A slug, a short name such as the one that a unit gives a work item. It
-//! has a module of its own, because the events and the step engine both use
-//! it and neither uses the other.
+//! has a module of its own, because the events and `typed_key.rs` both use it
+//! and neither uses the other.
 
 use std::fmt;
 

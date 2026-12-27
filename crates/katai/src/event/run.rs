@@ -113,10 +113,9 @@ pub struct StepInvoked {
     /// of its key, such as the work item that the call reported as
     /// approved. The server needs them to print this step again.
     pub step_values: BTreeMap<String, String>,
-    /// Whether the server puts the frame, the text that a run prints once,
-    /// into the text of this call. A repeated call of the step
-    /// writes no event, and prints the frame again where this is true
-    /// (ADR-26).
+    /// Whether the server puts the frame, the introduction to a run, into the
+    /// text of this call. A repeated call of the step writes no event, and
+    /// prints the frame again where this is true (ADR-26).
     pub with_frame: bool,
     /// Every work item of the unit in landing order, where the step changed
     /// anything about them, or `None` where it changed nothing. A work item

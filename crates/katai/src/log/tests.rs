@@ -15,8 +15,9 @@ use proptest::sample::Index;
 use std::ops::Range;
 use tempfile::TempDir;
 
-/// The count of events of a drawn log stays below this. This bound and
-/// the two below it are small, so that a case on real files stays fast.
+/// The count of events of a drawn log stays below this. This bound,
+/// `MAX_APPENDS` and `MAX_FILE_BYTES` are small, so that a case on real
+/// files stays fast.
 const MAX_EVENTS: usize = 6;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.

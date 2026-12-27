@@ -223,7 +223,7 @@ fn the_settings_are_those_of_the_stages_document() {
 
     // The insert of a typed value refuses a scope that the document does not
     // list too: one that is wider than those of its setting, and one that is
-    // narrower. A refused value leaves values that are there as they were.
+    // narrower.
     let (repository, user) = (SettingScope::Repository, SettingScope::User);
     let judge_model = JUDGE_MODEL.untyped_key();
     let mut values = LayeredSettings::default();

@@ -215,10 +215,10 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
             ExpectedRun::PrintsBytes(1_000_000),
         ),
         (
-            "the three variables that every run of git gets",
+            "the variables that every run of git gets",
             &git,
             here,
-            // No row shows the six variables that `GIT_VARIABLES` removes,
+            // No row shows the variables that `GIT_VARIABLES` removes,
             // because they would have to be set for the whole test process.
             &[
                 "-c",

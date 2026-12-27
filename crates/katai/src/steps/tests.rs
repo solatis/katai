@@ -1188,7 +1188,7 @@ proptest! {
 }
 
 /// Draws a name that no call takes as its target: a text with a digit,
-/// `open`, which is the word that `start` replaced, the start of a target's
+/// `open`, which a session could take for `start`, the start of a target's
 /// name, or a target's name with one letter more. No name of the test stage
 /// is the start of another, and none is another with one letter more.
 fn unknown_target_name() -> impl Strategy<Value = String> {
@@ -2025,16 +2025,16 @@ proptest! {
         }
         let named = parse_call_options::<TestStage>(CallTarget::Start, &call(&options))
             .expect("a test sends a valid call");
-        // The first three assertions pin that `run_state_for_call` drops the kept
-        // work item, choices and step shown last at `start`. The other four
-        // pin that the test stage derives nothing there, also from the
-        // options that the call names. A selection comes back as the call
-        // gave it, also the empty text and a text with a space at an end.
         let started =
             run_state_for_call::<TestStage>(CallTarget::Start, &repo, kept.clone(), named);
+        // `run_state_for_call` drops the kept work item, choices and step shown
+        // last at `start`.
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);
         prop_assert_eq!(started.get(&LAST_SHOWN), None);
+        // The test stage derives nothing at `start`, also from the options that
+        // the call names. A selection comes back as the call gave it, also the
+        // empty text and a text with a space at an end.
         prop_assert_eq!(started.get(&START_AT), Some(&start_at));
         prop_assert_eq!(started.get(&SELECTION), selection.as_ref());
         prop_assert_eq!(started.get(&CHOICE), None);

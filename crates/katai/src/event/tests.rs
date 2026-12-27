@@ -23,9 +23,10 @@ use std::collections::BTreeMap;
 /// How many files a drawn event of a unit names at most. The bound is
 /// small, so that a case that writes the files to the disk stays fast.
 pub(crate) const MAX_FILES: usize = 3;
-/// The largest gap between two drawn times, in milliseconds, which is one
-/// day. A gap of one millisecond already orders two ids, and a gap of at
-/// most a day keeps the later time inside the year 9999.
+/// The gap between the time of a drawn event and the time of the later id
+/// that the test makes stays below this, in milliseconds, which is one day.
+/// A gap of one millisecond already orders two ids, and a gap below a day
+/// keeps the later time inside the year 9999.
 const MAX_GAP_MS: i64 = 86_400_000;
 /// The first second of the year 9999, which a drawn time stays below. The
 /// 48 bits of an id's time reach further, and `jiff` holds no time after
@@ -48,8 +49,8 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
 }
 
 /// The form of a drawn path of a folder: one to four names in lower case.
-/// It has no digit, so a test gets a path that no draw gives by writing one
-/// with a digit.
+/// So two drawn paths that differ still differ where their case is ignored,
+/// as katai compares paths.
 pub(crate) const FOLDER_PATH_PATTERN: &str = "/[a-z]{1,8}(/[a-z]{1,8}){0,3}";
 
 /// The form of the drawn name of a repository's folder, as `feed-518cce`.

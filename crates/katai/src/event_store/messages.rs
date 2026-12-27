@@ -67,8 +67,8 @@ pub enum AppendError {
     /// no event. The source names the folder that could not be made or
     /// synced.
     Claim(FileError),
-    /// The server stopped before the append, the start of a unit, or the
-    /// answer to a query.
+    /// The server stopped before it answered the append, the start of a unit
+    /// or a query. The event may be on the disk all the same.
     Stopped,
 }
 

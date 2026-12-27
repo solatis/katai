@@ -11,9 +11,10 @@
 //!   gone, for a load alone. A load reads a log into its read model, at the
 //!   server's start.
 //!
-//! Only the server writes a log, one server at a time (ADR-7), and in the
-//! server only the writer task of a log appends to it and truncates it, one
-//! message at a time, so neither takes a lock (ADR-17).
+//! Only the server writes a log, one server at a time (ADR-7). Its start
+//! truncates the unfinished end of a log before the log's tasks run. From
+//! then on only the writer task of the log appends to it and truncates it,
+//! one message at a time. So neither takes a lock (ADR-17).
 
 use std::error::Error;
 use std::fmt;
@@ -256,9 +257,11 @@ pub fn read_events_after<L: Log>(
     //    only once that task has applied every synced line and runs no read
     //    (ADR-17).
     // 2. We split off the end without a line feed and read each whole
-    //    line. An end without a line feed is a write in progress or what a
-    //    crash left, so the read stops before it, and the next read takes
-    //    it once its line feed is there.
+    //    line. An end without a line feed is what a crash left, or a failed
+    //    write whose truncation failed too, so the read stops before it, and
+    //    the open for writes truncates it. The read meets no write in
+    //    progress, because the log's writer task writes only while the
+    //    projection task runs no read (ADR-17).
 
     // 1. read from the offset
     let found = read_from_offset(path, offset).map_err(LogError::File)?;
@@ -451,8 +454,9 @@ impl<L: Log> OpenLog<L> {
         parent_folder(&self.path)
     }
 
-    /// Returns the path of the log's file, by which a caller names the
-    /// log in a report.
+    /// Returns the path of the log's file. The log's writer opens the log
+    /// again at this path after a failed write, and names the log by it in a
+    /// warning.
     pub fn path(&self) -> &Path {
         &self.path
     }

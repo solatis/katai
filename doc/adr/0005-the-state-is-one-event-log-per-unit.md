@@ -198,8 +198,8 @@ how a file is written.
   stage, the step's name, the call that led to the step, the values that the
   run keeps after the step
   and, in a field of their own, the values that held for that call only
-  (owner, 2026-12-22), and whether its text held the frame, the text that
-  a run prints once. Each value is text under the name of the key that
+  (owner, 2026-12-22), and whether its text held the frame, the introduction to
+  a run. Each value is text under the name of the key that
   the stage declares for it
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   A run ended carries the run and the stage. The values that the run

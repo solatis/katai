@@ -1,6 +1,6 @@
-//! `WordEnum` has a module of its own and is no part of `steps.rs`, which
-//! runs the steps of a stage, because the events and the settings have such
-//! enums too, and an effort or a role of a subagent is nothing of a step.
+//! `WordEnum` has a module of its own, because the events, the settings and
+//! the workflow all have such enums, and neither the events nor the settings
+//! use the workflow.
 
 use std::fmt;
 

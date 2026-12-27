@@ -256,10 +256,10 @@ pub struct OptionDeclaration {
     pub filled_by: FilledBy,
 }
 
-/// Why what a session's call sent is wrong. The step engine finds every case but
-/// `MissingWorkUnit`, which the code that serves a call of a stage finds
-/// (`src/stage_calls.rs`). Each case carries the name that caused it, or the
-/// stage where the unit is missing, and the value where the call sent one.
+/// What is wrong in a call that a session sent. The step engine finds every
+/// case but `MissingWorkUnit`, which the code that serves a call of a stage
+/// finds (`src/stage_calls.rs`). Each case carries the name that caused it, or
+/// the stage where the unit is missing, and the value where the call sent one.
 /// `format::format_call_error` gives the text that the session reads.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
@@ -420,11 +420,11 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// The stage's name, as `katai step <stage>` carries it.
     const NAME: &'static str;
 
-    /// Every step, in the order that a run passes them. A run passes a
-    /// skipped step on to the next one in this order. Rust gives no list of
-    /// an enum's values, so a step that this list lacks is found only where
-    /// a destination or the initial step leads to it, and the step engine
-    /// then panics.
+    /// Every step, in the order that a run passes them. Where the guard of a
+    /// step fails, the run goes on to the next step in this order whose guard
+    /// passes. Rust gives no list of an enum's values, so a step that this
+    /// list lacks is found only where a destination or the initial step leads
+    /// to it, and the step engine then panics.
     const STEPS: &'static [Self::Step];
 
     /// Whether a `start` that names no unit makes one. For any other stage
@@ -652,10 +652,10 @@ pub struct Refusal<S: StageDefinition> {
 
 /// The text of the refusal of a call that the run's step does not offer,
 /// which every stage shares.
-/// `current_step` is the step that the run is at. `call` is the step that
-/// the call names, which is never `start`, and after it each option of the
-/// call that this step accepts, in the order of the names and with its value
-/// quoted for a shell, as `show --work-item b`.
+/// `current_step` is the step that the run is at. `call` is the step that the
+/// call names, which is never `start`, with every option of the call after it,
+/// in the order of the names and each value quoted for a shell, as
+/// `show --work-item b`.
 #[derive(Template)]
 #[template(path = "shared/errors/call-not-offered.md")]
 pub struct CallNotOfferedTemplate<'a> {

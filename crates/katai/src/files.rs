@@ -58,7 +58,8 @@ pub enum Operation {
     TakeLock,
 }
 
-/// What failed while katai found or wrote one of its paths.
+/// What failed while katai found a path, or read, wrote or locked a file or a
+/// folder.
 #[derive(Debug)]
 pub enum FileError {
     /// The system named no home folder and no home was given, so no base
@@ -167,8 +168,8 @@ pub struct RawPathOverrides {
     pub user_settings_file: Option<PathBuf>,
 }
 
-/// The folders that a user, or a build from a clone, moved katai to, each
-/// path non-empty and absolute. Only this module builds one, from
+/// The home and the settings file that a user, or a build from a clone,
+/// named, each path non-empty and absolute. Only this module builds one, from
 /// `RawPathOverrides`.
 #[derive(Debug)]
 pub struct PathOverrides {
@@ -447,7 +448,7 @@ impl fmt::Display for WorkUnitKey {
 
 /// The name of the folder of all repositories in the data folder (ADR-23).
 const REPOSITORIES_FOLDER: &str = "repos";
-/// The folder of the work units of one repository, `work_units/` in its folder.
+/// The name of the folder of a repository's units, in the repository's folder.
 const WORK_UNITS_FOLDER: &str = "work_units";
 
 /// Returns the folder that holds the units of the repository whose
@@ -900,16 +901,16 @@ fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FileError> {
     Ok((lock_file, f))
 }
 
-/// Takes the lock of the file at `path` where no other process holds it,
-/// and returns `None` where one does. It does not wait and reads nothing.
+/// Takes the lock of the file at `path` where nobody holds it, and returns
+/// `None` where another process, or another `HeldLock` of this one, does. It
+/// does not wait and reads nothing.
 /// Fails with `Io` where the folder of `path` cannot be made or synced, or
 /// the lock file cannot be opened or locked.
 pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
     let (lock_file, f) = open_lock_file(path)?;
     match f.try_lock() {
         Ok(()) => Ok(Some(HeldLock { _file: f })),
-        // Another process holds the lock, which is an answer and no
-        // failure.
+        // Somebody holds the lock, which is an answer and no failure.
         Err(TryLockError::WouldBlock) => Ok(None),
         Err(TryLockError::Error(source)) => Err(io_error(Operation::TakeLock, &lock_file)(source)),
     }

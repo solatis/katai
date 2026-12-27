@@ -357,8 +357,8 @@ fn to_append_error(e: FindWorkUnitError) -> AppendError {
 
 impl EventStore {
     /// Returns the data folder that the server serves. The event store
-    /// keeps it to create a new unit's log, and the route of the greeting
-    /// reads it from here, so the server keeps it in one place.
+    /// keeps it, because it creates the logs of new units, and the rest of the
+    /// server reads it from here, so that the server keeps it in one place.
     pub fn data_folder(&self) -> &Path {
         &self.data_folder
     }
@@ -422,10 +422,11 @@ impl EventStore {
     }
 
     /// Returns the repository whose main checkout is `c`, or `None` where
-    /// katai has not recorded it. It records nothing, so a command that only
-    /// reads calls it. Where the projection could not read a new line of the
-    /// log, the answer leaves that line out until the next append makes the
-    /// projection read again. Fails with `Stopped` after the close.
+    /// katai has not recorded it. It records nothing, so a call that names a
+    /// unit of a repository that katai has not seen leaves no event. Where the
+    /// projection could not read a new line of the log, the answer leaves that
+    /// line out until the next append makes the projection read again. Fails
+    /// with `Stopped` after the close.
     pub async fn find_repository(
         &self,
         c: &MainCheckoutPath,
@@ -579,8 +580,9 @@ impl EventStore {
     /// Starts a new unit of the repository whose folder is named
     /// `repository_folder_name`, with a first event as `o` describes it, and
     /// returns that event, whose `meta` names the unit. The unit starter
-    /// serves the start, one start at a time, also where this caller leaves,
-    /// unless the server closes before the start's turn.
+    /// serves the starts one at a time, also where this caller leaves. A start
+    /// ends with `Stopped` where the server closes before its first event is
+    /// sent to the unit's writer.
     ///
     /// Fails with `Claim` where the unit's number cannot be taken, with
     /// `Write` where its log cannot be made or opened, with `Write` or `Read`
@@ -659,8 +661,8 @@ impl EventStore {
     ///
     /// A caller checks only once it has its turn, and keeps the `Turn` until
     /// its last append has returned, because only then does the read model hold
-    /// the event. The next turn and the stop of the server wait until the `Turn`
-    /// is dropped, or the receiver where nothing awaited it.
+    /// the event. The next turn and the stop of the server wait until the
+    /// `Turn` is dropped, or the receiver where nothing awaited it.
     ///
     /// Fails with `Stopped` after the close. The receiver fails only where the
     /// turn queue is gone, as where the runtime ends.

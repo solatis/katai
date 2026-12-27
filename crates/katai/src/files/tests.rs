@@ -437,7 +437,7 @@ proptest::proptest! {
 fn write_atomic_fails_cleanly_when_the_path_is_held_on_disk() {
     use std::os::windows::fs::OpenOptionsExt;
     let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("summary.json");
+    let path = tmp.path().join("record.json");
     fs::write(&path, b"old").unwrap();
     // Opening the file with a share mode of 0 keeps every other handle
     // from deleting or replacing it while this one is open, as another
@@ -483,25 +483,25 @@ fn lock_for_edit_and_write_atomic_replace_a_file_and_leave_no_stray_file_on_disk
     assert_eq!(fs::read(&path).unwrap(), b"second");
     assert_eq!(sorted_names(&folder), ["config.yaml", "config.yaml.lock"]);
 
-    // A write without a lock, as that of a unit's summary, replaces the
-    // file too. It leaves nothing beside the file, so no lock file either.
-    let summaries = tmp.path().join("summaries");
-    make_folder(&summaries).unwrap();
-    let summary = summaries.join("summary.json");
-    write_atomic(&summary, b"first").unwrap();
-    write_atomic(&summary, b"second").unwrap();
-    assert_eq!(fs::read(&summary).unwrap(), b"second");
-    assert_eq!(sorted_names(&summaries), ["summary.json"]);
+    // `write_atomic` alone replaces a file too. It takes no lock, so it leaves
+    // no lock file beside the file.
+    let records = tmp.path().join("records");
+    make_folder(&records).unwrap();
+    let record = records.join("record.json");
+    write_atomic(&record, b"first").unwrap();
+    write_atomic(&record, b"second").unwrap();
+    assert_eq!(fs::read(&record).unwrap(), b"second");
+    assert_eq!(sorted_names(&records), ["record.json"]);
 
     // Such a write to a link puts a file in the link's place, and the file
     // that the link named keeps its bytes.
     #[cfg(unix)]
     {
-        let link = summaries.join("link.json");
-        std::os::unix::fs::symlink(&summary, &link).unwrap();
+        let link = records.join("link.json");
+        std::os::unix::fs::symlink(&record, &link).unwrap();
         write_atomic(&link, b"third").unwrap();
         assert!(!fs::symlink_metadata(&link).unwrap().is_symlink());
         assert_eq!(fs::read(&link).unwrap(), b"third");
-        assert_eq!(fs::read(&summary).unwrap(), b"second");
+        assert_eq!(fs::read(&record).unwrap(), b"second");
     }
 }

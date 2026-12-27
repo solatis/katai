@@ -372,11 +372,14 @@ fn main() -> ExitCode {
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
-        // A command that returns an error prints one line
-        // `katai: <reason>` on stderr and exits 2 (ADR-4). A command whose
-        // write to stdout fails, as on a closed pipe, returns no error. It
-        // prints with `print!` or `println!`, which panics there, and the
-        // record says that this panic ends the command.
+        // A command that returns an error prints its reason as
+        // `katai: <reason>` on stderr and exits 2 (ADR-4). The reason is one
+        // line, except where tasks of the event store panicked, and then each
+        // panic has a line.
+        // A command whose write to stdout fails, as on a closed pipe,
+        // returns no error. It prints with `print!` or `println!`, which
+        // panics there, and the record says that this panic ends the
+        // command.
         Err(e) => {
             eprintln!("katai: {e}");
             ExitCode::from(FAILED)

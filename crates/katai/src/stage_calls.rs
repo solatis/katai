@@ -70,7 +70,8 @@ pub struct StageCall<S: StageDefinition> {
     /// ones belong here.
     pub work_items_with_passing_checks: BTreeSet<Slug>,
     /// The session that sends the call. Every call has one, because a start
-    /// gives it the unit, and a unit without a holder gets no replies.
+    /// gives it the unit, and the replies in a unit without a holder reach no
+    /// session.
     pub session: AgentSession,
     /// The capabilities of that session.
     pub capabilities: BTreeSet<Capability>,
