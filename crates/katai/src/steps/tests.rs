@@ -215,7 +215,7 @@ fn command(
 
 /// Returns the text of the refusal of a call that leads to `step`, a step of
 /// `stage` that is not built.
-fn not_built_text(stage: &str, step: &str) -> String {
+pub(crate) fn not_built_text(stage: &str, step: &str) -> String {
     render_text(&StepNotBuiltTemplate { stage, step })
 }
 

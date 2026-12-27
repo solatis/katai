@@ -12,9 +12,8 @@ use crate::log::tests::origin_at_a_fixed_time;
 use crate::stage_calls::tests::{a_start, a_step_call, files_below, key_of, make_posted_unit};
 use crate::stage_calls::{StageCallError, call_stage};
 use crate::steps::format::{format_refusal, format_step};
-use crate::steps::{
-    AskingRulesTemplate, NextCommand, OwnerMessageRulesTemplate, StepContent, StepNotBuiltTemplate,
-};
+use crate::steps::tests::not_built_text;
+use crate::steps::{AskingRulesTemplate, NextCommand, OwnerMessageRulesTemplate, StepContent};
 use crate::word_enum::WordEnum;
 use crate::workflow::WorkflowStage;
 use std::collections::BTreeMap;
@@ -76,10 +75,7 @@ fn not_built_refusal(
     work_unit_number: Option<u32>,
 ) -> String {
     let refusal = Refusal {
-        text: render_text(&StepNotBuiltTemplate {
-            stage: "seed",
-            step,
-        }),
+        text: not_built_text("seed", step),
         next_commands,
     };
     format_refusal(&refusal, work_unit_number)
@@ -140,9 +136,13 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
         deferred_start_command: None,
     };
     // The run began before this call, so the text has no introduction to it.
-    assert_eq!(
-        rt.block_on(call_stage(&store, c)).unwrap(),
-        format_step(&expected, Some(1), None)
+    let printed = rt.block_on(call_stage(&store, c)).unwrap();
+    assert_eq!(printed, format_step(&expected, Some(1), None));
+    // The expected text takes the name of `brief` from the stage's definition, so
+    // the name stands here once more as a word.
+    assert!(
+        printed.ends_with("`katai step seed brief --work-unit 1`\n"),
+        "{printed}"
     );
     assert_eq!(count_lines(), lines_before + 1);
     let unit = rt.block_on(store.find_work_unit(&u)).unwrap();

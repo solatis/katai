@@ -98,8 +98,9 @@ impl StageDefinition for SeedStage {
     const START_PARAMS: &'static [Parameter] = &[];
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
     // The list names the settings that a built step reads, and no built step
-    // reads one yet. A `start` runs `setup` first for a listed setting that is
-    // missing, so one that no step reads would ask the owner for nothing.
+    // reads one yet. A `start` runs `setup` first where a listed setting that is
+    // asked at `setup` is missing, so one that no step reads would ask the owner
+    // for nothing (ADR-19).
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
 
     fn step_definition(s: SeedStep) -> StepDefinition<Self> {

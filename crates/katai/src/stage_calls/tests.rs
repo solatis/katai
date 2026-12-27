@@ -92,9 +92,9 @@ fn session_of(id: &str) -> AgentSession {
 /// Returns a start of `S` by the session `session`, in the unit `number` of the
 /// repository whose main checkout is `/src/<repository>`. Its settings are those
 /// of `setup_settings_given`, so no setting that is asked at `setup` is
-/// missing. Where a test takes one of them away, a start of a stage whose
-/// `SetupStage` is `Setup`, the stage of the tests that is named `setup`, prints
-/// the step `Only` of `Setup`.
+/// missing. Where a test takes one of them away, a start of the test stage, which
+/// declares both, prints the step `Only` of `Setup`, the stage of the tests that
+/// is named `setup`.
 pub(crate) fn a_start<S: StageDefinition>(
     repository: &str,
     session: &str,
