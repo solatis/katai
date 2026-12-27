@@ -202,7 +202,10 @@ names in record
   checks say** (owner, 2026-12-25: "Always the merge"). Only an approval
   that the merge withdrew sends the unit to the build again. The owner takes
   the merge as "one atomic unit, ie all PRs merged are considered, not each
-  individually".
+  individually". That is about which stage the unit waits for, and not about
+  what lands together.
+- **The merge lands each pull request that is ready**, also while another one
+  of the unit is repaired or waits (owner, 2026-12-27: "Land what is ready").
 - **The merge makes a small repair of a failed check itself, and for a
   complicated one it withdraws the owner's approval of that pull request**
   (owner, 2026-12-25). A small repair keeps the design of the plan. After a
@@ -325,6 +328,13 @@ names in record
 - After the lessons, the build for a unit with a failed check, and the merge
   while the checks still run. Rejected by the owner (2026-12-25), who takes
   the merge as one unit.
+- Nothing lands until every pull request of the unit is ready. The base branch
+  would never hold half a unit, and one failure would hold back finished work.
+  Rejected by the owner (owner, 2026-12-27).
+- A shorter route for a small change, which skips the plan review and runs
+  fewer checks, proposed by the seed or asked for by the owner. Rejected by the
+  owner (owner, 2026-12-27: "One route for everything"). The owner can still
+  leave out a part of a unit case by case.
 - Every repair in the merge. Rejected by the owner (2026-12-25): a
   complicated change would land without a review.
 - Every repair in the build. Rejected by the owner (2026-12-25): the owner
