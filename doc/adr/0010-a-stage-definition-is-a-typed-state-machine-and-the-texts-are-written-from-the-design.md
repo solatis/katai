@@ -94,7 +94,8 @@ names in record
   that offered the refused call would send the session to the same step again.
 - **A run that is at a step that is not built accepts the commands of that
   step's transitions** (owner, 2026-12-27). Only a log that was prepared by
-  hand puts a run there. The step still has no text. A call that names the
+  hand puts a run there, so that a step that is built can be tried before the
+  steps that lead to it are. The step still has no text. A call that names the
   step again is refused with the same line, and the commands stand below it.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
@@ -471,6 +472,10 @@ names in record
 - A codebase analysis whose skill carries its steps as its own text and
   calls no katai command. Rejected by the owner (owner, 2026-12-20), who
   kept the port with its steps as `katai step codebase-analysis <step>`.
+- Each answer of the seed's `clarify` written into `brief.md` as it comes.
+  Rejected by the owner (owner, 2026-12-27), who has the session keep the
+  answers in its context, because `brief` follows in the same session and a
+  seed whose session was cleared begins again anyway.
 
 ## Consequences
 

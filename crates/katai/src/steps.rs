@@ -1687,7 +1687,7 @@ pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context<S>) -> StepCont
             .chain(shared_rules.iter().map(|r| r.text()))
             .collect(),
         // No call prints this content, because `answer_call` refuses each call
-        // that leads to such a step. Its commands are read all the same: a run
+        // that leads to such a step. Its commands are read all the same. A run
         // that a prepared log put at the step goes on by them (ADR-10), and a
         // refusal or an error of a call there lists them.
         StepTexts::NotBuilt => Vec::new(),

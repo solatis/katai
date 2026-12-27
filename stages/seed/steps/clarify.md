@@ -22,9 +22,8 @@ These get no question:
 - a choice between two wordings
 - a question whose answer changes nothing that this unit builds
 
-Put one choice into each question, and say of each option what it gives and
-what it costs. Where well-known software of the same kind has solved the same
-problem, make its way one of the options.
+Put one choice into each question. Where well-known software of the same kind
+has solved the same problem, make its way one of the options.
 
 Ask these two as well, where they apply:
 
@@ -41,8 +40,8 @@ once every choice is settled. Until then, write them into no file, and pass
 none of them to katai, because no command takes one. Where the owner also says
 how a later step or stage is to run, such as which review to leave out, write
 those words into `brief.md` at once, as the introduction to the run says, and
-make the file where the unit has none yet. Where the owner leaves a choice to you, keep your recommendation and mark it as your
-proposal.
+make the file where the unit has none yet. Where the owner leaves a choice to
+you, keep your recommendation and mark it as your proposal.
 
 Where an answer changes what a work item is, take the entry for a new direction
 under "Next". Take the entry for settled choices once no choice is open, also

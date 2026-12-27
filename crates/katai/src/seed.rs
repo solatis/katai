@@ -18,7 +18,7 @@ use crate::typed_key::UntypedKey;
 #[cfg(test)]
 mod tests;
 
-/// The steps of the seed, in the order that a run passes them.
+/// The steps of the seed. `StageDefinition::STEPS` says what their order means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeedStep {
     Intake,
@@ -104,9 +104,7 @@ impl StageDefinition for SeedStage {
     const START_PARAMS: &'static [Parameter] = &[];
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
     // The list names the settings that a built step reads, and no built step
-    // reads one yet. Some settings are asked at `setup`. If the list names one of
-    // those and it is missing, a `start` runs `setup` first, so the owner would be
-    // asked for a setting that no step reads (ADR-19).
+    // reads one yet (ADR-19).
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
 
     fn step_definition(s: SeedStep) -> StepDefinition<Self> {
@@ -134,8 +132,8 @@ impl StageDefinition for SeedStage {
         render_text(&FrameTemplate)
     }
 
-    // `intake` is not built, so each `start` of the seed is refused with the
-    // line of that step until it is (ADR-10).
+    // `intake` is not built, so a `start` of the seed is refused with the line of
+    // that step (ADR-10).
     fn initial_step(_: &Context<Self>) -> Result<SeedStep, Refusal<Self>> {
         Ok(SeedStep::Intake)
     }
