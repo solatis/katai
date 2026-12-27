@@ -301,6 +301,9 @@ pub fn format_call_error<S: StageDefinition>(
             allowed_words,
         }),
     };
+    // At the last step of `setup`, the command back to a deferred start is left
+    // out, because it is no command of the run. A session gets it by a call of
+    // the step, which prints the step again.
     join_parts(std::iter::once(text).chain(format_next_commands(
         next_commands,
         None,
