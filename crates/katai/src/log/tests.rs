@@ -228,7 +228,7 @@ enum Expected {
 }
 
 #[test]
-fn a_read_and_open_takes_each_curated_log_on_disk() {
+fn a_read_and_open_truncates_an_unfinished_end_and_refuses_a_line_that_cannot_be_read_on_disk() {
     let rows = [
         (
             "empty.jsonl",
@@ -312,45 +312,30 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
     }
 }
 
-/// What the caller of an append knows of an event, as a test draws it: the
-/// time, the agent, the session's working folder and the cause.
-/// The append takes an `EventOrigin`, which cannot be copied, so the test
-/// builds one from the tuple and keeps the tuple to compare.
-type DrawnOrigin = (
-    Timestamp,
-    Option<AgentSession>,
-    Option<ResolvedPath>,
-    Option<Cause>,
-);
-
-fn an_origin() -> impl Strategy<Value = DrawnOrigin> {
+/// Draws what the caller of an append knows of an event.
+fn drawn_origin() -> impl Strategy<Value = EventOrigin> {
     (
         a_time(),
         prop::option::of(an_agent()),
         prop::option::of(a_resolved_path()),
         prop::option::of(a_cause()),
     )
-}
-
-fn origin_of(d: &DrawnOrigin) -> EventOrigin {
-    let (at, agent, working_folder, cause) = d.clone();
-    EventOrigin {
-        at,
-        agent,
-        working_folder,
-        cause,
-    }
+        .prop_map(|(at, agent, working_folder, cause)| EventOrigin {
+            at,
+            agent,
+            working_folder,
+            cause,
+        })
 }
 
 /// Returns what a line holds under `meta` for an event of the log of
-/// `work_unit` whose caller knew `d`.
-fn meta_expected(work_unit: Option<&WorkUnitKey>, d: &DrawnOrigin) -> Meta {
-    let (_, agent, working_folder, cause) = d.clone();
+/// `work_unit` whose caller knew `o`.
+fn meta_expected(work_unit: Option<&WorkUnitKey>, o: &EventOrigin) -> Meta {
     Meta {
         work_unit: work_unit.cloned(),
-        agent,
-        working_folder,
-        cause,
+        agent: o.agent.clone(),
+        working_folder: o.working_folder.clone(),
+        cause: o.cause,
         // The version comes from Cargo, so the test does not take the
         // expected value from the constant that the log writes.
         katai_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -425,13 +410,13 @@ fn append_and_check(
     k: impl EventKind<Log = WorkUnitLog>,
     u: &WorkUnitKey,
     i: usize,
-    origin: &DrawnOrigin,
+    origin: &EventOrigin,
     files: &[DrawnFile],
 ) -> Result<Appended, TestCaseError> {
     let (given, expected) = given_files(i, files);
-    let (log, r) = log.append(k, origin_of(origin), given).unwrap();
+    let (log, r) = log.append(k, origin.clone(), given).unwrap();
     prop_assert_eq!(log.end(), fs::metadata(log.path()).unwrap().len());
-    prop_assert_eq!(r.at, origin.0);
+    prop_assert_eq!(r.at, origin.at);
     prop_assert_eq!(&r.meta, &meta_expected(Some(u), origin));
     // The digest itself is tested in `event/tests.rs`, on bytes whose
     // SHA-256 is published, by
@@ -470,7 +455,9 @@ fn paths_in(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn at_a_fixed_time() -> EventOrigin {
+/// Returns what the caller of an append knows of an event in these tests:
+/// a fixed time, and no session, working folder or cause.
+pub(crate) fn origin_at_a_fixed_time() -> EventOrigin {
     EventOrigin {
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         agent: None,
@@ -547,7 +534,7 @@ fn append_refused(
         bytes: b"second".to_vec(),
     };
     let files = paths.iter().map(brings).collect();
-    let refused = log.append(WorkUnitStarted {}, at_a_fixed_time(), files);
+    let refused = log.append(WorkUnitStarted {}, origin_at_a_fixed_time(), files);
     // The refusal names the path that holds something. Where the folder
     // cannot be made, the append fails with the error of making it.
     let as_expected = match &refused {
@@ -564,7 +551,7 @@ proptest! {
 
     #[test]
     fn a_work_unit_log_needs_its_folder_reads_back_its_events_and_files_and_keeps_no_line_of_a_refused_event_on_disk(
-        drawn in prop::collection::vec((drawn_event(), an_origin(), event_files()), 0..MAX_APPENDS),
+        drawn in prop::collection::vec((drawn_event(), drawn_origin(), event_files()), 0..MAX_APPENDS),
         reopen in any::<Index>(),
         refused_file in a_refused_file(),
     ) {
@@ -633,11 +620,11 @@ proptest! {
                 // An event of the root log names no file, so
                 // its drawn files go unused.
                 Event::RepositorySeen(k) => {
-                    let (log, r) = root.append(k, origin_of(origin)).unwrap();
+                    let (log, r) = root.append(k, origin.clone()).unwrap();
                     root = log;
                     prop_assert_eq!(root.end(), fs::metadata(root.path()).unwrap().len());
                     prop_assert_eq!(&r.meta, &meta_expected(None, origin));
-                    prop_assert_eq!(r.at, origin.0);
+                    prop_assert_eq!(r.at, origin.at);
                     in_root.push(r);
                     continue;
                 }
@@ -717,7 +704,7 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     // the second is refused, and no event names it.
     let refused = log.append(
         WorkUnitStarted {},
-        at_a_fixed_time(),
+        origin_at_a_fixed_time(),
         vec![brings(), brings()],
     );
     assert!(matches!(refused, Err(LogError::FileExists { .. })));
@@ -727,6 +714,6 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
         .unwrap()
         .1;
     // An event that brings the path again is refused.
-    let again = log.append(WorkUnitStarted {}, at_a_fixed_time(), vec![brings()]);
+    let again = log.append(WorkUnitStarted {}, origin_at_a_fixed_time(), vec![brings()]);
     assert!(matches!(again, Err(LogError::FileExists { .. })));
 }

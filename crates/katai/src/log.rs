@@ -35,7 +35,7 @@ use crate::files::{
 };
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The version of this katai, which each line that it writes names under
 /// `meta` and the server's record names. Cargo sets it from the crate's

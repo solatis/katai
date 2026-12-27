@@ -6,7 +6,8 @@ use super::*;
 use crate::event::tests::{
     FOLDER_PATH_PATTERN, a_recorded, a_resolved_path, a_work_unit_key, checkout_path_of,
     drawn_lifecycle_event, drawn_root_event, drawn_run_ended, drawn_step_invoked,
-    drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
+    drawn_work_item_status, drawn_work_unit_started, fixture_path, resolved_path_of,
+    work_unit_of_feed,
 };
 use crate::event::{
     AgentSession, EventFilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
@@ -575,9 +576,7 @@ proptest! {
         let run_started = || {
             let started = RunStarted {
                 stage: RUN_STAGES[0].to_owned(),
-                // The path is read from JSON, because `resolve_folder` needs
-                // a folder that exists.
-                checkout: serde_json::from_value("/a".into()).unwrap(),
+                checkout: resolved_path_of("/a"),
             };
             recorded_of(&u, started.into())
         };
@@ -1211,11 +1210,9 @@ enum ReadModelErrorCase {
 type Prepare = fn(&Path, &Path);
 
 #[test]
-fn a_start_fails_on_each_of_what_stops_it_on_disk() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("fixtures")
-        .join("logs")
-        .join("unreadable-line.jsonl");
+fn a_start_fails_on_an_unreadable_root_log_a_newer_version_and_units_that_cannot_be_listed_on_disk()
+{
+    let fixture = fixture_path("unreadable-line.jsonl");
     let rows: [(&str, Prepare, ReadModelErrorCase); 4] = [
         (
             "the root log holds a line that cannot be read",
@@ -1290,7 +1287,7 @@ fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<Work
 }
 
 #[test]
-fn next_work_unit_number_at_its_boundaries() {
+fn next_work_unit_number_is_one_more_than_the_highest_of_its_repository() {
     let rows = [
         ("no unit", Vec::new(), 1),
         ("a unit 4", keys_of("feed-518cce", [4]), 5),
@@ -1318,7 +1315,8 @@ fn next_work_unit_number_at_its_boundaries() {
 }
 
 #[test]
-fn claim_work_unit_number_takes_the_number_after_the_highest_known_in_work_units_on_disk() {
+fn claim_work_unit_number_takes_the_first_free_number_after_the_highest_known_in_work_units_on_disk()
+ {
     let tmp = TempDir::new().unwrap();
     // Units 1 and 2 are known, and the disk holds no folder of them, so
     // a claim that started at 1 would return unit 1.

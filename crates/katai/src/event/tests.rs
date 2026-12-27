@@ -67,10 +67,14 @@ pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
     FOLDER_PATH_PATTERN.prop_map(|s| checkout_path_of(&s))
 }
 
-/// Draws a resolved path by reading a drawn text as JSON, because
+/// Returns the resolved path `text`. It is read as JSON, because
 /// `resolve_folder` needs a folder that exists.
+pub(crate) fn resolved_path_of(text: &str) -> ResolvedPath {
+    serde_json::from_value(text.into()).unwrap()
+}
+
 pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
-    FOLDER_PATH_PATTERN.prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
+    FOLDER_PATH_PATTERN.prop_map(|s| resolved_path_of(&s))
 }
 
 /// Draws a time from 1970 to the end of the year 9998.
@@ -102,14 +106,18 @@ pub(crate) fn work_unit_of_feed(number: u32) -> WorkUnitKey {
     }
 }
 
+/// Returns the path of the curated log `name` of `fixtures/logs/`.
+pub(crate) fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("logs")
+        .join(name)
+}
+
 /// Copies the curated log `name` of `fixtures/logs/` to `path`, whose
 /// folder exists, and returns its bytes.
 pub(crate) fn copy_fixture(name: &str, path: &Path) -> Vec<u8> {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("fixtures")
-        .join("logs")
-        .join(name);
-    let bytes = std::fs::read(fixture).unwrap();
+    let bytes = std::fs::read(fixture_path(name)).unwrap();
     std::fs::write(path, &bytes).unwrap();
     bytes
 }
@@ -751,10 +759,9 @@ proptest! {
 /// written out by hand, which are the kind's name and the object under
 /// `data`.
 fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
-    // The path and the run's id are read from JSON, because `resolve_folder`
-    // needs a folder that exists, and code takes a run's id only from the
-    // event that started the run.
-    let checkout = serde_json::from_value(Value::from("/Users/a/feed")).unwrap();
+    // The run's id is read from JSON, because code takes a run's id only from
+    // the event that started the run.
+    let checkout = resolved_path_of("/Users/a/feed");
     let run = serde_json::from_value(Value::from(SECOND_ID)).unwrap();
     let stage = "build".to_owned();
     let values = |name: &str| BTreeMap::from([(name.to_owned(), "retry-backoff".to_owned())]);
@@ -936,9 +943,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
                 effort: Some(effort),
                 ..agent.clone()
             }),
-            // The path is read from JSON, because `resolve_folder` needs a
-            // folder that exists.
-            working_folder: Some(serde_json::from_value(Value::from("/Users/a/feed")).unwrap()),
+            working_folder: Some(resolved_path_of("/Users/a/feed")),
             cause: Some(Cause {
                 causation: id(SECOND_ID),
                 correlation: id(THIRD_ID),
@@ -1070,10 +1075,7 @@ fn a_log_of_three_versions_reads_as_the_newest() {
     // The file is written by hand, as three earlier katais would have
     // written it, so it pins the bytes of each old version. A log that the
     // test wrote itself would pin only what the test's own code writes.
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("fixtures")
-        .join("logs")
-        .join("three-versions-of-a-test-kind.jsonl");
+    let path = fixture_path("three-versions-of-a-test-kind.jsonl");
     let text = std::fs::read_to_string(path).unwrap();
     // `tally` is no case of the closed list of kinds, so the test reads the
     // form of each line and calls the upcaster itself, where the read of a

@@ -13,13 +13,14 @@ use crate::checkout::tests::{add_worktree, make_repository, run_git};
 use crate::event::EventFilePath;
 use crate::event::tests::{
     a_recorded, a_resolved_path, an_agent, checkout_path_of, drawn_lifecycle_event,
-    drawn_step_invoked, work_unit_of_feed,
+    drawn_step_invoked, resolved_path_of, work_unit_of_feed,
 };
 use crate::event::{
     Event, FileRef, RecordedCall, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitAcquired,
     WorkUnitReleased, WorkUnitStarted,
 };
 use crate::files::{root_log_path, work_unit_folder};
+use crate::log::tests::origin_at_a_fixed_time;
 use crate::programs::Git;
 #[cfg(unix)]
 use crate::read_model::tests::HALF_A_LINE;
@@ -51,17 +52,6 @@ pub(crate) fn started(rt: &Runtime, data: &Path) -> (Arc<EventStore>, mpsc::Unbo
     let (loaded, _) = load_logs(data).unwrap();
     let _entered = rt.enter();
     start_event_store(loaded, data.to_path_buf())
-}
-
-/// Returns what the caller of an append knows of an event in these tests:
-/// a fixed time, and no session, working folder or cause.
-pub(crate) fn an_origin() -> EventOrigin {
-    EventOrigin {
-        at: "2026-12-08T10:41:07Z".parse().unwrap(),
-        agent: None,
-        working_folder: None,
-        cause: None,
-    }
 }
 
 /// Returns the path of a main checkout whose folder is named `name`.
@@ -268,7 +258,7 @@ proptest! {
         prop_assert!(panics.is_empty(), "{panics:?}");
         // No truncation is pending, so no writer leaves a warning.
         prop_assert!(warnings.is_empty(), "{warnings:?}");
-        let after = rt.block_on(store.append_to_root_log(seen("after"), an_origin()));
+        let after = rt.block_on(store.append_to_root_log(seen("after"), origin_at_a_fixed_time()));
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
 
         // The message of a dropped append to the root log may still wait in
@@ -338,7 +328,7 @@ proptest! {
                 for p in paths {
                     let (store, p) = (Arc::clone(&store), p.clone());
                     set.spawn(async move {
-                        (i, store.find_or_record_repository(&p, an_origin()).await)
+                        (i, store.find_or_record_repository(&p, origin_at_a_fixed_time()).await)
                     });
                 }
             }
@@ -373,7 +363,7 @@ proptest! {
                 let c = checkout_path_of(&path);
                 let looked_up = rt.block_on(store.find_repository(&c)).unwrap();
                 prop_assert_eq!(looked_up.as_ref(), Some(r));
-                let called = rt.block_on(store.find_or_record_repository(&c, an_origin())).unwrap();
+                let called = rt.block_on(store.find_or_record_repository(&c, origin_at_a_fixed_time())).unwrap();
                 prop_assert_eq!(&called, r);
             }
             prop_assert_eq!(line_count(&root_log), lines);
@@ -404,7 +394,7 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     let (store, _panic_notices) = started(&rt, &data);
     let repository_of = |folder: &str| {
         let c = read_checkout(&git, &at(folder)).unwrap().unwrap();
-        rt.block_on(store.find_or_record_repository(&c.main_checkout, an_origin()))
+        rt.block_on(store.find_or_record_repository(&c.main_checkout, origin_at_a_fixed_time()))
             .unwrap()
     };
     fs::create_dir(at("first")).unwrap();
@@ -425,7 +415,7 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     // number 1. The unit of the old one is still on the disk.
     let start_unit = |r: &Repository| {
         let started = rt
-            .block_on(store.start_work_unit(&r.folder_name, an_origin()))
+            .block_on(store.start_work_unit(&r.folder_name, origin_at_a_fixed_time()))
             .unwrap();
         started.meta.work_unit.unwrap()
     };
@@ -455,7 +445,7 @@ fn fail_on_an_existing_path(
     let failed = rt.block_on(store.append_to_work_unit_log(
         u,
         WorkUnitStarted {},
-        an_origin(),
+        origin_at_a_fixed_time(),
         vec![event_file_at_existing_path(data, u, n)],
     ));
     assert!(
@@ -510,7 +500,12 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     let (store, _panic_notices) = started(&rt, data);
     let loaded = fs::read(&path).unwrap();
     let append = || {
-        rt.block_on(store.append_to_work_unit_log(&u, WorkUnitStarted {}, an_origin(), Vec::new()))
+        rt.block_on(store.append_to_work_unit_log(
+            &u,
+            WorkUnitStarted {},
+            origin_at_a_fixed_time(),
+            Vec::new(),
+        ))
     };
 
     // A failed append truncates the log to the synced offset, also where a
@@ -631,7 +626,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let data = tmp.path().join("data");
     let rt = Runtime::new().unwrap();
     let (store, _panic_notices) = started(&rt, &data);
-    rt.block_on(store.append_to_root_log(seen("a"), an_origin()))
+    rt.block_on(store.append_to_root_log(seen("a"), origin_at_a_fixed_time()))
         .unwrap();
     let root_queries = store.root_log().unwrap().queries;
     let answer = |name: &str| {
@@ -647,7 +642,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let mut ran = false;
     without_permissions(&data, || {
         ran = true;
-        let failed = rt.block_on(store.append_to_root_log(seen("b"), an_origin()));
+        let failed = rt.block_on(store.append_to_root_log(seen("b"), origin_at_a_fixed_time()));
         assert!(matches!(failed, Err(AppendError::Read(_))), "{failed:?}");
         // The projection keeps the event that it folded before the read
         // failed.
@@ -655,7 +650,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         // Before its write, the writer waits for the projection, meets the
         // failure, makes the projection read again, and writes nothing
         // where that read fails too.
-        let again = rt.block_on(store.append_to_root_log(seen("c"), an_origin()));
+        let again = rt.block_on(store.append_to_root_log(seen("c"), origin_at_a_fixed_time()));
         assert!(matches!(again, Err(AppendError::Read(_))), "{again:?}");
     });
     // A user whom the rights do not stop, as root in a container, reads the
@@ -666,7 +661,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
 
     // With the rights back, `d` is appended. The projection reads again and
     // folds `b` and `d`.
-    rt.block_on(store.append_to_root_log(seen("d"), an_origin()))
+    rt.block_on(store.append_to_root_log(seen("d"), origin_at_a_fixed_time()))
         .unwrap();
     assert!(answer("a").is_some() && answer("b").is_some() && answer("d").is_some());
     assert!(answer("c").is_none());
@@ -806,7 +801,7 @@ proptest! {
                 for s in &starts {
                     for _ in 0..s.count {
                         let (store, name) = (Arc::clone(&store), s.repository.clone());
-                        set.spawn(async move { store.start_work_unit(&name, an_origin()).await });
+                        set.spawn(async move { store.start_work_unit(&name, origin_at_a_fixed_time()).await });
                     }
                 }
                 set.join_all().await
@@ -852,10 +847,10 @@ proptest! {
             .block_on(async {
                 tokio::select! {
                     biased;
-                    _ = store.start_work_unit(&first.repository, an_origin()) => {}
+                    _ = store.start_work_unit(&first.repository, origin_at_a_fixed_time()) => {}
                     () = std::future::ready(()) => {}
                 }
-                store.start_work_unit(&first.repository, an_origin()).await
+                store.start_work_unit(&first.repository, origin_at_a_fixed_time()).await
             })
             .unwrap();
         // The unit starter serves its mailbox in order, so the awaited start
@@ -872,7 +867,7 @@ proptest! {
             rt.block_on(store.append_to_work_unit_log(
                 u,
                 WorkUnitStarted {},
-                an_origin(),
+                origin_at_a_fixed_time(),
                 Vec::new(),
             ))
             .unwrap();
@@ -902,7 +897,7 @@ proptest! {
                     .block_on(store.append_to_work_unit_log(
                         u,
                         WorkUnitStarted {},
-                        an_origin(),
+                        origin_at_a_fixed_time(),
                         Vec::new(),
                     ));
                 let is_expected = match refused {
@@ -931,7 +926,7 @@ proptest! {
         prop_assert!(panics.is_empty(), "{panics:?}");
         prop_assert!(warnings.is_empty(), "{warnings:?}");
         // A start and a list after the close fail with `Stopped`.
-        let stopped = rt.block_on(store.start_work_unit(&first.repository, an_origin()));
+        let stopped = rt.block_on(store.start_work_unit(&first.repository, origin_at_a_fixed_time()));
         prop_assert!(matches!(stopped, Err(AppendError::Stopped)), "{stopped:?}");
         let unlisted = rt.block_on(store.list_work_units(&first.repository));
         prop_assert!(matches!(unlisted, Err(Stopped)), "{unlisted:?}");
@@ -987,42 +982,42 @@ async fn append_event(store: &EventStore, u: &WorkUnitKey, e: Event) -> Recorded
     let appended = match e {
         Event::RunStarted(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::StepInvoked(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::RunEnded(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::WorkUnitAcquired(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::WorkUnitReleased(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::WorkUnitArchived(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::WorkUnitRestored(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::WorkUnitFinished(k) => {
             store
-                .append_to_work_unit_log(u, k, an_origin(), Vec::new())
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::RepositorySeen(_) | Event::WorkUnitStarted(_) => {
@@ -1091,7 +1086,7 @@ proptest! {
         let mut run_ids = Vec::new();
         let drawn = steps_by_unit.into_iter().zip(unit_changes);
         for (name, (steps, changes)) in LISTED_REPOSITORIES.into_iter().zip(drawn) {
-            let first = rt.block_on(store.start_work_unit(name, an_origin())).unwrap();
+            let first = rt.block_on(store.start_work_unit(name, origin_at_a_fixed_time())).unwrap();
             let u = first.meta.work_unit.unwrap();
             let mut summary = WorkUnitSummary {
                 holder: None,
@@ -1368,7 +1363,10 @@ async fn append_step_with_artifacts(
         brief_status: None,
         lessons_status: None,
     };
-    let origin = EventOrigin { at, ..an_origin() };
+    let origin = EventOrigin {
+        at,
+        ..origin_at_a_fixed_time()
+    };
     let recorded = store
         .append_to_work_unit_log(u, step, origin, files)
         .await
@@ -1458,7 +1456,7 @@ proptest! {
 
         // A new unit gets the drawn runs, of which some end, and holds them.
         let first = rt
-            .block_on(store.start_work_unit("feed-518cce", an_origin()))
+            .block_on(store.start_work_unit("feed-518cce", origin_at_a_fixed_time()))
             .unwrap();
         let u = first.meta.work_unit.clone().unwrap();
         let folder = work_unit_folder(data, &u);
@@ -1487,9 +1485,7 @@ proptest! {
         let runs = ["plan", "build"].map(|stage| {
             let start = RunStarted {
                 stage: stage.to_owned(),
-                // The path is read from JSON, because `resolve_folder` needs
-                // a folder that exists.
-                checkout: serde_json::from_value("/src/a".into()).unwrap(),
+                checkout: resolved_path_of("/src/a"),
             };
             let started = rt.block_on(append_event(&store, &u, start.into()));
             RunId::started_by(&started).expect("the event starts a run")
@@ -1506,7 +1502,7 @@ proptest! {
         // artifacts.
         let mut copies = NamedCopies::default();
         let mut leftovers = BTreeSet::new();
-        let mut at = an_origin().at;
+        let mut at = origin_at_a_fixed_time().at;
         for s in &steps {
             // Where the step says so, the server restarts first, which
             // leaves the unit as it was.
@@ -1561,8 +1557,9 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     let (failed, tasks) = rt.block_on(async {
         // The start is polled once. It copies the keys of the units that the
         // server knows, and its blocking call waits behind the held thread.
-        let mut start =
-            std::pin::pin!(store.serve_work_unit_start("feed-518cce".to_owned(), an_origin()));
+        let mut start = std::pin::pin!(
+            store.serve_work_unit_start("feed-518cce".to_owned(), origin_at_a_fixed_time())
+        );
         tokio::select! {
             biased;
             r = &mut start => unreachable!("the start ended behind the held thread: {r:?}"),
@@ -1588,7 +1585,8 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     // waited in its mailbox at the close. It fails with `Stopped` before it
     // claims a folder, so a read of the data folder reports unit 1 alone as
     // a folder without a unit.
-    let after = rt.block_on(store.serve_work_unit_start("feed-518cce".to_owned(), an_origin()));
+    let after = rt
+        .block_on(store.serve_work_unit_start("feed-518cce".to_owned(), origin_at_a_fixed_time()));
     assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
     let (_, report) = load_logs(data).unwrap();
     assert_eq!(report.folders_without_work_unit, vec![work_unit_of_feed(1)]);

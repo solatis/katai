@@ -4,13 +4,14 @@
 
 use super::*;
 use crate::adapter::Capability;
-use crate::event::tests::checkout_path_of;
+use crate::event::tests::{checkout_path_of, resolved_path_of};
 use crate::event::{
     BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitFinished,
 };
 use crate::event_store::messages::join_all_tasks;
-use crate::event_store::tests::{an_origin, started};
+use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
+use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::CASES_ON_DISK;
 use crate::stage_settings::{LayeredSettings, SettingDefinition};
 use crate::steps::format::format_unreadable_run;
@@ -99,12 +100,6 @@ fn repo_state(work_items: &[&str]) -> RepoState {
         selection: None,
         settings: LayeredSettings::default(),
     }
-}
-
-/// Returns the resolved path `text`. It is read as JSON, because
-/// `resolve_folder` needs a folder that exists.
-fn resolved_path_of(text: &str) -> ResolvedPath {
-    serde_json::from_value(text.into()).unwrap()
 }
 
 const CHECKOUT: &str = "/src/a-worktree";
@@ -355,7 +350,7 @@ async fn append_changed_step(
     let unit = store.find_work_unit(u).await.unwrap();
     let step = unit.runs.last().unwrap().current_step.clone().unwrap();
     store
-        .append_to_work_unit_log(u, change(step), an_origin(), Vec::new())
+        .append_to_work_unit_log(u, change(step), origin_at_a_fixed_time(), Vec::new())
         .await
         .unwrap();
 }
@@ -482,14 +477,14 @@ fn read_models_of(
 /// Makes a unit without a run in `repository` that `session` holds.
 async fn make_posted_unit(store: &EventStore, repository: &str, session: &str) -> WorkUnitKey {
     let c = checkout_path_of(&format!("/src/{repository}"));
-    let (u, _) = start_work_unit_in_repository(store, &c, &an_origin())
+    let (u, _) = start_work_unit_in_repository(store, &c, &origin_at_a_fixed_time())
         .await
         .unwrap();
     let acquired = WorkUnitAcquired {
         holder: session_of(session).key(),
     };
     store
-        .append_to_work_unit_log(&u, acquired, an_origin(), Vec::new())
+        .append_to_work_unit_log(&u, acquired, origin_at_a_fixed_time(), Vec::new())
         .await
         .unwrap();
     u
@@ -820,7 +815,7 @@ async fn make_waiting_units(store: &Arc<EventStore>) {
         .append_to_work_unit_log(
             &key_of("feed", 2),
             WorkUnitFinished {},
-            an_origin(),
+            origin_at_a_fixed_time(),
             Vec::new(),
         )
         .await
@@ -856,7 +851,7 @@ async fn make_units_without_a_step(store: &Arc<EventStore>) {
         checkout: resolved_path_of(CHECKOUT),
     };
     store
-        .append_to_work_unit_log(&u, run_started, an_origin(), Vec::new())
+        .append_to_work_unit_log(&u, run_started, origin_at_a_fixed_time(), Vec::new())
         .await
         .unwrap();
 
@@ -873,7 +868,12 @@ async fn make_units_without_a_step(store: &Arc<EventStore>) {
     append_changed_step(store, &key_of("feed", 8), to_a_step_of_no_stage).await;
     let u = key_of("feed", 8);
     store
-        .append_to_work_unit_log(&u, WorkUnitFinished {}, an_origin(), Vec::new())
+        .append_to_work_unit_log(
+            &u,
+            WorkUnitFinished {},
+            origin_at_a_fixed_time(),
+            Vec::new(),
+        )
         .await
         .unwrap();
     start(DrawnStage::Test, "s9", None).await;
@@ -1607,8 +1607,12 @@ fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_d
         rt.block_on(DrawnStage::Test.start(&store, "feed", session, None))
             .unwrap();
     }
-    let archived =
-        store.append_to_work_unit_log(&units[1], WorkUnitArchived {}, an_origin(), Vec::new());
+    let archived = store.append_to_work_unit_log(
+        &units[1],
+        WorkUnitArchived {},
+        origin_at_a_fixed_time(),
+        Vec::new(),
+    );
     rt.block_on(archived).unwrap();
     let before = files_below(data);
 

@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::event::EventId;
-use crate::event::tests::{WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_items};
+use crate::event::tests::{
+    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_items, resolved_path_of,
+};
 use crate::read_model::{Run, TimedStatus, WorkUnitLifecycleState};
 use jiff::Timestamp;
 use proptest::prelude::*;
@@ -61,15 +63,14 @@ fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemState {
     }
 }
 
-/// Returns a run of `stage` that has not ended. Its id and its checkout are
-/// read as JSON, because only the event of a start gives an id, and
-/// `resolve_folder` needs a folder that exists.
+/// Returns a run of `stage` that has not ended. Its id is read as JSON,
+/// because only the event of a start gives an id.
 fn unfinished_run(stage: WorkflowStage) -> Run {
     let id = serde_json::to_value(EventId::at(Timestamp::UNIX_EPOCH)).unwrap();
     Run {
         id: serde_json::from_value(id).unwrap(),
         stage: stage.word().to_owned(),
-        checkout: serde_json::from_value("/feed".into()).unwrap(),
+        checkout: resolved_path_of("/feed"),
         current_step: None,
         ended: false,
     }
