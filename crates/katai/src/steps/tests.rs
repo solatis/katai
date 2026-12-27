@@ -64,8 +64,8 @@ fn step() -> impl Strategy<Value = TestStep> {
 }
 
 /// Returns the steps of the test stage whose definition has texts, as
-/// `StepTexts::Built`. A run of the test stage can be at each of them and at no
-/// other step.
+/// `StepTexts::Built`. Calls bring a run to each of them and to no other step,
+/// and no test puts a run of the test stage at another one.
 fn built_steps() -> Vec<TestStep> {
     TestStage::STEPS
         .iter()
