@@ -1243,6 +1243,9 @@ struct WalkedRun<'a> {
     data: &'a Path,
     store: Arc<EventStore>,
     work_items: &'a [&'a str],
+    /// Whether the unit has a seeded brief before the walk, so that it waits for
+    /// a stage and `Report` leads to `Handover`.
+    is_seeded: bool,
     /// Whether the repository gives the order of the milestones.
     has_order: bool,
     /// The text that the session read last.
@@ -1306,10 +1309,11 @@ impl WalkedRun<'_> {
         self.text = self.call(c).unwrap();
         let new_lines = &log_lines(self.data, &u)[lines..];
         check_origin(new_lines, "x")?;
-        // `Report` also finishes the unit and ends the run.
+        // `Report` also finishes the unit and ends the run, where the unit waits
+        // for no stage.
         let expected = match (is_repeat, c.target.as_str()) {
             (true, _) => 0,
-            (false, "report") => 3,
+            (false, "report") if !self.is_seeded => 3,
             (false, _) => 1,
         };
         prop_assert_eq!(new_lines.len(), expected);
@@ -1364,12 +1368,15 @@ impl WalkedRun<'_> {
     /// Sends calls of the run's step that disagree with the call that led there,
     /// one with another work item and one without each option that the call can
     /// leave out. Each is refused with the commands of the run. Nothing is sent
-    /// after a `start`, which is no call of the step, and nothing at `Report`,
-    /// where the unit is finished and refuses with another text.
+    /// after a `start`, which is no call of the step, at `Handover`, which takes
+    /// no option, and at a `Report` that finished the unit, which refuses with
+    /// another text.
     fn check_disagreeing_calls(&self) -> Result<(), TestCaseError> {
         let recorded = self.recorded_step();
-        if ["start", "report"].contains(&recorded.call.target.as_str()) {
-            return Ok(());
+        match recorded.call.target.as_str() {
+            "start" | "handover" => return Ok(()),
+            "report" if !self.is_seeded => return Ok(()),
+            _ => {}
         }
         let mut other_work_item = recorded.call.clone();
         other_work_item
@@ -1402,6 +1409,50 @@ impl WalkedRun<'_> {
         }
         Ok(())
     }
+
+    /// Checks the end of a walk in a seeded unit, which is at `Handover`.
+    fn check_handed_over(&self) -> Result<(), TestCaseError> {
+        prop_assert_eq!(&self.step, "handover");
+        // The unit waited for the plan until `Report` gave it its statuses, and
+        // waits for the build since then.
+        let start = "`katai step build start --work-unit 1`";
+        prop_assert!(self.text.contains(start), "{}", self.text);
+        prop_assert!(!self.text.contains("`plan`"), "{}", self.text);
+
+        // The call run again prints the same text and writes nothing.
+        let before = files_below(self.data);
+        let handover = self.recorded_step().call;
+        prop_assert_eq!(&self.call(&handover).unwrap(), &self.text);
+        prop_assert_eq!(files_below(self.data), before);
+
+        // The run stays unfinished until the next stage starts.
+        let u = key_of("feed", 1);
+        let unit = self.rt.block_on(self.store.find_work_unit(&u)).unwrap();
+        prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
+        prop_assert_eq!(unit.unfinished_runs().count(), 1);
+        self.check_statuses(&unit, WorkItemStatus::Approved, None)
+    }
+
+    /// Checks that `unit` has a planned brief, each work item of the walk with
+    /// the status `status`, and `lessons` as the status of its lessons.
+    fn check_statuses(
+        &self,
+        unit: &WorkUnit,
+        status: WorkItemStatus,
+        lessons: Option<LessonsStatus>,
+    ) -> Result<(), TestCaseError> {
+        let unit = unit.summary();
+        let actual: Vec<_> = unit
+            .work_items
+            .iter()
+            .map(|w| (w.slug.as_str(), w.status))
+            .collect();
+        let expected: Vec<_> = self.work_items.iter().map(|w| (*w, Some(status))).collect();
+        prop_assert_eq!(actual, expected);
+        prop_assert_eq!(unit.brief_status, Some(BriefStatus::Planned));
+        prop_assert_eq!(unit.lessons_status, lessons);
+        Ok(())
+    }
 }
 
 proptest! {
@@ -1410,13 +1461,15 @@ proptest! {
     #[test]
     fn a_run_goes_on_by_its_printed_commands_and_repeats_a_lost_answer_on_disk(
         work_item_count in 1..=3usize,
+        is_seeded in any::<bool>(),
         has_order in any::<bool>(),
         turns in prop::collection::vec(drawn_turn(), 0..=10),
         cut_line_count in 0..=2usize,
     ) {
         // The session reads each command from the text that it got last. The
-        // drawn turns go anywhere, and the turns after them lead to `Report`,
-        // the last step.
+        // drawn turns go anywhere, and the turns after them lead to the last
+        // step. That is `Handover` in a seeded unit, which waits for a stage, and
+        // else `Report`.
         let work_items = &["a", "b", "c"][..work_item_count];
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
@@ -1426,11 +1479,15 @@ proptest! {
         // A start makes the unit, and the walk starts again in it, because the
         // calls of the walk name the unit.
         rt.block_on(DrawnStage::Test.start(&store, "feed", "x", None)).unwrap();
+        if is_seeded {
+            rt.block_on(give_statuses(&store, &key_of("feed", 1), GivenStatuses::Brief));
+        }
         let mut run = WalkedRun {
             rt: &rt,
             data,
             store,
             work_items,
+            is_seeded,
             has_order,
             text: String::new(),
             step: "list".to_owned(),
@@ -1445,8 +1502,9 @@ proptest! {
         prop_assert_eq!(&run.call(&list).unwrap(), &run.text);
         prop_assert_eq!(files_below(data), before);
 
-        // Each work item takes at most five turns on the way to `Report`.
-        for i in 0..=turns.len() + 5 * work_item_count {
+        // Each work item takes at most five turns on the way to `Report`, and one
+        // more turn leads to `Handover`.
+        for i in 0..=turns.len() + 5 * work_item_count + 1 {
             // Each turn picks a printed command. After the drawn turns that is the
             // last one at `Reply`, where the owner approves, and the first one at
             // every other step.
@@ -1504,6 +1562,12 @@ proptest! {
             run.check_disagreeing_calls()?;
         }
 
+        if is_seeded {
+            run.check_handed_over()?;
+            rt.block_on(join_all_tasks(run.store.close()));
+            return Ok(());
+        }
+
         // The server is stopped, and the drawn number of lines is cut off the
         // log, as a crash after the step or after the finish leaves it.
         prop_assert_eq!(&run.step, "report");
@@ -1530,12 +1594,7 @@ proptest! {
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::Finished);
         prop_assert_eq!(unit.unfinished_runs().count(), 0);
         // At `Report` the unit has every status of finished work.
-        let unit = unit.summary();
-        let merged: Vec<_> = unit.work_items.iter().map(|w| (w.slug.as_str(), w.status)).collect();
-        let expected: Vec<_> = work_items.iter().map(|w| (*w, Some(WorkItemStatus::Merged))).collect();
-        prop_assert_eq!(merged, expected);
-        prop_assert_eq!(unit.brief_status, Some(BriefStatus::Planned));
-        prop_assert_eq!(unit.lessons_status, Some(LessonsStatus::Recorded));
+        run.check_statuses(&unit, WorkItemStatus::Merged, Some(LessonsStatus::Recorded))?;
 
         // Every other call gets the text on the finished unit.
         let before = files_below(data);

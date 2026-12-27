@@ -1,11 +1,12 @@
 //! The test stage: a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start`, two
-//! transitions to one step that a value of their commands tells apart, a
-//! text that a capability adds, a step that asks for a setting that is
-//! missing, and `Inspect`, a step that is not built. It also refuses a run
-//! for a unit that has no work item, and its last step gives the unit every
-//! status of finished work.
+//! transitions to one step that a value of their commands tells apart, a step
+//! that asks for a setting that is missing, and `Inspect`, a step that is not
+//! built. A transition to the next stage leads to the shared step `handover`,
+//! which has one more text for a session with the capability `Handover`. The
+//! stage also refuses a run for a unit that has no work item. Where the unit waits for no stage, `Report` is the
+//! last step and gives the unit every status of finished work.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
 //! It is part of the binary and not of the tests, because the server,
@@ -17,9 +18,8 @@ use super::{
     CallTarget, CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration, Parameter,
     PerWorkItem, Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey, StateScope,
     StepDefinition, StepTexts, StepTransition, WorkUnitUpdate, format_current_stage,
-    format_missing_setting, render_text, step_named,
+    format_missing_setting, handover_definition, render_text, step_named,
 };
-use crate::adapter::Capability;
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::read_model::WorkUnit;
 use crate::stage_settings::{
@@ -88,9 +88,9 @@ const STATE_KEYS: &[&UntypedKey<StateScope>] = &[
 ];
 
 // The templates of the stage's texts. Most are named for their step, as
-// `AskTemplate` for `Ask`. `HandoverTemplate` gives a second text, which
-// `Preview` and `Show` add to their own, and `NoWorkItemTemplate` gives the
-// text of the stage's refusal.
+// `AskTemplate` for `Ask`. `TestFrameTemplate` gives the stage's part of the
+// frame, and `NoWorkItemTemplate` the text of its refusal. The step `Handover`
+// has none here, because every stage shares its texts.
 
 /// The test stage's own part of the frame, the introduction to a run.
 #[derive(Template)]
@@ -129,10 +129,6 @@ pub struct ShowTemplate<'a> {
 }
 
 #[derive(Template)]
-#[template(path = "test/steps/handover.md")]
-pub struct HandoverTemplate;
-
-#[derive(Template)]
 #[template(path = "test/steps/reply.md")]
 pub struct ReplyTemplate<'a> {
     pub work_item: &'a Slug,
@@ -157,6 +153,7 @@ pub enum TestStep {
     Show,
     Reply,
     Report,
+    Handover,
 }
 
 // The options that each step accepts. A stage declares each list as a
@@ -329,6 +326,14 @@ fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
     Some(state)
 }
 
+/// Returns the values of the transition to the next stage, which are empty, or
+/// `None` where the unit waits for no stage.
+fn next_stage_values(cx: &Context<TestStage>) -> Option<RunState> {
+    cx.work_unit
+        .and_then(|u| u.current_stage)
+        .map(|_| RunState::default())
+}
+
 /// Says whether the run's work item has no choice yet. Each transition that
 /// leads to `Ask` passes a work item, so a run without one does not reach
 /// this guard.
@@ -415,17 +420,6 @@ fn ask_definition() -> StepDefinition<TestStage> {
         ],
         guard: Some(lacks_choice),
     }
-}
-
-/// Returns the texts of a step that shows the owner the work: `text`, and
-/// after it the text on the handover where the session can be handed over
-/// to a fresh one.
-fn texts_with_handover(text: String, cx: &Context<TestStage>) -> Vec<String> {
-    let mut texts = vec![text];
-    if cx.capabilities.contains(&Capability::Handover) {
-        texts.push(render_text(&HandoverTemplate));
-    }
-    texts
 }
 
 /// The shared rules of a step that asks the owner, or that shows something
@@ -563,9 +557,13 @@ fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
     }
 }
 
-/// Returns the work items of the unit `u`, each with the status `merged`. Where
+/// Returns the work items of the unit `u`, each with the status `status`. Where
 /// `u` has none yet, they are those that the stage read from the repository.
-fn merged_work_items(u: &WorkUnit, repo_state: &RepoState) -> WorkItems {
+fn work_items_with_status(
+    u: &WorkUnit,
+    repo_state: &RepoState,
+    status: WorkItemStatus,
+) -> WorkItems {
     let mut work_items = u.summary().work_items;
     if work_items.is_empty() {
         work_items = repo_state
@@ -579,7 +577,7 @@ fn merged_work_items(u: &WorkUnit, repo_state: &RepoState) -> WorkItems {
             .collect();
     }
     for w in &mut work_items {
-        w.status = Some(WorkItemStatus::Merged);
+        w.status = Some(status);
     }
     // The caller that records a step of this stage gives each slug of
     // `repo_state` once.
@@ -602,6 +600,7 @@ impl StageDefinition for TestStage {
         TestStep::Show,
         TestStep::Reply,
         TestStep::Report,
+        TestStep::Handover,
     ];
 
     const STARTS_WORK_UNIT: bool = true;
@@ -619,6 +618,8 @@ impl StageDefinition for TestStage {
         JUDGE_MODEL.untyped_key(),
         MILESTONE_ORDER.untyped_key(),
     ];
+
+    const HANDOVER_STEP: Option<TestStep> = Some(TestStep::Handover);
 
     fn step_definition(s: TestStep) -> StepDefinition<Self> {
         match s {
@@ -657,10 +658,9 @@ impl StageDefinition for TestStage {
                 "Show a preview",
                 WORK_ITEM_AND_APPROVED_PARAMS,
                 |cx| {
-                    let text = render_text(&PreviewTemplate {
+                    vec![render_text(&PreviewTemplate {
                         work_item: work_item(cx),
-                    });
-                    texts_with_handover(text, cx)
+                    })]
                 },
                 ASKING_RULES,
                 vec![StepTransition {
@@ -675,10 +675,9 @@ impl StageDefinition for TestStage {
                 "Show the work",
                 WORK_ITEM_AND_APPROVED_PARAMS,
                 |cx| {
-                    let text = render_text(&ShowTemplate {
+                    vec![render_text(&ShowTemplate {
                         work_item: work_item(cx),
-                    });
-                    texts_with_handover(text, cx)
+                    })]
                 },
                 ASKING_RULES,
                 vec![StepTransition {
@@ -695,8 +694,14 @@ impl StageDefinition for TestStage {
                 WORK_ITEM_AND_APPROVED_PARAMS,
                 |_| vec![render_text(&ReportTemplate)],
                 &[SharedRules::OwnerMessage],
-                Vec::new(),
+                vec![StepTransition {
+                    label: "the unit waits for another stage",
+                    to: Destination::NextStage,
+                    options: &[],
+                    values: next_stage_values,
+                }],
             ),
+            TestStep::Handover => handover_definition(),
         }
     }
 
@@ -749,13 +754,27 @@ impl StageDefinition for TestStage {
         state
     }
 
-    /// Gives the unit every status of finished work at `Report`. No step of a
-    /// real stage earns all of them. This one does, so that a run of the test
-    /// stage alone reaches a finished unit.
+    /// Gives the unit statuses at `Report`. A unit that waits for no stage gets
+    /// every status of finished work, so that a run of the test stage alone
+    /// reaches a finished unit. No step of a real stage earns all of them. A
+    /// unit that waits for a stage gets a planned brief and approved work items,
+    /// as the last step of a real stage earns a status before it hands the unit
+    /// over.
     fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context<Self>) -> WorkUnitUpdate {
+        let work_items = |status| Some(work_items_with_status(u, cx.repo_state, status));
         match s {
+            // With these statuses, a unit whose brief was only seeded waits for
+            // the build after `Report` and not for the plan. So `handover` shows
+            // whether it names the stage of the unit as `Report` left it. The
+            // lessons get no status, because a unit with recorded lessons can
+            // wait for the merge.
+            TestStep::Report if next_stage_values(cx).is_some() => WorkUnitUpdate {
+                work_items: work_items(WorkItemStatus::Approved),
+                brief_status: Some(BriefStatus::Planned),
+                lessons_status: None,
+            },
             TestStep::Report => WorkUnitUpdate {
-                work_items: Some(merged_work_items(u, cx.repo_state)),
+                work_items: work_items(WorkItemStatus::Merged),
                 brief_status: Some(BriefStatus::Planned),
                 lessons_status: Some(LessonsStatus::Recorded),
             },

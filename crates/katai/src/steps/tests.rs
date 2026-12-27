@@ -11,19 +11,19 @@ use proptest::prelude::*;
 
 use super::format::{FrameValues, format_call_error, format_refusal, format_step};
 use super::test_stage::{
-    APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
-    NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
-    START_AT, ShowTemplate, TestStage, TestStep, WORK_ITEM, WorkTemplate,
+    APPROVED, AskTemplate, CHOICE, CHOICES, Choice, LAST_SHOWN, ListTemplate, NoWorkItemTemplate,
+    PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION, START_AT, ShowTemplate,
+    TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
     AcceptedCall, AskingRulesTemplate, CallError, CallKind, CallNotOfferedTemplate, CallTarget,
-    CommaFree, Context, ContextWorkUnit, CurrentStep, Destination, FilledBy, Need, NextCommand,
-    NextCommandOption, OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter,
-    PerWorkItem, RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey,
-    StateScope, StepContent, StepDefinition, StepNotBuiltTemplate, StepTexts, StepTransition,
-    answer_call, commands_to_itself, format_missing_setting, handover_definition,
-    parse_call_options, parse_run_state, parse_target, render_text, run_state_for_call,
-    step_content,
+    CommaFree, Context, ContextWorkUnit, CurrentStep, Destination, FilledBy,
+    HandoverFreshSessionTemplate, HandoverTemplate, Need, NextCommand, NextCommandOption,
+    OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem,
+    RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey, StateScope,
+    StepContent, StepDefinition, StepNotBuiltTemplate, StepTexts, StepTransition, answer_call,
+    commands_to_itself, format_missing_setting, handover_definition, parse_call_options,
+    parse_run_state, parse_target, render_text, run_state_for_call, step_content,
 };
 use crate::adapter::Capability;
 use crate::event::RecordedCall;
@@ -36,6 +36,7 @@ use crate::stage_settings::{
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
+use crate::workflow::WorkflowStage;
 use crate::{Cli, Command, SettingsCommand};
 
 mod stage_templates;
@@ -372,20 +373,23 @@ fn expected_reply_commands(
 /// session.
 /// The function works the content out from what a test gave the run: the
 /// work items and the selection of `repo`, the work item, the choices and the
-/// steps shown last of `run`, whether the session can be handed over, and
-/// whether a scope gives the order of the milestones. It reads no transition,
-/// guard or destination of the stage's definition and no run state, so that a
-/// mistake in one of them, or in a lookup of the run state, shows as a
-/// difference to `step_content`.
+/// steps shown last of `run`, the number of the unit and the stage that it waits
+/// for in `work_unit`, whether the session can be handed over, and whether a
+/// scope gives the order of the milestones. It reads no transition, guard or
+/// destination of the stage's definition and no run state, so that a mistake in
+/// one of them, or in a lookup of the run state, shows as a difference to
+/// `step_content`.
 /// The texts come from the templates themselves, so a comparison shows that a
 /// step uses its own template with the right values, and not how the text is
 /// worded.
-/// Panics for `Inspect`, which is not built, and for another step than `List`
-/// and `Report` where `run` has no work item.
+/// Panics for `Inspect`, which is not built, for a step that names the work item
+/// where `run` has none, and for `Handover` where `work_unit` lacks the unit or
+/// its stage.
 fn expected_content(
     at: TestStep,
     repo: &RepoState,
     run: &GivenRun,
+    work_unit: Option<ContextWorkUnit>,
     has_handover: bool,
     has_milestone_order: bool,
 ) -> StepContent<TestStage> {
@@ -399,12 +403,7 @@ fn expected_content(
         let reply = CallTarget::Step(TestStep::Reply);
         vec![command("the owner answered", reply, vec![of_work_item])]
     };
-    // A step that shows the owner the work has the text on the handover below
-    // its own, where the session can be handed over to a fresh one.
-    let shown_texts = |own: String| {
-        let handover = has_handover.then(|| render_text(&HandoverTemplate));
-        with_asking_rules(std::iter::once(own).chain(handover).collect())
-    };
+    let current_stage = work_unit.and_then(|u| u.current_stage);
     let (title, texts, next_commands) = match at {
         TestStep::List => {
             let work_items = &repo.work_items;
@@ -441,12 +440,12 @@ fn expected_content(
         TestStep::Preview => {
             let work_item = work_item();
             let text = render_text(&PreviewTemplate { work_item });
-            ("Show a preview", shown_texts(text), to_reply())
+            ("Show a preview", with_asking_rules(vec![text]), to_reply())
         }
         TestStep::Show => {
             let work_item = work_item();
             let text = render_text(&ShowTemplate { work_item });
-            ("Show the work", shown_texts(text), to_reply())
+            ("Show the work", with_asking_rules(vec![text]), to_reply())
         }
         TestStep::Reply => {
             let work_item = work_item();
@@ -461,7 +460,35 @@ fn expected_content(
                 render_text(&ReportTemplate),
                 render_text(&OwnerMessageRulesTemplate),
             ];
-            ("Post the report", texts, Vec::new())
+            // The way to the next stage is there only where one exists.
+            let to_next_stage = current_stage.map(|_| {
+                command(
+                    "the unit waits for another stage",
+                    CallTarget::Step(TestStep::Handover),
+                    Vec::new(),
+                )
+            });
+            (
+                "Post the report",
+                texts,
+                to_next_stage.into_iter().collect(),
+            )
+        }
+        TestStep::Handover => {
+            let every_session = render_text(&HandoverTemplate {
+                current_stage: current_stage
+                    .expect("a unit at `Handover` waits for a stage")
+                    .word(),
+                work_unit_number: work_unit.expect("a run at `Handover` has a unit").number,
+            });
+            // The text on a fresh session stands below the one for every session.
+            let fresh_session = has_handover.then(|| render_text(&HandoverFreshSessionTemplate));
+            let texts = std::iter::once(every_session).chain(fresh_session);
+            (
+                "Hand the unit over to the next stage",
+                texts.collect(),
+                Vec::new(),
+            )
         }
     };
     StepContent {
@@ -653,7 +680,10 @@ proptest! {
         named in step(),
         selection in proptest::option::of(drawn_selection()),
         earlier_selection in proptest::option::of(drawn_selection()),
-        work_unit_number in proptest::option::of(any::<u32>()),
+        number in any::<u32>(),
+        has_work_unit in any::<bool>(),
+        stage in proptest::sample::select(WorkflowStage::ALL),
+        waits_for_stage in any::<bool>(),
         has_handover in any::<bool>(),
         has_milestone_order in any::<bool>(),
     ) {
@@ -696,10 +726,19 @@ proptest! {
             LayeredSettings::default()
         };
         let repo = RepoState { work_items, selection, settings };
-        // A handover adds a text above the commands of `Preview` and `Show`.
+        // A session that can be handed over gets a second text at `Handover`.
         let capabilities: BTreeSet<Capability> =
             has_handover.then_some(Capability::Handover).into_iter().collect();
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, work_unit: None };
+        // `Handover` panics without a unit that waits for a stage, so a run there
+        // always has both. At every other step each can be absent, and `Report`
+        // offers its command only where both are there.
+        let is_at_handover = at == TestStep::Handover;
+        let work_unit = (has_work_unit || is_at_handover).then_some(ContextWorkUnit {
+            number,
+            current_stage: (waits_for_stage || is_at_handover).then_some(stage),
+        });
+        let work_unit_number = work_unit.map(|u| u.number);
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, work_unit };
         let content = step_content(at, &cx);
 
         // The content equals the one that `expected_content` works out from
@@ -710,7 +749,7 @@ proptest! {
         // of another work item shows here.
         prop_assert_eq!(
             &content,
-            &expected_content(at, &repo, &given, has_handover, has_milestone_order)
+            &expected_content(at, &repo, &given, work_unit, has_handover, has_milestone_order)
         );
 
         let next_commands = &content.next_commands;
@@ -720,10 +759,11 @@ proptest! {
         // and does not parse it.
         let work_item = current.get(&repo.work_items).as_str();
         let at_name = TestStage::step_definition(at).name;
-        let last_call = if at == TestStep::List {
-            recorded_call("start", &[])
-        } else {
-            recorded_call(at_name, &[("work-item", work_item), ("approved", work_item)])
+        let last_call = match at {
+            TestStep::List => recorded_call("start", &[]),
+            // The command to `Handover` has no option.
+            TestStep::Handover => recorded_call(at_name, &[]),
+            _ => recorded_call(at_name, &[("work-item", work_item), ("approved", work_item)]),
         };
         let current_step = CurrentStep {
             step: at,
@@ -732,10 +772,16 @@ proptest! {
             commands_to_itself: &commands_to_itself(at, next_commands),
         };
 
-        // The step is printed. `Report` offers no command, and its text has no
-        // heading "Next": it ends after the last of its texts, and after its
+        // The step is printed. `Handover` offers no command, and neither does
+        // `Report` where the unit waits for no stage. The text of such a step has
+        // no heading "Next": it ends after the last of its texts, and after its
         // title where the step is printed without them.
         let printed = format_step(&content, work_unit_number, None);
+        // A session copies the command at the end of `Handover` as it stands.
+        if is_at_handover {
+            let start = format!("`katai step {} start --work-unit {number}`", stage.word());
+            prop_assert!(printed.contains(&start), "{}", printed);
+        }
         prop_assert_eq!(next_section(&printed).is_some(), !next_commands.is_empty());
         if next_commands.is_empty() {
             let title = format!("# test: {}\n", content.title);
@@ -840,21 +886,27 @@ proptest! {
         let fresh = Context::<TestStage> { state: &call, ..cx };
         prop_assert_eq!(&answer_call(None, CallTarget::Start, &call, &fresh), &started);
         // Where the stage read no work item, the `start` is refused with the
-        // stage's reason alone and no command. The unit waits for no stage
-        // here, so the refusal has no second paragraph that names one.
+        // stage's reason alone and no command. The call has no unit here, so
+        // the refusal has no second paragraph that names a stage.
         let no_work_items = repo_state(&[], None);
-        let without_work_items = Context::<TestStage> { repo_state: &no_work_items, ..fresh };
+        let without_work_items =
+            Context::<TestStage> { repo_state: &no_work_items, work_unit: None, ..fresh };
         prop_assert_eq!(
             answer_call(None, CallTarget::Start, &call, &without_work_items),
             Err(Refusal { text: render_text(&NoWorkItemTemplate), next_commands: Vec::new() })
         );
 
         // The drawn step is called with no option. Each command that leads to
-        // a step carries the work item, so the call matches none.
-        let expected = if named == at && at == TestStep::List {
+        // a step carries the work item, except the one from `Report` to
+        // `Handover`, so the call matches no other.
+        let next_stage = next_commands.iter().find(|c| c.target == CallTarget::Step(TestStep::Handover));
+        let expected = if named == at && (at == TestStep::List || is_at_handover) {
             // `List` is answered again by way of `Repeat` where the run is at
-            // it, because the last call is then a `start` without options.
+            // it, because the last call is then a `start` without options. At
+            // `Handover` the call is the last one again.
             Ok(AcceptedCall { step: at, call_kind: CallKind::Repeat })
+        } else if let Some(c) = next_stage.filter(|_| named == TestStep::Handover) {
+            Ok(AcceptedCall { step: named, call_kind: CallKind::Transition { label: c.label } })
         } else {
             // Any other call is refused with the commands that the run's step
             // itself prints, also one of the run's own step.
@@ -1132,20 +1184,32 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
 
 // The text that a session reads
 
+/// Returns the unit `number`, which waits for a stage. Every step of the test
+/// stage can be printed in it, also `Handover`.
+fn waiting_work_unit(number: u32) -> ContextWorkUnit {
+    ContextWorkUnit {
+        number,
+        current_stage: Some(WorkflowStage::Build),
+    }
+}
+
 proptest! {
     #[test]
     fn the_frame_stands_above_the_title_in_its_order(
         s in built_step(),
-        work_unit_number in proptest::option::of(any::<u32>()),
+        number in any::<u32>(),
+        prints_work_unit in any::<bool>(),
         // No text of the stages has a word of this form.
         checkout in "/zq[0-9]{6}",
         repository_full_name in "zq[0-9]{6}/zq[0-9]{6}",
     ) {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
-        // With the handover, `Preview` and `Show` have two texts of their own.
-        let handover: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &handover, work_unit: None };
+        // With the capability, `Handover` has two texts of its own.
+        let capabilities: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
+        let work_unit = Some(waiting_work_unit(number));
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, work_unit };
+        let work_unit_number = prints_work_unit.then_some(number);
         let content = step_content(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
@@ -1169,9 +1233,13 @@ proptest! {
         parts.extend([TestStage::frame(), title.clone()]);
         parts.extend(content.texts.iter().cloned());
         prop_assert_eq!(first_out_of_order(&framed, &parts), None, "{}", framed);
-        // Only the part on the unit and the commands name `--work-unit`, and
-        // both do so only where there is a unit.
-        prop_assert_eq!(framed.contains("--work-unit"), work_unit_number.is_some());
+        // The part on the unit and the commands name `--work-unit` only where
+        // the step is printed with a unit. The own text of `Handover` always
+        // does.
+        prop_assert_eq!(
+            framed.contains("--work-unit"),
+            prints_work_unit || s == TestStep::Handover
+        );
         // The frame changes nothing below it.
         prop_assert!(bare.starts_with(&title), "{}", bare);
         prop_assert!(framed.ends_with(&bare), "{}", framed);
@@ -1314,14 +1382,17 @@ proptest! {
     fn an_error_of_a_call_names_its_values_and_shows_the_commands(
         (actual, error, parts) in drawn_call_error(),
         at in proptest::option::of(built_step()),
-        work_unit_number in proptest::option::of(any::<u32>()),
+        number in any::<u32>(),
+        prints_work_unit in any::<bool>(),
     ) {
         prop_assert_eq!(actual.as_ref(), Err(&error));
 
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &none, work_unit: None };
+        let work_unit = Some(waiting_work_unit(number));
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &none, work_unit };
+        let work_unit_number = prints_work_unit.then_some(number);
         let content = at.map(|s| step_content(s, &cx));
         let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
 
