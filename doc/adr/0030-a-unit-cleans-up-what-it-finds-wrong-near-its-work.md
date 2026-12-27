@@ -70,24 +70,24 @@ proposed changes. These can be things like renames, small refactorings, etc."
 - **Each cleanup is a commit of its own** that holds nothing else, so that a
   reviewer can read it apart from the work and it can be taken back alone. It
   comes first in the first work item, in landing order, that changes one of
-  its files. The cleanups in files that no work item changes form one work
-  item, which lands first, so that the rest of the unit builds on the clean
-  code.
+  its files. Where no work item changes them, it comes first in the work item
+  that lands first. So a cleanup is part of the pull request of the work and
+  never a pull request of its own (owner, 2026-12-27), also where it changes
+  what the program does.
 - **A small defect that the build finds is cleaned up too**, in a commit
   after those of the plan. That is no deviation from the plan, so the build
   does not ask before the commit. The review of the pull request lists it
   before the diff, and the owner may have it taken out. A larger defect is
-  listed there as a ticket to create. In a repository that belongs to someone
-  else, the build cleans up only files that the pull request changes already,
-  because a colleague reviews the pull request against its ticket, and any
-  other defect is listed as a ticket to create.
+  listed there as a ticket to create.
+- **Every repository is treated alike.** katai "should, by default, treat all
+  projects equally and be equally eager to fix issues" (owner, 2026-12-27). It
+  does not ask or guess whose a repository is. Only a rule that the repository
+  states or its local note can narrow what a unit cleans up there, such as to
+  the files that the pull request changes already.
 - **The ticket of a larger defect is created after the approval**, and a
   ticket or a milestone whose text is no longer true is corrected then too, at
   the `report` of the stage whose review listed it. Where no ticket can be
-  created, the message of `report` names the defect. The work item that holds
-  only cleanups gets its ticket before the review, as every work item does.
-  Where the owner takes out all of its entries, the plan's `revise` drops it
-  and closes that ticket.
+  created, the message of `report` names the defect.
 - **No defect that a stage noted is dropped in silence.** Each ends as a
   commit, as a ticket, as a line in the message of `report`, or as an entry
   that the owner took out. Such an entry stays in the list with that mark, so
@@ -102,8 +102,16 @@ work replaces, or a document that describes the old behavior.
 
 ## Rejected alternatives
 
-Each was rejected by the session that wrote this record.
+Each was rejected by the session that wrote this record, except where the entry
+names the owner.
 
+- **A pull request of its own for the cleanups, or for those that change what
+  the program does**, below the pull request of the work. Rejected by the owner
+  (owner, 2026-12-27). It would keep the review of the work free of other
+  changes, at the cost of one more review per unit.
+- **Fewer cleanups in a repository that belongs to someone else**, where a
+  colleague reviews the pull request against its ticket. Rejected by the owner
+  (owner, 2026-12-27): katai's workflow should not know whose a repository is.
 - **A finding outside the change stands in a report only**, as in the first
   katai. Nobody acts on a sentence in a report, so the defect stays and later
   code is written after its example.
@@ -124,7 +132,8 @@ Each was rejected by the session that wrote this record.
 
 - The plan review and the review of a pull request get longer by the list of
   the cleanups.
-- A unit can have one pull request more than its work needs.
+- A pull request can hold commits in files that have nothing to do with its
+  ticket. Whoever reviews it on GitHub sees them there.
 - What the cleanups cost in time was not measured. A unit in which the
   cleanups take longer than the work is the evidence to narrow "near its
   work".
