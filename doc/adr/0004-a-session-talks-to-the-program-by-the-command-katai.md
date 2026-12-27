@@ -171,19 +171,22 @@ katai status                                     the server that it reached, wit
 `katai status` prints the calling session too (owner, 2026-12-23, "Add a line
 with the session"). It prints the units in flight in full, and one closing
 line with the counts of the archived and the finished units (owner,
-2026-12-27, "In flight, and a count of the others"):
+2026-12-27, "In flight, and a count of the others"). A unit is in flight from
+its start until it is archived, which gives it up, or finished
+([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)):
 
 - Where the server could not read the log of a unit, or not open it for
-  writes, the closing line counts the unit as damaged. The server has no
-  summary of such a unit, and a unit that is left out without a word would
-  pass for one that does not exist.
-- A unit in flight without an unfinished run prints `no run`, whether no stage
-  has started in it or the last one ended.
-- Inside a repository the closing line is always there, also with counts of
-  zero. Outside a repository the command prints the server and the session
-  alone.
-- The command finds the main checkout and sends its path in the query of a GET.
-  The server takes the path as it arrives.
+  writes, the closing line counts the unit as damaged. The server then does
+  not know the unit's stage, step and work items, and a unit that is left out
+  without a word would pass for one that does not exist.
+- A unit in flight prints `no run` where no stage has started in it, and where
+  every run in it ended.
+- Where the command finds the main checkout of a repository, the closing line
+  is always there, also with counts of zero. Outside a repository the command
+  prints the server and the session alone.
+- The command finds the main checkout and sends its path in the query of a GET,
+  because the status changes nothing. The server takes the path as it arrives,
+  because it writes nothing there.
 - Where the command cannot tell which checkout its folder lies in, as without
   git or in a bare clone, it prints the server and the session, and then fails
   with the reason. What it printed is still true, and a success would say
@@ -393,7 +396,7 @@ line with the counts of the archived and the finished units (owner,
 - A `katai status` with every unit of the repository in full, or with the units
   in flight alone. Rejected by the owner, who picked "In flight, and a count of
   the others" (2026-12-27) and gave no reason. The session that planned this
-  saw against the first that the list grows with every unit that the
+  had a reason against the first: the list grows with every unit that the
   repository ever had.
 - The status asked by a POST with the main checkout in its body, as the
   settings are set. Rejected by the session that planned this, because the
@@ -451,8 +454,10 @@ line with the counts of the archived and the finished units (owner,
   version refuses an answer with a field that it does not know.
 - The answer to `katai status` carries the summary of a unit from the read
   model, and in it the work items as the log has them. A field that the
-  summary gains therefore changes the body of version 1 of the API. A field
-  that a work item gains makes an older command refuse the whole answer.
+  summary gains therefore changes the body of version 1 of the API, and an
+  older command passes over it. The type of a work item refuses a field that it
+  does not know, so a field that a work item gains makes an older command
+  refuse the whole answer.
 - `katai status` exits 2 on a machine without git, also for an owner who only
   wants to know whether the server runs. The lines on the server are printed
   before that.
