@@ -233,7 +233,10 @@ names in record
   owner left the review out. An instruction that concerns a later step or stage
   goes into `brief.md`, where a cleared session finds it.
 - "Next stage" is a destination of a transition. It leads to the step
-  `handover` of the workflow, and no stage text names another stage.
+  `handover` of the workflow, and no stage text names another stage. Each
+  stage that hands its unit over lists `handover` among its steps, with the
+  definition that all of them share, and names it to the step engine.
+  `setup` hands its unit to no stage and names none.
 - "The stage that was started" is the destination of the last step of
   `setup`. It leads back to the `start` that led to `setup`.
 - A stage declares the typed settings that it reads, and `start` runs
@@ -287,9 +290,11 @@ names in record
   unit where that stage reads it, so that the fact is there after a clear too,
   and where the agent has no handover. The step that learns the fact writes
   it, and `handover` has the session check that none is missing. The handover
-  note for the next session points to these files and says where the talk with
-  the owner stands. After a withdrawn approval it also says what failed and
-  why, as above, which a session without the note finds out again by itself.
+  note for the next session points to these files. It repeats from them the
+  owner's decisions on which the next stage builds and each view that turned
+  out to be wrong, and it says where the talk with the owner stands. After a
+  withdrawn approval it also says what failed and why, as above, which a
+  session without the note finds out again by itself.
   The step then starts the next stage with
   `katai step <next stage> start --work-unit <work-unit>`, in a fresh session where
   the session has the handover and else in the same one. The unit
@@ -401,6 +406,11 @@ names in record
   defect of a stage's definition and the sentence as the text of the case.
   Rejected by the owner: no caller can do anything about a defect, so the
   type is code and tests that only a defect reaches.
+- A call target of its own for `handover`, beside `start` and the steps of
+  a stage, which no stage would list. Rejected by the session that planned
+  the step: every step that a transition leads to is a value of the stage's
+  enum of steps, and a call of it is held against the run and recorded as
+  that of every other step.
 - A flag of a step for whether a call may name it. Rejected with the
   design (owner, 2026-12-18): the program refuses a call of a step that is
   neither the run's current step nor one that a transition of it leads
@@ -509,6 +519,12 @@ names in record
   share one. A stage whose recorded values are never read back is not
   checked, and a key that a stage leaves out of its list is found only when
   its value is read back.
+- A `handover` that is printed for a unit which waits for no stage is a
+  defect and ends in a panic, because a stage offers the way to the next
+  stage only where one exists. A command that corrects a status of a unit
+  can bring that about from outside, between the last step of a stage and
+  its `handover`. The work item that builds such a command looks at this
+  panic again.
 - A defect has no type, so a test of a defect compares the message of the
   panic with the sentence that the test holds, and a change of a sentence
   changes its test.
