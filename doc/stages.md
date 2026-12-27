@@ -538,9 +538,9 @@ too, a wrong view beside the decision that replaced it. After
 `withdraw-approval` the note also says what failed or what a reviewer asked
 for, and why. A session without the note finds that out from the failed check,
 from the reviewer's comment, or by a rebase that meets the same conflict.
-Apart from what failed and where the talk with the owner stands, no fact
-stands only in the note, because a session that was cleared, or that the owner
-starts by hand, gets none.
+Where the talk with the owner stands, it reads in the unit's messages and
+their replies. No other fact stands only in the note, because a session that
+was cleared, or that the owner starts by hand, gets none.
 
 What only one boundary needs is done in the last step of the stage before it.
 The seed completes the brief in `brief`. The build's `report` writes into each
