@@ -1397,11 +1397,12 @@ impl WalkedRun<'_> {
 
     /// Sends calls of the run's step that disagree with the call that led there,
     /// one with another work item and one without each option that the call can
-    /// leave out. Each is refused with the commands of the run. The function
-    /// sends nothing in three cases: the call that led to the step was a `start`,
-    /// and so not a call of the step itself, the step is `Handover`, whose call
-    /// has no option, or a `Report` finished the unit, where every call that is
-    /// no repeat gets another refusal.
+    /// leave out. A changed call that the step printed as a command is left out,
+    /// because the run answers it. Each other one is refused with the commands of
+    /// the run. No call is sent in three cases: the call that led to the step was
+    /// a `start`, and so not a call of the step itself, the step is `Handover`,
+    /// whose call has no option, or a `Report` finished the unit. The end of the
+    /// walk checks what a finished unit answers.
     fn check_disagreeing_calls(&self) -> Result<(), TestCaseError> {
         let recorded = self.recorded_step();
         match recorded.call.target.as_str() {
