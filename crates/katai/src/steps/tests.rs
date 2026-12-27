@@ -17,12 +17,13 @@ use super::test_stage::{
 };
 use super::{
     AcceptedCall, AskingRulesTemplate, CallError, CallKind, CallNotOfferedTemplate, CallTarget,
-    CommaFree, Context, CurrentStep, Destination, FilledBy, Need, NextCommand, NextCommandOption,
-    OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem,
-    RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey, StateScope,
-    StepContent, StepDefinition, StepNotBuiltTemplate, StepTexts, StepTransition, answer_call,
-    commands_to_itself, format_missing_setting, parse_call_options, parse_run_state, parse_target,
-    render_text, run_state_for_call, step_content,
+    CommaFree, Context, ContextWorkUnit, CurrentStep, Destination, FilledBy, Need, NextCommand,
+    NextCommandOption, OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter,
+    PerWorkItem, RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey,
+    StateScope, StepContent, StepDefinition, StepNotBuiltTemplate, StepTexts, StepTransition,
+    answer_call, commands_to_itself, format_missing_setting, handover_definition,
+    parse_call_options, parse_run_state, parse_target, render_text, run_state_for_call,
+    step_content,
 };
 use crate::adapter::Capability;
 use crate::event::RecordedCall;
@@ -698,7 +699,7 @@ proptest! {
         // A handover adds a text above the commands of `Preview` and `Show`.
         let capabilities: BTreeSet<Capability> =
             has_handover.then_some(Capability::Handover).into_iter().collect();
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, current_stage: None };
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &capabilities, work_unit: None };
         let content = step_content(at, &cx);
 
         // The content equals the one that `expected_content` works out from
@@ -954,7 +955,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         repo_state: &repo,
         state: &state,
         capabilities: &none,
-        current_stage: None,
+        work_unit: None,
     };
     // The test stage has no command from `Reply` to itself, and none that leaves
     // an option to the agent as optional, so the test builds both.
@@ -1144,7 +1145,7 @@ proptest! {
         let state = state_at("a", "", "");
         // With the handover, `Preview` and `Show` have two texts of their own.
         let handover: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &handover, current_stage: None };
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &handover, work_unit: None };
         let content = step_content(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
@@ -1320,7 +1321,7 @@ proptest! {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
-        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &none, current_stage: None };
+        let cx = Context::<TestStage> { repo_state: &repo, state: &state, capabilities: &none, work_unit: None };
         let content = at.map(|s| step_content(s, &cx));
         let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
 
@@ -1340,8 +1341,10 @@ proptest! {
 /// The steps of `BrokenStage`. Each step whose name starts with `To` leads
 /// somewhere and holds one defect, except `ToToldApart`, whose transitions
 /// can be told apart. The others are the steps they lead to, except
-/// `NotBuilt`, a step that is not built and that a run starts at, and
-/// `AsksForModel`, whose text asks for a setting that no repository may give.
+/// `NotBuilt`, a step that is not built and that a run starts at,
+/// `AsksForModel`, whose text asks for a setting that no repository may give,
+/// and `Handover`, the shared step, whose text needs a unit that waits for a
+/// stage.
 /// The list of steps lacks `Unlisted`, and `NamedStart` is named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
@@ -1357,6 +1360,7 @@ enum BrokenStep {
     ToToldApart,
     ToNextStage,
     AsksForModel,
+    Handover,
     Accepting,
     TakesWord,
     NotBuilt,
@@ -1573,6 +1577,7 @@ impl StageDefinition for BrokenStage {
         BrokenStep::ToToldApart,
         BrokenStep::ToNextStage,
         BrokenStep::AsksForModel,
+        BrokenStep::Handover,
         BrokenStep::Accepting,
         BrokenStep::TakesWord,
         BrokenStep::NotBuilt,
@@ -1628,6 +1633,7 @@ impl StageDefinition for BrokenStage {
                 },
                 ..broken_definition("asks-for-model", None, &[], None)
             },
+            BrokenStep::Handover => handover_definition(),
             BrokenStep::Accepting => broken_definition("accepting", None, &[], None),
             // The transitions that show `word` lead here, and a target that
             // accepts no option would make the mixed and told-apart cases
@@ -1677,7 +1683,7 @@ fn a_step_that_is_not_built_is_refused() {
         repo_state: &BrokenStep::NotBuilt,
         state: &call,
         capabilities: &BTreeSet::new(),
-        current_stage: None,
+        work_unit: None,
     };
     assert_eq!(
         answer_call(None, CallTarget::Start, &call, &cx),
@@ -1694,7 +1700,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_no_command() {
         repo_state: &BrokenStep::NotBuilt,
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
-        current_stage: None,
+        work_unit: None,
     };
     // The definition of this step has a transition, which its content leaves
     // out.
@@ -1722,7 +1728,7 @@ proptest! {
             repo_state: &BrokenStep::Accepting,
             state: &call,
             capabilities: &none,
-            current_stage: None,
+            work_unit: None,
         };
         // The run refuses the call, because `Accepting` offers no command and the
         // call names another step, so it repeats nothing either.
@@ -1786,6 +1792,11 @@ fn stage_defects_panic() {
     );
     let no_handover_step =
         "the stage `broken` has a transition to the next stage and no step `handover`".to_owned();
+    let handover_without_unit =
+        "the step `handover` of the stage `broken` is printed for a run without a unit".to_owned();
+    let handover_without_stage =
+        "the step `handover` of the stage `broken` is printed for a unit that waits for no stage"
+            .to_owned();
     // Each case holds a name, the initial step, the step whose content the
     // case asks for, and the sentence of the panic that it expects, or
     // `None` where the case expects no panic. The step is `None` where the
@@ -1901,15 +1912,35 @@ fn stage_defects_panic() {
             Some(BrokenStep::ToToldApart),
             None,
         ),
+        (
+            "the step handover in a run without a unit",
+            BrokenStep::ToGated,
+            Some(BrokenStep::Handover),
+            Some(&handover_without_unit),
+        ),
     ];
+    // Only the step `handover` reads the unit, so the cases above have none.
+    let cases = cases
+        .map(|(name, initial, step, expected)| (name, initial, step, None, expected))
+        .into_iter()
+        .chain([(
+            "the step handover for a unit that waits for no stage",
+            BrokenStep::ToGated,
+            Some(BrokenStep::Handover),
+            Some(ContextWorkUnit {
+                number: 1,
+                current_stage: None,
+            }),
+            Some(&handover_without_stage),
+        )]);
     let none: BTreeSet<Capability> = BTreeSet::new();
     let state = RunState::default();
-    for (name, initial, step, expected) in cases {
+    for (name, initial, step, work_unit, expected) in cases {
         let cx = Context::<BrokenStage> {
             repo_state: &initial,
             state: &state,
             capabilities: &none,
-            current_stage: None,
+            work_unit,
         };
         // The closure only reads the context, which a panic leaves as it was.
         // It returns the labels of the commands that `step_content` answers,

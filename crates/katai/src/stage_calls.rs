@@ -37,8 +37,8 @@ use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::slug::Slug;
 use crate::steps::format::{FrameValues, format_call_error, format_refusal, format_step};
 use crate::steps::{
-    AcceptedCall, CallError, CallKind, CallTarget, Context, CurrentStep, NextCommand,
-    NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
+    AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
+    NextCommand, NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
     StageDefinition, StateScope, StepContent, WorkUnitFinishedTemplate, WorkUnitUpdate,
     answer_call, build_recorded_call, commands_to_itself, parse_call_options, parse_recorded_step,
     parse_target, render_text, run_state_for_call, step_content,
@@ -442,7 +442,16 @@ fn context_of<'a, S: StageDefinition>(
         repo_state: &c.repo_state,
         state,
         capabilities: &c.capabilities,
-        current_stage: unit.and_then(|u| current_stage(u, &c.work_items_with_passing_checks)),
+        // The number is the one that the call names. A `start` that makes its
+        // unit names none, and its context has no unit, because its text is
+        // made before the unit exists.
+        work_unit: c
+            .work_unit_number
+            .zip(unit)
+            .map(|(number, u)| ContextWorkUnit {
+                number,
+                current_stage: current_stage(u, &c.work_items_with_passing_checks),
+            }),
     }
 }
 

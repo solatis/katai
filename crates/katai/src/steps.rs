@@ -489,17 +489,28 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     }
 }
 
+/// What the step engine reads of the unit of a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextWorkUnit {
+    /// The number of the unit, which the text of `handover` writes into the
+    /// command that starts the next stage.
+    pub number: u32,
+    /// The stage that the unit waits for, which a refusal and the text of
+    /// `handover` name. `None` where it waits for no stage.
+    pub current_stage: Option<WorkflowStage>,
+}
+
 /// What `answer_call`, `step_content` and the other functions of the step
 /// engine read of a run: what the stage read from the repository, the run
 /// state, the capabilities of the calling session, which decide the texts that
-/// a step has, and the stage that the unit waits for.
+/// a step has, and the unit.
 pub struct Context<'a, S: StageDefinition> {
     pub repo_state: &'a S::RepoState,
     pub state: &'a RunState,
     pub capabilities: &'a BTreeSet<Capability>,
-    /// The stage that the unit waits for, which a refusal names. `None` where
-    /// the call has no unit yet, or the unit waits for no stage.
-    pub current_stage: Option<WorkflowStage>,
+    /// The unit of the call. `None` where the call has none yet, as a `start`
+    /// that makes its unit.
+    pub work_unit: Option<ContextWorkUnit>,
 }
 
 /// Where a transition leads.
@@ -646,6 +657,77 @@ pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
     })
 }
 
+/// The text of `handover` for every session. `current_stage` is the name of
+/// the stage that the unit waits for, as a command carries it.
+#[derive(Template)]
+#[template(path = "shared/handover.md")]
+struct HandoverTemplate<'a> {
+    current_stage: &'a str,
+    work_unit_number: u32,
+}
+
+/// The text that `handover` adds for a session that can be handed over to a
+/// fresh one.
+#[derive(Template)]
+#[template(path = "shared/handover-fresh-session.md")]
+struct HandoverFreshSessionTemplate;
+
+/// Returns the texts of `handover` for a run: the text for every session, and
+/// below it the text on a fresh session where the session can be handed over to
+/// one.
+///
+/// # Panics
+///
+/// Panics where the unit waits for no stage, and where the run has no unit.
+fn handover_texts<S: StageDefinition>(cx: &Context<S>) -> Vec<String> {
+    // A call of a step names its unit, and no `start` leads to this step, so
+    // only a defect prints it without one.
+    let unit = cx.work_unit.unwrap_or_else(|| {
+        panic!(
+            "the step `handover` of the stage `{}` is printed for a run without a unit",
+            S::NAME
+        )
+    });
+    // A stage offers the way to the next stage only where one exists, so only a
+    // defect of its definition prints this step for a unit that waits for none.
+    let current_stage = unit.current_stage.unwrap_or_else(|| {
+        panic!(
+            "the step `handover` of the stage `{}` is printed for a unit that waits for no stage",
+            S::NAME
+        )
+    });
+    let mut texts = vec![render_text(&HandoverTemplate {
+        current_stage: current_stage.word(),
+        work_unit_number: unit.number,
+    })];
+    // A template holds no condition (ADR-27), so the capability picks the text
+    // here.
+    if cx.capabilities.contains(&Capability::Handover) {
+        texts.push(render_text(&HandoverFreshSessionTemplate));
+    }
+    texts
+}
+
+/// Returns the definition of `handover`, the step by which a stage hands its
+/// unit to the next stage. A stage that hands over returns it for the step that
+/// its `HANDOVER_STEP` names.
+pub fn handover_definition<S: StageDefinition>() -> StepDefinition<S> {
+    StepDefinition {
+        name: "handover",
+        title: "Hand the unit over to the next stage",
+        params: &[],
+        texts: StepTexts::Built {
+            own: handover_texts,
+            // The step asks the owner nothing and tells the owner nothing.
+            shared_rules: &[],
+        },
+        // The text ends with the command that starts the next stage. That
+        // command belongs to a run of another stage, so this run offers none.
+        transitions: Vec::new(),
+        guard: None,
+    }
+}
+
 /// The reason why a stage says no to a call, which the call gets in place
 /// of a step (ADR-10).
 /// A refusal is no step and has no step definition. It has one text and the
@@ -719,7 +801,7 @@ struct CurrentStageTemplate<'a> {
 /// unit waits for, or `None` where it waits for none. A stage puts it below
 /// its own reason, so no text of a stage names another stage (ADR-10).
 pub fn format_current_stage<S: StageDefinition>(cx: &Context<S>) -> Option<String> {
-    cx.current_stage.map(|s| {
+    cx.work_unit.and_then(|u| u.current_stage).map(|s| {
         render_text(&CurrentStageTemplate {
             current_stage: s.word(),
         })
@@ -1421,7 +1503,7 @@ fn next_command<S: StageDefinition>(
         repo_state: cx.repo_state,
         state: &state,
         capabilities: cx.capabilities,
-        current_stage: cx.current_stage,
+        work_unit: cx.work_unit,
     };
 
     // 3. find the target

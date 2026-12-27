@@ -201,14 +201,14 @@ fn printed_step<S: StageDefinition>(
     number: u32,
     sent: Sent,
 ) -> String {
-    // The state and the current stage are empty, because the text of a first step
-    // shows neither.
+    // The state is empty and the context has no unit, because the text of a first
+    // step shows neither.
     let state = RunState::default();
     let cx = Context::<S> {
         repo_state: repo,
         state: &state,
         capabilities: &sent.capabilities(),
-        current_stage: None,
+        work_unit: None,
     };
     let frame = FrameValues {
         checkout: CHECKOUT,
@@ -918,7 +918,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         repo_state: &repo_state(&["a"]),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
-        current_stage: None,
+        work_unit: None,
     };
     let next_commands = step_content(TestStep::List, &cx).next_commands;
     let error = |e: CallError| format_call_error::<TestStage>(&e, &next_commands, Some(1));
@@ -1048,7 +1048,11 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
         repo_state: &repo_state(&[]),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
-        current_stage: Some(s),
+        // The refusal names the stage and not the number.
+        work_unit: Some(ContextWorkUnit {
+            number: 1,
+            current_stage: Some(s),
+        }),
     };
     let no_work_item = render_text(&NoWorkItemTemplate);
     let current_stage = format_current_stage(&cx).unwrap();
