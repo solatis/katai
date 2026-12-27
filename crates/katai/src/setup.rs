@@ -30,8 +30,9 @@ struct FrameTemplate;
 impl StageDefinition for SetupStage {
     type Step = SetupStep;
     type RepoState = ();
-    // `setup` asks for its own settings, so its `start` is not checked for a
-    // missing one (ADR-19).
+    // `setup` asks for its own settings, so it names itself. A `start` of it is
+    // not checked for a missing setting, because `lacks_setup_setting` leaves out
+    // the stage named `setup` (ADR-19).
     type SetupStage = Self;
 
     const NAME: &'static str = "setup";
