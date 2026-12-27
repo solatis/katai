@@ -18,7 +18,7 @@ These get no question:
 
 - a choice that the owner already made
 - a choice that a fact of the code settles
-- a choice that belongs to a later work item
+- a choice that belongs to work after this unit
 - a choice between two wordings
 - a question whose answer changes nothing that this unit builds
 
