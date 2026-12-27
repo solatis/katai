@@ -83,11 +83,15 @@ katai is one program, `katai`.
    first says how the change works by following one input through the new
    code. It then lists each small repair and each ticket that the plans did
    not show, and ends with the diff. The owner approves it once, with
-   comments on any line.
+   comments on any line, or says beforehand that it needs no review. The pull
+   request is a draft until then. At the end of the build katai marks it as
+   ready and asks the reviewer that the settings name, where they name one.
 7. **The retrospective records** the lessons of the unit, from the owner's
    remarks on its reviews.
-8. **The merge lands** each pull request of the unit. Where a check fails
-   meanwhile, it makes a small repair itself. For a repair that changes the
+8. **The merge lands** each pull request of the unit that is ready, also while
+   another one is not. It waits for the reviewer, and asks the owner what to do
+   where they request changes. Where a check fails meanwhile, it makes a small
+   repair itself. For a repair that changes the
    design of the plan, it takes the owner's approval of that pull request
    back and hands the unit to the build, and the owner reviews the pull
    request again.

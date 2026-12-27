@@ -32,11 +32,11 @@ builds where everything stands from them
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   it writes `approved` and `reviewed` only where, for the unit's run of that
   stage, the latest message of the review that the step asked for holds the
-  owner's approval
+  owner's approval, or the session reports that the owner left the review out
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
-- **One step writes `approved` without an approval of the owner**:
-  `withdraw-approval` of the merge, for a failed check whose repair is a
-  complicated one. It takes the approval of the pull request's review back,
+- **`withdraw-approval` of the merge writes `approved` without an approval of
+  the owner**, for a failed check, or a change that a reviewer asked for, whose
+  repair is a complicated one. It takes the approval of the pull request's review back,
   and the approval of the plan still stands. The withdrawal is a step of its
   own, because the program writes a status when a step is called. At the call
   of `fix-failed-checks` nobody knows yet whether the repair is a small one,
@@ -48,10 +48,12 @@ builds where everything stands from them
 - **A wrong status is set by a command, when the owner says so**, with
   `katai work-unit set-status` for the brief or the lessons and with
   `katai work-item set-status` for a work item. The owner runs it in a
-  terminal, or tells a session in words to run it. That a session may do it
-  follows from what the owner said about leaving out a review: the workflow
-  "should not be too strict and follow a user's instructions on these kind of
-  things" (owner, 2026-12-27). A session never runs one by its own judgement,
+  terminal, or tells a session in words to run it. The session that wrote this
+  rule chose that a session may do it. It took that from the owner's words on
+  leaving out a review, that the workflow "should not be too strict and follow
+  a user's instructions on these kind of things"
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  A session never runs one by its own judgement,
   and the command says so in its help. Each is an event, which names the
   session where one ran it.
 - **The event of a step also carries what the step changed about the unit.**

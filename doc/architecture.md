@@ -268,10 +268,11 @@ step also finishes the unit and ends its runs.
    that leads to a step that is not built. Where the step earns a status, such as
    `approved`, and the stages ask on the web, it checks what the status
    rests on, which is the owner's decision on the latest message that the
-   step's definition names, posted for the unit's run of that stage. Two
-   statuses rest on no such decision: the `approved` that the merge's step
-   `withdraw-approval` writes, and the `reviewed` that the build's `report`
-   writes for a pull request that was merged outside the stages. The server
+   step's definition names, posted for the unit's run of that stage. Three
+   kinds of status rest on no such decision: the `approved` that the merge's
+   step `withdraw-approval` writes, the `reviewed` that the build's `report`
+   writes for a pull request that was merged outside the stages, and the status
+   of a review that the owner left out, which the session reports. The server
    also compares what that message showed with what stands now, and the step
    names each difference. Until the stages ask on the web, which is the
    second phase of the build of the new katai

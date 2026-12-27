@@ -228,9 +228,10 @@ names in record
   by case basis" (owner, 2026-12-27). The introduction to a run says so once
   for every step. The session leaves the thing out, takes the transition that
   fits as if it had been done, and tells the owner what was left out. The
-  program offers no option for it and refuses none of it. An instruction that
-  concerns a later step or stage goes into `brief.md`, where a cleared session
-  finds it.
+  program refuses none of it. It offers no option for it, with one exception:
+  once the stages ask on the web, the command after a review can report that the
+  owner left the review out. An instruction that concerns a later step or stage
+  goes into `brief.md`, where a cleared session finds it.
 - "Next stage" is a destination of a transition. It leads to the step
   `handover` of the workflow, and no stage text names another stage.
 - "The stage that was started" is the destination of the last step of
@@ -450,7 +451,8 @@ names in record
   session decides which one it is.
 - The merge asks the owner where the base is red, CI has an outage or a
   rebase conflicts, because the failed check does not say what to do
-  about those, such as which side of a conflict is right. The
+  about those, such as which side of a conflict is right. It also asks what to
+  do with another reviewer's request for changes. The
   first katai's merge did not ask about a failed check
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The owner sees a plan that a repair amended only through the question of

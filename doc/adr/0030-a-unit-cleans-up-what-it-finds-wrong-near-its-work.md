@@ -82,9 +82,11 @@ proposed changes. These can be things like renames, small refactorings, etc."
 - **Every repository is treated alike.** katai "should, by default, treat all
   projects equally and be equally eager to fix issues" (owner, 2026-12-27). It
   does not ask or guess whose a repository is. Only a rule that the repository
-  states or its local note can narrow what a unit cleans up there, such as to
-  the files that the pull request changes already. A small defect that such a
-  rule keeps out is listed as a ticket to create.
+  states, its local note or an instruction of the owner can narrow what a unit
+  cleans up there, such as to the files that the pull request changes already.
+  A small defect that one of them keeps out is listed as a ticket to create.
+- **In a repository that plans by milestones, the review shows each ticket to
+  create with the milestone that it would get**, or with "none" and the reason.
 - **The ticket of a larger defect is created after the approval**, and a
   ticket or a milestone whose text is no longer true is corrected then too, at
   the `report` of the stage whose review listed it. Where no ticket can be

@@ -62,11 +62,14 @@ which only the seed read, or it was asked again and kept nowhere:
     in it.
 
 - **`setup` hides the folder `.katai/` from git in the exclude file of the
-  clone**, `.git/info/exclude`: "exclude works best, but can ask the user to
-  use .gitignore instead" (owner, 2026-11-30). Nothing of katai then shows in
-  `git status` or reaches a repository that others share. `setup` asks nothing
-  about it. Its message says what it did, and that a line in `.gitignore` or a
-  checked-in settings file is there for the asking. Where the repository
+  clone**, `.git/info/exclude`. Nothing of katai then shows in `git status` or
+  reaches a repository that others share. Of the folder of that name in the
+  first katai, which held its notes, the owner said: "exclude works best, but
+  can ask the user to use .gitignore instead" (owner, 2026-11-30). The session
+  that wrote this rule took that over for the settings file, and chose that
+  `setup` asks nothing about it. The message of `setup` says what it did, and
+  that a line in `.gitignore` or a checked-in settings file is there for the
+  asking. Where the repository
   ignores the folder already, `setup` adds nothing. Where a file of the folder
   is checked in, it hides only the lock files, `.katai/*.lock`.
 - **A file is read again at each lookup**, so an edit by hand holds at once

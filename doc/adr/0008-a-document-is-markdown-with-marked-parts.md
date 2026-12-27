@@ -343,7 +343,8 @@ the commit or the checkout is gone
 
 - The program acts on the typed reply. A step that follows an approval is
   refused unless a reply to the latest message of the review that it
-  asked for gave the decision `approve`
+  asked for gave the decision `approve`, or the session reports that the owner
+  left the review out
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)),
   so no session judges from words whether a reply approves, and a reply to
   a message that was revised since approves nothing. The session still

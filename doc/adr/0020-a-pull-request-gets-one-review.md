@@ -33,23 +33,26 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 - **The review is shown again in two cases**: where the owner asked for
   changes, and where the merge withdrew the approval because a failed check
   needs a complicated repair, which the build then makes (owner,
-  2026-12-25). A small repair, which the merge makes itself, needs no second
-  review
+  2026-12-25). A change that another reviewer asked for and the owner took over
+  counts as such a repair. A small repair, which the merge makes itself, needs
+  no second review
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The owner may leave out the review of any pull request**, in their own
   words and case by case (owner, 2026-12-27), such as with the approval of the
   plans: "i don't need to approve each individual PR, you are free to continue
   without my explicit approval, as I already approved the high level outlines"
   (owner, 2026-12-25). The build then writes `<work-item>-review.md`, shows no
-  review and gives the work item the status `reviewed`. The message of `report`
-  names what the plan did not show, such as a cleanup or a ticket to create.
+  review and gives the work item the status `reviewed`. `report` creates the
+  tickets all the same, and its message names them and each cleanup that the
+  plan did not show.
 - **Another reviewer is asked only after the owner's approval** (owner,
   2026-12-27). The pull request opens as a draft, so that its checks run. The
   build's `report` marks it as ready and asks the reviewer that the settings
-  name. What that reviewer writes then arrives in the merge. The session that
-  wrote this down chose what follows there: a request for changes stops the
-  pull request, a plain comment is shown to the owner, and a change that the
-  owner takes over goes the way of a failed check.
+  name. The merge then waits for them, also where the host requires no review.
+  The session that wrote this down chose what follows there: a request for
+  changes stops the pull request, a plain comment is shown to the owner, and a
+  change that the owner takes over goes the way of a failed check, after which
+  the reviewer is asked again.
 - **A restack takes no approval back.** A work item above a changed one
   gets a new head, stays `reviewed`, and has its CI run again. The rules of
   the host of the pull requests decide whether a new head needs a new
