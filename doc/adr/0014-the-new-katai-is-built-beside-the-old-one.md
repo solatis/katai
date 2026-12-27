@@ -56,9 +56,10 @@ switch at parity (owner, 2026-12-15).
     the step engine, the installer, the stages, the release, and the
     switch. A stage asks the owner and shows a review as the first katai
     does: its text says "ask the owner" and "show this for review", and
-    the owner's own configuration does it. A session reports the owner's
-    answer and approval with the options of a step's command, and the
-    program writes the state from them.
+    the owner's own configuration does it. A session reports an approval, and
+    each answer that a later command depends on, with the options of a step's
+    command, and the program writes the state from them. The answers in the
+    seed's `clarify` go into the brief instead (owner, 2026-12-27).
   - The web view: the document model, units and messages, the web view,
     the sessions of the two agents, and the stages on the web, which
     turns each stage's asking and reviews into messages

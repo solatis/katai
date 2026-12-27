@@ -51,7 +51,7 @@ use crate::workflow::{
 };
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What a command sends for one call of the stage `S`.
 pub struct StageCall<S: StageDefinition> {

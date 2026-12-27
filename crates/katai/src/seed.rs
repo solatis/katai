@@ -8,10 +8,13 @@ use askama::Template;
 use crate::setup::SetupStage;
 use crate::stage_settings::SettingDefinition;
 use crate::steps::{
-    CallTarget, Context, Destination, Parameter, Refusal, RunState, StageDefinition, StateScope,
-    StepDefinition, StepTransition, not_built_definition, render_text,
+    ASKING_RULES, CallTarget, Context, Destination, Parameter, Refusal, RunState, StageDefinition,
+    StateScope, StepDefinition, StepTexts, StepTransition, not_built_definition, render_text,
 };
 use crate::typed_key::UntypedKey;
+
+#[cfg(test)]
+mod tests;
 
 /// The steps of the seed, in the order that a run passes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +38,43 @@ pub struct SeedStage;
 #[derive(Template)]
 #[template(path = "seed/frame.md")]
 struct FrameTemplate;
+
+/// The text of `clarify`, without a value.
+#[derive(Template)]
+#[template(path = "seed/steps/clarify.md")]
+struct ClarifyTemplate;
+
+/// Returns the transition labeled `label` to the step `to`. A run always offers
+/// it, and its command shows no option.
+fn transition_to(label: &'static str, to: SeedStep) -> StepTransition<SeedStage> {
+    StepTransition {
+        label,
+        to: Destination::Fixed(to),
+        options: &[],
+        values: |_| Some(RunState::default()),
+    }
+}
+
+/// Returns the definition of `clarify`, which puts the open design choices of
+/// the unit to the owner.
+fn clarify_definition() -> StepDefinition<SeedStage> {
+    StepDefinition {
+        name: "clarify",
+        title: "Put the open choices to the owner",
+        // No option passes an answer of the owner to katai. The session keeps
+        // the answers until the step `brief` writes them (ADR-10).
+        params: &[],
+        texts: StepTexts::Built {
+            own: |_| vec![render_text(&ClarifyTemplate)],
+            shared_rules: ASKING_RULES,
+        },
+        transitions: vec![
+            transition_to("a new direction", SeedStep::Breakdown),
+            transition_to("settled", SeedStep::Brief),
+        ],
+        guard: None,
+    }
+}
 
 impl StageDefinition for SeedStage {
     type Step = SeedStep;
@@ -76,14 +116,9 @@ impl StageDefinition for SeedStage {
                 "breakdown",
                 "Cut the work into work items",
                 &[],
-                vec![StepTransition {
-                    label: "cut",
-                    to: Destination::Fixed(SeedStep::Clarify),
-                    options: &[],
-                    values: |_| Some(RunState::default()),
-                }],
+                vec![transition_to("cut", SeedStep::Clarify)],
             ),
-            SeedStep::Clarify => not_built("clarify", "Put the open choices to the owner"),
+            SeedStep::Clarify => clarify_definition(),
             SeedStep::Brief => not_built("brief", "Write the brief"),
         }
     }

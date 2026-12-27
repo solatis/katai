@@ -23,9 +23,9 @@
 use askama::Template;
 
 use super::{
-    CallTarget, CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration, Parameter,
-    PerWorkItem, Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey, StateScope,
-    StepDefinition, StepTexts, StepTransition, WorkUnitUpdate, format_current_stage,
+    ASKING_RULES, CallTarget, CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration,
+    Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey,
+    StateScope, StepDefinition, StepTexts, StepTransition, WorkUnitUpdate, format_current_stage,
     format_missing_setting, handover_definition, not_built_definition, render_text, step_named,
 };
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
@@ -47,8 +47,9 @@ pub struct PlainStage<const IS_SETUP: bool>;
 
 /// The steps of `PlainStage`. A run starts at one of them and stays there. Only
 /// a test makes `NotBuilt` and `Unlisted`, so the binary does not hold them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlainStep {
+    #[default]
     Only,
     /// A step whose texts are not built, so a start at it is refused.
     #[cfg(test)]
@@ -524,10 +525,6 @@ fn ask_definition() -> StepDefinition<TestStage> {
         guard: Some(lacks_choice),
     }
 }
-
-/// The shared rules of a step that asks the owner, or that shows something
-/// and waits for the owner's answer.
-const ASKING_RULES: &[SharedRules] = &[SharedRules::Asking, SharedRules::OwnerMessage];
 
 const NO_SHARED_RULES: &[SharedRules] = &[];
 

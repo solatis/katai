@@ -595,6 +595,10 @@ pub enum SharedRules {
     OwnerMessage,
 }
 
+/// The shared rules of a step that asks the owner, or that shows something
+/// and waits for the owner's answer.
+pub const ASKING_RULES: &[SharedRules] = &[SharedRules::Asking, SharedRules::OwnerMessage];
+
 /// Holds the texts of a step, its own and those of the shared rules that it
 /// needs, or says that katai does not have the step yet.
 pub enum StepTexts<S: StageDefinition> {
@@ -668,12 +672,12 @@ pub fn render_text(t: &impl Template) -> String {
 /// The rules for asking the owner.
 #[derive(Template)]
 #[template(path = "shared/rules/asking.md")]
-struct AskingRulesTemplate;
+pub struct AskingRulesTemplate;
 
 /// The rules for a message to the owner.
 #[derive(Template)]
 #[template(path = "shared/rules/owner-message.md")]
-struct OwnerMessageRulesTemplate;
+pub struct OwnerMessageRulesTemplate;
 
 impl SharedRules {
     /// Returns the text of the set.

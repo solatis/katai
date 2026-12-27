@@ -300,7 +300,10 @@ names in record
   `handover`.** Each fact that a later stage needs stands in the file of the
   unit where that stage reads it, so that the fact is there after a clear too,
   and where the agent has no handover. The step that learns the fact writes
-  it, and `handover` has the session check that none is missing. The handover
+  it, and `handover` has the session check that none is missing. The owner's
+  answers in the seed's `clarify` are the one exception: the session keeps them
+  in its context until `brief`, the next step, writes them (owner,
+  2026-12-27). The handover
   note for the next session points to these files. It repeats from them the
   owner's decisions on which the next stage builds and each view that turned
   out to be wrong, and it says where the talk with the owner stands. After a
@@ -521,9 +524,10 @@ names in record
   `start` and what the stage derives from them, and it can lack the work
   item that the run kept.
 - A `start` that picks an unfinished run up drops the recorded run state.
-  The seed keeps its candidates and the owner's answers in the run state
-  until it writes the brief, so a seed that is picked up after a cleared
-  session begins again, as in the first katai (owner, 2026-12-20).
+  The seed keeps its candidates in the run state, and its session keeps the
+  owner's answers in its context until it writes the brief (owner,
+  2026-12-27). So a seed that is picked up after a cleared session begins
+  again, as in the first katai (owner, 2026-12-20).
   Answers that the owner gave on the web stay as replies of the unit,
   and the `start` that picks the seed up prints those that wait
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).

@@ -92,14 +92,18 @@ fn session_of(id: &str) -> AgentSession {
 /// Returns a start of `S` by the session `session`, in the unit `number` of the
 /// repository whose main checkout is `/src/<repository>`. Its settings are those
 /// of `setup_settings_given`, so no setting that is asked at `setup` is
-/// missing. Where a test takes one of them away, the start prints the step
-/// `Only` of `Setup`, the stage of the tests that is named `setup`.
-fn a_start<S: StageDefinition<SetupStage = Setup>>(
+/// missing. Where a test takes one of them away, a start of a stage whose
+/// `SetupStage` is `Setup`, the stage of the tests that is named `setup`, prints
+/// the step `Only` of `Setup`.
+pub(crate) fn a_start<S: StageDefinition>(
     repository: &str,
     session: &str,
     number: Option<u32>,
     repo: S::RepoState,
-) -> StageCall<S> {
+) -> StageCall<S>
+where
+    <S::SetupStage as StageDefinition>::RepoState: Default,
+{
     StageCall {
         main_checkout: checkout_path_of(&format!("/src/{repository}")),
         work_unit_number: number,
@@ -107,7 +111,7 @@ fn a_start<S: StageDefinition<SetupStage = Setup>>(
         options: Vec::new(),
         repo_state: repo,
         settings: setup_settings_given(),
-        setup_repo_state: PlainStep::Only,
+        setup_repo_state: Default::default(),
         work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
@@ -118,21 +122,25 @@ fn a_start<S: StageDefinition<SetupStage = Setup>>(
     }
 }
 
-/// Returns the call of `target`, a step of the test stage or `start`, by the
-/// session `session` in the unit `number` of `feed`, with `options`.
-fn a_step_call(
+/// Returns the call of `target`, a step of `S` or `start`, by the session
+/// `session` in the unit `number` of `feed`, with `options`.
+pub(crate) fn a_step_call<S: StageDefinition>(
     session: &str,
     number: Option<u32>,
+    repo: S::RepoState,
     target: &str,
     options: &[(&str, &str)],
-) -> StageCall<TestStage> {
+) -> StageCall<S>
+where
+    <S::SetupStage as StageDefinition>::RepoState: Default,
+{
     StageCall {
         target: target.to_owned(),
         options: options
             .iter()
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
             .collect(),
-        ..a_start("feed", session, number, repo_state(&["a"]))
+        ..a_start("feed", session, number, repo)
     }
 }
 
@@ -297,7 +305,7 @@ fn folder_name_of(repository: &str) -> String {
     repository_folder_name(&checkout_path_of(&format!("/src/{repository}")))
 }
 
-fn key_of(repository: &str, number: u32) -> WorkUnitKey {
+pub(crate) fn key_of(repository: &str, number: u32) -> WorkUnitKey {
     WorkUnitKey {
         repository_folder_name: folder_name_of(repository),
         number,
@@ -453,7 +461,11 @@ fn read_models_of(
 }
 
 /// Makes a unit without a run in `repository` that `session` holds.
-async fn make_posted_unit(store: &EventStore, repository: &str, session: &str) -> WorkUnitKey {
+pub(crate) async fn make_posted_unit(
+    store: &EventStore,
+    repository: &str,
+    session: &str,
+) -> WorkUnitKey {
     let c = checkout_path_of(&format!("/src/{repository}"));
     let (u, _) = start_work_unit_in_repository(store, &c, &origin_at_a_fixed_time())
         .await
@@ -764,7 +776,7 @@ proptest! {
 }
 
 /// Returns the bytes of each file below `folder`, by its path.
-fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub(crate) fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fs::read_dir(folder)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -944,7 +956,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     vec![
         (
             "a step without a unit, of a stage whose start makes one",
-            a_step_call("x", None, "list", &[]),
+            a_step_call("x", None, repo_state(&["a"]), "list", &[]),
             format_call_error::<TestStage>(
                 &CallError::MissingWorkUnit { stage: "test" },
                 &[],
@@ -953,7 +965,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         ),
         (
             "a step that the stage does not have",
-            a_step_call("x", Some(1), "nothing", &[]),
+            a_step_call("x", Some(1), repo_state(&["a"]), "nothing", &[]),
             error(CallError::UnknownStep {
                 stage: "test",
                 name: "nothing".to_owned(),
@@ -961,14 +973,20 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         ),
         (
             "a step without an option that it requires",
-            a_step_call("x", Some(1), "ask", &[]),
+            a_step_call("x", Some(1), repo_state(&["a"]), "ask", &[]),
             error(CallError::MissingOption {
                 option: "work-item",
             }),
         ),
         (
             "a start with an unknown option, in a unit with an unfinished run",
-            a_step_call("x", Some(1), "start", &[("nothing", "v")]),
+            a_step_call(
+                "x",
+                Some(1),
+                repo_state(&["a"]),
+                "start",
+                &[("nothing", "v")],
+            ),
             error(CallError::UnknownOption {
                 target: "start",
                 option: "nothing".to_owned(),
@@ -977,27 +995,33 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         ),
         (
             "a command of the run in a finished unit",
-            a_step_call("x", Some(2), "ask", &[("work-item", "a")]),
+            a_step_call(
+                "x",
+                Some(2),
+                repo_state(&["a"]),
+                "ask",
+                &[("work-item", "a")],
+            ),
             refused_in_finished(2),
         ),
         (
             "a run that the start of another stage ended",
-            a_step_call("s4", Some(4), "list", &[]),
+            a_step_call("s4", Some(4), repo_state(&["a"]), "list", &[]),
             no_unfinished_run(4),
         ),
         (
             "a run that was cut short before its first step",
-            a_step_call("s5", Some(5), "list", &[]),
+            a_step_call("s5", Some(5), repo_state(&["a"]), "list", &[]),
             no_unfinished_run(5),
         ),
         (
             "a finished unit whose step does not read back",
-            a_step_call("s8", Some(8), "list", &[]),
+            a_step_call("s8", Some(8), repo_state(&["a"]), "list", &[]),
             refused_in_finished(8),
         ),
         (
             "the last call again, of a run that handed over a unit which is finished by now",
-            a_step_call("s11", Some(11), "handover", &[]),
+            a_step_call("s11", Some(11), repo_state(&["a"]), "handover", &[]),
             refused_in_finished(11),
         ),
     ]
@@ -1040,7 +1064,13 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
     ];
     for (name, number, session, expected) in cases {
         let before = files_below(data);
-        let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
+        let c = a_step_call::<TestStage>(
+            session,
+            Some(number),
+            repo_state(&["a"]),
+            "ask",
+            &[("work-item", "a")],
+        );
         let answer = rt.block_on(call_stage(store, c));
         let Err(StageCallError::UnreadableRun {
             stage,
@@ -1058,7 +1088,13 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
         assert!(text.contains(&start), "{name}: {text}");
 
         for (target, options) in [("start", vec![]), ("ask", vec![("work-item", "a")])] {
-            let c = a_step_call(session, Some(number), target, &options);
+            let c = a_step_call::<TestStage>(
+                session,
+                Some(number),
+                repo_state(&["a"]),
+                target,
+                &options,
+            );
             let answer = rt.block_on(call_stage(store, c));
             assert!(answer.is_ok(), "{name}, {target}: {answer:?}");
         }
@@ -1199,7 +1235,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // options. Only the second `start` had none.
     let answer = rt.block_on(call_stage(
         &store,
-        a_step_call("s10", Some(10), "list", &[]),
+        a_step_call::<TestStage>("s10", Some(10), repo_state(&["a"]), "list", &[]),
     ));
     let expected = DrawnStage::Test.printed(10, Sent::Least);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
@@ -1224,7 +1260,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         fs::write(artifacts.join("a:b.md"), "text").unwrap();
         let before = files_below(data);
         for (target, options) in [("start", vec![]), ("ask", vec![("work-item", "a")])] {
-            let c = a_step_call("y", Some(1), target, &options);
+            let c = a_step_call::<TestStage>("y", Some(1), repo_state(&["a"]), target, &options);
             let answer = rt.block_on(call_stage(&store, c));
             assert!(
                 matches!(
@@ -1334,7 +1370,7 @@ impl WalkedRun<'_> {
                 options: c.options.clone().into_iter().collect(),
                 repo_state: repo_state(self.work_items),
                 settings,
-                ..a_step_call("x", Some(1), "start", &[])
+                ..a_step_call::<TestStage>("x", Some(1), repo_state(&["a"]), "start", &[])
             },
         ))
     }
@@ -1666,7 +1702,8 @@ proptest! {
             ("another step", "list", vec![]),
             ("an unknown option", "report", vec![("nothing", "v")]),
         ] {
-            let answer = rt.block_on(call_stage(&run.store, a_step_call("x", Some(1), target, &options)));
+            let c = a_step_call::<TestStage>("x", Some(1), repo_state(&["a"]), target, &options);
+            let answer = rt.block_on(call_stage(&run.store, c));
             prop_assert!(
                 matches!(&answer, Err(StageCallError::Refused { text }) if *text == refused_in_finished(1)),
                 "{}: {:?}", name, answer
@@ -1690,7 +1727,7 @@ fn a_test_start(
     let options: Vec<_> = selection.map(|s| ("selection", s)).into_iter().collect();
     StageCall {
         settings,
-        ..a_step_call("x", number, "start", &options)
+        ..a_step_call("x", number, repo_state(&["a"]), "start", &options)
     }
 }
 
