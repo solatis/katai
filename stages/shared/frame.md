@@ -42,6 +42,8 @@ at hand. They may tell you to leave out something that a step asks for, such as
 the review of a pull request. Do as they say, for the work that they name and
 no more, and do not argue for the step. Take the entry under "Next" that fits
 as if the step had been done, and say in your next message what was left out.
+Where their words concern a later step or stage, write them into `brief.md`
+too, because a session that was cleared finds them only there.
 
 An example that the owner gives usually stands for a wider idea. Say in one
 sentence which idea you take it for, and build for that idea. Where the owner
