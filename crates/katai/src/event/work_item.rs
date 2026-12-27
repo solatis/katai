@@ -14,10 +14,28 @@ use serde::{Deserialize, Serialize};
 use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
+use crate::word_enum::WordEnum;
+
+/// Why a text is no status of a work item.
+#[derive(Debug)]
+pub struct NotAWorkItemStatus {
+    pub text: String,
+}
+
+impl fmt::Display for NotAWorkItemStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is no status of a work item, which is one of {}",
+            self.text,
+            WorkItemStatus::words().join(", ")
+        )
+    }
+}
 
 /// How far a work item has come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum WorkItemStatus {
     /// Its plan is being written or waits for the owner.
     Draft,
@@ -32,6 +50,36 @@ pub enum WorkItemStatus {
     /// Its pull request landed, and the merge stage did what follows, such as
     /// closing its ticket.
     Merged,
+}
+
+impl WordEnum for WorkItemStatus {
+    /// The statuses in the order in which a work item passes them.
+    const ALL: &'static [Self] = &[Self::Draft, Self::Approved, Self::Reviewed, Self::Merged];
+
+    // serde writes and reads a status through this word, so a line of the log
+    // and `katai status` name it alike.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Approved => "approved",
+            Self::Reviewed => "reviewed",
+            Self::Merged => "merged",
+        }
+    }
+}
+
+impl TryFrom<String> for WorkItemStatus {
+    type Error = NotAWorkItemStatus;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Self::from_word(&s).ok_or(NotAWorkItemStatus { text: s })
+    }
+}
+
+impl From<WorkItemStatus> for String {
+    fn from(s: WorkItemStatus) -> Self {
+        s.word().to_owned()
+    }
 }
 
 /// How far the brief of a unit has come (ADR-26).
@@ -121,12 +169,7 @@ impl WorkItems {
 
 #[cfg(test)]
 pub fn drawn_work_item_status() -> impl Strategy<Value = WorkItemStatus> {
-    prop::sample::select(vec![
-        WorkItemStatus::Draft,
-        WorkItemStatus::Approved,
-        WorkItemStatus::Reviewed,
-        WorkItemStatus::Merged,
-    ])
+    prop::sample::select(WorkItemStatus::ALL)
 }
 
 #[cfg(test)]

@@ -667,7 +667,8 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
     // server always answers, so no case waits all of it. The short
     // `TEST_TIMEOUT` is for the rows below whose listener never answers.
     proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
-        let s = request_status(&discovered_at(bound), caller.as_ref(), REQUEST_TIMEOUT).unwrap();
+        let s = request_status(&discovered_at(bound), None, caller.as_ref(), REQUEST_TIMEOUT)
+            .unwrap();
         prop_assert_eq!(s.agent, caller);
     });
 
@@ -739,8 +740,13 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
     ];
     for r in rows {
         let name = r.name;
-        let e =
-            request_status(&discovered_at(r.address), r.caller.as_ref(), TEST_TIMEOUT).unwrap_err();
+        let e = request_status(
+            &discovered_at(r.address),
+            None,
+            r.caller.as_ref(),
+            TEST_TIMEOUT,
+        )
+        .unwrap_err();
         assert!(
             matches!(&e, ClientError::RequestFailed { error, .. } if (r.is_expected)(error)),
             "{name}: {e:?}"

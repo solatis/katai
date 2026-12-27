@@ -102,10 +102,12 @@ fn katai_of_user(user_home: &Path) -> Command {
 /// made beside `home`. A command that passes over `--home` by a mistake in
 /// katai then writes into the base folders below that home folder,
 /// and not into those of the account that runs the tests. On Windows only
-/// `--home` keeps a command out of them.
+/// `--home` keeps a command out of them. The command runs in `home`, which lies
+/// in no repository. In the folder of the crate, what `katai status` prints
+/// would depend on whether katai's source is in a repository.
 fn katai_command(home: &Path, args: &[&str]) -> Command {
     let mut c = katai_of_user(&user_home_beside(home));
-    c.arg("--home").arg(home).args(args);
+    c.arg("--home").arg(home).args(args).current_dir(home);
     c
 }
 
@@ -239,10 +241,12 @@ fn a_failing_command_prints_one_katai_line_the_home_option_wins_and_status_reach
     // other way round, would read the home, a folder, as its settings file and
     // fail. One that passed over `KATAI_HOME` would look for a server in the
     // data folder of the account, on Windows that of the account that runs the
-    // tests, where `katai status` writes nothing.
+    // tests, where `katai status` writes nothing. The command runs in the home,
+    // as every status of this test does, so it prints no units.
     let by_variables = katai_of_user(&user_home_beside(home.path()))
         .env("KATAI_HOME", home.path())
         .env("KATAI_CONFIG", &other_settings)
+        .current_dir(home.path())
         .arg("status")
         .output()
         .unwrap();
@@ -367,9 +371,12 @@ fn printed_lines(o: &Output) -> Vec<String> {
 }
 
 #[test]
-fn settings_set_command_writes_all_values_or_none() {
-    // One repository with a linked worktree goes through several calls, and
-    // each call starts from the file that the last one left.
+fn settings_set_writes_all_values_or_none_and_status_prints_the_closing_line_in_a_repository_and_fails_in_a_bare_clone()
+ {
+    // One repository with a linked worktree goes through several calls of
+    // `katai settings set`, and each call starts from the file that the last one
+    // left. `katai status` then runs in the linked worktree and in a bare clone
+    // of the repository.
 
     let home = a_home();
     let tmp = TempDir::new().unwrap();
@@ -462,6 +469,24 @@ fn settings_set_command_writes_all_values_or_none() {
         file_text()
     );
     assert!(!folder.join("linked").join(".katai").exists());
+
+    let status_in = |folder: &Path| {
+        katai_command(home.path(), &["status"])
+            .current_dir(folder)
+            .output()
+            .unwrap()
+    };
+    // No command has started a unit here, so the status counts none.
+    let lines = printed_lines(&status_in(&below_linked));
+    assert_eq!(lines[5..], ["other units: 0 archived, 0 finished"]);
+    // katai finds no main checkout in a bare clone. The status prints its five
+    // lines on the server and the session, and then fails with one line.
+    git(&folder, &["clone", "--quiet", "--bare", "main", "bare"]);
+    let in_bare_clone = status_in(&folder.join("bare"));
+    assert!(failed_with_one_line(&in_bare_clone), "{in_bare_clone:?}");
+    let stdout = String::from_utf8_lossy(&in_bare_clone.stdout);
+    assert_eq!(stdout.lines().count(), 5, "{stdout}");
+    assert!(stdout.ends_with("session: none\n"), "{stdout}");
 
     // A call from a folder of no repository fails with one line. The error
     // names the folder and has to stay one line, also where the name holds a

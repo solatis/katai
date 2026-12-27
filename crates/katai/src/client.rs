@@ -17,15 +17,15 @@ use serde::de::DeserializeOwned;
 
 use crate::event::AgentSession;
 use crate::files::{
-    FileError, KataiPaths, canonical_or_given, lock_file_path, paths_eq_ignore_case, read_file,
-    server_record_path, try_lock,
+    FileError, KataiPaths, MainCheckoutPath, canonical_or_given, lock_file_path,
+    paths_eq_ignore_case, read_file, server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
 use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
     REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, ServerRecord,
-    SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse,
+    SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusQuery, StatusResponse,
 };
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 
@@ -532,14 +532,21 @@ fn send_http_request<T: DeserializeOwned>(
     })
 }
 
-/// Asks the server `s` for its status for the calling session `caller`. Waits
-/// `t` and fails as `send_http_request` does.
+/// Asks the server `s` for its status for the calling session `caller`, and for
+/// the units of the repository whose main checkout is `main_checkout`, which is
+/// `None` for a command outside a repository. Waits `t` and fails as
+/// `send_http_request` does.
 pub fn request_status(
     s: &DiscoveredServer,
+    main_checkout: Option<&MainCheckoutPath>,
     caller: Option<&AgentSession>,
     t: Duration,
 ) -> Result<StatusResponse, ClientError> {
-    send_http_request(s, STATUS_ROUTE, caller, t, |c, url| c.get(url))
+    // A query without a main checkout adds no parameter to the URL.
+    let q = StatusQuery {
+        main_checkout: main_checkout.cloned(),
+    };
+    send_http_request(s, STATUS_ROUTE, caller, t, |c, url| c.get(url).query(&q))
 }
 
 /// Asks the server `s` to set the settings of `r`, for the calling session

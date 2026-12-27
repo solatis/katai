@@ -123,7 +123,7 @@ mod workflow;
 use std::env;
 use std::error::Error;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -136,14 +136,16 @@ use crate::client::{
 };
 use crate::event::AgentSession;
 use crate::files::{
-    FileError, KataiPaths, RawPathOverrides, find_user_base_folders, katai_paths,
+    FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
 };
 use crate::programs::{Git, escape_control_characters};
+use crate::read_model::{UnfinishedRun, WorkUnitSummary};
 use crate::server::{
     ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse, start,
 };
 use crate::session::read_calling_session;
+use crate::word_enum::WordEnum;
 
 /// The command line of katai.
 #[derive(Parser)]
@@ -171,7 +173,10 @@ enum Command {
     /// Prints the server that this katai reaches: the address where it
     /// reached it, its katai version, the API prefix that the command spoke
     /// and its data folder. One more line names the coding agent's session
-    /// that ran the command, as the server received it, or `none`.
+    /// that ran the command, as the server received it, or `none`. Inside a
+    /// repository it also prints each unit in flight of that repository, with
+    /// the stage and the step of its run and its work items, and then how many
+    /// of the repository's units are archived and how many are finished.
     Status,
     /// Changes settings.
     #[command(subcommand)]
@@ -218,9 +223,43 @@ fn print_warnings(warnings: &[String]) {
     }
 }
 
-/// Returns the five lines that `katai status` prints. The first four describe
-/// the server `r`: its address, its katai version, `API_PREFIX` and its data
-/// folder. The fifth is the calling session in the server's answer `s`.
+/// Returns the lines of the unit `number` whose summary is `u`: one line with
+/// the stage and the step of its run, and then one indented line per work item,
+/// in landing order.
+fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
+    // A unit without an unfinished run, and a run before its first step, each
+    // say so. An empty place would look like a line that was cut off.
+    let run = match &u.latest_unfinished_run {
+        None => "no run".to_owned(),
+        Some(UnfinishedRun {
+            stage,
+            current_step: None,
+        }) => format!("{stage}, before its first step"),
+        Some(UnfinishedRun {
+            stage,
+            current_step: Some(step),
+        }) => format!("{stage} at {step}"),
+    };
+    let work_items = u.work_items.iter().map(|w| {
+        let ticket = w
+            .ticket
+            .as_ref()
+            .map_or_else(String::new, |t| format!(" {t}"));
+        let status = w.status.map_or("no status", WordEnum::word);
+        format!("  {}{ticket}: {status}", w.slug)
+    });
+    std::iter::once(format!("unit {number}: {run}"))
+        .chain(work_items)
+        // A ticket is the text of a tracker and can hold a line feed.
+        .map(|line| escape_control_characters(&line) + "\n")
+        .collect()
+}
+
+/// Returns the lines that `katai status` prints. The first four describe the
+/// server `r`: its address, its katai version, `API_PREFIX` and its data
+/// folder. The fifth is the calling session in the server's answer `s`. Where
+/// `s` holds a repository, the lines of each of its units in flight follow, and
+/// then one line that counts its other units.
 fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
     // A session's id can hold a control character that a header carries, such
     // as a tab.
@@ -228,9 +267,27 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
         || "none".to_owned(),
         |a| escape_control_characters(&format!("{} {}", a.name, a.session)),
     );
-    format!(
+    let server_and_session = format!(
         "address: {}\nversion: {}\napi: {API_PREFIX}\ndata folder: {}\nsession: {session}\n",
         r.address, r.response.version, r.response.data_folder
+    );
+    let Some(repository) = &s.repository else {
+        return server_and_session;
+    };
+    let in_flight: String = repository
+        .in_flight_work_units
+        .iter()
+        .map(|(number, u)| work_unit_lines(*number, u))
+        .collect();
+    // A repository rarely has a unit that cannot be read, so the line names
+    // these units only where there is one.
+    let damaged = match repository.damaged_count {
+        0 => String::new(),
+        n => format!(", {n} damaged"),
+    };
+    format!(
+        "{server_and_session}{in_flight}other units: {} archived, {} finished{damaged}\n",
+        repository.archived_count, repository.finished_count
     )
 }
 
@@ -247,13 +304,46 @@ fn discover_session_and_server(
     Ok((caller, discover_server(&f, REQUEST_TIMEOUT)?))
 }
 
+/// Reads the main checkout of the repository around `folder`, or returns `None`
+/// where the folder lies in no repository. Fails where git is not found, and as
+/// `read_checkout` does.
+fn read_main_checkout_around(folder: &Path) -> Result<Option<MainCheckoutPath>, Box<dyn Error>> {
+    // A linked worktree has the units and the settings of its main checkout
+    // (ADR-19, ADR-23).
+    Ok(read_checkout(&Git::find()?, folder)?.map(|c| c.main_checkout))
+}
+
 /// Runs `katai status` with the folders that `o` names. Fails as
-/// `discover_session_and_server` does, and where the request fails.
+/// `discover_session_and_server` does, and where the request fails. Where the
+/// main checkout around the current folder cannot be found, it prints the lines
+/// of the server and the session, and then fails with that error.
 fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
+    // 1. We find the session and the server. A command that finds no server
+    //    fails here, before it runs git.
+    // 2. We look for the main checkout around the current folder, and keep an
+    //    error for step 4.
+    // 3. We ask the server and print its answer. After an error of step 2 the
+    //    request names no main checkout, so only the lines of the server and
+    //    the session are printed. Where the request fails too, the command ends
+    //    with the error of the request, because a command prints one reason.
+    // 4. We fail with the error of step 2. Without it, the printed lines would
+    //    say that the folder lies in no repository.
+
+    // 1. find the session and the server
     let (caller, server) = discover_session_and_server(o)?;
-    let s = request_status(&server, caller.as_ref(), REQUEST_TIMEOUT)?;
+
+    // 2. look for the main checkout
+    let main_checkout = env::current_dir()
+        .map_err(Into::into)
+        .and_then(|f| read_main_checkout_around(&f));
+
+    // 3. ask the server and print
+    let known = main_checkout.as_ref().ok().and_then(Option::as_ref);
+    let s = request_status(&server, known, caller.as_ref(), REQUEST_TIMEOUT)?;
     print!("{}", status_lines(&server, &s));
-    Ok(())
+
+    // 4. fail where the main checkout was not found
+    main_checkout.map(|_| ())
 }
 
 /// No repository is around `folder`, so no settings file is there to change.
@@ -308,10 +398,7 @@ fn set_settings(
 ) -> Result<(), Box<dyn Error>> {
     let (caller, server) = discover_session_and_server(o)?;
     let folder = env::current_dir()?;
-    // A linked worktree has the settings of its main checkout (ADR-19).
-    let main_checkout = read_checkout(&Git::find()?, &folder)?
-        .ok_or(NotARepository { folder })?
-        .main_checkout;
+    let main_checkout = read_main_checkout_around(&folder)?.ok_or(NotARepository { folder })?;
     let request = SetRepositorySettingsRequest {
         main_checkout: main_checkout.as_path().to_path_buf(),
         assignments,
