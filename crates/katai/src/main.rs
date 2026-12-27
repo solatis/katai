@@ -72,6 +72,9 @@ mod programs;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod read_model;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod seed;
 mod server;
 mod session;
 #[cfg_attr(

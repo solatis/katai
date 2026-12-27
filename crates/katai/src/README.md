@@ -19,8 +19,9 @@
   5. `workflow.rs`, `plan_header.rs`, `event_store.rs`
   6. `steps.rs`, `setting_sources.rs`
   7. `stage_calls.rs`, `server.rs`, `setup.rs`
-  8. `client.rs`
-  9. `main.rs`
+  8. `seed.rs`
+  9. `client.rs`
+  10. `main.rs`
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their

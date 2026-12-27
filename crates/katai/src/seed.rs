@@ -1,0 +1,104 @@
+//! The seed, the stage that turns the owner's words or the backlog into a
+//! brief. A step that is not built is declared with its name, so that a
+//! transition can lead to it. Of those steps only `breakdown` lists its
+//! transition, because a log that was prepared by hand can put a run there.
+
+use askama::Template;
+
+use crate::setup::SetupStage;
+use crate::stage_settings::SettingDefinition;
+use crate::steps::{
+    CallTarget, Context, Destination, Parameter, Refusal, RunState, StageDefinition, StateScope,
+    StepDefinition, StepTransition, not_built_definition, render_text,
+};
+use crate::typed_key::UntypedKey;
+
+/// The steps of the seed, in the order that a run passes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeedStep {
+    Intake,
+    Backlog,
+    Triage,
+    Select,
+    Research,
+    Breakdown,
+    Clarify,
+    Brief,
+}
+
+/// The seed. No step that is built reads anything of the repository, so its
+/// repository state is empty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeedStage;
+
+/// The stage's own part of the introduction to a run.
+#[derive(Template)]
+#[template(path = "seed/frame.md")]
+struct FrameTemplate;
+
+impl StageDefinition for SeedStage {
+    type Step = SeedStep;
+    type RepoState = ();
+    type SetupStage = SetupStage;
+
+    const NAME: &'static str = "seed";
+    // A run that skips a step goes on to the next one in this order.
+    const STEPS: &'static [SeedStep] = &[
+        SeedStep::Intake,
+        SeedStep::Backlog,
+        SeedStep::Triage,
+        SeedStep::Select,
+        SeedStep::Research,
+        SeedStep::Breakdown,
+        SeedStep::Clarify,
+        SeedStep::Brief,
+    ];
+    // A seed that is started without a unit makes one (ADR-26).
+    const STARTS_WORK_UNIT: bool = true;
+    const START_PARAMS: &'static [Parameter] = &[];
+    const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
+    // The list names the settings that a built step reads, and no built step
+    // reads one yet. A `start` runs `setup` first for a listed setting that is
+    // missing, so one that no step reads would ask the owner for nothing.
+    const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[];
+
+    fn step_definition(s: SeedStep) -> StepDefinition<Self> {
+        let not_built = |name, title| not_built_definition(name, title, &[], Vec::new());
+        match s {
+            SeedStep::Intake => not_built("intake", "Read what the owner typed"),
+            SeedStep::Backlog => not_built("backlog", "Find candidate work"),
+            SeedStep::Triage => not_built("triage", "Size the candidates"),
+            SeedStep::Select => not_built("select", "Let the owner choose"),
+            SeedStep::Research => not_built("research", "Load what the unit rests on"),
+            // The step is not built and has its transition all the same, so that
+            // a run which a prepared log put here can go on (ADR-10).
+            SeedStep::Breakdown => not_built_definition(
+                "breakdown",
+                "Cut the work into work items",
+                &[],
+                vec![StepTransition {
+                    label: "cut",
+                    to: Destination::Fixed(SeedStep::Clarify),
+                    options: &[],
+                    values: |_| Some(RunState::default()),
+                }],
+            ),
+            SeedStep::Clarify => not_built("clarify", "Put the open choices to the owner"),
+            SeedStep::Brief => not_built("brief", "Write the brief"),
+        }
+    }
+
+    fn frame() -> String {
+        render_text(&FrameTemplate)
+    }
+
+    // `intake` is not built, so each `start` of the seed is refused with the
+    // line of that step until it is (ADR-10).
+    fn initial_step(_: &Context<Self>) -> Result<SeedStep, Refusal<Self>> {
+        Ok(SeedStep::Intake)
+    }
+
+    fn derive_state(_: CallTarget<Self>, (): &(), state: RunState) -> RunState {
+        state
+    }
+}
