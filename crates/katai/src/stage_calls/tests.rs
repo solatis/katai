@@ -482,7 +482,9 @@ fn read_models_of(
 /// Makes a unit without a run in `repository` that `session` holds.
 async fn make_posted_unit(store: &EventStore, repository: &str, session: &str) -> WorkUnitKey {
     let c = checkout_path_of(&format!("/src/{repository}"));
-    let (u, _) = make_work_unit(store, &c, &an_origin()).await.unwrap();
+    let (u, _) = start_work_unit_in_repository(store, &c, &an_origin())
+        .await
+        .unwrap();
     let acquired = WorkUnitAcquired {
         holder: session_of(session).key(),
     };

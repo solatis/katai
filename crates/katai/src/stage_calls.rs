@@ -192,41 +192,12 @@ async fn end_run(
     Ok(())
 }
 
-/// Releases the unit `u`, whose read model is `unit`, from the session
-/// `session`, which holds it. Where `is_archived_when_left` holds for the unit,
-/// its unfinished runs end and it is archived first (ADR-26). `o` describes each
-/// event. Fails as `append_to_work_unit_log` does.
-async fn release_work_unit(
-    store: &EventStore,
-    u: &WorkUnitKey,
-    unit: &WorkUnit,
-    session: &AgentSessionKey,
-    o: &EventOrigin,
-) -> Result<(), AppendError> {
-    if is_archived_when_left(unit) {
-        for r in unit.unfinished_runs() {
-            end_run(store, u, r, o).await?;
-        }
-        store
-            .append_to_work_unit_log(u, WorkUnitArchived {}, o.clone(), Vec::new())
-            .await?;
-    }
-    // The release comes last. Until then the session holds the unit, so a start
-    // that is run again after a crash finds the unit and writes the rest.
-    let released = WorkUnitReleased {
-        holder: session.clone(),
-    };
-    store
-        .append_to_work_unit_log(u, released, o.clone(), Vec::new())
-        .await?;
-    Ok(())
-}
-
-/// Makes the session `session` let go of the unit `u`, which it holds, as
-/// `release_work_unit` does it. `o` describes each event. Fails with
+/// Releases the unit `u` from the session `session`, which holds it. Where
+/// `is_archived_when_left` holds for the unit, its unfinished runs end and it
+/// is archived first (ADR-26). `o` describes each event. Fails with
 /// `FindWorkUnit` as `find_work_unit` does, and with `Append` as
-/// `release_work_unit` does.
-async fn leave_work_unit(
+/// `append_to_work_unit_log` does.
+async fn release_work_unit(
     store: &EventStore,
     u: &WorkUnitKey,
     session: &AgentSessionKey,
@@ -236,9 +207,27 @@ async fn leave_work_unit(
         .find_work_unit(u)
         .await
         .map_err(StageCallError::FindWorkUnit)?;
-    release_work_unit(store, u, &unit, session, o)
+    if is_archived_when_left(&unit) {
+        for r in unit.unfinished_runs() {
+            end_run(store, u, r, o)
+                .await
+                .map_err(StageCallError::Append)?;
+        }
+        store
+            .append_to_work_unit_log(u, WorkUnitArchived {}, o.clone(), Vec::new())
+            .await
+            .map_err(StageCallError::Append)?;
+    }
+    // The release comes last. Until then the session holds the unit, so a start
+    // that is run again after a crash finds the unit and writes the rest.
+    let released = WorkUnitReleased {
+        holder: session.clone(),
+    };
+    store
+        .append_to_work_unit_log(u, released, o.clone(), Vec::new())
         .await
-        .map_err(StageCallError::Append)
+        .map_err(StageCallError::Append)?;
+    Ok(())
 }
 
 /// Brings the unit `u`, whose read model is `unit`, into the state in which a
@@ -419,36 +408,26 @@ async fn find_work_unit_of_call<S: StageDefinition>(
 }
 
 /// Starts a unit in the repository whose main checkout is `c`, which it records
-/// where katai has not seen it, and returns the unit's key. `o` describes each
-/// event. Fails as `find_or_record_repository` and `start_work_unit` do.
+/// where katai has not seen it, and returns the unit's key and its read model.
+/// `o` describes each event. Fails with `Append` as `find_or_record_repository`
+/// and `start_work_unit` do, and with `FindWorkUnit` as `find_work_unit` does.
 async fn start_work_unit_in_repository(
     store: &EventStore,
     c: &MainCheckoutPath,
     o: &EventOrigin,
-) -> Result<WorkUnitKey, AppendError> {
-    let repository = store.find_or_record_repository(c, o.clone()).await?;
-    let started = store
-        .start_work_unit(&repository.folder_name, o.clone())
-        .await?;
-    Ok(started
-        .meta
-        .work_unit
-        .expect("the log adds the unit to each event of a unit"))
-}
-
-/// Makes a unit in the repository whose main checkout is `c`, as
-/// `start_work_unit_in_repository` does it, and returns the unit's key and its
-/// read model. `o` describes each event. Fails with `Append` as
-/// `start_work_unit_in_repository` does, and with `FindWorkUnit` as
-/// `find_work_unit` does.
-async fn make_work_unit(
-    store: &EventStore,
-    c: &MainCheckoutPath,
-    o: &EventOrigin,
 ) -> Result<(WorkUnitKey, WorkUnit), StageCallError> {
-    let u = start_work_unit_in_repository(store, c, o)
+    let repository = store
+        .find_or_record_repository(c, o.clone())
         .await
         .map_err(StageCallError::Append)?;
+    let started = store
+        .start_work_unit(&repository.folder_name, o.clone())
+        .await
+        .map_err(StageCallError::Append)?;
+    let u = started
+        .meta
+        .work_unit
+        .expect("the log adds the unit to each event of a unit");
     let unit = store
         .find_work_unit(&u)
         .await
@@ -594,13 +573,13 @@ async fn serve_stage_start<S: StageDefinition>(
         .map_err(|Stopped| StageCallError::Stopped)?;
     let called = named.as_ref().map(|(u, _)| u);
     for u in held.iter().filter(|u| Some(*u) != called) {
-        leave_work_unit(store, u, &session, &o).await?;
+        release_work_unit(store, u, &session, &o).await?;
     }
 
     // 5. prepare the unit for the run
     let (u, unit) = match named {
         Some(found) => found,
-        None => make_work_unit(store, &c.main_checkout, &o).await?,
+        None => start_work_unit_in_repository(store, &c.main_checkout, &o).await?,
     };
     prepare_work_unit::<S>(store, &u, &unit, &session, &o)
         .await
