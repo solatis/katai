@@ -14,9 +14,9 @@ back.
   checks the unit, and prints `work-unit-finished.md` or `setup-alone.md`
   where one of them applies. Only where neither applies does it ask the stage
   whether it can run. Once the stage can run, the program looks for a missing
-  setting that is asked at `setup`, and runs `setup` first where it finds one.
-  For a step it prints `work-unit-finished.md` or `no-unfinished-run.md`. A stage's own
-  reason lies in `<stage>/refusals/`. Do not name another stage there. The
+  setting that only the stage `setup` asks the owner for, and runs `setup`
+  first where it finds one. For a step it prints `work-unit-finished.md` or
+  `no-unfinished-run.md`. A stage's own reason lies in `<stage>/refusals/`. Do not name another stage there. The
   stage prints `refusals/current-stage.md` below its reason, and the program
   fills in the stage that the unit waits for. Otherwise the text names a wrong
   stage once the workflow changes.
