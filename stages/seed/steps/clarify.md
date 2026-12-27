@@ -40,8 +40,8 @@ You write the answers into the brief at the step that writes it, which follows
 once every choice is settled. Until then, write them into no file, and pass
 none of them to katai, because no command takes one. Where the owner also says
 how a later step or stage is to run, such as which review to leave out, write
-those words into `brief.md` at once, as the introduction to the run says. Where
-the owner leaves a choice to you, keep your recommendation and mark it as your
+those words into `brief.md` at once, as the introduction to the run says, and
+make the file where the unit has none yet. Where the owner leaves a choice to you, keep your recommendation and mark it as your
 proposal.
 
 Where an answer changes what a work item is, take the entry for a new direction
