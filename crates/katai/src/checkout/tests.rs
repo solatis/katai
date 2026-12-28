@@ -179,9 +179,10 @@ enum Expected {
 )]
 fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_if_any_or_its_refusal()
  {
-    // 1. We make every layout once and read each. The making takes most of the
-    //    time of the test, so the later steps change these layouts and make
-    //    none of their own.
+    // One set of scratch repositories serves every case, because making them
+    // takes most of the time of the test. The steps change it in turn.
+    //
+    // 1. We make every layout and read each.
     // 2. We change the origin of `main` again and again, and read it after
     //    each change. The rows of step 1 need its first origin.
     // 3. We set the default branch of `main`. No origin has a part in that
@@ -375,7 +376,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     // A URL that is not UTF-8 stops no read, and no error prints its password.
     // `Git::run` takes its arguments as text, so the test writes these bytes
     // into the settings file itself. git reads the first URL of a remote, so
-    // the old remote goes first.
+    // the test removes the old remote before it adds this one.
     run_git(&git, &main, &["remote", "remove", "origin"]);
     let settings = main.join(".git/config");
     let origin = b"[remote \"origin\"]\n\turl = https://user:secret@host.invalid/\xff\n";
@@ -451,7 +452,12 @@ fn drawn_url_user() -> impl Strategy<Value = UrlUser> {
         Just(UrlUser::None),
         "[a-z]{1,8}".prop_map(UrlUser::Name),
         ("[a-z]{1,8}", "[A-Z0-9]{1,8}").prop_map(|(n, p)| UrlUser::NameAndPassword(n, p)),
-        ("[a-z]{1,8}", "[0-9]{0,3}[/?#][0-9/?#]{0,4}")
+        // In the short form, a password that starts with `//` would make the
+        // text a URL whose scheme is the user, as `user://3@host:/feed`.
+        (
+            "[a-z]{1,8}",
+            "[0-9]{0,3}[/?#][0-9/?#]{0,4}".prop_filter("starts a URL", |p| !p.starts_with("//"))
+        )
             .prop_map(|(n, p)| UrlUser::NameAndCutPassword(n, p)),
     ]
 }
