@@ -62,6 +62,13 @@ impl TextSerializable for BranchName {
     }
 }
 
+/// Prints the name as its text, so that a template can name the branch.
+impl fmt::Display for BranchName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Text for the agent to read, which the program does not interpret. It is
 /// not empty and has no whitespace at its ends.
 #[derive(Clone, Debug, PartialEq, Eq)]

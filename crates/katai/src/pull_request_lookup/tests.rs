@@ -161,13 +161,12 @@ fn slug(text: &str) -> Slug {
     Slug::parse(text).unwrap()
 }
 
-/// Reads the remote repository of a new scratch repository in `folder` whose
-/// `origin` has the URL `url`.
-fn remote_repository_of(git: &Git, folder: &Path, url: &str) -> Option<RemoteRepository> {
+/// Makes a scratch repository in the new folder `folder` whose `origin` has the
+/// URL `url`, and reads its checkout.
+fn make_checkout(git: &Git, folder: &Path, url: &str) -> Checkout {
     make_repository(git, folder);
     run_git(git, folder, &["remote", "add", "origin", url]);
-    let checkout = read_checkout(git, folder).unwrap().unwrap();
-    checkout.remote_repository
+    read_checkout(git, folder).unwrap().unwrap()
 }
 
 /// Says that no `gh` is installed, as `Gh::find` does on such a machine.
@@ -188,7 +187,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let elsewhere = tmp.path().join("elsewhere");
-    let repository = remote_repository_of(&git, &elsewhere, "https://host.invalid/group/feed");
+    let repository =
+        make_checkout(&git, &elsewhere, "https://host.invalid/group/feed").remote_repository;
     let branch = |name: &str| BranchName::parse(name).unwrap();
     let branches = BTreeMap::from([
         (slug("parser"), branch("feed-parser")),
@@ -258,7 +258,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
 
     // 3. A read of katai beats a wrong answer.
     let at_github = tmp.path().join("at-github");
-    let repository = remote_repository_of(&git, &at_github, "https://github.com/solatis/katai");
+    let repository =
+        make_checkout(&git, &at_github, "https://github.com/solatis/katai").remote_repository;
     let closed = PullRequest {
         state: PullRequestState::Closed,
         ..answer
@@ -277,4 +278,139 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
     let state = result.pull_request.as_ref().map(|p| p.state);
     assert_eq!(state, Some(PullRequestState::Merged));
     assert!(matches!(result.source, LookupSource::Katai), "{result:?}");
+}
+
+/// Returns the command that `text` ends with, which stands between backticks in
+/// the last line.
+fn last_command(text: &str) -> &str {
+    let line = text.lines().last().unwrap();
+    let (_, command) = line.split_once('`').unwrap();
+    command.strip_suffix('`').unwrap()
+}
+
+/// Reads the options of `command` as a shell and the command line do.
+fn read_options(command: &str) -> Vec<(String, String)> {
+    let words = shlex::split(command).unwrap();
+    // The first six words are `katai step build queue --work-unit 41`.
+    let (start, options) = words.split_at(6);
+    assert_eq!(start.join(" "), "katai step build queue --work-unit 41");
+    options
+        .chunks(2)
+        .map(|o| (o[0].strip_prefix("--").unwrap().to_owned(), o[1].clone()))
+        .collect()
+}
+
+fn options_of(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+/// The call of the test below, with `options`.
+fn call_with(options: &[(String, String)]) -> Call<'_> {
+    Call {
+        stage: "build",
+        target: "queue",
+        work_unit_number: Some(41),
+        options,
+    }
+}
+
+#[test]
+fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer() {
+    // 1. No pull request can be read at this host, so the request asks for both,
+    //    and its command leads to the answers once its places are filled in.
+    // 2. With one answer given, the request asks for the other alone.
+    // 3. The command below an error of the option holds the right answers.
+    // 4. An answer that did not settle a pull request is asked for again.
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("elsewhere");
+    let checkout = make_checkout(&git, &folder, "https://host.invalid/group/feed");
+    let branches = BTreeMap::from(
+        ["parser", "writer"].map(|i| (slug(i), BranchName::parse(&format!("feed-{i}")).unwrap())),
+    );
+    let since = Timestamp::from_second(1_798_000_000).unwrap();
+    // Makes a call as the command does, and returns the options of the step or
+    // the request that the session reads.
+    let make_call = |options: &[(String, String)]| {
+        let (answers, of_the_step) = extract_pull_request_answers(options.to_vec()).unwrap();
+        let repository = checkout.remote_repository.as_ref();
+        resolve_pull_requests(
+            Gh::find,
+            &folder,
+            repository,
+            None,
+            since,
+            &branches,
+            answers,
+        )
+        .map(|_| of_the_step)
+        .map_err(|unreadable| {
+            format_missing_pull_request_state(&call_with(options), &checkout, since, &unreadable)
+        })
+    };
+    let own = ("selection", "a 'b' c");
+    let parser_answer = ("pull-request", "parser=open,passed,main");
+    let place_of = |work_item: &str| format_answer_placeholder(work_item);
+
+    // 1. The request asks for both.
+    let request = make_call(&options_of(&[own])).unwrap_err();
+    for part in [
+        "`group/feed` on `host.invalid`",
+        "`parser`, on the branch `feed-parser`: gh gave no login for host.invalid",
+        "`writer`, on the branch `feed-writer`: gh gave no login for host.invalid",
+        &since.to_string(),
+    ] {
+        assert!(request.contains(part), "{part} is not in {request}");
+    }
+    let filled = last_command(&request)
+        .replace(&place_of("parser"), parser_answer.1)
+        .replace(&place_of("writer"), "writer=none");
+    let options = read_options(&filled);
+    assert_eq!(
+        options,
+        options_of(&[own, parser_answer, ("pull-request", "writer=none")])
+    );
+    assert_eq!(make_call(&options), Ok(options_of(&[own])));
+
+    // 2. The request asks for the other alone.
+    let request = make_call(&options_of(&[own, parser_answer])).unwrap_err();
+    assert!(!request.contains("`parser`"), "{request}");
+    let for_writer = last_command(&request);
+    let options = read_options(&for_writer.replace(&place_of("writer"), "writer=none"));
+    assert_eq!(make_call(&options), Ok(options_of(&[own])));
+
+    // 3. The command below an error holds the right answers.
+    let error_of = |options: &[(String, String)]| {
+        let e = extract_pull_request_answers(options.to_vec()).unwrap_err();
+        format_pull_request_option_error(&call_with(options), &e)
+    };
+    let first = ("pull-request", "writer=none");
+    let second = ("pull-request", "writer=closed,none,main");
+    let error = error_of(&options_of(&[own, first, parser_answer, second]));
+    assert_eq!(last_command(&error), for_writer);
+    let malformed = ("pull-request", "writer=MERGED");
+    let error = error_of(&options_of(&[own, malformed, parser_answer]));
+    assert!(error.contains("`writer=MERGED`"), "{error}");
+    let filled = last_command(&error).replace(&place_of("<work-item>"), "writer=none");
+    assert_eq!(
+        read_options(&filled),
+        options_of(&[own, parser_answer, ("pull-request", "writer=none")])
+    );
+
+    // 4. The answer that did not settle it is asked for again. No pull request
+    //    of a real repository stays open without a check, so the test makes this
+    //    one itself.
+    let options = options_of(&[("pull-request", "parser=none"), own]);
+    let unreadable = [UnreadablePullRequest {
+        work_item: slug("parser"),
+        branch: branches[&slug("parser")].clone(),
+        read_error: PullRequestReadError::ChecksNotOnHost,
+    }];
+    let request =
+        format_missing_pull_request_state(&call_with(&options), &checkout, since, &unreadable);
+    let filled = last_command(&request).replace(&place_of("parser"), parser_answer.1);
+    assert_eq!(read_options(&filled), options_of(&[own, parser_answer]));
 }

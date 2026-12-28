@@ -1,7 +1,7 @@
 //! Finds out about the pull requests of a unit for one call, from a read of
 //! katai or from the session, the coding agent that runs katai. Where katai
-//! cannot read one, the session makes the same call again with the answer
-//! (ADR-31).
+//! cannot read one, the call prints a request in place of its step, and the
+//! session makes the same call again with the answer (ADR-31).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -9,7 +9,7 @@ use std::path::Path;
 use askama::Template;
 use jiff::Timestamp;
 
-use crate::checkout::RemoteRepository;
+use crate::checkout::{Checkout, RemoteRepository};
 use crate::code_host::{
     ChecksState, PullRequest, PullRequestReadError, PullRequestState, read_pull_request,
 };
@@ -121,6 +121,14 @@ fn format_answer_command(
     format_call_command(c.stage, c.target, c.work_unit_number, kept, open)
 }
 
+/// Says whether `value`, the text of an option `--pull-request`, is for
+/// `work_item`.
+fn is_answer_for(value: &str, work_item: &Slug) -> bool {
+    value
+        .split_once('=')
+        .is_some_and(|(i, _)| i == work_item.as_str())
+}
+
 /// `form` is the form of an answer with its places.
 #[derive(Template)]
 #[template(path = "shared/errors/invalid-pull-request-value.md")]
@@ -157,12 +165,8 @@ pub fn format_pull_request_option_error(c: &Call<'_>, e: &PullRequestOptionError
                 value,
             });
             // Both values go, because katai cannot tell which one is right.
-            let is_of_work_item = |v: &str| {
-                v.split_once('=')
-                    .is_some_and(|(i, _)| i == work_item.as_str())
-            };
             let open = std::iter::once(work_item.as_str().to_owned());
-            let command = format_answer_command(c, is_of_work_item, open);
+            let command = format_answer_command(c, |v| is_answer_for(v, work_item), open);
             (text, "you know which value is right", command)
         }
     };
@@ -320,4 +324,59 @@ pub fn resolve_pull_requests(
     } else {
         Err(unreadable)
     }
+}
+
+/// `repository` names the repository as a sentence of the text shows it.
+/// `states` and `checks` each list the words of an answer, joined by commas.
+#[derive(Template)]
+#[template(path = "shared/missing-pull-request-state.md")]
+struct MissingPullRequestStateTemplate<'a> {
+    repository: &'a str,
+    opened_since: Timestamp,
+    unreadable: &'a [UnreadablePullRequest],
+    states: &'a str,
+    checks: &'a str,
+}
+
+/// Lists `words` in a sentence, as "`open`, `closed`, `merged`".
+fn join_words(words: &[&str]) -> String {
+    let quoted: Vec<String> = words.iter().map(|w| format!("`{w}`")).collect();
+    quoted.join(", ")
+}
+
+/// Returns the text that asks the session for the state of each pull request in
+/// `unreadable`. It ends with the command that makes the call `c` again with a
+/// place for each answer. `checkout` gives the name of the repository. A pull
+/// request that was opened before `opened_since` does not count, and the text
+/// says so.
+pub fn format_missing_pull_request_state(
+    c: &Call<'_>,
+    checkout: &Checkout,
+    opened_since: Timestamp,
+    unreadable: &[UnreadablePullRequest],
+) -> String {
+    let name = checkout.repository_display_name();
+    // The session has to look the pull requests up, so it gets the host too.
+    let repository = checkout.remote_repository.as_ref().map_or_else(
+        || format!("`{name}`"),
+        |r| format!("`{name}` on `{}`", r.host().as_str()),
+    );
+    let text = render_text(&MissingPullRequestStateTemplate {
+        repository: &repository,
+        opened_since,
+        unreadable,
+        states: &join_words(&PullRequestState::words()),
+        checks: &join_words(&ChecksState::words()),
+    });
+    // A work item in `unreadable` can have an answer: `none` for an open pull
+    // request whose checks katai asked for. Left in, the next call would hold
+    // two.
+    let is_replaced = |v: &str| unreadable.iter().any(|u| is_answer_for(v, &u.work_item));
+    let open = unreadable.iter().map(|u| u.work_item.as_str().to_owned());
+    let command = format_answer_command(c, is_replaced, open);
+    let next = format_command_section(std::iter::once((
+        "you found every value".to_owned(),
+        command,
+    )));
+    join_parts(std::iter::once(text).chain(next))
 }

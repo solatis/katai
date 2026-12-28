@@ -259,7 +259,9 @@ step also finishes the unit and ends its runs.
    reads pull requests, it asks the server for the branches of the unit and for
    the time at which the unit started, because a pull request that was opened
    earlier does not count. Where it cannot read the state of a pull request, it
-   prints a request to the session and does not send the call. The session's next call brings what the session found
+   prints a request to the session and does not send the call. The session's next
+   call brings what the session found, in one option `--pull-request` per work
+   item, which the command takes out before it sends the call
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 2. It sends the stage, the step, the options, the repository state where the call
    has one, the settings and the calling session to `POST /api/v1/agent/step`. With each call
@@ -304,7 +306,7 @@ step also finishes the unit and ends its runs.
    run of the stage began. A `start` that leads to `setup` then always begins a
    new run of `setup`, and its step is the first one of that run. Then the
    server appends one event of the step to the log of the run's unit. It names these versions,
-   with the call as it was sent, the values that the run keeps after the step,
+   with the call as the command sent it, so without an option `--pull-request`, the values that the run keeps after the step,
    the values that held for that call only, the repository state where the
    call has one, each status that the step earned and, where the step
    changed anything about them, all work items of the unit. The server applies

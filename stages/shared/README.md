@@ -47,6 +47,12 @@ back.
   every agent has. `handover-fresh-session.md` is printed only for a session
   that can be handed over to a fresh one, and it speaks of what such a session
   can do.
+- Name no product in `missing-pull-request-state.md`, neither a code host nor a
+  tool that reads one. katai prints this text also for a host that it has no
+  reader for, and a session there would look in the wrong place. The program
+  fills in the host of the repository and the reason why katai could not read,
+  and only these may name a product. Alternatives and costs:
+  [0031](../../doc/adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md).
 - Keep the command that starts the next stage at the end of `handover.md`. The
   program prints no command below the step, because that command belongs to a
   run of another stage. Without it in the text, the session has no way on.

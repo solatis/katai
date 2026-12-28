@@ -95,6 +95,10 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   to the session in place of the step** (owner, 2026-12-28). The request ends
   with the command that hands the state in, and that command prints the step.
   Nothing is recorded before that.
+- **The command makes the request, and not the server.** The command reads the
+  pull requests, so it knows first that one is missing. The server never sees
+  the call that led to the request, so the run stays where it is, and the server
+  needs no rule that tells the next call from a repeat.
 - The request to the session is a template of its own,
   `missing-pull-request-state`, beside `missing-setting`. The template
   `missing-setting` asks the owner, the server prints it and the run records it.
@@ -165,6 +169,10 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - A request for the checks also where the host shows a check. Rejected by the
   same session: most services report to the host, and the
   session would look up what katai has read.
+- A request that the server prints as the text of the step, as it does for a
+  missing setting. Rejected by the same session: the event would say that the
+  session got a step that it did not get, and a call with an answer in it would
+  have to count as a repeat of the call without one.
 - One template for the request and for a missing setting. Rejected by the same
   session: a template holds no condition, and the two share no sentence.
 - A stage text per product. Rejected by the same session: every text would have
@@ -175,6 +183,10 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - There are two ways to get the state of a pull request, and both need a test.
 - Where katai lacks the state of a pull request, the session makes one more call
   before it gets the step.
+- A call that the run would refuse can lead to a request first. The session then
+  reads the refusal only after it answered.
+- Where a `start` leads to `setup`, the answers that it brought are lost, because
+  the server keeps none of them. The `start` after `setup` asks again.
 - katai believes the session on a pull request that it cannot read.
 - The merge rests on what the agent reports about a reviewer's request for a
   change.
