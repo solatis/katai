@@ -43,7 +43,7 @@ use crate::word_enum::WordEnum;
 /// missing and so ran `setup` first. The text of the step names the capabilities
 /// that the stage was given.
 /// The stage named `setup` makes a unit. The stage named `later` makes none, as
-/// the later stages of the workflow. No `start` of another stage leads to
+/// the later stages of the workflow do. No `start` of another stage leads to
 /// `later`, so its step prints no command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlainStage<const IS_SETUP: bool>;
@@ -208,7 +208,8 @@ impl TextSerializable for WorkItemSlugs {
     }
 }
 
-/// The work items that the session gave at `start`. A run without it is refused.
+/// The work items that the session gave at `start`. A `start` without work items
+/// is refused.
 pub const WORK_ITEMS: StateKey<WorkItemSlugs> = StateKey::for_run("work-items");
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
 // Holds the work item that the owner asked the run to start at. No step
