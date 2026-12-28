@@ -467,10 +467,11 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// keep to the list.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>];
 
-    /// The properties of the repository that the stage reads. A stage names
-    /// `PullRequests` where a step of it, a refusal of it or its `handover` names
-    /// the stage that the unit waits for once the build began, because that rests
-    /// on the checks. The stages that read nothing keep the default.
+    /// The properties of the repository that the stage reads. A stage that reads
+    /// nothing keeps the default. A stage needs `PullRequests` where one of its
+    /// texts names the stage that the unit waits for, because once the build
+    /// began, that stage depends on the checks. The text can be that of a step, of
+    /// a refusal or of `handover`.
     const REPOSITORY_PROPERTIES: &'static [RepositoryProperty] = &[];
 
     /// The steps for which the properties are read again. `start` always reads
@@ -512,11 +513,12 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
         state: RunState,
     ) -> RunState;
 
-    /// Returns what the call that `cx` describes changes about the unit `u` by
-    /// reaching step `s`. A stage that changes the work items changes the list in
-    /// `u`, because the list that the caller read can be older. The program calls
-    /// this once for each step that it records, and not for a repeat. A stage
-    /// whose steps change nothing about a unit keeps this default (ADR-26).
+    /// Returns what changes about the unit `u` when a call reaches step `s`. `cx`
+    /// is the context of that call. A stage that changes the work items changes
+    /// the list in `u`, because the list that the caller read can be older. The
+    /// program calls this once for each step that it records, and not for a
+    /// repeat. A stage whose steps change nothing about a unit keeps this default
+    /// (ADR-26).
     fn derive_work_unit_update(_s: Self::Step, _u: &WorkUnit, _cx: &Context) -> WorkUnitUpdate {
         WorkUnitUpdate::default()
     }
@@ -939,8 +941,8 @@ pub fn required_repository_properties<S: StageDefinition>(
             of_stage.chain(of_setup.iter().copied()).collect()
         }
         Ok(CallTarget::Step(s)) if S::REPOSITORY_READ_STEPS.contains(&s) => of_stage.collect(),
-        // The server refuses a target that does not parse, with the commands of
-        // the run below, so nothing is read for it.
+        // Nothing is read for any other step. Nothing is read for a target that
+        // the stage does not have either, because the server refuses that call.
         Ok(CallTarget::Step(_)) | Err(_) => BTreeSet::new(),
     }
 }
@@ -1534,9 +1536,10 @@ pub fn answer_call<S: StageDefinition>(
             .next_commands
             .iter()
             .find(|c| c.target == t && call_matches(c, &sent.options));
-        // A session that asked for a setting twice calls the step with the call
-        // that led there, and its own text still has to come from this call. So
-        // this comes before the comparison with the last call.
+        // This comes before the comparison with the last call. Where a session
+        // ran the command to itself before the setting was recorded, the step
+        // asked for the setting again, and that command is now the last call too.
+        // Run once more, it still has to get the step's own text.
         if offered.is_none() && r.commands_to_itself.contains(&sent) {
             return Some(CallKind::Resumption);
         }
