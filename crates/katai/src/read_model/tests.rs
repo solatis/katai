@@ -739,8 +739,9 @@ proptest! {
                 _ => unit.holder(),
             };
             prop_assert_eq!(after.holder(), holder);
-            // An event of any kind counts as the latest one of the last holder
-            // where it comes from that session, and only there.
+            // The time of the last holder is that of the event that made it the
+            // last holder, and then that of each event that comes from it, of any
+            // kind.
             if let Some(h) = &after.last_holder {
                 let earlier = unit.last_holder.as_ref().filter(|b| b.session == h.session);
                 let is_own = origin == Some((h.session.name.as_str(), h.session.session.as_str()));
