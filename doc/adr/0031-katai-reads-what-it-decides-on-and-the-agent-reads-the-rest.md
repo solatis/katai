@@ -98,9 +98,10 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   Nothing is recorded before that.
 - **The command makes the request, and not the server.** The command reads the
   pull requests, so it knows first that one is missing. The server never sees
-  the call that led to the request, so the run stays where it is. The next call
-  is then the first that the server gets. The server needs no rule for telling it
-  from a repeat, which is a call of the step that the run is already at.
+  the call that led to the request, so the run stays where it is. The next call,
+  with the answers, is then the first that the server gets. A repeat is a call of
+  the step that the run is already at, and this call is none, so the server treats
+  it like any other.
 - The request to the session is a template of its own,
   `missing-pull-request-state`, beside `missing-setting`. The template
   `missing-setting` asks the owner, the server prints it and the run records it.
@@ -188,9 +189,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   before it gets the step.
 - A call that the run would refuse can lead to a request first. The session then
   reads the refusal only after it answered.
-- Where a `start` leads to `setup`, its answers do not serve the `start` after
-  `setup`, which asks again. Each call gets its answers only from its own
-  options, and none from the log of the unit.
+- A call uses only the answers in its own options. Where a `start` leads to
+  `setup`, the session calls `start` again after `setup`, and katai then asks for
+  the same pull requests a second time.
 - katai believes the session on a pull request that it cannot read.
 - The merge rests on what the agent reports about a reviewer's request for a
   change.
