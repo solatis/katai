@@ -68,13 +68,16 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - **Checks count wherever they run** (owner, 2026-12-28: "Count what is
   reported"), as far as the host shows them or the session reports them. The
   head of a merged pull request counts as green whatever its checks say, because
-  a merged pull request needs no repair. A head
-  for which no check is known counts as green too, with one exception. The
-  setting `ci_provider` says who checks a pull request, and with the value
-  `skill` a skill of the agent can look the checks up elsewhere. Where the host
-  then shows no check of an open pull request, katai asks the session for the
-  checks. It takes only the checks from that answer, and the rest
-  stays as katai read it.
+  a merged pull request needs no repair. A head without a check counts as green
+  too.
+- **Where the host shows no check of an open pull request although the
+  repository has a service that checks it, katai asks the session for the
+  checks** (owner, 2026-12-28: "Ask the agent"). The setting `ci_provider` names
+  such a service with the value `github` or `skill`. With `github` the first
+  check can still be missing in the moment after a push, and with `skill` the
+  checks can run where the host does not show them. The session answers that
+  there is no check only where none will come. katai takes only the checks from
+  the answer, and the rest stays as katai read it.
 - A GitLab merge request fits the same type. Its states `opened` and `locked`
   are open, its target branch is the base branch, and the status of its head
   pipeline gives the checks. This was read and not run.
@@ -142,11 +145,18 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   work look merged.
 - A read of reviews and comments by katai. Rejected by the session that planned
   this: the agent has to read their text in any case.
-- A request for the checks wherever a head has none. Rejected by the same
-  session: a repository without a service for its checks would be asked at each
-  step for nothing.
-- A request for the checks with `skill` also where the host shows a check.
-  Rejected by the same session: most services report to the host, and the
+- A head without a check counted as green also where `ci_provider` names a
+  service. Rejected by the owner (2026-12-28): in the moment after a push the
+  merge could land a commit before any check ran.
+- A head without a check never counted as green where `ci_provider` names a
+  service. Rejected by the owner (2026-12-28): a pull request that starts no
+  check, such as one that changes only documents in some repositories, would be
+  stuck.
+- A request for the checks wherever a head has none. Rejected by the session that
+  planned this: the session of a repository without a service for its checks
+  would be asked at each step for nothing.
+- A request for the checks also where the host shows a check. Rejected by the
+  same session: most services report to the host, and the
   session would look up what katai has read.
 - One template for the request and for a missing setting. Rejected by the same
   session: a template holds no condition, and the two share no sentence.
@@ -165,9 +175,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   looks.
 - katai cannot say which tracker holds the tickets where a skill works with
   them.
-- In the moment after a push, before the first check shows on the host, the new
-  head reads as one without a check. With `skill`, katai then asks the session.
-  Otherwise the head counts as green until the check shows.
+- Where `ci_provider` names a service and a pull request starts no check, the
+  session is asked for the checks at each step that reads the pull request.
 - Where the host shows some checks, katai takes them for all. A failed check of
   a service that reports nothing to the host then goes unnoticed.
 - Work that had a pull request before its unit began needs a new one.
