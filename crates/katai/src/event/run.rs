@@ -82,9 +82,11 @@ impl From<RunStarted> for Event {
 /// The call that led to a step, with each value in the form in which its key
 /// writes it. A call of a step that equals it counts as the same call run again,
 /// because its answer can have been lost. A real second pass with the same
-/// options cannot be told from that (ADR-10). A `start` that equals it does not
-/// count as a repeat, because every `start` writes its step. Neither does a call
-/// that is also one of `commands_to_itself` and that the run offers no more.
+/// options cannot be told from that (ADR-10). Two calls that equal it do not
+/// count as a repeat. One is a `start`, because every `start` writes its step.
+/// The other is a call that is among the `commands_to_itself` of the step and
+/// that the run no longer offers. It gets the step's own text for the first
+/// time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordedCall {
@@ -134,10 +136,10 @@ pub struct StepInvoked {
     /// of its key, such as the work item that the call reported as
     /// approved. The server needs them to print this step again.
     pub step_values: BTreeMap<String, String>,
-    /// What katai read from the repository for the call that led to the step, or
-    /// `None` where the call read nothing. The step was then printed from the
-    /// latest state that an earlier step of the run recorded, and so is a repeat
-    /// of it (ADR-24).
+    /// What katai read from the repository for the call that led to the step.
+    /// Where the call read nothing, this is `None`, and the text of the step was
+    /// made from the latest state that an earlier step of the run recorded. A
+    /// repeat of the step uses the same state (ADR-24).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo_state: Option<RepositoryState>,
     /// Whether the server puts the frame, the introduction to a run, into the
