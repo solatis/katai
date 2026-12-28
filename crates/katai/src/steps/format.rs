@@ -87,7 +87,7 @@ fn format_earlier_holder(h: &LastHolder) -> String {
     })
 }
 
-/// What stands above the first step of a run.
+/// What stands above the title of a step in the cases that `format_step` lists.
 pub struct StepPreamble<'a> {
     pub frame: FrameValues<'a>,
     /// The session that held the unit before this `start` took it, where that was
