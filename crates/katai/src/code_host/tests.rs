@@ -51,8 +51,8 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
             Ok(Some((PullRequestState::Closed, "master"))),
         ),
         (
-            // `gh` would read a file for this name if it took the value for more
-            // than text.
+            // The option `-F` of `gh` would take this name for that of a file
+            // and read it. The read uses `-f`, which does not.
             "a branch that nobody made",
             katai,
             "@a-branch-that-nobody-made",
@@ -196,27 +196,29 @@ enum ExpectedAnswer {
 }
 
 /// Draws the expected result first, and then the pull requests of an answer that
-/// gives it, the newest first. Each of them counts by its time.
+/// gives it, the newest first. The test opens each of them at `SINCE` or later.
 fn drawn_answer() -> impl Strategy<Value = (ExpectedAnswer, Vec<DrawnPullRequest>)> {
     let join = |(before, counted, after): (Vec<_>, DrawnPullRequest, Vec<_>)| {
         let all = [before, vec![counted.clone()], after].concat();
         (ExpectedAnswer::Counts(counted), all)
     };
+    // The last two cases are drawn more often, because only in them the order of
+    // the list decides.
     prop_oneof![
         1 => drawn_any().prop_map(|all| (ExpectedAnswer::OriginIsFork, all)),
         1 => prop::collection::vec(drawn_pull_request(ANY_STATE, Just(true)), 1..=3)
             .prop_map(|all| (ExpectedAnswer::OnlyForkPullRequests, all)),
         1 => Just((ExpectedAnswer::NoPullRequest, Vec::new())),
-        // An open one counts wherever it stands, unless another open one is
-        // newer.
+        // An open one of the own branch counts wherever it stands, unless
+        // another open one of the own branch is newer.
         3 => (
             drawn_without_own_open(),
             drawn_pull_request(&[PullRequestState::Open], Just(false)),
             drawn_any(),
         )
             .prop_map(join),
-        // One that is not open counts where only those from forks are newer and
-        // no open one is older.
+        // One of the own branch that is not open counts where only those from
+        // forks are newer and no open one of the own branch is older.
         3 => (
             prop::collection::vec(drawn_pull_request(ANY_STATE, Just(true)), 0..=3),
             drawn_pull_request(NOT_OPEN, Just(false)),
@@ -250,19 +252,20 @@ fn write_answer(is_fork: bool, newest: i64, pull_requests: &[DrawnPullRequest]) 
     json!({ "data": { "repository": { "isFork": is_fork, "pullRequests": { "nodes": nodes } } } })
 }
 
-/// Parses an answer for the branch `feed` of `octocat/hello-world`.
-fn parse_answer(since: i64, answer: &Value) -> Result<Option<PullRequest>, PullRequestReadError> {
+/// The time since which a pull request counts in the drawn tests, in seconds
+/// since 1970. Any other time would do as well.
+const SINCE: i64 = 1_798_000_000;
+
+/// Parses an answer for the branch `feed` of `octocat/hello-world`, with
+/// `SINCE` as the time since which a pull request counts.
+fn parse_answer(answer: &Value) -> Result<Option<PullRequest>, PullRequestReadError> {
     parse_pull_request_of_branch(
         "octocat/hello-world",
         &branch_name("feed"),
-        Timestamp::from_second(since).unwrap(),
+        Timestamp::from_second(SINCE).unwrap(),
         answer.to_string().as_bytes(),
     )
 }
-
-/// The time since which a pull request counts in the drawn tests, in seconds
-/// since 1970.
-const SINCE: i64 = 1_798_000_000;
 
 /// Lists the JSON pointer of each key of each object in `value`, which stands
 /// at the pointer `at`.
@@ -294,7 +297,7 @@ proptest! {
         let is_fork = matches!(expected, ExpectedAnswer::OriginIsFork);
         let answer = write_answer(is_fork, newest, &[recent, older].concat());
 
-        match (parse_answer(SINCE, &answer), expected) {
+        match (parse_answer(&answer), expected) {
             (Err(PullRequestReadError::OriginIsFork { full_name }), ExpectedAnswer::OriginIsFork) => {
                 prop_assert_eq!(full_name, "octocat/hello-world");
             }
@@ -327,7 +330,13 @@ proptest! {
         other_value in prop::sample::select(vec![None, Some(json!(7)), Some(Value::Null)]),
     ) {
         let mut answer = write_answer(false, SINCE, &pull_requests);
-        prop_assert!(parse_answer(0, &answer).is_ok() || pull_requests.iter().all(|p| p.is_from_fork));
+        // The answer reads before it loses a part, so the error below comes from
+        // the part.
+        let whole = parse_answer(&answer);
+        prop_assert!(
+            !matches!(whole, Err(PullRequestReadError::UnexpectedOutput { .. })),
+            "got {whole:?}"
+        );
 
         let keys = list_keys(&answer, "");
         let pointer = key.get(&keys);
@@ -340,7 +349,7 @@ proptest! {
             Some(v) => fields.insert(name.to_owned(), v),
         };
 
-        let got = parse_answer(0, &answer);
+        let got = parse_answer(&answer);
         prop_assert!(
             matches!(got, Err(PullRequestReadError::UnexpectedOutput { .. })),
             "{pointer}: got {got:?}"
