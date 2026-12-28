@@ -111,6 +111,7 @@ pub fn parse_step_options(
     let mut options = Vec::new();
     let mut words = words.iter();
     while let Some(word) = words.next() {
+        // `--` alone and `--=1` give no name, so neither is an option.
         let Some(text) = word
             .strip_prefix("--")
             .filter(|t| !t.is_empty() && !t.starts_with('='))
@@ -212,7 +213,8 @@ pub fn run_step_command(
     // 4. We read the properties of the repository that the stage names for this
     //    call. For pull requests we first ask the server for the branches and the
     //    start of the unit. A call without a unit has no pull request. Where
-    //    nobody can read one, we return the request to the session here.
+    //    katai cannot read one, and the call has no answer that settles it, we
+    //    return the request to the session here.
     // 5. We send the call without the answers on pull requests. The server prints
     //    a step again where a call repeats the last one, and a call that differs
     //    only in such an answer has to count as a repeat too (ADR-31).
@@ -262,7 +264,8 @@ pub fn run_step_command(
     };
     let lookup = work_unit.as_ref().map(|u| PullRequestLookupInput {
         ci: &ci,
-        // An older pull request from a branch of the same name is not the unit's.
+        // An older pull request from a branch of the same name does not belong to
+        // the unit.
         opened_since: u.started_at,
         branches: &u.branches,
         answers,
