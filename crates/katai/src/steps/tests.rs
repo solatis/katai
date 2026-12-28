@@ -35,8 +35,8 @@ use crate::files::repository_settings_path;
 use crate::repository_state::{RepositoryState, build_repository_state};
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
-    JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, describe_expected_value,
-    parse_setting_assignments, repository_setting_keys,
+    JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, SettingScope,
+    allowed_setting_keys, describe_expected_value, parse_setting_assignments,
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
@@ -532,7 +532,7 @@ fn missing_setting_text_says_what_the_setting_takes_and_holds_a_command_that_the
         .expect("the settings file lies in the checkout")
         .to_string_lossy()
         .replace('\\', "/");
-    for s in repository_setting_keys() {
+    for s in allowed_setting_keys(SettingScope::Repository) {
         let text = format_missing_setting(s);
         assert!(text.contains(&describe_expected_value(s)), "{text}");
         assert!(text.contains(&format!("`{file}`")), "{file} in {text}");

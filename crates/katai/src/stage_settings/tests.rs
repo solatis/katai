@@ -578,17 +578,23 @@ proptest! {
         let (assignment, expected) = match &wrong {
             WrongAssignment::UnknownName { name, value } => (
                 pair(name, value),
-                SettingAssignmentError::Key(KeyLookupError::UnknownKey {
-                    name: name.clone(),
-                    value: value.clone(),
-                }),
+                SettingAssignmentError::Key {
+                    scope: SettingScope::Repository,
+                    error: KeyLookupError::UnknownKey {
+                        name: name.clone(),
+                        value: value.clone(),
+                    },
+                },
             ),
             WrongAssignment::SecondValue { name, second, .. } => (
                 pair(name, second),
-                SettingAssignmentError::Key(KeyLookupError::DuplicateKey {
-                    name: (*name).to_owned(),
-                    value: (*second).to_owned(),
-                }),
+                SettingAssignmentError::Key {
+                    scope: SettingScope::Repository,
+                    error: KeyLookupError::DuplicateKey {
+                        name: (*name).to_owned(),
+                        value: (*second).to_owned(),
+                    },
+                },
             ),
             WrongAssignment::WrongValue { name, text } => {
                 let (s, _) = documented_settings()
@@ -623,5 +629,95 @@ proptest! {
         prop_assert_eq!(message.lines().count(), 1, "{}", &message);
         let shown_name = escape_control_characters(wrong_name);
         prop_assert!(message.contains(&format!("`{shown_name}`")), "{}", &message);
+    }
+}
+
+// The settings of a request
+
+/// Draws the values that the scopes give. Each scope that may give a setting
+/// gives it one of the documented texts, or no value.
+fn drawn_scoped_assignments() -> impl Strategy<Value = Vec<ScopedSettingAssignment>> {
+    DOCUMENTED
+        .iter()
+        .flat_map(|d| d.scopes.iter().map(move |scope| (d, *scope)))
+        .map(|(d, scope)| {
+            let text = proptest::sample::select(d.texts);
+            proptest::option::of(text.prop_map(move |text| ScopedSettingAssignment {
+                scope,
+                setting: d.name.to_owned(),
+                text: text.to_owned(),
+            }))
+        })
+        .collect::<Vec<_>>()
+        .prop_map(|drawn| drawn.into_iter().flatten().collect())
+}
+
+/// The part of an assignment that a test makes wrong.
+#[derive(Clone, Copy, Debug)]
+enum WrongPart {
+    Name,
+    Scope,
+    Text,
+}
+
+proptest! {
+    #[test]
+    fn the_settings_of_a_request_read_back_at_their_scopes(
+        given in drawn_scoped_assignments()
+            .prop_filter("one assignment has to be made wrong", |g| !g.is_empty()),
+        at in any::<proptest::sample::Index>(),
+        part in proptest::sample::select(vec![WrongPart::Name, WrongPart::Scope, WrongPart::Text]),
+        // No setting has a capital in its name.
+        wrong_name in "[A-Z.\n]{1,8}",
+        wrong_scope in any::<proptest::sample::Index>(),
+        wrong_texts in drawn_wrong_texts(),
+    ) {
+        // The values go into a request and come back with their texts and scopes.
+        let sorted = |mut a: Vec<ScopedSettingAssignment>| {
+            a.sort_by_key(|x| (x.scope, x.setting.clone()));
+            a
+        };
+        let settings = LayeredSettings::from_assignments(&given).unwrap();
+        prop_assert_eq!(sorted(settings.to_assignments()), sorted(given.clone()));
+
+        // One part of one assignment is made wrong. A setting at a scope that may
+        // not give it is an unknown name there.
+        let mut wrong = given;
+        let i = at.index(wrong.len());
+        let (index, (s, d)) = documented_settings()
+            .enumerate()
+            .find(|(_, (s, _))| s.name == wrong[i].setting)
+            .unwrap();
+        match part {
+            WrongPart::Name => wrong[i].setting = wrong_name,
+            WrongPart::Scope => {
+                let others: Vec<_> =
+                    EVERY_SCOPE.into_iter().filter(|x| !d.scopes.contains(x)).collect();
+                wrong[i].scope = *wrong_scope.get(&others);
+            }
+            WrongPart::Text => wrong[i].text.clone_from(&wrong_texts[index].1),
+        }
+        let ScopedSettingAssignment { scope, setting, text } = wrong[i].clone();
+        let expected = match part {
+            WrongPart::Name | WrongPart::Scope => SettingAssignmentError::Key {
+                scope,
+                error: KeyLookupError::UnknownKey { name: setting.clone(), value: text },
+            },
+            WrongPart::Text => SettingAssignmentError::Value(SettingValueError::InvalidValue {
+                setting: s.name,
+                scope,
+                text,
+                expected: describe_expected_value(s),
+            }),
+        };
+        let error = LayeredSettings::from_assignments(&wrong).unwrap_err();
+        // The command prints the error as one line, which names the setting and
+        // the scope.
+        let message = error.to_string();
+        prop_assert_eq!(error, expected);
+        prop_assert_eq!(message.lines().count(), 1, "{}", &message);
+        let shown_name = escape_control_characters(&setting);
+        prop_assert!(message.contains(&format!("`{shown_name}`")), "{}", &message);
+        prop_assert!(message.contains(scope_word(scope)), "{}", &message);
     }
 }

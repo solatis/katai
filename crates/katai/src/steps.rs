@@ -42,7 +42,8 @@ use crate::read_model::WorkUnit;
 use crate::repository_state::{RepositoryProperty, RepositoryState};
 use crate::slug::Slug;
 use crate::stage_settings::{
-    AskPolicy, LayeredSettings, SettingDefinition, describe_expected_value, repository_setting_keys,
+    AskPolicy, LayeredSettings, SettingDefinition, SettingScope, allowed_setting_keys,
+    describe_expected_value,
 };
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
@@ -736,7 +737,7 @@ pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
     // `katai settings set` accepts the names of this same list, so the check
     // and the command agree on which setting is refused.
     assert!(
-        repository_setting_keys().any(|k| k.name == s.name),
+        allowed_setting_keys(SettingScope::Repository).any(|k| k.name == s.name),
         "a step asks for the setting `{}`, which no repository may give",
         s.name
     );

@@ -23,7 +23,7 @@ use crate::settings::{
 };
 use crate::stage_settings::{
     BASE_BRANCH, DEVELOPER_MODEL, EXPLORE_MODEL, JUDGE_MODEL, LayeredSettings, SettingKey,
-    SettingScope, TRACE_MODEL, describe_expected_value, repository_setting_keys,
+    SettingScope, TRACE_MODEL, allowed_setting_keys, describe_expected_value,
 };
 use crate::word_enum::WordEnum;
 
@@ -43,14 +43,16 @@ fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSet
     //    of a value is parsed.
 
     // 1. read the keys
-    let known_keys: Vec<&str> = repository_setting_keys().map(|s| s.name).collect();
+    let known_keys: Vec<&str> = allowed_setting_keys(SettingScope::Repository)
+        .map(|s| s.name)
+        .collect();
     let mut settings = LayeredSettings::default();
     let Some(root) = parse_root_mapping(text, f, &known_keys)? else {
         return Ok(settings);
     };
 
     // 2. parse each value
-    for s in repository_setting_keys() {
+    for s in allowed_setting_keys(SettingScope::Repository) {
         let expected = describe_expected_value(s);
         // The key stands in no section, so its path is its name.
         parse_key(text, &root, s.name, s.name, &expected, |value| {
@@ -104,7 +106,7 @@ fn apply_repository_settings_to_yaml(
     new: &LayeredSettings,
 ) -> Vec<AppliedSettingChange> {
     let mut changes = Vec::new();
-    for key in repository_setting_keys() {
+    for key in allowed_setting_keys(SettingScope::Repository) {
         let Some(new_value) = new.value_as_text(SettingScope::Repository, key) else {
             continue;
         };

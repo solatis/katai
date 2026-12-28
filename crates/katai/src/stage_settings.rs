@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
 use crate::repository_state::BranchName;
@@ -25,7 +27,8 @@ pub(crate) mod tests;
 /// Where a setting holds, from the narrowest scope to the widest. The order
 /// of the cases is the order of the lookup. `doc/overview.md` says what a unit
 /// and its work items are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum SettingScope {
     WorkItem,
     WorkUnit,
@@ -408,14 +411,15 @@ pub const ALL_SETTINGS: &[&UntypedKey<SettingDefinition>] = &[
     MILESTONE_ORDER.untyped_key(),
 ];
 
-/// Returns the settings that a repository may give, in the order of
+/// Returns the settings that the scope `s` may give, in the order of
 /// `ALL_SETTINGS`.
-pub fn repository_setting_keys() -> impl Iterator<Item = &'static UntypedKey<SettingDefinition>> {
-    ALL_SETTINGS.iter().copied().filter(|s| {
-        s.attributes
-            .allowed_scopes
-            .contains(&SettingScope::Repository)
-    })
+pub fn allowed_setting_keys(
+    s: SettingScope,
+) -> impl Iterator<Item = &'static UntypedKey<SettingDefinition>> {
+    ALL_SETTINGS
+        .iter()
+        .copied()
+        .filter(move |k| k.attributes.allowed_scopes.contains(&s))
 }
 
 // The values and the lookup
@@ -581,12 +585,16 @@ impl LayeredSettings {
 
 // The assignments of a command
 
-/// Why the assignments of one `katai settings set` are refused.
+/// Why a list of assignments is refused, such as that of `katai settings set` or
+/// that of a call of a step.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SettingAssignmentError {
-    /// The key is no setting of a repository, or the command gives it two
-    /// values.
-    Key(KeyLookupError),
+    /// The key is no setting that `scope` may give, or the list gives it two
+    /// values there.
+    Key {
+        scope: SettingScope,
+        error: KeyLookupError,
+    },
     /// The value does not fit its setting.
     Value(SettingValueError),
 }
@@ -594,18 +602,28 @@ pub enum SettingAssignmentError {
 impl fmt::Display for SettingAssignmentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Key(KeyLookupError::UnknownKey { name, .. }) => {
-                let known: Vec<&str> = repository_setting_keys().map(|k| k.name).collect();
+            Self::Key {
+                scope,
+                error: KeyLookupError::UnknownKey { name, .. },
+            } => {
+                let known: Vec<&str> = allowed_setting_keys(*scope).map(|k| k.name).collect();
+                let article = match scope {
+                    SettingScope::Owner => "an",
+                    _ => "a",
+                };
                 write!(
                     f,
-                    "a repository has no setting `{}`, and it has {}",
+                    "{article} {scope} has no setting `{}`, and it has {}",
                     // The name was typed, so it may hold any character, and
                     // the message has to stay on one line.
                     escape_control_characters(name),
                     format_name_list(&known)
                 )
             }
-            Self::Key(KeyLookupError::DuplicateKey { name, value }) => write!(
+            Self::Key {
+                error: KeyLookupError::DuplicateKey { name, value },
+                ..
+            } => write!(
                 f,
                 // An unknown name is refused first, so this one is the name of
                 // a setting and needs no escape.
@@ -620,10 +638,31 @@ impl fmt::Display for SettingAssignmentError {
 impl Error for SettingAssignmentError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Key(_) => None,
+            Self::Key { .. } => None,
             Self::Value(e) => Some(e),
         }
     }
+}
+
+/// Parses `assignments`, each a setting's name and the text of its value, at the
+/// scope `s`, and puts them into `settings`. Fails with the first assignment
+/// that is wrong.
+fn parse_assignments_at(
+    settings: &mut LayeredSettings,
+    s: SettingScope,
+    assignments: &[(String, String)],
+) -> Result<(), SettingAssignmentError> {
+    // For a repository these are the keys that its settings file may hold. Any
+    // other key is refused as the file refuses it, such as a model, which is a
+    // setting of the owner.
+    let keys: Vec<_> = allowed_setting_keys(s).collect();
+    for found in find_keys_by_name(&keys, assignments) {
+        let (key, text) = found.map_err(|error| SettingAssignmentError::Key { scope: s, error })?;
+        settings
+            .parse_and_insert(s, key, text)
+            .map_err(SettingAssignmentError::Value)?;
+    }
+    Ok(())
 }
 
 /// Parses `assignments`, each a setting's name and the text of its value, as
@@ -632,16 +671,49 @@ impl Error for SettingAssignmentError {
 pub fn parse_setting_assignments(
     assignments: &[(String, String)],
 ) -> Result<LayeredSettings, SettingAssignmentError> {
-    // These are the keys that a repository's settings file may hold. The
-    // command refuses any other key as the file does, such as a model, which
-    // is a setting of the owner.
-    let keys: Vec<_> = repository_setting_keys().collect();
     let mut settings = LayeredSettings::default();
-    for found in find_keys_by_name(&keys, assignments) {
-        let (key, text) = found.map_err(SettingAssignmentError::Key)?;
-        settings
-            .parse_and_insert(SettingScope::Repository, key, text)
-            .map_err(SettingAssignmentError::Value)?;
-    }
+    parse_assignments_at(&mut settings, SettingScope::Repository, assignments)?;
     Ok(settings)
+}
+
+/// One value of `LayeredSettings` as a request carries it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScopedSettingAssignment {
+    pub scope: SettingScope,
+    /// The name of the setting.
+    pub setting: String,
+    /// The value as its settings file has it.
+    pub text: String,
+}
+
+impl LayeredSettings {
+    /// Returns every value with its scope, in the form that `from_assignments`
+    /// reads.
+    pub fn to_assignments(&self) -> Vec<ScopedSettingAssignment> {
+        self.0
+            .iter()
+            .map(|((name, scope), v)| ScopedSettingAssignment {
+                scope: *scope,
+                setting: (*name).to_owned(),
+                text: v.to_text(),
+            })
+            .collect()
+    }
+
+    /// Reads the values back. Fails with the first one, scope by scope, that
+    /// names no setting of its scope, that is given twice there, or that does not
+    /// parse.
+    pub fn from_assignments(a: &[ScopedSettingAssignment]) -> Result<Self, SettingAssignmentError> {
+        let mut by_scope: BTreeMap<SettingScope, Vec<(String, String)>> = BTreeMap::new();
+        for x in a {
+            let assignments = by_scope.entry(x.scope).or_default();
+            assignments.push((x.setting.clone(), x.text.clone()));
+        }
+        let mut settings = Self::default();
+        for (scope, assignments) in &by_scope {
+            parse_assignments_at(&mut settings, *scope, assignments)?;
+        }
+        Ok(settings)
+    }
 }
