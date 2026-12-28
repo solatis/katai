@@ -41,7 +41,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 
 - **katai reads of a code host only what the program decides on**: whether a
   pull request is open, closed or merged, how the checks of its last commit
-  stand, and which branch it targets.
+  stand, and which branch it targets. To find the right pull request it also
+  reads when each was opened and whether it comes from a fork, and no step gets
+  these two.
 - **katai reads them through `gh`** where that is installed and has a login for
   the host of the repository's remote `origin`. In every other case katai asks
   the session. How long katai waits for `gh` is in record
@@ -59,9 +61,12 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - **A pull request that was opened before its unit began does not count**,
   whoever reads it (owner, 2026-12-28: "Ignore older pull requests"). A branch
   name can have been used before, and the merged pull request of that time would
-  make new work look merged.
+  make new work look merged. The request to the session names the time at which
+  the unit began, so that the session applies the same rule.
 - **Checks count wherever they run** (owner, 2026-12-28: "Count what is
-  reported"). A head without a check counts as green, with one exception. Where
+  reported"), as far as the host shows them or the session reports them. The
+  head of a merged pull request counts as green whatever its checks say. A head
+  for which no check is known counts as green too, with one exception. Where
   the setting `ci_provider` is `skill` and the host shows no check of an open
   pull request, katai asks the session for the checks, because a skill can look
   them up elsewhere. It takes only the checks from that answer, and the rest
@@ -152,8 +157,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   looks.
 - katai cannot say which tracker holds the tickets where a skill works with
   them.
-- With `skill`, a step can ask in the moment after a push, before a check shows
-  on the host.
+- In the moment after a push, before the first check shows on the host, the new
+  head reads as one without a check. With `skill`, katai then asks the session.
+  Otherwise the head counts as green until the check shows.
 - Where the host shows some checks, katai takes them for all. A failed check of
   a service that reports nothing to the host then goes unnoticed.
 - Work that had a pull request before its unit began needs a new one.
