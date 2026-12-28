@@ -51,9 +51,11 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
             Ok(Some((PullRequestState::Closed, "master"))),
         ),
         (
+            // `gh` would read a file for this name if it took the value for more
+            // than text.
             "a branch that nobody made",
             katai,
-            "a-branch-that-nobody-made",
+            "@a-branch-that-nobody-made",
             "1970-01-01T00:00:00Z",
             Ok(None),
         ),
@@ -107,7 +109,17 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
             ),
             (Err(e), Err(is_expected)) => {
                 assert!(is_expected(&e), "{name}: got {e:?}");
-                assert_eq!(e.to_string().lines().count(), 1, "{name}: got {e}");
+                let text = e.to_string();
+                assert_eq!(text.lines().count(), 1, "{name}: got {text}");
+                // The text ends with the reason of `gh` and leaves the query
+                // out.
+                if let PullRequestReadError::NoLogin { source, .. } = &e {
+                    assert!(text.ends_with(&source.reason()), "{name}: got {text}");
+                }
+                if let PullRequestReadError::Gh(source) = &e {
+                    assert!(text.ends_with(&source.reason()), "{name}: got {text}");
+                    assert!(!text.contains("graphql"), "{name}: got {text}");
+                }
             }
             (got, _) => panic!("{name}: got {got:?}"),
         }

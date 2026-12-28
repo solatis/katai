@@ -57,9 +57,10 @@ pub struct PullRequest {
 pub enum PullRequestReadError {
     /// The remote `origin` names no repository on a code host.
     NoRemoteRepository,
-    /// `gh` gave no login for the host, as for a host that is not GitHub. The
-    /// text ends with the reason in `source`, because a damaged settings file
-    /// of `gh` ends the same way.
+    /// The settings of `gh` hold no login for the host, as for a host that is
+    /// not GitHub. A login that is only in the variable `GH_ENTERPRISE_TOKEN`
+    /// does not count. The text ends with the reason in `source`, because a
+    /// damaged settings file of `gh` ends the same way.
     NoLogin {
         host: String,
         source: Box<ProgramExecutionError>,
@@ -67,8 +68,8 @@ pub enum PullRequestReadError {
     /// The repository is a fork, so the pull request is usually on the
     /// repository that this one was forked from.
     OriginIsFork { full_name: String },
-    /// Each pull request of a branch of this name is from a fork, which can be
-    /// the owner's own or a stranger's.
+    /// Each pull request of a branch of this name that is new enough to count
+    /// is from a fork, which can be the owner's own or a stranger's.
     OnlyForkPullRequests {
         full_name: String,
         branch: BranchName,
@@ -98,7 +99,7 @@ impl fmt::Display for PullRequestReadError {
                 "{full_name} is a fork, and its pull requests are usually on the repository that it was forked from"
             ),
             Self::OnlyForkPullRequests { full_name, branch } => format!(
-                "each pull request of a branch {} on {full_name} is from a fork",
+                "each recent pull request of a branch {} on {full_name} is from a fork",
                 branch.to_text()
             ),
             Self::Gh(e) => format!("gh gave no answer: {}", e.reason()),
@@ -286,9 +287,7 @@ fn check_login(gh: &Gh, folder: &Path, host: &UrlHost) -> Result<(), PullRequest
 
 /// The query for the pull requests of one branch, the newest first.
 /// `statusCheckRollup` is one state for all checks of the last commit.
-// 100 is the most that GitHub gives at once. Where 100 newer ones from forks
-// hide the repository's own, the read fails as `OnlyForkPullRequests`. An open
-// one that stands behind 100 newer ones is missed.
+// 100 is the most that GitHub gives at once.
 const PULL_REQUESTS_QUERY: &str = "query($owner:String!,$name:String!,$branch:String!){\
     repository(owner:$owner,name:$name){isFork \
     pullRequests(headRefName:$branch,first:100,orderBy:{field:CREATED_AT,direction:DESC}){\
@@ -298,7 +297,8 @@ const PULL_REQUESTS_QUERY: &str = "query($owner:String!,$name:String!,$branch:St
 /// the branch has none that was opened at `opened_since` or later. A caller
 /// passes the time at which the unit started, because an older pull request
 /// belongs to earlier work under the same branch name. Of several it is the
-/// open one, or else the newest.
+/// open one, or else the newest. It sees only the 100 newest of a branch name,
+/// those from forks among them, so it misses an open one behind these.
 ///
 /// `folder` is the folder that `gh` runs in. Asks the network and waits as long
 /// as `gh` does (ADR-2).
