@@ -127,7 +127,8 @@ The files below `<data>` are laid out the same on each system.
   model, and a writer task writes the log. Three more tasks belong to no log.
   The unit starter makes the log of each new unit and starts the log's two
   tasks. The index keeps a summary of every unit and answers the lists of
-  units. The turn queue lets one call of a stage run at a time.
+  units. The turn queue lets one call of a stage, or one report on a work item, run
+  at a time.
   The logs and all these tasks together are the event store of the server
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)).
   There is one log per unit, which lies in the folder of the unit beside its
@@ -330,6 +331,9 @@ step also finishes the unit and ends its runs.
    above the first step of a run. It also stands above the step at which a
    `start` picks a run up, where the program cannot tell that the session still holds the frame
    ([0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
+   Where a `start` takes a unit that another session held last, the notice on
+   that session stands below the frame
+   ([0022](adr/0022-a-unit-is-held-by-one-session.md)).
 6. The command prints the text of the step on standard output. It prints a
    refusal on standard error and exits 2, and the sentence of a defect on
    standard error and exits 101.
