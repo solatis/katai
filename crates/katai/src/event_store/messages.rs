@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::thread;
 
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::{JoinError, JoinHandle, JoinSet};
 
 use crate::event::{AgentSessionKey, RecordedEvent};
 use crate::files::{FileError, WorkUnitKey};
@@ -220,10 +220,28 @@ pub struct FailedTruncation {
     pub error: LogError,
 }
 
-/// The panic of a task of the event store: the panic's text, or a fixed text
-/// where the panic carried none.
+/// Returns the text that the panic `p` carries, or a fixed text where it
+/// carries none.
+fn panic_text(p: &(dyn Any + Send)) -> String {
+    // `panic!` with a literal carries a `&str`, and with a format a
+    // `String`.
+    p.downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| p.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic that carries no text".to_owned())
+}
+
+/// The panic of a task, such as one of the event store or the call of a stage:
+/// the panic's text, or a fixed text where the panic carried none.
 #[derive(Debug)]
 pub struct TaskPanic(pub String);
+
+impl TaskPanic {
+    /// Makes the value of the panic whose payload is `p`.
+    fn from_payload(p: &(dyn Any + Send)) -> Self {
+        Self(panic_text(p))
+    }
+}
 
 impl fmt::Display for TaskPanic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -295,16 +313,28 @@ pub struct ProjectionChannels<L: Folds> {
     pub on_fold: OnFoldFn<L>,
 }
 
+/// Waits for `task` and returns what it returned, or the payload of its panic.
+async fn join_task<T>(task: JoinHandle<T>) -> Result<T, Box<dyn Any + Send>> {
+    // Only a panic or a cancel gives a join error, and a cancel comes only from a
+    // shutdown of the runtime, which also drops the task that awaits this call. So
+    // `into_panic` meets a panic alone.
+    task.await.map_err(JoinError::into_panic)
+}
+
 /// Waits for `task` and returns what it returned. A panic of the task goes on
 /// in the caller.
 pub async fn await_task<T>(task: JoinHandle<T>) -> T {
-    match task.await {
-        Ok(t) => t,
-        // Only a panic or a cancel gives a join error, and a cancel comes
-        // only from a shutdown of the runtime, which also drops the task
-        // that awaits this call. So `into_panic` meets a panic alone.
-        Err(e) => panic::resume_unwind(e.into_panic()),
-    }
+    join_task(task)
+        .await
+        .unwrap_or_else(|p| panic::resume_unwind(p))
+}
+
+/// Waits for `task` and returns what it returned, or its panic.
+#[expect(dead_code, reason = "no route catches the panic of a call yet")]
+pub async fn catch_task_panic<T>(task: JoinHandle<T>) -> Result<T, TaskPanic> {
+    join_task(task)
+        .await
+        .map_err(|p| TaskPanic::from_payload(&*p))
 }
 
 /// Runs `f` on a blocking thread of tokio and returns its result, with the
@@ -338,17 +368,6 @@ pub async fn query<L: Folds>(
     answer.await.map_err(|_| Stopped)
 }
 
-/// Returns the text that the panic `p` carries, or a fixed text where it
-/// carries none.
-fn panic_text(p: &(dyn Any + Send)) -> String {
-    // `panic!` with a literal carries a `&str`, and with a format a
-    // `String`.
-    p.downcast_ref::<&str>()
-        .map(|s| (*s).to_owned())
-        .or_else(|| p.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "a panic that carries no text".to_owned())
-}
-
 /// Joins every task of `tasks` and returns each warning that a task left
 /// and every panic's text.
 pub async fn join_all_tasks(
@@ -360,7 +379,7 @@ pub async fn join_all_tasks(
     while let Some(joined) = tasks.join_next().await {
         match joined {
             Ok(w) => warnings.extend(w),
-            Err(e) if e.is_panic() => panics.push(TaskPanic(panic_text(&*e.into_panic()))),
+            Err(e) if e.is_panic() => panics.push(TaskPanic::from_payload(&*e.into_panic())),
             // A cancel comes only from a shutdown of the runtime, which
             // also drops this call.
             Err(_) => {}
