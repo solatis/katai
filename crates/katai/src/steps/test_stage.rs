@@ -1,7 +1,7 @@
 //! Three stages for the tests: the test stage, and two plain stages with one step
 //! each, `setup` and `later`. The plain stage `setup` stands in the place of the
-//! real `setup` for the test stage. Its repository state is the step that it
-//! starts at, and each call of the test stage carries that state too.
+//! real `setup` for the test stage. A plain stage starts at the step that the
+//! default branch of the repository names.
 //!
 //! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
@@ -30,6 +30,7 @@ use super::{
 };
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::read_model::WorkUnit;
+use crate::repository_state::{RepositoryProperty, RepositoryState};
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, MILESTONE_ORDER, SettingDefinition};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
@@ -46,19 +47,33 @@ use crate::word_enum::WordEnum;
 pub struct PlainStage<const IS_SETUP: bool>;
 
 /// The steps of `PlainStage`. A run starts at `Only` and stays there. A start at
-/// `NotBuilt` or `Unlisted` begins no run. Only a test makes these two, so the
-/// binary does not hold them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// `NotBuilt` or `Unlisted` begins no run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlainStep {
-    #[default]
     Only,
     /// A step whose texts are not built, so a start at it is refused.
-    #[cfg(test)]
     NotBuilt,
     /// A step that the stage's list of steps lacks, so a start at it finds a
     /// defect.
-    #[cfg(test)]
     Unlisted,
+}
+
+/// Returns the step that the default branch in `r` names, or `Only` where it
+/// names none of the others, where the clone recorded none and where nothing was
+/// read. The tests pick the first step in this way, so that a test sees whether
+/// the state of a call reached the stage.
+fn plain_step_of(r: Option<&RepositoryState>) -> PlainStep {
+    match r.and_then(|r| r.default_branch.as_ref()) {
+        Some(Ok(Some(branch))) => match branch.to_text().as_str() {
+            "not-built" => PlainStep::NotBuilt,
+            "unlisted" => PlainStep::Unlisted,
+            _ => PlainStep::Only,
+        },
+        Some(Ok(None)) | None => PlainStep::Only,
+        // A failed read gives the step that is not built, so that no stage of
+        // this file takes a failure for an empty answer (ADR-24).
+        Some(Err(_)) => PlainStep::NotBuilt,
+    }
 }
 
 /// Returns the definition of a step of `PlainStage` that is built.
@@ -85,16 +100,10 @@ fn plain_definition<const IS_SETUP: bool>(
 
 impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     type Step = PlainStep;
-    /// The step that a run starts at.
-    type RepoState = PlainStep;
     type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = if IS_SETUP { "setup" } else { "later" };
-    const STEPS: &'static [PlainStep] = &[
-        PlainStep::Only,
-        #[cfg(test)]
-        PlainStep::NotBuilt,
-    ];
+    const STEPS: &'static [PlainStep] = &[PlainStep::Only, PlainStep::NotBuilt];
     const STARTS_WORK_UNIT: bool = IS_SETUP;
     const START_PARAMS: &'static [Parameter] = &[];
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
@@ -107,15 +116,15 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     } else {
         &[]
     };
+    const REPOSITORY_PROPERTIES: &'static [RepositoryProperty] =
+        &[RepositoryProperty::DefaultBranch];
 
     fn step_definition(s: PlainStep) -> StepDefinition<Self> {
         match s {
             PlainStep::Only => plain_definition("only"),
-            #[cfg(test)]
             PlainStep::NotBuilt => {
                 not_built_definition("not-built", "The step without a text", &[], Vec::new())
             }
-            #[cfg(test)]
             PlainStep::Unlisted => plain_definition("unlisted"),
         }
     }
@@ -124,11 +133,11 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
         "The frame of the plain stage.".to_owned()
     }
 
-    fn initial_step(cx: &Context<Self>) -> Result<PlainStep, Refusal<Self>> {
-        Ok(*cx.repo_state)
+    fn initial_step(cx: &Context) -> Result<PlainStep, Refusal<Self>> {
+        Ok(plain_step_of(cx.repo_state))
     }
 
-    fn derive_state(_: CallTarget<Self>, _: &PlainStep, state: RunState) -> RunState {
+    fn derive_state(_: CallTarget<Self>, _: Option<&RepositoryState>, state: RunState) -> RunState {
         state
     }
 }
@@ -410,13 +419,13 @@ fn work_item_state(i: &Slug) -> RunState {
 
 /// Returns the run's work item as the values of a transition, or `None`,
 /// which leaves the transition out, where the run has none.
-fn work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn work_item_values(cx: &Context) -> Option<RunState> {
     cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
 /// Returns the work items of the run in landing order, or none where its `start`
 /// gave none.
-fn work_items_of_run<'a>(cx: &'a Context<TestStage>) -> &'a [Slug] {
+fn work_items_of_run<'a>(cx: &'a Context) -> &'a [Slug] {
     cx.state
         .get(&WORK_ITEMS)
         .map_or(&[], WorkItemSlugs::as_slice)
@@ -424,13 +433,13 @@ fn work_items_of_run<'a>(cx: &'a Context<TestStage>) -> &'a [Slug] {
 
 /// Returns the first work item of the run as the values of a transition, or
 /// `None` where the run has none.
-fn first_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn first_work_item_values(cx: &Context) -> Option<RunState> {
     work_items_of_run(cx).first().map(work_item_state)
 }
 
 /// Returns the work item after `current` in landing order, or `None` where
 /// `current` is the last.
-fn work_item_after<'a>(cx: &'a Context<TestStage>, current: &Slug) -> Option<&'a Slug> {
+fn work_item_after<'a>(cx: &'a Context, current: &Slug) -> Option<&'a Slug> {
     let work_items = work_items_of_run(cx);
     let at = work_items.iter().position(|i| i == current)?;
     work_items.get(at + 1)
@@ -447,21 +456,21 @@ fn state_after_approval(work_item: &Slug, approved: &Slug) -> RunState {
 /// Returns the work item after the run's as the values of a transition,
 /// with the run's work item as approved, or `None` where no work item
 /// follows.
-fn next_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn next_work_item_values(cx: &Context) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current).map(|next| state_after_approval(next, current))
 }
 
 /// Returns the run's work item as the values of a transition, with that
 /// work item as approved, or `None` where the run has no work item.
-fn approved_with_remarks_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn approved_with_remarks_values(cx: &Context) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     Some(state_after_approval(current, current))
 }
 
 /// Returns the run's work item as the values of a transition, with that
 /// work item as approved, or `None` where another work item follows.
-fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn last_approved_values(cx: &Context) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current)
         .is_none()
@@ -472,7 +481,7 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
 /// the work items of the run, and the owner's selection where the run has one.
 /// Returns `None` where the run has fewer than two work items, because it then
 /// has no other one to start at.
-fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn start_at_values(cx: &Context) -> Option<RunState> {
     let work_items = cx.state.get(&WORK_ITEMS)?;
     if work_items.as_slice().len() < 2 {
         return None;
@@ -490,7 +499,7 @@ fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
 
 /// Returns the values of the transition to the next stage, which are empty, or
 /// `None` where the unit waits for no stage.
-fn next_stage_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn next_stage_values(cx: &Context) -> Option<RunState> {
     cx.work_unit
         .and_then(|u| u.current_stage)
         .map(|_| RunState::default())
@@ -499,7 +508,7 @@ fn next_stage_values(cx: &Context<TestStage>) -> Option<RunState> {
 /// Says whether the run's work item has no choice yet. Each transition that
 /// leads to `Ask` passes a work item, so a run without one does not reach
 /// this guard.
-fn lacks_choice(cx: &Context<TestStage>) -> bool {
+fn lacks_choice(cx: &Context) -> bool {
     let choice = cx
         .state
         .get(&WORK_ITEM)
@@ -510,7 +519,7 @@ fn lacks_choice(cx: &Context<TestStage>) -> bool {
 /// Returns the step, `Preview` or `Show`, that the run showed last for its
 /// work item, or `Show`, the step that `Work` leads to, where it showed
 /// neither.
-fn last_shown(cx: &Context<TestStage>) -> TestStep {
+fn last_shown(cx: &Context) -> TestStep {
     cx.state
         .get(&WORK_ITEM)
         .and_then(|i| cx.state.get(&LAST_SHOWN).and_then(|l| l.get(i)))
@@ -523,7 +532,7 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
 
 /// Returns the run's work item, which the text of a step names. Panics where
 /// the run has no work item.
-fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
+fn work_item<'a>(cx: &'a Context) -> &'a Slug {
     // Each step whose text names the work item requires the option, so a
     // call without it fails in `parse_call_options`.
     cx.state
@@ -534,13 +543,13 @@ fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
 /// Says whether no scope gives the order of the milestones. The test stage
 /// does nothing with the order. `Ask` asks for it so that a step exists that
 /// finds a setting missing.
-fn lacks_milestone_order(cx: &Context<TestStage>) -> bool {
+fn lacks_milestone_order(cx: &Context) -> bool {
     cx.settings.is_missing(MILESTONE_ORDER.untyped_key())
 }
 
 /// Returns the text of `Ask`: the one that asks for the order of the
 /// milestones where it is missing, and else the step's own.
-fn ask_text(cx: &Context<TestStage>) -> String {
+fn ask_text(cx: &Context) -> String {
     if lacks_milestone_order(cx) {
         format_missing_setting(MILESTONE_ORDER.untyped_key())
     } else {
@@ -592,7 +601,7 @@ fn unguarded_definition(
     name: &'static str,
     title: &'static str,
     params: &'static [Parameter],
-    own: fn(&Context<TestStage>) -> Vec<String>,
+    own: fn(&Context) -> Vec<String>,
     shared_rules: &'static [SharedRules],
     transitions: Vec<StepTransition<TestStage>>,
 ) -> StepDefinition<TestStage> {
@@ -691,7 +700,7 @@ fn reply_definition() -> StepDefinition<TestStage> {
 /// Returns the refusal of a run whose `start` gave no work item, which leaves
 /// the stage nothing to work on. Below the reason, its text names the stage that
 /// the unit waits for, where it waits for one.
-fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
+fn no_work_item_refusal(cx: &Context) -> Refusal<TestStage> {
     let parts: Vec<String> = std::iter::once(render_text(&NoWorkItemTemplate))
         .chain(format_current_stage(cx))
         .collect();
@@ -708,7 +717,7 @@ fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
 /// those of the run.
 fn work_items_with_status(
     u: &WorkUnit,
-    cx: &Context<TestStage>,
+    cx: &Context,
     new_status: fn(Option<WorkItemStatus>) -> WorkItemStatus,
 ) -> WorkItems {
     let mut work_items = u.summary().work_items;
@@ -734,7 +743,6 @@ fn approve_unless_further(earlier: Option<WorkItemStatus>) -> WorkItemStatus {
 
 impl StageDefinition for TestStage {
     type Step = TestStep;
-    type RepoState = ();
     type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = "test";
@@ -766,6 +774,13 @@ impl StageDefinition for TestStage {
         JUDGE_MODEL.untyped_key(),
         MILESTONE_ORDER.untyped_key(),
     ];
+
+    // The refusal of the stage and `Handover` name the stage that the unit waits
+    // for, and `Report` gives the unit its statuses by it.
+    const REPOSITORY_PROPERTIES: &'static [RepositoryProperty] =
+        &[RepositoryProperty::PullRequests];
+
+    const REPOSITORY_READ_STEPS: &'static [TestStep] = &[TestStep::Report, TestStep::Handover];
 
     const HANDOVER_STEP: Option<TestStep> = Some(TestStep::Handover);
 
@@ -861,7 +876,7 @@ impl StageDefinition for TestStage {
         render_text(&TestFrameTemplate)
     }
 
-    fn initial_step(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
+    fn initial_step(cx: &Context) -> Result<TestStep, Refusal<Self>> {
         if work_items_of_run(cx).is_empty() {
             Err(no_work_item_refusal(cx))
         } else {
@@ -872,11 +887,14 @@ impl StageDefinition for TestStage {
     /// Keeps the call's choice under the call's work item for a call of a
     /// step, and records `Preview` or `Show` as the step shown last for the
     /// work item. A call of `start` gets nothing derived.
-    fn derive_state(t: CallTarget<Self>, _repo_state: &(), mut state: RunState) -> RunState {
+    fn derive_state(
+        t: CallTarget<Self>,
+        _: Option<&RepositoryState>,
+        mut state: RunState,
+    ) -> RunState {
         match t {
-            // A real stage derives the values per work item again from the
-            // unit's files here. The test stage reads no files, so it has
-            // nothing to derive.
+            // A real stage derives values from the pull requests here. No value
+            // of the test stage comes from one, so it has nothing to derive.
             CallTarget::Start => {}
             CallTarget::Step(s) => {
                 // The two blocks below each derive one value, and neither
@@ -912,7 +930,7 @@ impl StageDefinition for TestStage {
     /// unit that waits for a stage gets a planned brief, and each work item that
     /// a later stage has not taken further gets approved, as the last step of a
     /// real stage earns a status before it hands the unit over.
-    fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context<Self>) -> WorkUnitUpdate {
+    fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context) -> WorkUnitUpdate {
         match s {
             // The guard sees the unit as it was before this call, so it asks
             // whether the unit waited for a stage then.

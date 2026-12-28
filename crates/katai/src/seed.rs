@@ -7,6 +7,7 @@
 
 use askama::Template;
 
+use crate::repository_state::RepositoryState;
 use crate::setup::SetupStage;
 use crate::stage_settings::SettingDefinition;
 use crate::steps::{
@@ -31,8 +32,8 @@ pub enum SeedStep {
     Brief,
 }
 
-/// The seed. Its repository state, which is what a stage reads of the
-/// repository for a call, is empty, because no built step reads anything.
+/// The seed. It names no property of the repository, because no built step reads
+/// one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SeedStage;
 
@@ -84,7 +85,6 @@ fn clarify_definition() -> StepDefinition<SeedStage> {
 
 impl StageDefinition for SeedStage {
     type Step = SeedStep;
-    type RepoState = ();
     type SetupStage = SetupStage;
 
     const NAME: &'static str = "seed";
@@ -134,12 +134,12 @@ impl StageDefinition for SeedStage {
 
     // `intake` is not built, so a `start` of the seed is refused with the line of
     // that step (ADR-10).
-    fn initial_step(_: &Context<Self>) -> Result<SeedStep, Refusal<Self>> {
+    fn initial_step(_: &Context) -> Result<SeedStep, Refusal<Self>> {
         Ok(SeedStep::Intake)
     }
 
     // The seed declares no key of a value yet, so there is none to derive.
-    fn derive_state(_: CallTarget<Self>, (): &(), state: RunState) -> RunState {
+    fn derive_state(_: CallTarget<Self>, _: Option<&RepositoryState>, state: RunState) -> RunState {
         state
     }
 }

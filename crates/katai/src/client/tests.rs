@@ -896,9 +896,9 @@ async fn make_drawn_unit(
             // which are the drawn ones after the append below.
             let start = StageCall {
                 main_checkout: c.clone(),
-                ..a_start::<TestStage>("feed", &session, None, WORK_ITEM_A, ())
+                ..a_start("feed", &session, None, WORK_ITEM_A)
             };
-            call_stage(store, start).await.unwrap();
+            call_stage::<TestStage>(store, start).await.unwrap();
             let work_items: Vec<WorkItem> = work_items.iter().map(|(w, _)| w.clone()).collect();
             append_changed_step(store, u, |s| StepInvoked {
                 work_items: Some(WorkItems::try_from(work_items).unwrap()),

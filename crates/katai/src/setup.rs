@@ -4,6 +4,7 @@
 
 use askama::Template;
 
+use crate::repository_state::RepositoryState;
 use crate::stage_settings::SettingDefinition;
 use crate::steps::{
     CallTarget, Context, Parameter, Refusal, RunState, StageDefinition, StateScope, StepDefinition,
@@ -17,8 +18,8 @@ pub enum SetupStep {
     Detect,
 }
 
-/// The stage `setup`. It reads nothing of the repository until its steps are
-/// built, so its repository state is empty.
+/// The stage `setup`. It names no property of the repository until its steps are
+/// built, so nothing is read for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetupStage;
 
@@ -29,7 +30,6 @@ struct FrameTemplate;
 
 impl StageDefinition for SetupStage {
     type Step = SetupStep;
-    type RepoState = ();
     // No other stage runs before `setup`, so it names itself. A `start` of it is
     // not checked for a missing setting, because `lacks_setup_setting` leaves out
     // the stage named `setup` (ADR-19).
@@ -60,11 +60,11 @@ impl StageDefinition for SetupStage {
         render_text(&FrameTemplate)
     }
 
-    fn initial_step(_: &Context<Self>) -> Result<SetupStep, Refusal<Self>> {
+    fn initial_step(_: &Context) -> Result<SetupStep, Refusal<Self>> {
         Ok(SetupStep::Detect)
     }
 
-    fn derive_state(_: CallTarget<Self>, (): &(), state: RunState) -> RunState {
+    fn derive_state(_: CallTarget<Self>, _: Option<&RepositoryState>, state: RunState) -> RunState {
         state
     }
 }

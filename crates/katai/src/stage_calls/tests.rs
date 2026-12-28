@@ -13,6 +13,7 @@ use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::CASES_ON_DISK;
+use crate::repository_state::state_with_default_branch;
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, LayeredSettings, SettingScope};
 use crate::steps::format::format_unreadable_run;
 use crate::steps::test_stage::{NoWorkItemTemplate, PlainStage, PlainStep, TestStage, TestStep};
@@ -89,30 +90,26 @@ fn session_of(id: &str) -> AgentSession {
     AgentSession::new("claude-code".to_owned(), id.to_owned())
 }
 
-/// Returns a start of `S` with `options` by the session `session`, in the unit
-/// `number` of the repository whose main checkout is `/src/<repository>`. Its settings are those
-/// of `setup_settings_given`, so no setting that is asked at `setup` is
-/// missing. The test stage declares two such settings. Where a test takes one of
-/// them away, a start of the test stage prints the step `Only` of `Setup`, the
-/// stage of the tests that is named `setup`.
-pub(crate) fn a_start<S: StageDefinition>(
+/// Returns a start with `options` by the session `session`, in the unit `number`
+/// of the repository whose main checkout is `/src/<repository>`. Nothing was read
+/// of the repository for it. Its settings are those of `setup_settings_given`,
+/// so no setting that is asked at `setup` is missing. The test stage declares two
+/// such settings. Where a test takes one of them away, a start of the test stage
+/// prints the step `Only` of `Setup`, the stage of the tests that is named
+/// `setup`.
+pub(crate) fn a_start(
     repository: &str,
     session: &str,
     number: Option<u32>,
     options: &[(&str, &str)],
-    repo: S::RepoState,
-) -> StageCall<S>
-where
-    <S::SetupStage as StageDefinition>::RepoState: Default,
-{
+) -> StageCall {
     StageCall {
         main_checkout: checkout_path_of(&format!("/src/{repository}")),
         work_unit_number: number,
         target: "start".to_owned(),
         options: owned_options(options),
-        repo_state: repo,
+        repo_state: None,
         settings: setup_settings_given(),
-        setup_repo_state: Default::default(),
         work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
@@ -123,21 +120,18 @@ where
     }
 }
 
-/// Returns the call of `target`, a step of `S` or `start`, by the session
-/// `session` in the unit `number` of `feed`, with `options`.
-pub(crate) fn a_step_call<S: StageDefinition>(
+/// Returns the call of `target`, a step or `start`, by the session `session` in
+/// the unit `number` of `feed`, with `options`. The rest of it is as `a_start`
+/// describes it.
+pub(crate) fn a_step_call(
     session: &str,
     number: Option<u32>,
-    repo: S::RepoState,
     target: &str,
     options: &[(&str, &str)],
-) -> StageCall<S>
-where
-    <S::SetupStage as StageDefinition>::RepoState: Default,
-{
+) -> StageCall {
     StageCall {
         target: target.to_owned(),
-        ..a_start("feed", session, number, options, repo)
+        ..a_start("feed", session, number, options)
     }
 }
 
@@ -170,14 +164,6 @@ impl Sent {
         };
         owned_options(options).into_iter().collect()
     }
-
-    /// Returns the start `c` with the capabilities.
-    fn put_into<S: StageDefinition>(self, c: StageCall<S>) -> StageCall<S> {
-        StageCall {
-            capabilities: self.capabilities(),
-            ..c
-        }
-    }
 }
 
 /// Returns the text that a start of `S`, the stage `stage`, which sends `sent`
@@ -185,15 +171,14 @@ impl Sent {
 fn printed_step<S: StageDefinition>(
     stage: DrawnStage,
     s: S::Step,
-    repo: &S::RepoState,
     number: u32,
     sent: Sent,
 ) -> String {
     // The context has no unit, because the text of a first step shows none. It
     // shows no setting either, so the settings here can differ from those that
     // the start sent.
-    let cx = Context::<S> {
-        repo_state: repo,
+    let cx = Context {
+        repo_state: None,
         settings: &setup_settings_given(),
         state: &parse_run_state::<S>(&sent.run_values(stage), &BTreeMap::new()).unwrap(),
         capabilities: &sent.capabilities(),
@@ -204,7 +189,7 @@ fn printed_step<S: StageDefinition>(
         checkout: CHECKOUT,
         repository_display_name: REPOSITORY_DISPLAY_NAME,
     };
-    format_step(&step_content(s, &cx), Some(number), Some(&frame))
+    format_step(&step_content::<S>(s, &cx), Some(number), Some(&frame))
 }
 
 /// Which stage a drawn start is of.
@@ -236,9 +221,9 @@ impl DrawnStage {
     fn printed(self, number: u32, sent: Sent) -> String {
         let only = PlainStep::Only;
         match self {
-            Self::Test => printed_step::<TestStage>(self, TestStep::List, &(), number, sent),
-            Self::Later => printed_step::<Later>(self, only, &only, number, sent),
-            Self::Setup => printed_step::<Setup>(self, only, &only, number, sent),
+            Self::Test => printed_step::<TestStage>(self, TestStep::List, number, sent),
+            Self::Later => printed_step::<Later>(self, only, number, sent),
+            Self::Setup => printed_step::<Setup>(self, only, number, sent),
         }
     }
 
@@ -264,33 +249,23 @@ impl DrawnStage {
         number: Option<u32>,
         sent: Sent,
     ) -> Result<String, StageCallError> {
-        let only = PlainStep::Only;
+        let c = StageCall {
+            options: sent.run_values(self).into_iter().collect(),
+            capabilities: sent.capabilities(),
+            ..a_start(repository, session, number, &[])
+        };
         match self {
-            Self::Test => {
-                let c = a_start::<TestStage>(repository, session, number, &[], ());
-                let options = sent.run_values(self).into_iter().collect();
-                call_stage(
-                    store,
-                    StageCall {
-                        options,
-                        ..sent.put_into(c)
-                    },
-                )
-                .await
-            }
-            Self::Later => {
-                let c = a_start::<Later>(repository, session, number, &[], only);
-                call_stage(store, sent.put_into(c)).await
-            }
+            Self::Test => call_stage::<TestStage>(store, c).await,
+            Self::Later => call_stage::<Later>(store, c).await,
             // The start sends no settings, although `Setup` declares one that is
             // asked at `setup`. It still has to print its own step, because a
             // start of `setup` is not checked for missing settings.
             Self::Setup => {
                 let c = StageCall {
                     settings: LayeredSettings::default(),
-                    ..a_start::<Setup>(repository, session, number, &[], only)
+                    ..c
                 };
-                call_stage(store, sent.put_into(c)).await
+                call_stage::<Setup>(store, c).await
             }
         }
     }
@@ -925,7 +900,7 @@ async fn make_finished_unit_after_handover(store: &Arc<EventStore>) {
 
 /// One call of the test stage that gets no step, with its name and the text
 /// that it gets.
-type RefusedCall = (&'static str, StageCall<TestStage>, String);
+type RefusedCall = (&'static str, StageCall, String);
 
 /// Returns the calls of a step that are refused. One row is a `start` with a
 /// wrong option instead, in a unit with an unfinished run, because its refusal
@@ -942,20 +917,20 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     };
     // The run of unit 1 is at `List`, so an error shows its commands.
     let run_values = Sent::Least.run_values(DrawnStage::Test);
-    let cx = Context::<TestStage> {
-        repo_state: &(),
+    let cx = Context {
+        repo_state: None,
         settings: &setup_settings_given(),
         state: &parse_run_state::<TestStage>(&run_values, &BTreeMap::new()).unwrap(),
         capabilities: &BTreeSet::new(),
         work_unit: None,
         deferred_start: None,
     };
-    let next_commands = step_content(TestStep::List, &cx).next_commands;
+    let next_commands = step_content::<TestStage>(TestStep::List, &cx).next_commands;
     let error = |e: CallError| format_call_error::<TestStage>(&e, &next_commands, Some(1));
     vec![
         (
             "a step without a unit, of a stage whose start makes one",
-            a_step_call("x", None, (), "list", &[]),
+            a_step_call("x", None, "list", &[]),
             format_call_error::<TestStage>(
                 &CallError::MissingWorkUnit { stage: "test" },
                 &[],
@@ -964,7 +939,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         ),
         (
             "a step that the stage does not have",
-            a_step_call("x", Some(1), (), "nothing", &[]),
+            a_step_call("x", Some(1), "nothing", &[]),
             error(CallError::UnknownStep {
                 stage: "test",
                 name: "nothing".to_owned(),
@@ -972,14 +947,14 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         ),
         (
             "a step without an option that it requires",
-            a_step_call("x", Some(1), (), "ask", &[]),
+            a_step_call("x", Some(1), "ask", &[]),
             error(CallError::MissingOption {
                 option: "work-item",
             }),
         ),
         (
             "a start with an unknown option, in a unit with an unfinished run",
-            a_step_call("x", Some(1), (), "start", &[("nothing", "v")]),
+            a_step_call("x", Some(1), "start", &[("nothing", "v")]),
             error(CallError::UnknownOption {
                 target: "start",
                 option: "nothing".to_owned(),
@@ -988,27 +963,27 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         ),
         (
             "a command of the run in a finished unit",
-            a_step_call("x", Some(2), (), "ask", &[("work-item", "a")]),
+            a_step_call("x", Some(2), "ask", &[("work-item", "a")]),
             refused_in_finished(2),
         ),
         (
             "a run that the start of another stage ended",
-            a_step_call("s4", Some(4), (), "list", &[]),
+            a_step_call("s4", Some(4), "list", &[]),
             no_unfinished_run(4),
         ),
         (
             "a run that was cut short before its first step",
-            a_step_call("s5", Some(5), (), "list", &[]),
+            a_step_call("s5", Some(5), "list", &[]),
             no_unfinished_run(5),
         ),
         (
             "a finished unit whose step does not read back",
-            a_step_call("s8", Some(8), (), "list", &[]),
+            a_step_call("s8", Some(8), "list", &[]),
             refused_in_finished(8),
         ),
         (
             "the last call again, of a run that handed over a unit which is finished by now",
-            a_step_call("s11", Some(11), (), "handover", &[]),
+            a_step_call("s11", Some(11), "handover", &[]),
             refused_in_finished(11),
         ),
     ]
@@ -1051,8 +1026,8 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
     ];
     for (name, number, session, expected) in cases {
         let before = files_below(data);
-        let c = a_step_call::<TestStage>(session, Some(number), (), "ask", &[("work-item", "a")]);
-        let answer = rt.block_on(call_stage(store, c));
+        let c = a_step_call(session, Some(number), "ask", &[("work-item", "a")]);
+        let answer = rt.block_on(call_stage::<TestStage>(store, c));
         let Err(StageCallError::UnreadableRun {
             stage,
             work_unit_number,
@@ -1069,8 +1044,8 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
         assert!(text.contains(&start), "{name}: {text}");
 
         for (target, options) in [("start", WORK_ITEM_A), ("ask", &[("work-item", "a")])] {
-            let c = a_step_call::<TestStage>(session, Some(number), (), target, options);
-            let answer = rt.block_on(call_stage(store, c));
+            let c = a_step_call(session, Some(number), target, options);
+            let answer = rt.block_on(call_stage::<TestStage>(store, c));
             assert!(answer.is_ok(), "{name}, {target}: {answer:?}");
         }
     }
@@ -1079,8 +1054,8 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
 /// Returns the text with which the test stage refuses a unit that has no work
 /// item for it and waits for the stage `s`.
 fn refused_waiting_for(s: WorkflowStage) -> String {
-    let cx = Context::<TestStage> {
-        repo_state: &(),
+    let cx = Context {
+        repo_state: None,
         settings: &setup_settings_given(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
@@ -1111,36 +1086,36 @@ fn refused_starts() -> Vec<RefusedCall> {
     vec![
         (
             "a start without a work item, in a repository that katai has not seen",
-            a_start("unseen", "x", None, &[], ()),
+            a_start("unseen", "x", None, &[]),
             // The call has no unit, so the text names no stage.
             format!("{}\n", render_text(&NoWorkItemTemplate)),
         ),
         (
             "a unit that the stage refuses",
-            a_start("feed", "x", Some(1), &[], ()),
+            a_start("feed", "x", Some(1), &[]),
             refused_waiting_for(WorkflowStage::Plan),
         ),
         (
             "a unit that the stage refuses, with a check that did not pass",
-            a_start("feed", "y", Some(3), &[], ()),
+            a_start("feed", "y", Some(3), &[]),
             refused_waiting_for(WorkflowStage::Build),
         ),
         (
             "a unit that the stage refuses, whose checks passed",
             StageCall {
                 work_items_with_passing_checks: [Slug::parse("a").unwrap()].into(),
-                ..a_start("feed", "y", Some(3), &[], ())
+                ..a_start("feed", "y", Some(3), &[])
             },
             refused_waiting_for(WorkflowStage::Retrospective),
         ),
         (
             "a finished unit",
-            a_start("feed", "x", Some(2), WORK_ITEM_A, ()),
+            a_start("feed", "x", Some(2), WORK_ITEM_A),
             refused_in_finished(2),
         ),
         (
             "an option that `start` does not take",
-            a_start("feed", "x", None, &[("nothing", "v")], ()),
+            a_start("feed", "x", None, &[("nothing", "v")]),
             format_call_error::<TestStage>(&unknown_option, &[], None),
         ),
         // The starts below lack a setting that is asked at `setup`.
@@ -1148,8 +1123,8 @@ fn refused_starts() -> Vec<RefusedCall> {
             "a setting is missing, and the first step of `setup` is not built",
             StageCall {
                 settings: settings_with(false, true),
-                setup_repo_state: PlainStep::NotBuilt,
-                ..a_start("feed", "x", Some(1), WORK_ITEM_A, ())
+                repo_state: Some(state_with_default_branch("not-built")),
+                ..a_start("feed", "x", Some(1), WORK_ITEM_A)
             },
             format!("{not_built}\n"),
         ),
@@ -1157,7 +1132,7 @@ fn refused_starts() -> Vec<RefusedCall> {
             "a setting is missing, in a unit that the stage refuses and where another stage runs",
             StageCall {
                 settings: settings_with(false, true),
-                ..a_start("feed", "s4", Some(4), &[], ())
+                ..a_start("feed", "s4", Some(4), &[])
             },
             // The unit has no brief and no run of the seed, so it waits for no
             // stage that the text could name.
@@ -1167,7 +1142,7 @@ fn refused_starts() -> Vec<RefusedCall> {
             "a setting is missing, and `start` does not take the option",
             StageCall {
                 settings: settings_with(false, true),
-                ..a_start("feed", "x", None, &[("nothing", "v")], ())
+                ..a_start("feed", "x", None, &[("nothing", "v")])
             },
             format_call_error::<TestStage>(&unknown_option, &[], None),
         ),
@@ -1192,7 +1167,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
 
     let before = files_below(data);
     for (name, c, expected) in refused_starts().into_iter().chain(refused_step_calls()) {
-        let answer = rt.block_on(call_stage(&store, c));
+        let answer = rt.block_on(call_stage::<TestStage>(&store, c));
         let Err(StageCallError::Refused { text }) = answer else {
             panic!("{name}: {answer:?}");
         };
@@ -1204,18 +1179,21 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // `handover`, which the table covers. The runs of unit 10 began with a
     // `start`, and a call of the first step repeats it where it has the same
     // options. Only the second `start` gave the work item alone.
-    let answer = rt.block_on(call_stage(
+    let answer = rt.block_on(call_stage::<TestStage>(
         &store,
-        a_step_call::<TestStage>("s10", Some(10), (), "list", WORK_ITEM_A),
+        a_step_call("s10", Some(10), "list", WORK_ITEM_A),
     ));
     let expected = DrawnStage::Test.printed(10, Sent::Least);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
     assert_eq!(files_below(data), before, "a repeat in a finished unit");
 
     // A defect of the stage panics in the caller.
-    let defective = a_start::<Setup>("feed", "x", None, &[], PlainStep::Unlisted);
+    let defective = StageCall {
+        repo_state: Some(state_with_default_branch("unlisted")),
+        ..a_start("feed", "x", None, &[])
+    };
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        rt.block_on(call_stage(&store, defective))
+        rt.block_on(call_stage::<Setup>(&store, defective))
     }));
     assert!(outcome.is_err(), "{outcome:?}");
     assert_eq!(files_below(data), before);
@@ -1231,8 +1209,8 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         fs::write(artifacts.join("a:b.md"), "text").unwrap();
         let before = files_below(data);
         for (target, options) in [("start", WORK_ITEM_A), ("ask", &[("work-item", "a")])] {
-            let c = a_step_call::<TestStage>("y", Some(1), (), target, options);
-            let answer = rt.block_on(call_stage(&store, c));
+            let c = a_step_call("y", Some(1), target, options);
+            let answer = rt.block_on(call_stage::<TestStage>(&store, c));
             assert!(
                 matches!(
                     answer,
@@ -1334,13 +1312,13 @@ impl WalkedRun<'_> {
         } else {
             setup_settings_given()
         };
-        self.rt.block_on(call_stage(
+        self.rt.block_on(call_stage::<TestStage>(
             &self.store,
             StageCall {
                 target: c.target.clone(),
                 options: c.options.clone().into_iter().collect(),
                 settings,
-                ..a_start::<TestStage>("feed", "x", Some(1), &[], ())
+                ..a_start("feed", "x", Some(1), &[])
             },
         ))
     }
@@ -1673,8 +1651,8 @@ proptest! {
             ("another step", "list", vec![]),
             ("an unknown option", "report", vec![("nothing", "v")]),
         ] {
-            let c = a_step_call::<TestStage>("x", Some(1), (), target, &options);
-            let answer = rt.block_on(call_stage(&run.store, c));
+            let c = a_step_call("x", Some(1),target, &options);
+            let answer = rt.block_on(call_stage::<TestStage>(&run.store, c));
             prop_assert!(
                 matches!(&answer, Err(StageCallError::Refused { text }) if *text == refused_in_finished(1)),
                 "{}: {:?}", name, answer
@@ -1694,23 +1672,23 @@ fn a_test_start(
     number: Option<u32>,
     settings: LayeredSettings,
     selection: Option<&str>,
-) -> StageCall<TestStage> {
+) -> StageCall {
     let selection = selection.map(|s| ("selection", s));
     let options: Vec<_> = WORK_ITEM_A.iter().copied().chain(selection).collect();
     StageCall {
         settings,
-        ..a_start("feed", "x", number, &options, ())
+        ..a_start("feed", "x", number, &options)
     }
 }
 
 /// Returns the call of `target`, `start` or `only`, of `Setup`, by the session
 /// `x` in unit 1 of `feed`. `Setup` is the stage of the tests that is named
 /// `setup`. The setting that it declares is missing.
-fn a_setup_call(target: &str) -> StageCall<Setup> {
+fn a_setup_call(target: &str) -> StageCall {
     StageCall {
         target: target.to_owned(),
         settings: LayeredSettings::default(),
-        ..a_start("feed", "x", Some(1), &[], PlainStep::Only)
+        ..a_start("feed", "x", Some(1), &[])
     }
 }
 
@@ -1828,7 +1806,7 @@ proptest! {
         // The stage is started. With every setting that is asked at `setup`, it
         // goes on with its own run alone.
         let start = a_test_start(number, settings(), first.0);
-        let mut text = rt.block_on(call_stage(&store, start)).unwrap();
+        let mut text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
         if has_base_branch && has_judge_model {
             prop_assert_eq!(text, printed_first_step);
             let unit = first_unit(&rt, &store);
@@ -1843,7 +1821,7 @@ proptest! {
         prop_assert_eq!(&text, &printed_setup(first.1));
         if let Some((selection, shown)) = second {
             let start = a_test_start(Some(1), settings(), selection);
-            text = rt.block_on(call_stage(&store, start)).unwrap();
+            text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
             prop_assert_eq!(&text, &printed_setup(shown));
         }
 
@@ -1876,7 +1854,7 @@ proptest! {
             store = started(&rt, data).0;
         }
         for target in ["only", "start"] {
-            let again = rt.block_on(call_stage(&store, a_setup_call(target))).unwrap();
+            let again = rt.block_on(call_stage::<Setup>(&store, a_setup_call(target))).unwrap();
             prop_assert_eq!(&again, &text, "{}", target);
         }
         prop_assert_eq!(first_unit(&rt, &store).runs.len(), unit.runs.len());
@@ -1893,7 +1871,7 @@ proptest! {
             options,
             ..a_test_start(Some(1), setup_settings_given(), None)
         };
-        prop_assert_eq!(rt.block_on(call_stage(&store, back)).unwrap(), printed_first_step);
+        prop_assert_eq!(rt.block_on(call_stage::<TestStage>(&store, back)).unwrap(), printed_first_step);
         let after = first_unit(&rt, &store).runs;
         let ended: Vec<_> = after.iter().map(|r| r.ended).collect();
         prop_assert_eq!(ended, [&[false][..], &vec![true; unit.runs.len() - 1]].concat());
@@ -1948,7 +1926,7 @@ impl CutStart {
             Self::OwnStep => DrawnStage::Later.start(store, "feed", "x", Some(2)).await,
             Self::LeadsToSetup => {
                 let start = a_test_start(Some(2), LayeredSettings::default(), None);
-                call_stage(store, start).await
+                call_stage::<TestStage>(store, start).await
             }
         };
         answer.unwrap()

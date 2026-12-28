@@ -30,6 +30,7 @@ use crate::adapter::Capability;
 use crate::event::RecordedCall;
 use crate::event::tests::{checkout_path_of, drawn_value_text};
 use crate::files::repository_settings_path;
+use crate::repository_state::{RepositoryState, state_with_default_branch};
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
     JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, describe_expected_value,
@@ -744,8 +745,8 @@ proptest! {
             current_stage: (waits_for_stage || is_at_handover).then_some(stage),
         });
         let work_unit_number = work_unit.map(|u| u.number);
-        let cx = Context::<TestStage> {
-            repo_state: &(),
+        let cx = Context {
+            repo_state: None,
             settings: &settings,
             state: &state,
             capabilities: &capabilities,
@@ -903,16 +904,16 @@ proptest! {
         prop_assert_eq!(&answer_call(Some(current_step), CallTarget::Start, &call, &cx), &started);
         // A `start` that no run holds sees only the state of its own call, and
         // is answered with `List` too.
-        let fresh = Context::<TestStage> { state: &call, ..cx };
+        let fresh = Context { state: &call, ..cx };
         prop_assert_eq!(&answer_call(None, CallTarget::Start, &call, &fresh), &started);
         // A `start` that gives no work item is refused with the stage's reason
         // alone and no command. The call has no unit here, so the refusal has no
         // second paragraph that names a stage.
         let empty_call = RunState::default();
         let without_work_items =
-            Context::<TestStage> { state: &empty_call, work_unit: None, ..fresh };
+            Context { state: &empty_call, work_unit: None, ..fresh };
         prop_assert_eq!(
-            answer_call(None, CallTarget::Start, &empty_call, &without_work_items),
+            answer_call::<TestStage>(None, CallTarget::Start, &empty_call, &without_work_items),
             Err(Refusal { text: render_text(&NoWorkItemTemplate), next_commands: Vec::new() })
         );
 
@@ -950,7 +951,7 @@ proptest! {
         // the step by its name, also `List`, which no command leads to.
         let name = TestStage::step_definition(named).name;
         prop_assert_eq!(parse_target::<TestStage>(name), Ok(CallTarget::Step(named)));
-        let expected = if named == TestStep::Inspect {
+        let expected: Result<AcceptedCall<TestStage>, _> = if named == TestStep::Inspect {
             // The call of `Inspect` is refused, because the step is not built.
             Err(Refusal { text: not_built_text("test", "inspect"), next_commands: Vec::new() })
         } else {
@@ -1022,8 +1023,8 @@ fn refused(current_step: &str, call: &str) -> Result<AcceptedCall<TestStage>, St
 fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_square_brackets() {
     let state = state_at("a", "", "");
     let none: BTreeSet<Capability> = BTreeSet::new();
-    let cx = Context::<TestStage> {
-        repo_state: &(),
+    let cx = Context {
+        repo_state: None,
         settings: &milestone_order_given(),
         state: &state,
         capabilities: &none,
@@ -1229,8 +1230,8 @@ proptest! {
         // With the capability, `Handover` has two texts of its own.
         let capabilities: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
         let work_unit = Some(waiting_work_unit(number));
-        let cx = Context::<TestStage> {
-            repo_state: &(),
+        let cx = Context {
+            repo_state: None,
             settings: &milestone_order_given(),
             state: &state,
             capabilities: &capabilities,
@@ -1238,7 +1239,7 @@ proptest! {
             deferred_start: None,
         };
         let work_unit_number = prints_work_unit.then_some(number);
-        let content = step_content(s, &cx);
+        let content = step_content::<TestStage>(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
             repository_display_name: &repository_display_name,
@@ -1418,8 +1419,8 @@ proptest! {
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
         let work_unit = Some(waiting_work_unit(number));
-        let cx = Context::<TestStage> {
-            repo_state: &(),
+        let cx = Context {
+            repo_state: None,
             settings: &milestone_order_given(),
             state: &state,
             capabilities: &none,
@@ -1427,7 +1428,7 @@ proptest! {
             deferred_start: None,
         };
         let work_unit_number = prints_work_unit.then_some(number);
-        let content = at.map(|s| step_content(s, &cx));
+        let content = at.map(|s| step_content::<TestStage>(s, &cx));
         let next_commands = content.as_ref().map_or(&[][..], |c| &c.next_commands);
 
         let text = format_call_error(&error, next_commands, work_unit_number);
@@ -1476,9 +1477,9 @@ enum BrokenStep {
     Unlisted,
 }
 
-/// A stage whose definition holds the defects that `BrokenStep` names. Its
-/// repository state is the initial step of a run, and its list of keys names
-/// `word` twice.
+/// A stage whose definition holds the defects that `BrokenStep` names. The
+/// default branch of its repository state names the initial step of a run, and
+/// its list of keys names `word` twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct BrokenStage;
 
@@ -1606,7 +1607,7 @@ fn broken_definition(
     name: &'static str,
     to: Option<BrokenStep>,
     options: &'static [OptionDeclaration],
-    guard: Option<fn(&Context<BrokenStage>) -> bool>,
+    guard: Option<fn(&Context) -> bool>,
 ) -> StepDefinition<BrokenStage> {
     StepDefinition {
         name,
@@ -1632,7 +1633,7 @@ fn broken_definition(
 }
 
 /// Returns `Gated` where the run's `word` is `gated`, and else `Accepting`.
-fn gated_by_word(cx: &Context<BrokenStage>) -> BrokenStep {
+fn gated_by_word(cx: &Context) -> BrokenStep {
     if cx.state.get(&WORD).is_some_and(|w| w == "gated") {
         BrokenStep::Gated
     } else {
@@ -1663,7 +1664,6 @@ fn to_computed_definition() -> StepDefinition<BrokenStage> {
 
 impl StageDefinition for BrokenStage {
     type Step = BrokenStep;
-    type RepoState = BrokenStep;
     type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = "broken";
@@ -1781,13 +1781,34 @@ impl StageDefinition for BrokenStage {
         String::new()
     }
 
-    fn initial_step(cx: &Context<Self>) -> Result<BrokenStep, Refusal<Self>> {
-        Ok(*cx.repo_state)
+    fn initial_step(cx: &Context) -> Result<BrokenStep, Refusal<Self>> {
+        Ok(broken_step_of(cx.repo_state))
     }
 
-    fn derive_state(_: CallTarget<Self>, _: &BrokenStep, state: RunState) -> RunState {
+    fn derive_state(_: CallTarget<Self>, _: Option<&RepositoryState>, state: RunState) -> RunState {
         state
     }
+}
+
+/// Returns the step of `BrokenStage` that the default branch in `r` names.
+/// Panics where it names none.
+fn broken_step_of(r: Option<&RepositoryState>) -> BrokenStep {
+    let Some(Ok(Some(branch))) = r.and_then(|r| r.default_branch.as_ref()) else {
+        panic!("a test of `BrokenStage` names no first step: {r:?}")
+    };
+    let name = branch.to_string();
+    // The list of steps lacks `Unlisted`.
+    BrokenStage::STEPS
+        .iter()
+        .copied()
+        .chain([BrokenStep::Unlisted])
+        .find(|s| BrokenStage::step_definition(*s).name == name)
+        .unwrap_or_else(|| panic!("`BrokenStage` has no step `{name}`"))
+}
+
+/// Returns the repository state with which a run of `BrokenStage` starts at `s`.
+fn starting_at(s: BrokenStep) -> RepositoryState {
+    state_with_default_branch(BrokenStage::step_definition(s).name)
 }
 
 // This is a call of `start` whose initial step is not built.
@@ -1797,9 +1818,9 @@ impl StageDefinition for BrokenStage {
 fn a_step_that_is_not_built_is_refused() {
     let call = RunState::default();
     // The first step of the test stage is built, so the test runs on
-    // `BrokenStage`, whose repository state is its initial step.
-    let cx = Context::<BrokenStage> {
-        repo_state: &BrokenStep::NotBuilt,
+    // `BrokenStage`, whose repository state names its initial step.
+    let cx = Context {
+        repo_state: Some(&starting_at(BrokenStep::NotBuilt)),
         settings: &LayeredSettings::default(),
         state: &call,
         capabilities: &BTreeSet::new(),
@@ -1807,7 +1828,7 @@ fn a_step_that_is_not_built_is_refused() {
         deferred_start: None,
     };
     assert_eq!(
-        answer_call(None, CallTarget::Start, &call, &cx),
+        answer_call::<BrokenStage>(None, CallTarget::Start, &call, &cx),
         Err(Refusal {
             text: not_built_text("broken", "not-built"),
             next_commands: Vec::new(),
@@ -1817,8 +1838,8 @@ fn a_step_that_is_not_built_is_refused() {
 
 #[test]
 fn the_content_of_a_step_that_is_not_built_has_no_text_and_the_command_of_its_transition() {
-    let cx = Context::<BrokenStage> {
-        repo_state: &BrokenStep::NotBuilt,
+    let cx = Context {
+        repo_state: None,
         settings: &LayeredSettings::default(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
@@ -1826,7 +1847,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_the_command_of_its_tr
         deferred_start: None,
     };
     assert_eq!(
-        step_content(BrokenStep::NotBuilt, &cx),
+        step_content::<BrokenStage>(BrokenStep::NotBuilt, &cx),
         StepContent {
             title: "not-built",
             texts: Vec::new(),
@@ -1850,8 +1871,8 @@ proptest! {
         let mut call = RunState::default();
         call.insert(&WORD, word.clone());
         let none: BTreeSet<Capability> = BTreeSet::new();
-        let cx = Context::<BrokenStage> {
-            repo_state: &BrokenStep::Accepting,
+        let cx = Context {
+            repo_state: None,
             settings: &LayeredSettings::default(),
             state: &call,
             capabilities: &none,
@@ -1860,7 +1881,7 @@ proptest! {
         };
         // The run refuses the call, because `Accepting` offers no command and the
         // call names another step, so it repeats nothing either.
-        let at_accepting = CurrentStep {
+        let at_accepting = CurrentStep::<BrokenStage> {
             step: BrokenStep::Accepting,
             next_commands: &[],
             last_call: &recorded_call("start", &[]),
@@ -2074,8 +2095,9 @@ fn stage_defects_panic() {
     let none: BTreeSet<Capability> = BTreeSet::new();
     let state = RunState::default();
     for (name, initial, step, work_unit, expected) in cases {
-        let cx = Context::<BrokenStage> {
-            repo_state: &initial,
+        let repo = starting_at(initial);
+        let cx = Context {
+            repo_state: Some(&repo),
             settings: &LayeredSettings::default(),
             state: &state,
             capabilities: &none,
@@ -2087,10 +2109,11 @@ fn stage_defects_panic() {
         // which only a case that expects no defect reads.
         let outcome = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
-                let _ = answer_call(None, CallTarget::Start, &RunState::default(), &cx);
+                let start = CallTarget::<BrokenStage>::Start;
+                let _ = answer_call(None, start, &RunState::default(), &cx);
                 Vec::new()
             }
-            Some(s) => step_content(s, &cx)
+            Some(s) => step_content::<BrokenStage>(s, &cx)
                 .next_commands
                 .iter()
                 .map(|c| c.label)
@@ -2117,7 +2140,7 @@ fn stage_defects_panic() {
 fn state_of_call(step: TestStep, recorded: RunState, options: &[(&str, &str)]) -> RunState {
     let t = CallTarget::<TestStage>::Step(step);
     let call = parse_call_options(t, &call(options)).expect("a test sends a valid call");
-    run_state_for_call(t, &(), recorded, call)
+    run_state_for_call(t, None, recorded, call)
 }
 
 proptest! {
@@ -2196,7 +2219,7 @@ proptest! {
         let named = parse_call_options::<TestStage>(CallTarget::Start, &call(&options))
             .expect("a test sends a valid call");
         let started =
-            run_state_for_call::<TestStage>(CallTarget::Start, &(), kept.clone(), named);
+            run_state_for_call::<TestStage>(CallTarget::Start, None, kept.clone(), named);
         // `run_state_for_call` drops the kept work items, work item, choices and
         // step shown last at `start`.
         prop_assert_eq!(started.get(&WORK_ITEMS), None);
@@ -2214,7 +2237,7 @@ proptest! {
         // key, so a derivation of any of them at `start` fails the property.
         let empty = parse_call_options::<TestStage>(CallTarget::Start, &call(&[]))
             .expect("`start` takes a call without options");
-        let bare = run_state_for_call::<TestStage>(CallTarget::Start, &(), kept, empty);
+        let bare = run_state_for_call::<TestStage>(CallTarget::Start, None, kept, empty);
         prop_assert_eq!(bare.get(&WORK_ITEMS), None);
         prop_assert_eq!(bare.get(&WORK_ITEM), None);
         prop_assert_eq!(bare.get(&START_AT), None);

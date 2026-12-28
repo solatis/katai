@@ -97,12 +97,12 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
     for (name, c, expected) in [
         (
             "a start without a unit",
-            a_start::<SeedStage>("feed", "x", None, &[], ()),
+            a_start("feed", "x", None, &[]),
             not_built_refusal("intake", Vec::new(), None),
         ),
         (
             "the step that the run is at",
-            a_step_call::<SeedStage>("x", Some(1), (), "breakdown", &[]),
+            a_step_call("x", Some(1), "breakdown", &[]),
             not_built_refusal(
                 "breakdown",
                 vec![command_to("cut", SeedStep::Clarify)],
@@ -110,7 +110,7 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
             ),
         ),
     ] {
-        let answer = rt.block_on(call_stage(&store, c));
+        let answer = rt.block_on(call_stage::<SeedStage>(&store, c));
         let Err(StageCallError::Refused { text }) = answer else {
             panic!("{name}: {answer:?}");
         };
@@ -123,7 +123,7 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
         log.lines().count()
     };
     let lines_before = count_lines();
-    let c = a_step_call::<SeedStage>("x", Some(1), (), "clarify", &[]);
+    let c = a_step_call("x", Some(1), "clarify", &[]);
     let expected = StepContent {
         title: SeedStage::step_definition(SeedStep::Clarify).title,
         texts: vec![
@@ -138,7 +138,7 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
         deferred_start_command: None,
     };
     // The run began before this call, so the text has no introduction to it.
-    let printed = rt.block_on(call_stage(&store, c)).unwrap();
+    let printed = rt.block_on(call_stage::<SeedStage>(&store, c)).unwrap();
     assert_eq!(printed, format_step(&expected, Some(1), None));
     // The expected text takes the name of `brief` from the stage's definition, so
     // the name stands here once more as a word.

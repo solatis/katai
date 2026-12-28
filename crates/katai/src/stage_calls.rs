@@ -36,6 +36,7 @@ use crate::files::{
 };
 use crate::log::{EventFile, EventOrigin};
 use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
+use crate::repository_state::RepositoryState;
 use crate::slug::Slug;
 use crate::stage_settings::LayeredSettings;
 use crate::steps::format::{FrameValues, format_call_error, format_refusal, format_step};
@@ -53,8 +54,8 @@ use crate::workflow::{
 #[cfg(test)]
 pub(crate) mod tests;
 
-/// What a command sends for one call of the stage `S`.
-pub struct StageCall<S: StageDefinition> {
+/// What a command sends for one call of a stage.
+pub struct StageCall {
     /// The main checkout of the repository that the command runs in.
     pub main_checkout: MainCheckoutPath,
     /// The number that `--work-unit` gives, where the call has it.
@@ -64,15 +65,13 @@ pub struct StageCall<S: StageDefinition> {
     pub target: String,
     /// The other options, each a name and the text of its value.
     pub options: Vec<(String, String)>,
-    /// What the stage reads of the repository. The caller reads it, because
-    /// the server runs neither `git` nor `gh` (ADR-4).
-    pub repo_state: S::RepoState,
+    /// What was read of the repository for this call: the properties that
+    /// `required_repository_properties` returns for it, and `None` where that is
+    /// empty. The caller reads it, because the server runs neither `git` nor
+    /// `gh` (ADR-4).
+    pub repo_state: Option<RepositoryState>,
     /// The settings at every scope, which the caller reads as well.
     pub settings: LayeredSettings,
-    /// What `setup` reads of the repository, for a `start` that finds a setting
-    /// missing. The caller sends it with every call, because it cannot know what
-    /// the `start` finds.
-    pub setup_repo_state: <S::SetupStage as StageDefinition>::RepoState,
     /// The work items whose checks passed. `workflow::current_stage` says which
     /// ones belong here.
     pub work_items_with_passing_checks: BTreeSet<Slug>,
@@ -348,7 +347,7 @@ fn build_step_invoked<S: StageDefinition>(
 }
 
 /// Returns how the events of the call `c` came about.
-fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> EventOrigin {
+fn origin_of(c: &StageCall) -> EventOrigin {
     EventOrigin {
         at: c.at,
         agent: Some(c.session.clone()),
@@ -358,7 +357,7 @@ fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> EventOrigin {
 }
 
 /// Returns the values of the frame for the session of the call `c`.
-fn frame_values<S: StageDefinition>(c: &StageCall<S>) -> FrameValues<'_> {
+fn frame_values(c: &StageCall) -> FrameValues<'_> {
     FrameValues {
         checkout: c.checkout.as_str(),
         repository_display_name: &c.repository_display_name,
@@ -386,9 +385,9 @@ async fn read_artifacts(
 /// model, or `None` where the call names none. Fails with `Stopped` where the
 /// server stopped before the answer on the repository, and with
 /// `FindWorkUnit` as `find_work_unit` does.
-async fn find_work_unit_of_call<S: StageDefinition>(
+async fn find_work_unit_of_call(
     store: &EventStore,
-    c: &StageCall<S>,
+    c: &StageCall,
 ) -> Result<Option<(WorkUnitKey, WorkUnit)>, StageCallError> {
     let Some(number) = c.work_unit_number else {
         return Ok(None);
@@ -462,18 +461,18 @@ fn deferred_start_of<'a>(
 }
 
 /// Returns what the step engine reads for a run of `T` that the call `c` goes on
-/// with. `T` is the stage of the call, or `setup` where the call leads there,
-/// and `repo_state` is what `T` reads of the repository. `state` is the run
+/// with. `T` is the stage of the call, or `setup` where the call leads there.
+/// `repo_state` is the state that the text is made from. `state` is the run
 /// state, and `unit` the unit, or `None` where the call has none yet.
 /// `deferred_start` is given where the call is a `start` that leads to `setup`,
 /// and holds that `start`. It is `None` for every other call.
-fn context_of<'a, S: StageDefinition, T: StageDefinition>(
-    c: &'a StageCall<S>,
-    repo_state: &'a T::RepoState,
+fn context_of<'a, T: StageDefinition>(
+    c: &'a StageCall,
+    repo_state: Option<&'a RepositoryState>,
     state: &'a RunState,
     unit: Option<&'a WorkUnit>,
     deferred_start: Option<&'a DeferredStart>,
-) -> Context<'a, T> {
+) -> Context<'a> {
     Context {
         repo_state,
         settings: &c.settings,
@@ -507,14 +506,14 @@ struct RecordedStep<'a, S: StageDefinition> {
 /// `parse_recorded_step` does, and panics as it and `step_content` do.
 fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
-    c: &StageCall<S>,
+    c: &StageCall,
     unit: &WorkUnit,
 ) -> Result<RecordedStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
     // The content is made from the repository state of `c`, because the event
     // of the step holds none, which departs from ADR-5. So it differs from
     // what the step printed before where the repository changed meanwhile.
-    let cx = context_of(c, &c.repo_state, &state, Some(unit), None);
+    let cx = context_of::<S>(c, c.repo_state.as_ref(), &state, Some(unit), None);
     let content = step_content(step, &cx);
     Ok(RecordedStep {
         recorded,
@@ -528,7 +527,7 @@ fn read_current_step<'a, S: StageDefinition>(
 /// `unit` offers, or none where there is no such run or it is at no step yet.
 fn unfinished_run_commands<S: StageDefinition>(
     unit: Option<&WorkUnit>,
-    c: &StageCall<S>,
+    c: &StageCall,
 ) -> Vec<NextCommand<S>> {
     // A step that cannot be read back gives no command and no error here. Only
     // a `start` asks for these, and it repairs such a run, because it drops the
@@ -564,9 +563,9 @@ enum StartAnswer<S: StageDefinition> {
 /// in the unit `unit`. `options` are those of the `start` of `T`. `repo_state`
 /// and `deferred_start` are as `context_of` takes them. Fails with `Refused`
 /// where the stage refuses the unit and where its first step is not built.
-fn ask_first_step<S: StageDefinition, T: StageDefinition>(
-    c: &StageCall<S>,
-    repo_state: &T::RepoState,
+fn ask_first_step<T: StageDefinition>(
+    c: &StageCall,
+    repo_state: Option<&RepositoryState>,
     options: &RunState,
     unit: Option<&WorkUnit>,
     deferred_start: Option<&DeferredStart>,
@@ -579,10 +578,10 @@ fn ask_first_step<S: StageDefinition, T: StageDefinition>(
         RunState::default(),
         options.clone(),
     );
-    let cx = context_of::<S, T>(c, repo_state, &state, unit, deferred_start);
+    let cx = context_of::<T>(c, repo_state, &state, unit, deferred_start);
     // No current step is given, because the first step of a start does not depend
     // on the step that a run is at.
-    let answer = answer_call(None, CallTarget::Start, options, &cx).map_err(|r| {
+    let answer = answer_call::<T>(None, CallTarget::Start, options, &cx).map_err(|r| {
         StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
         }
@@ -596,23 +595,23 @@ fn ask_first_step<S: StageDefinition, T: StageDefinition>(
 
 /// Returns the content of `first`. The other parameters are those that
 /// `ask_first_step` took for it. Panics as `step_content` does.
-fn first_step_content<S: StageDefinition, T: StageDefinition>(
-    c: &StageCall<S>,
-    repo_state: &T::RepoState,
+fn first_step_content<T: StageDefinition>(
+    c: &StageCall,
+    repo_state: Option<&RepositoryState>,
     first: &FirstStep<T>,
     unit: Option<&WorkUnit>,
     deferred_start: Option<&DeferredStart>,
 ) -> StepContent<T> {
-    let cx = context_of::<S, T>(c, repo_state, &first.state, unit, deferred_start);
+    let cx = context_of::<T>(c, repo_state, &first.state, unit, deferred_start);
     step_content(first.step, &cx)
 }
 
 /// Begins a run of the stage named `stage` in the unit `u`, for the start `c`,
 /// and returns its id. `deferred_start` goes into the event. `o` describes the
 /// event. Fails with `Append`.
-async fn begin_run<S: StageDefinition>(
+async fn begin_run(
     store: &EventStore,
-    c: &StageCall<S>,
+    c: &StageCall,
     u: &WorkUnitKey,
     stage: &str,
     deferred_start: Option<DeferredStart>,
@@ -634,9 +633,9 @@ async fn begin_run<S: StageDefinition>(
 /// as the step of the run `run` of `T`, with the frame and with what the step
 /// changes about the unit `unit`. The other parameters are as `context_of` takes
 /// them.
-fn build_first_step<S: StageDefinition, T: StageDefinition>(
-    c: &StageCall<S>,
-    repo_state: &T::RepoState,
+fn build_first_step<T: StageDefinition>(
+    c: &StageCall,
+    repo_state: Option<&RepositoryState>,
     first: &FirstStep<T>,
     next_commands: &[NextCommand<T>],
     run: RunId,
@@ -646,7 +645,7 @@ fn build_first_step<S: StageDefinition, T: StageDefinition>(
     // A start that made its unit names no number, and `context_of` then leaves
     // the unit out of the context, although it is given here. What the step
     // changes is derived from `unit` itself.
-    let cx = context_of::<S, T>(c, repo_state, &first.state, Some(unit), deferred_start);
+    let cx = context_of::<T>(c, repo_state, &first.state, Some(unit), deferred_start);
     StepInvoked {
         with_frame: true,
         ..build_step_invoked::<T>(
@@ -665,9 +664,9 @@ fn build_first_step<S: StageDefinition, T: StageDefinition>(
 /// the unit where the first step is also the last one and the work is done.
 /// `files` are the versions of the artifacts. Fails with `Append`, and with
 /// `FindWorkUnit` as `find_work_unit` does.
-async fn record_first_step<S: StageDefinition, T: StageDefinition>(
+async fn record_first_step<T: StageDefinition>(
     store: &EventStore,
-    c: &StageCall<S>,
+    c: &StageCall,
     u: &WorkUnitKey,
     step: StepInvoked,
     content: &StepContent<T>,
@@ -686,7 +685,7 @@ async fn record_first_step<S: StageDefinition, T: StageDefinition>(
 /// the turn, so no other call of a stage writes meanwhile.
 async fn serve_stage_start<S: StageDefinition>(
     store: &EventStore,
-    c: StageCall<S>,
+    c: StageCall,
 ) -> Result<String, StageCallError> {
     // Everything that can refuse the start or fail on what is there comes
     // before the first write.
@@ -743,12 +742,13 @@ async fn serve_stage_start<S: StageDefinition>(
         StageCallError::Refused {
             text: format_call_error(
                 &e,
-                &unfinished_run_commands(named_unit, &c),
+                &unfinished_run_commands::<S>(named_unit, &c),
                 c.work_unit_number,
             ),
         }
     })?;
-    let of_stage = ask_first_step::<S, S>(&c, &c.repo_state, &call, named_unit, None)?;
+    let repo = c.repo_state.as_ref();
+    let of_stage = ask_first_step::<S>(&c, repo, &call, named_unit, None)?;
 
     // 3. ask `setup` where a setting is missing
     let answer = if lacks_setup_setting::<S>(&c.settings) {
@@ -756,7 +756,6 @@ async fn serve_stage_start<S: StageDefinition>(
             stage: S::NAME.to_owned(),
             options: of_stage.call.options,
         };
-        let repo = &c.setup_repo_state;
         // The options of this start are those of the stage, and `setup` is
         // started without any.
         let options = RunState::default();
@@ -764,7 +763,7 @@ async fn serve_stage_start<S: StageDefinition>(
         let content = first_step_content(&c, repo, &first, named_unit, Some(&deferred_start));
         StartAnswer::OfSetup(first, content, deferred_start)
     } else {
-        let content = first_step_content(&c, &c.repo_state, &of_stage, named_unit, None);
+        let content = first_step_content(&c, repo, &of_stage, named_unit, None);
         StartAnswer::OfStage(of_stage, content)
     };
 
@@ -804,13 +803,12 @@ async fn serve_stage_start<S: StageDefinition>(
     match answer {
         StartAnswer::OfStage(first, content) => {
             let commands = &content.next_commands;
-            let step = build_first_step(&c, &c.repo_state, &first, commands, own_run, &unit, None);
+            let step = build_first_step(&c, repo, &first, commands, own_run, &unit, None);
             record_first_step(store, &c, &u, step, &content, files).await
         }
         StartAnswer::OfSetup(first, content, deferred_start) => {
             let setup = <S::SetupStage as StageDefinition>::NAME;
             let run = begin_run(store, &c, &u, setup, Some(deferred_start.clone()), &o).await?;
-            let repo = &c.setup_repo_state;
             let commands = &content.next_commands;
             let d = Some(&deferred_start);
             let step = build_first_step(&c, repo, &first, commands, run, &unit, d);
@@ -869,7 +867,7 @@ fn find_run<S: StageDefinition>(
 /// lead to it again.
 fn answer_step_call<S: StageDefinition>(
     current: &RecordedStep<'_, S>,
-    c: &StageCall<S>,
+    c: &StageCall,
     t: Result<CallTarget<S>, CallError>,
     unit: &WorkUnit,
 ) -> Result<AcceptedStepCall<S>, StageCallError> {
@@ -882,14 +880,15 @@ fn answer_step_call<S: StageDefinition>(
     // The values that held for the last call alone, such as an approval, say
     // nothing about this call.
     let kept = current.state.clone().after_step();
-    let state = run_state_for_call::<S>(t, &c.repo_state, kept, call.clone());
+    let repo = c.repo_state.as_ref();
+    let state = run_state_for_call::<S>(t, repo, kept, call.clone());
     let current_step = CurrentStep {
         step: current.step,
         next_commands,
         last_call: &current.recorded.call,
         commands_to_itself: &current.recorded.commands_to_itself,
     };
-    let cx = context_of(c, &c.repo_state, &state, Some(unit), None);
+    let cx = context_of::<S>(c, repo, &state, Some(unit), None);
     let answer =
         answer_call(Some(current_step), t, &call, &cx).map_err(|r| StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
@@ -906,14 +905,14 @@ fn answer_step_call<S: StageDefinition>(
 /// `a`.
 fn build_transition<S: StageDefinition>(
     run: RunId,
-    c: &StageCall<S>,
+    c: &StageCall,
     a: AcceptedStepCall<S>,
     unit: &WorkUnit,
 ) -> (StepContent<S>, StepInvoked) {
-    let cx = context_of(c, &c.repo_state, &a.state, Some(unit), None);
+    let cx = context_of::<S>(c, c.repo_state.as_ref(), &a.state, Some(unit), None);
     let content = step_content(a.accepted_call.step, &cx);
     let update = S::derive_work_unit_update(a.accepted_call.step, unit, &cx);
-    let event = build_step_invoked(
+    let event = build_step_invoked::<S>(
         run,
         a.accepted_call.step,
         a.call,
@@ -929,7 +928,7 @@ fn build_transition<S: StageDefinition>(
 /// turn, so no other call of a stage writes meanwhile.
 async fn serve_step_call<S: StageDefinition>(
     store: &EventStore,
-    c: StageCall<S>,
+    c: StageCall,
     t: Result<CallTarget<S>, CallError>,
 ) -> Result<String, StageCallError> {
     // A call of a step changes no holder, so we do not check who holds the unit
@@ -1002,8 +1001,8 @@ async fn serve_step_call<S: StageDefinition>(
 }
 
 /// Does what `katai step <stage> <target>` asks for, and returns the text of
-/// the step that the call gets. Fails with a `StageCallError` where the call
-/// gets no step or a write fails.
+/// the step that the call gets. `S` is that stage. Fails with a `StageCallError`
+/// where the call gets no step or a write fails.
 /// A `start` begins a run or picks up the unfinished one, and its text has
 /// the frame above the first step. The session then holds the unit, and lets
 /// go of the one that it held before. Where a setting that is asked at `setup`
@@ -1025,7 +1024,7 @@ async fn serve_step_call<S: StageDefinition>(
 #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
 pub async fn call_stage<S: StageDefinition>(
     store: &Arc<EventStore>,
-    c: StageCall<S>,
+    c: StageCall,
 ) -> Result<String, StageCallError> {
     // The turn is asked for before the spawn, because two spawned tasks can
     // reach the turn queue in either order.
@@ -1040,7 +1039,7 @@ pub async fn call_stage<S: StageDefinition>(
     let served = tokio::spawn(async move {
         let _turn = turn.await.map_err(|_| StageCallError::Stopped)?;
         match parse_target::<S>(&c.target) {
-            Ok(CallTarget::Start) => serve_stage_start(&store, c).await,
+            Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c).await,
             // The commands of the run belong below an error of the target,
             // so the error goes to where the run is found.
             t => serve_step_call(&store, c, t).await,

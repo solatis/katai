@@ -1,13 +1,17 @@
-//! The state of a pull request, in the form in which an event keeps it and with
-//! who gave it (ADR-24). The types here are used by the settings and the readers
-//! too, so the module reads nothing itself.
+//! What katai read from git and the code host for a call, in the one form that
+//! every stage shares and that the event of a step keeps (ADR-24). A stage names
+//! the properties that it needs. The types here are read by the events, the
+//! settings and the readers, so the module reads nothing itself.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
+use jiff::Timestamp;
 #[cfg(test)]
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::slug::Slug;
 use crate::typed_key::{TextSerializable, is_single_word};
 use crate::word_enum::WordEnum;
 
@@ -215,6 +219,49 @@ pub struct PullRequestLookupResult {
     /// It is `None` where the branch has no pull request.
     pub pull_request: Option<PullRequest>,
     pub source: LookupSource,
+}
+
+/// A property of the repository that a stage can ask for. `RepositoryState` has
+/// a field for each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RepositoryProperty {
+    /// The pull request of each work item of the unit.
+    PullRequests,
+    /// The default branch of the remote `origin`, as the clone recorded it.
+    DefaultBranch,
+}
+
+/// What katai read from git and the code host for one call, and what the session
+/// handed in about its pull requests. A property is `None` where nobody asked
+/// for it. A property whose read failed says so and is never empty instead
+/// (ADR-24).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryState {
+    /// When the command began to read.
+    pub read_at: Timestamp,
+    /// A work item whose plan does not name its branch yet is left out. A pull
+    /// request that nobody could read is never here, because the command then
+    /// asks the session and sends no call (ADR-31).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_requests: Option<BTreeMap<Slug, PullRequestLookupResult>>,
+    /// The branch, none where the clone recorded none, or the one line of the
+    /// error of the read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_branch: Option<Result<Option<BranchName>, String>>,
+}
+
+/// Returns a repository state that has only the default branch `name`. The plain
+/// and the broken stage of the tests start at the step of that name.
+#[cfg(test)]
+pub fn state_with_default_branch(name: &str) -> RepositoryState {
+    RepositoryState {
+        read_at: Timestamp::UNIX_EPOCH,
+        pull_requests: None,
+        default_branch: Some(Ok(Some(
+            BranchName::parse(name).expect("a test names a branch"),
+        ))),
+    }
 }
 
 /// Draws a pull request with any state and any checks.
