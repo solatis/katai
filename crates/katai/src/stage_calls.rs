@@ -128,8 +128,7 @@ pub enum StageCallError {
     /// logs, as with `Append`.
     FindWorkUnit(FindWorkUnitError),
     /// The server stopped before the call got its turn, or before the answer
-    /// on the repository or on the units that the session holds. Nothing was
-    /// written.
+    /// on the units that the session holds. Nothing was written.
     Stopped,
 }
 
@@ -413,10 +412,33 @@ async fn read_artifacts(
         .map_err(StageCallError::Artifact)
 }
 
+/// Finds the unit `number` of the repository whose main checkout is `c`, and
+/// returns its key and its read model. Fails with `Stopped` where the server
+/// stopped before the answer on the repository, and else as `find_work_unit`
+/// does.
+pub(crate) async fn find_work_unit_by_number(
+    store: &EventStore,
+    c: &MainCheckoutPath,
+    number: u32,
+) -> Result<(WorkUnitKey, WorkUnit), FindWorkUnitError> {
+    let recorded = store
+        .find_repository(c)
+        .await
+        .map_err(|Stopped| FindWorkUnitError::Stopped)?;
+    let u = WorkUnitKey {
+        // A repository that katai has not seen has no unit, so the search for
+        // the unit fails and names this key.
+        repository_folder_name: recorded
+            .map_or_else(|| repository_folder_name(c), |r| r.folder_name),
+        number,
+    };
+    let unit = store.find_work_unit(&u).await?;
+    Ok((u, unit))
+}
+
 /// Finds the unit that the call `c` names, and returns its key and its read
-/// model, or `None` where the call names none. Fails with `Stopped` where the
-/// server stopped before the answer on the repository, and with
-/// `FindWorkUnit` as `find_work_unit` does.
+/// model, or `None` where the call names none. Fails with `FindWorkUnit` as
+/// `find_work_unit_by_number` does.
 async fn find_work_unit_of_call(
     store: &EventStore,
     c: &StageCall,
@@ -424,24 +446,10 @@ async fn find_work_unit_of_call(
     let Some(number) = c.work_unit_number else {
         return Ok(None);
     };
-    let recorded = store
-        .find_repository(&c.main_checkout)
+    find_work_unit_by_number(store, &c.main_checkout, number)
         .await
-        .map_err(|Stopped| StageCallError::Stopped)?;
-    let u = WorkUnitKey {
-        // A repository that katai has not seen has no unit, so the search for
-        // the unit fails and names this key.
-        repository_folder_name: recorded.map_or_else(
-            || repository_folder_name(&c.main_checkout),
-            |r| r.folder_name,
-        ),
-        number,
-    };
-    let unit = store
-        .find_work_unit(&u)
-        .await
-        .map_err(StageCallError::FindWorkUnit)?;
-    Ok(Some((u, unit)))
+        .map(Some)
+        .map_err(StageCallError::FindWorkUnit)
 }
 
 /// Starts a unit in the repository whose main checkout is `c`, which it records

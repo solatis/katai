@@ -32,7 +32,10 @@ mod event;
 mod event_store;
 mod files;
 mod log;
-#[cfg_attr(not(test), expect(dead_code, reason = "no stage reads a plan yet"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only the branch of a plan is read yet")
+)]
 #[cfg_attr(test, allow(dead_code))]
 mod plan_header;
 mod programs;

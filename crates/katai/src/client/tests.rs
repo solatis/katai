@@ -11,7 +11,8 @@ use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
 use crate::files::{
-    WorkUnitKey, repository_folder_name, resolve_folder, root_log_path, work_unit_log_path,
+    WorkUnitKey, repository_folder_name, resolve_folder, root_log_path, work_unit_folder,
+    work_unit_log_path,
 };
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::{CASES_ON_DISK, a_changed_line, write_log};
@@ -25,6 +26,8 @@ use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
 use crate::status_lines;
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::TestStage;
+use crate::typed_key::TextSerializable as _;
+use jiff::Timestamp;
 use proptest::prelude::*;
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -1030,6 +1033,35 @@ async fn start_unit_with(
         .unwrap();
 }
 
+/// Makes the unit `u`, whose number is the next one of the repository with the
+/// main checkout `c`. It starts at `at` with a run of the test stage, which is at
+/// its first step and has the work items `work_items`.
+async fn make_unit_at_step(
+    store: &Arc<EventStore>,
+    c: &MainCheckoutPath,
+    u: &WorkUnitKey,
+    at: Timestamp,
+    work_items: Vec<WorkItem>,
+) {
+    // A session that starts a second unit leaves its first one, so each unit has
+    // a session of its own.
+    let session = format!("s{}", u.number);
+    // The test stage refuses a start without a work item, so the start has one,
+    // `a`. It names no unit, because it makes one. The work items of a unit are
+    // those of its latest step, which the append below records.
+    let start = StageCall {
+        main_checkout: c.clone(),
+        at,
+        ..a_start("feed", &session, None, WORK_ITEM_A_OPTIONS)
+    };
+    call_stage::<TestStage>(store, start).await.unwrap();
+    append_changed_step(store, u, |s| StepInvoked {
+        work_items: Some(WorkItems::try_from(work_items).unwrap()),
+        ..s
+    })
+    .await;
+}
+
 /// Makes the unit `drawn` with the key `u`, whose number is the next one of the
 /// repository with the main checkout `c`. A damaged unit is only started here,
 /// because its log gets the wrong line once the event store is closed.
@@ -1041,24 +1073,9 @@ async fn make_drawn_unit(
 ) {
     match drawn {
         DrawnWorkUnit::AtStep(work_items) => {
-            // A session that starts a second unit leaves its first one, so each
-            // unit has a session of its own.
-            let session = format!("s{}", u.number);
-            // The test stage refuses a start without a work item, so the start
-            // has one, `a`. It names no unit, because it makes one. The status
-            // shows the work items of the latest step, which are the drawn ones
-            // after the append below.
-            let start = StageCall {
-                main_checkout: c.clone(),
-                ..a_start("feed", &session, None, WORK_ITEM_A_OPTIONS)
-            };
-            call_stage::<TestStage>(store, start).await.unwrap();
-            let work_items: Vec<WorkItem> = work_items.iter().map(|(w, _)| w.clone()).collect();
-            append_changed_step(store, u, |s| StepInvoked {
-                work_items: Some(WorkItems::try_from(work_items).unwrap()),
-                ..s
-            })
-            .await;
+            let work_items = work_items.iter().map(|(w, _)| w.clone()).collect();
+            let at = origin_at_a_fixed_time().at;
+            make_unit_at_step(store, c, u, at, work_items).await;
         }
         DrawnWorkUnit::BeforeFirstStep => {
             let run_started = RunStarted {
@@ -1156,6 +1173,108 @@ proptest! {
             status_lines(&server, &s)
         };
         prop_assert_eq!(status_of(Some(&c)), status_of(None) + &expected_unit_lines(&drawn));
+        serving.stop_cleanly();
+    }
+}
+
+/// The plan of a work item on the disk.
+#[derive(Clone, Debug)]
+enum DrawnPlan {
+    Missing,
+    /// The header names this branch.
+    WithBranch(String),
+    /// The header has no line for the branch.
+    WithoutBranch,
+}
+
+fn drawn_plan() -> impl Strategy<Value = DrawnPlan> {
+    prop_oneof![
+        1 => Just(DrawnPlan::Missing),
+        3 => "[a-z]{1,8}(/[a-z]{1,8})?".prop_map(DrawnPlan::WithBranch),
+        1 => Just(DrawnPlan::WithoutBranch),
+    ]
+}
+
+/// Draws a time between 2001 and 2033, to the microsecond.
+fn drawn_time() -> impl Strategy<Value = Timestamp> {
+    (1_000_000_000_000_000i64..2_000_000_000_000_000)
+        .prop_map(|t| Timestamp::from_microsecond(t).unwrap())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn the_branches_of_a_unit_are_those_of_its_plans(
+        plans in prop::collection::btree_map(drawn_slug(), drawn_plan(), 0..=4),
+        at in drawn_time(),
+    ) {
+        let (_tmp, f) = a_home(BIND_ANY_PORT);
+        let data = f.data_folder();
+        let checkout = TempDir::new().unwrap();
+        let c = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
+        let u = WorkUnitKey { repository_folder_name: repository_folder_name(&c), number: 1 };
+        // The server reads every log at its start, so the unit is made before that.
+        {
+            let rt = Runtime::new().unwrap();
+            let (store, _panic_notices) = started(&rt, data);
+            let work_items = plans
+                .keys()
+                .map(|slug| WorkItem { slug: slug.clone(), ticket: None, status: None })
+                .collect();
+            rt.block_on(make_unit_at_step(&store, &c, &u, at, work_items));
+            rt.block_on(join_all_tasks(store.close()));
+        }
+        let artifacts = work_unit_folder(data, &u).join("artifacts");
+        fs::create_dir_all(&artifacts).unwrap();
+        for (slug, plan) in &plans {
+            let branch_line = match plan {
+                DrawnPlan::Missing => continue,
+                DrawnPlan::WithBranch(b) => format!("Branch: {b}\n"),
+                DrawnPlan::WithoutBranch => String::new(),
+            };
+            let text = format!("{branch_line}Base: main\nPR title: a title\n\n# Outcome\n");
+            fs::write(artifacts.join(format!("{slug}-plan.md")), text).unwrap();
+        }
+        let (serving, bound) = serve_on(&f);
+        let branches_of = |work_unit_number| {
+            let q = WorkUnitRequestQuery { main_checkout: c.clone(), work_unit_number };
+            request_work_unit_branches(&discovered_at(bound), &q, REQUEST_TIMEOUT)
+        };
+        // Returns the reason of a failed request, which has one line.
+        let reason_of = |e: ClientError| match e.error_response() {
+            Some(ErrorResponse::Reason(r)) if r.lines().count() == 1 => r.clone(),
+            other => panic!("{other:?} is no reason of one line"),
+        };
+
+        let wrong = plans.iter().find(|(_, p)| matches!(p, DrawnPlan::WithoutBranch));
+        match (branches_of(1), wrong) {
+            (Ok(answer), None) => {
+                let expected: BTreeMap<String, String> = plans
+                    .iter()
+                    .filter_map(|(slug, p)| match p {
+                        DrawnPlan::WithBranch(b) => Some((slug.to_string(), b.clone())),
+                        DrawnPlan::Missing | DrawnPlan::WithoutBranch => None,
+                    })
+                    .collect();
+                let given: BTreeMap<String, String> = answer
+                    .branches
+                    .iter()
+                    .map(|(slug, b)| (slug.to_string(), b.to_text()))
+                    .collect();
+                prop_assert_eq!(given, expected);
+                let to_the_millisecond =
+                    Timestamp::from_millisecond(at.as_millisecond()).unwrap();
+                prop_assert_eq!(answer.started_at, to_the_millisecond);
+            }
+            // The first wrong plan ends the request.
+            (Err(e), Some((slug, _))) => {
+                let reason = reason_of(e);
+                prop_assert!(reason.contains(&format!("{slug}-plan.md")), "{}", reason);
+            }
+            (answer, wrong) => prop_assert!(false, "{answer:?} with the wrong plan {wrong:?}"),
+        }
+        reason_of(branches_of(2).unwrap_err());
         serving.stop_cleanly();
     }
 }

@@ -37,23 +37,25 @@ use crate::event_store::messages::{
 };
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
-    FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder,
+    FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder, plan_path,
     repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
     write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
+use crate::plan_header::{PlanReadError, read_plan_header};
 use crate::programs::escape_control_characters;
 use crate::read_model::{
     LoadedLogs, LogTruncation, MissingFileInLog, ReadModelError, StartReport,
     WorkUnitLifecycleState, WorkUnitSummary, load_logs,
 };
-use crate::repository_state::RepositoryState;
+use crate::repository_state::{BranchName, RepositoryState};
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
     OwnerSettings, OwnerSettingsKey, SettingsFileError, host_and_port_of_url, parse_owner_settings,
     read_settings_file,
 };
-use crate::stage_calls::{StageCall, StageCallError};
+use crate::slug::Slug;
+use crate::stage_calls::{StageCall, StageCallError, find_work_unit_by_number};
 use crate::stage_registry::{StageLookupError, find_stage};
 use crate::stage_settings::{
     LayeredSettings, ScopedSettingAssignment, SettingAssignmentError, parse_setting_assignments,
@@ -123,6 +125,9 @@ pub(crate) const REPOSITORY_SETTINGS_ROUTE: &str = "/agent/repository/settings";
 /// The route of a call of a step, below the prefix of its version.
 pub(crate) const STEP_ROUTE: &str = "/agent/step";
 
+/// The route that gives the branches of a unit, below the prefix of its version.
+pub(crate) const WORK_UNIT_BRANCHES_ROUTE: &str = "/agent/work-unit/branches";
+
 /// The header with the name of the coding agent that calls, as
 /// `claude-code`.
 pub(crate) const AGENT_HEADER: &str = "katai-agent";
@@ -175,6 +180,10 @@ enum ApiError {
     InvalidSettingAssignment(SettingAssignmentError),
     /// The call of a stage got no step.
     StageCall(StageCallError),
+    /// The unit that the request names cannot be read.
+    WorkUnit(FindWorkUnitError),
+    /// The plan of a work item cannot be read.
+    Plan(PlanReadError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
     /// The event store did not answer, as where one of its tasks panicked. The
@@ -209,6 +218,8 @@ impl fmt::Display for ApiError {
             Self::FolderNotFound(e) => write!(f, "{e}"),
             Self::InvalidSettingAssignment(e) => write!(f, "{e}"),
             Self::StageCall(e) => write!(f, "{e}"),
+            Self::WorkUnit(e) => write!(f, "{e}"),
+            Self::Plan(e) => write!(f, "{e}"),
             Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "{Stopped}"),
         }
@@ -223,6 +234,7 @@ impl IntoResponse for ApiError {
             | Self::Stage(_)
             | Self::FolderNotFound(_)
             | Self::InvalidSettingAssignment(_)
+            | Self::WorkUnit(FindWorkUnitError::UnknownWorkUnit { .. })
             | Self::StageCall(
                 StageCallError::Refused { .. }
                 | StageCallError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
@@ -230,6 +242,7 @@ impl IntoResponse for ApiError {
             // The request is right here too, and the server can serve none any
             // more.
             Self::Stopped
+            | Self::WorkUnit(FindWorkUnitError::Stopped)
             | Self::StageCall(
                 StageCallError::Stopped
                 | StageCallError::Append(AppendError::Stopped)
@@ -238,6 +251,8 @@ impl IntoResponse for ApiError {
             // The request is right here, also where a file on the disk has a
             // mistake.
             Self::SettingsFileChangeFailed(_)
+            | Self::WorkUnit(FindWorkUnitError::WorkUnitDamaged { .. })
+            | Self::Plan(_)
             | Self::StageCall(
                 StageCallError::UnreadableRun { .. }
                 | StageCallError::Artifact(_)
@@ -535,6 +550,60 @@ async fn step(
     }
 }
 
+/// The query string of a request below `/agent/work-unit/`, which asks something
+/// about one unit.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct WorkUnitRequestQuery {
+    /// The server takes the path as it arrives, as `StatusQuery` says. A path
+    /// that names no recorded repository ends as an unknown unit.
+    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) work_unit_number: u32,
+}
+
+/// When a unit started, and the branch of each of its work items that has a
+/// plan.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct WorkUnitBranchesResponse {
+    pub(crate) started_at: Timestamp,
+    pub(crate) branches: BTreeMap<Slug, BranchName>,
+}
+
+/// Answers with the branches that the headers of the unit's plans name. Changes
+/// nothing. Fails with `WorkUnit`, and with `Plan` for a plan that is there and
+/// cannot be read.
+async fn work_unit_branches(
+    State(store): State<Arc<EventStore>>,
+    Query(q): Query<WorkUnitRequestQuery>,
+) -> Result<Json<WorkUnitBranchesResponse>, ApiError> {
+    let (u, unit) = find_work_unit_by_number(&store, &q.main_checkout, q.work_unit_number)
+        .await
+        .map_err(ApiError::WorkUnit)?;
+    let started_at = unit.start_event_id.time();
+    let folder = work_unit_folder(store.data_folder(), &u);
+    // The loop reads a file per work item, which must not hold a worker of the
+    // runtime (ADR-17).
+    let branches = run_blocking(move || {
+        let mut branches = BTreeMap::new();
+        for w in unit.work_items {
+            match read_plan_header(&plan_path(&folder, w.slug.as_str())) {
+                Ok(header) => {
+                    branches.insert(w.slug, header.branch);
+                }
+                // A work item has no branch before its plan is written, so it is
+                // left out.
+                Err(PlanReadError::MissingFile { .. }) => {}
+                Err(e) => return Err(ApiError::Plan(e)),
+            }
+        }
+        Ok(branches)
+    })
+    .await?;
+    Ok(Json(WorkUnitBranchesResponse {
+        started_at,
+        branches,
+    }))
+}
+
 /// Returns the routes of version 1 of the API, which `router` mounts under
 /// `API_V1_PREFIX`.
 fn v1_routes() -> Router<Arc<EventStore>> {
@@ -543,6 +612,7 @@ fn v1_routes() -> Router<Arc<EventStore>> {
         .route(STATUS_ROUTE, get(status))
         .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
         .route(STEP_ROUTE, post(step))
+        .route(WORK_UNIT_BRANCHES_ROUTE, get(work_unit_branches))
 }
 
 /// One host that katai allows: a host in the form of `UrlHost` and a

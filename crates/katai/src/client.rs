@@ -26,7 +26,8 @@ use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
     REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, STEP_ROUTE, ServerRecord,
     SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusQuery, StatusResponse,
-    StepRequest, StepResponse,
+    StepRequest, StepResponse, WORK_UNIT_BRANCHES_ROUTE, WorkUnitBranchesResponse,
+    WorkUnitRequestQuery,
 };
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 
@@ -595,4 +596,20 @@ pub fn request_step(
 ) -> Result<String, ClientError> {
     send_http_request(s, STEP_ROUTE, Some(caller), t, |c, url| c.post(url).json(r))
         .map(|answer: StepResponse| answer.text)
+}
+
+/// Asks the server `s` for when the unit that `q` names started and for the
+/// branches of its work items. Waits `t` and fails as `send_http_request` does.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command reads a pull request yet")
+)]
+pub fn request_work_unit_branches(
+    s: &DiscoveredServer,
+    q: &WorkUnitRequestQuery,
+    t: Duration,
+) -> Result<WorkUnitBranchesResponse, ClientError> {
+    send_http_request(s, WORK_UNIT_BRANCHES_ROUTE, None, t, |c, url| {
+        c.get(url).query(q)
+    })
 }

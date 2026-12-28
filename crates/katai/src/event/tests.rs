@@ -318,6 +318,12 @@ proptest! {
     }
 }
 
+#[test]
+fn an_id_with_a_time_after_the_last_timestamp_gives_that_timestamp() {
+    let edited = id("ffffffff-ffff-7000-8000-000000000001");
+    assert_eq!(edited.time(), Timestamp::MAX);
+}
+
 /// The case of a `LineError`, without what it carries.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LineErrorKind {

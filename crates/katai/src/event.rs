@@ -97,6 +97,24 @@ impl EventId {
     pub fn at(t: Timestamp) -> Self {
         Self(uuid_at(t))
     }
+
+    /// Returns the time of the event, to the millisecond. For a clock before
+    /// 1970 it is 1970, as `uuid_at` says. For an id whose time is past the
+    /// range of `Timestamp`, which only an edited log holds, it is the latest
+    /// time of the type.
+    pub fn time(self) -> Timestamp {
+        // `TryFrom` lets in only version 7, and each UUID of that version has a
+        // time.
+        let t = self.0.get_timestamp().expect("a version 7 UUID has a time");
+        let (seconds, nanoseconds) = t.to_unix();
+        // The 48 bits of milliseconds always fit into the integers. They can
+        // name a time after the year 9999, which `Timestamp` refuses.
+        i64::try_from(seconds)
+            .ok()
+            .zip(i32::try_from(nanoseconds).ok())
+            .and_then(|(s, ns)| Timestamp::new(s, ns).ok())
+            .unwrap_or(Timestamp::MAX)
+    }
 }
 
 /// The id of a kept copy of an artifact. It is a UUID version 7, so that the

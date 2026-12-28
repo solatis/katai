@@ -635,6 +635,13 @@ pub fn artifacts_folder(work_unit_folder: &Path) -> PathBuf {
     work_unit_folder.join(ARTIFACTS_FOLDER)
 }
 
+/// Returns the path of the plan of the work item with the slug `work_item`, as
+/// `artifacts/katai-step-plan.md` in the unit's folder `work_unit_folder`. The
+/// file may not exist.
+pub fn plan_path(work_unit_folder: &Path, work_item: &str) -> PathBuf {
+    artifacts_folder(work_unit_folder).join(format!("{work_item}-plan.md"))
+}
+
 /// Adds the path of each file below `folder`, at every depth, to `found`.
 /// Each path is relative to `folder`, with `prefix` before it, which is
 /// empty or ends with a slash. Fails with `Unreadable` or `PathNotUtf8`.
