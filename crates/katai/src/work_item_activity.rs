@@ -86,6 +86,25 @@ fn check_holder(
     }
 }
 
+/// Fails with `UnknownWorkItem` where `unit`, which is the unit `number`, has no
+/// work item `work_item`.
+fn check_work_item_exists(
+    unit: &WorkUnit,
+    number: u32,
+    work_item: &Slug,
+) -> Result<(), WorkItemActivityError> {
+    // `katai status` prints only the work items that the unit has, so nobody
+    // would see an event with a mistyped name.
+    if unit.work_items.iter().any(|w| w.slug == *work_item) {
+        Ok(())
+    } else {
+        Err(WorkItemActivityError::UnknownWorkItem {
+            work_unit_number: number,
+            work_item: work_item.clone(),
+        })
+    }
+}
+
 /// Checks that `session` holds the unit `number` of the repository whose main
 /// checkout is `c`. Fails with `NotTheHolder` where it does not, and with
 /// `FindWorkUnit`. The answer can be old as soon as it is there, because another
@@ -122,14 +141,7 @@ pub async fn record_work_item_activity(
                 .await
                 .map_err(WorkItemActivityError::FindWorkUnit)?;
             check_holder(&unit, number, &session)?;
-            // `katai status` prints only the work items that the unit has, so
-            // nobody would see an event with a mistyped name.
-            if !unit.work_items.iter().any(|w| w.slug == e.work_item) {
-                return Err(WorkItemActivityError::UnknownWorkItem {
-                    work_unit_number: number,
-                    work_item: e.work_item,
-                });
-            }
+            check_work_item_exists(&unit, number, &e.work_item)?;
             store
                 .append_to_work_unit_log(&u, e, o, Vec::new())
                 .await
