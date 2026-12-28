@@ -515,10 +515,10 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
 
     /// Returns what changes about the unit `u` when a call reaches step `s`. `cx`
     /// is the context of that call. A stage that changes the work items changes
-    /// the list in `u`, because the list that the caller read can be older. The
-    /// program calls this once for each step that it records, and not for a
-    /// repeat. A stage whose steps change nothing about a unit keeps this default
-    /// (ADR-26).
+    /// the list in `u`. What the command read before it sent the call can be older
+    /// than that list. The program calls this once for each step that it records,
+    /// and not for a repeat. A stage whose steps change nothing about a unit keeps
+    /// this default (ADR-26).
     fn derive_work_unit_update(_s: Self::Step, _u: &WorkUnit, _cx: &Context) -> WorkUnitUpdate {
         WorkUnitUpdate::default()
     }
