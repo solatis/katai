@@ -439,8 +439,10 @@ fn step(
 }
 
 fn main() -> ExitCode {
-    // A mistake on the command line never gets past the parse, because
-    // clap prints its own lines with the usage text and exits 2 by itself.
+    // For a mistake that clap finds, it prints its own lines with the usage text
+    // and exits 2 by itself. It does not check the options of a step.
+    // `parse_step_options` does, and a mistake there ends in one line
+    // `katai: <reason>`.
     let cli = Cli::parse();
     let o = RawPathOverrides {
         home: cli.home,
