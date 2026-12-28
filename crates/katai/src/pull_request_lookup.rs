@@ -96,6 +96,7 @@ pub enum PullRequestOptionError {
 #[derive(Clone, Debug)]
 pub struct Call {
     pub stage: String,
+    /// `start`, or the name of a step. The stage may have no such step.
     pub target: String,
     pub work_unit_number: Option<u32>,
     /// The options of the call as the session gave them, also those with an
