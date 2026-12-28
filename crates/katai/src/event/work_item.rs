@@ -230,8 +230,9 @@ struct RawCheckRowCounts {
 }
 
 /// How many rows of checks a work item has, and how many of them are open. A
-/// row is one place that a check has to answer for. There are never more open
-/// rows than rows.
+/// row is one finding in the answer of a reader, the subagent that runs a check.
+/// It is open until the session closes it with a line below the answer (ADR-18).
+/// There are never more open rows than rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawCheckRowCounts")]
 pub struct CheckRowCounts {
@@ -266,21 +267,22 @@ impl CheckRowCounts {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkItemActivity {
-    /// Work on it began. `commit` is the one that its branch starts from.
+    /// Work on it began. `commit` is the head of its branch at that moment.
     Begun { commit: CommitId },
-    /// The tasks of its checks were written.
+    /// The tasks of its checks were written, each of which tells a reader what to
+    /// check. `commit` is the one that the readers read.
     ChecksPrepared {
         commit: CommitId,
         rows: CheckRowCounts,
     },
-    /// An answer to the check `check` was submitted. No list of the checks
-    /// exists yet, so any slug is taken.
+    /// An answer to the check `check` was submitted. `commit` is the one that its
+    /// reader read. No list of the checks exists yet, so any slug is taken.
     CheckAnswerSubmitted {
         commit: CommitId,
         check: Slug,
         rows: CheckRowCounts,
     },
-    /// Its branch was pushed. `rows` is `None` where its checks are not
+    /// Its branch was pushed, with `commit` as its head. `rows` is `None` where its checks are not
     /// prepared yet.
     Pushed {
         commit: CommitId,
@@ -290,8 +292,8 @@ pub enum WorkItemActivity {
 }
 
 /// Something happened to a work item outside a step. The event changes no
-/// status and no holder, and katai decides nothing from it. It is there for
-/// `katai status` and for a person who reads the log.
+/// status and no holder, and katai decides nothing from it, so a lost event does
+/// no harm. It is there for `katai status` and for a person who reads the log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkItemActivityRecorded {
