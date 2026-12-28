@@ -703,9 +703,10 @@ async fn serve_stage_start<S: StageDefinition>(
     // 1. We find the unit that the call names.
     // 2. We read the options and ask the step engine for the first step of the
     //    stage. A refusal of the stage ends the call here, also where a setting
-    //    is missing, so that a start which the stage refuses writes nothing. Each
-    //    of the two stages sees only the properties that it names, because the
-    //    command read those of both.
+    //    is missing, so that a start which the stage refuses writes nothing. The
+    //    command read the properties of the stage and those of `setup`, because
+    //    the start can lead there. Each of the two sees only the properties that
+    //    it names, and its event keeps only those.
     // 3. We look for a missing setting that is asked at `setup`. Where there is
     //    one, the call leads to `setup`. We then ask for the first step of
     //    `setup`, which takes the place of the stage's own. If `setup` has no built
@@ -959,6 +960,8 @@ async fn serve_step_call<S: StageDefinition>(
     c: StageCall,
     t: Result<CallTarget<S>, CallError>,
 ) -> Result<String, StageCallError> {
+    // We hold the call against the step that its run is at. Then we print that
+    // step again, or record the step that the call leads to and print it.
     // A call of a step changes no holder, so we do not check who holds the unit
     // (ADR-22). It does not take back a unit that the owner archived meanwhile
     // either, because only a post or a `start` does (ADR-11).
