@@ -3,10 +3,10 @@
 // attributes that allows its dead code, and the reason in the pair says what
 // the module waits for. A module with only one or two such items, such as
 // `programs`, has the attribute at each of them and no pair here.
-// `stage_calls`, which no command uses yet, has no pair here either. In `src/stage_calls.rs` the attribute that expects dead code outside
-// the tests stands at the function that calls a stage and at the error of a
-// call, so that the compiler still reports any other item there that nothing
-// uses. When a command uses the last waiting item under an `expect`, the
+// `stage_calls`, which no command uses yet, has no pair here either. In
+// `src/stage_calls.rs` the attribute that expects dead code outside the tests
+// stands at the function that calls a stage and at the error of a call, so that
+// the compiler still reports any other item there that nothing uses. When a command uses the last waiting item under an `expect`, the
 // compiler warns that the `expect` finds no dead code. Clippy's `-D warnings`
 // then fails the build until the attributes are removed.
 #[cfg_attr(
