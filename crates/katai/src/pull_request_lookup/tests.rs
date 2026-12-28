@@ -22,37 +22,53 @@ fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
         })
 }
 
+/// The settings of a repository that `setup` has not asked about yet.
+const NO_CI: CiSettings = CiSettings {
+    provider: None,
+    skill: None,
+};
+
 /// Draws an outcome and an input that leads to it. The outcome says whether
 /// katai asks the session for the checks. The input is what a read of katai
-/// found, and the setting `ci_provider`.
-fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, Option<CiProvider>)> {
+/// found, and the settings on who checks a pull request.
+fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, CiSettings)> {
     let with = |states: Vec<PullRequestState>, checks: Vec<ChecksState>| {
         let words = (prop::sample::select(states), prop::sample::select(checks));
         (drawn_pull_request(), words)
             .prop_map(|(p, (state, checks))| Some(PullRequest { state, checks, ..p }))
     };
     let open_without_check = || with(vec![PullRequestState::Open], vec![ChecksState::None]);
-    let services = vec![Some(CiProvider::GitHub), Some(CiProvider::Skill)];
-    let others = vec![
+    let settings = |provider, skill: &str| CiSettings {
+        provider,
+        skill: Option::<SkillName>::parse(skill).unwrap(),
+    };
+    let others = [
         None,
         Some(CiProvider::LocalCommands),
         Some(CiProvider::None),
     ];
-    let any_provider = || prop::option::of(prop::sample::select(CiProvider::ALL));
+    // A named skill checks a pull request whatever the provider is.
+    let mut services = others.map(|p| settings(p, "run-ci")).to_vec();
+    for provider in [CiProvider::GitHub, CiProvider::Skill] {
+        services.extend(["none", "run-ci"].map(|s| settings(Some(provider), s)));
+    }
+    let no_services = others.map(|p| settings(p, "none")).to_vec();
+    let all = [services.clone(), no_services.clone()].concat();
+    let any_settings = || prop::sample::select(all.clone());
     prop_oneof![
         // The weight 3 is there because this outcome has one case, and it also
         // needs each of the three kinds of answer.
         3 => (Just(true), open_without_check(), prop::sample::select(services)),
         // Each case below rules out one thing that the first one needs: the
         // service, the open state, the missing check or the pull request.
-        1 => (Just(false), open_without_check(), prop::sample::select(others)),
+        1 => (Just(false), open_without_check(), prop::sample::select(no_services)),
         1 => (
             Just(false),
             with(
                 vec![PullRequestState::Closed, PullRequestState::Merged],
                 ChecksState::ALL.to_vec(),
             ),
-            any_provider(),
+            any_settings(),
         ),
         1 => (
             Just(false),
@@ -60,9 +76,9 @@ fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, Option<CiPr
                 PullRequestState::ALL.to_vec(),
                 vec![ChecksState::Pending, ChecksState::Passed, ChecksState::Failed],
             ),
-            any_provider(),
+            any_settings(),
         ),
-        1 => (Just(false), Just(None), any_provider()),
+        1 => (Just(false), Just(None), any_settings()),
     ]
 }
 
@@ -166,11 +182,11 @@ proptest! {
     // request without a check that a test could rely on.
     #[test]
     fn checks_that_the_host_does_not_show_come_from_the_session_and_nothing_else_does(
-        (is_asked_for, read, ci_provider) in drawn_read(),
+        (is_asked_for, read, ci) in drawn_read(),
         // No answer, the answer that there is no pull request, or one with it.
         answer in prop::option::of(prop::option::of(drawn_pull_request())),
     ) {
-        let result = resolve_pull_request(Ok(read.clone()), answer.clone(), ci_provider);
+        let result = resolve_pull_request(Ok(read.clone()), answer.clone(), &ci);
         match (is_asked_for, answer, result) {
             (true, Some(Some(a)), Ok(got)) => {
                 let expected = read.map(|p| PullRequest { checks: a.checks, ..p });
@@ -229,7 +245,7 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
             find_gh,
             &elsewhere,
             repository.as_ref(),
-            None,
+            &NO_CI,
             since,
             &branches,
             answers,
@@ -303,7 +319,7 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
             Gh::find,
             &at_github,
             repository.as_ref(),
-            None,
+            &NO_CI,
             since,
             &BTreeMap::from([(slug("checks"), branch("released-checks"))]),
             BTreeMap::from([(slug("checks"), Some(closed.clone()))]),
@@ -373,7 +389,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
             Gh::find,
             &folder,
             repository,
-            None,
+            &NO_CI,
             since,
             &branches,
             answers,
@@ -484,7 +500,7 @@ fn a_request_names_a_repository_without_a_remote_by_its_folder() {
         Gh::find,
         &local,
         None,
-        None,
+        &NO_CI,
         since,
         &branches,
         BTreeMap::new(),

@@ -16,7 +16,7 @@ use crate::code_host::{
 use crate::programs::{Gh, ProgramExecutionError};
 use crate::settings::format_name_list;
 use crate::slug::Slug;
-use crate::stage_settings::{BranchName, CiProvider};
+use crate::stage_settings::{BranchName, CiProvider, SkillName};
 use crate::steps::format::{
     format_call_command, format_command_section, format_placeholder, join_parts,
 };
@@ -225,6 +225,28 @@ pub struct PullRequestLookupResult {
     pub source: LookupSource,
 }
 
+/// The settings that say who checks the pull requests of a unit.
+#[derive(Clone, Debug)]
+pub struct CiSettings {
+    /// The value of `ci_provider`. It is `None` where the setting is not
+    /// recorded yet, as in the first call of a stage, `start`, before the stage
+    /// `setup` has asked the owner for the settings.
+    pub provider: Option<CiProvider>,
+    /// The value of `ci_skill`, which is `None` where no skill is named.
+    pub skill: Option<SkillName>,
+}
+
+impl CiSettings {
+    /// Says whether a service or a skill checks the pull requests, so that the
+    /// session has a place to look for a check that the host does not show.
+    fn has_check_service(&self) -> bool {
+        // A named skill takes the step whatever `ci_provider` says, as
+        // `step_skill_key` in `stage_settings.rs` has it.
+        self.skill.is_some()
+            || matches!(self.provider, Some(CiProvider::GitHub | CiProvider::Skill))
+    }
+}
+
 /// Decides between katai's own read of a pull request and the session's answer,
 /// if there is one. Fails with the error of the read where there is neither,
 /// and with `ChecksNotOnHost` where only the checks are missing.
@@ -235,15 +257,14 @@ pub struct PullRequestLookupResult {
 fn resolve_pull_request(
     read: Result<Option<PullRequest>, PullRequestReadError>,
     answer: Option<Option<PullRequest>>,
-    ci_provider: Option<CiProvider>,
+    ci: &CiSettings,
 ) -> Result<PullRequestLookupResult, PullRequestReadError> {
-    let has_check_service = matches!(ci_provider, Some(CiProvider::GitHub | CiProvider::Skill));
     match read {
         // GitHub shows no check in the moment after a push, and the checks of a
         // skill can run where the host does not show them. The answer gives the
         // checks alone, and the state and the base stay those of the read.
         Ok(Some(p))
-            if has_check_service
+            if ci.has_check_service()
                 && p.state == PullRequestState::Open
                 && p.checks == ChecksState::None =>
         {
@@ -298,11 +319,9 @@ pub struct UnreadablePullRequest {
 /// and `repository` its remote repository, which is `None` where the origin
 /// leads to no code host. `opened_since` is the time at which the unit started.
 ///
-/// With `GitHub` or `Skill` as `ci_provider`, an open pull request without a
-/// check needs an answer of the session. With any other value it is returned as
-/// it was read. `ci_provider` is `None` where the setting is not recorded yet,
-/// as in the first call of a stage, `start`, before the stage `setup` has asked
-/// the owner for the settings.
+/// Where `ci` names a service or a skill that checks the pull requests, an open
+/// pull request without a check needs an answer of the session. Otherwise it is
+/// returned as it was read.
 ///
 /// `answers` are those that `extract_pull_request_answers` returns. One counts
 /// only where katai could not read the pull request or its checks.
@@ -312,7 +331,7 @@ pub fn resolve_pull_requests(
     find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
     folder: &Path,
     repository: Option<&RemoteRepository>,
-    ci_provider: Option<CiProvider>,
+    ci: &CiSettings,
     opened_since: Timestamp,
     branches: &BTreeMap<Slug, BranchName>,
     mut answers: BTreeMap<Slug, Option<PullRequest>>,
@@ -329,7 +348,7 @@ pub fn resolve_pull_requests(
         // An answer for a work item that is not in `branches` is passed over.
         // Where its name was mistyped, the one that was meant has no answer and
         // ends up in `unreadable`.
-        match resolve_pull_request(read, answers.remove(work_item), ci_provider) {
+        match resolve_pull_request(read, answers.remove(work_item), ci) {
             Ok(result) => {
                 known.insert(work_item.clone(), result);
             }

@@ -25,8 +25,8 @@ document adds these words:
   wherever it runs, as far as the host shows it or the session reports it. In
   the map below, two more heads count as green: that of a merged pull request,
   and one without a check. Where the setting `ci_provider` ("Settings", below)
-  is `github` or `skill` and the host shows no check of an open pull request,
-  katai first asks the session for the checks
+  is `github` or `skill`, or `ci_skill` names a skill, and the host shows no
+  check of an open pull request, katai first asks the session for the checks
   ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 - **A cleanup** is the repair of a small defect that was there before the
   unit, such as a false comment, a misleading name or a repeated function. A

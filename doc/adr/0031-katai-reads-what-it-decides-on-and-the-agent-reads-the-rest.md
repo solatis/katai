@@ -83,7 +83,10 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   checks** (owner, 2026-12-28: "Ask the agent"). The setting `ci_provider` names
   such a service with the value `github` or `skill`. With `github` the first
   check can still be missing in the moment after a push, and with `skill` the
-  checks can run where the host does not show them. The session answers that
+  checks can run where the host does not show them. A skill that the setting
+  `ci_skill` names is such a service too, whatever `ci_provider` says (owner,
+  2026-12-28: "Ask there too"), because a named skill takes the steps on the CI
+  in every case. The session answers that
   there is no check only where none will come. katai takes only the checks from
   the answer, and the rest stays as katai read it.
 - A GitLab merge request fits the same type. Its states `opened` and `locked`
@@ -162,6 +165,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - A head without a check counted as green also where `ci_provider` names a
   service. Rejected by the owner (2026-12-28): in the moment after a push the
   merge could land a commit before any check ran.
+- No request where a skill is named and `ci_provider` has another word than
+  `github` or `skill`. Rejected by the owner (2026-12-28): a failed check of that
+  skill could go unnoticed before a merge.
 - A head without a check never counted as green where `ci_provider` names a
   service. Rejected by the owner (2026-12-28): a pull request that starts no
   check, such as one that changes only documents in some repositories, would be
@@ -201,7 +207,7 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   looks.
 - katai cannot say which tracker holds the tickets where a skill works with
   them.
-- Where `ci_provider` names a service and a pull request starts no check, the
+- Where `ci_provider` or `ci_skill` names a service and a pull request starts no check, the
   session is asked for the checks at each step that reads the pull request.
 - Where the host shows some checks, katai takes them for all. A failed check of
   a service that reports nothing to the host then goes unnoticed.

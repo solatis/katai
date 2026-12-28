@@ -51,7 +51,7 @@ pub enum ChecksState {
     /// after a push, before a check has registered, and where the checks run on
     /// a service that does not report to it. For an open pull request, a caller
     /// asks the session for the checks where the setting `ci_provider` is
-    /// `github` or `skill` (ADR-31).
+    /// `github` or `skill`, or `ci_skill` names a skill (ADR-31).
     None,
     /// A check has not ended or has not begun.
     Pending,
@@ -120,9 +120,9 @@ pub enum PullRequestReadError {
         output: String,
         source: serde_json::Error,
     },
-    /// The host shows no check of the open pull request, although the setting
-    /// `ci_provider` is `github` or `skill` and so names a service that checks
-    /// it. The check may not have started yet, it may run where the host does not
+    /// The host shows no check of the open pull request, although the settings
+    /// `ci_provider` and `ci_skill` name a service or a skill that checks it.
+    /// The check may not have started yet, it may run where the host does not
     /// show it, or none may come for this pull request. katai cannot tell these
     /// apart, so the session has to look. `resolve_pull_request` in
     /// `pull_request_lookup.rs` gives this error, and no read here does.
