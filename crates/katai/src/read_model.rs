@@ -75,8 +75,10 @@ pub struct Run {
     /// event may also hold work items and statuses, which a later step of
     /// another run may have changed, so those are read from the `WorkUnit`.
     pub current_step: Option<StepInvoked>,
-    /// The latest repository state that a step of the run recorded, or `None`
-    /// where none did. It is the one that `current_step` was printed from.
+    /// What katai last read from git and the code host for a step of the run, or
+    /// `None` where it read nothing for any. The text of `current_step` was made
+    /// from it, because a text can name what was read, such as the stage that the
+    /// unit waits for.
     pub repo_state: Option<RepositoryState>,
     /// Whether an event ended the run.
     pub ended: bool,
