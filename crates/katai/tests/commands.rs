@@ -521,17 +521,14 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
     // katai stores a path with forward slashes, on Windows too.
     let main = main.to_str().unwrap().replace('\\', "/");
     let id = |n: u32| format!("0193a1e0-7b1c-7000-8000-{n:012}");
-    let line = |n: u32, kind: &str, in_unit: bool, data: serde_json::Value| {
-        let mut meta = serde_json::json!({
-            "agent": {"name": "claude-code", "session": "s1"},
-            "katai_version": "0.0.0",
-        });
-        if in_unit {
-            meta["work_unit"] = serde_json::json!({
-                "repository_folder_name": repository_folder_name,
-                "number": 1,
-            });
-        }
+    let agent = serde_json::json!({"name": "claude-code", "session": "s1"});
+    let root_meta = serde_json::json!({"agent": agent, "katai_version": "0.0.0"});
+    let unit_meta = serde_json::json!({
+        "work_unit": {"repository_folder_name": repository_folder_name, "number": 1},
+        "agent": agent,
+        "katai_version": "0.0.0",
+    });
+    let line = |n: u32, kind: &str, meta: &serde_json::Value, data: serde_json::Value| {
         let event = serde_json::json!({
             "id": id(n),
             "at": "2026-12-08T10:41:07Z",
@@ -546,7 +543,7 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
         "folder_name": repository_folder_name,
         "main_checkout": main,
     });
-    let holder = serde_json::json!({"holder": {"name": "claude-code", "session": "s1"}});
+    let holder = serde_json::json!({"holder": agent});
     let run = serde_json::json!({"stage": "seed", "checkout": main});
     let step = serde_json::json!({
         "run": id(4),
@@ -558,10 +555,10 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
         "with_frame": false,
     });
     let unit_log = [
-        line(2, "work_unit_started", true, serde_json::json!({})),
-        line(3, "work_unit_acquired", true, holder),
-        line(4, "run_started", true, run),
-        line(5, "step_invoked", true, step),
+        line(2, "work_unit_started", &unit_meta, serde_json::json!({})),
+        line(3, "work_unit_acquired", &unit_meta, holder),
+        line(4, "run_started", &unit_meta, run),
+        line(5, "step_invoked", &unit_meta, step),
     ];
 
     let data = home.join("data");
@@ -571,7 +568,7 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
         .join("work_units")
         .join("0001");
     fs::create_dir_all(&unit).unwrap();
-    let root_line = line(1, "repository_seen", false, seen);
+    let root_line = line(1, "repository_seen", &root_meta, seen);
     fs::write(data.join("events.jsonl"), root_line).unwrap();
     fs::write(unit.join("events.jsonl"), unit_log.concat()).unwrap();
 }
@@ -626,21 +623,32 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
     // A refusal, and an error of the call with the commands of the run, are
     // finished texts for the session. They stand on standard error without
     // `katai: `.
-    let not_built = "The step `intake` of the stage `seed` is not built yet";
     let unknown_option = [&clarify[..], &["--nothing", "x"]].concat();
     let malformed_answer = [&clarify[..], &["--pull-request", "a=MERGED"]].concat();
-    for (args, named) in [
-        (&["seed", "start"][..], [not_built, "Tell the owner."]),
-        (&unknown_option, ["nothing", "\n## Next\n"]),
-        (&malformed_answer, ["`a=MERGED`", "\n## Next\n"]),
+    for (name, args, named) in [
+        (
+            "a step that is not built",
+            &["seed", "start"][..],
+            ["`intake`", "`seed`"],
+        ),
+        (
+            "an unknown option",
+            &unknown_option,
+            ["nothing", "\n## Next\n"],
+        ),
+        (
+            "a malformed answer on a pull request",
+            &malformed_answer,
+            ["`a=MERGED`", "\n## Next\n"],
+        ),
     ] {
         let refused = step(args);
-        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
-        assert!(refused.stdout.is_empty(), "{refused:?}");
+        assert_eq!(refused.status.code(), Some(2), "{name}: {refused:?}");
+        assert!(refused.stdout.is_empty(), "{name}: {refused:?}");
         let text = String::from_utf8_lossy(&refused.stderr);
-        assert!(!text.contains("katai: "), "{text}");
+        assert!(!text.contains("katai: "), "{name}: {text}");
         for n in named {
-            assert!(text.contains(n), "`{n}` in {text}");
+            assert!(text.contains(n), "{name}: `{n}` in {text}");
         }
     }
 

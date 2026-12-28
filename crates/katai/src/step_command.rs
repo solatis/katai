@@ -26,9 +26,15 @@ use crate::server::{StepRequest, WorkUnitRequestQuery};
 use crate::setting_sources::{SettingSources, load_layered_settings};
 use crate::stage_registry::find_stage;
 use crate::stage_settings::{CI_PROVIDER, CI_SKILL, LayeredSettings};
+use crate::steps::format::WORK_UNIT_OPTION;
 
 #[cfg(test)]
 mod tests;
+
+/// The names of the options that every command takes and that give the folders
+/// of katai.
+pub const HOME_OPTION: &str = "home";
+pub const CONFIG_OPTION: &str = "config";
 
 /// Why the words after the step are no options. The text is one line.
 #[derive(Debug, PartialEq, Eq)]
@@ -114,7 +120,7 @@ pub fn parse_step_options(
         };
         // The call would otherwise go to the server of the default folders, and
         // the stage would get an option that it does not know.
-        if ["home", "config"].contains(&name.as_str()) {
+        if [HOME_OPTION, CONFIG_OPTION].contains(&name.as_str()) {
             return Err(StepArgumentError::MisplacedPathOption { option: name });
         }
         // The next word is the value also where it starts with `--`, because a
@@ -122,7 +128,7 @@ pub fn parse_step_options(
         let Some(value) = value_in_word.or_else(|| words.next().cloned()) else {
             return Err(StepArgumentError::MissingValue { option: name });
         };
-        if name != "work-unit" {
+        if name != WORK_UNIT_OPTION {
             options.push((name, value));
         } else if work_unit_number.is_some() {
             return Err(StepArgumentError::DuplicateWorkUnit { value });
@@ -167,13 +173,13 @@ pub enum StepCommandError {
 }
 
 /// Wraps `e`, which ended the command before its call.
-fn before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
+fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
     StepCommandError::BeforeCall(e.into())
 }
 
 /// Runs the call `c` of a step for the session `caller` in `folder`, and returns
 /// the text for standard output. `f` gives the server and the owner's settings
-/// file.
+/// file, and `read_at` is when the command began to read.
 /// The text is that of the step. Where a pull request cannot be read, it asks the
 /// session for it, and the server never sees the call (ADR-31).
 /// Fails with `BeforeCall` where the caller is no session, the stage or the
@@ -184,6 +190,7 @@ pub fn run_step_command(
     folder: &Path,
     caller: Option<AgentSession>,
     c: Call,
+    read_at: Timestamp,
 ) -> Result<String, StepCommandError> {
     // We collect everything that the server needs for the call and cannot read
     // itself, and then send the call.
@@ -202,10 +209,10 @@ pub fn run_step_command(
     //    server compares it with the last call as it does any other.
 
     // 1. check the call
-    let caller = caller.ok_or_else(|| before_call(NoCallingSession))?;
+    let caller = caller.ok_or_else(|| wrap_error_before_call(NoCallingSession))?;
     let coding_agent = CodingAgent::from_name(&caller.name)
         .expect("the name of a calling session comes from an adapter");
-    let stage = find_stage(&c.stage).map_err(before_call)?;
+    let stage = find_stage(&c.stage).map_err(wrap_error_before_call)?;
     let (answers, options) = extract_pull_request_answers(c.options.clone()).map_err(|e| {
         StepCommandError::InvalidPullRequestOption {
             text: format_pull_request_option_error(&c, &e),
@@ -213,8 +220,8 @@ pub fn run_step_command(
     })?;
 
     // 2. find the repository and the server
-    let checkout = find_checkout_around(folder).map_err(before_call)?;
-    let server = discover_server(f, REQUEST_TIMEOUT).map_err(before_call)?;
+    let checkout = find_checkout_around(folder).map_err(wrap_error_before_call)?;
+    let server = discover_server(f, REQUEST_TIMEOUT).map_err(wrap_error_before_call)?;
 
     // 3. load the settings
     let settings = load_layered_settings(SettingSources {
@@ -224,7 +231,7 @@ pub fn run_step_command(
         work_unit_settings: LayeredSettings::default(),
         plan_file: None,
     })
-    .map_err(before_call)?;
+    .map_err(wrap_error_before_call)?;
 
     // 4. read the properties of the repository
     let properties = stage.required_repository_properties(&c.target);
@@ -239,7 +246,7 @@ pub fn run_step_command(
             request_work_unit_branches(&server, &q, REQUEST_TIMEOUT)
         })
         .transpose()
-        .map_err(before_call)?;
+        .map_err(wrap_error_before_call)?;
     let ci = CiSettings {
         provider: settings.resolve(&CI_PROVIDER).copied(),
         skill: settings.resolve(&CI_SKILL).cloned().flatten(),
@@ -250,8 +257,7 @@ pub fn run_step_command(
         branches: &u.branches,
         answers,
     });
-    let git = Git::find().map_err(before_call)?;
-    let read_at = Timestamp::now();
+    let git = Git::find().map_err(wrap_error_before_call)?;
     let repo_state =
         match read_repository_state(&git, Gh::find, &checkout, &properties, lookup, read_at) {
             Ok(repo_state) => repo_state,

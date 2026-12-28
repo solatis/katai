@@ -60,6 +60,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use jiff::Timestamp;
 use tokio::runtime::Runtime;
 
 use crate::checkout::{find_checkout_around, read_checkout_around};
@@ -80,7 +81,9 @@ use crate::server::{
     StatusResponse, start,
 };
 use crate::session::read_calling_session;
-use crate::step_command::{StepCommandError, parse_step_options, run_step_command};
+use crate::step_command::{
+    CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
+};
 use crate::word_enum::WordEnum;
 
 /// The command line of katai.
@@ -90,11 +93,11 @@ struct Cli {
     /// in place of the folders of the system.
     // Every command takes `--home` and `--config` the same way, and passes
     // them to `path_overrides_from_options_and_variables` (ADR-7).
-    #[arg(long, global = true)]
+    #[arg(long = HOME_OPTION, global = true)]
     home: Option<PathBuf>,
     /// The settings file, in place of the one below the home or the
     /// system's.
-    #[arg(long, global = true)]
+    #[arg(long = CONFIG_OPTION, global = true)]
     config: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
@@ -410,7 +413,7 @@ fn step(
     };
     // A refusal and a defect go to standard error without `katai: `, because each
     // is a finished text for the session (ADR-4).
-    match run_step_command(&f, &env::current_dir()?, caller, c) {
+    match run_step_command(&f, &env::current_dir()?, caller, c, Timestamp::now()) {
         Ok(text) => {
             print!("{text}");
             Ok(ExitCode::SUCCESS)

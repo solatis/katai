@@ -107,13 +107,11 @@ impl EventId {
         // time.
         let t = self.0.get_timestamp().expect("a version 7 UUID has a time");
         let (seconds, nanoseconds) = t.to_unix();
-        // The 48 bits of milliseconds always fit into the integers. They can
-        // name a time after the year 9999, which `Timestamp` refuses.
-        i64::try_from(seconds)
-            .ok()
-            .zip(i32::try_from(nanoseconds).ok())
-            .and_then(|(s, ns)| Timestamp::new(s, ns).ok())
-            .unwrap_or(Timestamp::MAX)
+        let seconds = i64::try_from(seconds).expect("48 bits of milliseconds fit");
+        let nanoseconds = i32::try_from(nanoseconds).expect("less than a second fits");
+        // The 48 bits can name a time after the year 9999, which `Timestamp`
+        // refuses.
+        Timestamp::new(seconds, nanoseconds).unwrap_or(Timestamp::MAX)
     }
 }
 

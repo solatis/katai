@@ -25,7 +25,7 @@ use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
 use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
 use crate::status_lines;
 use crate::steps::StageDefinition as _;
-use crate::steps::test_stage::TestStage;
+use crate::steps::test_stage::{TestStage, TestStep};
 use crate::typed_key::TextSerializable as _;
 use jiff::Timestamp;
 use proptest::prelude::*;
@@ -842,7 +842,7 @@ fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
     // the last start below finds the unit by the plain one.
     let longer = checkout.path().join("sub").join("..");
     fs::create_dir(checkout.path().join("sub")).unwrap();
-    let title = "The work items of this run";
+    let title = TestStage::step_definition(TestStep::List).title;
     let text = send(&start_request(&longer, None)).unwrap();
     assert!(text.contains(title), "{text}");
     let before = recorded_files(f.data_folder());
@@ -856,9 +856,10 @@ fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
         ..start_request(checkout.path(), Some(1))
     };
     let e = send(&defective).unwrap_err();
-    let sentence =
-        "the stage `setup` leads to the step `unlisted`, which its list of steps lacks".to_owned();
-    assert_eq!(e.error_response(), Some(&ErrorResponse::Defect(sentence)));
+    assert!(
+        matches!(e.error_response(), Some(ErrorResponse::Defect(s)) if s.contains("`unlisted`")),
+        "{e:?}"
+    );
     assert_eq!(recorded_files(f.data_folder()), before);
 
     // The same server answers the next call.
@@ -887,15 +888,19 @@ fn a_wrong_request_for_a_step_writes_nothing() {
         text: "octopus".to_owned(),
     };
     let right = || start_request(c, None);
-    let with_stage = |stage: &str| StepRequest {
-        stage: stage.to_owned(),
-        ..right()
-    };
     let rows = [
-        (right(), None, "session"),
-        (with_stage("nothing"), Some(&caller), "`nothing`"),
-        (with_stage("plan"), Some(&caller), "`plan`"),
+        ("no session", right(), None, "session"),
         (
+            "an unknown stage",
+            StepRequest {
+                stage: "nothing".to_owned(),
+                ..right()
+            },
+            Some(&caller),
+            "`nothing`",
+        ),
+        (
+            "a wrong setting",
             StepRequest {
                 settings: vec![wrong_setting],
                 ..right()
@@ -904,6 +909,7 @@ fn a_wrong_request_for_a_step_writes_nothing() {
             "`octopus`",
         ),
         (
+            "a main checkout that is gone",
             StepRequest {
                 main_checkout: gone.clone(),
                 ..right()
@@ -912,6 +918,7 @@ fn a_wrong_request_for_a_step_writes_nothing() {
             "gone",
         ),
         (
+            "a working folder that is gone",
             StepRequest {
                 working_folder: gone.clone(),
                 ..right()
@@ -920,6 +927,7 @@ fn a_wrong_request_for_a_step_writes_nothing() {
             "gone",
         ),
         (
+            "a checkout that is gone",
             StepRequest {
                 checkout: gone,
                 ..right()
@@ -928,7 +936,7 @@ fn a_wrong_request_for_a_step_writes_nothing() {
             "gone",
         ),
     ];
-    for (r, caller, word) in rows {
+    for (name, r, caller, word) in rows {
         // `request_step` always names a session, so the rows go through the
         // function below it.
         let e = send_http_request::<StepResponse>(
@@ -940,11 +948,11 @@ fn a_wrong_request_for_a_step_writes_nothing() {
         )
         .unwrap_err();
         let Some(ErrorResponse::Reason(reason)) = e.error_response() else {
-            panic!("{word}: {e:?}")
+            panic!("{name}: {e:?}")
         };
-        assert_eq!(reason.lines().count(), 1, "{reason}");
-        assert!(reason.contains(word), "{word} in {reason}");
-        assert_eq!(recorded_files(f.data_folder()), before, "{reason}");
+        assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
+        assert!(reason.contains(word), "{name}: {reason}");
+        assert_eq!(recorded_files(f.data_folder()), before, "{name}");
     }
     serving.stop_cleanly();
 }

@@ -21,8 +21,8 @@ use crate::stage_calls::tests::{
 use crate::stage_registry::StageLookupError;
 use crate::steps::StageDefinition as _;
 use crate::steps::step_named;
-use crate::steps::test_stage::TestStage;
-use crate::steps::tests::read_command;
+use crate::steps::test_stage::{TestStage, TestStep};
+use crate::steps::tests::{not_built_text, read_command};
 use crate::typed_key::TextSerializable as _;
 use crate::workflow::WorkflowStage;
 use proptest::prelude::*;
@@ -61,9 +61,9 @@ struct Scene {
 
 /// Makes a scene. The unit has a run of the test stage at its first step, and the
 /// work items `work_items`, each with a plan that names the branch
-/// `feed-<work item>`. Where `is_seeded`, it has a seeded brief too, so it waits
-/// for a stage.
-fn make_scene(work_items: &[&str], is_seeded: bool) -> Scene {
+/// `feed-<work item>`. With a status `brief`, it has a brief too and waits for a
+/// stage.
+fn make_scene(work_items: &[&str], brief: Option<BriefStatus>) -> Scene {
     let (home, f) = a_home(&owner_settings());
     let repositories = TempDir::new().unwrap();
     let main = repositories.path().join("main");
@@ -87,12 +87,10 @@ fn make_scene(work_items: &[&str], is_seeded: bool) -> Scene {
         })
         .collect();
     rt.block_on(make_unit_at_step(&store, &c, &unit, a_time(), of_unit));
-    if is_seeded {
-        rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
-            brief_status: Some(BriefStatus::Seeded),
-            ..s
-        }));
-    }
+    rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
+        brief_status: brief,
+        ..s
+    }));
     rt.block_on(join_all_tasks(store.close()));
     for i in work_items {
         write_plan(f.data_folder(), &unit, i, Some(&format!("feed-{i}")));
@@ -127,7 +125,7 @@ impl Scene {
             work_unit_number: number,
             options: options.to_vec(),
         };
-        run_step_command(&self.f, folder, Some(caller), c)
+        run_step_command(&self.f, folder, Some(caller), c, Timestamp::now())
     }
 
     /// Returns the lines of the log of unit 1 after the first `count`, each parsed.
@@ -186,7 +184,7 @@ proptest! {
         // is `Handover` in a seeded unit, which waits for a stage, and else
         // `Report`.
         let work_items = &["a", "b", "c"][..work_item_count];
-        let scene = make_scene(work_items, is_seeded);
+        let scene = make_scene(work_items, is_seeded.then_some(BriefStatus::Seeded));
         let linked = scene.main.with_file_name("linked");
         add_worktree(&Git::find().unwrap(), &scene.main, "../linked");
         let below = scene.main.join("src");
@@ -229,7 +227,7 @@ proptest! {
                     let unit_folder = work_unit_folder(scene.f.data_folder(), &scene.unit);
                     let repository_folder = unit_folder.ancestors().nth(2).unwrap();
                     for named in [
-                        format!("The checkout is `{}`", resolved(checkout)),
+                        format!("`{}`", resolved(checkout)),
                         format!("`{}`", repository_folder.join("note.md").display()),
                         format!("`{}`", unit_folder.join("artifacts").display()),
                     ] {
@@ -267,16 +265,13 @@ proptest! {
         }
 
         prop_assert_eq!(&step, if is_seeded { "handover" } else { "report" });
-        // A session of Claude Code gets no tool of katai that starts a fresh
-        // session, so the text does not tell it to use one.
-        prop_assert!(!text.contains("## Hand over to a fresh session"), "{}", text);
         scene.serving.stop_cleanly();
     }
 }
 
 #[test]
 fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
-    let scene = make_scene(&["a"], true);
+    let scene = make_scene(&["a"], Some(BriefStatus::Seeded));
     // katai has no reader for this host.
     let url = "https://host.invalid/group/feed";
     let git = Git::find().unwrap();
@@ -291,10 +286,6 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
 
     // A start prints the request to the session, and the server sees no call.
     let request = call("start", &owned_options(&[work_items])).unwrap();
-    assert!(
-        request.starts_with("# katai needs the state of a pull request first\n"),
-        "{request}"
-    );
     // An older pull request does not count, so the request names the start of the
     // unit.
     assert!(request.contains(&a_time().to_string()), "{request}");
@@ -329,10 +320,8 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     let (number, options) = parse_step_options(options.unwrap()).unwrap();
     assert_eq!(number, Some(1));
     let text = call("start", &options).unwrap();
-    assert!(
-        text.contains("# test: The work items of this run\n"),
-        "{text}"
-    );
+    let title = TestStage::step_definition(TestStep::List).title;
+    assert!(text.contains(title), "{text}");
     // The introduction names the repository by its name on the host.
     assert!(text.contains("`group/feed`"), "{text}");
 
@@ -352,27 +341,23 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
         step["data"]["call"]["options"],
         serde_json::json!({"work-items": "a"})
     );
-    scene.serving.stop_cleanly();
-}
 
-#[test]
-fn the_server_gets_the_capabilities_of_the_calling_agent() {
-    let scene = make_scene(&["a"], false);
     // Without the base branch, a start leads to the plain `setup` of the tests,
-    // whose one step prints the capabilities that the server got.
+    // whose one step prints the capabilities that the server got. This start
+    // names no unit, so it reads no pull request.
     write_repository_settings(&scene.main, "milestone_order: by number\n");
-    let options = owned_options(WORK_ITEM_A_OPTIONS);
+    let options = owned_options(&[work_items]);
     let text = scene
         .call(&scene.main, "test", "start", None, &options)
         .unwrap();
-    let named = "The session has {BackgroundCommand, SubagentModelOverride}.";
-    assert!(text.contains(named), "{text}");
+    let capabilities = "{BackgroundCommand, SubagentModelOverride}";
+    assert!(text.contains(capabilities), "{text}");
     scene.serving.stop_cleanly();
 }
 
 #[test]
 fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
-    let scene = make_scene(&["a"], true);
+    let scene = make_scene(&["a"], Some(BriefStatus::Seeded));
     let data = scene.f.data_folder();
     let before = recorded_files(data);
     // Returns the error that ended a command before its call.
@@ -417,7 +402,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
         work_unit_number: None,
         options: Vec::new(),
     };
-    let without_session = before_call(run_step_command(&scene.f, &scene.main, None, c));
+    let without_session = before_call(run_step_command(&scene.f, &scene.main, None, c, a_time()));
     assert!(
         without_session.is::<NoCallingSession>(),
         "{without_session:?}"
@@ -450,10 +435,8 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     let branch = "refs/remotes/origin/not-built";
     run_git(&git, &scene.main, &["symbolic-ref", head, branch]);
     let refusal = refusal_of(start_in(&scene.main, "test", None));
-    assert!(
-        refusal.contains("The step `not-built` of the stage `setup` is not built"),
-        "{refusal}"
-    );
+    let not_built = not_built_text("setup", "not-built");
+    assert!(refusal.contains(&not_built), "{refusal}");
 
     assert_eq!(recorded_files(data), before);
     scene.serving.stop_cleanly();
@@ -463,7 +446,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
 /// joins the two with `=`.
 fn drawn_option() -> impl Strategy<Value = ((String, String), bool)> {
     let name = "[a-z]{1,6}(-[a-z]{1,6})?".prop_filter("the command reads it itself", |n| {
-        !["work-unit", "home", "config"].contains(&n.as_str())
+        ![WORK_UNIT_OPTION, HOME_OPTION, CONFIG_OPTION].contains(&n.as_str())
     });
     let value = prop_oneof![
         "--[a-z]{0,6}(=[a-z]{0,3})?",

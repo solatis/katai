@@ -83,6 +83,9 @@ fn format_option(o: &NextCommandOption) -> String {
     }
 }
 
+/// The name of the option that says which unit a call is for.
+pub const WORK_UNIT_OPTION: &str = "work-unit";
+
 /// Returns the shell command of the target `target` of the stage named `stage`,
 /// with `options`, each of which is an option as a command shows it. Where the
 /// run has a unit, every command names it, and it stands before the options.
@@ -93,7 +96,7 @@ fn join_command(
     options: impl Iterator<Item = String>,
 ) -> String {
     std::iter::once(format!("katai step {stage} {target}"))
-        .chain(work_unit_number.map(|n| format!("--work-unit {n}")))
+        .chain(work_unit_number.map(|n| format!("--{WORK_UNIT_OPTION} {n}")))
         .chain(options)
         .collect::<Vec<_>>()
         .join(" ")

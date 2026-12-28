@@ -318,10 +318,17 @@ proptest! {
     }
 }
 
-#[test]
-fn an_id_with_a_time_after_the_last_timestamp_gives_that_timestamp() {
-    let edited = id("ffffffff-ffff-7000-8000-000000000001");
-    assert_eq!(edited.time(), Timestamp::MAX);
+proptest! {
+    #[test]
+    fn an_id_with_a_time_after_the_last_timestamp_gives_that_timestamp(
+        // The first 48 bits of the id are the milliseconds of its time.
+        milliseconds in (Timestamp::MAX.as_millisecond() + 1)..(1 << 48),
+    ) {
+        let digits = format!("{milliseconds:012x}");
+        let (high, low) = digits.split_at(8);
+        let edited = id(&format!("{high}-{low}-7000-8000-000000000001"));
+        prop_assert_eq!(edited.time(), Timestamp::MAX);
+    }
 }
 
 /// The case of a `LineError`, without what it carries.
