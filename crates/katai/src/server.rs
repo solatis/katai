@@ -694,7 +694,9 @@ async fn report_work_item_activity(
 
 /// Answers whether the calling session holds the unit that `q` names. A success
 /// means that it does. Fails with `InvalidAgentHeader`, `NoCallingSession` or
-/// `WorkItemActivity`, which holds `NotTheHolder` where the session does not.
+/// `WorkItemActivity`, which holds `NotTheHolder` where the session does not. That
+/// is an error and no answer `false`, so that the command ends with its line,
+/// which tells the session to stop.
 async fn check_work_unit_holder(
     State(store): State<Arc<EventStore>>,
     h: HeaderMap,
