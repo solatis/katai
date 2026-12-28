@@ -26,6 +26,7 @@ use crate::workflow::WorkflowStage;
 pub enum Stage {
     Setup,
     Seed,
+    /// The stage on which the tests try the step engine.
     #[cfg(test)]
     Test,
 }
@@ -88,8 +89,9 @@ pub fn find_stage(name: &str) -> Result<Stage, StageLookupError> {
 }
 
 impl Stage {
-    /// Returns what the function of this name in `steps.rs` returns for the
-    /// stage.
+    /// Returns the properties of the repository that a command reads before it
+    /// sends a call of `target`, which is `start` or the name of a step, to the
+    /// stage. The function of this name in `steps.rs` says when there is none.
     pub fn required_repository_properties(self, target: &str) -> BTreeSet<RepositoryProperty> {
         match self {
             Self::Setup => required_repository_properties::<SetupStage>(target),
