@@ -465,6 +465,8 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
         } else {
             LineErrorKind::MalformedLine
         };
+        // In `pull_requests` any slug is a valid name. The line is refused there
+        // too, because `null` is no result of a lookup.
         let unknown = &wrong.unknown_word;
         lines.push((
             format!("the unknown field `{unknown}` in `{object}`"),
@@ -883,7 +885,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         lessons_status: Some(LessonsStatus::Waiting),
         ..step.clone()
     };
-    let with_an_empty_list = StepInvoked {
+    let with_an_empty_list_and_a_failed_read = StepInvoked {
         repo_state: Some(failed_read),
         work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
         brief_status: Some(BriefStatus::Planned),
@@ -932,7 +934,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
             ),
         ),
         (
-            Event::StepInvoked(with_an_empty_list),
+            Event::StepInvoked(with_an_empty_list_and_a_failed_read),
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,

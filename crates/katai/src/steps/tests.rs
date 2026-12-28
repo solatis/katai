@@ -237,10 +237,10 @@ fn with_asking_rules(mut own: Vec<String>) -> Vec<String> {
 /// the work items in landing order, the owner's selection, the work item that
 /// the run is at, and the choice and the step shown last of each work item that
 /// has one. A run as a `start` left it has only the first two.
-/// `expected_content` reads these values and not the run state, in which a
-/// guard and a destination of the test stage look a value per work item up. A
-/// lookup that answers with the value of another work item would give the
-/// expected content the same wrong value.
+/// `expected_content` reads these values and not the run state. A guard and a
+/// destination of the test stage look up a value per work item in the run state.
+/// If that lookup gave the value of another work item, an expected content that
+/// used it too would be wrong in the same way, and no test would fail.
 #[derive(Default)]
 struct GivenRun {
     work_items: Vec<Slug>,
@@ -710,8 +710,8 @@ proptest! {
             state.insert(&SELECTION, words.clone());
         }
         given.selection = selection;
-        // A `start` leaves a run without a work item that it is at, a choice and
-        // a step shown last. Each step but `List` requires the work item, so
+        // After a `start`, a run is at no work item yet, and it has no choice and
+        // no step shown last. Each step but `List` requires the work item, so
         // only a run at `List` can be as the `start` left it.
         if at != TestStep::List || !as_started {
             let work_item = current.get(&work_items);
@@ -859,9 +859,10 @@ proptest! {
             next_commands.iter().zip(&commands).filter(|(c, _)| c.target != CallTarget::Start);
         for (c, command) in to_a_step {
             let (word, options) = read_command(command, work_unit_number, &start_at);
-            // Each option that a command to a step fills holds the run's work
-            // item. With another work item in all of them, also `absent`, the
-            // call is the same command for a work item that the run is not at.
+            // Each option that a command to a step fills holds a work item of the
+            // run. The calls here have one work item in all of these options,
+            // also `absent`. A call that then differs from the command is one
+            // that the run does not offer.
             let is_filled = |n: &str| {
                 c.options.iter().any(|o| o.name == n && matches!(o.value, OptionValue::Filled(_)))
             };
@@ -897,14 +898,16 @@ proptest! {
         // stage, since "the owner picked the work item to start at" requires
         // `start-at`. So the call is answered as one that no command led to,
         // although a run exists. The answer is `List`, the initial step for the
-        // drawn work items, which are never empty.
+        // drawn work items, which are never empty. A `start` sees only the state
+        // of its own call, and it gets the same answer where there is no run.
         let mut call = RunState::default();
         call.insert(&WORK_ITEMS, work_item_slugs(&work_items));
         let started = Ok(AcceptedCall { step: TestStep::List, call_kind: CallKind::Start });
-        prop_assert_eq!(&answer_call(Some(current_step), CallTarget::Start, &call, &cx), &started);
-        // A `start` that no run holds sees only the state of its own call, and
-        // is answered with `List` too.
         let fresh = Context { state: &call, ..cx };
+        prop_assert_eq!(
+            &answer_call(Some(current_step), CallTarget::Start, &call, &fresh),
+            &started
+        );
         prop_assert_eq!(&answer_call(None, CallTarget::Start, &call, &fresh), &started);
         // A `start` that gives no work item is refused with the stage's reason
         // alone and no command. The call has no unit here, so the refusal has no
@@ -1800,6 +1803,8 @@ impl StageDefinition for BrokenStage {
         String::new()
     }
 
+    // The stage reads the default branch and does not name that property. Its
+    // tests make the repository state themselves, and no command reads for it.
     fn initial_step(cx: &Context) -> Result<BrokenStep, Refusal<Self>> {
         Ok(broken_step_of(cx.repo_state))
     }
@@ -1826,6 +1831,7 @@ fn broken_step_of(r: Option<&RepositoryState>) -> BrokenStep {
 }
 
 /// Returns the repository state with which a run of `BrokenStage` starts at `s`.
+/// Its default branch has the name of that step, which `initial_step` looks up.
 fn starting_at(s: BrokenStep) -> RepositoryState {
     state_with_default_branch(BrokenStage::step_definition(s).name)
 }
@@ -2155,7 +2161,8 @@ fn stage_defects_panic() {
 // The run state from one step to the next
 
 /// Parses a call of `step` with `options`, and returns the run state that
-/// the call sees in a run whose recorded state is `recorded`.
+/// the call sees in a run whose recorded state is `recorded`. The call has no
+/// repository state, because the test stage derives no value from one.
 fn state_of_call(step: TestStep, recorded: RunState, options: &[(&str, &str)]) -> RunState {
     let t = CallTarget::<TestStage>::Step(step);
     let call = parse_call_options(t, &call(options)).expect("a test sends a valid call");

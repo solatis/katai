@@ -257,6 +257,8 @@ fn drawn_lookup() -> impl Strategy<Value = (bool, PullRequestLookupResult)> {
         pull_request(Closed, ChecksState::ALL),
         pull_request(Open, &[Pending, Failed]),
     ];
+    // The source is drawn because an answer of the session counts as much as a
+    // read of katai does.
     let source = prop::sample::select(vec![
         LookupSource::Katai,
         LookupSource::Session {
@@ -278,7 +280,7 @@ fn drawn_lookup() -> impl Strategy<Value = (bool, PullRequestLookupResult)> {
 
 proptest! {
     #[test]
-    fn a_work_item_is_green_where_its_pull_request_is_merged_passed_or_without_a_check(
+    fn a_work_item_has_passing_checks_where_its_pull_request_is_merged_passed_or_without_a_check(
         drawn in prop::collection::btree_map(drawn_slug(), drawn_lookup(), 0..=4),
     ) {
         let expected: BTreeSet<_> = drawn
