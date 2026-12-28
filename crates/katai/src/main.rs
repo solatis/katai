@@ -440,6 +440,9 @@ fn set_settings(
 /// until a task of the event store panics, and prints the warnings of the
 /// serving. Fails with the error of the first step that fails.
 fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
+    // We start the server, tell the owner where it is, and then serve until
+    // something ends it.
+    //
     // 1. We find katai's paths.
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
