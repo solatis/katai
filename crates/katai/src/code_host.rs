@@ -122,9 +122,10 @@ pub enum PullRequestReadError {
     },
     /// The host shows no check of the open pull request, although the setting
     /// `ci_provider` is `github` or `skill` and so names a service that checks
-    /// it. With `github` the check has not started yet, and with `skill` it can
-    /// also run elsewhere, so the session has to look it up. `resolve_pull_request`
-    /// in `pull_request_lookup.rs` gives this error, and no read here does.
+    /// it. The check may not have started yet, it may run where the host does not
+    /// show it, or none may come for this pull request. katai cannot tell these
+    /// apart, so the session has to look. `resolve_pull_request` in
+    /// `pull_request_lookup.rs` gives this error, and no read here does.
     ChecksNotOnHost,
 }
 
