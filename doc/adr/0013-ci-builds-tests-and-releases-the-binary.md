@@ -30,7 +30,7 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
   are clippy's default set and its pedantic set, set once for the
   workspace, and a lint that proves noisy is allowed by a line with its
   reason (owner, 2026-12-10).
-- The tests, on Linux, on macOS and on Windows. A test is one of four
+- The tests, on Linux, on macOS and on Windows. A test is one of five
   kinds:
   - **A unit test** of a function, such as the parsing of a document and
     the placing of a comment.
@@ -45,6 +45,8 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
     scratch data folder and a scratch home, such as an install and a
     message from `katai message post` to the reply that
     `katai session next` prints.
+  - **A test of a function with the real program or service that it uses**,
+    such as `git` on a scratch repository, or GitHub.
 - One test in a real browser, at the width of a phone and of a desktop.
   It opens a message, selects words and writes a comment, and on the
   phone comments on a whole part. It loads the page again and finds its
@@ -193,9 +195,10 @@ update is the package's update and `katai install` again.
   with the first owner whom macOS stops.
 - The tap is a second repository.
 - `cargo test` fails without `gh`, a login or a network, and when GitHub does
-  not answer. The test that reads pull requests breaks when katai's repository is
-  renamed, or when somebody opens a new pull request from one of the two old
-  branches whose pull requests it reads.
+  not answer. The test that reads pull requests breaks when somebody opens a new
+  pull request from one of the two old branches whose pull requests it reads. A
+  new name of katai's repository does not break it, because GitHub answers for
+  the old name too.
 - Every pull request has to pass on three systems, so a test of the data
   folder meets what differs between them at once: how a file is renamed
   and locked, and where an account's folders lie
