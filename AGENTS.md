@@ -104,7 +104,13 @@ repository could use it unchanged.
   repositories are named only where a file needs them: the copyright line
   of `LICENSE`, the install lines of the root `README.md`, and a plugin of
   a coding agent that the installer offers.
-- No tracker product other than GitHub, and no id of a real ticket.
+- A product that hosts code or tickets, such as GitHub, GitLab or Shortcut,
+  may be named in a document and in the code that reads that product (owner,
+  2026-12-28). A text in `stages/` names none of them but GitHub. Another
+  name reaches such a text only as a value that the program fills in, such as
+  the host of the repository, because the text would otherwise be wrong for a
+  repository on another product.
+- No id of a real ticket.
 - No product for asking the owner or showing a review. katai asks and shows
   on its own pages. Where a record has to speak of the tool that the first
   katai left, it says "the outside tool".
