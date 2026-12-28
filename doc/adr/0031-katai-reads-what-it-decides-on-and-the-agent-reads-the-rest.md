@@ -98,10 +98,10 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   Nothing is recorded before that.
 - **The command makes the request, and not the server.** The command reads the
   pull requests, so it knows first that one is missing. The server never sees
-  the call that led to the request, so the run stays where it is. The next call,
-  with the answers, is then the first that the server gets. A repeat is a call of
-  the step that the run is already at, and this call is none, so the server treats
-  it like any other.
+  the call that led to the request, so the run stays where it is. The command
+  takes the answers out of the next call before it sends it, so the server
+  compares that call with the last one as it does any other. It needs no rule of
+  its own to tell whether the call repeats the last one.
 - The request to the session is a template of its own,
   `missing-pull-request-state`, beside `missing-setting`. The template
   `missing-setting` asks the owner, the server prints it and the run records it.
@@ -187,6 +187,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - There are two ways to get the state of a pull request, and both need a test.
 - Where katai lacks the state of a pull request, the session makes one more call
   before it gets the step.
+- Where katai's own read fails, it runs and fails again in the call that brings
+  the answers. Each of the two reads takes as long as `gh` does.
 - A call that the run would refuse can lead to a request first. The session then
   reads the refusal only after it answered.
 - A call uses only the answers in its own options. Where a `start` leads to
