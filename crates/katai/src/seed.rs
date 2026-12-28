@@ -32,8 +32,8 @@ pub enum SeedStep {
     Brief,
 }
 
-/// The seed. It names no property of the repository, because no built step reads
-/// one.
+/// The seed. Its `REPOSITORY_PROPERTIES` is empty, because no built step needs
+/// what git or the code host say of the repository.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SeedStage;
 
