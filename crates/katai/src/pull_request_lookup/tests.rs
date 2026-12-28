@@ -183,7 +183,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
     // 1. At a host without a login, and without `gh`, no work item can be read,
     //    and each keeps its own error.
     // 2. An answer of the session counts there, with the error of the read.
-    // 3. At GitHub, a read of katai beats a wrong answer.
+    // 3. At GitHub, a read of katai beats a wrong answer, also where it finds
+    //    no pull request from the time of the unit.
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let elsewhere = tmp.path().join("elsewhere");
@@ -264,20 +265,24 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         state: PullRequestState::Closed,
         ..answer
     };
-    let known = resolve_pull_requests(
-        Gh::find,
-        &at_github,
-        repository.as_ref(),
-        None,
-        since,
-        &BTreeMap::from([(slug("checks"), branch("released-checks"))]),
-        BTreeMap::from([(slug("checks"), Some(closed))]),
-    )
-    .unwrap();
-    let result = &known[&slug("checks")];
-    let state = result.pull_request.as_ref().map(|p| p.state);
-    assert_eq!(state, Some(PullRequestState::Merged));
-    assert!(matches!(result.source, LookupSource::Katai), "{result:?}");
+    // The pull requests of this branch were opened on 2026-12-26.
+    let after = "2026-12-27T00:00:00Z".parse().unwrap();
+    for (since, expected) in [(since, Some(PullRequestState::Merged)), (after, None)] {
+        let known = resolve_pull_requests(
+            Gh::find,
+            &at_github,
+            repository.as_ref(),
+            None,
+            since,
+            &BTreeMap::from([(slug("checks"), branch("released-checks"))]),
+            BTreeMap::from([(slug("checks"), Some(closed.clone()))]),
+        )
+        .unwrap();
+        let result = &known[&slug("checks")];
+        let state = result.pull_request.as_ref().map(|p| p.state);
+        assert_eq!(state, expected, "since {since}");
+        assert!(matches!(result.source, LookupSource::Katai), "{result:?}");
+    }
 }
 
 /// Returns the command that `text` ends with, which stands between backticks in
@@ -307,7 +312,7 @@ fn options_of(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The call of the test below, with `options`.
+/// The call of the two tests below, with `options`.
 fn call_with(options: &[(String, String)]) -> Call<'_> {
     Call {
         stage: "build",
@@ -353,7 +358,10 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     };
     let own = ("selection", "a 'b' c");
     let parser_answer = ("pull-request", "parser=open,passed,main");
-    let place_of = |work_item: &str| format_answer_placeholder(work_item);
+    // The form is written out, because a session fills it in and `parse` reads it.
+    let place_of = |work_item: &str| {
+        format!("{work_item}=<open|closed|merged>,<none|pending|passed|failed>,<base-branch>")
+    };
 
     // 1. The request asks for both.
     let request = make_call(&options_of(&[own])).unwrap_err();
@@ -365,6 +373,12 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     ] {
         assert!(request.contains(part), "{part} is not in {request}");
     }
+    let place_in_request = |words: &str| request.find(words).expect("the words are listed");
+    assert!(
+        place_in_request("`open`, `closed`, `merged`")
+            < place_in_request("`none`, `pending`, `passed`, `failed`"),
+        "{request}"
+    );
     let filled = last_command(&request)
         .replace(&place_of("parser"), parser_answer.1)
         .replace(&place_of("writer"), "writer=none");
@@ -391,9 +405,13 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     let second = ("pull-request", "writer=closed,none,main");
     let error = error_of(&options_of(&[own, first, parser_answer, second]));
     assert_eq!(last_command(&error), for_writer);
+    assert!(error.contains("`writer`"), "{error}");
+    assert!(error.contains("`writer=closed,none,main`"), "{error}");
     let malformed = ("pull-request", "writer=MERGED");
     let error = error_of(&options_of(&[own, malformed, parser_answer]));
     assert!(error.contains("`writer=MERGED`"), "{error}");
+    let form = format!("`{}`", place_of("<work-item>"));
+    assert!(error.contains(&form), "{error}");
     let filled = last_command(&error).replace(&place_of("<work-item>"), "writer=none");
     assert_eq!(
         read_options(&filled),
@@ -413,4 +431,27 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
         format_missing_pull_request_state(&call_with(&options), &checkout, since, &unreadable);
     let filled = last_command(&request).replace(&place_of("parser"), parser_answer.1);
     assert_eq!(read_options(&filled), options_of(&[own, parser_answer]));
+}
+
+#[test]
+fn a_request_names_a_repository_without_a_remote_by_its_folder() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let since = Timestamp::UNIX_EPOCH;
+    let branches = BTreeMap::from([(slug("parser"), BranchName::parse("feed-parser").unwrap())]);
+    let local = tmp.path().join("local-feed");
+    make_repository(&git, &local);
+    let checkout = read_checkout(&git, &local).unwrap().unwrap();
+    let unreadable = resolve_pull_requests(
+        Gh::find,
+        &local,
+        None,
+        None,
+        since,
+        &branches,
+        BTreeMap::new(),
+    )
+    .unwrap_err();
+    let request = format_missing_pull_request_state(&call_with(&[]), &checkout, since, &unreadable);
+    assert!(request.contains("`local-feed`"), "{request}");
 }

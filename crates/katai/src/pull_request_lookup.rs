@@ -14,6 +14,7 @@ use crate::code_host::{
     ChecksState, PullRequest, PullRequestReadError, PullRequestState, read_pull_request,
 };
 use crate::programs::{Gh, ProgramExecutionError};
+use crate::settings::format_name_list;
 use crate::slug::Slug;
 use crate::stage_settings::{BranchName, CiProvider};
 use crate::steps::format::{
@@ -270,8 +271,9 @@ fn resolve_pull_request(
     }
 }
 
-/// A pull request that katai could not read and that the session did not hand
-/// in.
+/// A pull request of which katai could not read everything, and for which the
+/// session gave no answer that settles it. For `ChecksNotOnHost` only the checks
+/// are missing, and an answer `none` does not settle them.
 #[derive(Debug)]
 pub struct UnreadablePullRequest {
     pub work_item: Slug,
@@ -280,7 +282,7 @@ pub struct UnreadablePullRequest {
 }
 
 /// Returns what is known of the pull request of each work item in `branches`,
-/// which gives the branch of each. Fails with those that nobody could read where
+/// which gives the branch of each. Fails with each `UnreadablePullRequest` where
 /// there is at least one.
 ///
 /// `find_gh` searches for `gh`, as `Gh::find` does. `folder` is the checkout,
@@ -338,12 +340,6 @@ struct MissingPullRequestStateTemplate<'a> {
     checks: &'a str,
 }
 
-/// Lists `words` in a sentence, as "`open`, `closed`, `merged`".
-fn join_words(words: &[&str]) -> String {
-    let quoted: Vec<String> = words.iter().map(|w| format!("`{w}`")).collect();
-    quoted.join(", ")
-}
-
 /// Returns the text that asks the session for the state of each pull request in
 /// `unreadable`. It ends with the command that makes the call `c` again with a
 /// place for each answer. `checkout` gives the name of the repository. A pull
@@ -365,8 +361,8 @@ pub fn format_missing_pull_request_state(
         repository: &repository,
         opened_since,
         unreadable,
-        states: &join_words(&PullRequestState::words()),
-        checks: &join_words(&ChecksState::words()),
+        states: &format_name_list(&PullRequestState::words()),
+        checks: &format_name_list(&ChecksState::words()),
     });
     // A work item in `unreadable` can have an answer: `none` for an open pull
     // request whose checks katai asked for. Left in, the next call would hold

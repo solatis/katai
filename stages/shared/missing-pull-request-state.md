@@ -1,7 +1,7 @@
 # katai needs the state of a pull request first
 
-katai could not read the state of each pull request below. The repository is
-{{ repository }}.
+katai could not read all that it needs of each pull request below. The
+repository is {{ repository }}.
 {% for u in unreadable %}
 - the work item `{{ u.work_item }}`, on the branch `{{ u.branch }}`: {{ u.read_error }}
 {%- endfor %}
@@ -23,6 +23,8 @@ and hand them in, and katai prints the step.
    The checks can run on another service than the host, so look there too.
    Right after a push a check may not have started yet. Write `none` for the
    checks only where none will come, and otherwise look again until one shows.
+   Where the reason above is that the host shows no check, katai has read the
+   other two values and takes only the checks from you.
 
 3. Where you cannot find a value out, ask the owner. Never guess one, because
    katai lets a merge go on by it.
