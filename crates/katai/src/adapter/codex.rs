@@ -1,4 +1,4 @@
-use super::Adapter;
+use super::{Adapter, Capability};
 
 /// Codex.
 pub struct Codex;
@@ -13,5 +13,11 @@ impl Adapter for Codex {
         // This variable keeps the main session's id, and katai sends the
         // owner's replies to the main session.
         "CODEX_SESSION_ID"
+    }
+
+    fn capabilities(&self) -> &'static [Capability] {
+        // A subagent of Codex takes a model only where the owner turned that
+        // feature on, and katai cannot see yet whether they did.
+        &[]
     }
 }

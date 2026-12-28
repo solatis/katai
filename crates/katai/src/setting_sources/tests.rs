@@ -16,7 +16,7 @@ use crate::checkout::tests::{add_worktree, make_repository};
 use crate::files::{FileError, resolve_folder};
 use crate::programs::Git;
 use crate::read_model::tests::CASES_ON_DISK;
-use crate::settings::tests::{DrawnKey, Quotes, drawn_key, find_agent_by_name, join_lines, quoted};
+use crate::settings::tests::{DrawnKey, Quotes, drawn_key, join_lines, quoted};
 use crate::stage_settings::tests::{
     DOCUMENTED, drawn_repository_values, other_documented, repository_documented,
 };
@@ -327,7 +327,7 @@ impl Scratch {
     /// value at the scope of the work unit and no plan.
     fn sources(&self) -> SettingSources<'_> {
         SettingSources {
-            coding_agent: find_agent_by_name("claude-code"),
+            coding_agent: CodingAgent::from_name("claude-code").unwrap(),
             owner_settings_file: &self.owner_file,
             main_checkout: &self.main_checkout,
             work_unit_settings: LayeredSettings::default(),
@@ -454,7 +454,7 @@ models:
     let models = [Some("a"), Some("b low"), Some("c"), Some("d")];
     assert_found(with_unit_and_plan(), Some("next"), style, models);
     let of_codex = SettingSources {
-        coding_agent: find_agent_by_name("codex"),
+        coding_agent: CodingAgent::from_name("codex").unwrap(),
         ..with_unit_and_plan()
     };
     assert_found(of_codex, Some("next"), style, [None, None, Some("e"), None]);
@@ -484,7 +484,7 @@ models:
     fs::remove_file(&scratch.repository_file).unwrap();
     assert_found(scratch.sources(), None, None, models);
     let of_codex = SettingSources {
-        coding_agent: find_agent_by_name("codex"),
+        coding_agent: CodingAgent::from_name("codex").unwrap(),
         ..scratch.sources()
     };
     assert_found(of_codex, None, None, [None, None, Some("e"), None]);

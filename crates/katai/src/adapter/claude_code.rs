@@ -1,4 +1,4 @@
-use super::Adapter;
+use super::{Adapter, Capability};
 
 /// Claude Code.
 pub struct ClaudeCode;
@@ -10,5 +10,12 @@ impl Adapter for ClaudeCode {
 
     fn session_variable(&self) -> &'static str {
         "CLAUDE_CODE_SESSION_ID"
+    }
+
+    fn capabilities(&self) -> &'static [Capability] {
+        &[
+            Capability::BackgroundCommand,
+            Capability::SubagentModelOverride,
+        ]
     }
 }

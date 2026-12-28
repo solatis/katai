@@ -7,6 +7,27 @@
 mod claude_code;
 mod codex;
 
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+/// What a coding-agent session can do beyond running a command. katai
+/// prints a stage's step as a text made of templates. A template may ask for
+/// a capability, and katai prints that template only to a session that has it
+/// (ADR-3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Capability {
+    /// The owner's reply starts the session's next turn by itself.
+    Wake,
+    /// The session can be handed over to a fresh one before the next stage.
+    Handover,
+    /// A command runs beside the work, and its end wakes the session.
+    BackgroundCommand,
+    /// The session passes a model when it starts a subagent.
+    SubagentModelOverride,
+}
+
 /// What katai knows of one coding agent.
 pub trait Adapter {
     /// Returns the agent's name in an event, as `claude-code`. It is also the
@@ -19,6 +40,12 @@ pub trait Adapter {
     /// main session, the one that the owner started and that started the
     /// subagent.
     fn session_variable(&self) -> &'static str;
+
+    /// Returns what each session of the agent can do with katai as it is
+    /// installed now. A capability that rests on katai's plugin or on a setting
+    /// of the agent is left out, because nothing tells katai yet whether it is
+    /// there (ADR-3).
+    fn capabilities(&self) -> &'static [Capability];
 }
 
 /// Every adapter. A command that finds the variables of several agents
@@ -35,23 +62,22 @@ impl CodingAgent {
         ADAPTERS.map(|a| Self(a.name()))
     }
 
+    /// Returns the agent named `name`, or `None` where no adapter has the name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::all().into_iter().find(|a| a.0 == name)
+    }
+
     pub fn as_str(self) -> &'static str {
         self.0
     }
-}
 
-/// What a coding-agent session can do beyond running a command. katai
-/// prints a stage's step as a text made of templates. A template may ask for
-/// a capability, and katai prints that template only to a session that has it
-/// (ADR-3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Capability {
-    /// The owner's reply starts the session's next turn by itself.
-    Wake,
-    /// The session can be handed over to a fresh one before the next stage.
-    Handover,
-    /// A command runs beside the work, and its end wakes the session.
-    BackgroundCommand,
-    /// The session passes a model when it starts a subagent.
-    SubagentModelOverride,
+    /// Returns what a session of this agent can do, as `Adapter::capabilities`
+    /// says.
+    pub fn capabilities(self) -> BTreeSet<Capability> {
+        ADAPTERS
+            .into_iter()
+            .filter(|a| a.name() == self.0)
+            .flat_map(|a| a.capabilities().iter().copied())
+            .collect()
+    }
 }

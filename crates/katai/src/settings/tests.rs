@@ -883,16 +883,11 @@ fn every_role() -> impl Iterator<Item = RoleWords> {
         .flat_map(|agent| ROLE_WORDS.into_iter().map(move |role| (agent, role)))
 }
 
-pub(crate) fn find_agent_by_name(name: &str) -> CodingAgent {
-    let found = CodingAgent::all().into_iter().find(|a| a.as_str() == name);
-    found.expect("the agent has an adapter")
-}
-
 /// Returns the agent and the role of the program that `words` name.
 fn agent_and_role(words: RoleWords) -> (CodingAgent, SubagentRole) {
     let (agent, role) = words;
     (
-        find_agent_by_name(agent),
+        CodingAgent::from_name(agent).unwrap(),
         SubagentRole::from_word(role).unwrap(),
     )
 }
