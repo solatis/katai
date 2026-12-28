@@ -69,7 +69,8 @@ pub enum PullRequestReadError {
     /// repository that this one was forked from.
     OriginIsFork { full_name: String },
     /// Each pull request of a branch of this name that is new enough to count
-    /// is from a fork, which can be the owner's own or a stranger's.
+    /// is from a fork, which can be the owner's own or a stranger's. The read
+    /// also fails so where 100 newer ones from forks hide the repository's own.
     OnlyForkPullRequests {
         full_name: String,
         branch: BranchName,
