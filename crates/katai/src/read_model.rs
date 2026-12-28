@@ -134,14 +134,15 @@ pub struct LastHolderStep {
     pub stage: String,
     pub step: String,
     /// The folder in which the session invoked it, or `None` where the event
-    /// names none. Its later events do not count, because the release of the
-    /// unit comes from the folder of the unit that the session went on to.
+    /// names none. The folder of a later event of the session is not used. The
+    /// session releases the unit by a `start` in another unit, so that event names
+    /// the folder in which it works on the other unit.
     pub working_folder: Option<ResolvedPath>,
 }
 
-/// The session that held a unit last, with what the log says of it from the time
-/// when it took the unit from another session. What it did there before that
-/// other session is left out.
+/// The session that held a unit last, with what it did there. Where a session
+/// takes the unit back from another session, only what it does from then on
+/// counts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LastHolder {
     pub session: AgentSessionKey,
@@ -151,8 +152,7 @@ pub struct LastHolder {
     /// The time of the last event that it caused in the unit, or else of the
     /// event that gave it the unit.
     pub last_event_at: Timestamp,
-    /// The step that it invoked last in that time, or `None` where it invoked
-    /// none.
+    /// The last step that it invoked, or `None` where it invoked none.
     pub last_step: Option<LastHolderStep>,
 }
 
@@ -205,7 +205,8 @@ pub struct WorkUnitSummary {
     /// The latest thing that happened to each work item outside a step. A work
     /// item without such an event is not in the map. The map stands beside the
     /// list, because an older command refuses an unknown field in an entry of
-    /// the list and passes over one here (ADR-4).
+    /// the list and passes over one here (ADR-4). The answer of an older server
+    /// lacks the map, and a command then reads an empty one.
     #[serde(default)]
     pub latest_activity: BTreeMap<Slug, WorkItemActivity>,
     /// The latest status of the brief, or `None` where no event gave one. The
@@ -592,8 +593,8 @@ impl Folds for WorkUnitLog {
             // new kind does not compile until it has a case.
             Event::RepositorySeen(_) => {}
         }
-        // This comes last, so that the event by which a session takes the unit
-        // already counts as one of the new holder.
+        // This comes after the match, because the match may put another session
+        // into `last_holder`, and the event counts for the one that is there now.
         if let Some(u) = &mut s {
             update_last_holder(u, e);
         }
