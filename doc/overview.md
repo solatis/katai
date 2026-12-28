@@ -214,4 +214,5 @@ katai does not show a session's conversation. It does not run a coding
 agent: the owner starts each session. It has no board, and its web view shows
 only katai's units, which sessions post into. It does not take the place of a
 tracker or of a code host. It reads the state of a pull request, on GitHub by
-itself where the command `gh` is installed, and elsewhere through the session.
+itself where the command `gh` is installed and logged in, and otherwise through
+the session.
