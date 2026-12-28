@@ -683,8 +683,8 @@ proptest! {
             let e = RecordedEvent { at, meta, ..e };
             let after = WorkUnitLog::apply(Some(unit.clone()), &e).expect("no event ends the unit");
             runs.extend(RunId::started_by(&e));
-            // Only a step of a run that has started changes the work items
-            // and the statuses, and only by what it carries.
+            // Only a step of a run that has started changes the list of the work
+            // items and the statuses, and only by what it carries.
             let step = match &e.event {
                 Event::StepInvoked(s) if runs.contains(&s.run) => Some(s),
                 _ => None,
