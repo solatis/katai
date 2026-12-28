@@ -142,11 +142,13 @@ names in record
   so a command whose answer was lost can be run again. The owner kept that
   call, because the stages are to stay somewhat dynamic (owner,
   2026-12-20).
-  1. The call is a command from the step to itself that the step printed and
-     that the run no longer offers, as the way back to a step that asked for a
-     setting which is recorded by now. It prints the step's own text and writes
-     the event of the step, because that text was never printed before. The text
-     comes from what this call read of the repository. This case comes first,
+  1. The call is a command that the step printed to lead back to itself, and the
+     run no longer offers that command. A step that asks for a missing setting
+     prints one, and the run no longer offers it once the setting is recorded.
+     The call prints the step's own text and writes the event of the step,
+     because that text was never printed before. The text comes from what this
+     call read of the repository or, where it read nothing, from the latest
+     state that the run recorded. This case comes first,
      because a session that asked for a setting twice calls the step with the
      call that led there, and it still has to get the step's own text.
   2. The call equals the last one, which led to the step. It is a repeat. This
@@ -433,7 +435,9 @@ names in record
   repository state would be lost.
 - A type of the repository state per stage, which this record held. Rejected by
   the owner (2026-12-28): the build and the merge read the same pull requests,
-  and only the stage itself could read what the log holds.
+  and only the stage itself could read what the log holds. With one form, the
+  log is checked as every other event is, and code that all stages share can
+  read it, such as the code that finds the stage that a unit waits for.
 - A repeat for the call back to a step that asked for a missing setting, once
   the setting is recorded, which this record held. Rejected by the session that
   planned the repository state: the text would come from an old read, or from a
@@ -534,9 +538,10 @@ names in record
   before it.
 - Where a command cannot read the checks, it asks the session for them, and the
   workflow does not guess a stage.
-- A session gets no new look at a pull request by the call that it ran last. A
-  stage that waits for a check needs a command that differs from the last one,
-  or it sends the session through `start`.
+- A session that runs its last call again does not learn whether a pull request
+  changed, because a repeat prints from the recorded state. A stage that waits
+  for a check needs a command that differs from the last one, or it sends the
+  session through `start`.
 - A step that reads nothing can show a repository state that is hours old. A
   step that judges a pull request therefore has to be among the steps at which
   its stage reads again.
