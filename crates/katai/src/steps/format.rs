@@ -70,7 +70,7 @@ struct EarlierHolderTemplate<'a> {
     working_folder: &'a str,
 }
 
-/// Returns the notice on `h`. A value that the log does not hold reads
+/// Returns the notice on `h`. A value that `h` does not have reads
 /// `not recorded`.
 fn format_earlier_holder(h: &LastHolder) -> String {
     const NOT_RECORDED: &str = "not recorded";
@@ -91,9 +91,10 @@ fn format_earlier_holder(h: &LastHolder) -> String {
 pub struct StepPreamble<'a> {
     pub frame: FrameValues<'a>,
     /// The session that held the unit before this `start` took it, where that was
-    /// another one. A repeated call has `None`, because the session of the call
-    /// holds the unit by then. So where the answer of the `start` was lost, or a
-    /// crash cut the `start` short after it took the unit, the notice is lost.
+    /// another one. A `start` that its session repeats has `None`, because that
+    /// session holds the unit by then. So where the answer of the `start` was
+    /// lost, or a crash cut the `start` short after it took the unit, the notice
+    /// is lost. A call of a step has `None` too, because it takes no unit.
     pub earlier_holder: Option<&'a LastHolder>,
 }
 
