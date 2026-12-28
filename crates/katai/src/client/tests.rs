@@ -851,8 +851,9 @@ fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
     let before = recorded_files(f.data_folder());
 
     // Without its settings the start leads to the stage `setup` of the tests,
-    // `PlainStage`, whose first step is the one that the default branch names.
-    // The list of its steps lacks `unlisted`, which is a defect.
+    // `PlainStage`. Where the default branch is named `unlisted`, that stage
+    // starts at its step of this name, which its list of steps lacks. That is a
+    // defect.
     let defective = StepRequest {
         repo_state: Some(build_repository_state("unlisted")),
         settings: Vec::new(),
