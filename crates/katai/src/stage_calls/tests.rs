@@ -827,7 +827,13 @@ proptest! {
         starts in prop::collection::vec(drawn_start(), 1..=8),
     ) {
         // The test makes the drawn starts one after the other, and holds the
-        // units after each start against the units before it.
+        // units after each start against the units before it. A round first makes
+        // what is drawn before the start: a unit without a run, a step, and a
+        // new text of an artifact. It then makes the start, and checks its text,
+        // the unit that it takes and the units that the session leaves. It ends
+        // with the start once more. `histories` gets each call before the check
+        // that needs it there. The text of the start names the holder from before
+        // it, so it is checked before the start goes in.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
