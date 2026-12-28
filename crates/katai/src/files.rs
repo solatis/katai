@@ -456,6 +456,18 @@ impl fmt::Display for WorkUnitKey {
 const REPOSITORIES_FOLDER: &str = "repos";
 /// The name of the folder of a repository's units, in the repository's folder.
 const WORK_UNITS_FOLDER: &str = "work_units";
+/// The name of the file with the local note, in the repository's folder.
+const LOCAL_NOTE_FILE: &str = "note.md";
+
+/// Returns the path of the local note of the repository whose folder is named
+/// `repository_folder_name`, as `repos/feed-518cce/note.md`. The note says how
+/// work goes in the repository, and the file may not exist.
+pub fn local_note_path(data_folder: &Path, repository_folder_name: &str) -> PathBuf {
+    data_folder
+        .join(REPOSITORIES_FOLDER)
+        .join(repository_folder_name)
+        .join(LOCAL_NOTE_FILE)
+}
 
 /// Returns the folder that holds the units of the repository whose
 /// folder is named `repository_folder_name`, as

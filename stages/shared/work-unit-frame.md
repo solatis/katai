@@ -10,3 +10,6 @@ commands do, because katai never guesses the unit.
   branch, one pull request and one plan.
 - A ticket is an entry in the repository's tracker, such as a GitHub issue. A
   work item has one ticket, or none where the repository uses no tracker.
+
+The artifacts of the unit lie in `{{ artifacts_folder }}`. They are the files
+that the stages write, such as `brief.md` and the plan of each work item.

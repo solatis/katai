@@ -12,9 +12,21 @@ use super::{
     render_text, target_name,
 };
 
-/// The values of the part of the frame that every stage shares, which the
-/// caller read for the run. The type is the template of that part.
-#[derive(Clone, Copy, Template)]
+/// The part of the frame on the unit, the numbered container of the work that
+/// a run is for. A run without a unit leaves the part out. It is a template
+/// of its own, because a template holds no condition.
+#[derive(Clone, Template)]
+#[template(path = "shared/work-unit-frame.md")]
+pub struct WorkUnitFrameTemplate {
+    pub work_unit_number: u32,
+    /// The path of the folder with the unit's artifacts, the files that the
+    /// stages write for the unit.
+    pub artifacts_folder: String,
+}
+
+/// The values of the frame, which the caller read for the run. The type is the
+/// template of the part that every stage shares.
+#[derive(Clone, Template)]
 #[template(path = "shared/frame.md")]
 pub struct FrameValues<'a> {
     /// The path of the checkout's folder.
@@ -25,29 +37,18 @@ pub struct FrameValues<'a> {
     /// `repository_folder_name` of a `WorkUnitKey` holds another name, that of
     /// the repository's folder in the data folder, such as `feed-518cce`.
     pub repository_display_name: &'a str,
-}
-
-/// The part of the frame on the unit, the numbered container of the work that
-/// a run is for. A run without a unit leaves the part out. It is a template
-/// of its own, because a template holds no condition.
-#[derive(Template)]
-#[template(path = "shared/work-unit-frame.md")]
-struct WorkUnitFrameTemplate {
-    work_unit_number: u32,
+    /// The path of the local note of the repository, which may not exist.
+    pub local_note_path: String,
+    /// The part on the unit, or `None` for a run without a unit.
+    pub work_unit: Option<WorkUnitFrameTemplate>,
 }
 
 /// Returns the parts of the frame of a run of `S`, in the order in which a
 /// session reads them: the shared part, the part on the unit where the run
 /// has one, and the stage's own.
-fn format_frame<S: StageDefinition>(v: &FrameValues, work_unit_number: Option<u32>) -> Vec<String> {
-    let shared = render_text(v);
-    let unit = work_unit_number.map(|n| {
-        render_text(&WorkUnitFrameTemplate {
-            work_unit_number: n,
-        })
-    });
-    std::iter::once(shared)
-        .chain(unit)
+fn format_frame<S: StageDefinition>(v: &FrameValues) -> Vec<String> {
+    std::iter::once(render_text(v))
+        .chain(v.work_unit.as_ref().map(render_text))
         .chain(std::iter::once(S::frame()))
         .collect()
 }
@@ -192,7 +193,7 @@ pub fn format_step<S: StageDefinition>(
     work_unit_number: Option<u32>,
     frame: Option<&FrameValues>,
 ) -> String {
-    let frame_parts = frame.map_or_else(Vec::new, |v| format_frame::<S>(v, work_unit_number));
+    let frame_parts = frame.map_or_else(Vec::new, format_frame::<S>);
     let title = format!("# {}: {}", S::NAME, content.title);
     join_parts(
         frame_parts

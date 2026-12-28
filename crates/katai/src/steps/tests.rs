@@ -9,7 +9,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use clap::Parser as _;
 use proptest::prelude::*;
 
-use super::format::{FrameValues, format_call_error, format_refusal, format_step};
+use super::format::{
+    FrameValues, WorkUnitFrameTemplate, format_call_error, format_refusal, format_step,
+};
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, LAST_SHOWN, ListTemplate, NoWorkItemTemplate,
     PlainStage, PreviewTemplate, ReplyTemplate, ReportTemplate, SELECTION, START_AT, ShowTemplate,
@@ -1249,6 +1251,8 @@ proptest! {
         // No text of the stages has a word of this form.
         checkout in "/zq[0-9]{6}",
         repository_display_name in "zq[0-9]{6}/zq[0-9]{6}",
+        local_note_path in "/zq[0-9]{6}/note.md",
+        artifacts_folder in "/zq[0-9]{6}/artifacts",
     ) {
         let state = state_at("a", "", "");
         // With the capability, `Handover` has two texts of its own.
@@ -1267,6 +1271,11 @@ proptest! {
         let frame = FrameValues {
             checkout: &checkout,
             repository_display_name: &repository_display_name,
+            local_note_path: local_note_path.clone(),
+            work_unit: work_unit_number.map(|n| WorkUnitFrameTemplate {
+                work_unit_number: n,
+                artifacts_folder: artifacts_folder.clone(),
+            }),
         };
         let framed = format_step(&content, work_unit_number, Some(&frame));
         let bare = format_step(&content, work_unit_number, None);
@@ -1275,14 +1284,18 @@ proptest! {
         let mut parts = vec![
             format!("`{checkout}`"),
             format!("`{repository_display_name}`"),
+            format!("`{local_note_path}`"),
         ];
         // The part on the unit names the number twice: in the sentence that says
-        // which unit the run works on, and in the option to pass.
-        parts.extend(
-            work_unit_number
-                .into_iter()
-                .flat_map(|n| [n.to_string(), format!("`--work-unit {n}`")]),
-        );
+        // which unit the run works on, and in the option to pass. The folder of
+        // the artifacts comes after both.
+        parts.extend(work_unit_number.into_iter().flat_map(|n| {
+            [
+                n.to_string(),
+                format!("`--work-unit {n}`"),
+                format!("`{artifacts_folder}`"),
+            ]
+        }));
         parts.extend([TestStage::frame(), title.clone()]);
         parts.extend(content.texts.iter().cloned());
         prop_assert_eq!(first_out_of_order(&framed, &parts), None, "{}", framed);

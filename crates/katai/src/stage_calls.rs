@@ -16,6 +16,7 @@
 //! far as the read model lacks that.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -32,13 +33,16 @@ use crate::event_store::messages::{
     AppendError, FindWorkUnitError, Stopped, await_task, run_blocking,
 };
 use crate::files::{
-    MainCheckoutPath, ResolvedPath, WorkUnitKey, repository_folder_name, work_unit_folder,
+    MainCheckoutPath, ResolvedPath, WorkUnitKey, artifacts_folder, local_note_path,
+    repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};
 use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::repository_state::RepositoryState;
 use crate::stage_settings::LayeredSettings;
-use crate::steps::format::{FrameValues, format_call_error, format_refusal, format_step};
+use crate::steps::format::{
+    FrameValues, WorkUnitFrameTemplate, format_call_error, format_refusal, format_step,
+};
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
     NextCommand, NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
@@ -357,11 +361,21 @@ fn origin_of(c: &StageCall) -> EventOrigin {
     }
 }
 
-/// Returns the values of the frame for the session of the call `c`.
-fn frame_values(c: &StageCall) -> FrameValues<'_> {
+/// Returns the values of the frame for the session of the call `c`, whose run is
+/// in the unit `u`.
+fn frame_values<'a>(data_folder: &Path, c: &'a StageCall, u: &WorkUnitKey) -> FrameValues<'a> {
     FrameValues {
         checkout: c.checkout.as_str(),
         repository_display_name: &c.repository_display_name,
+        local_note_path: local_note_path(data_folder, &u.repository_folder_name)
+            .display()
+            .to_string(),
+        work_unit: Some(WorkUnitFrameTemplate {
+            work_unit_number: u.number,
+            artifacts_folder: artifacts_folder(&work_unit_folder(data_folder, u))
+                .display()
+                .to_string(),
+        }),
     }
 }
 
@@ -688,7 +702,8 @@ async fn record_first_step<T: StageDefinition>(
         .await
         .map_err(StageCallError::Append)?;
     finish_work_unit_if_work_done(store, u, content, &o).await?;
-    Ok(format_step(content, Some(u.number), Some(&frame_values(c))))
+    let frame = frame_values(store.data_folder(), c, u);
+    Ok(format_step(content, Some(u.number), Some(&frame)))
 }
 
 /// Serves the start `c` and returns what `call_stage` returns. The caller holds
@@ -1032,7 +1047,7 @@ async fn serve_step_call<S: StageDefinition>(
 
     // 4. finish the unit where its work is done
     finish_work_unit_if_work_done(store, &u, &content, &origin_of(&c)).await?;
-    let frame = with_frame.then(|| frame_values(&c));
+    let frame = with_frame.then(|| frame_values(store.data_folder(), &c, &u));
     Ok(format_step(&content, Some(u.number), frame.as_ref()))
 }
 

@@ -24,6 +24,11 @@ that katai filled in, so `--selection '<first|second>'` stays as it is.
 The checkout is `{{ checkout }}`. The repository is
 `{{ repository_display_name }}`.
 
+The local note of the repository is `{{ local_note_path }}`. It holds what a
+person or an earlier session wrote down on how work goes in this repository.
+Read it before the first step. Where there is no such file, nobody has written
+one yet.
+
 ## The owner
 
 The owner is the person who started this work, in this session or in the

@@ -19,7 +19,7 @@ use crate::repository_state::{
 };
 use crate::slug::Slug;
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, LayeredSettings, SettingScope};
-use crate::steps::format::format_unreadable_run;
+use crate::steps::format::{WorkUnitFrameTemplate, format_unreadable_run};
 use crate::steps::test_stage::{NoWorkItemTemplate, PlainStage, PlainStep, TestStage, TestStep};
 use crate::steps::tests::{milestone_order_given, next_section, read_command};
 use crate::steps::{
@@ -188,12 +188,13 @@ impl Sent {
 }
 
 /// Returns the text that a start of the stage `S` prints for its step `s` in the
-/// unit `number`. `stage` is the same stage as a drawn value, and `sent` is what
-/// the start sends.
+/// unit `u` of the data folder `data`. `stage` is the same stage as a drawn
+/// value, and `sent` is what the start sends.
 fn printed_step<S: StageDefinition>(
+    data: &Path,
     stage: DrawnStage,
     s: S::Step,
-    number: u32,
+    u: &WorkUnitKey,
     sent: Sent,
 ) -> String {
     // The context has no unit, because the text of a first step shows none. It
@@ -207,11 +208,20 @@ fn printed_step<S: StageDefinition>(
         work_unit: None,
         deferred_start: None,
     };
+    let repository = data.join("repos").join(&u.repository_folder_name);
+    let unit = repository
+        .join("work_units")
+        .join(format!("{:04}", u.number));
     let frame = FrameValues {
         checkout: CHECKOUT,
         repository_display_name: REPOSITORY_DISPLAY_NAME,
+        local_note_path: repository.join("note.md").display().to_string(),
+        work_unit: Some(WorkUnitFrameTemplate {
+            work_unit_number: u.number,
+            artifacts_folder: unit.join("artifacts").display().to_string(),
+        }),
     };
-    format_step(&step_content::<S>(s, &cx), Some(number), Some(&frame))
+    format_step(&step_content::<S>(s, &cx), Some(u.number), Some(&frame))
 }
 
 /// Which stage a drawn start is of.
@@ -238,14 +248,14 @@ impl DrawnStage {
         }
     }
 
-    /// Returns the text that a start of the stage prints in the unit `number`,
-    /// where the start sends `sent`.
-    fn printed(self, number: u32, sent: Sent) -> String {
+    /// Returns the text that a start of the stage prints in the unit `u` of the
+    /// data folder `data`, where the start sends `sent`.
+    fn printed(self, data: &Path, u: &WorkUnitKey, sent: Sent) -> String {
         let only = PlainStep::Only;
         match self {
-            Self::Test => printed_step::<TestStage>(self, TestStep::List, number, sent),
-            Self::Later => printed_step::<Later>(self, only, number, sent),
-            Self::Setup => printed_step::<Setup>(self, only, number, sent),
+            Self::Test => printed_step::<TestStage>(data, self, TestStep::List, u, sent),
+            Self::Later => printed_step::<Later>(data, self, only, u, sent),
+            Self::Setup => printed_step::<Setup>(data, self, only, u, sent),
         }
     }
 
@@ -721,7 +731,7 @@ proptest! {
                 let highest = of_repository.iter().map(|u| u.number).max().unwrap_or(0);
                 key_of(s.repository, highest + 1)
             });
-            prop_assert_eq!(answer.unwrap(), s.stage.printed(u.number, s.sent));
+            prop_assert_eq!(answer.unwrap(), s.stage.printed(data, &u, s.sent));
             check_origin(&log_lines(data, &u)[lines_before..], s.session)?;
             if named.is_none() {
                 keys.push(u.clone());
@@ -1215,7 +1225,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         &store,
         a_step_call("s10", Some(10), "list", WORK_ITEM_A_OPTIONS),
     ));
-    let expected = DrawnStage::Test.printed(10, Sent::Least);
+    let expected = DrawnStage::Test.printed(data, &key_of("feed", 10), Sent::Least);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
     assert_eq!(files_below(data), before, "a repeat in a finished unit");
 
@@ -1853,12 +1863,12 @@ fn a_setup_call(target: &str) -> StageCall {
 }
 
 /// Returns the text that a start of the test stage prints which leads to `setup`
-/// in unit 1. The text ends with the command that starts the test stage again
-/// once the settings are recorded. `selection` is the option `--selection` in
-/// that command, as a shell takes it. The command has the options in the order of
-/// their names.
-fn printed_setup(selection: &str) -> String {
-    let step = DrawnStage::Setup.printed(1, Sent::Least);
+/// in unit 1 of the data folder `data`. The text ends with the command that
+/// starts the test stage again once the settings are recorded. `selection` is the
+/// option `--selection` in that command, as a shell takes it. The command has the
+/// options in the order of their names.
+fn printed_setup(data: &Path, selection: &str) -> String {
+    let step = DrawnStage::Setup.printed(data, &key_of("feed", 1), Sent::Least);
     format!(
         "{step}\n## Next\n\n- the settings are recorded: `katai step test start --work-unit 1{selection} --work-items a`\n"
     )
@@ -1963,7 +1973,7 @@ proptest! {
             let order = if has_order { milestone_order_given() } else { LayeredSettings::default() };
             settings_with(has_base_branch, has_judge_model).merge(order)
         };
-        let printed_first_step = DrawnStage::Test.printed(1, Sent::Least);
+        let printed_first_step = DrawnStage::Test.printed(data, &key_of("feed", 1), Sent::Least);
 
         // The stage is started. With every setting that is asked at `setup`, it
         // goes on with its own run alone.
@@ -1981,7 +1991,7 @@ proptest! {
         // Else it leads to `setup`. A second start does so too, and ends the run
         // of `setup` that the first one began. It brings the properties of both
         // stages, as a command reads them.
-        prop_assert_eq!(&text, &printed_setup(first.1));
+        prop_assert_eq!(&text, &printed_setup(data, first.1));
         if let Some((selection, shown)) = second {
             let start = StageCall {
                 repo_state: Some(RepositoryState {
@@ -1991,7 +2001,7 @@ proptest! {
                 ..a_test_start(Some(1), settings(), selection)
             };
             text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
-            prop_assert_eq!(&text, &printed_setup(shown));
+            prop_assert_eq!(&text, &printed_setup(data, shown));
         }
 
         // The log has the one run of the test stage first. The starts recorded no
@@ -2119,7 +2129,9 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     let rt = Runtime::new().unwrap();
     let units = [key_of("feed", 1), key_of("feed", 2)];
     let start_in_second = |store: &Arc<EventStore>| {
-        let text = rt.block_on(s.call(store));
+        // Each run has a data folder of its own, and the frame names it.
+        let folder = store.data_folder().display().to_string();
+        let text = rt.block_on(s.call(store)).replace(&folder, "<data>");
         (text, units.each_ref().map(|u| outcome_of(store, &rt, u)))
     };
 
@@ -2236,6 +2248,7 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
 
     // Eight tasks start one stage in the unit at one moment, each with a session
     // of its own.
+    let printed = DrawnStage::Later.printed(data, &u, Sent::Least);
     rt.block_on(async {
         let mut set = JoinSet::new();
         for i in 0..8 {
@@ -2247,7 +2260,7 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
             });
         }
         for answer in set.join_all().await {
-            assert_eq!(answer.unwrap(), DrawnStage::Later.printed(1, Sent::Least));
+            assert_eq!(answer.unwrap(), printed);
         }
     });
     // The log then holds one run and eight steps.
