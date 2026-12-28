@@ -365,12 +365,13 @@ pub struct PullRequestLookupInput<'a> {
 
 /// Reads `properties` of the repository around `checkout`. Returns `None` where
 /// `properties` is empty.
-/// `lookup` is `None` for a call that names no unit, which has no pull request
-/// yet. `find_gh` searches for `gh`, as `Gh::find` does. `read_at` is the time
-/// that the state gives for the read.
-/// Fails with each pull request that nobody could read, because the session has
-/// to be asked for those. A default branch that cannot be read is no failure
-/// here, and the state says why it could not.
+/// `lookup` is `None` where the call names no unit, because there is no pull
+/// request yet then. `find_gh` searches for `gh`, as `Gh::find` does. `read_at`
+/// is the time that the state gives for the read.
+/// Fails with each pull request that katai could not read in full and that no
+/// answer in `lookup` settles, because the session has to be asked for those. A
+/// default branch that cannot be read is no failure here, and the state says why
+/// it could not.
 pub fn read_repository_state(
     git: &Git,
     find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
