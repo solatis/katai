@@ -305,8 +305,9 @@ step also finishes the unit and ends its runs.
    unfinished runs of its other stages ended; the session took the unit; and a
    run of the stage began. A `start` that leads to `setup` then always begins a
    new run of `setup`, and its step is the first one of that run. Then the
-   server appends one event of the step to the log of the run's unit. It names these versions,
-   with the call as the command sent it, so without an option `--pull-request`, the values that the run keeps after the step,
+   server appends one event of the step to the log of the run's unit. It names these versions.
+   It also holds the call as the command sent it, which has no option
+   `--pull-request`. It holds the values that the run keeps after the step,
    the values that held for that call only, the repository state where the
    call has one, each status that the step earned and, where the step
    changed anything about them, all work items of the unit. The server applies
