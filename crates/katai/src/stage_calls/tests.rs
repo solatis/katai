@@ -43,7 +43,7 @@ type Later = PlainStage<false>;
 
 /// The options of a `start` of the test stage that gives the run the one work
 /// item `a`. The test stage refuses a `start` without a work item.
-pub(crate) const WORK_ITEM_A: &[(&str, &str)] = &[("work-items", "a")];
+pub(crate) const WORK_ITEM_A_OPTIONS: &[(&str, &str)] = &[("work-items", "a")];
 
 fn owned_options(options: &[(&str, &str)]) -> Vec<(String, String)> {
     options
@@ -180,7 +180,7 @@ impl Sent {
     fn run_values(self, s: DrawnStage) -> BTreeMap<String, String> {
         // Only the test stage takes options at `start`.
         let options: &[_] = match (s, self) {
-            (DrawnStage::Test, Self::Least) => WORK_ITEM_A,
+            (DrawnStage::Test, Self::Least) => WORK_ITEM_A_OPTIONS,
             (DrawnStage::Test, Self::More) => &[("work-items", "a"), ("selection", "a and b")],
             (DrawnStage::Later | DrawnStage::Setup, _) => &[],
         };
@@ -1065,7 +1065,10 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
         assert!(text.contains(&source.to_string()), "{name}: {text}");
         assert!(text.contains(&start), "{name}: {text}");
 
-        for (target, options) in [("start", WORK_ITEM_A), ("ask", &[("work-item", "a")])] {
+        for (target, options) in [
+            ("start", WORK_ITEM_A_OPTIONS),
+            ("ask", &[("work-item", "a")]),
+        ] {
             let c = a_step_call(session, Some(number), target, options);
             let answer = rt.block_on(call_stage::<TestStage>(store, c));
             assert!(answer.is_ok(), "{name}, {target}: {answer:?}");
@@ -1119,7 +1122,10 @@ fn refused_starts() -> Vec<RefusedCall> {
         ),
         (
             "a unit that the stage refuses, with a check that did not pass",
-            a_start("feed", "y", Some(3), &[]),
+            StageCall {
+                repo_state: Some(state_with_checks_of_a(ChecksState::Failed)),
+                ..a_start("feed", "y", Some(3), &[])
+            },
             refused_waiting_for(WorkflowStage::Build),
         ),
         (
@@ -1132,7 +1138,7 @@ fn refused_starts() -> Vec<RefusedCall> {
         ),
         (
             "a finished unit",
-            a_start("feed", "x", Some(2), WORK_ITEM_A),
+            a_start("feed", "x", Some(2), WORK_ITEM_A_OPTIONS),
             refused_in_finished(2),
         ),
         (
@@ -1146,7 +1152,7 @@ fn refused_starts() -> Vec<RefusedCall> {
             StageCall {
                 settings: settings_with(false, true),
                 repo_state: Some(state_with_default_branch("not-built")),
-                ..a_start("feed", "x", Some(1), WORK_ITEM_A)
+                ..a_start("feed", "x", Some(1), WORK_ITEM_A_OPTIONS)
             },
             format!("{not_built}\n"),
         ),
@@ -1203,7 +1209,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // options. Only the second `start` gave the work item alone.
     let answer = rt.block_on(call_stage::<TestStage>(
         &store,
-        a_step_call("s10", Some(10), "list", WORK_ITEM_A),
+        a_step_call("s10", Some(10), "list", WORK_ITEM_A_OPTIONS),
     ));
     let expected = DrawnStage::Test.printed(10, Sent::Least);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
@@ -1230,7 +1236,10 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         fs::create_dir_all(&artifacts).unwrap();
         fs::write(artifacts.join("a:b.md"), "text").unwrap();
         let before = files_below(data);
-        for (target, options) in [("start", WORK_ITEM_A), ("ask", &[("work-item", "a")])] {
+        for (target, options) in [
+            ("start", WORK_ITEM_A_OPTIONS),
+            ("ask", &[("work-item", "a")]),
+        ] {
             let c = a_step_call("y", Some(1), target, options);
             let answer = rt.block_on(call_stage::<TestStage>(&store, c));
             assert!(
@@ -1752,7 +1761,7 @@ proptest! {
         // event leaves it out.
         let mut call = RecordedCall {
             target: "start".to_owned(),
-            options: owned_options(WORK_ITEM_A).into_iter().collect(),
+            options: owned_options(WORK_ITEM_A_OPTIONS).into_iter().collect(),
         };
         let with_branch = at_start.clone().map(|s| RepositoryState {
             default_branch: state_with_default_branch("main").default_branch,
@@ -1813,7 +1822,11 @@ fn a_test_start(
     selection: Option<&str>,
 ) -> StageCall {
     let selection = selection.map(|s| ("selection", s));
-    let options: Vec<_> = WORK_ITEM_A.iter().copied().chain(selection).collect();
+    let options: Vec<_> = WORK_ITEM_A_OPTIONS
+        .iter()
+        .copied()
+        .chain(selection)
+        .collect();
     StageCall {
         settings,
         ..a_start("feed", "x", number, &options)

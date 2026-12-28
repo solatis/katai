@@ -872,17 +872,17 @@ fn find_run<S: StageDefinition>(
 
 /// Returns the repository state for the step that the call `c` leads to in the run
 /// `r`: what the call read, or else the latest that the run recorded.
-fn repo_state_for_step<'a>(c: &'a StageCall, r: &'a Run) -> Option<&'a RepositoryState> {
+fn select_repo_state<'a>(c: &'a StageCall, r: &'a Run) -> Option<&'a RepositoryState> {
     c.repo_state.as_ref().or(r.repo_state.as_ref())
 }
 
 /// Holds the call `c` of a step against `current`, the step that its run in the
 /// unit `unit` is at. `t` is the target that the call names, or why it names
-/// none. `repo_state` is what `repo_state_for_step` returns. Fails with `Refused` where the call is wrong or the run does not offer
-/// it, with the commands of the run in the text. Fails with `Refused` too where
-/// the step that it names is not built. The text then has the commands of the run
-/// only where the run is at that step, because from any other step they would
-/// lead to it again.
+/// none. `repo_state` is what `select_repo_state` returns. Fails with `Refused`
+/// where the call is wrong or the run does not offer it, with the commands of the
+/// run in the text. Fails with `Refused` too where the step that it names is not
+/// built. The text then has the commands of the run only where the run is at that
+/// step, because from any other step they would lead to it again.
 fn answer_step_call<S: StageDefinition>(
     current: &RecordedStep<'_, S>,
     c: &StageCall,
@@ -984,7 +984,7 @@ async fn serve_step_call<S: StageDefinition>(
     let (run, recorded) = find_run::<S>(&unit, u.number)?;
 
     // 2. read the step back and ask for the answer
-    let repo = repo_state_for_step(&c, run);
+    let repo = select_repo_state(&c, run);
     let answered = read_current_step(recorded, run.repo_state.as_ref(), &c, &unit)
         .map_err(|source| StageCallError::UnreadableRun {
             stage: S::NAME,

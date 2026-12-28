@@ -311,7 +311,7 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
 }
 
 #[test]
-fn the_parts_are_read_from_a_real_repository_and_a_failed_read_keeps_its_reason() {
+fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_keeps_its_reason() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let origin = tmp.path().join("origin");
