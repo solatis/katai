@@ -782,6 +782,9 @@ fn load_work_unit(
     (mut l, mut r): (LoadedLogs, StartReport),
     u: WorkUnitKey,
 ) -> Result<(LoadedLogs, StartReport), ReadModelError> {
+    // We read the whole log before we open it for writes, and report what is
+    // missing or broken.
+    //
     // 1. We look whether the log is there. A folder without one is
     //    reported.
     // 2. We read the log from its first line, look whether each file that
@@ -804,7 +807,7 @@ fn load_work_unit(
         return Ok((l, r));
     }
 
-    // 2. read the log, look for its files and catch the cursor up
+    // 2. read the log and find its missing files
     let unread = LogCursor::new(path.clone(), WorkUnitLog(u.clone()));
     let (lines, missing) = match read_events_and_find_missing_files(&unread) {
         Ok(found) => found,
@@ -871,6 +874,9 @@ fn load_work_unit(
 /// names a version of its kind that only a newer katai knows, and with
 /// `File` where the units cannot be listed.
 pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), ReadModelError> {
+    // We load the root log first and then the log of each unit. Each log is read
+    // to its end before it is opened for writes.
+    //
     // 1. We catch the root log's cursor up. A line that cannot be read there
     //    ends the call, as ADR-5 rules for that log. A root log that is not
     //    there reads as one without lines, so the read can come before its
