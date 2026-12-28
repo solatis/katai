@@ -166,9 +166,9 @@ that repository's instruction file.
   `cargo test` needs `gh` with a login for github.com and a network, because
   a test reads pull requests of katai's own repository (owner, 2026-12-28).
   That test departs from rule 15 of `tests.md` of the standards, by which a
-  test creates the data that it reads. It reads pull requests that are closed
-  or merged and that it did not create, because one that it creates would
-  write to a real repository in each run. No other test may do so
+  test creates the data that it reads. It would otherwise have to open and
+  merge a pull request in a real repository in each run, so it reads closed
+  and merged ones that exist. A test of anything else creates its data
   ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)).
 
 - `cargo build --workspace --locked` builds every crate, and
