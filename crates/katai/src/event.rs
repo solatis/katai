@@ -28,7 +28,10 @@ pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
 pub use run::{DeferredStart, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked};
-pub use work_item::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
+pub use work_item::{
+    BriefStatus, LessonsStatus, WorkItem, WorkItemActivity, WorkItemActivityRecorded,
+    WorkItemStatus, WorkItems,
+};
 pub use work_unit::{
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,
     WorkUnitStarted,
@@ -536,6 +539,7 @@ pub enum Event {
     RunStarted(RunStarted),
     StepInvoked(StepInvoked),
     RunEnded(RunEnded),
+    WorkItemActivityRecorded(WorkItemActivityRecorded),
 }
 
 /// The version that every kind starts at.
@@ -736,6 +740,7 @@ impl Event {
             RunStarted::NAME => read_kind::<RunStarted>(which, v, data),
             StepInvoked::NAME => read_kind::<StepInvoked>(which, v, data),
             RunEnded::NAME => read_kind::<RunEnded>(which, v, data),
+            WorkItemActivityRecorded::NAME => read_kind::<WorkItemActivityRecorded>(which, v, data),
             // A name outside the list fails, also the name of a kind that a
             // newer katai wrote.
             _ => Err(LineError::UnknownKind {
@@ -853,6 +858,7 @@ impl RecordedEvent {
             Event::RunStarted(k) => line_of(self, k),
             Event::StepInvoked(k) => line_of(self, k),
             Event::RunEnded(k) => line_of(self, k),
+            Event::WorkItemActivityRecorded(k) => line_of(self, k),
         }
     }
 

@@ -63,6 +63,7 @@ fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemState {
         slug,
         ticket: None,
         statuses: timed(statuses),
+        latest_activity: None,
     }
 }
 

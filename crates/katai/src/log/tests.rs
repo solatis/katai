@@ -639,6 +639,9 @@ proptest! {
                 Event::RunStarted(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::StepInvoked(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::RunEnded(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::WorkItemActivityRecorded(k) => {
+                    append_and_check(work_unit, k, &u, i, origin, files)
+                }
             };
             let (log, r, brought) = appended?;
             work_unit = log;

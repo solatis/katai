@@ -27,8 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::{
     AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId, LessonsStatus,
-    LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemStatus,
-    WorkItems, WorkUnitLog, artifact_manifest_of,
+    LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemActivity,
+    WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
 };
 use crate::files::{
     FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
@@ -109,6 +109,10 @@ pub struct WorkItemState {
     /// leaves the work item out of its list drops it from the read model, and
     /// it has no earlier status where a later event lists it again.
     pub statuses: Vec<TimedStatus<WorkItemStatus>>,
+    /// The latest thing that happened to it outside a step, or `None` where no
+    /// event said so. It stays where an event lists the work item again, and
+    /// goes where one leaves the work item out.
+    pub latest_activity: Option<WorkItemActivity>,
 }
 
 /// Where a unit stands as a whole.
@@ -254,17 +258,15 @@ fn work_item_states(
         .as_slice()
         .iter()
         .map(|i| {
+            // The search goes by the slug, so a work item keeps its statuses
+            // and its latest activity where it only moved in the order or got
+            // its ticket.
+            let before = earlier.iter().find(|w| w.slug == i.slug);
             // A work item that `latest` lists without a status has none,
             // also where `earlier` gave it one, because the latest list
             // counts.
             let statuses = i.status.map_or_else(Vec::new, |s| {
-                // The search goes by the slug, so a work item keeps its
-                // statuses where it only moved in the order or got its
-                // ticket.
-                let mut statuses = earlier
-                    .iter()
-                    .find(|w| w.slug == i.slug)
-                    .map_or_else(Vec::new, |w| w.statuses.clone());
+                let mut statuses = before.map_or_else(Vec::new, |w| w.statuses.clone());
                 add_status(&mut statuses, s, at);
                 statuses
             });
@@ -272,6 +274,7 @@ fn work_item_states(
                 slug: i.slug.clone(),
                 ticket: i.ticket.clone(),
                 statuses,
+                latest_activity: before.and_then(|w| w.latest_activity.clone()),
             }
         })
         .collect()
@@ -378,7 +381,8 @@ impl Folds for RootLog {
             | Event::WorkUnitFinished(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
-            | Event::RunEnded(_) => {}
+            | Event::RunEnded(_)
+            | Event::WorkItemActivityRecorded(_) => {}
         }
         s
     }
@@ -487,6 +491,15 @@ impl Folds for WorkUnitLog {
             Event::RunEnded(n) => {
                 if let Some(r) = s.as_mut().and_then(|u| run_mut(u, n.run)) {
                     r.ended = true;
+                }
+            }
+            // An event for a work item that the unit does not have changes
+            // nothing, as at `StepInvoked` for an unknown run.
+            Event::WorkItemActivityRecorded(a) => {
+                if let Some(u) = &mut s
+                    && let Some(w) = u.work_items.iter_mut().find(|w| w.slug == a.work_item)
+                {
+                    w.latest_activity = Some(a.activity.clone());
                 }
             }
             // An event of the root log's kind cannot come here, because the

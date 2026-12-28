@@ -2,7 +2,8 @@
 //! event of a step carries them. A step gives a status by being called, so
 //! the event of the step carries the status before the session does the work
 //! of that step. `doc/stages.md` says which step gives each status, and what
-//! the brief and the lessons of a unit are.
+//! the brief and the lessons of a unit are. The file also has the event that
+//! says what happened to a work item between two steps.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -11,6 +12,7 @@ use std::fmt;
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use super::{Event, EventKind, FIRST_VERSION, KindVersion, NoPreviousVersion, WorkUnitLog};
 use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
@@ -150,6 +152,165 @@ impl WorkItems {
     }
 }
 
+/// Why a text is no id of a commit.
+#[derive(Debug)]
+pub struct NotACommitId {
+    pub text: String,
+}
+
+impl fmt::Display for NotACommitId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is no id of a commit, which has 40 or 64 hex digits in lower case",
+            self.text
+        )
+    }
+}
+
+/// The id of a commit, as git prints it in full: 40 hex digits in lower case,
+/// or 64 in a repository that uses SHA-256.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct CommitId(String);
+
+impl TryFrom<String> for CommitId {
+    type Error = NotACommitId;
+
+    /// Refuses a text of another length or with another character, such as an
+    /// abbreviated id.
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        let is_hex = s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        if matches!(s.len(), 40 | 64) && is_hex {
+            Ok(Self(s))
+        } else {
+            Err(NotACommitId { text: s })
+        }
+    }
+}
+
+impl From<CommitId> for String {
+    fn from(c: CommitId) -> Self {
+        c.0
+    }
+}
+
+/// Counts of rows are refused, because `open` is more than `total`.
+#[derive(Debug)]
+pub struct MoreOpenRowsThanRows {
+    pub total: u32,
+    pub open: u32,
+}
+
+impl fmt::Display for MoreOpenRowsThanRows {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} rows of checks are open, and there are only {}",
+            self.open, self.total
+        )
+    }
+}
+
+/// The two counts as a line of the log holds them, before they are compared.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCheckRowCounts {
+    total: u32,
+    open: u32,
+}
+
+/// How many rows of checks a work item has, and how many of them are open. A
+/// row is one place that a check has to answer for. There are never more open
+/// rows than rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawCheckRowCounts", into = "RawCheckRowCounts")]
+pub struct CheckRowCounts {
+    total: u32,
+    open: u32,
+}
+
+impl TryFrom<RawCheckRowCounts> for CheckRowCounts {
+    type Error = MoreOpenRowsThanRows;
+
+    fn try_from(r: RawCheckRowCounts) -> Result<Self, Self::Error> {
+        let RawCheckRowCounts { total, open } = r;
+        if open <= total {
+            Ok(Self { total, open })
+        } else {
+            Err(MoreOpenRowsThanRows { total, open })
+        }
+    }
+}
+
+impl From<CheckRowCounts> for RawCheckRowCounts {
+    fn from(c: CheckRowCounts) -> Self {
+        Self {
+            total: c.total,
+            open: c.open,
+        }
+    }
+}
+
+/// What happened to a work item, with the commit that it concerns.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum WorkItemActivity {
+    /// Work on it began. `commit` is the one that its branch starts from.
+    Begun { commit: CommitId },
+    /// The tasks of its checks were written.
+    ChecksPrepared {
+        commit: CommitId,
+        rows: CheckRowCounts,
+    },
+    /// An answer to the check `check` was submitted. No list of the checks
+    /// exists yet, so any slug is taken.
+    CheckAnswerSubmitted {
+        commit: CommitId,
+        check: Slug,
+        rows: CheckRowCounts,
+    },
+    /// Its branch was pushed. `rows` is `None` where its checks are not
+    /// prepared yet.
+    Pushed {
+        commit: CommitId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rows: Option<CheckRowCounts>,
+    },
+}
+
+/// Something happened to a work item outside a step. The event changes no
+/// status and no holder, and katai decides nothing from it. It is there for
+/// `katai status` and for a person who reads the log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkItemActivityRecorded {
+    pub work_item: Slug,
+    pub activity: WorkItemActivity,
+}
+
+impl KindVersion for WorkItemActivityRecorded {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for WorkItemActivityRecorded {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl EventKind for WorkItemActivityRecorded {
+    const NAME: &'static str = "work_item_activity_recorded";
+    type Log = WorkUnitLog;
+}
+
+impl From<WorkItemActivityRecorded> for Event {
+    fn from(k: WorkItemActivityRecorded) -> Self {
+        Self::WorkItemActivityRecorded(k)
+    }
+}
+
 #[cfg(test)]
 pub fn drawn_work_item_status() -> impl Strategy<Value = WorkItemStatus> {
     prop::sample::select(WorkItemStatus::ALL)
@@ -165,15 +326,21 @@ pub fn drawn_lessons_status() -> impl Strategy<Value = LessonsStatus> {
     prop::sample::select(vec![LessonsStatus::Waiting, LessonsStatus::Recorded])
 }
 
+/// Draws the slug of a work item. Half of the draws take one of three short
+/// slugs, so that two lists or events of one test often name the same work
+/// item.
+#[cfg(test)]
+fn drawn_work_item_slug() -> impl Strategy<Value = Slug> {
+    let short_slug = prop::sample::select(vec!["a", "b", "c"])
+        .prop_map(|t| Slug::try_from(t.to_owned()).expect("a letter is a slug"));
+    prop_oneof![short_slug, drawn_slug()]
+}
+
 /// Draws a work item.
 #[cfg(test)]
 pub fn drawn_work_item() -> impl Strategy<Value = WorkItem> {
-    let short_slug = prop::sample::select(vec!["a", "b", "c"])
-        .prop_map(|t| Slug::try_from(t.to_owned()).expect("a letter is a slug"));
     (
-        // Half of the draws take one of three short slugs, so that two
-        // lists of one test often name the same work item.
-        prop_oneof![short_slug, drawn_slug()],
+        drawn_work_item_slug(),
         prop::option::of("#[0-9]{1,4}|[A-Z]{2,4}-[0-9]{1,4}"),
         prop::option::of(drawn_work_item_status()),
     )
@@ -193,5 +360,45 @@ pub fn drawn_work_items() -> impl Strategy<Value = WorkItems> {
         let mut seen = BTreeSet::new();
         items.retain(|i| seen.insert(i.slug.clone()));
         WorkItems::try_from(items).expect("each slug is there once")
+    })
+}
+
+/// Draws the id of a commit, with the length of SHA-1 or of SHA-256.
+#[cfg(test)]
+fn drawn_commit_id() -> impl Strategy<Value = CommitId> {
+    "[0-9a-f]{40}|[0-9a-f]{64}"
+        .prop_map(|t| CommitId::try_from(t).expect("the pattern draws an id of a commit"))
+}
+
+/// Draws counts of any size, with at most as many open rows as rows.
+#[cfg(test)]
+fn drawn_check_row_counts() -> impl Strategy<Value = CheckRowCounts> {
+    any::<u32>()
+        .prop_flat_map(|total| (Just(total), 0..=total))
+        .prop_map(|(total, open)| CheckRowCounts { total, open })
+}
+
+/// Draws an event that says what happened to any work item.
+#[cfg(test)]
+pub fn drawn_work_item_activity_recorded() -> impl Strategy<Value = WorkItemActivityRecorded> {
+    let begun = drawn_commit_id().prop_map(|commit| WorkItemActivity::Begun { commit });
+    let prepared = (drawn_commit_id(), drawn_check_row_counts())
+        .prop_map(|(commit, rows)| WorkItemActivity::ChecksPrepared { commit, rows });
+    let submitted = (drawn_commit_id(), drawn_slug(), drawn_check_row_counts()).prop_map(
+        |(commit, check, rows)| WorkItemActivity::CheckAnswerSubmitted {
+            commit,
+            check,
+            rows,
+        },
+    );
+    let pushed = (
+        drawn_commit_id(),
+        prop::option::of(drawn_check_row_counts()),
+    )
+        .prop_map(|(commit, rows)| WorkItemActivity::Pushed { commit, rows });
+    let activity = prop_oneof![begun, prepared, submitted, pushed];
+    (drawn_work_item_slug(), activity).prop_map(|(work_item, activity)| WorkItemActivityRecorded {
+        work_item,
+        activity,
     })
 }

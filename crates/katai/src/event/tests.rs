@@ -5,9 +5,10 @@ use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
-use super::work_item::drawn_work_item;
+use super::work_item::{CheckRowCounts, CommitId, drawn_work_item};
 pub(crate) use super::work_item::{
-    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_status, drawn_work_items,
+    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_activity_recorded,
+    drawn_work_item_status, drawn_work_items,
 };
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::work_unit::{
@@ -212,8 +213,12 @@ pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
         drawn_work_unit_released().prop_map(Event::from),
         drawn_lifecycle_event(),
         drawn_run_started().prop_map(Event::from),
-        drawn_step_invoked().prop_map(Event::from),
+        // The strategies of the events hold this one by value, and a step has
+        // the most parts. Without the box, a test that draws an event overflows
+        // its stack.
+        drawn_step_invoked().prop_map(Event::from).boxed(),
         drawn_run_ended().prop_map(Event::from),
+        drawn_work_item_activity_recorded().prop_map(Event::from),
     ]
 }
 
@@ -444,22 +449,29 @@ fn with_field(line: &Value, object: &str, field: &str, value: Option<Value>) -> 
     changed
 }
 
-/// Returns a text that the read refuses in the field `field`, which holds
-/// `text`, or `None` for a field that this test does not change.
-fn wrong_text_of(field: &str, text: &str, wrong: &WrongTexts) -> Option<String> {
+/// Returns the texts that the read refuses in the field `field`, which holds
+/// `text`, or none for a field that this test does not change.
+fn wrong_texts_of(field: &str, text: &str, wrong: &WrongTexts) -> Vec<String> {
     match field {
         // The character at 14 of a UUID's text is its version.
-        "id" | "causation" | "correlation" | "run" => Some(format!(
+        "id" | "causation" | "correlation" | "run" => vec![format!(
             "{}{}{}",
             &text[..14],
             wrong.uuid_version,
             &text[15..]
-        )),
-        "effort" | "status" | "brief_status" | "lessons_status" => Some(wrong.unknown_word.clone()),
-        "path" => Some(format!("../{text}")),
-        "sha256" => Some(format!("A{}", &text[1..])),
-        "slug" => Some(format!("{text}{}", wrong.slug_character)),
-        _ => None,
+        )],
+        "effort" | "status" | "brief_status" | "lessons_status" => vec![wrong.unknown_word.clone()],
+        "path" => vec![format!("../{text}")],
+        "sha256" => vec![format!("A{}", &text[1..])],
+        // One digit is no hex digit in lower case, one is missing, or there is
+        // one too many.
+        "commit" => vec![
+            format!("A{}", &text[1..]),
+            text[1..].to_owned(),
+            format!("0{text}"),
+        ],
+        "slug" | "work_item" | "check" => vec![format!("{text}{}", wrong.slug_character)],
+        _ => Vec::new(),
     }
 }
 
@@ -490,18 +502,34 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
         // a line may leave out any of them.
         let is_keyed_by_slug = object.ends_with("/pull_requests");
         for (field, value) in line.pointer(&object).unwrap().as_object().unwrap() {
-            if !is_keyed_by_slug && !OPTIONAL_FIELDS.contains(&field.as_str()) {
+            // A push may leave its counts out, and the other activities that
+            // have counts may not.
+            let is_optional = OPTIONAL_FIELDS.contains(&field.as_str())
+                || (field == "rows" && object.ends_with("/pushed"));
+            if !is_keyed_by_slug && !is_optional {
                 lines.push((
                     format!("no `{field}` in `{object}`"),
                     with_field(line, &object, field, None),
                     expected,
                 ));
             }
-            let text = value.as_str().and_then(|t| wrong_text_of(field, t, wrong));
-            if let Some(text) = text {
+            let texts = value
+                .as_str()
+                .map_or_else(Vec::new, |t| wrong_texts_of(field, t, wrong));
+            for text in texts {
                 lines.push((
                     format!("the `{field}` `{text}` in `{object}`"),
                     with_field(line, &object, field, Some(Value::String(text))),
+                    expected,
+                ));
+            }
+            // Of the counts of rows, there may be as many open rows as rows
+            // and not one more.
+            if field == "total" {
+                let open = value.as_u64().unwrap() + 1;
+                lines.push((
+                    format!("{open} open rows in `{object}`"),
+                    with_field(line, &object, "open", Some(Value::from(open))),
                     expected,
                 ));
             }
@@ -992,6 +1020,76 @@ fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
     ]
 }
 
+/// Returns an event for each thing that can happen to a work item outside a
+/// step, with the same two parts of its line as `lines_of_a_unit`. A push is
+/// there with counts of rows and without.
+fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static str); 5] {
+    let commit: CommitId =
+        serde_json::from_value("9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00".into()).unwrap();
+    let rows = |total: u32, open: u32| -> CheckRowCounts {
+        serde_json::from_value(serde_json::json!({"total": total, "open": open})).unwrap()
+    };
+    let pushed = |rows| WorkItemActivity::Pushed {
+        commit: commit.clone(),
+        rows,
+    };
+    [
+        (
+            WorkItemActivity::Begun {
+                commit: commit.clone(),
+            },
+            r#"{"work_item":"retry-backoff","activity":{"begun":{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00"}}}"#,
+        ),
+        (
+            WorkItemActivity::ChecksPrepared {
+                commit: commit.clone(),
+                rows: rows(21, 5),
+            },
+            concat!(
+                r#"{"work_item":"retry-backoff","activity":{"checks_prepared":"#,
+                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","rows":{"total":21,"open":5}}}}"#,
+            ),
+        ),
+        (
+            WorkItemActivity::CheckAnswerSubmitted {
+                commit: commit.clone(),
+                check: Slug::try_from("cold-read".to_owned()).unwrap(),
+                rows: rows(21, 4),
+            },
+            concat!(
+                r#"{"work_item":"retry-backoff","activity":{"check_answer_submitted":"#,
+                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","check":"cold-read","rows":{"total":21,"open":4}}}}"#,
+            ),
+        ),
+        (
+            pushed(Some(rows(21, 0))),
+            concat!(
+                r#"{"work_item":"retry-backoff","activity":{"pushed":"#,
+                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","rows":{"total":21,"open":0}}}}"#,
+            ),
+        ),
+        (
+            pushed(None),
+            r#"{"work_item":"retry-backoff","activity":{"pushed":{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00"}}}"#,
+        ),
+    ]
+    .map(|(activity, data)| {
+        let work_item = Slug::try_from("retry-backoff".to_owned()).unwrap();
+        let recorded = WorkItemActivityRecorded { work_item, activity };
+        (recorded.into(), "work_item_activity_recorded", data)
+    })
+}
+
+/// Returns events of each kind of a unit's log but the start of the unit, each
+/// with the name of its kind and the object under `data`.
+fn lines_of_the_other_kinds() -> impl Iterator<Item = (Event, &'static str, &'static str)> {
+    lines_of_a_run()
+        .into_iter()
+        .chain([line_of_a_run_of_setup()])
+        .chain(lines_of_a_unit())
+        .chain(lines_of_what_happened_to_a_work_item())
+}
+
 #[test]
 fn a_line_is_written_with_the_names_that_the_record_shows() {
     // This test is an example, because a round trip reads a renamed field or
@@ -1089,12 +1187,8 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         (Effort::Max, "max"),
     ]
     .map(|e| (e, (WorkUnitStarted {}.into(), "work_unit_started", "{}")));
-    let run = lines_of_a_run().map(|l| ((Effort::High, "high"), l));
-    let of_setup = ((Effort::High, "high"), line_of_a_run_of_setup());
-    let unit = lines_of_a_unit().map(|l| ((Effort::High, "high"), l));
-
-    let rows = efforts.into_iter().chain(run).chain(unit);
-    let rows = rows.chain([of_setup]);
+    let other_kinds = lines_of_the_other_kinds().map(|l| ((Effort::High, "high"), l));
+    let rows = efforts.into_iter().chain(other_kinds);
     let rows = rows.map(|((effort, word), (event, kind, data))| {
         let line = line_with_every_part
             .replace("KIND", kind)

@@ -6,8 +6,8 @@ use super::*;
 use crate::event::tests::{
     FOLDER_PATH_PATTERN, a_recorded, a_work_unit_key, checkout_path_of, drawn_lifecycle_event,
     drawn_root_event, drawn_run_ended, drawn_run_started, drawn_step_invoked,
-    drawn_work_item_status, drawn_work_unit_started, fixture_path, resolved_path_of,
-    work_unit_of_feed,
+    drawn_work_item_activity_recorded, drawn_work_item_status, drawn_work_unit_started,
+    fixture_path, resolved_path_of, work_unit_of_feed,
 };
 use crate::event::{
     AgentSession, EventFilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
@@ -75,7 +75,10 @@ fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
             | Event::WorkUnitFinished(_)
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
-            | Event::RunEnded(_) => unreachable!("a root event is no event of a unit's log"),
+            | Event::RunEnded(_)
+            | Event::WorkItemActivityRecorded(_) => {
+                unreachable!("a root event is no event of a unit's log")
+            }
         }
         r
     })
@@ -163,7 +166,10 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
         | Event::WorkUnitFinished(_)
         | Event::RunStarted(_)
         | Event::StepInvoked(_)
-        | Event::RunEnded(_) => unreachable!("a stream of a checkout holds only repositories seen"),
+        | Event::RunEnded(_)
+        | Event::WorkItemActivityRecorded(_) => {
+            unreachable!("a stream of a checkout holds only repositories seen")
+        }
     }
 }
 
@@ -509,6 +515,9 @@ fn check_statuses<S: Copy + fmt::Debug + PartialEq>(
 const MAX_HOLDER_EVENTS: usize = 12;
 /// How many events of the unit's lifecycle a drawn history has at most.
 const MAX_LIFECYCLE_EVENTS: usize = 6;
+/// How many events that say what happened to a work item a drawn history has at
+/// most. This bound is picked and not measured either.
+const MAX_ACTIVITY_EVENTS: usize = 12;
 /// The sessions that take a drawn unit and let go of it, each as its agent's
 /// name and its id. Two share the agent and two share the id, so a comparison
 /// of only one of the two takes one session for another.
@@ -567,6 +576,12 @@ proptest! {
         lifecycle_events in prop::collection::vec(
             drawn_lifecycle_event(),
             0..=MAX_LIFECYCLE_EVENTS,
+        ),
+        // Half of these events are for a work item with one of three slugs of
+        // `WORK_ITEM_SLUGS`, and most of the others for one that no list names.
+        activity_events in prop::collection::vec(
+            drawn_work_item_activity_recorded(),
+            0..=MAX_ACTIVITY_EVENTS,
         ),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
@@ -631,9 +646,14 @@ proptest! {
             .into_iter()
             .map(|e| recorded_of(&u, e))
             .collect();
-        // The events of the holder and of the lifecycle come at drawn places
-        // between those of the runs.
-        let events = interleaved(vec![events, holder_events, lifecycle_events], &picks);
+        let activity_events = activity_events
+            .into_iter()
+            .map(|e| recorded_of(&u, e.into()))
+            .collect();
+        // The events of the holder, of the lifecycle and of the work items come
+        // at drawn places between those of the runs.
+        let streams = vec![events, holder_events, lifecycle_events, activity_events];
+        let events = interleaved(streams, &picks);
         // Without the start of the unit, no event makes one.
         prop_assert_eq!(events.iter().fold(None, WorkUnitLog::apply), None);
 
@@ -668,10 +688,18 @@ proptest! {
                 // The summary holds each work item with its latest status
                 // alone, as the list does.
                 prop_assert_eq!(&after.summary().work_items[..], list.as_slice());
-                for w in after.work_items.iter().filter(|w| !w.statuses.is_empty()) {
+                for w in &after.work_items {
+                    let earlier = unit.work_items.iter().find(|b| b.slug == w.slug);
+                    // What happened to a work item last stays with it, also
+                    // where the list gives it no status. A work item that the
+                    // list before lacked has nothing.
+                    let activity = earlier.and_then(|b| b.latest_activity.as_ref());
+                    prop_assert_eq!(w.latest_activity.as_ref(), activity);
+                    if w.statuses.is_empty() {
+                        continue;
+                    }
                     // A work item that the list before lacked, or had
                     // without a status, has no earlier status.
-                    let earlier = unit.work_items.iter().find(|b| b.slug == w.slug);
                     let earlier = earlier.map_or(&[][..], |b| &b.statuses);
                     // The comparison with the list already pinned the latest
                     // status. This one pins that the earlier statuses stay and
@@ -679,7 +707,16 @@ proptest! {
                     check_statuses(earlier, &w.statuses, latest_status(&w.statuses), at)?;
                 }
             } else {
-                prop_assert_eq!(&after.work_items, &unit.work_items);
+                // Without a list, the work items stay as they were. An event
+                // that says what happened to one of them changes that alone, and
+                // one for another work item changes nothing.
+                let mut expected = unit.work_items.clone();
+                if let Event::WorkItemActivityRecorded(a) = &e.event {
+                    for w in expected.iter_mut().filter(|w| w.slug == a.work_item) {
+                        w.latest_activity = Some(a.activity.clone());
+                    }
+                }
+                prop_assert_eq!(&after.work_items, &expected);
             }
 
             // Only an event of the holder changes the holder.

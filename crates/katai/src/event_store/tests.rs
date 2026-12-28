@@ -1020,6 +1020,11 @@ async fn append_event(store: &EventStore, u: &WorkUnitKey, e: Event) -> Recorded
                 .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
+        Event::WorkItemActivityRecorded(k) => {
+            store
+                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
+                .await
+        }
         Event::RepositorySeen(_) | Event::WorkUnitStarted(_) => {
             unreachable!("no test appends a repository or a second start of a unit here")
         }

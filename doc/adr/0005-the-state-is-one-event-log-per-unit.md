@@ -184,7 +184,8 @@ how a file is written.
   The kinds that the program has are `repository_seen`,
   `work_unit_started`, `work_unit_acquired`, `work_unit_released`,
   `work_unit_archived`, `work_unit_restored`, `work_unit_finished`,
-  `run_started`, `step_invoked` and `run_ended`
+  `run_started`, `step_invoked`, `run_ended` and
+  `work_item_activity_recorded`
   (owner, 2026-12-12, for the first two). A repository seen carries the
   name of the repository's folder and the path of its main checkout. A
   unit started carries nothing under `data`,
@@ -226,6 +227,12 @@ how a file is written.
   says. That state holds the time of the read, the pull request of each work
   item with who gave it, and the default branch. A property that nobody asked
   for is left out.
+
+  A work item activity recorded carries the slug of the work item and what
+  happened to it outside a step: work on it began, its checks were prepared, an
+  answer to a check was submitted, or its branch was pushed. Each of the four
+  has the commit that it concerns. No part of the program decides anything from
+  this event.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
