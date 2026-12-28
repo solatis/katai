@@ -24,8 +24,8 @@ document adds these words:
   is green where all its checks passed, and red where one failed. A check counts
   wherever it runs, as far as the host shows it or the session reports it. In
   the map below, two more heads count as green: that of a merged pull request,
-  and one for which no check is known. Where `ci_provider` is `skill` and the
-  host shows no check of an open pull request, katai first asks the session for
+  and one for which no check is known. Where the setting `ci_provider`
+  ("Settings", below) is `skill` and the host shows no check of an open pull request, katai first asks the session for
   them
   ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 - **A cleanup** is the repair of a small defect that was there before the
