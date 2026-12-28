@@ -1,6 +1,5 @@
 //! The one form of a host, whether it comes from a URL, a `Host` header, the
-//! settings or a remote repository, so that two spellings of one host are
-//! equal.
+//! settings or a remote repository.
 
 use url::Host;
 
