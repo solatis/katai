@@ -300,8 +300,9 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
             assert_eq!(text.lines().count(), 1, "{name}: {text}");
             assert!(text.contains(&shown.replace('\n', r"\n")), "{name}: {text}");
         }
-        // The check compares no text of git, so it fails with a git that
-        // words its message for a folder of no repository in another way.
+        // katai knows a folder of no repository by git's message. With a git
+        // that words the message in another way, the read gives an error
+        // here in place of `None`, and the check fails.
         match (got, expected) {
             (
                 Ok(Some(c)),
@@ -372,6 +373,9 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         assert_eq!(remote_repository_of("main"), None, "{name}");
     }
     // A URL that is not UTF-8 stops no read, and no error prints its password.
+    // `Git::run` takes its arguments as text, so the test writes these bytes
+    // into the settings file itself. git reads the first URL of a remote, so
+    // the old remote goes first.
     run_git(&git, &main, &["remote", "remove", "origin"]);
     let settings = main.join(".git/config");
     let origin = b"[remote \"origin\"]\n\turl = https://user:secret@host.invalid/\xff\n";
@@ -491,7 +495,8 @@ proptest! {
             }
         };
         // git splits the short form at its first colon, so it takes no password
-        // there.
+        // there. A cut password leaves its rest and the `@` in the path, or
+        // text that is no port behind the colon, and the parse refuses both.
         let is_refused = parts.is_empty()
             || matches!(
                 (form, &user),
