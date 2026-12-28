@@ -512,3 +512,138 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
     let no_value = set_settings(home.path(), &main, &["merge_style"]);
     assert!(failed_in_the_parser(&no_value), "{no_value:?}");
 }
+
+/// Writes the logs of a data folder below `home` in which the repository at
+/// `main` has unit 1, with a run of the seed at `breakdown` that the session `s1`
+/// of Claude Code holds. No command brings a run of the seed there yet.
+fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
+    let repository_folder_name = "main-000000";
+    // katai stores a path with forward slashes, on Windows too.
+    let main = main.to_str().unwrap().replace('\\', "/");
+    let id = |n: u32| format!("0193a1e0-7b1c-7000-8000-{n:012}");
+    let line = |n: u32, kind: &str, in_unit: bool, data: serde_json::Value| {
+        let mut meta = serde_json::json!({
+            "agent": {"name": "claude-code", "session": "s1"},
+            "katai_version": "0.0.0",
+        });
+        if in_unit {
+            meta["work_unit"] = serde_json::json!({
+                "repository_folder_name": repository_folder_name,
+                "number": 1,
+            });
+        }
+        let event = serde_json::json!({
+            "id": id(n),
+            "at": "2026-12-08T10:41:07Z",
+            "kind": kind,
+            "v": 1,
+            "meta": meta,
+            "data": data,
+        });
+        format!("{event}\n")
+    };
+    let seen = serde_json::json!({
+        "folder_name": repository_folder_name,
+        "main_checkout": main,
+    });
+    let holder = serde_json::json!({"holder": {"name": "claude-code", "session": "s1"}});
+    let run = serde_json::json!({"stage": "seed", "checkout": main});
+    let step = serde_json::json!({
+        "run": id(4),
+        "stage": "seed",
+        "step": "breakdown",
+        "call": {"target": "breakdown", "options": {}},
+        "run_values": {},
+        "step_values": {},
+        "with_frame": false,
+    });
+    let unit_log = [
+        line(2, "work_unit_started", true, serde_json::json!({})),
+        line(3, "work_unit_acquired", true, holder),
+        line(4, "run_started", true, run),
+        line(5, "step_invoked", true, step),
+    ];
+
+    let data = home.join("data");
+    let unit = data
+        .join("repos")
+        .join(repository_folder_name)
+        .join("work_units")
+        .join("0001");
+    fs::create_dir_all(&unit).unwrap();
+    let root_line = line(1, "repository_seen", false, seen);
+    fs::write(data.join("events.jsonl"), root_line).unwrap();
+    fs::write(unit.join("events.jsonl"), unit_log.concat()).unwrap();
+}
+
+#[test]
+fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_each() {
+    let home = a_home();
+    let tmp = TempDir::new().unwrap();
+    let main = dunce::canonicalize(tmp.path()).unwrap().join("main");
+    fs::create_dir(&main).unwrap();
+    git(&main, &["init", "--quiet"]);
+    write_seed_run_at_breakdown(home.path(), &main);
+    let (_server, _) = start_server(home.path());
+    let step = |args: &[&str]| {
+        katai_command(home.path(), &[&["step"], args].concat())
+            .env(CLAUDE_CODE_SESSION, "s1")
+            .current_dir(&main)
+            .output()
+            .unwrap()
+    };
+    let clarify = ["seed", "clarify", "--work-unit", "1"];
+
+    // The text of a step is on standard output alone.
+    let printed = step(&clarify);
+    assert_eq!(printed.status.code(), Some(0), "{printed:?}");
+    assert!(printed.stderr.is_empty(), "{printed:?}");
+    let text = String::from_utf8_lossy(&printed.stdout);
+    assert!(text.starts_with("# seed: "), "{text}");
+    assert!(
+        text.ends_with("`katai step seed brief --work-unit 1`\n"),
+        "{text}"
+    );
+
+    // Between the step and its first option, `--home` names katai's folder. No
+    // `--home` stands before the command here, and the call repeated prints the
+    // same text.
+    let home_after_step = katai_of_user(&user_home_beside(home.path()))
+        .args(["step", "seed", "clarify", "--home"])
+        .arg(home.path())
+        .args(["--work-unit", "1"])
+        .env(CLAUDE_CODE_SESSION, "s1")
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    assert_eq!(
+        home_after_step.status.code(),
+        Some(0),
+        "{home_after_step:?}"
+    );
+    assert_eq!(home_after_step.stdout, printed.stdout);
+
+    // A refusal, and an error of the call with the commands of the run, are
+    // finished texts for the session. They stand on standard error without
+    // `katai: `.
+    let not_built = "The step `intake` of the stage `seed` is not built yet";
+    let unknown_option = [&clarify[..], &["--nothing", "x"]].concat();
+    for (args, named) in [
+        (&["seed", "start"][..], [not_built, "Tell the owner."]),
+        (&unknown_option, ["nothing", "\n## Next\n"]),
+    ] {
+        let refused = step(args);
+        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+        assert!(refused.stdout.is_empty(), "{refused:?}");
+        let text = String::from_utf8_lossy(&refused.stderr);
+        assert!(!text.contains("katai: "), "{text}");
+        for n in named {
+            assert!(text.contains(n), "`{n}` in {text}");
+        }
+    }
+
+    // The binary has no test stage, and every other error has its one line.
+    let no_stage = step(&["test", "start"]);
+    assert!(failed_with_one_line(&no_stage), "{no_stage:?}");
+    assert!(no_stage.stdout.is_empty(), "{no_stage:?}");
+}

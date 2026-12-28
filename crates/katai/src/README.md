@@ -26,7 +26,8 @@
   11. `stage_registry.rs`
   12. `server.rs`
   13. `client.rs`
-  14. `main.rs`
+  14. `step_command.rs`
+  15. `main.rs`
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their

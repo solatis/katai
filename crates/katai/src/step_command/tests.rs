@@ -1,0 +1,513 @@
+//! The tests of what `katai step` does around its call. Each but the one on the
+//! options runs on a scratch repository of the real `git`, with real settings
+//! files, against a real server.
+
+use super::*;
+use crate::checkout::NotARepository;
+use crate::checkout::tests::{add_worktree, make_repository, run_git};
+use crate::client::tests::{make_unit_at_step, recorded_files, serve_on};
+use crate::event::{BriefStatus, StepInvoked, WorkItem};
+use crate::event_store::messages::join_all_tasks;
+use crate::event_store::tests::started;
+use crate::files::{
+    MainCheckoutPath, WorkUnitKey, repository_folder_name, resolve_folder, work_unit_folder,
+};
+use crate::server::ErrorResponse;
+use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
+use crate::slug::Slug;
+use crate::stage_calls::tests::{a_time, append_changed_step, commands_in, log_lines};
+use crate::stage_registry::StageLookupError;
+use crate::steps::StageDefinition as _;
+use crate::steps::step_named;
+use crate::steps::test_stage::TestStage;
+use crate::steps::tests::read_command;
+use crate::typed_key::TextSerializable as _;
+use crate::workflow::WorkflowStage;
+use proptest::prelude::*;
+use proptest::sample::Index;
+use std::fs;
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+/// The settings that the owner gives in a home of the tests. The role `judge` is
+/// a setting of the test stage that is asked at `setup`.
+fn owner_settings() -> String {
+    format!("{BIND_ANY_PORT}models:\n  claude-code:\n    judge: {{model: opus}}\n")
+}
+
+/// The settings of the repository that the test stage uses.
+const REPOSITORY_SETTINGS: &str = "base_branch: main\nmilestone_order: by number\n";
+
+/// Writes `text` as the settings file of the repository at `main`.
+fn write_repository_settings(main: &Path, text: &str) {
+    let folder = main.join(".katai");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("config.yaml"), text).unwrap();
+}
+
+/// A repository with unit 1 on a home of its own, and the server of that home.
+struct Scene {
+    f: KataiPaths,
+    unit: WorkUnitKey,
+    /// The folder of the main checkout.
+    main: PathBuf,
+    serving: Serving,
+    // The temporary folders are kept only for their drop, which removes them.
+    _home: TempDir,
+    _repositories: TempDir,
+}
+
+/// Makes a scene. The unit has a run of the test stage at its first step, and the
+/// work items `work_items`, each with a plan that names the branch
+/// `feed-<work item>`. Where `is_seeded`, it has a seeded brief too, so it waits
+/// for a stage.
+fn make_scene(work_items: &[&str], is_seeded: bool) -> Scene {
+    let (home, f) = a_home(&owner_settings());
+    let repositories = TempDir::new().unwrap();
+    let main = repositories.path().join("main");
+    make_repository(&Git::find().unwrap(), &main);
+    write_repository_settings(&main, REPOSITORY_SETTINGS);
+    let c = MainCheckoutPath::from_resolved(resolve_folder(&main).unwrap());
+    let unit = WorkUnitKey {
+        repository_folder_name: repository_folder_name(&c),
+        number: 1,
+    };
+
+    // The server reads every log at its start, so the unit is made before that.
+    let rt = Runtime::new().unwrap();
+    let (store, _panic_notices) = started(&rt, f.data_folder());
+    let of_unit = work_items
+        .iter()
+        .map(|i| WorkItem {
+            slug: Slug::parse(i).unwrap(),
+            ticket: None,
+            status: None,
+        })
+        .collect();
+    rt.block_on(make_unit_at_step(&store, &c, &unit, a_time(), of_unit));
+    if is_seeded {
+        rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
+            brief_status: Some(BriefStatus::Seeded),
+            ..s
+        }));
+    }
+    rt.block_on(join_all_tasks(store.close()));
+    let artifacts = work_unit_folder(f.data_folder(), &unit).join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    for i in work_items {
+        let text = format!("Branch: feed-{i}\nBase: main\nPR title: a title\n\n# Outcome\n");
+        fs::write(artifacts.join(format!("{i}-plan.md")), text).unwrap();
+    }
+
+    let (serving, _) = serve_on(&f);
+    Scene {
+        f,
+        unit,
+        main,
+        serving,
+        _home: home,
+        _repositories: repositories,
+    }
+}
+
+impl Scene {
+    /// Runs the call of `target` in the unit `number`, in `folder`, as the session
+    /// that holds unit 1.
+    fn call(
+        &self,
+        folder: &Path,
+        stage: &str,
+        target: &str,
+        number: Option<u32>,
+        options: &[(String, String)],
+    ) -> Result<String, StepCommandError> {
+        let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+        let c = Call {
+            stage: stage.to_owned(),
+            target: target.to_owned(),
+            work_unit_number: number,
+            options: options.to_vec(),
+        };
+        run_step_command(&self.f, folder, Some(caller), c)
+    }
+
+    /// Returns the lines of the log of unit 1 after the first `count`, each parsed.
+    fn events_after(&self, count: usize) -> Vec<serde_json::Value> {
+        log_lines(self.f.data_folder(), &self.unit)[count..]
+            .iter()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+}
+
+/// Returns the text of the refusal that the server gave for a call.
+#[track_caller]
+fn refusal_of(answer: Result<String, StepCommandError>) -> String {
+    match answer {
+        Err(StepCommandError::Call(e)) => match e.error_response() {
+            Some(ErrorResponse::Refusal(text)) => text.clone(),
+            other => panic!("{other:?} is no refusal"),
+        },
+        other => panic!("{other:?} is no answer of the server to a call"),
+    }
+}
+
+/// The folder in which the session of a walk runs its commands.
+#[derive(Clone, Copy, Debug)]
+enum SessionFolder {
+    MainCheckout,
+    BelowMainCheckout,
+    LinkedWorktree,
+}
+
+fn drawn_session_folder() -> impl Strategy<Value = SessionFolder> {
+    prop_oneof![
+        Just(SessionFolder::MainCheckout),
+        Just(SessionFolder::BelowMainCheckout),
+        Just(SessionFolder::LinkedWorktree),
+    ]
+}
+
+/// How many cases the walk runs. Each makes a repository and starts a server, and
+/// each of its calls runs git several times.
+const WALKS: u32 = 12;
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(WALKS))]
+
+    #[test]
+    fn a_session_walks_a_run_by_the_printed_commands_through_a_real_server(
+        work_item_count in 1..=3usize,
+        is_seeded in any::<bool>(),
+        session_folder in drawn_session_folder(),
+        turns in prop::collection::vec(any::<Index>(), 0..=6),
+    ) {
+        // The session reads each command from the text that it got last. The drawn
+        // turns go anywhere, and the turns after them lead to the last step. That
+        // is `Handover` in a seeded unit, which waits for a stage, and else
+        // `Report`.
+        let work_items = &["a", "b", "c"][..work_item_count];
+        let scene = make_scene(work_items, is_seeded);
+        let linked = scene.main.with_file_name("linked");
+        add_worktree(&Git::find().unwrap(), &scene.main, "../linked");
+        let below = scene.main.join("src");
+        fs::create_dir(&below).unwrap();
+        let (folder, checkout) = match session_folder {
+            SessionFolder::MainCheckout => (&scene.main, &scene.main),
+            SessionFolder::BelowMainCheckout => (&below, &scene.main),
+            SessionFolder::LinkedWorktree => (&linked, &linked),
+        };
+        let resolved = |p: &Path| resolve_folder(p).unwrap().as_str().to_owned();
+        // The repository has no remote, so katai reads no pull request itself.
+        let answers = work_items
+            .iter()
+            .map(|i| ("pull-request".to_owned(), format!("{i}=open,pending,main")));
+
+        let mut command =
+            format!("katai step test start --work-unit 1 --work-items {}", work_items.join(","));
+        let mut text = String::new();
+        let mut step = String::new();
+        // Each work item takes at most five turns on the way to `Report`, and one
+        // more turn leads to `Handover`.
+        for i in 0..=turns.len() + 5 * work_item_count + 2 {
+            let (target, mut options) =
+                read_command(&command, Some(1), &Slug::parse("a").unwrap());
+            let reads_pull_requests = ["start", "report", "handover"].contains(&target.as_str());
+            if reads_pull_requests {
+                options.extend(answers.clone());
+            }
+            let line_count = scene.events_after(0).len();
+            let answer = scene.call(folder, "test", &target, Some(1), &options);
+
+            // `Inspect` is not built, so the session stays at the text that it has.
+            if target == "inspect" {
+                let refusal = refusal_of(answer);
+                prop_assert!(refusal.contains("`inspect`"), "{}", refusal);
+                prop_assert_eq!(scene.events_after(line_count).len(), 0);
+            } else {
+                text = answer.unwrap();
+                if i == 0 {
+                    let unit_folder = work_unit_folder(scene.f.data_folder(), &scene.unit);
+                    let repository_folder = unit_folder.ancestors().nth(2).unwrap();
+                    for named in [
+                        format!("The checkout is `{}`", resolved(checkout)),
+                        format!("`{}`", repository_folder.join("note.md").display()),
+                        format!("`{}`", unit_folder.join("artifacts").display()),
+                    ] {
+                        prop_assert!(text.contains(&named), "{} in {}", named, text);
+                    }
+                }
+                step = if target == "start" { "list".to_owned() } else { target };
+                let definition =
+                    TestStage::step_definition(step_named::<TestStage>(&step).unwrap());
+                let title = format!("# test: {}\n", definition.title);
+                prop_assert!(text.contains(&title), "{} in {}", title, text);
+
+                let events = scene.events_after(line_count);
+                for e in &events {
+                    prop_assert_eq!(&e["meta"]["working_folder"], &resolved(folder));
+                }
+                let states: Vec<_> = events
+                    .iter()
+                    .filter(|e| e["kind"] == "step_invoked")
+                    .map(|e| e["data"]["repo_state"]["pull_requests"].as_object().map(serde_json::Map::len))
+                    .collect();
+                let expected = reads_pull_requests.then_some(work_item_count);
+                prop_assert_eq!(states, vec![expected], "{:?}", events);
+            }
+
+            let commands = commands_in(&text);
+            let next = match turns.get(i) {
+                Some(t) if !commands.is_empty() => Some(t.get(&commands)),
+                // The last command at `Reply` is that of an approval.
+                _ if step == "reply" => commands.last(),
+                _ => commands.first(),
+            };
+            let Some(next) = next else { break };
+            command.clone_from(next);
+        }
+
+        prop_assert_eq!(&step, if is_seeded { "handover" } else { "report" });
+        // A session of Claude Code gets no tool of katai that starts a fresh
+        // session, so the text does not tell it to use one.
+        prop_assert!(!text.contains("## Hand over to a fresh session"), "{}", text);
+        scene.serving.stop_cleanly();
+    }
+}
+
+fn owned(options: &[(&str, &str)]) -> Vec<(String, String)> {
+    options
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
+    let scene = make_scene(&["a"], true);
+    // katai has no reader for this host.
+    let url = "https://host.invalid/group/feed";
+    let git = Git::find().unwrap();
+    run_git(&git, &scene.main, &["remote", "add", "origin", url]);
+    let data = scene.f.data_folder();
+    let before = recorded_files(data);
+    let line_count = scene.events_after(0).len();
+    let call = |target, options: &[(String, String)]| {
+        scene.call(&scene.main, "test", target, Some(1), options)
+    };
+    let work_items = ("work-items", "a");
+
+    // A start prints the request to the session, and the server sees no call.
+    let request = call("start", &owned(&[work_items])).unwrap();
+    assert!(
+        request.starts_with("# katai needs the state of a pull request first\n"),
+        "{request}"
+    );
+    assert_eq!(recorded_files(data), before);
+
+    // A malformed answer never reaches the server either.
+    let malformed = owned(&[work_items, ("pull-request", "a=MERGED")]);
+    match call("start", &malformed) {
+        Err(StepCommandError::InvalidPullRequestOption { text }) => {
+            assert!(text.contains("`a=MERGED`"), "{text}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(recorded_files(data), before);
+
+    // Nothing is read for a word that is no step, so the server refuses the call
+    // and the session gets no request.
+    let refusal = refusal_of(call("nothing", &[]));
+    assert!(refusal.contains("`nothing`"), "{refusal}");
+    assert_eq!(recorded_files(data), before);
+
+    // The printed command with its places filled in prints the step.
+    let [command] = commands_in(&request).try_into().unwrap();
+    let place = "a=<open|closed|merged>,<none|pending|passed|failed>,<base-branch>";
+    assert!(command.contains(place), "{command}");
+    let words = shlex::split(&command.replace(place, "a=open,passed,main")).unwrap();
+    let options = words.strip_prefix(
+        ["katai", "step", "test", "start"]
+            .map(str::to_owned)
+            .as_slice(),
+    );
+    let (number, options) = parse_step_options(options.unwrap()).unwrap();
+    assert_eq!(number, Some(1));
+    let text = call("start", &options).unwrap();
+    assert!(
+        text.contains("# test: The work items of this run\n"),
+        "{text}"
+    );
+
+    // The event of the step holds the answer and why katai's own read was not
+    // enough. Its call has no option `--pull-request`.
+    let events = scene.events_after(line_count);
+    let step = events.last().unwrap();
+    assert_eq!(step["kind"], "step_invoked", "{events:?}");
+    let recorded = &step["data"]["repo_state"]["pull_requests"]["a"];
+    assert_eq!(
+        recorded["pull_request"],
+        serde_json::json!({"state": "open", "checks": "passed", "base_branch": "main"})
+    );
+    let read_error = &recorded["source"]["session"]["read_error"];
+    assert!(!read_error.as_str().unwrap().is_empty(), "{recorded}");
+    assert_eq!(
+        step["data"]["call"]["options"],
+        serde_json::json!({"work-items": "a"})
+    );
+    scene.serving.stop_cleanly();
+}
+
+#[test]
+fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
+    let scene = make_scene(&["a"], true);
+    let data = scene.f.data_folder();
+    let before = recorded_files(data);
+    // Returns the error that ended a command before its call.
+    let before_call = |answer: Result<String, StepCommandError>| match answer {
+        Err(StepCommandError::BeforeCall(e)) => {
+            assert_eq!(e.to_string().lines().count(), 1, "{e}");
+            e
+        }
+        other => panic!("{other:?}"),
+    };
+    let start_in = |folder: &Path, stage: &str, number| {
+        scene.call(
+            folder,
+            stage,
+            "start",
+            number,
+            &owned(&[("work-items", "a")]),
+        )
+    };
+
+    // A stage that this katai lacks, and one that no katai has.
+    let not_built = before_call(start_in(&scene.main, "plan", None));
+    assert!(
+        matches!(
+            not_built.downcast_ref(),
+            Some(StageLookupError::NotBuilt {
+                stage: WorkflowStage::Plan
+            })
+        ),
+        "{not_built:?}"
+    );
+    let unknown = before_call(start_in(&scene.main, "nothing", None));
+    assert!(
+        matches!(unknown.downcast_ref(), Some(StageLookupError::Unknown { name }) if name == "nothing"),
+        "{unknown:?}"
+    );
+
+    // No session calls, or no repository is around the folder.
+    let c = Call {
+        stage: TestStage::NAME.to_owned(),
+        target: "start".to_owned(),
+        work_unit_number: None,
+        options: Vec::new(),
+    };
+    let without_session = before_call(run_step_command(&scene.f, &scene.main, None, c));
+    assert!(
+        without_session.is::<NoCallingSession>(),
+        "{without_session:?}"
+    );
+    let outside = TempDir::new().unwrap();
+    let no_repository = before_call(start_in(outside.path(), "test", None));
+    assert!(no_repository.is::<NotARepository>(), "{no_repository:?}");
+
+    // The server has no unit 7, so it gives a reason in place of the branches.
+    let no_unit = before_call(start_in(&scene.main, "test", Some(7)));
+    let response = no_unit.downcast_ref().and_then(ClientError::error_response);
+    assert!(
+        matches!(response, Some(ErrorResponse::Reason(r)) if r.contains('7')),
+        "{no_unit:?}"
+    );
+
+    write_repository_settings(&scene.main, "merge_style: octopus\n");
+    let wrong_setting = before_call(start_in(&scene.main, "test", None)).to_string();
+    for named in ["config.yaml", "octopus"] {
+        assert!(wrong_setting.contains(named), "{named} in {wrong_setting}");
+    }
+
+    // Without the base branch, a start leads to the plain `setup` of the tests,
+    // whose first step is the one that the default branch names. So the refusal
+    // of `not-built` shows that the command read the default branch, a property
+    // that only `setup` names.
+    write_repository_settings(&scene.main, "milestone_order: by number\n");
+    let git = Git::find().unwrap();
+    let head = "refs/remotes/origin/HEAD";
+    let branch = "refs/remotes/origin/not-built";
+    run_git(&git, &scene.main, &["symbolic-ref", head, branch]);
+    let refusal = refusal_of(start_in(&scene.main, "test", None));
+    assert!(
+        refusal.contains("The step `not-built` of the stage `setup` is not built"),
+        "{refusal}"
+    );
+
+    assert_eq!(recorded_files(data), before);
+    scene.serving.stop_cleanly();
+}
+
+/// Draws an option of a step: its name, its value, and whether the command line
+/// joins the two with `=`.
+fn drawn_option() -> impl Strategy<Value = ((String, String), bool)> {
+    let name = "[a-z]{1,6}(-[a-z]{1,6})?".prop_filter("the command reads it itself", |n| {
+        !["work-unit", "home", "config"].contains(&n.as_str())
+    });
+    let value = prop_oneof![
+        "--[a-z]{0,6}(=[a-z]{0,3})?",
+        "[a-z]{0,3}=[a-z]{0,3}",
+        any::<String>(),
+    ];
+    ((name, value), any::<bool>())
+}
+
+/// Returns the words of the command line for the option `name` with `value`.
+fn words_of(name: &str, value: &str, is_joined: bool) -> Vec<String> {
+    if is_joined {
+        vec![format!("--{name}={value}")]
+    } else {
+        vec![format!("--{name}"), value.to_owned()]
+    }
+}
+
+proptest! {
+    #[test]
+    fn the_options_of_a_step_come_back_as_they_were_typed(
+        drawn in prop::collection::vec(drawn_option(), 0..=4),
+        work_unit in prop::option::of((any::<u32>(), any::<Index>(), any::<bool>())),
+    ) {
+        let options: Vec<_> = drawn.iter().map(|(o, _)| o.clone()).collect();
+        let words: Vec<_> = drawn
+            .iter()
+            .map(|((name, value), is_joined)| words_of(name, value, *is_joined))
+            .collect();
+        let mut with_unit = words.clone();
+        if let Some((number, at, is_joined)) = &work_unit {
+            let unit = words_of("work-unit", &number.to_string(), *is_joined);
+            with_unit.insert(at.index(words.len() + 1), unit);
+        }
+        let number = work_unit.map(|(number, ..)| number);
+        prop_assert_eq!(parse_step_options(&with_unit.concat()), Ok((number, options)));
+
+        // Each row is a mistake after the drawn options, and its error.
+        let text = str::to_owned;
+        let rows: [(&[&str], _); 8] = [
+            (&["--last"], StepArgumentError::MissingValue { option: text("last") }),
+            (&["word"], StepArgumentError::NotAnOption { word: text("word") }),
+            (&["-w", "1"], StepArgumentError::NotAnOption { word: text("-w") }),
+            (&["--", "1"], StepArgumentError::NotAnOption { word: text("--") }),
+            (&["--work-unit", "-1"], StepArgumentError::InvalidWorkUnit { value: text("-1") }),
+            (
+                &["--work-unit", "1", "--work-unit=2"],
+                StepArgumentError::DuplicateWorkUnit { value: text("2") },
+            ),
+            (&["--home", "x"], StepArgumentError::MisplacedPathOption { option: text("home") }),
+            (&["--config=x"], StepArgumentError::MisplacedPathOption { option: text("config") }),
+        ];
+        for (mistake, error) in rows {
+            let mut wrong = words.concat();
+            wrong.extend(mistake.iter().map(|w| text(w)));
+            prop_assert_eq!(parse_step_options(&wrong), Err(error));
+        }
+    }
+}

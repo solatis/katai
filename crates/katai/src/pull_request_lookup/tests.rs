@@ -445,12 +445,12 @@ fn options_of(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// The call of the two tests below, with `options`.
-fn call_with(options: &[(String, String)]) -> Call<'_> {
+fn call_with(options: &[(String, String)]) -> Call {
     Call {
-        stage: "build",
-        target: "queue",
+        stage: "build".to_owned(),
+        target: "queue".to_owned(),
         work_unit_number: Some(41),
-        options,
+        options: options.to_vec(),
     }
 }
 

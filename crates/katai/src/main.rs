@@ -1,79 +1,45 @@
 // Temporary: some modules below have items that no command uses yet, such as
-// the function that looks a setting up. Each such module carries a pair of
-// attributes that allows its dead code, and the reason in the pair says what
-// the module waits for. A module with only one or two such items, such as
-// `programs`, has the attribute at each of them and no pair here. Remove the
+// the functions that change the owner's settings. Each such module carries a
+// pair of attributes that allows its dead code, and the reason in the pair says
+// what the module waits for. A module with only one or two such items, such as
+// `event`, has the attribute at each of them and no pair here. Remove the
 // attributes of a module once its last waiting item is used. The checks of CI
 // do not report such a leftover. This command lists it, and every item that
 // still waits:
 // `cargo rustc -p katai --bin katai -- --force-warn dead_code --force-warn unfulfilled_lint_expectations`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no command passes the capabilities of a session to the step engine yet"
-    )
-)]
-// In the test build the tests may call every item of a module, so an
-// `expect` there could find no dead code and fail. The test build allows
-// dead code instead.
-#[cfg_attr(test, allow(dead_code))]
 mod adapter;
 mod artifacts;
 mod checkout;
 mod client;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command reads a pull request yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod code_host;
 mod event;
 mod event_store;
 mod files;
 mod log;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "only the branch of a plan is read yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod plan_header;
 mod programs;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
-#[cfg_attr(test, allow(dead_code))]
 mod pull_request_lookup;
 mod read_model;
 mod repository_state;
 mod seed;
 mod server;
 mod session;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command looks a setting up yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod setting_sources;
 #[cfg_attr(
     not(test),
-    expect(
-        dead_code,
-        reason = "no command changes the owner's settings or reads a plan's header yet"
-    )
+    expect(dead_code, reason = "no command changes the owner's settings yet")
 )]
+// In the test build the tests may call every item of a module, so an
+// `expect` there could find no dead code and fail. The test build allows
+// dead code instead.
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
 mod setup;
 mod slug;
 mod stage_calls;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
-#[cfg_attr(test, allow(dead_code))]
 mod stage_registry;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command looks a setting up yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod stage_settings;
+mod step_command;
 #[cfg_attr(
     not(test),
     expect(
@@ -83,14 +49,6 @@ mod stage_settings;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "only the run state and the lookup of a setting give a value its type back, and no command uses either yet"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod typed_key;
 mod url_host;
 mod word_enum;
@@ -98,29 +56,31 @@ mod workflow;
 
 use std::env;
 use std::error::Error;
-use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use tokio::runtime::Runtime;
 
-use crate::checkout::read_checkout;
+use crate::checkout::{find_checkout_around, read_checkout_around};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server,
     request_repository_settings_change, request_status,
 };
 use crate::event::AgentSession;
 use crate::files::{
-    FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
+    FileError, KataiPaths, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
 };
-use crate::programs::{Git, escape_control_characters};
+use crate::programs::escape_control_characters;
+use crate::pull_request_lookup::Call;
 use crate::read_model::{UnfinishedRun, WorkUnitSummary};
 use crate::server::{
-    ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusResponse, start,
+    ErrorResponse, ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse,
+    StatusResponse, start,
 };
 use crate::session::read_calling_session;
+use crate::step_command::{StepCommandError, parse_step_options, run_step_command};
 use crate::word_enum::WordEnum;
 
 /// The command line of katai.
@@ -160,6 +120,18 @@ enum Command {
     /// Changes settings.
     #[command(subcommand)]
     Settings(SettingsCommand),
+    /// Calls a step of a stage and prints its text. A coding agent runs this
+    /// command, as a skill or the step before it says. `--home` and `--config`
+    /// stand before the options of the step.
+    Step {
+        /// The stage, such as `seed`.
+        stage: String,
+        /// `start`, or the name of a step.
+        target: String,
+        /// `--work-unit <number>` and the options of the step.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        options: Vec<String>,
+    },
 }
 
 /// The commands on settings.
@@ -270,27 +242,24 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
     )
 }
 
-/// Returns the calling session, and the server that the folders of `o` lead
-/// to. Fails with the error of the first step that fails: the read of the
-/// session, the search for the folders, or that for the server.
-fn discover_session_and_server(
+/// Reads the calling session and finds the folders of katai that `o` names.
+/// Fails with the error of the first of the two that fails.
+fn read_session_and_paths(
     o: RawPathOverrides,
-) -> Result<(Option<AgentSession>, DiscoveredServer), Box<dyn Error>> {
+) -> Result<(Option<AgentSession>, KataiPaths), Box<dyn Error>> {
     // The environment can name the sessions of two coding agents. Nothing then
     // tells which one calls, so the command fails before it asks a server.
     let caller = read_calling_session()?;
-    let f = find_katai_paths(o)?;
-    Ok((caller, discover_server(&f, REQUEST_TIMEOUT)?))
+    Ok((caller, find_katai_paths(o)?))
 }
 
-/// Reads the main checkout of the repository around `folder`, or returns `None`
-/// where git finds no repository around it, as also for a repository whose
-/// `HEAD` is damaged. Fails where git is not found, and as `read_checkout`
-/// does.
-fn read_main_checkout_around(folder: &Path) -> Result<Option<MainCheckoutPath>, Box<dyn Error>> {
-    // A linked worktree has the units and the settings of its main checkout
-    // (ADR-19, ADR-23).
-    Ok(read_checkout(&Git::find()?, folder)?.map(|c| c.main_checkout))
+/// Returns the calling session, and the server that the folders of `o` lead
+/// to. Fails as `read_session_and_paths` and `discover_server` do.
+fn discover_session_and_server(
+    o: RawPathOverrides,
+) -> Result<(Option<AgentSession>, DiscoveredServer), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o)?;
+    Ok((caller, discover_server(&f, REQUEST_TIMEOUT)?))
 }
 
 /// Runs `katai status` with the folders that `o` names. Fails as
@@ -318,9 +287,11 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     let (caller, server) = discover_session_and_server(o)?;
 
     // 2. look for the main checkout
+    // A linked worktree has the units of its main checkout (ADR-23).
     let main_checkout = env::current_dir()
         .map_err(Into::into)
-        .and_then(|f| read_main_checkout_around(&f));
+        .and_then(|f| read_checkout_around(&f))
+        .map(|c| c.map(|c| c.main_checkout));
 
     // 3. ask the server and print
     let known = main_checkout.as_ref().ok().and_then(Option::as_ref);
@@ -330,26 +301,6 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // 4. fail where the main checkout was not found
     main_checkout.map(|_| ())
 }
-
-/// No repository is around `folder`, so no settings file is there to change.
-#[derive(Debug)]
-struct NotARepository {
-    folder: PathBuf,
-}
-
-impl fmt::Display for NotARepository {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} lies in no git repository, and the settings are those of a repository",
-            // A folder's name can hold a line feed, and the message has to
-            // stay on one line.
-            escape_control_characters(&self.folder.to_string_lossy())
-        )
-    }
-}
-
-impl Error for NotARepository {}
 
 /// Returns what `katai settings set` prints: the settings file, and a line per
 /// setting with its new value and what it was before, as
@@ -382,8 +333,8 @@ fn set_settings(
     assignments: Vec<(String, String)>,
 ) -> Result<(), Box<dyn Error>> {
     let (caller, server) = discover_session_and_server(o)?;
-    let folder = env::current_dir()?;
-    let main_checkout = read_main_checkout_around(&folder)?.ok_or(NotARepository { folder })?;
+    // A linked worktree has the settings of its main checkout (ADR-19).
+    let main_checkout = find_checkout_around(&env::current_dir()?)?.main_checkout;
     let request = SetRepositorySettingsRequest {
         main_checkout: main_checkout.as_path().to_path_buf(),
         assignments,
@@ -431,9 +382,57 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The exit code of a command that returns an error. clap exits with the
-/// same code on a mistake of the command line.
+/// The exit code of a command that returns an error, and of a call of a step
+/// that katai refuses. clap exits with the same code on a mistake of the
+/// command line.
 const FAILED: u8 = 2;
+
+/// The exit code of a call that met a defect of katai. Rust ends a program that
+/// panicked with the same code.
+const DEFECT: u8 = 101;
+
+/// Runs `katai step` with the folders that `o` names and prints what it gives.
+/// Returns 0 for a text on standard output, `FAILED` for a refusal and `DEFECT`
+/// for a defect. Fails with every other error, which `main` prints as one line.
+fn step(
+    o: RawPathOverrides,
+    stage: String,
+    target: String,
+    options: &[String],
+) -> Result<ExitCode, Box<dyn Error>> {
+    let (work_unit_number, options) = parse_step_options(options)?;
+    let (caller, f) = read_session_and_paths(o)?;
+    let c = Call {
+        stage,
+        target,
+        work_unit_number,
+        options,
+    };
+    // A refusal and a defect go to standard error without `katai: `, because each
+    // is a finished text for the session (ADR-4).
+    match run_step_command(&f, &env::current_dir()?, caller, c) {
+        Ok(text) => {
+            print!("{text}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(StepCommandError::InvalidPullRequestOption { text }) => {
+            eprint!("{text}");
+            Ok(ExitCode::from(FAILED))
+        }
+        Err(StepCommandError::Call(e)) => match e.error_response() {
+            Some(ErrorResponse::Refusal(text)) => {
+                eprint!("{text}");
+                Ok(ExitCode::from(FAILED))
+            }
+            Some(ErrorResponse::Defect(sentence)) => {
+                eprintln!("{sentence}");
+                Ok(ExitCode::from(DEFECT))
+            }
+            Some(ErrorResponse::Reason(_)) | None => Err(e.into()),
+        },
+        Err(StepCommandError::BeforeCall(e)) => Err(e),
+    }
+}
 
 fn main() -> ExitCode {
     // A mistake on the command line never gets past the parse, because
@@ -443,13 +442,21 @@ fn main() -> ExitCode {
         home: cli.home,
         owner_settings_file: cli.config,
     };
+    let succeeded = |()| ExitCode::SUCCESS;
     let done = match cli.command {
-        Command::Serve => serve(o),
-        Command::Status => status(o),
-        Command::Settings(SettingsCommand::Set { assignments }) => set_settings(o, assignments),
+        Command::Serve => serve(o).map(succeeded),
+        Command::Status => status(o).map(succeeded),
+        Command::Settings(SettingsCommand::Set { assignments }) => {
+            set_settings(o, assignments).map(succeeded)
+        }
+        Command::Step {
+            stage,
+            target,
+            options,
+        } => step(o, stage, target, &options),
     };
     match done {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         // A command that returns an error prints its reason as
         // `katai: <reason>` on stderr and exits 2 (ADR-4). The reason is one
         // line, except where tasks of the event store panicked, and then each

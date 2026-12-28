@@ -87,7 +87,7 @@ fn hold_lock(f: &KataiPaths) -> Box<dyn Any> {
 
 /// Starts a server on the home of `f` and serves it, and returns it with
 /// the address that it bound.
-fn serve_on(f: &KataiPaths) -> (Serving, SocketAddr) {
+pub(crate) fn serve_on(f: &KataiPaths) -> (Serving, SocketAddr) {
     let s = start(f).unwrap();
     let bound = recorded_address(f);
     (serve_in_background(s), bound)
@@ -824,7 +824,7 @@ fn start_request(c: &Path, number: Option<u32>) -> StepRequest {
 /// Returns the bytes of the root log in the data folder `data`, and of each file
 /// of its repositories by the file's path. The lock file of the server is not
 /// among them, because Windows lets no other handle read it.
-fn recorded_files(data: &Path) -> (Vec<u8>, BTreeMap<PathBuf, Vec<u8>>) {
+pub(crate) fn recorded_files(data: &Path) -> (Vec<u8>, BTreeMap<PathBuf, Vec<u8>>) {
     let root_log = fs::read(root_log_path(data)).unwrap();
     (root_log, files_below(&data.join("repos")))
 }
@@ -1036,7 +1036,7 @@ async fn start_unit_with(
 /// Makes the unit `u`, whose number is the next one of the repository with the
 /// main checkout `c`. It starts at `at` with a run of the test stage, which is at
 /// its first step and has the work items `work_items`.
-async fn make_unit_at_step(
+pub(crate) async fn make_unit_at_step(
     store: &Arc<EventStore>,
     c: &MainCheckoutPath,
     u: &WorkUnitKey,

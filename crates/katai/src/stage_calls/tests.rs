@@ -86,7 +86,7 @@ const CHECKOUT: &str = "/src/a-worktree";
 const FOLDER: &str = "/src/a-folder";
 const REPOSITORY_DISPLAY_NAME: &str = "octocat/feed";
 
-fn a_time() -> Timestamp {
+pub(crate) fn a_time() -> Timestamp {
     "2026-12-08T10:41:07Z".parse().unwrap()
 }
 
@@ -634,7 +634,7 @@ fn write_brief(data: &Path, u: &WorkUnitKey, text: &str) {
 }
 
 /// Returns the lines of the log of the unit `u`, or none where it has no log.
-fn log_lines(data: &Path, u: &WorkUnitKey) -> Vec<String> {
+pub(crate) fn log_lines(data: &Path, u: &WorkUnitKey) -> Vec<String> {
     fs::read_to_string(work_unit_log_path(data, u))
         .unwrap_or_default()
         .lines()
@@ -1321,7 +1321,7 @@ fn drawn_turn() -> impl Strategy<Value = DrawnTurn> {
 
 /// Returns the commands that `text` shows under "Next". No value in the texts of
 /// this test holds a line feed, so each entry is one line.
-fn commands_in(text: &str) -> Vec<String> {
+pub(crate) fn commands_in(text: &str) -> Vec<String> {
     next_section(text)
         .unwrap_or_default()
         .lines()

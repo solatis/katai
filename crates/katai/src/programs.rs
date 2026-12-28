@@ -391,10 +391,6 @@ pub struct Gh {
 impl Gh {
     /// Finds `gh` on the search path or in the usual folders of the system.
     /// Fails with `NotFound`, which lists the folders searched.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no command reads a pull request yet")
-    )]
     pub fn find() -> Result<Gh, ProgramExecutionError> {
         find_installed_program("gh").map(|program| Gh { program })
     }

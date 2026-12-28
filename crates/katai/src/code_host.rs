@@ -52,6 +52,7 @@ pub enum PullRequestReadError {
     /// says where in `output`. The text of the error leaves `output` out,
     /// because an answer of GitHub is too long for one line.
     UnexpectedOutput {
+        #[expect(dead_code, reason = "only the debug form of the error shows it")]
         output: String,
         source: serde_json::Error,
     },

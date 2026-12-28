@@ -32,7 +32,7 @@ use crate::server::{
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The prefix of the routes of the API version that this command speaks,
 /// which `katai status` also prints.
@@ -238,7 +238,6 @@ impl Error for ClientError {
 impl ClientError {
     /// Returns the error answer of the server, or `None` where it gave none that
     /// can be read.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a step yet"))]
     pub fn error_response(&self) -> Option<&ErrorResponse> {
         match self {
             Self::RequestFailed {
@@ -587,7 +586,6 @@ pub fn request_repository_settings_change(
 /// refusal and a defect are in the `error_response` of the error. After a
 /// `RequestFailed` without an answer the server may have done the work, and the
 /// same call can be sent again (ADR-26).
-#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a step yet"))]
 pub fn request_step(
     s: &DiscoveredServer,
     r: &StepRequest,
@@ -600,10 +598,6 @@ pub fn request_step(
 
 /// Asks the server `s` for when the unit that `q` names started and for the
 /// branches of its work items. Waits `t` and fails as `send_http_request` does.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command reads a pull request yet")
-)]
 pub fn request_work_unit_branches(
     s: &DiscoveredServer,
     q: &WorkUnitRequestQuery,

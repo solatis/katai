@@ -93,21 +93,21 @@ pub enum PullRequestOptionError {
 
 /// A call of `katai step` as the session made it, before the command takes the
 /// answers out of its options and sends it to the server.
-#[derive(Clone, Copy, Debug)]
-pub struct Call<'a> {
-    pub stage: &'a str,
-    pub target: &'a str,
+#[derive(Clone, Debug)]
+pub struct Call {
+    pub stage: String,
+    pub target: String,
     pub work_unit_number: Option<u32>,
     /// The options of the call as the session gave them, also those with an
     /// answer.
-    pub options: &'a [(String, String)],
+    pub options: Vec<(String, String)>,
 }
 
 /// Returns the command that makes the call `c` again, without the values of
 /// `--pull-request` that `is_replaced` picks, and with a place for an answer for
 /// each of `work_items`, which are slugs or the placeholder of one.
 fn format_answer_command(
-    c: &Call<'_>,
+    c: &Call,
     is_replaced: impl Fn(&str) -> bool,
     work_items: impl Iterator<Item = String>,
 ) -> String {
@@ -123,7 +123,7 @@ fn format_answer_command(
         let answer = format_answer_placeholder(&i);
         format!("--{PULL_REQUEST_OPTION} {answer}")
     });
-    format_call_command(c.stage, c.target, c.work_unit_number, kept, unfilled)
+    format_call_command(&c.stage, &c.target, c.work_unit_number, kept, unfilled)
 }
 
 /// Says whether `value`, the text of an option `--pull-request`, is for
@@ -153,7 +153,7 @@ struct DuplicatePullRequestAnswerTemplate<'a> {
 
 /// Returns the text that tells the session about `e`. Below it stands the
 /// command that makes the call `c` again, with a place for the refused answer.
-pub fn format_pull_request_option_error(c: &Call<'_>, e: &PullRequestOptionError) -> String {
+pub fn format_pull_request_option_error(c: &Call, e: &PullRequestOptionError) -> String {
     let (text, label, command) = match e {
         PullRequestOptionError::InvalidValue { value } => {
             // The work item is a place too, because its name can be what does
@@ -444,7 +444,7 @@ struct MissingPullRequestStateTemplate<'a> {
 /// request that was opened before `opened_since` does not count, and the text
 /// says so.
 pub fn format_missing_pull_request_state(
-    c: &Call<'_>,
+    c: &Call,
     checkout: &Checkout,
     opened_since: Timestamp,
     unreadable: &[UnreadablePullRequest],

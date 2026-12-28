@@ -123,7 +123,6 @@ impl Checkout {
     /// Returns the name of the repository for a session to read: its full name
     /// on the code host, or the name of the main checkout's folder where it has
     /// no remote repository.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
     pub fn repository_display_name(&self) -> &str {
         self.remote_repository.as_ref().map_or_else(
             || self.main_checkout.checkout_name(),
@@ -452,4 +451,42 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),
         remote_repository: read_remote_repository(git, folder)?,
     }))
+}
+
+/// Finds git and reads the checkout around `folder`, or returns `None` where git
+/// finds no repository around it, as also for a repository whose `HEAD` is
+/// damaged. Fails where git is not found, and as `read_checkout` does.
+pub fn read_checkout_around(folder: &Path) -> Result<Option<Checkout>, Box<dyn Error>> {
+    Ok(read_checkout(&Git::find()?, folder)?)
+}
+
+/// No repository is around `folder`.
+#[derive(Debug)]
+pub struct NotARepository {
+    pub folder: PathBuf,
+}
+
+impl fmt::Display for NotARepository {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} lies in no git repository, and this command works on the repository around its folder",
+            // A folder's name can hold a line feed, and the message has to
+            // stay on one line.
+            escape_control_characters(&self.folder.to_string_lossy())
+        )
+    }
+}
+
+impl Error for NotARepository {}
+
+/// Returns the checkout around `folder`. Fails as `read_checkout_around` does,
+/// and with `NotARepository` where it returns `None`.
+pub fn find_checkout_around(folder: &Path) -> Result<Checkout, Box<dyn Error>> {
+    read_checkout_around(folder)?.ok_or_else(|| {
+        NotARepository {
+            folder: folder.to_path_buf(),
+        }
+        .into()
+    })
 }

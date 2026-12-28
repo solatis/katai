@@ -205,15 +205,14 @@ for the same request revises the first.
 
 A command that a session or a person runs and that cannot do its work exits
 2 with its reason on standard error. The reason is one line
-`katai: <reason>`, or for a refused call of a step the text of the refusal
-or the error. A mistake on the
-command line, such as an unknown command, gets the parser's own lines with
-the usage text, and exits 2 too. A command whose write to standard output
-fails ends with a panic and exits 101
+`katai: <reason>`, or for a refused call of a step the text of the refusal or
+the error. A call of a step that meets a defect of katai exits 101 with the
+sentence of the defect. A mistake on the command line, such as an unknown
+command, gets the parser's own lines with the usage text, and exits 2 too. A
+command whose write to standard output fails ends with a panic and exits 101
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-What an adapter runs
-stays silent where it fails, so that no error becomes a prompt of a
-session.
+What an adapter runs stays silent where it fails, so that no error becomes a
+prompt of a session.
 
 The stages are `setup`, `seed`, `plan`, `build`, `retrospective` and
 `merge`, and [stages.md](stages.md) says what each does. The owner types a
@@ -327,7 +326,9 @@ step also finishes the unit and ends its runs.
    above the first step of a run. It also stands above the step at which a
    `start` picks a run up, where the program cannot tell that the session still holds the frame
    ([0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
-6. The command prints the text.
+6. The command prints the text of the step on standard output. It prints a
+   refusal on standard error and exits 2, and the sentence of a defect on
+   standard error and exits 101.
 
 ## A message, from the post to the session's next turn
 
