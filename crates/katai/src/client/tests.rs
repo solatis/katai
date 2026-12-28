@@ -992,7 +992,8 @@ enum DrawnWorkUnit {
 }
 
 /// Draws one thing that happens to a work item outside a step, with what the
-/// status prints of it. A push comes with counts of rows and without.
+/// status prints of it. A push comes with the `CheckRowCounts` of the work item
+/// and without them.
 fn drawn_activity() -> impl Strategy<Value = (WorkItemActivity, &'static str)> {
     let commit = "9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00";
     let rows = |open: u32| json!({"total": 21, "open": open});
@@ -1423,6 +1424,7 @@ proptest! {
         }
         let (serving, bound) = serve_on(&f);
         let server = discovered_at(bound);
+        // `make_unit_at_step` made the unit in a session of `claude-code` too.
         let session = |id: &str| AgentSession::new("claude-code".to_owned(), id.to_owned());
         // Checks that `answer` is the error `status`, whose reason has one line.
         let check_refusal = |answer: Result<(), ClientError>, status: StatusCode| {
@@ -1445,6 +1447,8 @@ proptest! {
             let caller = session(id);
             match action {
                 SessionAction::Start => {
+                    // The start names the work item `a` for its run alone. The
+                    // unit keeps both, because `list` changes no work item.
                     let r = start_request(checkout.path(), Some(1));
                     request_step(&server, &r, &caller, REQUEST_TIMEOUT).unwrap();
                     holder = Some(id);
