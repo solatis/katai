@@ -382,16 +382,18 @@ const GH_VARIABLES: &[(&str, Option<&str>)] = &[
 /// The `gh` program of this machine, the command line tool of GitHub. katai
 /// works without it (ADR-31). It is a type of its own beside `Git`, so that the
 /// compiler finds one that is passed in the place of the other.
-#[expect(dead_code, reason = "no command reads a pull request yet")]
 #[derive(Debug)]
 pub struct Gh {
     program: PathBuf,
 }
 
-#[expect(dead_code, reason = "no command reads a pull request yet")]
 impl Gh {
     /// Finds `gh` on the search path or in the usual folders of the system.
     /// Fails with `NotFound`, which lists the folders searched.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no command reads a pull request yet")
+    )]
     pub fn find() -> Result<Gh, ProgramExecutionError> {
         find_installed_program("gh").map(|program| Gh { program })
     }

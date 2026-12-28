@@ -17,7 +17,7 @@
   2. `typed_key.rs`, `event.rs`, `checkout.rs`
   3. `settings.rs`, `log.rs`, `session.rs`
   4. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
-  5. `workflow.rs`, `plan_header.rs`, `event_store.rs`
+  5. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`
   6. `steps.rs`, `setting_sources.rs`
   7. `stage_calls.rs`, `server.rs`, `setup.rs`
   8. `seed.rs`

@@ -30,10 +30,6 @@ impl RemoteRepository {
     /// second name of a host, such as `ssh.github.com`. The port is dropped:
     /// that of an ssh URL is not the port of the host's web address, and `gh`,
     /// the command line tool of GitHub, takes a host without one.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no command reads a pull request yet")
-    )]
     pub fn host(&self) -> &UrlHost {
         &self.host
     }
@@ -44,10 +40,6 @@ impl RemoteRepository {
     /// the URL, because each host decides whether the case of a path counts. A
     /// letter outside ASCII, such as `\u{e9}`, comes back as `%C3%A9` from the
     /// form of a URL and unchanged from ssh's short form.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no command reads a pull request yet")
-    )]
     pub fn full_name(&self) -> &str {
         &self.full_name
     }

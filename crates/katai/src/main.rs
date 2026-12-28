@@ -33,6 +33,12 @@ mod checkout;
 mod client;
 #[cfg_attr(
     not(test),
+    expect(dead_code, reason = "no command reads the state of a repository yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod code_host;
+#[cfg_attr(
+    not(test),
     expect(
         dead_code,
         reason = "no command appends an event yet, so no event is written as a line"

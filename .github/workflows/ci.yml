@@ -9,9 +9,13 @@ on:
   push:
     branches: [master]
 
-# No job writes to the repository.
+# No job writes to the repository. A test reads a pull request with its checks
+# through `gh`, which needs the three permissions below `contents`.
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
 
 jobs:
   lint-and-test:
@@ -26,9 +30,10 @@ jobs:
         # changes the ruleset, and for the Linux label the job `deny`.
         os: [ubuntu-26.04, macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
-    # The tests run git, and katai sets no time limit for it (ADR-2), so a git
-    # that hangs would hold the job until GitHub ends it after six hours. A
-    # run takes about four minutes. The job `deny` has the same limit.
+    # The tests run git and `gh`, and katai sets no time limit for either
+    # (ADR-2), so one that hangs would hold the job until GitHub ends it after
+    # six hours. A run takes about four minutes. The job `deny` has the same
+    # limit.
     timeout-minutes: 15
     steps:
       # The job `deny` writes this step out again, with the same pin, so a
@@ -43,6 +48,10 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+        env:
+          # `gh` takes its login from this variable. No other step gets the
+          # token.
+          GH_TOKEN: ${{ github.token }}
 
   deny:
     # Licences and advisories do not differ by system, so this job runs once,

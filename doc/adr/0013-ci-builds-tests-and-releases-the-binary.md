@@ -65,6 +65,13 @@ and costs money. What an adapter does with an agent is verified by a run by
 hand, which the record of the adapter names with its date and the agent's
 version ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)).
 
+One test asks the real GitHub, through `gh`, for the state of pull requests
+that are closed or merged. It runs in every `cargo test`: "This is simpler and
+more consistent and - for now - I am the only contributor and it's not an
+unreasonable ask" (owner, 2026-12-28). It reads katai's own repository, which
+the token of the workflow may read. A run by hand needs `gh`, a login for
+github.com and a network.
+
 The module of the plugin for Claude Code has no test of its own. Claude
 Code has a runner for the tests of a plugin, with stand-ins for a process
 and for a model, and it takes test files in TypeScript (read), which this
@@ -127,6 +134,13 @@ update is the package's update and `katai install` again.
 - A package for every Linux distribution's own repository. Rejected for
   now: the release's files serve an owner of any of them.
 - Tests that run a coding agent in CI. Rejected for the reason above.
+- The test against GitHub in CI and by hand only. Rejected by the owner
+  (2026-12-28), who has one command run every test.
+- A stand-in for `gh` in that test. Rejected by the owner (2026-12-28): a
+  stand-in does not notice a change of the real `gh` or of GitHub.
+- A pull request of another public project in that test. Rejected by the session
+  that planned it: whether the token of the workflow may read its checks is not
+  known.
 - Browser tests written in TypeScript. Rejected by the owner's rule for
   the whole repository. The browser test is driven from a language that the
   repository's rules allow.
@@ -177,6 +191,9 @@ update is the package's update and `katai install` again.
   notarization need a developer account of the publisher, and they come
   with the first owner whom macOS stops.
 - The tap is a second repository.
+- `cargo test` fails without `gh`, a login or a network, and when GitHub does
+  not answer. The test that reads pull requests breaks when katai's repository is
+  renamed or when one of its two branch names is used again.
 - Every pull request has to pass on three systems, so a test of the data
   folder meets what differs between them at once: how a file is renamed
   and locked, and where an account's folders lie
