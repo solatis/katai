@@ -1,8 +1,9 @@
 //! Finds out about the pull requests of a unit for one call, from a read of
 //! katai or from the session, the coding agent that runs katai. Where katai
 //! cannot read one, the call prints a request in place of its step, and the
-//! session makes the same call again with the answer (ADR-31). It also puts what
-//! was read for a call into the one repository state.
+//! session makes the same call again with the answer (ADR-31). The module also
+//! reads the default branch, and puts both into the `RepositoryState` of the
+//! call.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
