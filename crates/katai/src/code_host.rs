@@ -33,8 +33,8 @@ pub enum PullRequestState {
 pub enum ChecksState {
     /// The host shows no check of the commit. GitHub says so also in the moment
     /// after a push, before a check has registered, and where the checks run on
-    /// a service that does not report to it. Where the setting `ci_provider`
-    /// names such a service, katai asks the session for the checks (ADR-31).
+    /// a service that does not report to it. Where the setting `ci_provider` is
+    /// `github` or `skill`, katai asks the session for the checks (ADR-31).
     None,
     /// A check has not ended or has not begun.
     Pending,
@@ -68,10 +68,10 @@ pub enum PullRequestReadError {
     /// The repository is a fork, so the pull request is usually on the
     /// repository that this one was forked from.
     OriginIsFork { full_name: String },
-    /// The branch has pull requests that were opened in the time that counts,
-    /// and each of them is from a fork, the owner's own or a stranger's. The
-    /// read also fails so where 100 newer ones from forks hide the
-    /// repository's own.
+    /// The branch has pull requests that were opened at `opened_since` or later,
+    /// and each of them is from a fork, the owner's own or a stranger's. This is
+    /// also the error where the repository has one of its own that stands behind
+    /// 100 newer ones from forks, because the read gets only 100.
     OnlyForkPullRequests {
         full_name: String,
         branch: BranchName,
@@ -302,9 +302,9 @@ const PULL_REQUESTS_QUERY: &str = "query($owner:String!,$name:String!,$branch:St
 /// the branch has none that was opened at `opened_since` or later. A caller
 /// passes the time at which the unit, the piece of work that the branch belongs
 /// to, started. An older pull request belongs to earlier work under the same
-/// branch name. Of several it is the open one, or else the newest. The read gets
-/// only the 100 newest of a branch name, those from forks among them, so it
-/// misses an open one behind these.
+/// branch name. Where the branch has several, it returns the open one, or the
+/// newest where none is open. The read gets only the 100 newest of a branch
+/// name, those from forks among them, so it misses an open one behind these.
 ///
 /// Fails where "none" could be wrong, as for a fork, and where katai cannot ask.
 /// `repository` is `None` where the checkout has no remote repository. That is
