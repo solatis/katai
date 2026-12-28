@@ -732,12 +732,13 @@ fn work_items_with_status(
 }
 
 /// Returns the status of a work item after `Report` in a unit that waits for a
-/// stage: `Approved`, or the earlier status where a later stage gave it, because
-/// that one is not taken back.
-fn approve_unless_further(earlier: Option<WorkItemStatus>) -> WorkItemStatus {
-    match earlier {
-        Some(s @ (WorkItemStatus::Reviewed | WorkItemStatus::Merged)) => s,
-        None | Some(WorkItemStatus::Draft | WorkItemStatus::Approved) => WorkItemStatus::Approved,
+/// stage: `Reviewed` where it is reviewed already, because that status is not
+/// taken back, and else `Approved`.
+fn approve_unless_reviewed(earlier: Option<WorkItemStatus>) -> WorkItemStatus {
+    if earlier == Some(WorkItemStatus::Reviewed) {
+        WorkItemStatus::Reviewed
+    } else {
+        WorkItemStatus::Approved
     }
 }
 
@@ -776,10 +777,13 @@ impl StageDefinition for TestStage {
     ];
 
     // The refusal of the stage and `Handover` name the stage that the unit waits
-    // for, and `Report` gives the unit its statuses by it.
+    // for.
     const REPOSITORY_PROPERTIES: &'static [RepositoryProperty] =
         &[RepositoryProperty::PullRequests];
 
+    // No check changes what `Report` prints or gives the unit. It reads them so
+    // that a run has a state from a step before `Handover`, which `Handover`
+    // sees where its own call brings none.
     const REPOSITORY_READ_STEPS: &'static [TestStep] = &[TestStep::Report, TestStep::Handover];
 
     const HANDOVER_STEP: Option<TestStep> = Some(TestStep::Handover);
@@ -928,18 +932,18 @@ impl StageDefinition for TestStage {
     /// every status of finished work, so that a run of the test stage alone
     /// reaches a finished unit. No step of a real stage earns all of them. A
     /// unit that waits for a stage gets a planned brief, and each work item that
-    /// a later stage has not taken further gets approved, as the last step of a
-    /// real stage earns a status before it hands the unit over.
+    /// is not reviewed gets approved, as the last step of a real stage earns a
+    /// status before it hands the unit over.
     fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context) -> WorkUnitUpdate {
         match s {
             // The guard sees the unit as it was before this call, so it asks
             // whether the unit waited for a stage then.
             TestStep::Report if next_stage_values(cx).is_some() => WorkUnitUpdate {
-                // With these two statuses, a unit whose brief was only seeded
+                // With these two statuses, a unit that had only a seeded brief
                 // waits for the build after `Report` and not for the plan. So
                 // `handover` shows whether it names the stage of the unit as
                 // `Report` left it.
-                work_items: Some(work_items_with_status(u, cx, approve_unless_further)),
+                work_items: Some(work_items_with_status(u, cx, approve_unless_reviewed)),
                 brief_status: Some(BriefStatus::Planned),
                 // The end of the build gives the lessons their first status.
                 lessons_status: None,
