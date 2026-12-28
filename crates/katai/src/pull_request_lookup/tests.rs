@@ -332,6 +332,15 @@ fn the_parts_are_read_from_a_real_repository_and_a_failed_read_keeps_its_reason(
 
     // A clone records the default branch of its origin. A call without a unit has
     // no pull request.
+    let pull_requests_alone = RepositoryState {
+        read_at,
+        pull_requests: Some(BTreeMap::new()),
+        default_branch: None,
+    };
+    assert_eq!(
+        read(&checkout, &[RepositoryProperty::PullRequests], None).unwrap(),
+        Some(pull_requests_alone)
+    );
     let default_branch_alone = [RepositoryProperty::DefaultBranch];
     let both = [
         RepositoryProperty::PullRequests,

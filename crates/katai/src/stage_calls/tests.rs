@@ -1956,10 +1956,17 @@ proptest! {
         }
 
         // Else it leads to `setup`. A second start does so too, and ends the run
-        // of `setup` that the first one began.
+        // of `setup` that the first one began. It brings the properties of both
+        // stages, as a command reads them.
         prop_assert_eq!(&text, &printed_setup(first.1));
         if let Some((selection, shown)) = second {
-            let start = a_test_start(Some(1), settings(), selection);
+            let start = StageCall {
+                repo_state: Some(RepositoryState {
+                    pull_requests: Some(BTreeMap::new()),
+                    ..state_with_default_branch("main")
+                }),
+                ..a_test_start(Some(1), settings(), selection)
+            };
             text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
             prop_assert_eq!(&text, &printed_setup(shown));
         }
@@ -1982,6 +1989,10 @@ proptest! {
         let mut expected = vec![("test", false, own_step, None), of_setup(second.is_some(), first)];
         expected.extend(second.map(|s| of_setup(false, s)));
         prop_assert_eq!(&found, &expected);
+        // `Setup` names the default branch alone, so its event has no pull
+        // requests.
+        let of_setup_alone = second.map(|_| state_with_default_branch("main"));
+        prop_assert_eq!(&unit.runs.last().unwrap().repo_state, &of_setup_alone);
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
         let brief = (unit_before == UnitBefore::WorkDone).then(|| BRIEF.to_owned());
         check_artifacts(&unit, brief.as_ref())?;
