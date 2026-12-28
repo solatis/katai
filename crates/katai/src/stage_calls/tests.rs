@@ -2319,14 +2319,6 @@ impl CutStart {
     }
 }
 
-/// Returns `text`, the text of a first step, without its notice on the session
-/// that held the unit before. Panics where it has none.
-fn without_notice(text: &str) -> String {
-    let (above, rest) = text.split_once("\n\n## Another session").unwrap();
-    let (_, below) = rest.split_once("\n\n# ").unwrap();
-    format!("{above}\n\n# {below}")
-}
-
 /// Runs the start `s` whole, then cuts it short after each number of its
 /// events and runs it again, and checks that each run again leaves the same
 /// outcome. The text is the same too, except that it has no notice on the
@@ -2372,7 +2364,6 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
 
     // The start runs whole, and its outcome and the lines that it added are kept.
     let (text, outcomes) = start_in_second(&store);
-    let text_without_notice = without_notice(&text);
     rt.block_on(join_all_tasks(store.close()));
     let added: Vec<(PathBuf, String)> = units
         .iter()
@@ -2385,6 +2376,11 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
                 .collect::<Vec<_>>()
         })
         .collect();
+    // Made once more, the start prints its text without the notice, because its
+    // session holds the unit by now.
+    let (store, _panic_notices) = started(&rt, data);
+    let (text_without_notice, _) = start_in_second(&store);
+    rt.block_on(join_all_tasks(store.close()));
     let kinds: Vec<_> = added
         .iter()
         .map(|(_, l)| {
