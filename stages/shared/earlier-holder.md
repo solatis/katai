@@ -16,5 +16,5 @@ change of the session itself then needs nothing from you.
 Subagents of that session may still be at work in this unit. katai refuses the
 next command by which one of them reports what happened to a work item, such as a
 push. It cannot see what they do until then. Before you change a branch of this
-unit, look whether it has commits or changes that the unit's files do not
-explain. Where it has, ask the owner.
+unit, look whether it has commits or changes that do not follow from the
+unit's artifacts, such as the plan of the work item. Where it has, ask the owner.
