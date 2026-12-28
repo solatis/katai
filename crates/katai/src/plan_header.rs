@@ -113,6 +113,8 @@ fn split_line(line: &str) -> Option<(&str, &str)> {
 /// with every error of the header, in the order of the lines, and the missing
 /// keys last.
 pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
+    // We read the header line by line and collect every error on the way.
+    //
     // 1. We split the text at the first heading and leave out the blank lines
     //    above it.
     // 2. We parse each line and keep its value under its field. A line with
