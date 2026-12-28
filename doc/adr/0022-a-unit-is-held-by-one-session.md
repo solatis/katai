@@ -124,6 +124,16 @@ A session is the pair of an agent and the agent's own id
 
 - **A report on a work item by any session**, also by one that does not hold
   the unit. Two sessions would then report on one work item.
+- **A notice at `start` in the build and the merge alone**, the two stages that
+  change branches. It needs a rule per stage, and an agent that a session of the
+  plan left behind would go unmentioned. The owner picked the notice for every
+  stage (owner, 2026-12-28).
+- **No notice at `start`.** Only the refusal of the next report would then
+  protect the unit, and a commit that an agent of the earlier session makes
+  before it would come as a surprise. What the notice costs: a clear and a
+  handover give a new session in Claude Code, so it stands at nearly every
+  `start` of a stage, and a session may learn to pass over it (owner,
+  2026-12-28).
 - **A notice at `start` only where a session holds the unit at that moment.** It
   would be missing where the earlier session went on to another unit, and agents
   of that session can still be at work in the one that it left.
