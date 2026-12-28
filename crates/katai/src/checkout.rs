@@ -41,8 +41,8 @@ impl RemoteRepository {
     /// `octocat/hello-world`, without a slash at either end and without
     /// `.git`. A host with groups can give it more parts. The case is that of
     /// the URL, because each host decides whether the case of a path counts. A
-    /// letter outside ASCII is percent-encoded where the remote has the form of
-    /// a URL, and stands as it is where it has ssh's short form.
+    /// letter outside ASCII, such as `\u{e9}`, comes back as `%C3%A9` from the
+    /// form of a URL and unchanged from ssh's short form.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no command reads a pull request yet")
