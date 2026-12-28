@@ -98,9 +98,8 @@ fn session_of(id: &str) -> AgentSession {
 /// of the repository whose main checkout is `/src/<repository>`. Nothing was read
 /// of the repository for it. Its settings are those of `setup_settings_given`,
 /// so no setting that is asked at `setup` is missing. The test stage declares two
-/// such settings. Where a test takes one of them away, a start of the test stage
-/// prints the step `Only` of `Setup`, the stage of the tests that is named
-/// `setup`.
+/// such settings. A start of it that lacks one of them leads to `Setup`, the
+/// stage of the tests that is named `setup`, and prints its step `Only`.
 pub(crate) fn a_start(
     repository: &str,
     session: &str,
@@ -160,8 +159,8 @@ fn state_with_checks_of_a(checks: ChecksState) -> RepositoryState {
 /// What a start sends beside its unit and its session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sent {
-    /// Only the option without which the stage refuses the start, where it has
-    /// one, and no capability.
+    /// No capability, and no option but `work-items` for the test stage, which
+    /// refuses a start without it.
     Least,
     /// One more option where the stage takes one, and a capability.
     More,
@@ -188,8 +187,9 @@ impl Sent {
     }
 }
 
-/// Returns the text that a start of `S`, the stage `stage`, which sends `sent`
-/// prints for its step `s` in the unit `number`.
+/// Returns the text that a start of the stage `S` prints for its step `s` in the
+/// unit `number`. `stage` is the same stage as a drawn value, and `sent` is what
+/// the start sends.
 fn printed_step<S: StageDefinition>(
     stage: DrawnStage,
     s: S::Step,
@@ -1065,6 +1065,8 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
         assert!(text.contains(&source.to_string()), "{name}: {text}");
         assert!(text.contains(&start), "{name}: {text}");
 
+        // The command in the text names only the unit. The test stage refuses a
+        // start without a work item, so the start here has one.
         for (target, options) in [
             ("start", WORK_ITEM_A_OPTIONS),
             ("ask", &[("work-item", "a")]),
@@ -1146,7 +1148,8 @@ fn refused_starts() -> Vec<RefusedCall> {
             a_start("feed", "x", None, &[("nothing", "v")]),
             format_call_error::<TestStage>(&unknown_option, &[], None),
         ),
-        // The starts below lack a setting that is asked at `setup`.
+        // The starts below lack a setting that is asked at `setup`. The stage
+        // `Setup` starts at the step whose name the default branch has.
         (
             "a setting is missing, and the first step of `setup` is not built",
             StageCall {
@@ -1203,8 +1206,9 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         assert_eq!(files_below(data), before, "{name}");
     }
 
-    // A finished unit still gives the last step of the stage's last run, except
-    // `handover`, which the table covers. The runs of unit 10 began with a
+    // A finished unit still gives the last step of the stage's last run. Only
+    // `handover` is refused there, which the table covers, because a finished unit
+    // waits for no stage that its text could name. The runs of unit 10 began with a
     // `start`, and a call of the first step repeats it where it has the same
     // options. Only the second `start` gave the work item alone.
     let answer = rt.block_on(call_stage::<TestStage>(
@@ -1215,7 +1219,8 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
     assert_eq!(files_below(data), before, "a repeat in a finished unit");
 
-    // A defect of the stage panics in the caller.
+    // A defect of the stage panics in the caller. Here `Setup` starts at a step
+    // that its list of steps lacks.
     let defective = StageCall {
         repo_state: Some(state_with_default_branch("unlisted")),
         ..a_start("feed", "x", None, &[])
@@ -1391,7 +1396,8 @@ impl WalkedRun<'_> {
 
         // The call is sent, and the lines that it writes are counted. The call
         // back brings a repository state, although a command would read none for
-        // `Ask`, so that its event shows which state it keeps.
+        // `Ask`. Its event has to hold that state, as the event of a new step
+        // does.
         let repo_state = is_call_back.then(|| state_with_checks_of_a(ChecksState::Passed));
         let u = key_of("feed", 1);
         let lines = log_lines(self.data, &u).len();
@@ -1756,8 +1762,9 @@ proptest! {
             unit.runs.last().unwrap().current_step.clone().unwrap()
         };
 
-        // The `start` also brings the default branch, as it does where the stage
-        // `setup` names that property. The test stage does not name it, so the
+        // A command reads the properties of the stage `setup` for a `start` too,
+        // because the `start` can lead there. So this one also brings the default
+        // branch, which `Setup` names. The test stage does not name it, so the
         // event leaves it out.
         let mut call = RecordedCall {
             target: "start".to_owned(),
@@ -1771,8 +1778,9 @@ proptest! {
         prop_assert_eq!(&recorded_step(&store).repo_state, &at_start);
 
         // The printed commands lead to `Handover`, by the owner's approval at
-        // `Reply`. Each event holds what its own call brought, also where that is
-        // nothing.
+        // `Reply`. Only `Report` and `Handover` are steps for which the test stage
+        // reads the repository again, so only their calls bring a state. Each
+        // event holds what its own call brought, also where that is nothing.
         while call.target != "handover" {
             let commands = commands_in(&text);
             let command = if call.target == "reply" { commands.last() } else { commands.first() };
@@ -1845,8 +1853,10 @@ fn a_setup_call(target: &str) -> StageCall {
 }
 
 /// Returns the text that a start of the test stage prints which leads to `setup`
-/// in unit 1. `selection` is the option `--selection` in the command back, as a
-/// shell takes it. The command has the options in the order of their names.
+/// in unit 1. The text ends with the command that starts the test stage again
+/// once the settings are recorded. `selection` is the option `--selection` in
+/// that command, as a shell takes it. The command has the options in the order of
+/// their names.
 fn printed_setup(selection: &str) -> String {
     let step = DrawnStage::Setup.printed(1, Sent::Least);
     format!(
@@ -2002,8 +2012,8 @@ proptest! {
         let mut expected = vec![("test", false, own_step, None), of_setup(second.is_some(), first)];
         expected.extend(second.map(|s| of_setup(false, s)));
         prop_assert_eq!(&found, &expected);
-        // `Setup` names the default branch alone, so its event has no pull
-        // requests.
+        // Only the second start brought a repository state. `Setup` names the
+        // default branch alone, so its event has no pull requests.
         let of_setup_alone = second.map(|_| state_with_default_branch("main"));
         prop_assert_eq!(&unit.runs.last().unwrap().repo_state, &of_setup_alone);
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
