@@ -1,7 +1,7 @@
-//! Three stages for the tests: the test stage, and two plain stages with one step
-//! each, `setup` and `later`. The plain stage `setup` stands in the place of the
-//! real `setup` for the test stage. A plain stage starts at the step that the
-//! default branch of the repository names.
+//! Three stages for the tests: the test stage, and two plain stages, `setup` and
+//! `later`, of which each has one step that is built. The plain stage `setup`
+//! stands in the place of the real `setup` for the test stage. A plain stage
+//! starts at the step that the default branch of the repository names.
 //!
 //! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
@@ -37,9 +37,10 @@ use crate::word_enum::WordEnum;
 
 // The plain stage
 
-/// A stage with one step and one transition, which leads back to a deferred
-/// start. That is the `start` of another stage that found a setting missing and
-/// so ran `setup` first. The text of the step names the capabilities that the stage was given.
+/// A stage with one step that is built. Its one transition leads back to a
+/// deferred start, which is the `start` of another stage that found a setting
+/// missing and so ran `setup` first. The text of the step names the capabilities
+/// that the stage was given.
 /// The stage named `setup` makes a unit. The stage named `later` makes none, as
 /// the later stages of the workflow. No `start` of another stage leads to
 /// `later`, so its step prints no command.
@@ -176,8 +177,9 @@ fn new_work_item(slug: Slug) -> WorkItem {
     }
 }
 
-/// The slugs of the work items of a run in landing order, which is the order in
-/// which the run works on them. The option `work-items` carries them as `a,b,c`.
+/// The slugs of the work items of a run in landing order. That is the order in
+/// which their pull requests are to merge, and the run works on them in the same
+/// order. The option `work-items` carries them as `a,b,c`.
 /// Each slug is there once. Only `parse` builds one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkItemSlugs(Vec<Slug>);
@@ -209,8 +211,8 @@ impl TextSerializable for WorkItemSlugs {
 pub const WORK_ITEMS: StateKey<WorkItemSlugs> = StateKey::for_run("work-items");
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
 // Holds the work item that the owner asked the run to start at. No step
-// reads it. The transition back to `start` requires it, so its command always
-// differs from a call of `start` without it, which `start` also takes.
+// reads it. The command back to `start` always carries it. The stage also takes
+// a `start` without it, and such a call never equals that command.
 pub const START_AT: StateKey<Slug> = StateKey::for_run("start-at");
 // Holds the owner's selection of work items, in the owner's words, where the
 // owner gave one.
@@ -438,7 +440,8 @@ fn first_work_item_values(cx: &Context) -> Option<RunState> {
 }
 
 /// Returns the work item after `current` in landing order, or `None` where
-/// `current` is the last.
+/// `current` is the last. The run always has `current`, because each command
+/// that leads to a step carries one of the run's work items.
 fn work_item_after<'a>(cx: &'a Context, current: &Slug) -> Option<&'a Slug> {
     let work_items = work_items_of_run(cx);
     let at = work_items.iter().position(|i| i == current)?;
@@ -732,8 +735,10 @@ fn work_items_with_status(
 }
 
 /// Returns the status of a work item after `Report` in a unit that waits for a
-/// stage: `Reviewed` where it is reviewed already, because that status is not
-/// taken back, and else `Approved`.
+/// stage: `Reviewed` where it is reviewed already, because the test stage does not
+/// withdraw a review, and else `Approved`. A merged one gets `Approved` too. No
+/// run of the test stage leaves one in a unit that still waits for a stage,
+/// because it merges the work items only where it finishes the unit.
 fn approve_unless_reviewed(earlier: Option<WorkItemStatus>) -> WorkItemStatus {
     if earlier == Some(WorkItemStatus::Reviewed) {
         WorkItemStatus::Reviewed
@@ -781,9 +786,10 @@ impl StageDefinition for TestStage {
     const REPOSITORY_PROPERTIES: &'static [RepositoryProperty] =
         &[RepositoryProperty::PullRequests];
 
-    // No check changes what `Report` prints or gives the unit. It reads them so
-    // that a run has a state from a step before `Handover`, which `Handover`
-    // sees where its own call brings none.
+    // No check changes what `Report` prints or gives the unit. It is here so that
+    // a run can record a later state than that of its `start` before it reaches
+    // `Handover`. A test then sees that `Handover` uses the later one where its
+    // own call brings none.
     const REPOSITORY_READ_STEPS: &'static [TestStep] = &[TestStep::Report, TestStep::Handover];
 
     const HANDOVER_STEP: Option<TestStep> = Some(TestStep::Handover);
