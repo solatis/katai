@@ -440,7 +440,8 @@ pub(crate) struct SetRepositorySettingsResponse {
 }
 
 /// Sets the settings of `r` in the file of their repository. Fails with
-/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `FolderNotFound` before it writes anything. Fails with `SettingsFileChangeFailed` where
+/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `FolderNotFound` before it
+/// writes anything. Fails with `SettingsFileChangeFailed` where
 /// `change_repository_settings` fails.
 async fn set_repository_settings(
     h: HeaderMap,
@@ -597,6 +598,9 @@ async fn work_unit_branches(
                 // A work item has no branch before its plan is written, so it is
                 // left out.
                 Err(PlanReadError::MissingFile { .. }) => {}
+                // A plan with a wrong header may name a branch. Without that
+                // branch, the pull request of the work item would look missing, so
+                // the request fails.
                 Err(e) => return Err(ApiError::Plan(e)),
             }
         }
