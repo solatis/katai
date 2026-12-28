@@ -134,9 +134,9 @@ pub struct LastHolderStep {
     pub stage: String,
     pub step: String,
     /// The folder in which the session invoked it, or `None` where the event
-    /// names none. The folder of a later event of the session is not used. The
-    /// session releases the unit by a `start` in another unit, so that event names
-    /// the folder in which it works on the other unit.
+    /// names none. A later event of the session does not change it. When the
+    /// session starts a stage in another unit, it releases this one, and the event
+    /// of the release names the folder in which it works on the other unit.
     pub working_folder: Option<ResolvedPath>,
 }
 
