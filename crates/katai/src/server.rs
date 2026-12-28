@@ -195,8 +195,8 @@ enum ApiError {
     WorkUnit(FindWorkUnitError),
     /// The plan of a work item cannot be read.
     Plan(PlanReadError),
-    /// The calling session may not report on the work item, or does not hold the
-    /// unit that it asks about.
+    /// A report on a work item was not recorded, or the question whether the
+    /// calling session holds a unit did not get a yes.
     WorkItemActivity(WorkItemActivityError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
@@ -668,10 +668,12 @@ async fn report_work_item_activity(
         .map_err(ApiError::FolderNotFound)?;
     let key = session.key();
     let origin = EventOrigin {
-        // The server takes the time, as `step` does.
+        // The server takes the time, so that the times of all events of a log
+        // come from one clock.
         at: Timestamp::now(),
         agent: Some(session),
         working_folder: Some(working_folder),
+        // A cause names what an event answers, and a report answers nothing.
         cause: None,
     };
     // The main checkout is taken as text. A path that names no recorded
@@ -690,8 +692,9 @@ async fn report_work_item_activity(
     Ok(Json(()))
 }
 
-/// Answers whether the calling session holds the unit that `q` names. Fails with
-/// `InvalidAgentHeader`, `NoCallingSession` or `WorkItemActivity`.
+/// Answers whether the calling session holds the unit that `q` names. A success
+/// means that it does. Fails with `InvalidAgentHeader`, `NoCallingSession` or
+/// `WorkItemActivity`, which holds `NotTheHolder` where the session does not.
 async fn check_work_unit_holder(
     State(store): State<Arc<EventStore>>,
     h: HeaderMap,
