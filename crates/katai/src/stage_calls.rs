@@ -97,8 +97,8 @@ pub struct StageCall {
 }
 
 /// Why a call of a stage got no step. The text of `Refused` and `UnreadableRun`
-/// is finished and may have several lines, and that of each other case is the
-/// line of the error in it.
+/// is finished and may have several lines. That of `Stopped` is one line, and that
+/// of each other case is the message of the error in it.
 #[derive(Debug)]
 pub enum StageCallError {
     /// The call is wrong, or the stage or the unit refuses it. `text` is what
