@@ -23,8 +23,9 @@
   8. `steps.rs`, `setting_sources.rs`
   9. `stage_calls.rs`, `server.rs`, `setup.rs`, `pull_request_lookup.rs`
   10. `seed.rs`
-  11. `client.rs`
-  12. `main.rs`
+  11. `stage_registry.rs`
+  12. `client.rs`
+  13. `main.rs`
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their

@@ -110,6 +110,9 @@ mod settings;
 mod setup;
 mod slug;
 mod stage_calls;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod stage_registry;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command looks a setting up yet")
