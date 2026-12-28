@@ -52,8 +52,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   who gave it, and a step makes no difference between the two.
 - **katai tries its own read first**, also where the session handed the state
   in. A wrong word of a session therefore never replaces a read that works.
-- **A read that cannot tell whether the pull request is somewhere else has
-  failed**, as where it may be in a fork. This adds to the rule on failed reads
+- **A read has also failed where the pull request may be in a repository that
+  katai did not look in**, as where `origin` is a fork and the pull request is
+  usually opened on the repository that it was forked from. This adds to the rule on failed reads
   in record
   [0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md).
   Where the session gave the state, katai keeps the reason of its own failed
@@ -65,11 +66,13 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   the unit began, so that the session applies the same rule.
 - **Checks count wherever they run** (owner, 2026-12-28: "Count what is
   reported"), as far as the host shows them or the session reports them. The
-  head of a merged pull request counts as green whatever its checks say. A head
-  for which no check is known counts as green too, with one exception. Where
-  the setting `ci_provider` is `skill` and the host shows no check of an open
-  pull request, katai asks the session for the checks, because a skill can look
-  them up elsewhere. It takes only the checks from that answer, and the rest
+  head of a merged pull request counts as green whatever its checks say, because
+  a merged pull request needs no repair. A head
+  for which no check is known counts as green too, with one exception. The
+  setting `ci_provider` says who checks a pull request, and with the value
+  `skill` a skill of the agent can look the checks up elsewhere. Where the host
+  then shows no check of an open pull request, katai asks the session for the
+  checks. It takes only the checks from that answer, and the rest
   stays as katai read it.
 - A GitLab merge request fits the same type. Its states `opened` and `locked`
   are open, its target branch is the base branch, and the status of its head
@@ -86,8 +89,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   `missing-setting` asks the owner, the server prints it and the run records it.
   The request asks the session, the command prints it and nothing records it.
 - **The option that hands the state in belongs to the command** and is no option
-  of the step. The command takes it out of the call, and the server gets the
-  call without it.
+  of the step. The command takes it out of the call and puts the state into the
+  repository state, which it sends to the server beside the call.
 - Before the command reads, it asks the server for the branches of the unit and
   for the time at which the unit started. That question changes nothing.
 - **Where the session cannot read the pull request either**, as in a sandbox
@@ -98,8 +101,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 
 - **The agent reads tickets, milestones, reviews and comments** (owner,
   2026-12-28).
-- **katai knows the skill that works with a tracker and not the tracker**, with
-  GitHub as the exception (owner, 2026-12-28: "Only the skill"). How a team uses
+- **katai knows the skill that works with a tracker and not the tracker** (owner,
+  2026-12-28: "Only the skill"). GitHub is the exception, because the setting
+  `ticket_tracker` has a value `github`. How a team uses
   its tracker is already in that skill. A repository with its tickets in
   Shortcut has `skill` as its `ticket_tracker` and the name of the skill beside
   it.
@@ -107,8 +111,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   when work is chosen, or when the plan stage creates the ticket.
 - The part on tickets is built with the seed, which is its first user (owner,
   2026-12-28). A work item has no field for the link of a ticket until then.
-- At the merge's steps `queue` and `land` the agent reads whether a reviewer
-  asked for a change. It reports the answer by the command that it picks.
+- The merge has a step `queue`, which lists the pull requests and says which are
+  ready, and a step `land`, which lands one. At both the agent reads whether a
+  reviewer asked for a change. It reports the answer by the command that it picks.
 
 ## Rejected alternatives
 
