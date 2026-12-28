@@ -517,6 +517,8 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
 /// `main` has unit 1, with a run of the seed at `breakdown` that the session `s1`
 /// of Claude Code holds. No command brings a run of the seed there yet.
 fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
+    // katai would end the name with a hash of the path. The server takes the name
+    // that the log gives.
     let repository_folder_name = "main-000000";
     // katai stores a path with forward slashes, on Windows too.
     let main = main.to_str().unwrap().replace('\\', "/");
@@ -589,6 +591,7 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
             .output()
             .unwrap()
     };
+    // The step `breakdown`, at which the run is, offers a call of `clarify`.
     let clarify = ["seed", "clarify", "--work-unit", "1"];
 
     // The text of a step is on standard output alone.
@@ -620,9 +623,10 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
     );
     assert_eq!(home_after_step.stdout, printed.stdout);
 
-    // A refusal, and an error of the call with the commands of the run, are
-    // finished texts for the session. They stand on standard error without
-    // `katai: `.
+    // A refusal and an error of the call are finished texts for the session. They
+    // stand on standard error without `katai: `. Below an error of the call stand
+    // the commands of the run. Below a malformed answer stands the call itself, to
+    // make again. A start of the seed leads to its first step, `intake`.
     let unknown_option = [&clarify[..], &["--nothing", "x"]].concat();
     let malformed_answer = [&clarify[..], &["--pull-request", "a=MERGED"]].concat();
     for (name, args, named) in [
@@ -652,7 +656,8 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
         }
     }
 
-    // The binary has no test stage, and every other error has its one line.
+    // Every other error has its one line, such as that of a stage that katai does
+    // not have. The stage `test` is only in the build of the unit tests.
     let no_stage = step(&["test", "start"]);
     assert!(failed_with_one_line(&no_stage), "{no_stage:?}");
     assert!(no_stage.stdout.is_empty(), "{no_stage:?}");
