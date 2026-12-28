@@ -104,7 +104,8 @@ names in record
   2026-12-17).
 - A stage's definition uses the words of a state machine (owner,
   2026-12-17). A run has a run state. A step has texts, transitions and a
-  guard. What a stage read from the repository is its repository state.
+  guard. What a stage read from the repository, with what the session handed in
+  about its pull requests, is its repository state.
 - A stage declares its steps as one enum, and every step that a transition
   leads to is a value of that enum (owner, 2026-12-16).
 - A command line and the log name a step by its text, and the program turns
@@ -264,9 +265,11 @@ names in record
 - The step engine holds the type of a value of the run state that keeps
   one value per work item, and no stage defines that type for itself,
   because the build and the merge both keep such values.
-- **The repository state and the run state are typed.** What a stage read
-  from the repository for a call, its repository state, is a value of a
-  Rust type, and what a session reports with an option of a command is
+- **The repository state and the run state are typed.** The repository
+  state of a call is a value of a Rust type. It holds what the stage read from
+  the repository and what the session handed in about a pull request
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
+  What a session reports with an option of a command is
   checked against the type of that option. The run state is one map from
   typed keys to values. `RunState` is the one type of the run's state, of a
   call's options once they are parsed and of a transition's values (owner,
@@ -384,8 +387,8 @@ names in record
   green. Rejected by the session that wrote the workflow: no condition of
   the table tells the three apart.
 - A green head only where a check passed. Rejected by the session that
-  wrote the workflow: a repository without checks on GitHub would never
-  leave the build.
+  wrote the workflow: a repository without any check would never leave the
+  build.
 - The calls that the run offers as a loop inside the text of a refusal.
   Rejected by the owner (owner, 2026-12-22): one function prints the
   commands below a step and below a refusal.
