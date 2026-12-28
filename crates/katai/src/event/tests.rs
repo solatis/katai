@@ -213,9 +213,10 @@ pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
         drawn_work_unit_released().prop_map(Event::from),
         drawn_lifecycle_event(),
         drawn_run_started().prop_map(Event::from),
-        // The strategies of the events hold this one by value, and a step has
-        // the most parts. Without the box, a test that draws an event overflows
-        // its stack.
+        // The box puts this strategy on the heap. It is the largest one, because
+        // a step has the most parts, and `prop_oneof!` keeps each strategy inside
+        // its own value. Without the box, a test that draws an event overflows its
+        // stack.
         drawn_step_invoked().prop_map(Event::from).boxed(),
         drawn_run_ended().prop_map(Event::from),
         drawn_work_item_activity_recorded().prop_map(Event::from),
@@ -1021,9 +1022,11 @@ fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
 }
 
 /// Returns an event for each thing that can happen to a work item outside a
-/// step, with the same two parts of its line as `lines_of_a_unit`. A push is
-/// there with counts of rows and without.
+/// step, each with the name of its kind and the object under `data`, both written
+/// out by hand. A push is there with counts of rows and without.
 fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static str); 5] {
+    // Neither type can be made from its parts outside its module, so both are
+    // read as a line is.
     let commit: CommitId =
         serde_json::from_value("9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00".into()).unwrap();
     let rows = |total: u32, open: u32| -> CheckRowCounts {
