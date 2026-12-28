@@ -1091,6 +1091,7 @@ async fn serve_step_call<S: StageDefinition>(
     finish_work_unit_if_work_done(store, &u, &content, &origin_of(&c)).await?;
     let preamble = with_frame.then(|| StepPreamble {
         frame: frame_values(store.data_folder(), &c, &u),
+        // Only a `start` takes a unit from another session.
         earlier_holder: None,
     });
     Ok(format_step(&content, Some(u.number), preamble.as_ref()))
