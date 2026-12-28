@@ -167,7 +167,8 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let here = tmp.path();
-    // The line feed starts no new line in the message.
+    // The path holds a line feed, and the message of the error has to stay on one
+    // line all the same.
     let missing = here.join("mis\nsing");
     let missing_git = Git {
         program: missing.clone(),
