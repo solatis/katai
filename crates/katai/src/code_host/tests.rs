@@ -330,8 +330,9 @@ proptest! {
         other_value in prop::sample::select(vec![None, Some(json!(7)), Some(Value::Null)]),
     ) {
         let mut answer = write_answer(false, SINCE, &pull_requests);
-        // The answer reads before it loses a part, so the error below comes from
-        // the part.
+        // Before the answer loses a part it gives a pull request, or
+        // `OnlyForkPullRequests` where each drawn one is from a fork. So the
+        // error below comes from the lost part.
         let whole = parse_answer(&answer);
         prop_assert!(
             !matches!(whole, Err(PullRequestReadError::UnexpectedOutput { .. })),
