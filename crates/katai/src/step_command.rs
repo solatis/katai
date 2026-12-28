@@ -1,7 +1,7 @@
-//! What `katai step` does before and after its call to the server: it reads the
-//! repository, the settings and the pull requests, because the server runs
-//! neither `git` nor `gh` (ADR-4). `main.rs` parses the command line and prints
-//! the answer.
+//! What `katai step` does between the command line and its output. It parses the
+//! options of the step, reads the repository, the settings and the pull requests,
+//! because the server runs neither `git` nor `gh` (ADR-4), and sends the call to
+//! the server. `main.rs` prints the answer.
 
 use std::error::Error;
 use std::fmt;
@@ -111,7 +111,10 @@ pub fn parse_step_options(
     let mut options = Vec::new();
     let mut words = words.iter();
     while let Some(word) = words.next() {
-        let Some(text) = word.strip_prefix("--").filter(|t| !t.is_empty()) else {
+        let Some(text) = word
+            .strip_prefix("--")
+            .filter(|t| !t.is_empty() && !t.starts_with('='))
+        else {
             return Err(StepArgumentError::NotAnOption { word: word.clone() });
         };
         let (name, value_in_word) = match text.split_once('=') {
@@ -123,8 +126,9 @@ pub fn parse_step_options(
         if [HOME_OPTION, CONFIG_OPTION].contains(&name.as_str()) {
             return Err(StepArgumentError::MisplacedPathOption { option: name });
         }
-        // The next word is the value also where it starts with `--`, because a
-        // printed command quotes a value and does not mark it.
+        // A value may itself start with `--`. A command that katai printed only
+        // quotes such a value, and the shell takes the quotes off, so we take
+        // whatever word comes next as the value.
         let Some(value) = value_in_word.or_else(|| words.next().cloned()) else {
             return Err(StepArgumentError::MissingValue { option: name });
         };
@@ -164,8 +168,9 @@ pub enum StepCommandError {
     /// work item. `text` is the finished text of
     /// `format_pull_request_option_error`, and the server never saw the call.
     InvalidPullRequestOption { text: String },
-    /// The request of the call failed. The server's answer, where it gave one,
-    /// is a refusal, the sentence of a defect or a reason.
+    /// The request of the call failed. Where the server answered,
+    /// `ClientError::error_response` gives its refusal, the sentence of a defect
+    /// or its reason.
     Call(ClientError),
     /// Something before the call failed, such as the search for the server. Its
     /// text is one line.
@@ -179,12 +184,13 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 
 /// Runs the call `c` of a step for the session `caller` in `folder`, and returns
 /// the text for standard output. `f` gives the server and the owner's settings
-/// file, and `read_at` is when the command began to read.
+/// file, and `read_at` is the time that the call gives for its read of the
+/// repository.
 /// The text is that of the step. Where a pull request cannot be read, it asks the
 /// session for it, and the server never sees the call (ADR-31).
-/// Fails with `BeforeCall` where the caller is no session, the stage or the
-/// repository is not there, a settings file cannot be read, no server answers, or
-/// the server cannot give the branches of the unit.
+/// Fails with `BeforeCall` where the caller is no session, the stage, the
+/// repository or git is not there, a settings file cannot be read, no server
+/// answers, or the server cannot give the branches of the unit.
 pub fn run_step_command(
     f: &KataiPaths,
     folder: &Path,
@@ -205,8 +211,9 @@ pub fn run_step_command(
     //    call. For pull requests we first ask the server for the branches and the
     //    start of the unit. A call without a unit has no pull request. Where
     //    nobody can read one, we return the request to the session here.
-    // 5. We send the call without the answers on pull requests, so that the
-    //    server compares it with the last call as it does any other.
+    // 5. We send the call without the answers on pull requests. The server prints
+    //    a step again where a call repeats the last one, and a call that differs
+    //    only in such an answer has to count as a repeat too (ADR-31).
 
     // 1. check the call
     let caller = caller.ok_or_else(|| wrap_error_before_call(NoCallingSession))?;
@@ -253,11 +260,14 @@ pub fn run_step_command(
     };
     let lookup = work_unit.as_ref().map(|u| PullRequestLookupInput {
         ci: &ci,
+        // An older pull request from a branch of the same name is not the unit's.
         opened_since: u.started_at,
         branches: &u.branches,
         answers,
     });
     let git = Git::find().map_err(wrap_error_before_call)?;
+    // `gh` is looked for only where a pull request is read. Where it is missing,
+    // the session is asked for the pull request, and the call does not fail.
     let repo_state =
         match read_repository_state(&git, Gh::find, &checkout, &properties, lookup, read_at) {
             Ok(repo_state) => repo_state,

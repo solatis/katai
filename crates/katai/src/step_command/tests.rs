@@ -118,6 +118,7 @@ impl Scene {
         number: Option<u32>,
         options: &[(String, String)],
     ) -> Result<String, StepCommandError> {
+        // `make_unit_at_step` starts the unit `n` as the session `s<n>`.
         let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
         let c = Call {
             stage: stage.to_owned(),
@@ -149,7 +150,8 @@ fn refusal_of(answer: Result<String, StepCommandError>) -> String {
     }
 }
 
-/// The folder in which the session of a walk runs its commands.
+/// The folder in which a session runs its commands while it walks through a run,
+/// from the first step to the last.
 #[derive(Clone, Copy, Debug)]
 enum SessionFolder {
     MainCheckout,
@@ -204,11 +206,14 @@ proptest! {
             format!("katai step test start --work-unit 1 --work-items {}", work_items.join(","));
         let mut text = String::new();
         let mut step = String::new();
-        // Each work item takes at most five turns on the way to `Report`, and one
-        // more turn leads to `Handover`.
+        // The bound ends a walk that never reaches the last step, and is no exact
+        // count. Each work item takes at most five turns on the way to `Report`,
+        // and one more turn leads to `Handover`.
         for i in 0..=turns.len() + 5 * work_item_count + 2 {
             let (target, mut options) =
                 read_command(&command, Some(1), &Slug::parse("a").unwrap());
+            // A start reads the repository, and so do the steps that the test stage
+            // lists in `REPOSITORY_READ_STEPS`.
             let reads_pull_requests = ["start", "report", "handover"].contains(&target.as_str());
             if reads_pull_requests {
                 options.extend(answers.clone());
@@ -223,6 +228,8 @@ proptest! {
                 prop_assert_eq!(scene.events_after(line_count).len(), 0);
             } else {
                 text = answer.unwrap();
+                // The text of a start opens with the frame, which names the folders
+                // of the run.
                 if i == 0 {
                     let unit_folder = work_unit_folder(scene.f.data_folder(), &scene.unit);
                     let repository_folder = unit_folder.ancestors().nth(2).unwrap();
@@ -260,6 +267,7 @@ proptest! {
                 _ if step == "reply" => commands.last(),
                 _ => commands.first(),
             };
+            // Only the last step of the run shows no command.
             let Some(next) = next else { break };
             command.clone_from(next);
         }
@@ -342,9 +350,10 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
         serde_json::json!({"work-items": "a"})
     );
 
-    // Without the base branch, a start leads to the plain `setup` of the tests,
-    // whose one step prints the capabilities that the server got. This start
-    // names no unit, so it reads no pull request.
+    // Without the base branch, a start leads to the stage `setup` of the tests,
+    // whose first step prints the capabilities that the server got. They are
+    // those of the adapter of Claude Code. This start names no unit, so it reads
+    // no pull request.
     write_repository_settings(&scene.main, "milestone_order: by number\n");
     let options = owned_options(&[work_items]);
     let text = scene
@@ -411,7 +420,9 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     let no_repository = before_call(start_in(outside.path(), "test", None));
     assert!(no_repository.is::<NotARepository>(), "{no_repository:?}");
 
-    // The server has no unit 7, so it gives a reason in place of the branches.
+    // To read the pull requests of a unit, the command first asks the server for
+    // the unit's branches. The server has no unit 7, so it gives a reason in their
+    // place.
     let no_unit = before_call(start_in(&scene.main, "test", Some(7)));
     let response = no_unit.downcast_ref().and_then(ClientError::error_response);
     assert!(
@@ -425,10 +436,10 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
         assert!(wrong_setting.contains(named), "{named} in {wrong_setting}");
     }
 
-    // Without the base branch, a start leads to the plain `setup` of the tests,
-    // whose first step is the one that the default branch names. So the refusal
-    // of `not-built` shows that the command read the default branch, a property
-    // that only `setup` names.
+    // Without the base branch, a start leads to the stage `setup` of the tests,
+    // whose first step is the one that the default branch names. The test stage
+    // itself does not name the default branch as a property to read. So the
+    // refusal of `not-built` shows that the command also read what `setup` names.
     write_repository_settings(&scene.main, "milestone_order: by number\n");
     let git = Git::find().unwrap();
     let head = "refs/remotes/origin/HEAD";
@@ -448,6 +459,8 @@ fn drawn_option() -> impl Strategy<Value = ((String, String), bool)> {
     let name = "[a-z]{1,6}(-[a-z]{1,6})?".prop_filter("the command reads it itself", |n| {
         ![WORK_UNIT_OPTION, HOME_OPTION, CONFIG_OPTION].contains(&n.as_str())
     });
+    // A value may look like an option, or hold the `=` at which a joined word is
+    // split, and still comes back whole. The last form is any text at all.
     let value = prop_oneof![
         "--[a-z]{0,6}(=[a-z]{0,3})?",
         "[a-z]{0,3}=[a-z]{0,3}",
@@ -486,11 +499,12 @@ proptest! {
 
         // Each row is a mistake after the drawn options, and its error.
         let text = str::to_owned;
-        let rows: [(&[&str], _); 8] = [
+        let rows: [(&[&str], _); 9] = [
             (&["--last"], StepArgumentError::MissingValue { option: text("last") }),
             (&["word"], StepArgumentError::NotAnOption { word: text("word") }),
             (&["-w", "1"], StepArgumentError::NotAnOption { word: text("-w") }),
             (&["--", "1"], StepArgumentError::NotAnOption { word: text("--") }),
+            (&["--=1"], StepArgumentError::NotAnOption { word: text("--=1") }),
             (&["--work-unit", "-1"], StepArgumentError::InvalidWorkUnit { value: text("-1") }),
             (
                 &["--work-unit", "1", "--work-unit=2"],
