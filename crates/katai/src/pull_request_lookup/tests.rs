@@ -40,6 +40,8 @@ fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, Option<CiPr
     ];
     let any_provider = || prop::option::of(prop::sample::select(CiProvider::ALL));
     prop_oneof![
+        // The weight 3 is there because this outcome has one case, and it also
+        // needs each of the three kinds of answer.
         3 => (Just(true), open_without_check(), prop::sample::select(services)),
         // Each case below rules out one thing that the first one needs: the
         // service, the open state, the missing check or the pull request.
@@ -111,7 +113,7 @@ proptest! {
         places in prop::collection::vec(any::<Index>(), 4),
         // A base branch that starts with a word of the checks would make a value
         // without its checks valid.
-        invalid in drawn_pull_request().prop_filter("the rest is a valid answer", |p| {
+        invalid in drawn_pull_request().prop_filter("it starts with a word of the checks", |p| {
             let base = p.base_branch.to_text();
             let first = base.split(',').next().unwrap();
             ChecksState::from_word(first).is_none()
@@ -360,9 +362,9 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     //    and its command leads to the answers once its places are filled in.
     // 2. With one answer given, the request asks for the other alone.
     // 3. The command below an error of the option holds the right answers.
-    // 4. An answer that did not settle a pull request is asked for again. No pull
-    //    request of a real repository stays open without a check, so the test
-    //    makes this one itself.
+    // 4. An answer that did not settle a pull request is asked for again. The
+    //    real GitHub has no open pull request without a check that a test could
+    //    rely on, so the test makes this one itself.
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("elsewhere");
