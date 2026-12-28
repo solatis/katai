@@ -693,10 +693,8 @@ impl EventStore {
         // reach the turn queue in either order.
         let turn = self.request_turn()?;
         let store = Arc::clone(self);
-        // The work has a task of its own, so it runs to its end also where the
-        // caller leaves. If the work ended with its caller, an event could still
-        // be on its way to the disk, and the next turn would not see it. The turn
-        // ends where `_turn` drops, at the end of the task.
+        // If the work ended with its caller, an event could still be on its way to
+        // the disk, and the next turn would not see it.
         Ok(tokio::spawn(async move {
             let _turn = turn.await.map_err(|_| Stopped)?;
             Ok(work(store).await)
