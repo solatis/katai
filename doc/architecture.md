@@ -254,7 +254,9 @@ step also finishes the unit and ends its runs.
 
 1. The command finds the checkout from its folder and reads what the stage
    needs from git and the code host: at `start` the whole repository state, and
-   at a step that judges a pull request the pull requests again. Where it cannot
+   at a step that judges a pull request the pull requests again. Before it reads
+   pull requests, it asks the server for the branches of the unit and for the
+   time at which the unit started. Where it cannot
    read the state of a pull request, it prints a request to the session and does
    not send the call. The session's next call brings what the session found
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
