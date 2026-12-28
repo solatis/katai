@@ -892,8 +892,9 @@ async fn make_drawn_unit(
             // unit has a session of its own.
             let session = format!("s{}", u.number);
             // The test stage refuses a start without a work item, so the start
-            // has one, `a`. The status shows the work items of the latest step,
-            // which are the drawn ones after the append below.
+            // has one, `a`. It names no unit, because it makes one. The status
+            // shows the work items of the latest step, which are the drawn ones
+            // after the append below.
             let start = StageCall {
                 main_checkout: c.clone(),
                 ..a_start("feed", &session, None, WORK_ITEM_A_OPTIONS)
