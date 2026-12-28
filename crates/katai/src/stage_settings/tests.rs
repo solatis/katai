@@ -672,7 +672,9 @@ proptest! {
         wrong_scope in any::<proptest::sample::Index>(),
         wrong_texts in drawn_wrong_texts(),
     ) {
-        // The values go into a request and come back with their texts and scopes.
+        // The values come back from the form that a request carries, with their
+        // texts and scopes. `LayeredSettings` keeps them by name and not in the
+        // drawn order, so both lists are sorted.
         let sorted = |mut a: Vec<ScopedSettingAssignment>| {
             a.sort_by_key(|x| (x.scope, x.setting.clone()));
             a
@@ -691,6 +693,7 @@ proptest! {
         match part {
             WrongPart::Name => wrong[i].setting = wrong_name,
             WrongPart::Scope => {
+                // No setting may be given at every scope, so there is another one.
                 let others: Vec<_> =
                     EVERY_SCOPE.into_iter().filter(|x| !d.scopes.contains(x)).collect();
                 wrong[i].scope = *wrong_scope.get(&others);
@@ -711,8 +714,8 @@ proptest! {
             }),
         };
         let error = LayeredSettings::from_assignments(&wrong).unwrap_err();
-        // The command prints the error as one line, which names the setting and
-        // the scope.
+        // `katai step` prints the error that the server answers with as one line,
+        // which names the setting and the scope.
         let message = error.to_string();
         prop_assert_eq!(error, expected);
         prop_assert_eq!(message.lines().count(), 1, "{}", &message);

@@ -646,15 +646,15 @@ impl Error for SettingAssignmentError {
 
 /// Parses `assignments`, each a setting's name and the text of its value, at the
 /// scope `s`, and puts them into `settings`. Fails with the first assignment
-/// that is wrong.
+/// that is wrong, and `settings` then holds those before it.
 fn parse_assignments_at(
     settings: &mut LayeredSettings,
     s: SettingScope,
     assignments: &[(String, String)],
 ) -> Result<(), SettingAssignmentError> {
-    // For a repository these are the keys that its settings file may hold. Any
-    // other key is refused as the file refuses it, such as a model, which is a
-    // setting of the owner.
+    // A repository may give the settings that its settings file may hold. Any
+    // other one, such as a model, which only the owner sets, is refused here as it
+    // is in the file.
     let keys: Vec<_> = allowed_setting_keys(s).collect();
     for found in find_keys_by_name(&keys, assignments) {
         let (key, text) = found.map_err(|error| SettingAssignmentError::Key { scope: s, error })?;
@@ -676,14 +676,15 @@ pub fn parse_setting_assignments(
     Ok(settings)
 }
 
-/// One value of `LayeredSettings` as a request carries it.
+/// One value of `LayeredSettings`, in the form in which `katai step` sends it to
+/// the server.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScopedSettingAssignment {
     pub scope: SettingScope,
     /// The name of the setting.
     pub setting: String,
-    /// The value as its settings file has it.
+    /// The value as a settings file would write it.
     pub text: String,
 }
 
@@ -705,6 +706,8 @@ impl LayeredSettings {
     /// names no setting of its scope, that is given twice there, or that does not
     /// parse.
     pub fn from_assignments(a: &[ScopedSettingAssignment]) -> Result<Self, SettingAssignmentError> {
+        // A setting may have a value at each of several scopes, and is given twice
+        // only where one scope has two. So each scope is parsed on its own.
         let mut by_scope: BTreeMap<SettingScope, Vec<(String, String)>> = BTreeMap::new();
         for x in a {
             let assignments = by_scope.entry(x.scope).or_default();
