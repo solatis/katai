@@ -222,7 +222,7 @@ impl fmt::Display for MoreOpenRowsThanRows {
 }
 
 /// The two counts as a line of the log holds them, before they are compared.
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawCheckRowCounts {
     total: u32,
@@ -233,7 +233,7 @@ struct RawCheckRowCounts {
 /// row is one place that a check has to answer for. There are never more open
 /// rows than rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "RawCheckRowCounts", into = "RawCheckRowCounts")]
+#[serde(try_from = "RawCheckRowCounts")]
 pub struct CheckRowCounts {
     total: u32,
     open: u32,
@@ -259,15 +259,6 @@ impl CheckRowCounts {
 
     pub fn open(self) -> u32 {
         self.open
-    }
-}
-
-impl From<CheckRowCounts> for RawCheckRowCounts {
-    fn from(c: CheckRowCounts) -> Self {
-        Self {
-            total: c.total,
-            open: c.open,
-        }
     }
 }
 
