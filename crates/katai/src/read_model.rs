@@ -346,8 +346,9 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
 }
 
-/// Keeps in the last holder of `u` that the event `e` came from it. Changes
-/// nothing where `e` came from another session or from none.
+/// Updates the last holder of `u` from the event `e`, where that session caused
+/// it: the time of its last event and, where `e` invokes a step, its last step.
+/// Changes nothing where `e` came from another session or from none.
 fn update_last_holder(u: &mut WorkUnit, e: &RecordedEvent) {
     let session = e.meta.agent.as_ref().map(AgentSession::key);
     // An earlier session can still call a step, because a step checks no holder.
