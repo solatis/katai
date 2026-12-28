@@ -179,6 +179,17 @@ enum Expected {
 )]
 fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_if_any_or_its_refusal()
  {
+    // 1. We make every layout once and read each. The making takes most of the
+    //    time of the test, so the later steps change these layouts and make
+    //    none of their own.
+    // 2. We change the origin of `main` again and again, and read it after
+    //    each change. The rows of step 1 need its first origin.
+    // 3. We set the default branch of `main`. No origin has a part in that
+    //    read, so the state that step 2 left does not matter.
+    // 4. We read the folders in which git ends with an error. For one of them
+    //    we remove the submodule, which step 1 reads.
+
+    // 1. make the layouts, read each
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
@@ -317,6 +328,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         }
     }
 
+    // 2. change the origin of `main`
     let main = at("main");
     let remote_repository_of = |folder| {
         read_checkout(&git, &at(folder))
@@ -341,31 +353,34 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     // git prints the name `origin` for a remote that has a key and no URL.
     run_git(&git, &main, &["config", "remote.origin.prune", "true"]);
     assert_eq!(remote_repository_of("main"), None);
-    // A clone of a folder has the path of that folder as its origin.
     let source = at("split");
-    let urls_without_a_repository = [
-        source.to_str().unwrap(),
-        "../a@host.invalid:feed",
-        "C:/feed",
-        "file://host/a",
-        "hg::/srv/feed",
-        "git@[::1]:a/b",
+    let refused_urls = [
+        // A clone of a folder has the path of that folder as its origin.
+        ("a folder", source.to_str().unwrap()),
+        (
+            "a folder that reads like ssh's short form",
+            "../a@host.invalid:feed",
+        ),
+        ("a folder on a drive of Windows", "C:/feed"),
+        ("a folder as a URL with a host", "file://host/a"),
+        ("the remote helper `hg`", "hg::/srv/feed"),
+        // This one leads to a repository, and katai does not read the form.
+        ("an IPv6 address in the short form", "git@[::1]:a/b"),
     ];
-    for url in urls_without_a_repository {
+    for (name, url) in refused_urls {
         run_git(&git, &main, &["config", "remote.origin.url", url]);
-        assert_eq!(remote_repository_of("main"), None, "{url}");
+        assert_eq!(remote_repository_of("main"), None, "{name}");
     }
     // A URL that is not UTF-8 stops no read, and no error prints its password.
-    #[cfg(unix)]
-    {
-        run_git(&git, &main, &["remote", "remove", "origin"]);
-        let settings = main.join(".git/config");
-        let origin = b"[remote \"origin\"]\n\turl = https://user:secret@host.invalid/\xff\n";
-        let text = [&fs::read(&settings).unwrap(), &origin[..]].concat();
-        fs::write(&settings, text).unwrap();
-        assert_eq!(remote_repository_of("main"), None);
-    }
+    run_git(&git, &main, &["remote", "remove", "origin"]);
+    let settings = main.join(".git/config");
+    let origin = b"[remote \"origin\"]\n\turl = https://user:secret@host.invalid/\xff\n";
+    let text = [&fs::read(&settings).unwrap(), &origin[..]].concat();
+    fs::write(&settings, text).unwrap();
+    assert_eq!(remote_repository_of("main"), None);
 
+    // 3. set the default branch of `main`
+    //
     // `main` was made by `git init`, which records no default branch. A clone
     // records one as the symbolic reference that is set here.
     let default_branch_of = |folder| read_default_branch(&git, &at(folder));
@@ -387,8 +402,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     let got = default_branch_of("plain");
     assert!(matches!(got, Err(CheckoutError::Git(_))), "got {got:?}");
 
-    // git ends with an error in each folder of these rows. The rows above read
-    // the submodule, so it goes only after them.
+    // 4. read the folders in which git ends with an error
     fs::remove_dir_all(at("parent/module")).unwrap();
     let failing = [
         ("a worktree whose main checkout moved", "moved-linked"),
@@ -447,6 +461,8 @@ proptest! {
             UrlForm::Scheme("https"), UrlForm::Scheme("ssh"), UrlForm::Scheme("git"), UrlForm::Short,
         ]),
         user in drawn_url_user(),
+        // A host of one letter reads as a drive in the short form, and a name
+        // of digits alone reads as an IP address.
         host in "[a-zA-Z][a-zA-Z0-9]{1,8}(\\.[a-zA-Z]{2,5}){0,2}",
         port in prop::option::of(any::<u16>()),
         // No drawn name ends in `.git`, which the parse would drop. A URL
@@ -468,6 +484,7 @@ proptest! {
                 let port = port.map_or(String::new(), |p| format!(":{p}"));
                 format!("{scheme}://{user_text}{host}{port}/{full_name}{ending}")
             }
+            // The short form has no place for a port.
             UrlForm::Short => {
                 let slash = if short_form_starts_with_slash { "/" } else { "" };
                 format!("{user_text}{host}:{slash}{full_name}{ending}")
@@ -480,6 +497,8 @@ proptest! {
                 (form, &user),
                 (UrlForm::Short, UrlUser::NameAndPassword(..)) | (_, UrlUser::NameAndCutPassword(..))
             );
+        // The host is lowered here too, so that the test fails where
+        // `parse_url_host` keeps the case.
         let expected = (!is_refused).then(|| RemoteRepository {
             host: parse_url_host(&host.to_lowercase()).unwrap(),
             full_name,
