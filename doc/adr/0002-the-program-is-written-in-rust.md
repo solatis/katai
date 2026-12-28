@@ -99,14 +99,14 @@ server.
   for example, an MFA security key prompt or something must be accepted, we
   wait as long as necessary. Git is trusted to behave well and long timeouts
   are exceptional and not a risk."
-- A limit of 20 seconds for each run of `gh`, after which katai asks the
-  session for the state of the pull request. Rejected by the owner
-  (2026-12-28), who has katai wait for `gh` as it waits for git.
 - The end of every process that git started at such a limit, through the crate
   `process-wrap`. Rejected by the session: on Windows it reports the end of
   git only once every process that git started has ended, and git can leave
   a daemon running on purpose. On the other systems it puts git into a process
   group of its own, where git misses the Ctrl-C that ends katai.
+- A limit of 20 seconds for each run of `gh`, after which katai asks the
+  session for the state of the pull request. Rejected by the owner
+  (2026-12-28), who has katai wait for `gh` as it waits for git.
 - A wait of katai's own that reads both outputs of git, so that a failed
   read is an error with a line for the owner. Rejected by the owner
   (2026-12-27): it takes 31 lines and a thread, and only a broken system
