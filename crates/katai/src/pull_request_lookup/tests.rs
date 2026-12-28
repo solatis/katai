@@ -3,7 +3,6 @@
 use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{make_repository, run_git};
-use crate::programs::Git;
 use crate::repository_state::drawn_pull_request;
 use crate::slug::drawn_slug;
 use proptest::prelude::*;
@@ -308,6 +307,97 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         let state = result.pull_request.as_ref().map(|p| p.state);
         assert_eq!(state, expected, "since {since}");
         assert_eq!(result.source, LookupSource::Katai);
+    }
+}
+
+#[test]
+fn the_parts_are_read_from_a_real_repository_and_a_failed_read_keeps_its_reason() {
+    let git = Git::find().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let origin = tmp.path().join("origin");
+    make_repository(&git, &origin);
+    run_git(&git, &origin, &["branch", "-m", "trunk"]);
+    run_git(&git, tmp.path(), &["clone", "-q", "origin", "clone"]);
+    let clone = tmp.path().join("clone");
+    let checkout = read_checkout(&git, &clone).unwrap().unwrap();
+    let read_at = Timestamp::from_second(1_798_000_000).unwrap();
+    let read = |checkout: &Checkout, properties: &[RepositoryProperty], lookup| {
+        let properties = properties.iter().copied().collect();
+        read_repository_state(&git, Gh::find, checkout, &properties, lookup, read_at)
+    };
+    let branch = |name: &str| BranchName::parse(name).unwrap();
+
+    // Nothing is asked for, so there is no state.
+    assert_eq!(read(&checkout, &[], None).unwrap(), None);
+
+    // A clone records the default branch of its origin. A call without a unit has
+    // no pull request.
+    let default_branch_alone = [RepositoryProperty::DefaultBranch];
+    let both = [
+        RepositoryProperty::PullRequests,
+        RepositoryProperty::DefaultBranch,
+    ];
+    let expected = |pull_requests| {
+        Some(RepositoryState {
+            read_at,
+            pull_requests,
+            default_branch: Some(Ok(Some(branch("trunk")))),
+        })
+    };
+    assert_eq!(
+        read(&checkout, &default_branch_alone, None).unwrap(),
+        expected(None)
+    );
+    assert_eq!(
+        read(&checkout, &both, None).unwrap(),
+        expected(Some(BTreeMap::new()))
+    );
+
+    // `gh` has no login for this host, so the pull request is the session's
+    // answer, and without one the read fails.
+    let url = "https://host.invalid/group/feed";
+    run_git(&git, &clone, &["remote", "set-url", "origin", url]);
+    let elsewhere = read_checkout(&git, &clone).unwrap().unwrap();
+    let branches = BTreeMap::from([(slug("parser"), branch("feed-parser"))]);
+    let lookup = |answers| {
+        Some(PullRequestLookupInput {
+            ci: &NO_CI,
+            opened_since: Timestamp::UNIX_EPOCH,
+            branches: &branches,
+            answers,
+        })
+    };
+    let unreadable = read(&elsewhere, &both, lookup(BTreeMap::new())).unwrap_err();
+    assert_eq!(unreadable.len(), 1);
+    let answer = Some(PullRequest {
+        state: PullRequestState::Open,
+        checks: ChecksState::Passed,
+        base_branch: branch("trunk"),
+    });
+    let answers = BTreeMap::from([(slug("parser"), answer.clone())]);
+    let looked_up = PullRequestLookupResult {
+        pull_request: answer,
+        source: LookupSource::Session {
+            read_error: unreadable[0].read_error.to_string(),
+        },
+    };
+    assert_eq!(
+        read(&elsewhere, &both, lookup(answers)).unwrap(),
+        expected(Some(BTreeMap::from([(slug("parser"), looked_up)])))
+    );
+
+    // The record of a clone can name something that is no branch of `origin`, and
+    // a branch with a no-break space, which git allows and `BranchName` refuses.
+    for reference in ["refs/heads/feed", "refs/remotes/origin/a\u{a0}b"] {
+        let arguments = ["symbolic-ref", "refs/remotes/origin/HEAD", reference];
+        run_git(&git, &clone, &arguments);
+        let state = read(&checkout, &default_branch_alone, None)
+            .unwrap()
+            .unwrap();
+        let Some(Err(reason)) = &state.default_branch else {
+            panic!("{reference}: {state:?}");
+        };
+        assert_eq!(reason.lines().count(), 1, "{reference}: {reason}");
     }
 }
 

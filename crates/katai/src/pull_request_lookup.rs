@@ -1,19 +1,21 @@
 //! Finds out about the pull requests of a unit for one call, from a read of
 //! katai or from the session, the coding agent that runs katai. Where katai
 //! cannot read one, the call prints a request in place of its step, and the
-//! session makes the same call again with the answer (ADR-31).
+//! session makes the same call again with the answer (ADR-31). It also puts what
+//! was read for a call into the one repository state.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use askama::Template;
 use jiff::Timestamp;
 
-use crate::checkout::{Checkout, RemoteRepository};
+use crate::checkout::{Checkout, RemoteRepository, read_default_branch};
 use crate::code_host::{PullRequestReadError, read_pull_request};
-use crate::programs::{Gh, ProgramExecutionError};
+use crate::programs::{Gh, Git, ProgramExecutionError};
 use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
+    RepositoryProperty, RepositoryState,
 };
 use crate::settings::format_name_list;
 use crate::slug::Slug;
@@ -350,6 +352,74 @@ pub fn resolve_pull_requests(
     } else {
         Err(unreadable)
     }
+}
+
+/// What the lookup of a unit's pull requests rests on. The fields are the
+/// parameters of `resolve_pull_requests` with these names.
+pub struct PullRequestLookupInput<'a> {
+    pub ci: &'a CiSettings,
+    pub opened_since: Timestamp,
+    pub branches: &'a BTreeMap<Slug, BranchName>,
+    pub answers: BTreeMap<Slug, Option<PullRequest>>,
+}
+
+/// Reads `properties` of the repository around `checkout`. Returns `None` where
+/// `properties` is empty.
+/// `lookup` is `None` for a call that names no unit, which has no pull request
+/// yet. `find_gh` searches for `gh`, as `Gh::find` does. `read_at` is the time
+/// that the state gives for the read.
+/// Fails with each pull request that nobody could read, because the session has
+/// to be asked for those. A default branch that cannot be read is no failure
+/// here, and the state says why it could not.
+pub fn read_repository_state(
+    git: &Git,
+    find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
+    checkout: &Checkout,
+    properties: &BTreeSet<RepositoryProperty>,
+    lookup: Option<PullRequestLookupInput<'_>>,
+    read_at: Timestamp,
+) -> Result<Option<RepositoryState>, Vec<UnreadablePullRequest>> {
+    if properties.is_empty() {
+        return Ok(None);
+    }
+    let folder = Path::new(checkout.path.as_str());
+    // The pull requests come first, because their failure ends the call, and the
+    // read of the branch would be for nothing.
+    let pull_requests = properties
+        .contains(&RepositoryProperty::PullRequests)
+        .then(|| {
+            lookup.map_or_else(
+                || Ok(BTreeMap::new()),
+                |l| {
+                    resolve_pull_requests(
+                        find_gh,
+                        folder,
+                        checkout.remote_repository.as_ref(),
+                        l.ci,
+                        l.opened_since,
+                        l.branches,
+                        l.answers,
+                    )
+                },
+            )
+        })
+        .transpose()?;
+    let default_branch = properties
+        .contains(&RepositoryProperty::DefaultBranch)
+        .then(|| match read_default_branch(git, folder) {
+            // git allows names that `BranchName` refuses, so the refusal is kept
+            // as a failed read.
+            Ok(Some(text)) => BranchName::try_from(text)
+                .map(Some)
+                .map_err(|e| e.to_string()),
+            Ok(None) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        });
+    Ok(Some(RepositoryState {
+        read_at,
+        pull_requests,
+        default_branch,
+    }))
 }
 
 /// `repository` names the repository as a sentence of the text shows it.

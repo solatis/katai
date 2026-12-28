@@ -375,10 +375,6 @@ const NO_SYMBOLIC_REF: i32 = 1;
 /// network, so it does not see that the host changed its default branch later.
 /// Fails with `UnexpectedOutput` where the clone's record names no branch of
 /// `origin`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command reads the state of a repository yet")
-)]
 pub fn read_default_branch(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError> {
     let arguments = ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"];
     match read_git(git, folder, &arguments) {
