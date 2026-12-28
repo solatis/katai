@@ -79,6 +79,12 @@ mod pull_request_lookup;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod read_model;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command reads the state of a repository yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod repository_state;
 #[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
 #[cfg_attr(test, allow(dead_code))]
 mod seed;

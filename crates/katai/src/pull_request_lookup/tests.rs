@@ -4,23 +4,10 @@ use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{make_repository, run_git};
 use crate::programs::Git;
+use crate::repository_state::drawn_pull_request;
 use crate::slug::drawn_slug;
 use proptest::prelude::*;
 use proptest::sample::Index;
-
-fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
-    (
-        prop::sample::select(PullRequestState::ALL),
-        prop::sample::select(ChecksState::ALL),
-        // The name of a branch can hold the two signs that part an answer.
-        "[a-z][a-z,=/]{0,8}",
-    )
-        .prop_map(|(state, checks, base)| PullRequest {
-            state,
-            checks,
-            base_branch: BranchName::parse(&base).unwrap(),
-        })
-}
 
 /// The settings of a repository that `setup` has not asked about yet.
 const NO_CI: CiSettings = CiSettings {
@@ -191,15 +178,13 @@ proptest! {
             (true, Some(Some(a)), Ok(got)) => {
                 let expected = read.map(|p| PullRequest { checks: a.checks, ..p });
                 prop_assert_eq!(got.pull_request, expected);
-                prop_assert!(matches!(
-                    got.source,
-                    LookupSource::Session { read_error: PullRequestReadError::ChecksNotOnHost }
-                ), "got {:?}", got.source);
+                let read_error = PullRequestReadError::ChecksNotOnHost.to_string();
+                prop_assert_eq!(got.source, LookupSource::Session { read_error });
             }
             (true, None | Some(None), Err(PullRequestReadError::ChecksNotOnHost)) => {}
             (false, _, Ok(got)) => {
                 prop_assert_eq!(got.pull_request, read);
-                prop_assert!(matches!(got.source, LookupSource::Katai), "got {:?}", got.source);
+                prop_assert_eq!(got.source, LookupSource::Katai);
             }
             (_, _, got) => prop_assert!(false, "got {got:?}"),
         }
@@ -290,16 +275,10 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
     let known = resolve(Gh::find, answers).unwrap();
     assert_eq!(known[&slug("parser")].pull_request, Some(answer.clone()));
     assert_eq!(known[&slug("writer")].pull_request, None);
-    for result in known.values() {
-        assert!(
-            matches!(
-                result.source,
-                LookupSource::Session {
-                    read_error: PullRequestReadError::NoLogin { .. }
-                }
-            ),
-            "{result:?}"
-        );
+    for u in &unreadable {
+        let read_error = u.read_error.to_string();
+        let source = &known[&u.work_item].source;
+        assert_eq!(*source, LookupSource::Session { read_error });
     }
 
     // At GitHub, a read of katai beats a wrong answer, also where it finds no
@@ -328,7 +307,7 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         let result = &known[&slug("checks")];
         let state = result.pull_request.as_ref().map(|p| p.state);
         assert_eq!(state, expected, "since {since}");
-        assert!(matches!(result.source, LookupSource::Katai), "{result:?}");
+        assert_eq!(result.source, LookupSource::Katai);
     }
 }
 

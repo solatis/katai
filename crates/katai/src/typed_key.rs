@@ -64,6 +64,11 @@ impl TextSerializable for Slug {
     }
 }
 
+/// Says whether `text` is one word: it is not empty and holds no whitespace.
+pub fn is_single_word(text: &str) -> bool {
+    !text.is_empty() && !text.contains(char::is_whitespace)
+}
+
 /// What every value under a key can do, whatever its type is. A map of
 /// `Box<dyn DynValue>` can hold values of different types, and
 /// `TypedKey::downcast` gives a value its type back.

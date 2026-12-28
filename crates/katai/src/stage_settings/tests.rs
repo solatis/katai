@@ -360,7 +360,8 @@ proptest! {
     ) {
         let repository = SettingScope::Repository;
         let bare = ("", "");
-        check_reads_back(repository, &BASE_BRANCH, &BranchName(branch), bare)?;
+        let branch = BranchName::parse(&branch).expect("a drawn branch is a branch");
+        check_reads_back(repository, &BASE_BRANCH, &branch, bare)?;
         check_reads_back(repository, &MERGE_SKILL, &skill.map(SkillName), bare)?;
         // A drawn `session` is the session's model, as the settings file
         // reads it.
@@ -431,7 +432,7 @@ fn drawn_given() -> impl Strategy<Value = Vec<Given>> {
 
 /// Returns the branch of the value at position `i`, which no other value has.
 fn branch_at(i: usize) -> BranchName {
-    BranchName(format!("branch-{i}"))
+    BranchName::parse(&format!("branch-{i}")).expect("the text is a branch")
 }
 
 proptest! {
@@ -451,7 +452,8 @@ proptest! {
         for (i, g) in given.iter().enumerate() {
             let set = if g.in_second { &mut second } else { &mut first };
             let done = if g.as_text {
-                set.parse_and_insert(g.scope, TESTED.untyped_key(), &branch_at(i).0)
+                let text = branch_at(i).to_string();
+                set.parse_and_insert(g.scope, TESTED.untyped_key(), &text)
             } else {
                 set.insert(g.scope, &TESTED, branch_at(i))
             };

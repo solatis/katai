@@ -14,15 +14,17 @@
 
   1. `files.rs`, `programs.rs`, `adapter.rs`, `word_enum.rs`, `slug.rs`,
      `url_host.rs`
-  2. `typed_key.rs`, `event.rs`, `checkout.rs`
-  3. `settings.rs`, `log.rs`, `session.rs`
-  4. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
-  5. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`
-  6. `steps.rs`, `setting_sources.rs`
-  7. `stage_calls.rs`, `server.rs`, `setup.rs`, `pull_request_lookup.rs`
-  8. `seed.rs`
-  9. `client.rs`
-  10. `main.rs`
+  2. `typed_key.rs`, `checkout.rs`
+  3. `repository_state.rs`
+  4. `event.rs`
+  5. `settings.rs`, `log.rs`, `session.rs`
+  6. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
+  7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`
+  8. `steps.rs`, `setting_sources.rs`
+  9. `stage_calls.rs`, `server.rs`, `setup.rs`, `pull_request_lookup.rs`
+  10. `seed.rs`
+  11. `client.rs`
+  12. `main.rs`
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their

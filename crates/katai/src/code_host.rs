@@ -12,77 +12,12 @@ use serde::{Deserialize, Deserializer, de};
 
 use crate::checkout::RemoteRepository;
 use crate::programs::{Gh, ProgramExecutionError, escape_control_characters};
-use crate::stage_settings::BranchName;
+use crate::repository_state::{BranchName, ChecksState, PullRequest, PullRequestState};
 use crate::typed_key::TextSerializable as _;
 use crate::url_host::UrlHost;
-use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
-
-/// Whether a pull request is open, closed without a merge, or merged.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum PullRequestState {
-    Open,
-    Closed,
-    Merged,
-}
-
-/// The words in which a session writes the state in its answer, as
-/// `pull_request_lookup.rs` reads it. GitHub's own words are in capitals, and
-/// `Deserialize` above reads those.
-impl WordEnum for PullRequestState {
-    const ALL: &'static [Self] = &[Self::Open, Self::Closed, Self::Merged];
-
-    fn word(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Closed => "closed",
-            Self::Merged => "merged",
-        }
-    }
-}
-
-/// How the checks of the last commit of a pull request stand together.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChecksState {
-    /// The host shows no check of the commit. GitHub says so also in the moment
-    /// after a push, before a check has registered, and where the checks run on
-    /// a service that does not report to it. For an open pull request, a caller
-    /// asks the session for the checks where the setting `ci_provider` is
-    /// `github` or `skill`, or `ci_skill` names a skill (ADR-31).
-    None,
-    /// A check has not ended or has not begun.
-    Pending,
-    Passed,
-    Failed,
-}
-
-/// The words in which a session writes the checks in its answer. The word `none`
-/// stands there between the state and the base branch, as `open,none,main`. As
-/// the whole answer, `none` says that the branch has no pull request.
-impl WordEnum for ChecksState {
-    const ALL: &'static [Self] = &[Self::None, Self::Pending, Self::Passed, Self::Failed];
-
-    fn word(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Pending => "pending",
-            Self::Passed => "passed",
-            Self::Failed => "failed",
-        }
-    }
-}
-
-/// What the program decides on of a pull request.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PullRequest {
-    pub state: PullRequestState,
-    pub checks: ChecksState,
-    /// The branch that the pull request targets.
-    pub base_branch: BranchName,
-}
 
 /// Why katai could not read a pull request, or, for `ChecksNotOnHost`, its
 /// checks alone. The text of each case is one line for a person.
@@ -173,6 +108,15 @@ impl Error for PullRequestReadError {
     }
 }
 
+/// Reads GitHub's word for the state of a pull request, which is katai's own word
+/// in capitals.
+fn deserialize_pull_request_state<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<PullRequestState, D::Error> {
+    let text = String::deserialize(d)?;
+    PullRequestState::try_from(text.to_ascii_lowercase()).map_err(de::Error::custom)
+}
+
 // GitHub's answer to `PULL_REQUESTS_QUERY`. The fields have GitHub's names.
 
 #[derive(Deserialize)]
@@ -200,11 +144,11 @@ struct AnswerPullRequests {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AnswerPullRequest {
+    #[serde(deserialize_with = "deserialize_pull_request_state")]
     state: PullRequestState,
     created_at: Timestamp,
     /// Whether the pull request is from a fork.
     is_cross_repository: bool,
-    #[serde(deserialize_with = "deserialize_branch_name")]
     base_ref_name: BranchName,
     /// GitHub gives `null` where the commit has no check. The attribute makes an
     /// absent key an error, which serde would otherwise read as `null`. A query
@@ -227,12 +171,6 @@ enum StatusState {
     Failure,
     Pending,
     Success,
-}
-
-fn deserialize_branch_name<'de, D: Deserializer<'de>>(d: D) -> Result<BranchName, D::Error> {
-    let text = String::deserialize(d)?;
-    BranchName::parse(&text)
-        .ok_or_else(|| de::Error::custom(format!("{text:?} is no name of a branch")))
 }
 
 /// Turns GitHub's word for the checks of a commit into its state.

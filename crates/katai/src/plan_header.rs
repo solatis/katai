@@ -6,8 +6,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::files::{self, FileError};
+use crate::repository_state::BranchName;
 use crate::settings::{ParseError, decode_utf8};
-use crate::stage_settings::{BASE_BRANCH, BranchName, FreeText, describe_expected_value};
+use crate::stage_settings::{BASE_BRANCH, FreeText, describe_expected_value};
 use crate::typed_key::TextSerializable;
 use crate::word_enum::WordEnum;
 

@@ -25,6 +25,7 @@ use crate::adapter::CodingAgent;
 use crate::event::Effort;
 use crate::files::{self, FileError};
 use crate::programs::escape_control_characters;
+use crate::typed_key::is_single_word;
 use crate::url_host::{UrlHost, parse_url_host};
 use crate::word_enum::WordEnum;
 
@@ -78,11 +79,6 @@ impl WordEnum for SubagentRole {
             Self::Developer => "developer",
         }
     }
-}
-
-/// Says whether `text` is one word: it is not empty and holds no whitespace.
-pub(crate) fn is_single_word(text: &str) -> bool {
-    !text.is_empty() && !text.contains(char::is_whitespace)
 }
 
 /// The model that a subagent runs on.

@@ -10,13 +10,14 @@ use askama::Template;
 use jiff::Timestamp;
 
 use crate::checkout::{Checkout, RemoteRepository};
-use crate::code_host::{
-    ChecksState, PullRequest, PullRequestReadError, PullRequestState, read_pull_request,
-};
+use crate::code_host::{PullRequestReadError, read_pull_request};
 use crate::programs::{Gh, ProgramExecutionError};
+use crate::repository_state::{
+    BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
+};
 use crate::settings::format_name_list;
 use crate::slug::Slug;
-use crate::stage_settings::{BranchName, CiProvider, SkillName};
+use crate::stage_settings::{CiProvider, SkillName};
 use crate::steps::format::{
     format_call_command, format_command_section, format_placeholder, join_parts,
 };
@@ -206,25 +207,6 @@ pub fn extract_pull_request_answers(
     Ok((answers, of_the_step))
 }
 
-/// Who said how a pull request stands.
-#[derive(Debug)]
-pub enum LookupSource {
-    /// katai read it from the code host.
-    Katai,
-    /// The session handed it in, because of `read_error`. For `ChecksNotOnHost`
-    /// katai read the pull request, and only the checks are the session's. For
-    /// every other error its read failed, and all is the session's.
-    Session { read_error: PullRequestReadError },
-}
-
-/// What is known of the pull request of a work item, and who said so.
-#[derive(Debug)]
-pub struct PullRequestLookupResult {
-    /// It is `None` where the branch has no pull request.
-    pub pull_request: Option<PullRequest>,
-    pub source: LookupSource,
-}
-
 /// The settings that say who checks the pull requests of a unit.
 #[derive(Clone, Debug)]
 pub struct CiSettings {
@@ -275,7 +257,9 @@ fn resolve_pull_request(
                         checks: a.checks,
                         ..p
                     }),
-                    source: LookupSource::Session { read_error },
+                    source: LookupSource::Session {
+                        read_error: read_error.to_string(),
+                    },
                 }),
                 // The answer that there is no pull request is wrong, because
                 // katai found one, and it says nothing of the checks.
@@ -292,7 +276,9 @@ fn resolve_pull_request(
         Err(read_error) => match answer {
             Some(pull_request) => Ok(PullRequestLookupResult {
                 pull_request,
-                source: LookupSource::Session { read_error },
+                source: LookupSource::Session {
+                    read_error: read_error.to_string(),
+                },
             }),
             None => Err(read_error),
         },

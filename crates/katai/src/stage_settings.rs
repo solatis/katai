@@ -11,9 +11,11 @@ use std::fmt;
 
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
-use crate::settings::{RoleModel, format_name_list, is_single_word, parse_subagent_model};
+use crate::repository_state::BranchName;
+use crate::settings::{RoleModel, format_name_list, parse_subagent_model};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
+    is_single_word,
 };
 use crate::word_enum::WordEnum;
 
@@ -43,31 +45,6 @@ impl fmt::Display for SettingScope {
 }
 
 // The types of the values
-
-/// The name of a branch. git decides whether a repository can have it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BranchName(String);
-
-impl TextSerializable for BranchName {
-    /// Parses `text`, or returns `None` where it is no single word or starts
-    /// with `-`.
-    fn parse(text: &str) -> Option<Self> {
-        // A command that a step prints would take a name that starts with `-`
-        // for an option.
-        (is_single_word(text) && !text.starts_with('-')).then(|| Self(text.to_owned()))
-    }
-
-    fn to_text(&self) -> String {
-        self.0.clone()
-    }
-}
-
-/// Prints the name as its text, so that a template can name the branch.
-impl fmt::Display for BranchName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// Text for the agent to read, which the program does not interpret. It is
 /// not empty and has no whitespace at its ends.
