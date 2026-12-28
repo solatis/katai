@@ -13,7 +13,10 @@ use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::CASES_ON_DISK;
-use crate::repository_state::state_with_default_branch;
+use crate::repository_state::{
+    BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
+    RepositoryState, state_with_default_branch,
+};
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, LayeredSettings, SettingScope};
 use crate::steps::format::format_unreadable_run;
 use crate::steps::test_stage::{NoWorkItemTemplate, PlainStage, PlainStep, TestStage, TestStep};
@@ -132,6 +135,25 @@ pub(crate) fn a_step_call(
     StageCall {
         target: target.to_owned(),
         ..a_start("feed", session, number, options)
+    }
+}
+
+/// Returns a repository state that has only the pull request of the work item
+/// `a`, which is open and has the checks `checks`.
+fn state_with_checks_of_a(checks: ChecksState) -> RepositoryState {
+    let pull_request = PullRequest {
+        state: PullRequestState::Open,
+        checks,
+        base_branch: BranchName::parse("main").unwrap(),
+    };
+    let looked_up = PullRequestLookupResult {
+        pull_request: Some(pull_request),
+        source: LookupSource::Katai,
+    };
+    RepositoryState {
+        read_at: a_time(),
+        pull_requests: Some(BTreeMap::from([(Slug::parse("a").unwrap(), looked_up)])),
+        default_branch: None,
     }
 }
 
@@ -1306,7 +1328,16 @@ struct WalkedRun<'a> {
 }
 
 impl WalkedRun<'_> {
+    /// Sends `c`, for which nothing was read of the repository.
     fn call(&self, c: &RecordedCall) -> Result<String, StageCallError> {
+        self.call_with(c, None)
+    }
+
+    fn call_with(
+        &self,
+        c: &RecordedCall,
+        repo_state: Option<RepositoryState>,
+    ) -> Result<String, StageCallError> {
         let settings = if self.has_order {
             setup_settings_given().merge(milestone_order_given())
         } else {
@@ -1317,6 +1348,7 @@ impl WalkedRun<'_> {
             StageCall {
                 target: c.target.clone(),
                 options: c.options.clone().into_iter().collect(),
+                repo_state,
                 settings,
                 ..a_start("feed", "x", Some(1), &[])
             },
@@ -1342,15 +1374,19 @@ impl WalkedRun<'_> {
         // whether the call is a repeat is worked out before the call changes them.
 
         // Only `Ask` has a command to itself, which it prints where the order of
-        // the milestones is missing. Its call is a repeat where the call that led
-        // to `Ask` had the same options, or where the order is recorded by now.
-        let is_repeat =
-            c.target == self.step && (*c == self.recorded_step().call || self.has_order);
+        // the milestones is missing. Where the order is recorded by now, its call
+        // is the call back that gets the step's own text. Else it is a repeat
+        // where the call that led to `Ask` had the same options.
+        let is_call_back = c.target == self.step && self.has_order;
+        let is_repeat = c.target == self.step && !is_call_back && *c == self.recorded_step().call;
 
-        // The call is sent, and the lines that it writes are counted.
+        // The call is sent, and the lines that it writes are counted. The call
+        // back brings a repository state, although a command would read none for
+        // `Ask`, so that its event shows which state it keeps.
+        let repo_state = is_call_back.then(|| state_with_checks_of_a(ChecksState::Passed));
         let u = key_of("feed", 1);
         let lines = log_lines(self.data, &u).len();
-        self.text = self.call(c).unwrap();
+        self.text = self.call_with(c, repo_state.clone()).unwrap();
         let new_lines = &log_lines(self.data, &u)[lines..];
         check_origin(new_lines, "x")?;
         // `Report` also finishes the unit and ends the run, where the unit waits
@@ -1388,6 +1424,11 @@ impl WalkedRun<'_> {
             prop_assert_eq!(&recorded.step, &self.step);
             prop_assert_eq!(&recorded.call, c);
             prop_assert_eq!(recorded.with_frame, is_start);
+            prop_assert_eq!(&recorded.repo_state, &repo_state);
+            // The text on the missing setting has the only command to itself, so
+            // an event without one belongs to the step's own text.
+            let asks_for_setting = self.step == "ask" && !self.has_order;
+            prop_assert_eq!(!recorded.commands_to_itself.is_empty(), asks_for_setting);
             // The run keeps the choices of the earlier calls, and no value that
             // held for one of them only.
             let choices: Vec<_> = self

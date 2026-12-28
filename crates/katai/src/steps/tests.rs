@@ -1077,6 +1077,12 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             call_kind: CallKind::Repeat,
         })
     };
+    let resumption = |step| {
+        Ok(AcceptedCall {
+            step,
+            call_kind: CallKind::Resumption,
+        })
+    };
     let of_a = [("work-item", "a")];
     let at_reply = |last_call| {
         run_at(
@@ -1097,14 +1103,27 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         // order of the milestones. The settings of `cx` then give the order,
         // and the commands of the run no longer hold that command.
         (
-            "the command back to a step whose setting is recorded by now is a repeat",
+            "the command back to a step whose setting is recorded by now gets the step's own text",
             RunAt {
                 commands_to_itself: vec![recorded_call("ask", &of_a)],
                 ..at_ask()
             },
             TestStep::Ask,
             call(&of_a),
-            repeat(TestStep::Ask),
+            resumption(TestStep::Ask),
+        ),
+        // The session sent the command back once before, while the order was
+        // still missing, so the command is the last call too.
+        (
+            "the same command, where it was the last call",
+            RunAt {
+                last_call: recorded_call("ask", &of_a),
+                commands_to_itself: vec![recorded_call("ask", &of_a)],
+                ..at_ask()
+            },
+            TestStep::Ask,
+            call(&of_a),
+            resumption(TestStep::Ask),
         ),
         // `Ask` printed no command to itself, and the last call also held
         // `approved`, so a call of `ask` with the work item alone is refused.

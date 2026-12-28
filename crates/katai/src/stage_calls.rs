@@ -506,18 +506,18 @@ struct RecordedStep<'a, S: StageDefinition> {
 }
 
 /// Reads back `recorded`, the event of the step that a run in the unit `unit` is
-/// at, and makes the content of that step for the call `c`. Fails as
+/// at, and makes the content of that step for the call `c`. `repo_state` is the
+/// latest state that the run recorded, which the step was printed from. The text
+/// is made from it also where `c` brings a newer one (ADR-26). Fails as
 /// `parse_recorded_step` does, and panics as it and `step_content` do.
 fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
+    repo_state: Option<&RepositoryState>,
     c: &StageCall,
     unit: &WorkUnit,
 ) -> Result<RecordedStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
-    // The content is made from the repository state of `c`, because the event
-    // of the step holds none, which departs from ADR-5. So it differs from
-    // what the step printed before where the repository changed meanwhile.
-    let cx = context_of::<S>(c, c.repo_state.as_ref(), &state, Some(unit), None);
+    let cx = context_of::<S>(c, repo_state, &state, Some(unit), None);
     let content = step_content(step, &cx);
     Ok(RecordedStep {
         recorded,
@@ -537,8 +537,8 @@ fn unfinished_run_commands<S: StageDefinition>(
     // a `start` asks for these, and it repairs such a run, because it drops the
     // recorded values.
     unit.and_then(|unit| {
-        let recorded = unit.unfinished_run(S::NAME)?.current_step.as_ref()?;
-        read_current_step(recorded, c, unit).ok()
+        let r = unit.unfinished_run(S::NAME)?;
+        read_current_step(r.current_step.as_ref()?, r.repo_state.as_ref(), c, unit).ok()
     })
     .map_or_else(Vec::new, |current| current.content.next_commands)
 }
@@ -837,7 +837,7 @@ struct AcceptedStepCall<S: StageDefinition> {
 }
 
 /// Finds the run of the stage `S` for a call of a step in the unit `unit`, and
-/// returns its id and the event of the step that it is at. In a finished unit
+/// returns it with the event of the step that it is at. In a finished unit
 /// this is the last run of the stage, and in any other its unfinished run. Fails
 /// with `Refused` where there is none, where a crash left it before its first
 /// step, and where it ended at `handover` in a unit that is finished by now.
@@ -845,7 +845,7 @@ struct AcceptedStepCall<S: StageDefinition> {
 fn find_run<S: StageDefinition>(
     unit: &WorkUnit,
     number: u32,
-) -> Result<(RunId, &StepInvoked), StageCallError> {
+) -> Result<(&Run, &StepInvoked), StageCallError> {
     let is_finished = unit.lifecycle_state == WorkUnitLifecycleState::Finished;
     let run = if is_finished {
         unit.runs.iter().rev().find(|r| r.stage == S::NAME)
@@ -853,7 +853,7 @@ fn find_run<S: StageDefinition>(
         unit.unfinished_run(S::NAME)
     };
     let handover = S::HANDOVER_STEP.map(|s| S::step_definition(s).name);
-    run.and_then(|r| Some((r.id, r.current_step.as_ref()?)))
+    run.and_then(|r| Some((r, r.current_step.as_ref()?)))
         // A finished unit waits for no stage, so the text of `handover` has no
         // next stage to name and cannot be printed again.
         .filter(|(_, recorded)| !is_finished || handover != Some(recorded.step.as_str()))
@@ -869,9 +869,15 @@ fn find_run<S: StageDefinition>(
         })
 }
 
+/// Returns the repository state for the step that the call `c` leads to in the run
+/// `r`: what the call read, or else the latest that the run recorded.
+fn repo_state_for_step<'a>(c: &'a StageCall, r: &'a Run) -> Option<&'a RepositoryState> {
+    c.repo_state.as_ref().or(r.repo_state.as_ref())
+}
+
 /// Holds the call `c` of a step against `current`, the step that its run in the
 /// unit `unit` is at. `t` is the target that the call names, or why it names
-/// none. Fails with `Refused` where the call is wrong or the run does not offer
+/// none. `repo_state` is what `repo_state_for_step` returns. Fails with `Refused` where the call is wrong or the run does not offer
 /// it, with the commands of the run in the text. Fails with `Refused` too where
 /// the step that it names is not built. The text then has the commands of the run
 /// only where the run is at that step, because from any other step they would
@@ -880,6 +886,7 @@ fn answer_step_call<S: StageDefinition>(
     current: &RecordedStep<'_, S>,
     c: &StageCall,
     t: Result<CallTarget<S>, CallError>,
+    repo_state: Option<&RepositoryState>,
     unit: &WorkUnit,
 ) -> Result<AcceptedStepCall<S>, StageCallError> {
     let next_commands = &current.content.next_commands;
@@ -891,15 +898,14 @@ fn answer_step_call<S: StageDefinition>(
     // The values that held for the last call alone, such as an approval, say
     // nothing about this call.
     let kept = current.state.clone().after_step();
-    let repo = c.repo_state.as_ref();
-    let state = run_state_for_call::<S>(t, repo, kept, call.clone());
+    let state = run_state_for_call::<S>(t, repo_state, kept, call.clone());
     let current_step = CurrentStep {
         step: current.step,
         next_commands,
         last_call: &current.recorded.call,
         commands_to_itself: &current.recorded.commands_to_itself,
     };
-    let cx = context_of::<S>(c, repo, &state, Some(unit), None);
+    let cx = context_of::<S>(c, repo_state, &state, Some(unit), None);
     let answer =
         answer_call(Some(current_step), t, &call, &cx).map_err(|r| StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
@@ -913,14 +919,15 @@ fn answer_step_call<S: StageDefinition>(
 
 /// Returns the content of the step to which `a` brings the run `run` of the unit
 /// `unit`, and the event that records it. `c` is the call that was accepted as
-/// `a`.
+/// `a`, and `repo_state` is as `answer_step_call` takes it.
 fn build_transition<S: StageDefinition>(
     run: RunId,
     c: &StageCall,
     a: AcceptedStepCall<S>,
+    repo_state: Option<&RepositoryState>,
     unit: &WorkUnit,
 ) -> (StepContent<S>, StepInvoked) {
-    let cx = context_of::<S>(c, c.repo_state.as_ref(), &a.state, Some(unit), None);
+    let cx = context_of::<S>(c, repo_state, &a.state, Some(unit), None);
     let content = step_content(a.accepted_call.step, &cx);
     let update = S::derive_work_unit_update(a.accepted_call.step, unit, &cx);
     let event = build_step_invoked::<S>(
@@ -953,14 +960,18 @@ async fn serve_step_call<S: StageDefinition>(
     //    `handover`.
     // 2. We read the step that the run is at back and make its content, because
     //    the call is held against its commands. Then we ask the step engine for
-    //    the answer. In a finished unit we answer only a repeat, whichever stage
-    //    it calls. Every other call is refused, also where the step cannot be
-    //    read back, because no command and no `start` goes on there.
+    //    the answer. The content comes from the recorded repository state, and
+    //    the new step from the state of this call, or from the recorded one where
+    //    this call read none. In a finished unit we answer only a repeat,
+    //    whichever stage it calls. Every other call is refused, also where the
+    //    step cannot be read back, because no command and no `start` goes on
+    //    there.
     // 3. For a repeat we print the content of step 2 and record no step. The
-    //    frame stands above it where it did before. For a transition we make the
-    //    content and the event of the new step before the write, so that a
-    //    defect of the stage writes nothing. We also read the artifacts, because
-    //    the event names the version of each.
+    //    frame stands above it where it did before. For a transition, and for the
+    //    call back to a step that asked for a setting, we make the content and
+    //    the event of the step before the write, so that a defect of the stage
+    //    writes nothing. We also read the artifacts, because the event names the
+    //    version of each.
     // 4. We finish the unit where the printed step is the last one and the work
     //    is done. A repeat does this too, because a crash can have come between
     //    the step and the finish.
@@ -972,14 +983,15 @@ async fn serve_step_call<S: StageDefinition>(
     let (run, recorded) = find_run::<S>(&unit, u.number)?;
 
     // 2. read the step back and ask for the answer
-    let answered = read_current_step(recorded, &c, &unit)
+    let repo = repo_state_for_step(&c, run);
+    let answered = read_current_step(recorded, run.repo_state.as_ref(), &c, &unit)
         .map_err(|source| StageCallError::UnreadableRun {
             stage: S::NAME,
             work_unit_number: u.number,
             source,
         })
         .and_then(|current| {
-            let a = answer_step_call(&current, &c, t, &unit)?;
+            let a = answer_step_call(&current, &c, t, repo, &unit)?;
             Ok((current, a))
         });
     let is_repeat =
@@ -992,8 +1004,8 @@ async fn serve_step_call<S: StageDefinition>(
     // 3. repeat the step or record the new one
     let (content, with_frame) = match a.accepted_call.call_kind {
         CallKind::Repeat => (current.content, recorded.with_frame),
-        CallKind::Transition { .. } => {
-            let (content, event) = build_transition(run, &c, a, &unit);
+        CallKind::Transition { .. } | CallKind::Resumption => {
+            let (content, event) = build_transition(run.id, &c, a, repo, &unit);
             let files = read_artifacts(store, &u, &unit, c.at).await?;
             store
                 .append_to_work_unit_log(&u, event, origin_of(&c), files)

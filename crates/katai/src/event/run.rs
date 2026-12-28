@@ -83,7 +83,8 @@ impl From<RunStarted> for Event {
 /// writes it. A call of a step that equals it counts as the same call run again,
 /// because its answer can have been lost. A real second pass with the same
 /// options cannot be told from that (ADR-10). A `start` that equals it does not
-/// count as a repeat, because every `start` writes its step.
+/// count as a repeat, because every `start` writes its step. Neither does a call
+/// that is also one of `commands_to_itself` and that the run offers no more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordedCall {
@@ -121,8 +122,8 @@ pub struct StepInvoked {
     /// Each command from the step to itself that the step printed for this call,
     /// where it leaves no option to the agent. A step that asks for a missing
     /// setting prints one, for the session to run once the setting is recorded.
-    /// By then the step no longer offers it, and a call of it prints the step
-    /// again (ADR-10).
+    /// By then the step no longer offers it, and a call of it gets the step's own
+    /// text and writes the next event of the step (ADR-10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands_to_itself: Vec<RecordedCall>,
     /// The text of each value that the run keeps after the step, by the

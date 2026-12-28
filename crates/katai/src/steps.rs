@@ -1368,10 +1368,14 @@ pub enum CallKind {
     /// the first call of a run does.
     Start,
     /// The step that the run is at is printed again. The call is the last one
-    /// again, names the run's step with the options of the `start` that led
-    /// there, or is a command to itself that the event of the step keeps and that
-    /// the run offers no more.
+    /// again, or names the run's step with the options of the `start` that led
+    /// there.
     Repeat,
+    /// The call is a command to itself that the event of the step keeps and that
+    /// the run offers no more. The step asked for a missing setting, and the
+    /// setting is recorded by now, so the call gets the step's own text for the
+    /// first time.
+    Resumption,
     /// The call matched the command of the transition with this label.
     Transition { label: &'static str },
     /// The call named a step, and no run held it, as a call of the
@@ -1399,7 +1403,8 @@ pub struct CurrentStep<'a, S: StageDefinition> {
     pub next_commands: &'a [NextCommand<S>],
     /// The call that led to this step.
     pub last_call: &'a RecordedCall,
-    /// The commands to itself that this step printed, as its event holds them.
+    /// The commands to itself that this step printed, as its event holds them. A
+    /// call of one that `next_commands` no longer holds is a `Resumption`.
     pub commands_to_itself: &'a [RecordedCall],
 }
 
@@ -1445,21 +1450,15 @@ fn refuse_not_built<S: StageDefinition>(
 }
 
 /// Says whether the call `sent`, which matches no command of the run, prints the
-/// run's step `r` again. It does in two cases, and in neither does the call
-/// disagree with the run (ADR-10):
-///
-/// - A `start` led to the step, and the call names the step with the options of
-///   that `start`. A session can do so because the text of a `start` shows the
-///   step and not the `start`.
-/// - The step printed the call as a command to itself, and the run no longer
-///   offers it. A step that asked for a missing setting prints such a command,
-///   and offers it no more once the setting is recorded.
+/// run's step `r` again. It does where a `start` led to the step and the call
+/// names the step with the options of that `start`. A session can do so because
+/// the text of a `start` shows the step and not the `start` (ADR-10).
 fn repeats_current_step<S: StageDefinition>(r: &CurrentStep<'_, S>, sent: &RecordedCall) -> bool {
     let of_the_start = RecordedCall {
         target: S::step_definition(r.step).name.to_owned(),
         options: r.last_call.options.clone(),
     };
-    (r.last_call.target == START && *sent == of_the_start) || r.commands_to_itself.contains(sent)
+    r.last_call.target == START && *sent == of_the_start
 }
 
 /// Returns the refusal of the call `sent`, which the run's step `r` does not
@@ -1493,8 +1492,9 @@ fn refuse_not_offered<S: StageDefinition>(
 /// Returns what a call of target `t` answers: a step with the way that the
 /// call took, or the stage's refusal (ADR-10).
 ///
-/// `current_step` is the step that the run is at with its commands and the
-/// call that led there, or `None` where no run holds the call.
+/// `current_step` is the step that the run is at with its commands, the call
+/// that led there and the commands to itself that it printed, or `None` where no
+/// run holds the call.
 /// `call` holds the call's options as `parse_call_options` returned them.
 /// `cx` is the context of the call, whose run state is what
 /// `run_state_for_call` returned for it.
@@ -1507,35 +1507,43 @@ pub fn answer_call<S: StageDefinition>(
     call: &RunState,
     cx: &Context,
 ) -> Result<AcceptedCall<S>, Refusal<S>> {
-    // 1. We compare the call with the last one, and then find the command of
-    //    the run that it matches, if any. The last call comes first, because a
-    //    review can lead to the next review, and a call whose answer was lost
-    //    would else count as a second review. A `start` is not compared with
-    //    the last call, because it begins the stage's steps again each time.
+    // 1. We look for the call among the commands to itself that the step printed
+    //    and that the run offers no more. Then we compare it with the last call,
+    //    and then we take the command of the run that it matches, if any. The
+    //    last call comes before the commands, because a review can lead to the
+    //    next review, and a call whose answer was lost would else count as a
+    //    second review. A `start` is not compared with the last call, because it
+    //    begins the stage's steps again each time.
     // 2. We answer `start` with the first step from the stage's initial step
     //    on whose guard passes, or with the stage's refusal.
-    // 3. We answer a step by the first case that applies: the last call or a
-    //    matching command, no run, or a call that prints the run's own step
-    //    again. We refuse any other call, also one of the run's own step, so
-    //    that a session never believes that a value counted which katai
-    //    dropped.
+    // 3. We answer a step by the first case that applies: the way that step 1
+    //    found, no run, or a call that prints the run's own step again. We
+    //    refuse any other call, also one of the run's own step, so that a
+    //    session never believes that a value counted which katai dropped.
     // 4. We refuse the answer where its step is not built. This comes last, so
     //    that a call that the run does not offer gets that reason, and so that
     //    every way to a step passes it.
 
-    // 1. compare with the last call and the commands
+    // 1. compare with the recorded calls and the commands
     let sent = build_recorded_call(t, call);
     let taken = current_step.and_then(|r| {
-        if t != CallTarget::Start && sent == *r.last_call {
-            return Some(CallKind::Repeat);
-        }
         // Where `next_commands` came from `step_content`,
         // `check_commands_unambiguous` lets at most one command to a target
         // match a call, so the first match is the only one.
-        r.next_commands
+        let offered = r
+            .next_commands
             .iter()
-            .find(|c| c.target == t && call_matches(c, &sent.options))
-            .map(|c| CallKind::Transition { label: c.label })
+            .find(|c| c.target == t && call_matches(c, &sent.options));
+        // A session that asked for a setting twice calls the step with the call
+        // that led there, and its own text still has to come from this call. So
+        // this comes before the comparison with the last call.
+        if offered.is_none() && r.commands_to_itself.contains(&sent) {
+            return Some(CallKind::Resumption);
+        }
+        if t != CallTarget::Start && sent == *r.last_call {
+            return Some(CallKind::Repeat);
+        }
+        offered.map(|c| CallKind::Transition { label: c.label })
     });
 
     let answer = match t {

@@ -578,8 +578,8 @@ fn ask_definition() -> StepDefinition<TestStage> {
                 to: Destination::Fixed(TestStep::Ask),
                 options: WORK_ITEM_OPTIONS,
                 // Once the setting is recorded, the run no longer offers this
-                // transition. The step printed its command, so the step engine
-                // still answers the call, as a repeat of the step.
+                // transition. The event of the step keeps its command, so the
+                // step engine still answers the call, as a resumption.
                 values: |cx| work_item_values(cx).filter(|_| lacks_milestone_order(cx)),
             },
             StepTransition {
