@@ -160,8 +160,8 @@ fn needs_stage(
 /// `work_items_with_passing_checks` is what `find_work_items_with_passing_checks`
 /// returns for the repository state of the run, and is empty where the run has
 /// none. With the empty set, a unit whose plans are approved and whose lessons
-/// are not recorded yet waits for the build until all its work items are merged,
-/// also where all of them are reviewed.
+/// have the status `waiting` waits for the build until all its work items are
+/// merged, also where all of them are reviewed.
 pub fn current_stage(
     u: &WorkUnit,
     work_items_with_passing_checks: &BTreeSet<Slug>,
