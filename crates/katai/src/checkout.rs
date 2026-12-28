@@ -1,16 +1,99 @@
 //! Reads through git which checkout a folder lies in: the checkout itself,
-//! the main checkout, by which katai knows the repository, and the origin
-//! (ADR-23).
+//! the main checkout, by which katai knows the repository, and the remote
+//! repository (ADR-23).
 
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use url::Url;
+
 use crate::files::{FileError, MainCheckoutPath, ResolvedPath, resolve_folder};
 use crate::programs::{Git, ProgramError, escape_control_characters};
+use crate::url_host::{UrlHost, parse_url_host};
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// The repository on a code host that the remote `origin` leads to, from the
+/// URL of that remote. It holds no user and no password, so it can be printed
+/// and stored. Only `parse` builds one, so the fields are private.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteRepository {
+    host: UrlHost,
+    full_name: String,
+}
+
+impl RemoteRepository {
+    /// Returns the host that git connects to, such as `github.com`. It can be
+    /// an alias from the settings of ssh, which only ssh can resolve, or a
+    /// second name of a host, such as `ssh.github.com`. The port is dropped,
+    /// because the port of an ssh URL is not that of the host's web address.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no command reads a pull request yet")
+    )]
+    pub fn host(&self) -> &UrlHost {
+        &self.host
+    }
+
+    /// Returns the path of the repository on the host, such as
+    /// `octocat/hello-world`, without a slash at either end and without
+    /// `.git`. A host with groups can give it more parts. The case is that of
+    /// the URL, because each host decides whether the case of a path counts.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no command reads a pull request yet")
+    )]
+    pub fn full_name(&self) -> &str {
+        &self.full_name
+    }
+
+    /// Parses the URL of a remote, in the form of a URL or in ssh's short form
+    /// `git@github.com:octocat/hello-world.git`. Returns `None` where the text
+    /// names no host, as the path of a folder does, or no repository on it.
+    fn parse(url: &str) -> Option<Self> {
+        let (host, path) = if url.contains("://") {
+            // A `file` URL can name a host, and it still leads to a folder.
+            let u = Url::parse(url).ok().filter(|u| u.scheme() != "file")?;
+            // `Url` lowers the case of a host only for the schemes that it
+            // knows, such as `https`. `parse_url_host` does so for `ssh` too.
+            (parse_url_host(u.host_str()?)?, u.path().to_owned())
+        } else {
+            // git reads this form only where a colon comes before the first
+            // slash, so `../a:b` is a path.
+            let (address, path) = url.split_once(':').filter(|(a, _)| !a.contains('/'))?;
+            // A host in brackets has colons of its own, so the split above
+            // cuts it apart.
+            let host = address.rsplit('@').next().filter(|h| !h.contains('['))?;
+            // `C:/feed` is a path on Windows. We take one letter for a drive on
+            // every system, so that one URL reads the same on each.
+            (
+                parse_url_host(host).filter(|h| h.as_str().len() > 1)?,
+                path.to_owned(),
+            )
+        };
+        // The colon or the slash of a password can end the host too early, as
+        // in `user:secret@host:feed` or `https://user:12/34@host/feed`. The
+        // rest of the password then stands in the path, before an `@`. A colon
+        // also comes from a remote helper, as in `hg::/srv/feed`. The name of a
+        // repository on GitHub or GitLab holds neither sign.
+        if path.contains(['@', ':']) {
+            return None;
+        }
+        // `/feed`, `feed.git` and `feed/.git` are other spellings of `feed`.
+        let path = path.trim_matches('/');
+        let full_name = path
+            .strip_suffix(".git")
+            .unwrap_or(path)
+            .trim_end_matches('/');
+        // A host alone names no repository.
+        (!full_name.is_empty()).then(|| Self {
+            host,
+            full_name: full_name.to_owned(),
+        })
+    }
+}
 
 /// A checkout of a repository, and what git knows of the repository around
 /// it.
@@ -28,11 +111,11 @@ pub struct Checkout {
     /// `/store` for the main checkout when it is asked from a linked worktree,
     /// and so does this field (ADR-23).
     pub main_checkout: MainCheckoutPath,
-    /// The URL of the remote `origin`, after git applied the `insteadOf` rules
-    /// of the account's settings. It can hold a password, from the repository
-    /// or from such a rule, so a caller removes it before it stores or prints
-    /// the URL.
-    pub origin_url: Option<String>,
+    /// The repository on its code host, from the URL of the remote `origin`
+    /// after git applied the `insteadOf` rules of the account's settings. It
+    /// is `None` where there is no such remote and where its URL leads to no
+    /// code host, as the path of a folder does.
+    pub remote_repository: Option<RemoteRepository>,
 }
 
 /// Why katai cannot say which checkout a folder lies in.
@@ -244,13 +327,20 @@ fn read_main_checkout(git: &Git, first: &str) -> Result<Option<String>, Checkout
 /// The exit status of `git remote` for a remote that does not exist.
 const NO_SUCH_REMOTE: i32 = 2;
 
-/// Reads the URL of the remote `origin`, or none where there is no such
-/// remote or it has no URL.
-fn read_origin(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError> {
+/// Reads the remote repository from the URL of the remote `origin`, or none
+/// where there is no such remote, where it has no URL and where the URL leads
+/// to no code host.
+fn read_remote_repository(
+    git: &Git,
+    folder: &Path,
+) -> Result<Option<RemoteRepository>, CheckoutError> {
     match read_git(git, folder, &["remote", "get-url", "origin"]) {
-        // git prints the name of a remote that has no URL. A remote whose URL
-        // is the relative path `origin` prints the same and reads as none too.
-        Ok(url) => Ok(Some(url).filter(|u| u != "origin")),
+        // For a remote without a URL git prints its name, `origin`. That names
+        // no host, so the parse gives none.
+        Ok(url) => Ok(RemoteRepository::parse(&url)),
+        // The URL is not UTF-8. The error holds the whole URL, which can have a
+        // password in it, so we drop the error.
+        Err(CheckoutError::UnexpectedOutput { .. }) => Ok(None),
         Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { status, .. }))
             if status.code() == Some(NO_SUCH_REMOTE) =>
         {
@@ -277,7 +367,8 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     //    folder for a submodule and for a repository whose git folder was
     //    split off.
     // 4. We resolve the paths, because git's spelling can differ from the
-    //    resolved form by which katai knows a folder, and read the origin.
+    //    resolved form by which katai knows a folder, and read the remote
+    //    repository.
 
     // 1. ask where the folder lies
     let Some(location) = read_location(git, folder)? else {
@@ -308,11 +399,11 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
         }
     };
 
-    // 4. resolve the paths, read the origin
+    // 4. resolve the paths, read the remote repository
     let resolve = |p: &str| resolve_folder(Path::new(p)).map_err(CheckoutError::File);
     Ok(Some(Checkout {
         path: resolve(&top)?,
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),
-        origin_url: read_origin(git, folder)?,
+        remote_repository: read_remote_repository(git, folder)?,
     }))
 }

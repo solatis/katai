@@ -55,8 +55,6 @@ fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
 /// the host are made up, so that no rule in the account's own settings matches
 /// them.
 const ORIGIN: &str = "scratch://host.invalid/feed";
-/// The URL that git uses for `ORIGIN` in `main`, by a rule in its settings.
-const REWRITTEN_ORIGIN: &str = "scratch://other.invalid/feed";
 /// The name of the folder of a main checkout of the layouts, with a space
 /// and an accent. git prints a path as it is, and does not quote or escape
 /// it.
@@ -165,7 +163,8 @@ enum Expected {
     Checkout {
         path: &'static str,
         main_checkout: &'static str,
-        origin_url: Option<&'static str>,
+        /// The host of the remote repository, and its full name.
+        remote_repository: Option<(&'static str, &'static str)>,
     },
     NoMainCheckout,
     InsideGitFolder,
@@ -178,24 +177,25 @@ enum Expected {
     clippy::too_many_lines,
     reason = "two tables hold a case per layout, on one set of scratch repositories"
 )]
-fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_refusal() {
+fn each_layout_gives_its_checkout_with_its_remote_repository_if_any_or_its_refusal() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
     make_layouts(&git, tmp.path());
     make_unreadable_folders(&git, tmp.path());
 
-    let checkout = |path, main_checkout, origin_url| Expected::Checkout {
+    let checkout = |path, main_checkout, remote_repository| Expected::Checkout {
         path,
         main_checkout,
-        origin_url,
+        remote_repository,
     };
-    let of_main = |path| checkout(path, "main", Some(REWRITTEN_ORIGIN));
-    let of_module = |path| checkout(path, "parent/module", Some(ORIGIN));
+    let of_main = |path| checkout(path, "main", Some(("other.invalid", "feed")));
+    let of_module = |path| checkout(path, "parent/module", Some(("host.invalid", "feed")));
     #[cfg_attr(windows, expect(unused_mut))]
     let mut rows = vec![
-        // Each checkout of a repository has the origin of that repository. A
-        // rule rewrites the origin of `main`, and none that of the submodule.
+        // Each checkout of a repository has the remote repository of that
+        // repository. A rule in the settings of `main` rewrites the host of its
+        // origin, and none rewrites that of the submodule.
         ("a main checkout", at("main"), of_main("main")),
         ("a subfolder", at("main/sub"), of_main("main")),
         ("a linked worktree", at("linked"), of_main("linked")),
@@ -209,7 +209,7 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
             at("module-linked"),
             of_module("module-linked"),
         ),
-        // `split` has no remote, and so no origin.
+        // `split` has no remote, and so no remote repository.
         (
             "a main checkout whose git folder was split off",
             at("split"),
@@ -296,14 +296,16 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
                 Expected::Checkout {
                     path,
                     main_checkout,
-                    origin_url,
+                    remote_repository,
                 },
             ) => {
                 let resolve = |p| resolve_folder(&at(p)).unwrap();
                 assert_eq!(c.path, resolve(path), "{name}");
                 let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
                 assert_eq!(c.main_checkout, main_checkout, "{name}");
-                assert_eq!(c.origin_url.as_deref(), origin_url, "{name}");
+                let got = c.remote_repository.as_ref();
+                let got = got.map(|r| (r.host().as_str(), r.full_name()));
+                assert_eq!(got, remote_repository, "{name}");
             }
             (Ok(None), Expected::NoRepository)
             | (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
@@ -315,31 +317,48 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
     }
 
     let main = at("main");
-    let origin_of = |folder| {
+    let remote_repository_of = |folder| {
         read_checkout(&git, &at(folder))
             .unwrap()
             .unwrap()
-            .origin_url
+            .remote_repository
     };
-    // Without its remote `main` has no origin, and its linked worktree reads
-    // the same.
+    // Without its remote `main` has no remote repository, and its linked
+    // worktree reads the same.
     run_git(&git, &main, &["remote", "remove", "origin"]);
-    assert_eq!((origin_of("main"), origin_of("linked")), (None, None));
-    // git prints the name `origin` for a remote that has a key and no URL,
-    // which is no origin either.
+    assert_eq!(remote_repository_of("main"), None);
+    assert_eq!(remote_repository_of("linked"), None);
+    // git prints the name `origin` for a remote that has a key and no URL.
     run_git(&git, &main, &["config", "remote.origin.prune", "true"]);
-    assert_eq!((origin_of("main"), origin_of("linked")), (None, None));
-    // A clone of a folder has the path of that folder as its origin. `main`
-    // and the submodule read such an origin as it is set, and so do their
-    // linked worktrees.
+    assert_eq!(remote_repository_of("main"), None);
+    // A clone of a folder has the path of that folder as its origin.
     let source = at("split");
-    let path = source.to_str().unwrap();
-    let set = ["config", "remote.origin.url", path];
-    let origin = Some(path.to_owned());
-    for (repository, linked) in [("main", "linked"), ("parent/module", "module-linked")] {
-        run_git(&git, &at(repository), &set);
-        let got = (origin_of(repository), origin_of(linked));
-        assert_eq!(got, (origin.clone(), origin.clone()), "{repository}");
+    let urls_without_a_repository = [
+        source.to_str().unwrap(),
+        "../a:b",
+        "C:/feed",
+        "file:///a/b",
+        "file://host/a",
+        "hg::/srv/feed",
+        "git@[::1]:a/b",
+        "https://host.invalid",
+        // Read as a URL, this one has the host `user`, the port 12 and the
+        // rest of the password `12/34` in its path.
+        "https://user:12/34@host.invalid/feed",
+    ];
+    for url in urls_without_a_repository {
+        run_git(&git, &main, &["config", "remote.origin.url", url]);
+        assert_eq!(remote_repository_of("main"), None, "{url}");
+    }
+    // A URL that is not UTF-8 stops no read, and no error prints its password.
+    #[cfg(unix)]
+    {
+        run_git(&git, &main, &["remote", "remove", "origin"]);
+        let settings = main.join(".git/config");
+        let origin = b"[remote \"origin\"]\n\turl = https://user:secret@host.invalid/\xff\n";
+        let text = [&fs::read(&settings).unwrap(), &origin[..]].concat();
+        fs::write(&settings, text).unwrap();
+        assert_eq!(remote_repository_of("main"), None);
     }
 
     // git ends with an error in each folder of these rows. The rows above read
@@ -360,6 +379,73 @@ fn each_layout_gives_its_checkout_with_the_origin_that_git_uses_if_any_or_its_re
             Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { .. }))
         );
         assert!(is_git_error, "{name}: got {got:?}");
+    }
+}
+
+/// A form in which git takes the URL of a remote.
+#[derive(Clone, Copy, Debug)]
+enum UrlForm {
+    Scheme(&'static str),
+    /// ssh's short form, `git@host:path`.
+    Short,
+}
+
+/// Who the URL of a remote names in front of the host.
+#[derive(Clone, Debug)]
+enum UrlUser {
+    None,
+    Name(String),
+    NameAndPassword(String, String),
+}
+
+fn drawn_url_user() -> impl Strategy<Value = UrlUser> {
+    prop_oneof![
+        Just(UrlUser::None),
+        "[a-z]{1,8}".prop_map(UrlUser::Name),
+        ("[a-z]{1,8}", "[A-Z0-9]{1,8}").prop_map(|(n, p)| UrlUser::NameAndPassword(n, p)),
+    ]
+}
+
+proptest! {
+    // Through `read_checkout` each case would need a repository on disk and
+    // three runs of git, so the drawn URLs go to the parser itself.
+    #[test]
+    fn the_remote_repository_comes_back_from_every_form_of_the_url_without_its_password(
+        form in prop::sample::select(vec![
+            UrlForm::Scheme("https"), UrlForm::Scheme("ssh"), UrlForm::Scheme("git"), UrlForm::Short,
+        ]),
+        user in drawn_url_user(),
+        host in "[a-zA-Z][a-zA-Z0-9]{1,8}(\\.[a-zA-Z]{2,5}){0,2}",
+        port in prop::option::of(any::<u16>()),
+        // No drawn name ends in `.git`, which the parse would drop.
+        parts in prop::collection::vec("[a-zA-Z0-9_-]{1,8}(\\.[a-f]{1,3})?", 1..=4),
+        short_form_starts_with_slash in any::<bool>(),
+        ending in prop::sample::select(vec!["", "/", ".git", ".git/", "/.git"]),
+    ) {
+        let full_name = parts.join("/");
+        let user_text = match &user {
+            UrlUser::None => String::new(),
+            UrlUser::Name(n) => format!("{n}@"),
+            UrlUser::NameAndPassword(n, p) => format!("{n}:{p}@"),
+        };
+        let url = match form {
+            UrlForm::Scheme(scheme) => {
+                let port = port.map_or(String::new(), |p| format!(":{p}"));
+                format!("{scheme}://{user_text}{host}{port}/{full_name}{ending}")
+            }
+            UrlForm::Short => {
+                let slash = if short_form_starts_with_slash { "/" } else { "" };
+                format!("{user_text}{host}:{slash}{full_name}{ending}")
+            }
+        };
+        // git splits the short form at its first colon, so it takes no password
+        // there.
+        let is_refused = matches!((form, &user), (UrlForm::Short, UrlUser::NameAndPassword(..)));
+        let expected = (!is_refused).then(|| RemoteRepository {
+            host: parse_url_host(&host.to_lowercase()).unwrap(),
+            full_name,
+        });
+        prop_assert_eq!(RemoteRepository::parse(&url), expected, "{}", url);
     }
 }
 
