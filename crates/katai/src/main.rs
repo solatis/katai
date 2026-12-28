@@ -29,9 +29,8 @@ mod setting_sources;
     not(test),
     expect(dead_code, reason = "no command changes the owner's settings yet")
 )]
-// In the test build the tests may call every item of a module, so an
-// `expect` there could find no dead code and fail. The test build allows
-// dead code instead.
+// The tests may call every item of a module or only some of them, so the test
+// build allows dead code and does not expect any.
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
 mod setup;
@@ -124,8 +123,8 @@ enum Command {
     #[command(subcommand)]
     Settings(SettingsCommand),
     /// Calls a step of a stage and prints its text. A coding agent runs this
-    /// command, as a skill or the step before it says. `--home` and `--config`
-    /// stand before the options of the step.
+    /// command when a skill, or the text of the step before, tells it to.
+    /// `--home` and `--config` stand before the options of the step.
     Step {
         /// The stage, such as `seed`.
         stage: String,
@@ -427,6 +426,8 @@ fn step(
                 eprint!("{text}");
                 Ok(ExitCode::from(FAILED))
             }
+            // The sentence is the message of a panic, which has no line feed at
+            // its end. The other texts end with one.
             Some(ErrorResponse::Defect(sentence)) => {
                 eprintln!("{sentence}");
                 Ok(ExitCode::from(DEFECT))
