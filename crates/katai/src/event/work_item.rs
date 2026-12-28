@@ -195,6 +195,15 @@ impl From<CommitId> for String {
     }
 }
 
+impl CommitId {
+    /// Returns the first seven digits, for a line that a person reads.
+    pub fn abbreviated(&self) -> &str {
+        // git abbreviates to seven digits in a small repository. No command
+        // takes this text, so two commits with one abbreviation do no harm.
+        &self.0[..7]
+    }
+}
+
 /// Counts of rows are refused, because `open` is more than `total`.
 #[derive(Debug)]
 pub struct MoreOpenRowsThanRows {
@@ -240,6 +249,16 @@ impl TryFrom<RawCheckRowCounts> for CheckRowCounts {
         } else {
             Err(MoreOpenRowsThanRows { total, open })
         }
+    }
+}
+
+impl CheckRowCounts {
+    pub fn total(self) -> u32 {
+        self.total
+    }
+
+    pub fn open(self) -> u32 {
+        self.open
     }
 }
 

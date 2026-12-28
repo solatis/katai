@@ -4,8 +4,9 @@
 use super::*;
 use crate::event::tests::{drawn_work_item_activity_recorded, resolved_path_of};
 use crate::event::{
-    Event, EventKind, RecordedEvent, RunStarted, StepInvoked, WorkItem, WorkItemActivityRecorded,
-    WorkItemStatus, WorkItems, WorkUnitArchived, WorkUnitFinished, WorkUnitLog,
+    Event, EventKind, RecordedEvent, RunStarted, StepInvoked, WorkItem, WorkItemActivity,
+    WorkItemActivityRecorded, WorkItemStatus, WorkItems, WorkUnitArchived, WorkUnitFinished,
+    WorkUnitLog,
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
@@ -31,6 +32,7 @@ use crate::steps::test_stage::{TestStage, TestStep};
 use crate::typed_key::TextSerializable as _;
 use jiff::Timestamp;
 use proptest::prelude::*;
+use serde_json::json;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fs;
@@ -962,12 +964,23 @@ fn a_wrong_request_for_a_step_writes_nothing() {
     serving.stop_cleanly();
 }
 
+/// A work item in the test of the units.
+#[derive(Clone, Debug)]
+struct DrawnWorkItem {
+    work_item: WorkItem,
+    /// What happens to it outside a step, in this order.
+    activities: Vec<WorkItemActivity>,
+    /// What the status prints for it: its line, and the line of the last of
+    /// `activities` where it has one.
+    lines: String,
+}
+
 /// What the test of the units makes of one unit.
 #[derive(Clone, Debug)]
 enum DrawnWorkUnit {
     /// A run of the test stage at its first step, with work items in landing
-    /// order. Beside each work item is the line that the status prints for it.
-    AtStep(Vec<(WorkItem, String)>),
+    /// order.
+    AtStep(Vec<DrawnWorkItem>),
     BeforeFirstStep,
     /// A unit in which no stage has started, as where a session only posted a
     /// message.
@@ -978,9 +991,34 @@ enum DrawnWorkUnit {
     Damaged,
 }
 
+/// Draws one thing that happens to a work item outside a step, with what the
+/// status prints of it. A push comes with counts of rows and without.
+fn drawn_activity() -> impl Strategy<Value = (WorkItemActivity, &'static str)> {
+    let commit = "9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00";
+    let rows = |open: u32| json!({"total": 21, "open": open});
+    prop::sample::select(vec![
+        (json!({"begun": {"commit": commit}}), "begun at 9e01d4a"),
+        (
+            json!({"checks_prepared": {"commit": commit, "rows": rows(5)}}),
+            "checks prepared at 9e01d4a, 5 of 21 rows open",
+        ),
+        (
+            json!({"check_answer_submitted": {"commit": commit, "check": "cold-read", "rows": rows(4)}}),
+            "answer to cold-read submitted at 9e01d4a, 4 of 21 rows open",
+        ),
+        (
+            json!({"pushed": {"commit": commit, "rows": rows(0)}}),
+            "pushed at 9e01d4a, 0 of 21 rows open",
+        ),
+        (json!({"pushed": {"commit": commit}}), "pushed at 9e01d4a"),
+    ])
+    .prop_map(|(a, text)| (serde_json::from_value(a).unwrap(), text))
+}
+
 /// Draws work items with different slugs in any order, each with or without a
-/// ticket and a status. A ticket can hold a line feed.
-fn drawn_work_items() -> impl Strategy<Value = Vec<(WorkItem, String)>> {
+/// ticket and a status, and with up to three things that happen to it outside a
+/// step. A ticket can hold a line feed.
+fn drawn_work_items() -> impl Strategy<Value = Vec<DrawnWorkItem>> {
     let status = prop::sample::select(vec![
         (None, "no status"),
         (Some(WorkItemStatus::Draft), "draft"),
@@ -989,21 +1027,27 @@ fn drawn_work_items() -> impl Strategy<Value = Vec<(WorkItem, String)>> {
         (Some(WorkItemStatus::Merged), "merged"),
     ]);
     let ticket = prop::option::of("#[0-9]{1,3}(\n[a-z]{1,3})?");
-    prop::collection::btree_map(drawn_slug(), (ticket, status), 0..4)
+    let activities = prop::collection::vec(drawn_activity(), 0..=3);
+    prop::collection::btree_map(drawn_slug(), (ticket, status, activities), 0..4)
         .prop_map(|drawn| {
             drawn
                 .into_iter()
-                .map(|(slug, (ticket, (status, word)))| {
+                .map(|(slug, (ticket, (status, word), activities))| {
                     let line = match &ticket {
                         None => format!("  {slug}: {word}\n"),
                         Some(t) => format!("  {slug} {}: {word}\n", t.replace('\n', r"\n")),
                     };
-                    let work_item = WorkItem {
-                        slug,
-                        ticket,
-                        status,
-                    };
-                    (work_item, line)
+                    let last = activities.last();
+                    let last = last.map_or_else(String::new, |(_, text)| format!("    {text}\n"));
+                    DrawnWorkItem {
+                        work_item: WorkItem {
+                            slug,
+                            ticket,
+                            status,
+                        },
+                        activities: activities.into_iter().map(|(a, _)| a).collect(),
+                        lines: line + &last,
+                    }
                 })
                 .collect::<Vec<_>>()
         })
@@ -1085,10 +1129,23 @@ async fn make_drawn_unit(
     drawn: &DrawnWorkUnit,
 ) {
     match drawn {
-        DrawnWorkUnit::AtStep(work_items) => {
-            let work_items = work_items.iter().map(|(w, _)| w.clone()).collect();
+        DrawnWorkUnit::AtStep(drawn) => {
+            let work_items = drawn.iter().map(|d| d.work_item.clone()).collect();
             let at = origin_at_a_fixed_time().at;
             make_unit_at_step(store, c, u, at, work_items).await;
+            for d in drawn {
+                for activity in d.activities.clone() {
+                    let work_item = d.work_item.slug.clone();
+                    let e = WorkItemActivityRecorded {
+                        work_item,
+                        activity,
+                    };
+                    store
+                        .append_to_work_unit_log(u, e, origin_at_a_fixed_time(), Vec::new())
+                        .await
+                        .unwrap();
+                }
+            }
         }
         DrawnWorkUnit::BeforeFirstStep => {
             let run_started = RunStarted {
@@ -1138,7 +1195,7 @@ fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
         .zip(drawn)
         .map(|(number, d): (u32, _)| match d {
             DrawnWorkUnit::AtStep(work_items) => {
-                let lines: String = work_items.iter().map(|(_, line)| line.as_str()).collect();
+                let lines: String = work_items.iter().map(|d| d.lines.as_str()).collect();
                 format!("unit {number}: test at list\n{lines}")
             }
             DrawnWorkUnit::BeforeFirstStep => {

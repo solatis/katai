@@ -174,6 +174,12 @@ pub struct WorkUnitSummary {
     pub lifecycle_state: WorkUnitLifecycleState,
     /// The work items in landing order, each with its latest status.
     pub work_items: Vec<WorkItem>,
+    /// The latest thing that happened to each work item outside a step. A work
+    /// item without such an event is not in the map. The map stands beside the
+    /// list, because an older command refuses an unknown field in an entry of
+    /// the list and passes over one here (ADR-4).
+    #[serde(default)]
+    pub latest_activity: BTreeMap<Slug, WorkItemActivity>,
     /// The latest status of the brief, or `None` where no event gave one. The
     /// statuses in this summary are part of what decides which stage the unit
     /// waits for.
@@ -215,6 +221,11 @@ impl WorkUnit {
                     ticket: w.ticket.clone(),
                     status: latest_status(&w.statuses),
                 })
+                .collect(),
+            latest_activity: self
+                .work_items
+                .iter()
+                .filter_map(|w| Some((w.slug.clone(), w.latest_activity.clone()?)))
                 .collect(),
             brief_status: latest_status(&self.brief_statuses),
             lessons_status: latest_status(&self.lessons_statuses),

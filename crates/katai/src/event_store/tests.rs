@@ -1097,6 +1097,7 @@ proptest! {
                 holder: None,
                 lifecycle_state: WorkUnitLifecycleState::InFlight,
                 work_items: Vec::new(),
+                latest_activity: BTreeMap::new(),
                 brief_status: None,
                 lessons_status: None,
                 latest_unfinished_run: None,

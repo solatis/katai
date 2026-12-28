@@ -68,7 +68,7 @@ use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server,
     request_repository_settings_change, request_status,
 };
-use crate::event::AgentSession;
+use crate::event::{AgentSession, CheckRowCounts, WorkItemActivity};
 use crate::files::{
     FileError, KataiPaths, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
@@ -115,10 +115,11 @@ enum Command {
     /// that ran the command, as the server received it, or `none`. Inside a
     /// repository it also prints each unit in flight of that repository, with
     /// the stage and the step of its run and its work items, and then how many
-    /// of the repository's units are archived and how many are finished. Units
-    /// whose log the server could not read, or not open for writes, are counted
-    /// as damaged. A unit has `no run` where no stage has started in it or
-    /// every run ended.
+    /// of the repository's units are archived and how many are finished. Below a
+    /// work item stands the last thing that a session reported on it between two
+    /// steps, such as a push. Units whose log the server could not read, or not
+    /// open for writes, are counted as damaged. A unit has `no run` where no
+    /// stage has started in it or every run ended.
     Status,
     /// Changes settings.
     #[command(subcommand)]
@@ -177,9 +178,38 @@ fn print_warnings(warnings: &[String]) {
     }
 }
 
+/// Returns what `katai status` prints of the activity `a` of a work item, as
+/// `checks prepared at 9e01d4a, 5 of 21 rows open`.
+fn format_activity(a: &WorkItemActivity) -> String {
+    let format_rows = |r: &CheckRowCounts| format!(", {} of {} rows open", r.open(), r.total());
+    match a {
+        WorkItemActivity::Begun { commit } => format!("begun at {}", commit.abbreviated()),
+        WorkItemActivity::ChecksPrepared { commit, rows } => format!(
+            "checks prepared at {}{}",
+            commit.abbreviated(),
+            format_rows(rows)
+        ),
+        WorkItemActivity::CheckAnswerSubmitted {
+            commit,
+            check,
+            rows,
+        } => format!(
+            "answer to {check} submitted at {}{}",
+            commit.abbreviated(),
+            format_rows(rows)
+        ),
+        WorkItemActivity::Pushed { commit, rows } => format!(
+            "pushed at {}{}",
+            commit.abbreviated(),
+            rows.as_ref().map_or_else(String::new, format_rows)
+        ),
+    }
+}
+
 /// Returns the lines of the unit `number` whose summary is `u`: one line with
 /// the stage and the step of its run, and then one indented line per work item,
-/// in landing order.
+/// in landing order. Where something happened to a work item outside a step, a
+/// line on the latest such thing stands below it, indented further.
 fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
     // A unit without an unfinished run, and a run before its first step, each
     // say so. An empty place would look like a line that was cut off.
@@ -194,13 +224,15 @@ fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
             current_step: Some(step),
         }) => format!("{stage} at {step}"),
     };
-    let work_items = u.work_items.iter().map(|w| {
+    let work_items = u.work_items.iter().flat_map(|w| {
         let ticket = w
             .ticket
             .as_ref()
             .map_or_else(String::new, |t| format!(" {t}"));
         let status = w.status.map_or("no status", WordEnum::word);
-        format!("  {}{ticket}: {status}", w.slug)
+        let activity = u.latest_activity.get(&w.slug);
+        std::iter::once(format!("  {}{ticket}: {status}", w.slug))
+            .chain(activity.map(|a| format!("    {}", format_activity(a))))
     });
     std::iter::once(format!("unit {number}: {run}"))
         .chain(work_items)
