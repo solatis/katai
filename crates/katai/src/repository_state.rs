@@ -1,7 +1,8 @@
-//! What katai read from git and the code host for a call, in the one form that
-//! every stage shares and that the event of a step keeps (ADR-24). A stage names
-//! the properties that it needs. The types here are read by the events, the
-//! settings and the readers, so the module reads nothing itself.
+//! What katai read from git and the code host for a call of `katai step`, in the
+//! one form that every stage shares and that the event of a step keeps (ADR-24).
+//! A stage names the properties that it needs. The events, the settings and the
+//! code that reads git and the code host all use these types, so the types have
+//! a module of their own, which reads nothing itself.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -151,9 +152,11 @@ impl fmt::Display for NotAChecksState {
 pub enum ChecksState {
     /// The host shows no check of the commit. GitHub says so also in the moment
     /// after a push, before a check has registered, and where the checks run on
-    /// a service that does not report to it. For an open pull request, a caller
-    /// asks the session for the checks where the setting `ci_provider` is
-    /// `github` or `skill`, or `ci_skill` names a skill (ADR-31).
+    /// a service that does not report to it. So for an open pull request, a caller
+    /// asks the session for the checks where the settings say that a service
+    /// checks it. They say so where `ci_provider`, which names who checks a pull
+    /// request, is `github` or `skill`, or where `ci_skill` names the skill that
+    /// takes that step (ADR-31).
     None,
     /// A check has not ended or has not begun.
     Pending,
@@ -231,7 +234,8 @@ pub struct PullRequestLookupResult {
 /// a field for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RepositoryProperty {
-    /// The pull request of each work item of the unit.
+    /// The pull request of each work item, which is a piece of the unit's work
+    /// that can merge on its own.
     PullRequests,
     /// The default branch of the remote `origin`, as the clone recorded it.
     DefaultBranch,
@@ -258,8 +262,9 @@ pub struct RepositoryState {
 }
 
 impl RepositoryState {
-    /// Returns the state with only the properties in `properties`, or `None`
-    /// where `properties` is empty.
+    /// Returns the state with only the properties in `properties`. Returns `None`
+    /// where `properties` is empty, because a stage that names no property has
+    /// no state, as where a call read nothing.
     pub fn restrict_to(&self, properties: &[RepositoryProperty]) -> Option<Self> {
         let has = |p| properties.contains(&p);
         (!properties.is_empty()).then(|| Self {
@@ -276,8 +281,9 @@ impl RepositoryState {
     }
 }
 
-/// Returns a repository state that has only the default branch `name`. The plain
-/// and the broken stage of the tests start at the step of that name.
+/// Returns a repository state that has only the default branch `name`. The two
+/// stages `PlainStage` and `BrokenStage` of the tests start at the step whose
+/// name the default branch has, so a test picks their first step with this.
 #[cfg(test)]
 pub fn state_with_default_branch(name: &str) -> RepositoryState {
     RepositoryState {
@@ -295,8 +301,8 @@ pub fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
     (
         prop::sample::select(PullRequestState::ALL),
         prop::sample::select(ChecksState::ALL),
-        // The name of a branch can hold the two signs that part an answer of
-        // the session.
+        // The name of a branch can hold a comma and an equals sign, which also
+        // part an answer of the session, as in `parser=open,passed,main`.
         "[a-z][a-z,=/]{0,8}",
     )
         .prop_map(|(state, checks, base)| PullRequest {
@@ -321,6 +327,8 @@ pub fn drawn_repository_state() -> impl Strategy<Value = RepositoryState> {
                 source,
             }
         });
+    // No answer of the session holds the default branch, so its name needs no
+    // comma and no equals sign.
     let branch =
         "[a-z][a-z/]{0,8}".prop_map(|b| BranchName::parse(&b).expect("the pattern draws a branch"));
     let default_branch = prop_oneof![
