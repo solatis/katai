@@ -24,8 +24,9 @@
   both begin one. So a command that writes what it checked runs its checks and
   its writes in `EventStore::spawn_in_turn`, as `call_stage` in
   `src/stage_calls.rs` and `record_work_item_activity` in
-  `src/work_item_activity.rs` do. That function waits for the turn, and it
-  keeps the turn until the last write is done, also where the command left. A
+  `src/work_item_activity.rs` do. That function starts the work
+  once the turn comes, and the next turn comes only when the work has ended. This
+  holds also where the command no longer waits for the answer. A
   command needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
