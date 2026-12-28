@@ -1056,7 +1056,9 @@ fn refused_settings_request_changes_nothing_on_disk() {
         let response = request.send().unwrap();
 
         assert_eq!(response.status().as_u16(), status, "{name}");
-        let reason = response.json::<ErrorResponse>().unwrap().reason;
+        let ErrorResponse::Reason(reason) = response.json().unwrap() else {
+            panic!("{name}: the answer has no reason")
+        };
         assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
         for word in words {
             assert!(reason.contains(word), "{name}: `{word}` in {reason}");

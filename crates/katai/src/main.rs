@@ -2,13 +2,11 @@
 // the function that looks a setting up. Each such module carries a pair of
 // attributes that allows its dead code, and the reason in the pair says what
 // the module waits for. A module with only one or two such items, such as
-// `programs`, has the attribute at each of them and no pair here.
-// `stage_calls`, which no command uses yet, has no pair here either. In
-// `src/stage_calls.rs` the attribute that expects dead code outside the tests
-// stands at the function that calls a stage and at the error of a call, so that
-// the compiler still reports any other item there that nothing uses. When a command uses the last waiting item under an `expect`, the
-// compiler warns that the `expect` finds no dead code. Clippy's `-D warnings`
-// then fails the build until the attributes are removed.
+// `programs`, has the attribute at each of them and no pair here. Remove the
+// attributes of a module once its last waiting item is used. The checks of CI
+// do not report such a leftover. This command lists it, and every item that
+// still waits:
+// `cargo rustc -p katai --bin katai -- --force-warn dead_code --force-warn unfulfilled_lint_expectations`.
 #[cfg_attr(
     not(test),
     expect(
@@ -21,14 +19,6 @@
 // dead code instead.
 #[cfg_attr(test, allow(dead_code))]
 mod adapter;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "only the call of a step collects the versions of the artifacts, and no command invokes a step yet"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod artifacts;
 mod checkout;
 mod client;
@@ -38,30 +28,9 @@ mod client;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod code_host;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no command appends an event yet, so no event is written as a line"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod event;
 mod event_store;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no command names a repository's folder or lists the artifacts of a unit yet"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod files;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command appends an event yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod log;
 #[cfg_attr(not(test), expect(dead_code, reason = "no stage reads a plan yet"))]
 #[cfg_attr(test, allow(dead_code))]
@@ -70,23 +39,8 @@ mod programs;
 #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
 #[cfg_attr(test, allow(dead_code))]
 mod pull_request_lookup;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no command claims a unit or appends an event to a log yet"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod read_model;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no command reads the state of a repository yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod repository_state;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
-#[cfg_attr(test, allow(dead_code))]
 mod seed;
 mod server;
 mod session;
@@ -105,8 +59,6 @@ mod setting_sources;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
-#[cfg_attr(test, allow(dead_code))]
 mod setup;
 mod slug;
 mod stage_calls;
@@ -121,7 +73,10 @@ mod stage_registry;
 mod stage_settings;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command asks the step engine yet")
+    expect(
+        dead_code,
+        reason = "the stages that katai has use only a part of the step engine yet"
+    )
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;
@@ -136,8 +91,6 @@ mod steps;
 mod typed_key;
 mod url_host;
 mod word_enum;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
-#[cfg_attr(test, allow(dead_code))]
 mod workflow;
 
 use std::env;

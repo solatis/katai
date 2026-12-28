@@ -748,6 +748,10 @@ pub struct RecordedEvent {
 
 impl Cause {
     /// Returns the cause of an event that follows `earlier`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no event has another event as its cause yet")
+    )]
     pub fn after(earlier: &RecordedEvent) -> Self {
         Self {
             causation: earlier.id,

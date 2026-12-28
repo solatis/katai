@@ -24,8 +24,9 @@ use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
 use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
-    REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, ServerRecord,
+    REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, STEP_ROUTE, ServerRecord,
     SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusQuery, StatusResponse,
+    StepRequest, StepResponse,
 };
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 
@@ -48,11 +49,11 @@ pub enum RequestError {
     /// No connection was made, no whole response came in time, or its body
     /// is not the answer.
     NoValidResponse(reqwest::Error),
-    /// The server answered with the error status `status`. `reason` is there
+    /// The server answered with the error status `status`. `response` is there
     /// where the body is an `ErrorResponse`, as a route of the API sends it.
     ErrorStatus {
         status: StatusCode,
-        reason: Option<String>,
+        response: Option<ErrorResponse>,
     },
 }
 
@@ -175,22 +176,23 @@ impl fmt::Display for ClientError {
                 a.name,
                 escape_control_characters(&a.session)
             ),
-            // The reason of katai's own refusal is the whole line. Every
-            // other line names the address and what is known of the cause.
+            // The text of katai's own error answer is the whole text, of
+            // whichever kind it is. Every other line names the address and
+            // what is known of the cause.
             Self::RequestFailed {
                 error:
                     RequestError::ErrorStatus {
-                        reason: Some(reason),
+                        response: Some(response),
                         ..
                     },
                 ..
-            } => write!(f, "{reason}"),
+            } => write!(f, "{response}"),
             Self::RequestFailed {
                 address,
                 error:
                     RequestError::ErrorStatus {
                         status,
-                        reason: None,
+                        response: None,
                     },
             } => write!(
                 f,
@@ -228,6 +230,21 @@ impl Error for ClientError {
                 error: RequestError::ErrorStatus { .. },
                 ..
             } => None,
+        }
+    }
+}
+
+impl ClientError {
+    /// Returns the error answer of the server, or `None` where it gave none that
+    /// can be read.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a step yet"))]
+    pub fn error_response(&self) -> Option<&ErrorResponse> {
+        match self {
+            Self::RequestFailed {
+                error: RequestError::ErrorStatus { response, .. },
+                ..
+            } => response.as_ref(),
+            _ => None,
         }
     }
 }
@@ -272,10 +289,10 @@ fn read_response<T: DeserializeOwned>(sent: reqwest::Result<Response>) -> Result
     let r = sent.map_err(RequestError::NoValidResponse)?;
     let status = r.status();
     if status.is_client_error() || status.is_server_error() {
-        // An error status whose body has no reason in JSON gives
-        // `ErrorStatus` without a reason, and its line names the status.
-        let reason = r.json::<ErrorResponse>().ok().map(|e| e.reason);
-        return Err(RequestError::ErrorStatus { status, reason });
+        // An error status whose body is no `ErrorResponse` gives `ErrorStatus`
+        // without one, and its line names the status.
+        let response = r.json().ok();
+        return Err(RequestError::ErrorStatus { status, response });
     }
     r.json().map_err(RequestError::NoValidResponse)
 }
@@ -562,4 +579,20 @@ pub fn request_repository_settings_change(
     send_http_request(s, REPOSITORY_SETTINGS_ROUTE, caller, t, |c, url| {
         c.post(url).json(r)
     })
+}
+
+/// Asks the server `s` for the text of the step to which the call `r` of the
+/// session `caller` leads. Waits `t` and fails as `send_http_request` does. A
+/// refusal and a defect are in the `error_response` of the error. After a
+/// `RequestFailed` without an answer the server may have done the work, and the
+/// same call can be sent again (ADR-26).
+#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a step yet"))]
+pub fn request_step(
+    s: &DiscoveredServer,
+    r: &StepRequest,
+    caller: &AgentSession,
+    t: Duration,
+) -> Result<String, ClientError> {
+    send_http_request(s, STEP_ROUTE, Some(caller), t, |c, url| c.post(url).json(r))
+        .map(|answer: StepResponse| answer.text)
 }

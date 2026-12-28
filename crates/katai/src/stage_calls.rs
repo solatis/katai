@@ -16,6 +16,7 @@
 //! far as the read model lacks that.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -42,6 +43,7 @@ use crate::repository_state::RepositoryState;
 use crate::stage_settings::LayeredSettings;
 use crate::steps::format::{
     FrameValues, WorkUnitFrameTemplate, format_call_error, format_refusal, format_step,
+    format_unreadable_run,
 };
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
@@ -94,14 +96,9 @@ pub struct StageCall {
     pub at: Timestamp,
 }
 
-/// Why a call of a stage got no step.
-// The test that reads the error of an artifact runs on Unix alone, so nothing
-// reads that field in the tests on Windows. No test reads the error of an
-// append, so that field allows dead code in the tests.
-#[cfg_attr(
-    any(not(test), not(unix)),
-    expect(dead_code, reason = "no command prints why a call got no step yet")
-)]
+/// Why a call of a stage got no step. The text of `Refused` and `UnreadableRun`
+/// is finished and may have several lines, and that of each other case is the
+/// line of the error in it.
 #[derive(Debug)]
 pub enum StageCallError {
     /// The call is wrong, or the stage or the unit refuses it. `text` is what
@@ -124,7 +121,6 @@ pub enum StageCallError {
     /// where it names its unit, and makes another unit where it names none.
     /// Where the last event reached the disk and the read after it failed, the
     /// same call writes that event again.
-    #[cfg_attr(test, allow(dead_code))]
     Append(AppendError),
     /// A unit could not be read. An unknown or a damaged unit is the one that
     /// the call names, which is read before the first write, so nothing was
@@ -135,6 +131,27 @@ pub enum StageCallError {
     /// on the repository or on the units that the session holds. Nothing was
     /// written.
     Stopped,
+}
+
+impl fmt::Display for StageCallError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused { text } => write!(f, "{text}"),
+            Self::UnreadableRun {
+                stage,
+                work_unit_number,
+                source,
+            } => write!(
+                f,
+                "{}",
+                format_unreadable_run(stage, *work_unit_number, source)
+            ),
+            Self::Artifact(e) => write!(f, "{e}"),
+            Self::Append(e) => write!(f, "{e}"),
+            Self::FindWorkUnit(e) => write!(f, "{e}"),
+            Self::Stopped => write!(f, "{Stopped}"),
+        }
+    }
 }
 
 /// Returns the refusal with the text `text`, which offers no command.
@@ -1072,7 +1089,6 @@ async fn serve_step_call<S: StageDefinition>(
 /// value that the stage puts into a command panics after the first write, and
 /// so does a defect at a `start` in the frame or in what the step changes
 /// about the unit.
-#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
 pub async fn call_stage<S: StageDefinition>(
     store: &Arc<EventStore>,
     c: StageCall,

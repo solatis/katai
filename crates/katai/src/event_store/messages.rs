@@ -330,7 +330,6 @@ pub async fn await_task<T>(task: JoinHandle<T>) -> T {
 }
 
 /// Waits for `task` and returns what it returned, or its panic.
-#[expect(dead_code, reason = "no route catches the panic of a call yet")]
 pub async fn catch_task_panic<T>(task: JoinHandle<T>) -> Result<T, TaskPanic> {
     join_task(task)
         .await

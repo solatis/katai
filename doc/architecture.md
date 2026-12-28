@@ -436,9 +436,11 @@ command, its first request, with 404
 ([0007](adr/0007-one-server-per-owner-is-started-by-the-owner.md)).
 
 A route below `/api/v<n>/` answers with JSON. Where it refuses a request that
-a command sends after its greeting, it gives the reason in JSON too. Such a
-request names the calling session in two headers, except on the routes of the
-adapter, whose path names it
+a command sends after its greeting, it gives the reason in JSON too. For a call
+of a step, that JSON can hold the finished text of a refusal, or the sentence of
+a defect, in place of the reason. A request after the greeting names the
+calling session in two headers, except on the routes of the adapter, whose path
+names it
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 Record
 [0029](adr/0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)

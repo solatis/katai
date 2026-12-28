@@ -46,9 +46,8 @@ pub enum Operation {
     /// Making a given path absolute, for which the system reads the current
     /// folder.
     MakeAbsolute,
-    /// Resolving the path of a checkout through each link. The error speaks
-    /// of a checkout, because every caller of `resolve_folder` passes one.
-    ResolveCheckout,
+    /// Resolving the path of a folder through each link.
+    ResolveFolder,
     MakeFolder,
     /// Syncing the folder that holds a folder that was just made. The path
     /// is the new folder's.
@@ -125,7 +124,7 @@ impl fmt::Display for FileError {
                         f,
                         "cannot make {p} absolute, because the current folder cannot be read"
                     ),
-                    Operation::ResolveCheckout => write!(f, "cannot resolve the checkout {p}"),
+                    Operation::ResolveFolder => write!(f, "cannot resolve the folder {p}"),
                     Operation::MakeFolder => write!(f, "cannot make the folder {p}"),
                     Operation::SyncParentFolder => {
                         write!(f, "made the folder {p} and cannot sync its parent folder")
@@ -362,14 +361,14 @@ impl ResolvedPath {
 
 /// Resolves the path of a folder, through each link and to its full form.
 /// Fails with `Io` where the path does not resolve, as for a folder that is
-/// gone (`doing` is `ResolveCheckout`), and with `PathNotUtf8` where its
+/// gone (`doing` is `ResolveFolder`), and with `PathNotUtf8` where its
 /// resolved path is not UTF-8.
 pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
     // the same text at every call, and the repository's folder name comes
     // from that text.
-    let resolved = dunce::canonicalize(p).map_err(io_error(Operation::ResolveCheckout, p))?;
+    let resolved = dunce::canonicalize(p).map_err(io_error(Operation::ResolveFolder, p))?;
     to_slash(&resolved).map(ResolvedPath)
 }
 

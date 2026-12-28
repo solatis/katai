@@ -10,19 +10,24 @@ use crate::event::{
 use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
-use crate::files::{WorkUnitKey, repository_folder_name, resolve_folder, work_unit_log_path};
+use crate::files::{
+    WorkUnitKey, repository_folder_name, resolve_folder, root_log_path, work_unit_log_path,
+};
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::{CASES_ON_DISK, a_changed_line, write_log};
+use crate::repository_state::build_repository_state;
 use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
 use crate::slug::drawn_slug;
-use crate::stage_calls::tests::{WORK_ITEM_A_OPTIONS, a_start, append_changed_step};
+use crate::stage_calls::tests::{WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below};
 use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
+use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
 use crate::status_lines;
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::TestStage;
 use proptest::prelude::*;
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -736,7 +741,7 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
                     e,
                     RequestError::ErrorStatus {
                         status: StatusCode::INTERNAL_SERVER_ERROR,
-                        reason: None,
+                        response: None,
                     }
                 )
             },
@@ -751,7 +756,7 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
                     e,
                     RequestError::ErrorStatus {
                         status: StatusCode::BAD_REQUEST,
-                        reason: Some(_),
+                        response: Some(ErrorResponse::Reason(_)),
                     }
                 )
             },
@@ -781,14 +786,162 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
         // is the library's own and so is not written out here.
         if let ClientError::RequestFailed { error, .. } = &e {
             match error {
-                RequestError::ErrorStatus { reason, .. } => {
-                    assert!(reason.as_ref().is_none_or(|r| *r == line), "{name}: {line}");
+                RequestError::ErrorStatus { response, .. } => {
+                    let text = response.as_ref().map(ToString::to_string);
+                    assert!(text.is_none_or(|t| t == line), "{name}: {line}");
                 }
                 RequestError::NoValidResponse(e) => {
                     assert!(line.ends_with(&root_cause(e).to_string()), "{name}: {line}");
                 }
             }
         }
+    }
+    serving.stop_cleanly();
+}
+
+/// Returns the request of a `start` of the test stage from the checkout at `c`,
+/// in the unit `number`. Every setting that is asked at `setup` is there.
+fn start_request(c: &Path, number: Option<u32>) -> StepRequest {
+    let start = a_start("feed", "s1", number, WORK_ITEM_A_OPTIONS);
+    StepRequest {
+        stage: TestStage::NAME.to_owned(),
+        target: start.target,
+        work_unit_number: start.work_unit_number,
+        options: start.options,
+        repo_state: start.repo_state,
+        settings: start.settings.to_assignments(),
+        capabilities: start.capabilities,
+        main_checkout: c.to_path_buf(),
+        working_folder: c.to_path_buf(),
+        checkout: c.to_path_buf(),
+        repository_display_name: start.repository_display_name,
+    }
+}
+
+/// Returns the bytes of the root log in the data folder `data`, and of each file
+/// of its repositories by the file's path. The lock file of the server is not
+/// among them, because Windows lets no other handle read it.
+fn recorded_files(data: &Path) -> (Vec<u8>, BTreeMap<PathBuf, Vec<u8>>) {
+    let root_log = fs::read(root_log_path(data)).unwrap();
+    (root_log, files_below(&data.join("repos")))
+}
+
+#[test]
+fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let (serving, bound) = serve_on(&f);
+    let server = discovered_at(bound);
+    let checkout = TempDir::new().unwrap();
+    let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+    let send = |r: &StepRequest| request_step(&server, r, &caller, REQUEST_TIMEOUT);
+
+    // The first start makes unit 1. It names the checkout by a longer path, and
+    // the last start below finds the unit by the plain one.
+    let longer = checkout.path().join("sub").join("..");
+    fs::create_dir(checkout.path().join("sub")).unwrap();
+    let title = "The work items of this run";
+    let text = send(&start_request(&longer, None)).unwrap();
+    assert!(text.contains(title), "{text}");
+    let before = recorded_files(f.data_folder());
+
+    // Without its settings the start leads to the plain `setup`, whose first step
+    // is the one that the default branch names. The list of its steps lacks
+    // `unlisted`, which is a defect.
+    let defective = StepRequest {
+        repo_state: Some(build_repository_state("unlisted")),
+        settings: Vec::new(),
+        ..start_request(checkout.path(), Some(1))
+    };
+    let e = send(&defective).unwrap_err();
+    let sentence =
+        "the stage `setup` leads to the step `unlisted`, which its list of steps lacks".to_owned();
+    assert_eq!(e.error_response(), Some(&ErrorResponse::Defect(sentence)));
+    assert_eq!(recorded_files(f.data_folder()), before);
+
+    // The same server answers the next call.
+    let text = send(&start_request(checkout.path(), Some(1))).unwrap();
+    assert!(text.contains(title), "{text}");
+    serving.stop_cleanly();
+}
+
+#[test]
+fn a_wrong_request_for_a_step_writes_nothing() {
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let (serving, bound) = serve_on(&f);
+    let server = discovered_at(bound);
+    let checkout = TempDir::new().unwrap();
+    let c = checkout.path();
+    let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+    request_step(&server, &start_request(c, None), &caller, REQUEST_TIMEOUT).unwrap();
+    let before = recorded_files(f.data_folder());
+
+    // Each row is a request with one mistake, the session that sends it, and a
+    // word that the reason names.
+    let gone = c.join("gone");
+    let wrong_setting = ScopedSettingAssignment {
+        scope: SettingScope::Repository,
+        setting: "merge_style".to_owned(),
+        text: "octopus".to_owned(),
+    };
+    let right = || start_request(c, None);
+    let with_stage = |stage: &str| StepRequest {
+        stage: stage.to_owned(),
+        ..right()
+    };
+    let rows = [
+        (right(), None, "session"),
+        (with_stage("nothing"), Some(&caller), "`nothing`"),
+        (with_stage("plan"), Some(&caller), "`plan`"),
+        (
+            StepRequest {
+                settings: vec![wrong_setting],
+                ..right()
+            },
+            Some(&caller),
+            "`octopus`",
+        ),
+        (
+            StepRequest {
+                main_checkout: gone.clone(),
+                ..right()
+            },
+            Some(&caller),
+            "gone",
+        ),
+        (
+            StepRequest {
+                working_folder: gone.clone(),
+                ..right()
+            },
+            Some(&caller),
+            "gone",
+        ),
+        (
+            StepRequest {
+                checkout: gone,
+                ..right()
+            },
+            Some(&caller),
+            "gone",
+        ),
+    ];
+    for (r, caller, word) in rows {
+        // `request_step` always names a session, so the rows go through the
+        // function below it.
+        let e = send_http_request::<StepResponse>(
+            &server,
+            STEP_ROUTE,
+            caller,
+            REQUEST_TIMEOUT,
+            |c, url| c.post(url).json(&r),
+        )
+        .unwrap_err();
+        let Some(ErrorResponse::Reason(reason)) = e.error_response() else {
+            panic!("{word}: {e:?}")
+        };
+        assert_eq!(reason.lines().count(), 1, "{reason}");
+        assert!(reason.contains(word), "{word} in {reason}");
+        assert_eq!(recorded_files(f.data_folder()), before, "{reason}");
     }
     serving.stop_cleanly();
 }

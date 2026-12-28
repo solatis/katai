@@ -6,7 +6,7 @@
 //! This file also has the router and the types of the requests and
 //! responses.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 use std::future::Future;
@@ -24,13 +24,16 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 use url::{Host, Url};
 
+use crate::adapter::Capability;
 use crate::event::AgentSession;
 use crate::event_store::messages::{
-    FailedTruncation, Stopped, TaskPanic, join_all_tasks, run_blocking,
+    AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, catch_task_panic,
+    join_all_tasks, run_blocking,
 };
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
@@ -44,12 +47,17 @@ use crate::read_model::{
     LoadedLogs, LogTruncation, MissingFileInLog, ReadModelError, StartReport,
     WorkUnitLifecycleState, WorkUnitSummary, load_logs,
 };
+use crate::repository_state::RepositoryState;
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
     OwnerSettings, OwnerSettingsKey, SettingsFileError, host_and_port_of_url, parse_owner_settings,
     read_settings_file,
 };
-use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
+use crate::stage_calls::{StageCall, StageCallError};
+use crate::stage_registry::{StageLookupError, find_stage};
+use crate::stage_settings::{
+    LayeredSettings, ScopedSettingAssignment, SettingAssignmentError, parse_setting_assignments,
+};
 use crate::url_host::{UrlHost, parse_url_host};
 
 #[cfg(test)]
@@ -112,6 +120,9 @@ pub(crate) const STATUS_ROUTE: &str = "/agent/status";
 /// would stand for a replacement of all settings of the repository.
 pub(crate) const REPOSITORY_SETTINGS_ROUTE: &str = "/agent/repository/settings";
 
+/// The route of a call of a step, below the prefix of its version.
+pub(crate) const STEP_ROUTE: &str = "/agent/step";
+
 /// The header with the name of the coding agent that calls, as
 /// `claude-code`.
 pub(crate) const AGENT_HEADER: &str = "katai-agent";
@@ -119,15 +130,29 @@ pub(crate) const AGENT_HEADER: &str = "katai-agent";
 /// The header with the id of the calling agent's session.
 pub(crate) const SESSION_HEADER: &str = "katai-session";
 
-/// The body of a refusal: the reason, which is one line for the command to
-/// print after `katai: ` (ADR-4).
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct ErrorResponse {
-    pub(crate) reason: String,
+/// The body of an error answer. Its one key says how the command prints the
+/// text (ADR-4).
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ErrorResponse {
+    /// One line, which the command prints after `katai: `.
+    Reason(String),
+    /// The finished text of a refusal or of an error of a call, which the
+    /// command prints as it is.
+    Refusal(String),
+    /// The sentence of a defect of katai.
+    Defect(String),
 }
 
-/// Why a route of the API refuses a request. Its text is the reason that
-/// the command prints.
+impl fmt::Display for ErrorResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (Self::Reason(text) | Self::Refusal(text) | Self::Defect(text)) = self;
+        write!(f, "{text}")
+    }
+}
+
+/// Why a route of the API answers with an error. Its text is what the command
+/// prints.
 #[derive(Debug)]
 enum ApiError {
     /// Of the two headers that name the calling agent, `AGENT_HEADER` and
@@ -138,12 +163,18 @@ enum ApiError {
         header: &'static str,
         value: Option<HeaderValue>,
     },
-    /// The path that the request gives for the main checkout does not
-    /// resolve, as for a folder that is gone.
-    MainCheckoutNotFound(FileError),
-    /// An assignment of the request names no setting of a repository, has a
-    /// wrong value, or gives a setting its second value.
+    /// The request needs a calling session and names none.
+    NoCallingSession,
+    /// The request names a stage that katai does not have.
+    Stage(StageLookupError),
+    /// The path that the request gives for a folder, such as the main checkout,
+    /// does not resolve, as for a folder that is gone.
+    FolderNotFound(FileError),
+    /// An assignment of the request names no setting of its scope, has a wrong
+    /// value, or gives a setting its second value at that scope.
     InvalidSettingAssignment(SettingAssignmentError),
+    /// The call of a stage got no step.
+    StageCall(StageCallError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
     /// The event store did not answer, as where one of its tasks panicked. The
@@ -170,8 +201,14 @@ impl fmt::Display for ApiError {
                 f,
                 "the request's header {header} is {v:?}, which is empty or not UTF-8"
             ),
-            Self::MainCheckoutNotFound(e) => write!(f, "{e}"),
+            Self::NoCallingSession => write!(
+                f,
+                "the request names no calling session, and a step runs only in a session of a coding agent"
+            ),
+            Self::Stage(e) => write!(f, "{e}"),
+            Self::FolderNotFound(e) => write!(f, "{e}"),
             Self::InvalidSettingAssignment(e) => write!(f, "{e}"),
+            Self::StageCall(e) => write!(f, "{e}"),
             Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "{Stopped}"),
         }
@@ -180,20 +217,42 @@ impl fmt::Display for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let status = match self {
+        let status = match &self {
             Self::InvalidAgentHeader { .. }
-            | Self::MainCheckoutNotFound(_)
-            | Self::InvalidSettingAssignment(_) => StatusCode::BAD_REQUEST,
-            // The request is right here, also where the file on the disk has
-            // a mistake.
-            Self::SettingsFileChangeFailed(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            | Self::NoCallingSession
+            | Self::Stage(_)
+            | Self::FolderNotFound(_)
+            | Self::InvalidSettingAssignment(_)
+            | Self::StageCall(
+                StageCallError::Refused { .. }
+                | StageCallError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
+            ) => StatusCode::BAD_REQUEST,
             // The request is right here too, and the server can serve none any
             // more.
-            Self::Stopped => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Stopped
+            | Self::StageCall(
+                StageCallError::Stopped
+                | StageCallError::Append(AppendError::Stopped)
+                | StageCallError::FindWorkUnit(FindWorkUnitError::Stopped),
+            ) => StatusCode::SERVICE_UNAVAILABLE,
+            // The request is right here, also where a file on the disk has a
+            // mistake.
+            Self::SettingsFileChangeFailed(_)
+            | Self::StageCall(
+                StageCallError::UnreadableRun { .. }
+                | StageCallError::Artifact(_)
+                | StageCallError::Append(_)
+                | StageCallError::FindWorkUnit(FindWorkUnitError::WorkUnitDamaged { .. }),
+            ) => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        let body = ErrorResponse {
-            // The path of a checkout can hold a line feed.
-            reason: escape_control_characters(&self.to_string()),
+        let text = self.to_string();
+        let body = match self {
+            // This text is finished and has several lines.
+            Self::StageCall(
+                StageCallError::Refused { .. } | StageCallError::UnreadableRun { .. },
+            ) => ErrorResponse::Refusal(text),
+            // The path of a folder can hold a line feed.
+            _ => ErrorResponse::Reason(escape_control_characters(&text)),
         };
         (status, Json(body)).into_response()
     }
@@ -364,8 +423,7 @@ pub(crate) struct SetRepositorySettingsResponse {
 }
 
 /// Sets the settings of `r` in the file of their repository. Fails with
-/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `MainCheckoutNotFound`
-/// before it writes anything. Fails with `SettingsFileChangeFailed` where
+/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `FolderNotFound` before it writes anything. Fails with `SettingsFileChangeFailed` where
 /// `change_repository_settings` fails.
 async fn set_repository_settings(
     h: HeaderMap,
@@ -382,7 +440,7 @@ async fn set_repository_settings(
     run_blocking(move || {
         // The write makes each folder that is missing, so a checkout that is
         // gone is refused first.
-        let resolved = resolve_folder(&r.main_checkout).map_err(ApiError::MainCheckoutNotFound)?;
+        let resolved = resolve_folder(&r.main_checkout).map_err(ApiError::FolderNotFound)?;
         let main_checkout = MainCheckoutPath::from_resolved(resolved);
         let changes = change_repository_settings(&main_checkout, &new)
             .map_err(ApiError::SettingsFileChangeFailed)?;
@@ -396,6 +454,87 @@ async fn set_repository_settings(
     .await
 }
 
+/// A call of `katai step`. The fields are those of `StageCall` with these names,
+/// and the server adds the session and the time.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StepRequest {
+    /// The name of the stage, as `find_stage` takes it.
+    pub(crate) stage: String,
+    pub(crate) target: String,
+    pub(crate) work_unit_number: Option<u32>,
+    pub(crate) options: Vec<(String, String)>,
+    pub(crate) repo_state: Option<RepositoryState>,
+    pub(crate) settings: Vec<ScopedSettingAssignment>,
+    pub(crate) capabilities: BTreeSet<Capability>,
+    pub(crate) main_checkout: PathBuf,
+    pub(crate) working_folder: PathBuf,
+    pub(crate) checkout: PathBuf,
+    pub(crate) repository_display_name: String,
+}
+
+/// The answer to `StepRequest`: the text of the step.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct StepResponse {
+    pub(crate) text: String,
+}
+
+/// Answers the call of a step. Fails before anything is written with
+/// `InvalidAgentHeader`, `NoCallingSession`, `Stage`, `InvalidSettingAssignment`
+/// or `FolderNotFound`, and otherwise as `call_stage` does. A defect of the
+/// stage ends this call alone, and the answer has its sentence (ADR-10).
+async fn step(
+    State(store): State<Arc<EventStore>>,
+    h: HeaderMap,
+    Json(r): Json<StepRequest>,
+) -> Result<Response, ApiError> {
+    let session = parse_calling_session(&h)?.ok_or(ApiError::NoCallingSession)?;
+    let stage = find_stage(&r.stage).map_err(ApiError::Stage)?;
+    let settings = LayeredSettings::from_assignments(&r.settings)
+        .map_err(ApiError::InvalidSettingAssignment)?;
+    // The call records the repository for good, and a path in another form would
+    // record it a second time, so the server resolves the paths itself. That
+    // reads the disk, which must not hold a worker of the runtime (ADR-17).
+    let paths = [r.main_checkout, r.working_folder, r.checkout];
+    let [main_checkout, working_folder, checkout] = run_blocking(move || {
+        let [main_checkout, working_folder, checkout] = paths.each_ref().map(|p| resolve_folder(p));
+        Ok([main_checkout?, working_folder?, checkout?])
+    })
+    .await
+    .map_err(ApiError::FolderNotFound)?;
+    let c = StageCall {
+        main_checkout: MainCheckoutPath::from_resolved(main_checkout),
+        work_unit_number: r.work_unit_number,
+        target: r.target,
+        options: r.options,
+        repo_state: r.repo_state,
+        settings,
+        session,
+        capabilities: r.capabilities,
+        working_folder,
+        checkout,
+        repository_display_name: r.repository_display_name,
+        // The server takes the time, so that the times of all events of a log
+        // come from one clock.
+        at: Timestamp::now(),
+    };
+    // The call runs in a task of its own, so that a panic in it ends the task and
+    // comes back as a value.
+    let served = tokio::spawn(async move { stage.serve_call(&store, c).await });
+    match catch_task_panic(served).await {
+        Ok(answer) => {
+            let text = answer.map_err(ApiError::StageCall)?;
+            Ok(Json(StepResponse { text }).into_response())
+        }
+        // The answer is made here and is no case of `ApiError`, because a defect
+        // has no case of an error enum (ADR-10).
+        Err(TaskPanic(sentence)) => {
+            let body = Json(ErrorResponse::Defect(sentence));
+            Ok((StatusCode::INTERNAL_SERVER_ERROR, body).into_response())
+        }
+    }
+}
+
 /// Returns the routes of version 1 of the API, which `router` mounts under
 /// `API_V1_PREFIX`.
 fn v1_routes() -> Router<Arc<EventStore>> {
@@ -403,6 +542,7 @@ fn v1_routes() -> Router<Arc<EventStore>> {
         .route(HELLO_ROUTE, post(hello))
         .route(STATUS_ROUTE, get(status))
         .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
+        .route(STEP_ROUTE, post(step))
 }
 
 /// One host that katai allows: a host in the form of `UrlHost` and a

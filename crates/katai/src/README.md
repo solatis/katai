@@ -21,11 +21,12 @@
   6. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
   7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`
   8. `steps.rs`, `setting_sources.rs`
-  9. `stage_calls.rs`, `server.rs`, `setup.rs`, `pull_request_lookup.rs`
+  9. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
   10. `seed.rs`
   11. `stage_registry.rs`
-  12. `client.rs`
-  13. `main.rs`
+  12. `server.rs`
+  13. `client.rs`
+  14. `main.rs`
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their
@@ -72,7 +73,10 @@ file on code, and `tests.md` is their file on tests.
   recorded nothing gives counts of zero. A route that writes to a checkout
   resolves its path first, as `set_repository_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a
-  new folder instead of an error (owner, 2026-12-27).
+  new folder instead of an error (owner, 2026-12-27). A route that records the
+  repository, as `step` in `server.rs` does, resolves the path too, because the
+  record stays for good, and a path in another form would record the repository
+  a second time.
 - **`checkout.rs` tells two failures of git apart by git's message**: a
   folder of no repository, and a folder inside a git folder. This departs
   from rule 6 of `code.md`, a caller tells errors apart by their type or
