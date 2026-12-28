@@ -148,9 +148,11 @@ names in record
      The call prints the step's own text and writes the event of the step,
      because that text was never printed before. The text comes from what this
      call read of the repository or, where it read nothing, from the latest
-     state that the run recorded. This case comes first,
-     because a session that asked for a setting twice calls the step with the
-     call that led there, and it still has to get the step's own text.
+     state that the run recorded. This case comes before the next one, because
+     a session can run the command before the setting is recorded. The step then
+     asks for the setting again, and the command is now also the call that led
+     to the step. Run once more after the setting is recorded, it still has to
+     get the step's own text.
   2. The call equals the last one, which led to the step. It is a repeat. This
      case comes before the commands, because a step can have a transition to
      itself. The stage `seed` has one at `backlog`, the step that looks for work
