@@ -316,6 +316,8 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
     let tmp = tempfile::tempdir().unwrap();
     let origin = tmp.path().join("origin");
     make_repository(&git, &origin);
+    // git gives no first branch the name `trunk` by itself, so a state with this
+    // name shows that katai read it.
     run_git(&git, &origin, &["branch", "-m", "trunk"]);
     run_git(&git, tmp.path(), &["clone", "-q", "origin", "clone"]);
     let clone = tmp.path().join("clone");
@@ -346,6 +348,9 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
         RepositoryProperty::PullRequests,
         RepositoryProperty::DefaultBranch,
     ];
+    // In `default_branch`, the outer `Some` says that the property was asked for,
+    // `Ok` that the read worked, and the inner `Some` that the clone recorded a
+    // branch.
     let expected = |pull_requests| {
         Some(RepositoryState {
             read_at,
@@ -397,6 +402,8 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
 
     // The record of a clone can name something that is no branch of `origin`, and
     // a branch with a no-break space, which git allows and `BranchName` refuses.
+    // The state keeps the reason as one line. This read uses only the folder of
+    // `checkout`, so it does not matter that `checkout` has the earlier URL.
     for reference in ["refs/heads/feed", "refs/remotes/origin/a\u{a0}b"] {
         let arguments = ["symbolic-ref", "refs/remotes/origin/HEAD", reference];
         run_git(&git, &clone, &arguments);
