@@ -85,12 +85,14 @@ names in record
   error of the call too, where a run exists (owner, 2026-12-23). One
   function writes this list below a step, a refusal and an error of a call
   (owner, 2026-12-23). A stage's own refusal at `start` has no such calls
-  where nothing in the stage can go on. Below an error of the option
-  `--pull-request`, by which a session hands in the state of a pull request
-  ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)),
-  stands the call that the session made, with a place for the refused answer.
-  The command prints this error before it asks the server, so it does not know
-  the calls of the run, and none of them holds the answers that were right.
+  where nothing in the stage can go on. The option
+  `--pull-request`, by which a session hands in the state of a pull request, is
+  an exception
+  ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
+  An error of this option shows the call that the session made, with a place for
+  the refused answer, and not the calls of the run. The command prints the error
+  before it asks the server, so it does not know the calls of the run. They would
+  also lack the answers that were right.
 - **A call that leads to a step that is not built is refused**, and nothing
   is recorded, so the log never says that a session did a step that does not
   exist (owner, 2026-12-23). A stage can name such a step before its texts
