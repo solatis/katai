@@ -167,7 +167,8 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let here = tmp.path();
-    let missing = here.join("missing");
+    // The line feed starts no new line in the message.
+    let missing = here.join("mis\nsing");
     let missing_git = Git {
         program: missing.clone(),
     };
@@ -355,7 +356,10 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
                 );
                 assert_eq!(text.lines().count(), 1, "{name}: got {text:?}");
             }
-            (Err(ProgramExecutionError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {}
+            (Err(ref e @ ProgramExecutionError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {
+                let text = e.to_string();
+                assert_eq!(text.lines().count(), 1, "{name}: got {text:?}");
+            }
             (got, _) => panic!("{name}: got {got:?}"),
         }
     }

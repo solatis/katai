@@ -89,7 +89,8 @@ impl ProgramExecutionError {
     /// output that gives the reason, or the exit status where the program
     /// printed none.
     pub fn reason(&self) -> String {
-        match self {
+        // The name of a folder can hold a line feed.
+        escape_control_characters(&match self {
             Self::NotFound { name, folders } => {
                 let folders: Vec<String> =
                     folders.iter().map(|p| p.display().to_string()).collect();
@@ -110,7 +111,7 @@ impl ProgramExecutionError {
             Self::ExitStatusUnreadable { source, .. } => {
                 format!("cannot read the exit status: {source}")
             }
-        }
+        })
     }
 }
 
