@@ -862,7 +862,9 @@ proptest! {
             // Each option that a command to a step fills holds a work item of the
             // run. The calls here have one work item in all of these options,
             // also `absent`. A call that then differs from the command is one
-            // that the run does not offer.
+            // that the run does not offer. It is no other command of the run
+            // either, because two commands to one step differ in whether they
+            // carry `approved`.
             let is_filled = |n: &str| {
                 c.options.iter().any(|o| o.name == n && matches!(o.value, OptionValue::Filled(_)))
             };
