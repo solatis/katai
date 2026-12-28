@@ -167,9 +167,10 @@ lies in the same folder
 - **What a command reads from git and the code host is the repository state of
   a run, and it stands in the event of the step that it was read for** (owner,
   2026-12-24). It has no file and no id of its own. It is kept from the first
-  call of a run, and read again at the steps that judge a pull request, whose
-  events hold the new read. It is derived, and the page that shows it says
-  when it was read.
+  call of a run. It is read again at the steps that judge a pull request, and at
+  `handover` in a stage that reads pull requests, because its text names the next
+  stage. The events of these steps hold the new read. It is derived, and the
+  page that shows it says when it was read.
 - **The repository state also holds what the session handed in about a pull
   request**, which is its whole state where katai could not read it, and its
   checks alone where the host shows none
