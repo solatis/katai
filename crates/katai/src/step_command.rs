@@ -33,7 +33,8 @@ mod tests;
 /// Why the words after the step are no options. The text is one line.
 #[derive(Debug, PartialEq, Eq)]
 pub enum StepArgumentError {
-    /// `word` stands where an option should, and does not start with `--`.
+    /// `word` stands where an option should, and does not start with `--` and a
+    /// name.
     NotAnOption {
         word: String,
     },
@@ -63,7 +64,7 @@ impl fmt::Display for StepArgumentError {
         match self {
             Self::NotAnOption { word } => write!(
                 f,
-                "`{}` is no option of a step, which starts with `--`",
+                "`{}` is no option of a step, which has the form `--<name>`",
                 show(word)
             ),
             Self::MissingValue { option } => {

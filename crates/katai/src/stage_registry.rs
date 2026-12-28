@@ -35,7 +35,8 @@ pub enum Stage {
 pub enum StageLookupError {
     /// The stage belongs to the workflow, and this katai does not have it yet.
     NotBuilt { stage: WorkflowStage },
-    /// The name is that of no stage. The line lists the stages.
+    /// The name is that of no stage. The line lists the stages of the workflow,
+    /// also those that this katai does not have yet.
     Unknown { name: String },
 }
 
@@ -51,7 +52,7 @@ impl fmt::Display for StageLookupError {
             }
             Self::Unknown { name } => write!(
                 f,
-                "katai has no stage `{}`, and its stages are {}",
+                "there is no stage `{}`; the stages of the workflow are {}",
                 // The name was typed, so it may hold any character, and the
                 // message has to stay on one line.
                 escape_control_characters(name),
