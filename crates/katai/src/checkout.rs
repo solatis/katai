@@ -113,8 +113,9 @@ pub struct Checkout {
     pub main_checkout: MainCheckoutPath,
     /// The repository on its code host, from the URL of the remote `origin`
     /// after git applied its `insteadOf` rules, which rewrite the start of a
-    /// URL. It is `None` where there is no such remote, where its URL leads to no code
-    /// host, as the path of a folder does, and where katai cannot read the URL.
+    /// URL. It is `None` where there is no such remote, where its URL leads to
+    /// no code host, as the path of a folder does, and where katai cannot read
+    /// the URL.
     pub remote_repository: Option<RemoteRepository>,
 }
 
