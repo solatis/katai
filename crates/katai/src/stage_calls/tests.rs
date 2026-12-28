@@ -194,8 +194,8 @@ impl Sent {
 
 /// Returns the text that a start of the stage `S` prints for its step `s` in the
 /// unit `u` of the data folder `data`. `stage` is the same stage as a drawn
-/// value, and `sent` is what the start sends. The text has the notice on
-/// `earlier_holder`, where that is given.
+/// value, and `sent` is what the start sends. Where `earlier_holder` is given,
+/// the text says below the frame that this session held the unit before.
 fn printed_step<S: StageDefinition>(
     data: &Path,
     stage: DrawnStage,
@@ -589,8 +589,8 @@ struct UnitHistory {
 }
 
 impl UnitHistory {
-    /// Notes that the session `session` took the unit by posting a message. The
-    /// event names no session as its origin, so only its time is known.
+    /// Notes that `make_posted_unit` gave the unit to the session `session`. The
+    /// session has called no step there, so it has no last step.
     fn note_post(&mut self, session: &str) {
         self.last_holder = Some(LastHolder {
             session: session_of(session).key(),
@@ -794,9 +794,10 @@ pub(crate) fn log_lines(data: &Path, u: &WorkUnitKey) -> Vec<String> {
         .collect()
 }
 
-/// Returns what the unit `u` with the history `h` has to be after a start of
-/// `session` in another unit, which `h` has already. Only a unit that the session
-/// holds changes.
+/// Returns the read model that the unit `u` has to have after `session` started
+/// a stage in another unit. `u` is the read model from before that start, and
+/// the history `h` already has the start. Only a unit that the session holds
+/// changes.
 fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
     if u.holder() != Some(&session_of(session).key()) {
         return u;
@@ -806,7 +807,8 @@ fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
         ..u
     };
     // The next stage works from the brief, so a run without one leaves nothing
-    // to go on with. A unit without a run still waits for replies.
+    // to go on with. A brief counts by its status, and the file that `write_brief`
+    // writes gives none. A unit without a run still waits for replies.
     let has_brief = !matches!(h.given, None | Some(GivenStatuses::Nothing));
     if h.has_run && !has_brief {
         left.lifecycle_state = WorkUnitLifecycleState::Archived;
@@ -835,6 +837,10 @@ proptest! {
         let mut artifacts: BTreeMap<WorkUnitKey, String> = BTreeMap::new();
 
         for (i, s) in starts.iter().enumerate() {
+            // A round makes up to three calls: a step, the start and the start once
+            // more. They have the places `3 * i`, `3 * i + 1` and `3 * i + 2`, so
+            // each call of the test has a time and a folder of its own.
+            //
             // A unit without a run is made, where one is drawn.
             if let Some(holder) = s.holder_of_posted {
                 let u = rt.block_on(make_posted_unit(&store, s.repository, holder));
@@ -883,7 +889,8 @@ proptest! {
             let lines_before = named.as_ref().map_or(0, |u| log_lines(data, u).len());
 
             // What the test did before in the named unit says whether the start
-            // gets a step.
+            // gets a step. The start is built twice, because the call consumes one
+            // and the checks below compare with the other.
             let build_start = || {
                 let c = s.stage.start_with(s.repository, s.session, number, s.sent);
                 with_own_origin(c, 3 * i + 1)
@@ -2463,7 +2470,8 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
     // Eight tasks start one stage in the unit at one moment, each with a session
     // of its own. Each start takes the unit from the one served before it, and
     // the first one from the session that made the unit. So the eight texts name
-    // eight different sessions.
+    // eight of the nine sessions, each once. The text that is left names the
+    // session of the start that was served last.
     let mut histories: Vec<UnitHistory> = (0..=8).map(|_| UnitHistory::default()).collect();
     histories[8].note_post("x");
     for (i, h) in histories[..8].iter_mut().enumerate() {
