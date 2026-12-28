@@ -1,7 +1,8 @@
 # The rules of the shared texts
 
-The types of these templates are in `crates/katai/src/steps.rs` and
-`crates/katai/src/steps/format.rs`. The frame is the introduction to a run,
+The types of these templates are in `crates/katai/src/steps.rs`,
+`crates/katai/src/steps/format.rs` and, for those on the state of a pull
+request, `crates/katai/src/pull_request_lookup.rs`. The frame is the introduction to a run,
 above its first step. A refusal is the answer that a call gets in place of a
 step, because the stage cannot run for the unit, the unit has no run for the
 call, the run does not offer the call at its step, or the step is not built.
@@ -27,6 +28,10 @@ back.
   prints them below the text, so a session would read them twice. It prints
   none below `missing-work-unit.md` and `unreadable-run.md`, and below
   `step-not-built.md` only where the run is at the step that is not built.
+  Below `invalid-pull-request-value.md` and `duplicate-pull-request-answer.md`
+  it prints the call that the session made, with a place for the refused
+  answer, and not the commands of the run. So these two texts may point to the
+  command under "Next".
 - Keep `errors/step-not-built.md` on one line, because the design makes this
   refusal one line and a wrapped text would print as two. Do not write into
   it that the session can or cannot go on. Where the run is at the refused

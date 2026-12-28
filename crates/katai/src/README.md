@@ -19,7 +19,7 @@
   4. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
   5. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`
   6. `steps.rs`, `setting_sources.rs`
-  7. `stage_calls.rs`, `server.rs`, `setup.rs`
+  7. `stage_calls.rs`, `server.rs`, `setup.rs`, `pull_request_lookup.rs`
   8. `seed.rs`
   9. `client.rs`
   10. `main.rs`

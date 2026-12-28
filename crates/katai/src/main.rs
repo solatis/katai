@@ -67,6 +67,9 @@ mod log;
 #[cfg_attr(test, allow(dead_code))]
 mod plan_header;
 mod programs;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod pull_request_lookup;
 #[cfg_attr(
     not(test),
     expect(

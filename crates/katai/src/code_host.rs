@@ -15,6 +15,7 @@ use crate::programs::{Gh, ProgramExecutionError, escape_control_characters};
 use crate::stage_settings::BranchName;
 use crate::typed_key::TextSerializable as _;
 use crate::url_host::UrlHost;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,18 @@ pub enum PullRequestState {
     Open,
     Closed,
     Merged,
+}
+
+impl WordEnum for PullRequestState {
+    const ALL: &'static [Self] = &[Self::Open, Self::Closed, Self::Merged];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Merged => "merged",
+        }
+    }
 }
 
 /// How the checks of the last commit of a pull request stand together.
@@ -41,6 +54,19 @@ pub enum ChecksState {
     Pending,
     Passed,
     Failed,
+}
+
+impl WordEnum for ChecksState {
+    const ALL: &'static [Self] = &[Self::None, Self::Pending, Self::Passed, Self::Failed];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Pending => "pending",
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+        }
+    }
 }
 
 /// What the program decides on of a pull request.
