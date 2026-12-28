@@ -222,8 +222,10 @@ The commands and the server work together as follows:
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
 
 - **The calling session travels in two headers**, `Katai-Agent` and
-  `Katai-Session`, of each request that a command sends after its greeting,
-  so no request needs a field of its own for it. A request without both has no session, and
+  `Katai-Session`, of a request that a command sends after its greeting,
+  so no request needs a field of its own for it. The request for the branches
+  of a unit names no session, because its answer is the same for every session.
+  A request without both has no session, and
   a request with only one of them is refused. The server and
   the answer to `katai status` name it `agent`, with the agent's name and the
   id of its session, in the form that an event of the log has for it, because
@@ -289,7 +291,9 @@ The commands and the server work together as follows:
   ([0027](0027-a-stage-text-is-a-template-without-conditions.md)),
   or a line `katai: <reason>` that the code writes. A mistake on the command line,
   such as an unknown command, gets the parser's own lines with the usage
-  text, and exits 2 too (owner, 2026-12-15). A command also exits 2
+  text, and exits 2 too (owner, 2026-12-15). A mistake in the form of a step's
+  options gets one line `katai: <reason>`, because katai parses those itself. A
+  command also exits 2
   with one line where no whole answer comes in time, and where it cannot read
   the answer. A command whose write to standard output fails, as where the
   reader closed the pipe, has no line of its own: the print panics, and the
