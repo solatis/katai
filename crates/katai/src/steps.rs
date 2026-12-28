@@ -51,6 +51,7 @@ use crate::word_enum::WordEnum;
 use crate::workflow::WorkflowStage;
 
 pub mod format;
+#[cfg(test)]
 pub mod test_stage;
 #[cfg(test)]
 pub(crate) mod tests;

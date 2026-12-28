@@ -16,10 +16,10 @@
 //! status of finished work.
 //! Except for `Handover`, its steps stand for no step of a real stage. Each
 //! one is named for what it does in the run.
-//! The test stage is part of the binary and not of the tests, because the server,
-//! `katai serve`, is to offer it to an owner who tries the steps by hand. The
-//! plain stage `setup` is there too, because the test stage names it as the stage
-//! that asks for its settings. Only the tests start `later`.
+//!
+//! The module is test code and is in no build of katai. The tests run it
+//! through the step engine, through the calls of the server and through a real
+//! server.
 
 use askama::Template;
 
