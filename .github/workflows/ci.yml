@@ -32,8 +32,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The tests run git and `gh`, and katai sets no time limit for either
     # (ADR-2), so one that hangs would hold the job until GitHub ends it after
-    # six hours. A run takes about four minutes. The job `deny` has the same
-    # limit.
+    # six hours. A run takes about four minutes.
     timeout-minutes: 15
     steps:
       # The job `deny` writes this step out again, with the same pin, so a
@@ -58,7 +57,8 @@ jobs:
     # on a copy of the Linux label of `lint-and-test`, and the ruleset
     # `default` requires it by its name.
     runs-on: ubuntu-26.04
-    # This limit copies the one of `lint-and-test`.
+    # This limit copies the one of `lint-and-test`, so that a download that
+    # hangs does not hold this job for six hours either.
     timeout-minutes: 15
     steps:
       # This step copies the checkout step of `lint-and-test`, with the same
