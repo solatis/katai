@@ -145,7 +145,7 @@ pub(crate) enum ErrorResponse {
     /// The finished text of a refusal or of an error of a call, which the
     /// command prints as it is.
     Refusal(String),
-    /// The sentence of a defect of katai.
+    /// The sentence of a defect of katai, which the command prints as it is.
     Defect(String),
 }
 
@@ -173,7 +173,8 @@ enum ApiError {
     /// The request names a stage that katai does not have.
     Stage(StageLookupError),
     /// The path that the request gives for a folder, such as the main checkout,
-    /// does not resolve, as for a folder that is gone.
+    /// does not resolve, as for a folder that is gone, or resolves to a path that
+    /// is not UTF-8.
     FolderNotFound(FileError),
     /// An assignment of the request names no setting of its scope, has a wrong
     /// value, or gives a setting its second value at that scope.
@@ -239,8 +240,8 @@ impl IntoResponse for ApiError {
                 StageCallError::Refused { .. }
                 | StageCallError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
             ) => StatusCode::BAD_REQUEST,
-            // The request is right here too, and the server can serve none any
-            // more.
+            // Nothing is wrong with the request. The server is stopping and serves
+            // no request any more.
             Self::Stopped
             | Self::WorkUnit(FindWorkUnitError::Stopped)
             | Self::StageCall(
@@ -248,8 +249,8 @@ impl IntoResponse for ApiError {
                 | StageCallError::Append(AppendError::Stopped)
                 | StageCallError::FindWorkUnit(FindWorkUnitError::Stopped),
             ) => StatusCode::SERVICE_UNAVAILABLE,
-            // The request is right here, also where a file on the disk has a
-            // mistake.
+            // Nothing is wrong with the request. A file on the disk has a mistake,
+            // or cannot be read or written.
             Self::SettingsFileChangeFailed(_)
             | Self::WorkUnit(FindWorkUnitError::WorkUnitDamaged { .. })
             | Self::Plan(_)
@@ -262,7 +263,8 @@ impl IntoResponse for ApiError {
         };
         let text = self.to_string();
         let body = match self {
-            // This text is finished and has several lines.
+            // This text is finished, and its line feeds stay where it has several
+            // lines.
             Self::StageCall(
                 StageCallError::Refused { .. } | StageCallError::UnreadableRun { .. },
             ) => ErrorResponse::Refusal(text),
@@ -507,9 +509,10 @@ async fn step(
     let stage = find_stage(&r.stage).map_err(ApiError::Stage)?;
     let settings = LayeredSettings::from_assignments(&r.settings)
         .map_err(ApiError::InvalidSettingAssignment)?;
-    // The call records the repository for good, and a path in another form would
-    // record it a second time, so the server resolves the paths itself. That
-    // reads the disk, which must not hold a worker of the runtime (ADR-17).
+    // The events of the call keep all three paths. The main checkout identifies
+    // the repository, and its path in another form would record the repository a
+    // second time. So the server resolves the paths itself. That reads the disk,
+    // which must not hold a worker of the runtime (ADR-17).
     let paths = [r.main_checkout, r.working_folder, r.checkout];
     let [main_checkout, working_folder, checkout] = run_blocking(move || {
         let [main_checkout, working_folder, checkout] = paths.each_ref().map(|p| resolve_folder(p));
@@ -534,7 +537,8 @@ async fn step(
         at: Timestamp::now(),
     };
     // The call runs in a task of its own, so that a panic in it ends the task and
-    // comes back as a value.
+    // comes back as a value. The task that `call_stage` spawns does not do that,
+    // because `call_stage` raises its panic again in its caller.
     let served = tokio::spawn(async move { stage.serve_call(&store, c).await });
     match catch_task_panic(served).await {
         Ok(answer) => {
@@ -564,6 +568,7 @@ pub(crate) struct WorkUnitRequestQuery {
 /// plan.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct WorkUnitBranchesResponse {
+    /// The command passes over a pull request that was opened before this time.
     pub(crate) started_at: Timestamp,
     pub(crate) branches: BTreeMap<Slug, BranchName>,
 }
