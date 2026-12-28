@@ -346,15 +346,19 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     let urls_without_a_repository = [
         source.to_str().unwrap(),
         "../a:b",
+        "../a@host.invalid:feed",
         "C:/feed",
         "file:///a/b",
         "file://host/a",
         "hg::/srv/feed",
         "git@[::1]:a/b",
         "https://host.invalid",
-        // Read as a URL, this one has the host `user`, the port 12 and the
-        // rest of the password `12/34` in its path.
+        "git@host.invalid:feed\u{1b}[31m",
+        // Read as a URL, each of these has the host `user`, the port 12 and the
+        // rest of the password in its path, its query or its fragment.
         "https://user:12/34@host.invalid/feed",
+        "https://user:12/34?5@host.invalid/feed",
+        "https://user:12/34#5@host.invalid/feed",
     ];
     for url in urls_without_a_repository {
         run_git(&git, &main, &["config", "remote.origin.url", url]);
@@ -388,6 +392,9 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     let got = default_branch_of("main");
     let is_refused = matches!(got, Err(CheckoutError::UnexpectedOutput { .. }));
     assert!(is_refused, "got {got:?}");
+    // A folder in no repository is an error, and not a missing default branch.
+    let got = default_branch_of("plain");
+    assert!(matches!(got, Err(CheckoutError::Git(_))), "got {got:?}");
 
     // git ends with an error in each folder of these rows. The rows above read
     // the submodule, so it goes only after them.

@@ -6,7 +6,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use url::Url;
+use url::{Position, Url};
 
 use crate::files::{FileError, MainCheckoutPath, ResolvedPath, resolve_folder};
 use crate::programs::{Git, ProgramError, escape_control_characters};
@@ -51,21 +51,27 @@ impl RemoteRepository {
 
     /// Parses the URL of a remote, in the form of a URL or in ssh's short form
     /// `git@github.com:octocat/hello-world.git`. Returns `None` where the text
-    /// names no host, as the path of a folder does, or no repository on it.
+    /// names no host, as the path of a folder does, or no repository on it. It
+    /// also returns `None` for a few rare URLs that git can use: a short form
+    /// with an IPv6 address or with a host of one letter, and a path with an
+    /// `@`, a colon or a control character.
     fn parse(url: &str) -> Option<Self> {
         let (host, path) = if url.contains("://") {
             // A `file` URL can name a host, and it still leads to a folder.
             let u = Url::parse(url).ok().filter(|u| u.scheme() != "file")?;
             // `Url` lowers the case of a host only for the schemes that it
             // knows, such as `https`. `parse_url_host` does so for `ssh` too.
-            (parse_url_host(u.host_str()?)?, u.path().to_owned())
+            let host = parse_url_host(u.host_str()?)?;
+            // git gives `?` and `#` no meaning of their own, so what follows
+            // one belongs to the path.
+            (host, u[Position::BeforePath..].to_owned())
         } else {
             // git reads this form only where a colon comes before the first
             // slash, so `../a:b` is a path.
             let (address, path) = url.split_once(':').filter(|(a, _)| !a.contains('/'))?;
-            // A host in brackets has colons of its own, so the split above
-            // cuts it apart.
-            let host = address.rsplit('@').next().filter(|h| !h.contains('['))?;
+            // For `git@[::1]:feed` the split leaves the host `[`, which
+            // `parse_url_host` refuses.
+            let host = address.rsplit('@').next()?;
             // `C:/feed` is a path on Windows. We take one letter for a drive on
             // every system, so that one URL reads the same on each.
             (
@@ -77,8 +83,9 @@ impl RemoteRepository {
         // in `user:secret@host:feed` or `https://user:12/34@host/feed`. The
         // rest of the password then stands in the path, before an `@`. A colon
         // also comes from a remote helper, as in `hg::/srv/feed`. The name of a
-        // repository on GitHub or GitLab holds neither sign.
-        if path.contains(['@', ':']) {
+        // repository on GitHub or GitLab holds neither sign, and no control
+        // character, which would reach the terminal of whoever prints the name.
+        if path.contains(|c: char| matches!(c, '@' | ':') || c.is_control()) {
             return None;
         }
         // `/feed`, `feed.git` and `feed/.git` are other spellings of `feed`.
@@ -113,8 +120,8 @@ pub struct Checkout {
     pub main_checkout: MainCheckoutPath,
     /// The repository on its code host, from the URL of the remote `origin`
     /// after git applied the `insteadOf` rules of the account's settings. It
-    /// is `None` where there is no such remote and where its URL leads to no
-    /// code host, as the path of a folder does.
+    /// is `None` where there is no such remote, where its URL leads to no code
+    /// host, as the path of a folder does, and where katai cannot read the URL.
     pub remote_repository: Option<RemoteRepository>,
 }
 
@@ -341,8 +348,8 @@ fn read_main_checkout(git: &Git, first: &str) -> Result<Option<String>, Checkout
 const NO_SUCH_REMOTE: i32 = 2;
 
 /// Reads the remote repository from the URL of the remote `origin`, or none
-/// where there is no such remote, where it has no URL and where the URL leads
-/// to no code host.
+/// where there is no such remote, where it has no URL, where the URL leads to
+/// no code host and where katai cannot read the URL.
 fn read_remote_repository(
     git: &Git,
     folder: &Path,
