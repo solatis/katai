@@ -14,24 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
-use crate::word_enum::WordEnum;
-
-/// Why a text is no status of a work item.
-#[derive(Debug)]
-pub struct NotAWorkItemStatus {
-    pub text: String,
-}
-
-impl fmt::Display for NotAWorkItemStatus {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "`{}` is no status of a work item, which is one of {}",
-            self.text,
-            WorkItemStatus::words().join(", ")
-        )
-    }
-}
+use crate::word_enum::{UnknownWordError, WordEnum, parse_word};
 
 /// How far a work item has come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,10 +52,10 @@ impl WordEnum for WorkItemStatus {
 }
 
 impl TryFrom<String> for WorkItemStatus {
-    type Error = NotAWorkItemStatus;
+    type Error = UnknownWordError;
 
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        Self::from_word(&s).ok_or(NotAWorkItemStatus { text: s })
+        parse_word(s, "status of a work item")
     }
 }
 

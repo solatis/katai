@@ -16,7 +16,7 @@ use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
 use crate::typed_key::{TextSerializable, is_single_word};
-use crate::word_enum::WordEnum;
+use crate::word_enum::{UnknownWordError, WordEnum, parse_word};
 
 /// Why a text is no name of a branch.
 #[derive(Debug)]
@@ -75,23 +75,6 @@ impl fmt::Display for BranchName {
     }
 }
 
-/// Why a text is no state of a pull request.
-#[derive(Debug)]
-pub struct NotAPullRequestState {
-    pub text: String,
-}
-
-impl fmt::Display for NotAPullRequestState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:?} is no state of a pull request, which is one of {}",
-            self.text,
-            PullRequestState::words().join(", ")
-        )
-    }
-}
-
 /// Whether a pull request is open, closed without a merge, or merged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -116,33 +99,16 @@ impl WordEnum for PullRequestState {
 }
 
 impl TryFrom<String> for PullRequestState {
-    type Error = NotAPullRequestState;
+    type Error = UnknownWordError;
 
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        Self::from_word(&s).ok_or(NotAPullRequestState { text: s })
+        parse_word(s, "state of a pull request")
     }
 }
 
 impl From<PullRequestState> for String {
     fn from(s: PullRequestState) -> Self {
         s.word().to_owned()
-    }
-}
-
-/// Why a text is no state of the checks of a pull request.
-#[derive(Debug)]
-pub struct NotAChecksState {
-    pub text: String,
-}
-
-impl fmt::Display for NotAChecksState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:?} is no state of the checks of a pull request, which is one of {}",
-            self.text,
-            ChecksState::words().join(", ")
-        )
     }
 }
 
@@ -179,10 +145,10 @@ impl WordEnum for ChecksState {
 }
 
 impl TryFrom<String> for ChecksState {
-    type Error = NotAChecksState;
+    type Error = UnknownWordError;
 
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        Self::from_word(&s).ok_or(NotAChecksState { text: s })
+        parse_word(s, "state of the checks of a pull request")
     }
 }
 

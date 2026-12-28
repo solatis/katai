@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use uuid::{NoContext, Uuid};
 
 use crate::files::{ResolvedPath, WorkUnitKey};
-use crate::word_enum::WordEnum;
+use crate::word_enum::{UnknownWordError, WordEnum, parse_word};
 
 mod repository;
 mod run;
@@ -115,23 +115,6 @@ impl ArtifactVersionId {
     }
 }
 
-/// Why a text is no effort.
-#[derive(Debug)]
-pub struct NotAnEffort {
-    pub text: String,
-}
-
-impl fmt::Display for NotAnEffort {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "`{}` is no effort, which is one of {}",
-            self.text,
-            Effort::words().join(", ")
-        )
-    }
-}
-
 /// How hard an agent was asked to reason, on katai's own scale (ADR-5). An
 /// event and the owner's settings file name a level of the scale by the same
 /// word. An agent's own value, where it differs, is turned into a level by the
@@ -173,10 +156,10 @@ impl WordEnum for Effort {
 }
 
 impl TryFrom<String> for Effort {
-    type Error = NotAnEffort;
+    type Error = UnknownWordError;
 
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        Self::from_word(&s).ok_or(NotAnEffort { text: s })
+        parse_word(s, "effort")
     }
 }
 
