@@ -50,7 +50,9 @@ pub enum Operation {
     ResolveFolder,
     MakeFolder,
     /// Syncing the folder that holds a folder that was just made. The path
-    /// is the new folder's.
+    /// is the new folder's. Windows logs a new folder by itself, so katai does
+    /// not sync there.
+    #[cfg(unix)]
     SyncParentFolder,
     /// Opening or locking the lock file beside a file. The path is the lock
     /// file's.
@@ -126,6 +128,7 @@ impl fmt::Display for FileError {
                     ),
                     Operation::ResolveFolder => write!(f, "cannot resolve the folder {p}"),
                     Operation::MakeFolder => write!(f, "cannot make the folder {p}"),
+                    #[cfg(unix)]
                     Operation::SyncParentFolder => {
                         write!(f, "made the folder {p} and cannot sync its parent folder")
                     }
