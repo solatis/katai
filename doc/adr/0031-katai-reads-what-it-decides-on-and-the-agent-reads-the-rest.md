@@ -76,8 +76,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - **Checks count wherever they run** (owner, 2026-12-28: "Count what is
   reported"), as far as the host shows them or the session reports them. The
   head of a merged pull request counts as green whatever its checks say, because
-  a merged pull request needs no repair. A head without a check counts as green
-  too.
+  a merged pull request needs no repair. The head of an open pull request without
+  a check counts as green too. A pull request that was closed without a merge does
+  not count as green, whatever its checks say, because nothing of it can merge.
 - **Where the host shows no check of an open pull request although the
   repository has a service that checks it, katai asks the session for the
   checks** (owner, 2026-12-28: "Ask the agent"). The setting `ci_provider` names

@@ -24,7 +24,8 @@ document adds these words:
   is green where all its checks passed, and red where one failed. A check counts
   wherever it runs, as far as the host shows it or the session reports it. In
   the map below, two more heads count as green: that of a merged pull request,
-  and one without a check. Where the setting `ci_provider` ("Settings", below)
+  and that of an open one without a check. The head of a pull request that was
+  closed without a merge does not count as green there. Where the setting `ci_provider` ("Settings", below)
   is `github` or `skill`, or `ci_skill` names a skill, and the host shows no
   check of an open pull request, katai first asks the session for the checks
   ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).

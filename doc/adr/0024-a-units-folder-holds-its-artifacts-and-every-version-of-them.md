@@ -177,7 +177,10 @@ lies in the same folder
   Of each such pull request it says that the session gave this and why katai's
   own read was not enough.
 - **The event holds only the values that the steps use**, and not the whole
-  answers of git and the code host, because every start reads every event.
+  answers of git and the code host, because every start reads every event. The
+  state has two properties so far, the pull request of each work item and the
+  default branch. A stage that needs another one adds it together with its
+  reader.
 - **A read that failed is kept as failed with its reason**, such as a fetch
   that the sandbox or the network refused, and no step takes it for an empty
   answer.

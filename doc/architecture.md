@@ -252,11 +252,13 @@ step also finishes the unit and ends its runs.
 
 ## One step, from the call to the print
 
-1. The command finds the checkout from its folder and reads what the stage
-   needs from git and the code host: at `start` the whole repository state, and
-   at a step that judges a pull request, such as `queue` and `land` of the merge,
-   the pull requests again. The call of any other step has no repository state. Before the command
-   reads pull requests, it asks the server for the branches of the unit and for
+1. The command finds the checkout from its folder and reads the properties of
+   the repository that the stage names, from git and the code host. It reads them
+   at `start` and at the steps that the stage lists for it, such as `queue` and
+   `land` of the merge, which judge a pull request. At a `start` it also reads
+   the properties that `setup` names, because only the server finds out whether
+   the `start` leads there. The call of any other step has no repository state.
+   Before the command reads pull requests, it asks the server for the branches of the unit and for
    the time at which the unit started, because a pull request that was opened
    earlier does not count. Where it cannot read the state of a pull request, it
    prints a request to the session and does not send the call. The session's next
@@ -264,9 +266,7 @@ step also finishes the unit and ends its runs.
    item, which the command takes out before it sends the call
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 2. It sends the stage, the step, the options, the repository state where the call
-   has one, the settings and the calling session to `POST /api/v1/agent/step`. With each call
-   of a stage it also sends what `setup` reads of the repository, because only
-   the server finds out whether a `start` leads to `setup`.
+   has one, the settings and the calling session to `POST /api/v1/agent/step`.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions
    leads to. It refuses a call of the step that the run is at where the options
@@ -294,7 +294,10 @@ step also finishes the unit and ends its runs.
 4. It makes the texts of the step: the templates that the repository state,
    the run state and the session's capabilities call for, with the values
    filled in, the shared rules that the step needs, and the command of each
-   transition. It does so before it writes the event of the step, so that a
+   transition. The repository state is that of the call, or the latest one that
+   the run recorded where the call has none. A repeat is printed from the
+   recorded one, also where the call brings a newer one. The server makes the
+   texts before it writes the event of the step, so that a
    step whose texts cannot be made is not recorded. For a stage, it then
    collects a version of every artifact of the unit, which is a new copy where
    the artifact changed. It compares with the last event that named the unit's

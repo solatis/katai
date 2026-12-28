@@ -171,8 +171,9 @@ builds where everything stands from them
   [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
   says which other calls of the step that the run is at count as a repeat, and
   which are refused. A step that asked for a missing setting
-  ([0019](0019-a-setting-has-a-scope.md)) is the exception: where the setting
-  was recorded meanwhile, the call prints the step's own text. The event of a
+  ([0019](0019-a-setting-has-a-scope.md)) is the exception. Where the setting
+  was recorded meanwhile, the call prints the step's own text for the first time
+  and writes the event of the step, as record 0010 says. The event of a
   step says that its text was given, and not that a session read it.
 - **A repeat writes the finish of the unit and the end of its runs where a
   crash cut them off.** In a finished unit a call that repeats the last step of

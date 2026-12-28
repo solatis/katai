@@ -223,7 +223,9 @@ how a file is written.
   state of a pull request, the event also carries the repository state (owner,
   2026-12-24), as record
   [0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)
-  says.
+  says. That state holds the time of the read, the pull request of each work
+  item with who gave it, and the default branch. A property that nobody asked
+  for is left out.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the

@@ -142,7 +142,14 @@ names in record
   so a command whose answer was lost can be run again. The owner kept that
   call, because the stages are to stay somewhat dynamic (owner,
   2026-12-20).
-  1. The call equals the last one, which led to the step. It is a repeat. This
+  1. The call is a command from the step to itself that the step printed and
+     that the run no longer offers, as the way back to a step that asked for a
+     setting which is recorded by now. It prints the step's own text and writes
+     the event of the step, because that text was never printed before. The text
+     comes from what this call read of the repository. This case comes first,
+     because a session that asked for a setting twice calls the step with the
+     call that led there, and it still has to get the step's own text.
+  2. The call equals the last one, which led to the step. It is a repeat. This
      case comes before the commands, because a step can have a transition to
      itself. The stage `seed` has one at `backlog`, the step that looks for work
      in the lowest open milestone. After it closed a milestone, `backlog` leads
@@ -151,14 +158,12 @@ names in record
      exactly the options of the first counts as a repeat too. So the command of
      such a transition carries an option whose value differs on each pass,
      which at `backlog` is the milestone that was closed.
-  2. The call matches a command that the run offers. It takes that transition
+  3. The call matches a command that the run offers. It takes that transition
      and writes an event.
-  3. The last call was a `start`, and the call names the step with the options
-     of that `start`. Or the call is a command from the step to itself that the
-     step printed and that the run no longer offers, as the way back to a step
-     that asked for a setting which is recorded by now. Nothing in such a call
-     disagrees with the run, so it is a repeat.
-  4. Any other call is refused, with the refusal of a call that the run does
+  4. The last call was a `start`, and the call names the step with the options
+     of that `start`. Nothing in such a call disagrees with the run, so it is a
+     repeat.
+  5. Any other call is refused, with the refusal of a call that the run does
      not offer (owner, 2026-12-26: "Refuse the call"). This holds also for a
      call that leaves out an option of the last call (owner, 2026-12-26).
 
@@ -273,9 +278,15 @@ names in record
   one value per work item, and no stage defines that type for itself,
   because the build and the merge both keep such values.
 - **The repository state and the run state are typed.** The repository
-  state of a call is a value of a Rust type. It holds what the stage read from
-  the repository and what the session handed in about a pull request
+  state of a call is a value of one Rust type that all stages share (owner,
+  2026-12-28). It holds what the command read from the repository and what the
+  session handed in about a pull request
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
+  A stage names the properties of the repository that it needs and the steps at
+  which they are read again. A `start` always reads them. A step without a read
+  of its own sees the latest state that the run recorded. A repeat prints the
+  step from the state that it was printed from, also where the call brings a
+  newer one.
   What a session reports with an option of a command is
   checked against the type of that option. The run state is one map from
   typed keys to values. `RunState` is the one type of the run's state, of a
@@ -420,6 +431,16 @@ names in record
   the session that wrote this record: the templates of a step are chosen by
   conditions, which are code, and the types of the run state and of the
   repository state would be lost.
+- A type of the repository state per stage, which this record held. Rejected by
+  the owner (2026-12-28): the build and the merge read the same pull requests,
+  and only the stage itself could read what the log holds.
+- A repeat for the call back to a step that asked for a missing setting, once
+  the setting is recorded, which this record held. Rejected by the session that
+  planned the repository state: the text would come from an old read, or from a
+  new one that no event holds.
+- A repeat that prints from what the repeated call read. Rejected by the same
+  session: the commands of the run could change under a session that only lost
+  an answer.
 - A value per work item that is generic over its key. Rejected by the
   session that moved the type into the step engine: a run is for one unit,
   also in the merge (owner, 2026-12-20), so two work items of one run never
@@ -513,6 +534,16 @@ names in record
   before it.
 - Where a command cannot read the checks, it asks the session for them, and the
   workflow does not guess a stage.
+- A session gets no new look at a pull request by the call that it ran last. A
+  stage that waits for a check needs a command that differs from the last one,
+  or it sends the session through `start`.
+- A step that reads nothing can show a repository state that is hours old. A
+  step that judges a pull request therefore has to be among the steps at which
+  its stage reads again.
+- A step that asked for a missing setting stands in the log twice, once with the
+  request and once with its own text.
+- A property of the repository that one stage alone needs stands in the type
+  that all stages share.
 - Where `ci_provider` is `local`, a later session does not see a local check
   that failed after the review. Such a check runs, for example, after a
   restack, which puts a branch on top of a changed branch below it.
