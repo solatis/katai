@@ -179,7 +179,8 @@ fn print_warnings(warnings: &[String]) {
 }
 
 /// Returns what `katai status` prints of the activity `a` of a work item, as
-/// `checks prepared at 9e01d4a, 5 of 21 rows open`.
+/// `checks prepared at 9e01d4a, 5 of 21 rows open`. `CheckRowCounts` says what a
+/// row is.
 fn format_activity(a: &WorkItemActivity) -> String {
     let format_rows = |r: &CheckRowCounts| format!(", {} of {} rows open", r.open(), r.total());
     match a {
