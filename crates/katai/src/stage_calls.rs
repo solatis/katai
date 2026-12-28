@@ -711,7 +711,10 @@ fn build_first_step<T: StageDefinition>(
 /// Returns the session that held `unit` last, where it is another one than
 /// `session`. `unit` is the unit as it was before the `start` of `session` took
 /// it.
-fn earlier_holder<'a>(unit: &'a WorkUnit, session: &AgentSessionKey) -> Option<&'a LastHolder> {
+fn find_earlier_holder<'a>(
+    unit: &'a WorkUnit,
+    session: &AgentSessionKey,
+) -> Option<&'a LastHolder> {
     unit.last_holder.as_ref().filter(|h| h.session != *session)
 }
 
@@ -738,7 +741,7 @@ async fn record_first_step<T: StageDefinition>(
     finish_work_unit_if_work_done(store, u, content, &o).await?;
     let preamble = StepPreamble {
         frame: frame_values(store.data_folder(), c, u),
-        earlier_holder: earlier_holder(unit, &c.session.key()),
+        earlier_holder: find_earlier_holder(unit, &c.session.key()),
     };
     Ok(format_step(content, Some(u.number), Some(&preamble)))
 }
