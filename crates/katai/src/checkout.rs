@@ -259,8 +259,8 @@ fn parse_location(
     let output = match answer {
         Ok(output) => output,
         // git exits with 128 for the two cases below and for every other
-        // fault, so only the message tells them apart. `Git` keeps the
-        // message in English.
+        // fault, so only the message tells them apart. A warning can stand
+        // on a line before it. `Git` keeps the message in English.
         Err(CheckoutError::Git(ProgramExecutionError::UnsuccessfulExit { stderr, .. }))
             if stderr.lines().any(|l| l.starts_with(NOT_A_REPOSITORY)) =>
         {
