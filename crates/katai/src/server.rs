@@ -46,10 +46,11 @@ use crate::read_model::{
 };
 use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
 use crate::settings::{
-    OwnerSettings, OwnerSettingsKey, SettingsFileError, UrlHost, host_and_port_of_url,
-    parse_owner_settings, parse_url_host, read_settings_file,
+    OwnerSettings, OwnerSettingsKey, SettingsFileError, host_and_port_of_url, parse_owner_settings,
+    read_settings_file,
 };
 use crate::stage_settings::{SettingAssignmentError, parse_setting_assignments};
+use crate::url_host::{UrlHost, parse_url_host};
 
 #[cfg(test)]
 pub(crate) mod tests;

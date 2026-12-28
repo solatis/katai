@@ -14,7 +14,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::str::{self, FromStr};
 
-use url::{Host, Url};
+use url::Url;
 use yaml_edit::validator::{Severity, Validator};
 use yaml_edit::{
     Mapping, Scalar, Sequence, TextPosition, YamlError, YamlFile, YamlNode,
@@ -25,6 +25,7 @@ use crate::adapter::CodingAgent;
 use crate::event::Effort;
 use crate::files::{self, FileError};
 use crate::programs::escape_control_characters;
+use crate::url_host::{UrlHost, parse_url_host};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
@@ -182,29 +183,6 @@ impl OwnerSettingsKey {
     pub(crate) fn key_path(self) -> String {
         join_key_path(&self.section(), self.name())
     }
-}
-
-/// The host of a URL, of a `Host` header or of an entry of `hosts`: a host
-/// name, an IPv4 address or an IPv6 address in brackets. It is in lower case
-/// and has no dot at its end, so two spellings of one host are equal.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UrlHost(String);
-
-impl UrlHost {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// Parses `text` as the host of a URL, or returns `None` where it is none,
-/// as for a text with a scheme, a port or a path.
-pub fn parse_url_host(text: &str) -> Option<UrlHost> {
-    // The crate lowers the case and writes a name outside ASCII as punycode.
-    let name = Host::parse(text).ok()?.to_string();
-    // `katai.lan.`, the full form in DNS, names the same host as
-    // `katai.lan`. A text that is only a dot names no host.
-    let name = name.strip_suffix('.').unwrap_or(&name);
-    (!name.is_empty()).then(|| UrlHost(name.to_owned()))
 }
 
 /// Returns the host of the URL `u`, in the form of `UrlHost`, and its

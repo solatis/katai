@@ -12,7 +12,8 @@
   settings, 2026-12-12 for the log, the events and the read model, 2026-12-24
   for a plan's header and the sources).
 
-  1. `files.rs`, `programs.rs`, `adapter.rs`, `word_enum.rs`, `slug.rs`
+  1. `files.rs`, `programs.rs`, `adapter.rs`, `word_enum.rs`, `slug.rs`,
+     `url_host.rs`
   2. `typed_key.rs`, `event.rs`, `checkout.rs`
   3. `settings.rs`, `log.rs`, `session.rs`
   4. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`

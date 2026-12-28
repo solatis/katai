@@ -115,6 +115,7 @@ mod steps;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod typed_key;
+mod url_host;
 mod word_enum;
 #[cfg_attr(not(test), expect(dead_code, reason = "no command starts a stage yet"))]
 #[cfg_attr(test, allow(dead_code))]
