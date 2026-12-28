@@ -1,8 +1,9 @@
 // Temporary: some modules below have items that no command uses yet, such as
 // the function that looks a setting up. Each such module carries a pair of
 // attributes that allows its dead code, and the reason in the pair says what
-// the module waits for. `stage_calls`, which no command uses yet, has no pair
-// here. In `src/stage_calls.rs` the attribute that expects dead code outside
+// the module waits for. A module with only one or two such items, such as
+// `programs`, has the attribute at each of them and no pair here.
+// `stage_calls`, which no command uses yet, has no pair here either. In `src/stage_calls.rs` the attribute that expects dead code outside
 // the tests stands at the function that calls a stage and at the error of a
 // call, so that the compiler still reports any other item there that nothing
 // uses. When a command uses the last waiting item under an `expect`, the
@@ -33,7 +34,7 @@ mod checkout;
 mod client;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command reads the state of a repository yet")
+    expect(dead_code, reason = "no command reads a pull request yet")
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod code_host;
