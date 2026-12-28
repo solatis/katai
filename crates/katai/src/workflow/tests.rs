@@ -7,6 +7,9 @@ use crate::event::tests::{
     WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_items, resolved_path_of,
 };
 use crate::read_model::{Run, TimedStatus, WorkUnitLifecycleState};
+use crate::repository_state::{BranchName, LookupSource, PullRequestLookupResult};
+use crate::slug::drawn_slug;
+use crate::typed_key::TextSerializable;
 use jiff::Timestamp;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -228,6 +231,67 @@ fn each_combination_of_statuses_gives_its_stage() {
     for (name, u, slugs, expected) in rows {
         let with_passing_checks = slugs.iter().map(|s| slug_of(s)).collect();
         assert_eq!(current_stage(&u, &with_passing_checks), expected, "{name}");
+    }
+}
+
+/// Draws whether a work item counts as one with passing checks, and what a lookup
+/// says of its pull request that leads to that.
+fn drawn_lookup() -> impl Strategy<Value = (bool, PullRequestLookupResult)> {
+    use ChecksState::{Failed, None as NoCheck, Passed, Pending};
+    use PullRequestState::{Closed, Merged, Open};
+    let pull_request = |state: PullRequestState, checks: &'static [ChecksState]| {
+        prop::sample::select(checks).prop_map(move |checks| {
+            Some(PullRequest {
+                state,
+                checks,
+                base_branch: BranchName::parse("main").unwrap(),
+            })
+        })
+    };
+    let green = prop_oneof![
+        pull_request(Merged, ChecksState::ALL),
+        pull_request(Open, &[Passed, NoCheck]),
+    ];
+    let not_green = prop_oneof![
+        Just(None),
+        pull_request(Closed, ChecksState::ALL),
+        pull_request(Open, &[Pending, Failed]),
+    ];
+    let source = prop::sample::select(vec![
+        LookupSource::Katai,
+        LookupSource::Session {
+            read_error: "no login".to_owned(),
+        },
+    ]);
+    let counted = prop_oneof![
+        green.prop_map(|p| (true, p)),
+        not_green.prop_map(|p| (false, p)),
+    ];
+    (counted, source).prop_map(|((counts, pull_request), source)| {
+        let lookup = PullRequestLookupResult {
+            pull_request,
+            source,
+        };
+        (counts, lookup)
+    })
+}
+
+proptest! {
+    #[test]
+    fn a_work_item_is_green_where_its_pull_request_is_merged_passed_or_without_a_check(
+        drawn in prop::collection::btree_map(drawn_slug(), drawn_lookup(), 0..=4),
+    ) {
+        let expected: BTreeSet<_> = drawn
+            .iter()
+            .filter(|(_, (counts, _))| *counts)
+            .map(|(slug, _)| slug.clone())
+            .collect();
+        let r = RepositoryState {
+            read_at: Timestamp::UNIX_EPOCH,
+            pull_requests: Some(drawn.into_iter().map(|(slug, (_, l))| (slug, l)).collect()),
+            default_branch: None,
+        };
+        prop_assert_eq!(find_work_items_with_passing_checks(&r), expected);
     }
 }
 

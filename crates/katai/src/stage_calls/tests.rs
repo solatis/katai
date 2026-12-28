@@ -17,6 +17,7 @@ use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
     RepositoryState, state_with_default_branch,
 };
+use crate::slug::Slug;
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, LayeredSettings, SettingScope};
 use crate::steps::format::format_unreadable_run;
 use crate::steps::test_stage::{NoWorkItemTemplate, PlainStage, PlainStep, TestStage, TestStep};
@@ -113,7 +114,6 @@ pub(crate) fn a_start(
         options: owned_options(options),
         repo_state: None,
         settings: setup_settings_given(),
-        work_items_with_passing_checks: BTreeSet::new(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
         working_folder: resolved_path_of(FOLDER),
@@ -1125,7 +1125,7 @@ fn refused_starts() -> Vec<RefusedCall> {
         (
             "a unit that the stage refuses, whose checks passed",
             StageCall {
-                work_items_with_passing_checks: [Slug::parse("a").unwrap()].into(),
+                repo_state: Some(state_with_checks_of_a(ChecksState::Passed)),
                 ..a_start("feed", "y", Some(3), &[])
             },
             refused_waiting_for(WorkflowStage::Retrospective),
@@ -1701,6 +1701,104 @@ proptest! {
             prop_assert_eq!(&files_below(data), &before, "{}", name);
         }
         rt.block_on(join_all_tasks(run.store.close()));
+    }
+}
+
+// The repository state of a run
+
+/// Draws the repository state that a call brings, or `None` where it brings
+/// none. The checks of `a` passed in it or failed.
+fn drawn_state_of_a() -> impl Strategy<Value = Option<RepositoryState>> {
+    let checks = prop::sample::select(vec![ChecksState::Passed, ChecksState::Failed]);
+    prop::option::of(checks.prop_map(state_with_checks_of_a))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_step_sees_the_latest_recorded_state_and_a_repeat_prints_from_it_on_disk(
+        at_start in drawn_state_of_a(),
+        at_report in drawn_state_of_a(),
+        at_handover in drawn_state_of_a(),
+        at_repeat in drawn_state_of_a(),
+    ) {
+        // The unit has a reviewed work item and lessons that wait, so its checks
+        // alone decide whether it waits for the build or the retrospective.
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let rt = Runtime::new().unwrap();
+        let (store, _panic_notices) = started(&rt, data);
+        let u = key_of("feed", 1);
+        rt.block_on(DrawnStage::Test.start(&store, "feed", "x", None)).unwrap();
+        rt.block_on(give_statuses(&store, &u, GivenStatuses::Reviewed));
+        let send = |store: &Arc<EventStore>, c: &RecordedCall, repo_state| {
+            let c = StageCall {
+                target: c.target.clone(),
+                options: c.options.clone().into_iter().collect(),
+                repo_state,
+                settings: setup_settings_given().merge(milestone_order_given()),
+                ..a_start("feed", "x", Some(1), &[])
+            };
+            rt.block_on(call_stage::<TestStage>(store, c)).unwrap()
+        };
+        let recorded_step = |store: &Arc<EventStore>| {
+            let unit = rt.block_on(store.find_work_unit(&u)).unwrap();
+            unit.runs.last().unwrap().current_step.clone().unwrap()
+        };
+
+        // The `start` also brings the default branch, as it does where the stage
+        // `setup` names that property. The test stage does not name it, so the
+        // event leaves it out.
+        let mut call = RecordedCall {
+            target: "start".to_owned(),
+            options: owned_options(WORK_ITEM_A).into_iter().collect(),
+        };
+        let with_branch = at_start.clone().map(|s| RepositoryState {
+            default_branch: state_with_default_branch("main").default_branch,
+            ..s
+        });
+        let mut text = send(&store, &call, with_branch);
+        prop_assert_eq!(&recorded_step(&store).repo_state, &at_start);
+
+        // The printed commands lead to `Handover`, by the owner's approval at
+        // `Reply`. Each event holds what its own call brought, also where that is
+        // nothing.
+        while call.target != "handover" {
+            let commands = commands_in(&text);
+            let command = if call.target == "reply" { commands.last() } else { commands.first() };
+            let (target, options) =
+                read_command(command.unwrap(), Some(1), &Slug::parse("a").unwrap());
+            call = RecordedCall { target, options: options.into_iter().collect() };
+            let sent = match call.target.as_str() {
+                "report" => at_report.clone(),
+                "handover" => at_handover.clone(),
+                _ => None,
+            };
+            text = send(&store, &call, sent.clone());
+            prop_assert_eq!(&recorded_step(&store).repo_state, &sent);
+        }
+
+        // `Handover` names the next stage by the latest state that was sent.
+        let latest = at_handover.or(at_report).or(at_start);
+        let next = if latest == Some(state_with_checks_of_a(ChecksState::Passed)) {
+            "retrospective"
+        } else {
+            "build"
+        };
+        let start = format!("`katai step {next} start --work-unit 1`");
+        prop_assert!(text.contains(&start), "{}", text);
+
+        // The repeat prints the same text whatever it brings, also after a
+        // restart, and writes nothing.
+        let before = files_below(data);
+        prop_assert_eq!(&send(&store, &call, at_repeat.clone()), &text);
+        prop_assert_eq!(&files_below(data), &before);
+        rt.block_on(join_all_tasks(store.close()));
+        let store = started(&rt, data).0;
+        prop_assert_eq!(&send(&store, &call, at_repeat), &text);
+        prop_assert_eq!(&files_below(data), &before);
+        rt.block_on(join_all_tasks(store.close()));
     }
 }
 

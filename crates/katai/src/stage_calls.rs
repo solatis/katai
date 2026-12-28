@@ -37,7 +37,6 @@ use crate::files::{
 use crate::log::{EventFile, EventOrigin};
 use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
 use crate::repository_state::RepositoryState;
-use crate::slug::Slug;
 use crate::stage_settings::LayeredSettings;
 use crate::steps::format::{FrameValues, format_call_error, format_refusal, format_step};
 use crate::steps::{
@@ -48,7 +47,8 @@ use crate::steps::{
     parse_recorded_step, parse_target, render_text, run_state_for_call, step_content,
 };
 use crate::workflow::{
-    current_stage, is_archived_when_left, is_setup_alone, is_work_done, runs_ended_by_start,
+    current_stage, find_work_items_with_passing_checks, is_archived_when_left, is_setup_alone,
+    is_work_done, runs_ended_by_start,
 };
 
 #[cfg(test)]
@@ -72,9 +72,6 @@ pub struct StageCall {
     pub repo_state: Option<RepositoryState>,
     /// The settings at every scope, which the caller reads as well.
     pub settings: LayeredSettings,
-    /// The work items whose checks passed. `workflow::current_stage` says which
-    /// ones belong here.
-    pub work_items_with_passing_checks: BTreeSet<Slug>,
     /// The session that sends the call. Every call has one, because a start
     /// gives it the unit, and the replies in a unit without a holder reach no
     /// session.
@@ -477,6 +474,10 @@ fn context_of<'a, T: StageDefinition>(
     unit: Option<&'a WorkUnit>,
     deferred_start: Option<&'a DeferredStart>,
 ) -> Context<'a> {
+    // The checks come from `repo_state` and not from the call, so that a repeat
+    // names the stage that it named before.
+    let with_passing_checks =
+        repo_state.map_or_else(BTreeSet::new, find_work_items_with_passing_checks);
     Context {
         repo_state,
         settings: &c.settings,
@@ -490,7 +491,7 @@ fn context_of<'a, T: StageDefinition>(
             .zip(unit)
             .map(|(number, u)| ContextWorkUnit {
                 number,
-                current_stage: current_stage(u, &c.work_items_with_passing_checks),
+                current_stage: current_stage(u, &with_passing_checks),
             }),
         deferred_start: deferred_start_of(deferred_start, T::NAME, unit),
     }

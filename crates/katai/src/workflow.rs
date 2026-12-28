@@ -1,14 +1,15 @@
 //! The workflow: the stages that a unit passes, in their order, and which of
 //! them a unit waits for (ADR-10). The statuses come from the read model of
-//! the unit. Which pull requests have passing checks comes from the caller,
-//! because no event holds it. The module also says when the work of a unit is
-//! done, which unit is that of `setup` typed alone, which runs a start ends and
-//! which unit is archived once its session leaves it (ADR-26).
+//! the unit. Which work items have passing checks comes from the repository
+//! state of the run. The module also says when the work of a unit is done, which
+//! unit is that of `setup` typed alone, which runs a start ends and which unit
+//! is archived once its session leaves it (ADR-26).
 
 use std::collections::BTreeSet;
 
 use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
 use crate::read_model::{Run, WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
+use crate::repository_state::{ChecksState, PullRequest, PullRequestState, RepositoryState};
 use crate::slug::Slug;
 use crate::word_enum::WordEnum;
 
@@ -50,6 +51,27 @@ impl WordEnum for WorkflowStage {
             Self::Merge => "merge",
         }
     }
+}
+
+/// Returns the work items whose pull request in `r` has passing checks, for
+/// `current_stage`. A merged pull request counts whatever its checks say, because
+/// it needs no repair. An open one without a check counts too. The checks count
+/// wherever they run (ADR-31).
+pub fn find_work_items_with_passing_checks(r: &RepositoryState) -> BTreeSet<Slug> {
+    let is_green = |p: &PullRequest| match p.state {
+        PullRequestState::Merged => true,
+        PullRequestState::Open => matches!(p.checks, ChecksState::Passed | ChecksState::None),
+        // Nothing of a pull request that was closed without a merge can merge.
+        PullRequestState::Closed => false,
+    };
+    r.pull_requests
+        .iter()
+        .flatten()
+        // A work item without a pull request has nothing that could merge, so it
+        // does not count.
+        .filter(|(_, l)| l.pull_request.as_ref().is_some_and(is_green))
+        .map(|(slug, _)| slug.clone())
+        .collect()
 }
 
 /// Says whether the work item `w` is reviewed and has passing checks. One that
@@ -135,13 +157,10 @@ fn needs_stage(
 /// that of `setup` typed alone.
 /// A stage that hands `u` over asks this once its last status is recorded, and
 /// the stage that this returns is the next one.
-/// The caller also puts each work item into `work_items_with_passing_checks`
-/// whose pull request is merged while its status is not `merged` yet. It does
-/// so where a check had failed too, because a merged pull request needs no
-/// repair. A work item with the status `merged` needs no entry. The checks
-/// count wherever they run, and a pull request without a check counts as one
-/// whose checks passed. A caller that could not read the checks asks the
-/// session for them, and calls this once it has the answer (ADR-31).
+/// `work_items_with_passing_checks` is what `find_work_items_with_passing_checks`
+/// returns for the repository state of the run, and is empty where the run has
+/// none. A unit whose work items are all reviewed then counts as waiting for the
+/// build.
 pub fn current_stage(
     u: &WorkUnit,
     work_items_with_passing_checks: &BTreeSet<Slug>,
