@@ -170,11 +170,12 @@ lies in the same folder
   call of a run, and read again at the steps that judge a pull request, whose
   events hold the new read. It is derived, and the page that shows it says
   when it was read.
-- **The repository state also holds the state of each pull request that the
-  session handed in**, because katai could not read it
+- **The repository state also holds what the session handed in about a pull
+  request**, which is its whole state where katai could not read it, and its
+  checks alone where the host shows none
   ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-  Of each such pull request it says that the session gave it and why katai's own
-  read failed.
+  Of each such pull request it says that the session gave this and why katai's
+  own read was not enough.
 - **The event holds only the values that the steps use**, and not the whole
   answers of git and the code host, because every start reads every event.
 - **A read that failed is kept as failed with its reason**, such as a fetch
