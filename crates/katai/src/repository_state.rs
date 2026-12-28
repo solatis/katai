@@ -281,9 +281,10 @@ impl RepositoryState {
     }
 }
 
-/// Returns a repository state that has only the default branch `name`. The two
-/// stages `PlainStage` and `BrokenStage` of the tests start at the step whose
-/// name the default branch has, so a test picks their first step with this.
+/// Returns a repository state that has only the default branch `name`. A test
+/// picks the first step of the stages `PlainStage` and `BrokenStage` with it,
+/// because they start at the step of that name. Where `PlainStage` has no step of
+/// that name, it starts at `Only`.
 #[cfg(test)]
 pub fn state_with_default_branch(name: &str) -> RepositoryState {
     RepositoryState {
