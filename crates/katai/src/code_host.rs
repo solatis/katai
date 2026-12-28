@@ -1,7 +1,7 @@
 //! Reads the state of a pull request from the code host of a repository, which
 //! is a service such as GitHub. GitHub is the one host with a reader, through
-//! `gh`. For every other host the read fails with a reason. katai then asks the
-//! session, which is the coding agent that runs katai (ADR-31).
+//! `gh`. For every other host the read fails with a reason. A caller can then
+//! ask the session, which is the coding agent that runs katai (ADR-31).
 
 use std::error::Error;
 use std::fmt;
@@ -33,8 +33,9 @@ pub enum PullRequestState {
 pub enum ChecksState {
     /// The host shows no check of the commit. GitHub says so also in the moment
     /// after a push, before a check has registered, and where the checks run on
-    /// a service that does not report to it. Where the setting `ci_provider` is
-    /// `github` or `skill`, katai asks the session for the checks (ADR-31).
+    /// a service that does not report to it. For an open pull request, a caller
+    /// asks the session for the checks where the setting `ci_provider` is
+    /// `github` or `skill` (ADR-31).
     None,
     /// A check has not ended or has not begun.
     Pending,
@@ -55,7 +56,8 @@ pub struct PullRequest {
 /// for a person.
 #[derive(Debug)]
 pub enum PullRequestReadError {
-    /// The remote `origin` names no repository on a code host.
+    /// The checkout has no remote `origin`, or its URL leads to no code host or
+    /// is one that katai cannot read.
     NoRemoteRepository,
     /// The settings of `gh` hold no login for the host, as for a host that is
     /// not GitHub. A login that is only in the variable `GH_ENTERPRISE_TOKEN`
@@ -214,6 +216,26 @@ fn parse_pull_request_of_branch(
     opened_since: Timestamp,
     output: &[u8],
 ) -> Result<Option<PullRequest>, PullRequestReadError> {
+    // We take away what cannot be the pull request of the branch, and choose
+    // from the rest.
+    //
+    // 1. We read the answer.
+    // 2. We refuse a fork. Its pull requests are usually on its parent, so
+    //    neither "none" nor an old one inside the fork is an answer.
+    // 3. We drop the older pull requests. A branch name can have been used
+    //    before, and the state of that earlier pull request would pass for that
+    //    of the new work. This comes before step 4, so that an older one from a
+    //    fork gives "none" and no error.
+    // 4. We drop those from forks. Anyone can open one from a branch of this
+    //    name, and its state would pass for that of the owner's work. The owner
+    //    can also push to a fork of their own, so where only such ones are left,
+    //    "none" would be wrong too.
+    // 5. We choose the open one, because an older pull request can be opened
+    //    again after a newer one was closed. Where none is open, we take the
+    //    first, which is the newest, because `PULL_REQUESTS_QUERY` asks for that
+    //    order.
+
+    // 1. We read the answer.
     let answer: Answer = serde_json::from_slice(output).map_err(|source| {
         PullRequestReadError::UnexpectedOutput {
             output: String::from_utf8_lossy(output).into_owned(),
@@ -221,25 +243,22 @@ fn parse_pull_request_of_branch(
         }
     })?;
     let repository = answer.data.repository;
-    // The pull requests of a fork are usually on its parent, so neither "none"
-    // nor an old one inside the fork is an answer.
+
+    // 2. We refuse a fork.
     if repository.is_fork {
         return Err(PullRequestReadError::OriginIsFork {
             full_name: full_name.to_owned(),
         });
     }
 
-    // A branch name can have been used before, and the state of that earlier
-    // pull request would pass for that of the new work.
+    // 3. We drop the older pull requests.
     let mut recent = repository.pull_requests.nodes;
     recent.retain(|p| p.created_at >= opened_since);
     if recent.is_empty() {
         return Ok(None);
     }
 
-    // Anyone can open a pull request from a fork whose branch has this name, and
-    // its state would pass for that of the owner's work. The owner can also push to a
-    // fork of their own, so "none" would be wrong too.
+    // 4. We drop those from forks.
     let mut own = recent;
     own.retain(|p| !p.is_cross_repository);
     if own.is_empty() {
@@ -249,9 +268,7 @@ fn parse_pull_request_of_branch(
         });
     }
 
-    // An older pull request can be opened again after a newer one was closed.
-    // Where none is open, we take the first, which is the newest, because
-    // `PULL_REQUESTS_QUERY` asks for that order.
+    // 5. We choose the open one.
     let position = own
         .iter()
         .position(|p| p.state == PullRequestState::Open)
@@ -321,7 +338,6 @@ pub fn read_pull_request(
 ) -> Result<Option<PullRequest>, PullRequestReadError> {
     let repository = repository.ok_or(PullRequestReadError::NoRemoteRepository)?;
     let host = repository.host();
-    // This comes before the query, so that no unknown host gets a token.
     check_login(gh, folder, host)?;
 
     // GitHub's names have two parts. For a name of another form GitHub itself
