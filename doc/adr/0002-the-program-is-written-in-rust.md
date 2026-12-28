@@ -30,20 +30,20 @@ The program is written in Rust (owner, 2026-12-08). It is one binary,
 `katai`, which holds the commands, the server, the pages' templates and
 assets, and the texts of the stages.
 
-| Part                    | Pick                                                                                   | Why                                                                                                                                                                                                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Web framework           | axum on tokio                                                                          | It is the smallest of the maintained frameworks (66 crates for a minimal server), serves event streams, and a test calls a router with no socket. How the server uses tokio's tasks and threads is [0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md) |
-| Templates               | askama                                                                                 | A template is checked when the program is compiled, and one block of a template renders alone, which gives a page its parts. The step texts of the stages are templates of the same engine ([0027](0027-a-stage-text-is-a-template-without-conditions.md))         |
-| Storage                 | files: one log of JSON lines per unit, through serde_json                              | [0005](0005-the-state-is-one-event-log-per-unit.md). No database                                                                                                                                                                                                   |
-| Markdown                | pulldown-cmark                                                                         | It gives the place in the source of every part, and it reads an id after a heading and the first line of a fence, which the documents use                                                                                                                          |
-| Diff inside a line      | similar                                                                                | It has no dependency                                                                                                                                                                                                                                               |
-| Reading git             | the command `git`, run by the `katai` command                                          | The part "Running git" below says why and how                                                                                                                                                                                                                      |
-| Reading GitHub          | the command `gh` where it is installed, and the coding agent's session where it is not | katai has to work without `gh`, because "`git` is acceptable to require, but `gh` is not standard" (owner, 2026-12-23)                                                                                                                                             |
-| Code highlighting       | syntect, with classes in the HTML and its pure-Rust regex engine                       | Its grammars cover the common languages at 2 MB. A highlighter on tree-sitter cost 25 MB for 16 languages                                                                                                                                                          |
-| Assets                  | rust-embed                                                                             | A debug build reads the styles and the scripts from disk, and a release build holds them in the binary. The stage texts are templates and are compiled in every build                                                                                              |
-| Command line            | clap                                                                                   |                                                                                                                                                                                                                                                                    |
-| Settings files of Codex | toml_edit                                                                              | It keeps the comments and the order of an owner's file                                                                                                                                                                                                             |
-| The settings of katai   | a YAML file, read and changed through yaml-edit                                        | The owner picked YAML. The crate keeps the comments of an owner's file, which a test of the settings pins                                                                                                                                                          |
+| Part                    | Pick                                                             | Why                                                                                                                                                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web framework           | axum on tokio                                                    | It is the smallest of the maintained frameworks (66 crates for a minimal server), serves event streams, and a test calls a router with no socket. How the server uses tokio's tasks and threads is [0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md) |
+| Templates               | askama                                                           | A template is checked when the program is compiled, and one block of a template renders alone, which gives a page its parts. The step texts of the stages are templates of the same engine ([0027](0027-a-stage-text-is-a-template-without-conditions.md))         |
+| Storage                 | files: one log of JSON lines per unit, through serde_json        | [0005](0005-the-state-is-one-event-log-per-unit.md). No database                                                                                                                                                                                                   |
+| Markdown                | pulldown-cmark                                                   | It gives the place in the source of every part, and it reads an id after a heading and the first line of a fence, which the documents use                                                                                                                          |
+| Diff inside a line      | similar                                                          | It has no dependency                                                                                                                                                                                                                                               |
+| Reading git             | the command `git`, run by the `katai` command                    | The part "Running git" below says why and how                                                                                                                                                                                                                      |
+| Reading a pull request  | the command `gh`                                                 | [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md) says when katai uses it and what happens otherwise. katai requires no `gh` (owner, 2026-12-23)                                                                                         |
+| Code highlighting       | syntect, with classes in the HTML and its pure-Rust regex engine | Its grammars cover the common languages at 2 MB. A highlighter on tree-sitter cost 25 MB for 16 languages                                                                                                                                                          |
+| Assets                  | rust-embed                                                       | A debug build reads the styles and the scripts from disk, and a release build holds them in the binary. The stage texts are templates and are compiled in every build                                                                                              |
+| Command line            | clap                                                             |                                                                                                                                                                                                                                                                    |
+| Settings files of Codex | toml_edit                                                        | It keeps the comments and the order of an owner's file                                                                                                                                                                                                             |
+| The settings of katai   | a YAML file, read and changed through yaml-edit                  | The owner picked YAML. The crate keeps the comments of an owner's file, which a test of the settings pins                                                                                                                                                          |
 
 The repository is a Cargo workspace. The document model, which is the
 parsing of a document, the placing of a comment and the typed reply, is a
@@ -99,6 +99,9 @@ server.
   for example, an MFA security key prompt or something must be accepted, we
   wait as long as necessary. Git is trusted to behave well and long timeouts
   are exceptional and not a risk."
+- A limit of 20 seconds for each run of `gh`, after which katai asks the
+  session for the state of the pull request. Rejected by the owner
+  (2026-12-28), who has katai wait for `gh` as it waits for git.
 - The end of every process that git started at such a limit, through the crate
   `process-wrap`. Rejected by the session: on Windows it reports the end of
   git only once every process that git started has ended, and git can leave
@@ -145,11 +148,15 @@ server.
   missing tools.
 - A git that hangs, as in a folder of a drive that hangs, holds the command
   until the owner or the coding agent ends it.
-- A command that waits for git in this way does not return at once, which
-  requirement 8 of [the requirements](../requirements.md) asks of a command
-  that a session runs. So far katai runs git only for short reads of the
-  local repository. The first command that runs git over the network has to
-  settle this.
+- katai waits for `gh` without a limit of its own too (owner, 2026-12-28). A
+  read of one pull request took about a second. A `gh` that hangs holds the
+  command until the owner or the coding agent ends it.
+- A command that reads a pull request therefore does not return at once. It is
+  the one exception to the rule on the commands that a session runs, which
+  requirement 8 of [the requirements](../requirements.md) holds. katai runs git
+  only for short reads of the local repository. The first command that runs git
+  over the network, such as the fetch of a stage's first read, has to settle
+  its own wait.
 - A process that git leaves running, such as a daemon, holds the command as
   long as it keeps git's output open.
 - An owner who points git at a repository by `GIT_DIR` alone cannot use katai
