@@ -663,7 +663,7 @@ proptest! {
         let mut unit = WorkUnitLog::apply(None, &start).expect("the first event starts the unit");
         prop_assert!(unit.work_items.is_empty());
         prop_assert!(unit.brief_statuses.is_empty() && unit.lessons_statuses.is_empty());
-        prop_assert_eq!(&unit.holder, &None);
+        prop_assert_eq!(&unit.last_holder, &None);
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
 
         let mut runs = Vec::new();
@@ -725,10 +725,10 @@ proptest! {
                 Event::WorkUnitAcquired(_) => named,
                 // The release of a session that does not hold the unit
                 // leaves the holder.
-                Event::WorkUnitReleased(_) if unit.holder.as_ref() == named => None,
-                _ => unit.holder.as_ref(),
+                Event::WorkUnitReleased(_) if unit.holder() == named => None,
+                _ => unit.holder(),
             };
-            prop_assert_eq!(after.holder.as_ref(), holder);
+            prop_assert_eq!(after.holder(), holder);
             // Only an event of the lifecycle changes the lifecycle state.
             let lifecycle_state = lifecycle_state_of(&e.event).unwrap_or(unit.lifecycle_state);
             prop_assert_eq!(after.lifecycle_state, lifecycle_state);

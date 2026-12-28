@@ -26,9 +26,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::event::{
-    AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId, LessonsStatus,
-    LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkItem, WorkItemActivity,
-    WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
+    AgentSession, AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId,
+    LessonsStatus, LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkItem,
+    WorkItemActivity, WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
 };
 use crate::files::{
     FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
@@ -128,14 +128,40 @@ pub enum WorkUnitLifecycleState {
     Finished,
 }
 
+/// The last step of a `LastHolder` in the unit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LastHolderStep {
+    pub stage: String,
+    pub step: String,
+    /// The folder in which the session invoked it, or `None` where the event
+    /// names none. Its later events do not count, because the release of the
+    /// unit comes from the folder of the unit that the session went on to.
+    pub working_folder: Option<ResolvedPath>,
+}
+
+/// The session that held a unit last, with what the log says of it there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LastHolder {
+    pub session: AgentSessionKey,
+    /// Whether the session let go of the unit. While it did not, it is the
+    /// holder of the unit.
+    pub is_released: bool,
+    /// The time of the last event that it caused in the unit, or else of the
+    /// event that gave it the unit.
+    pub last_event_at: Timestamp,
+    /// The step that it invoked last in the unit, or `None` where it invoked
+    /// none.
+    pub last_step: Option<LastHolderStep>,
+}
+
 /// A unit whose log holds the event that started it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkUnit {
     /// The id of the event that started it.
     pub start_event_id: EventId,
-    /// The session that holds the unit, which gets the owner's replies in it, or
-    /// `None` where no session does.
-    pub holder: Option<AgentSessionKey>,
+    /// The session that took the unit last. It stays after that session let go
+    /// of the unit. It is `None` where no session ever held the unit.
+    pub last_holder: Option<LastHolder>,
     /// Whether the unit is in flight, archived or finished.
     pub lifecycle_state: WorkUnitLifecycleState,
     /// The unit's runs, in the order in which the log started them.
@@ -191,6 +217,15 @@ pub struct WorkUnitSummary {
 }
 
 impl WorkUnit {
+    /// Returns the session that holds the unit, which gets the owner's replies in
+    /// it, or `None` where no session does.
+    pub fn holder(&self) -> Option<&AgentSessionKey> {
+        self.last_holder
+            .as_ref()
+            .filter(|h| !h.is_released)
+            .map(|h| &h.session)
+    }
+
     /// Returns the runs that have not ended, the one that started last first.
     pub fn unfinished_runs(&self) -> impl Iterator<Item = &Run> {
         self.runs.iter().rev().filter(|r| !r.ended)
@@ -211,7 +246,7 @@ impl WorkUnit {
     /// Returns what a list shows of the unit.
     pub fn summary(&self) -> WorkUnitSummary {
         WorkUnitSummary {
-            holder: self.holder.clone(),
+            holder: self.holder().cloned(),
             lifecycle_state: self.lifecycle_state,
             work_items: self
                 .work_items
@@ -305,6 +340,30 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
     if let Some(s) = i.lessons_status {
         add_status(&mut u.lessons_statuses, s, at);
+    }
+}
+
+/// Keeps in the last holder of `u` that the event `e` came from it. Changes
+/// nothing where `e` came from another session or from none.
+fn update_last_holder(u: &mut WorkUnit, e: &RecordedEvent) {
+    let session = e.meta.agent.as_ref().map(AgentSession::key);
+    // An earlier session can still call a step, because a step checks no holder.
+    // Its event does not count, because what is kept here is about the session
+    // that took the unit last.
+    let Some(h) = u
+        .last_holder
+        .as_mut()
+        .filter(|h| Some(&h.session) == session.as_ref())
+    else {
+        return;
+    };
+    h.last_event_at = e.at;
+    if let Event::StepInvoked(i) = &e.event {
+        h.last_step = Some(LastHolderStep {
+            stage: i.stage.clone(),
+            step: i.step.clone(),
+            working_folder: e.meta.working_folder.clone(),
+        });
     }
 }
 
@@ -418,7 +477,7 @@ impl Folds for WorkUnitLog {
             Event::WorkUnitStarted(_) => {
                 return s.or(Some(WorkUnit {
                     start_event_id: e.id,
-                    holder: None,
+                    last_holder: None,
                     lifecycle_state: WorkUnitLifecycleState::InFlight,
                     runs: Vec::new(),
                     work_items: Vec::new(),
@@ -429,19 +488,32 @@ impl Folds for WorkUnitLog {
             }
             Event::WorkUnitAcquired(a) => {
                 if let Some(u) = &mut s {
-                    // The unit has one holder at a time, so the session
-                    // replaces whichever one held it (ADR-22).
-                    u.holder = Some(a.holder.clone());
+                    match &mut u.last_holder {
+                        // The session that held the unit last takes it back, and
+                        // what is known of it there still holds.
+                        Some(h) if h.session == a.holder => h.is_released = false,
+                        // The unit has one holder at a time, so the session
+                        // replaces whichever one held it (ADR-22).
+                        last => {
+                            *last = Some(LastHolder {
+                                session: a.holder.clone(),
+                                is_released: false,
+                                last_event_at: e.at,
+                                last_step: None,
+                            });
+                        }
+                    }
                 }
             }
             Event::WorkUnitReleased(r) => {
-                // Only the session that the event names is dropped, so a
-                // release that comes after another session took the unit
-                // changes nothing.
+                // Only the session that the event names lets go, so a release
+                // that comes after another session took the unit changes
+                // nothing.
                 if let Some(u) = &mut s
-                    && u.holder.as_ref() == Some(&r.holder)
+                    && let Some(h) = &mut u.last_holder
+                    && h.session == r.holder
                 {
-                    u.holder = None;
+                    h.is_released = true;
                 }
             }
             // The latest of the three lifecycle events counts, whatever the
@@ -475,10 +547,9 @@ impl Folds for WorkUnitLog {
                 }
             }
             Event::StepInvoked(i) => {
-                // An event whose run the unit does not have changes
-                // nothing, also none of the unit's work items, because the
-                // check that refuses an event belongs to the command that
-                // writes it (ADR-5).
+                // An event whose run the unit does not have changes no run and
+                // none of the unit's work items, because the check that refuses
+                // an event belongs to the command that writes it (ADR-5).
                 if let Some(u) = &mut s
                     && let Some(r) = run_mut(u, i.run)
                 {
@@ -497,15 +568,15 @@ impl Folds for WorkUnitLog {
                     u.artifact_manifest = artifact_manifest_of(&e.files);
                 }
             }
-            // An event whose run the unit does not have changes nothing, as
-            // at `StepInvoked`.
+            // An event whose run the unit does not have changes no run, as at
+            // `StepInvoked`.
             Event::RunEnded(n) => {
                 if let Some(r) = s.as_mut().and_then(|u| run_mut(u, n.run)) {
                     r.ended = true;
                 }
             }
-            // An event for a work item that the unit does not have changes
-            // nothing, as at `StepInvoked` for an unknown run.
+            // An event for a work item that the unit does not have changes no
+            // work item, for the reason that stands at `StepInvoked`.
             Event::WorkItemActivityRecorded(a) => {
                 if let Some(u) = &mut s
                     && let Some(w) = u.work_items.iter_mut().find(|w| w.slug == a.work_item)
@@ -518,6 +589,11 @@ impl Folds for WorkUnitLog {
             // refuses such a write. The kind is listed by name, so that a
             // new kind does not compile until it has a case.
             Event::RepositorySeen(_) => {}
+        }
+        // This comes last, so that the event by which a session takes the unit
+        // already counts as one of the new holder.
+        if let Some(u) = &mut s {
+            update_last_holder(u, e);
         }
         s
     }

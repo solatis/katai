@@ -5,6 +5,10 @@
 //! return the text, and the command that a session runs writes it out.
 
 use askama::Template;
+use jiff::Timestamp;
+
+use crate::files::ResolvedPath;
+use crate::read_model::LastHolder;
 
 use super::{
     CallError, DeferredStartCommand, Need, NextCommand, NextCommandOption, OptionValue,
@@ -51,6 +55,46 @@ fn format_frame<S: StageDefinition>(v: &FrameValues) -> Vec<String> {
         .chain(v.work_unit.as_ref().map(render_text))
         .chain(std::iter::once(S::frame()))
         .collect()
+}
+
+/// The notice at a `start` that takes a unit from another session. The type is
+/// its template.
+#[derive(Template)]
+#[template(path = "shared/earlier-holder.md")]
+struct EarlierHolderTemplate<'a> {
+    agent: &'a str,
+    session: &'a str,
+    last_event_at: Timestamp,
+    stage: &'a str,
+    step: &'a str,
+    working_folder: &'a str,
+}
+
+/// Returns the notice on `h`. A value that the log does not hold reads
+/// `not recorded`.
+fn format_earlier_holder(h: &LastHolder) -> String {
+    const NOT_RECORDED: &str = "not recorded";
+    let step = h.last_step.as_ref();
+    render_text(&EarlierHolderTemplate {
+        agent: &h.session.name,
+        session: &h.session.session,
+        last_event_at: h.last_event_at,
+        stage: step.map_or(NOT_RECORDED, |s| &s.stage),
+        step: step.map_or(NOT_RECORDED, |s| &s.step),
+        working_folder: step
+            .and_then(|s| s.working_folder.as_ref())
+            .map_or(NOT_RECORDED, ResolvedPath::as_str),
+    })
+}
+
+/// What stands above the first step of a run.
+pub struct StepPreamble<'a> {
+    pub frame: FrameValues<'a>,
+    /// The session that held the unit before this `start` took it, where that was
+    /// another one. A repeated call has `None`, because the session of the call
+    /// holds the unit by then. So where the answer of the `start` was lost, or a
+    /// crash cut the `start` short after it took the unit, the notice is lost.
+    pub earlier_holder: Option<&'a LastHolder>,
 }
 
 /// Returns the text that stands where a session fills a value in:
@@ -183,9 +227,10 @@ pub fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 }
 
 /// Returns the text of a step of `S`: its title after the name of the stage,
-/// its texts and its commands, and above them the frame where `frame` gives
-/// its values.
-/// The caller passes `frame` in three cases. The step is the first of its run,
+/// its texts and its commands. Where `preamble` is there, the frame stands
+/// above them, and below the frame the notice on an earlier holder, if there was
+/// one.
+/// The caller passes `preamble` in three cases. The step is the first of its run,
 /// or the first of the codebase analysis, which keeps no run (ADR-10). A call
 /// is repeated, and its step was printed with the frame before (ADR-26). A
 /// `start` picks a run up, and its session may not hold the frame (ADR-29).
@@ -194,13 +239,17 @@ pub fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
 pub fn format_step<S: StageDefinition>(
     content: &StepContent<S>,
     work_unit_number: Option<u32>,
-    frame: Option<&FrameValues>,
+    preamble: Option<&StepPreamble>,
 ) -> String {
-    let frame_parts = frame.map_or_else(Vec::new, format_frame::<S>);
+    let frame_parts = preamble.map_or_else(Vec::new, |p| format_frame::<S>(&p.frame));
+    let notice = preamble
+        .and_then(|p| p.earlier_holder)
+        .map(format_earlier_holder);
     let title = format!("# {}: {}", S::NAME, content.title);
     join_parts(
         frame_parts
             .into_iter()
+            .chain(notice)
             .chain(std::iter::once(title))
             .chain(content.texts.iter().cloned())
             .chain(format_next_commands(

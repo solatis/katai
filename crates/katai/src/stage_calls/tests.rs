@@ -12,6 +12,7 @@ use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
 use crate::log::tests::origin_at_a_fixed_time;
+use crate::read_model::LastHolderStep;
 use crate::read_model::tests::CASES_ON_DISK;
 use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
@@ -189,13 +190,15 @@ impl Sent {
 
 /// Returns the text that a start of the stage `S` prints for its step `s` in the
 /// unit `u` of the data folder `data`. `stage` is the same stage as a drawn
-/// value, and `sent` is what the start sends.
+/// value, and `sent` is what the start sends. The text has the notice on
+/// `earlier_holder`, where that is given.
 fn printed_step<S: StageDefinition>(
     data: &Path,
     stage: DrawnStage,
     s: S::Step,
     u: &WorkUnitKey,
     sent: Sent,
+    earlier_holder: Option<&LastHolder>,
 ) -> String {
     // The context has no unit, because the text of a first step shows none. It
     // shows no setting either, so the settings here can differ from those that
@@ -221,7 +224,11 @@ fn printed_step<S: StageDefinition>(
             artifacts_folder: unit.join("artifacts").display().to_string(),
         }),
     };
-    format_step(&step_content::<S>(s, &cx), Some(u.number), Some(&frame))
+    let preamble = StepPreamble {
+        frame,
+        earlier_holder,
+    };
+    format_step(&step_content::<S>(s, &cx), Some(u.number), Some(&preamble))
 }
 
 /// Which stage a drawn start is of.
@@ -249,13 +256,26 @@ impl DrawnStage {
     }
 
     /// Returns the text that a start of the stage prints in the unit `u` of the
-    /// data folder `data`, where the start sends `sent`.
+    /// data folder `data`, where the start sends `sent` and takes the unit from no
+    /// other session.
     fn printed(self, data: &Path, u: &WorkUnitKey, sent: Sent) -> String {
-        let only = PlainStep::Only;
+        self.printed_after(data, u, sent, None)
+    }
+
+    /// Returns the text that `printed` returns, with the notice on
+    /// `earlier_holder` where that is given.
+    fn printed_after(
+        self,
+        data: &Path,
+        u: &WorkUnitKey,
+        sent: Sent,
+        earlier_holder: Option<&LastHolder>,
+    ) -> String {
+        let (list, only, h) = (TestStep::List, PlainStep::Only, earlier_holder);
         match self {
-            Self::Test => printed_step::<TestStage>(data, self, TestStep::List, u, sent),
-            Self::Later => printed_step::<Later>(data, self, only, u, sent),
-            Self::Setup => printed_step::<Setup>(data, self, only, u, sent),
+            Self::Test => printed_step::<TestStage>(data, self, list, u, sent, h),
+            Self::Later => printed_step::<Later>(data, self, only, u, sent, h),
+            Self::Setup => printed_step::<Setup>(data, self, only, u, sent, h),
         }
     }
 
@@ -281,11 +301,27 @@ impl DrawnStage {
         number: Option<u32>,
         sent: Sent,
     ) -> Result<String, StageCallError> {
-        let c = StageCall {
+        self.serve(store, self.start_with(repository, session, number, sent))
+            .await
+    }
+
+    /// Returns a start of the stage as `a_start` describes it, which sends `sent`.
+    fn start_with(
+        self,
+        repository: &str,
+        session: &str,
+        number: Option<u32>,
+        sent: Sent,
+    ) -> StageCall {
+        StageCall {
             options: sent.run_values(self).into_iter().collect(),
             capabilities: sent.capabilities(),
             ..a_start(repository, session, number, &[])
-        };
+        }
+    }
+
+    /// Serves `c`, a call of the stage.
+    async fn serve(self, store: &Arc<EventStore>, c: StageCall) -> Result<String, StageCallError> {
         match self {
             Self::Test => call_stage::<TestStage>(store, c).await,
             Self::Later => call_stage::<Later>(store, c).await,
@@ -306,6 +342,17 @@ impl DrawnStage {
 /// Returns the name of the folder of the repository at `/src/<repository>`.
 fn folder_name_of(repository: &str) -> String {
     repository_folder_name(&checkout_path_of(&format!("/src/{repository}")))
+}
+
+/// The repositories of the drawn starts, by the name that `a_start` takes.
+const REPOSITORIES: [&str; 2] = ["feed", "site"];
+
+/// Returns which of `REPOSITORIES` the unit `u` is in.
+fn repository_of(u: &WorkUnitKey) -> &'static str {
+    REPOSITORIES
+        .into_iter()
+        .find(|r| folder_name_of(r) == u.repository_folder_name)
+        .unwrap()
 }
 
 pub(crate) fn key_of(repository: &str, number: u32) -> WorkUnitKey {
@@ -410,13 +457,19 @@ struct DrawnStart {
     holder_of_posted: Option<&'static str>,
     /// What the unit gets where this start is of the test stage and makes it.
     given: GivenStatuses,
+    /// Where it is given, this session calls the step `ask` before the start, in
+    /// one of the units that are at the first step of the test stage.
+    step_before: Option<(&'static str, Index)>,
+    /// Whether the test makes the start once more, where it left the unit
+    /// unfinished.
+    is_repeated: bool,
 }
 
 const SESSIONS: [&str; 3] = ["x", "y", "z"];
 
 fn drawn_start() -> impl Strategy<Value = DrawnStart> {
     (
-        prop::sample::select(vec!["feed", "site"]),
+        prop::sample::select(REPOSITORIES.to_vec()),
         prop::sample::select(SESSIONS.to_vec()),
         prop::sample::select(vec![DrawnStage::Test, DrawnStage::Later, DrawnStage::Setup]),
         // Most starts name a unit, so that several fall into one unit.
@@ -436,9 +489,22 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
             GivenStatuses::Unmerged,
             GivenStatuses::AllDone,
         ]),
+        prop::option::of((prop::sample::select(SESSIONS.to_vec()), any::<Index>())),
+        any::<bool>(),
     )
         .prop_map(
-            |(repository, session, stage, named, sent, edits_artifact, holder_of_posted, given)| {
+            |(
+                repository,
+                session,
+                stage,
+                named,
+                sent,
+                edits_artifact,
+                holder_of_posted,
+                given,
+                step_before,
+                is_repeated,
+            )| {
                 DrawnStart {
                     repository,
                     session,
@@ -448,9 +514,22 @@ fn drawn_start() -> impl Strategy<Value = DrawnStart> {
                     edits_artifact,
                     holder_of_posted,
                     given,
+                    step_before,
+                    is_repeated,
                 }
             },
         )
+}
+
+/// Returns `c` with a time and a working folder of its own, which come from
+/// `nth`, the place of the call in its test.
+fn with_own_origin(c: StageCall, nth: usize) -> StageCall {
+    let seconds = i64::try_from(nth).unwrap();
+    StageCall {
+        at: a_time() + jiff::SignedDuration::from_secs(seconds),
+        working_folder: resolved_path_of(&format!("/src/folder-{nth}")),
+        ..c
+    }
 }
 
 fn read_models_of(
@@ -497,6 +576,67 @@ struct UnitHistory {
     /// Whether a start finished the unit, because the work was done and the step
     /// that it printed has no command.
     is_finished: bool,
+    /// The session that took the unit last, with what the test did as that
+    /// session in the unit.
+    last_holder: Option<LastHolder>,
+}
+
+impl UnitHistory {
+    /// Notes that the session `session` took the unit by posting a message. The
+    /// event names no session as its origin, so only its time is known.
+    fn note_post(&mut self, session: &str) {
+        self.last_holder = Some(LastHolder {
+            session: session_of(session).key(),
+            is_released: false,
+            last_event_at: origin_at_a_fixed_time().at,
+            last_step: None,
+        });
+    }
+
+    /// Notes that the session of `c` got the step `step` of the stage `stage` by
+    /// the start `c`, and so holds the unit.
+    fn note_start(&mut self, c: &StageCall, stage: &str, step: &str) {
+        self.last_holder = Some(LastHolder {
+            session: c.session.key(),
+            is_released: false,
+            last_event_at: c.at,
+            last_step: Some(last_step_of(c, stage, step)),
+        });
+    }
+
+    /// Notes the call `c` of a step of the test stage. The call of a session that
+    /// did not take the unit last changes nothing.
+    fn note_step(&mut self, c: &StageCall) {
+        if let Some(h) = self
+            .last_holder
+            .as_mut()
+            .filter(|h| h.session == c.session.key())
+        {
+            h.last_event_at = c.at;
+            h.last_step = Some(last_step_of(c, TestStage::NAME, &c.target));
+        }
+    }
+
+    /// Notes that the session of `c` started a stage in another unit, which
+    /// releases this one where the session holds it.
+    fn note_start_elsewhere(&mut self, c: &StageCall) {
+        if let Some(h) = &mut self.last_holder
+            && h.session == c.session.key()
+            && !h.is_released
+        {
+            h.is_released = true;
+            h.last_event_at = c.at;
+        }
+    }
+}
+
+/// Returns the step `step` of the stage `stage`, invoked by the call `c`.
+fn last_step_of(c: &StageCall, stage: &str, step: &str) -> LastHolderStep {
+    LastHolderStep {
+        stage: stage.to_owned(),
+        step: step.to_owned(),
+        working_folder: Some(c.working_folder.clone()),
+    }
 }
 
 fn refused_in_finished(number: u32) -> String {
@@ -553,7 +693,7 @@ fn check_called_unit(
         WorkUnitLifecycleState::InFlight
     };
     prop_assert_eq!(after.lifecycle_state, lifecycle_state);
-    prop_assert_eq!(&after.holder, &Some(session_of(s.session).key()));
+    prop_assert_eq!(after.holder(), Some(&session_of(s.session).key()));
 
     // The start picks the unfinished run of its stage up, and begins one only
     // where there is none, so a stage never has two unfinished runs in a unit.
@@ -614,14 +754,19 @@ fn check_artifacts(unit: &WorkUnit, artifact: Option<&String>) -> Result<(), Tes
     Ok(())
 }
 
-/// Checks that each event in `lines`, lines of a log, names the session
-/// `session` and its working folder.
-fn check_origin(lines: &[String], session: &str) -> Result<(), TestCaseError> {
-    let agent = serde_json::to_value(session_of(session)).unwrap();
+/// Checks that each event in `lines`, lines of a log, names the session and the
+/// working folder of the call `c`.
+fn check_origin(lines: &[String], c: &StageCall) -> Result<(), TestCaseError> {
+    let agent = serde_json::to_value(&c.session).unwrap();
     for l in lines {
         let line: serde_json::Value = serde_json::from_str(l).unwrap();
         prop_assert_eq!(&line["meta"]["agent"], &agent, "{}", l);
-        prop_assert_eq!(&line["meta"]["working_folder"], FOLDER, "{}", l);
+        prop_assert_eq!(
+            &line["meta"]["working_folder"],
+            c.working_folder.as_str(),
+            "{}",
+            l
+        );
     }
     Ok(())
 }
@@ -643,12 +788,16 @@ pub(crate) fn log_lines(data: &Path, u: &WorkUnitKey) -> Vec<String> {
 }
 
 /// Returns what the unit `u` with the history `h` has to be after a start of
-/// `session` in another unit. Only a unit that the session holds changes.
+/// `session` in another unit, which `h` has already. Only a unit that the session
+/// holds changes.
 fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
-    if u.holder != Some(session_of(session).key()) {
+    if u.holder() != Some(&session_of(session).key()) {
         return u;
     }
-    let mut left = WorkUnit { holder: None, ..u };
+    let mut left = WorkUnit {
+        last_holder: h.last_holder.clone(),
+        ..u
+    };
     // The next stage works from the brief, so a run without one leaves nothing
     // to go on with. A unit without a run still waits for replies.
     let has_brief = !matches!(h.given, None | Some(GivenStatuses::Nothing));
@@ -682,8 +831,31 @@ proptest! {
             // A unit without a run is made, where one is drawn.
             if let Some(holder) = s.holder_of_posted {
                 let u = rt.block_on(make_posted_unit(&store, s.repository, holder));
-                histories.insert(u.clone(), UnitHistory::default());
+                histories.entry(u.clone()).or_default().note_post(holder);
                 keys.push(u);
+            }
+            // A session calls the step after `list`, where that is drawn. It need
+            // not hold the unit. A unit that is past `list` is left out, because
+            // the call would be a repeat there, which writes no event.
+            let is_at_list = |unit: &WorkUnit| {
+                let run = unit.unfinished_run(TestStage::NAME);
+                run.and_then(|r| r.current_step.as_ref()).is_some_and(|c| c.step == "list")
+            };
+            let at_list: Vec<_> = read_models_of(&rt, &store, &keys)
+                .into_iter()
+                .filter(|(_, unit)| is_at_list(unit))
+                .map(|(u, _)| u)
+                .collect();
+            if let Some((session, at)) = s.step_before.filter(|_| !at_list.is_empty()) {
+                let u = at.get(&at_list);
+                let c = StageCall {
+                    main_checkout: checkout_path_of(&format!("/src/{}", repository_of(u))),
+                    ..a_step_call(session, Some(u.number), "ask", &[("work-item", "a")])
+                };
+                let c = with_own_origin(c, 3 * i);
+                histories.get_mut(u).unwrap().note_step(&c);
+                let answer = rt.block_on(DrawnStage::Test.serve(&store, c));
+                prop_assert!(answer.is_ok(), "{answer:?}");
             }
             let of_repository: Vec<_> =
                 keys.iter().filter(|u| u.repository_folder_name == folder_name_of(s.repository)).collect();
@@ -705,8 +877,12 @@ proptest! {
 
             // What the test did before in the named unit says whether the start
             // gets a step.
-            let start = s.stage.start_sending(&store, s.repository, s.session, number, s.sent);
-            let answer = rt.block_on(start);
+            let build_start = || {
+                let c = s.stage.start_with(s.repository, s.session, number, s.sent);
+                with_own_origin(c, 3 * i + 1)
+            };
+            let start = build_start();
+            let answer = rt.block_on(s.stage.serve(&store, build_start()));
             let history = named.as_ref().and_then(|u| histories.get(u));
             let refusal = expected_refusal(s, number, history);
 
@@ -731,8 +907,14 @@ proptest! {
                 let highest = of_repository.iter().map(|u| u.number).max().unwrap_or(0);
                 key_of(s.repository, highest + 1)
             });
-            prop_assert_eq!(answer.unwrap(), s.stage.printed(data, &u, s.sent));
-            check_origin(&log_lines(data, &u)[lines_before..], s.session)?;
+            // The text has a notice exactly where another session held the unit
+            // last, also where that one let go of it.
+            let earlier_holder = history
+                .and_then(|h| h.last_holder.as_ref())
+                .filter(|h| h.session != start.session.key());
+            let printed = s.stage.printed_after(data, &u, s.sent, earlier_holder);
+            prop_assert_eq!(answer.unwrap(), printed);
+            check_origin(&log_lines(data, &u)[lines_before..], &start)?;
             if named.is_none() {
                 keys.push(u.clone());
             }
@@ -744,8 +926,13 @@ proptest! {
             let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
             let finishes = is_done && s.stage != DrawnStage::Test;
             check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u), finishes)?;
+            histories.entry(u.clone()).or_default().note_start(&start, s.stage.name(), s.stage.first_step());
+            prop_assert_eq!(&called.last_holder, &histories[&u].last_holder);
             // The start also changes the units that the session held before,
             // and leaves every other one as it was.
+            for (_, h) in histories.iter_mut().filter(|(other, _)| **other != u) {
+                h.note_start_elsewhere(&start);
+            }
             let expected: BTreeMap<_, _> = before
                 .into_iter()
                 .map(|(u, b)| {
@@ -762,6 +949,15 @@ proptest! {
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
             h.is_finished = finishes;
+            // Made once more, the start has no notice, because its session holds
+            // the unit by now. A finished unit and one of `setup` refuse it.
+            if s.is_repeated && !h.is_finished && !h.is_of_setup {
+                let again = s.stage.start_with(s.repository, s.session, Some(u.number), s.sent);
+                let again = with_own_origin(again, 3 * i + 2);
+                h.note_start(&again, s.stage.name(), s.stage.first_step());
+                let answer = rt.block_on(s.stage.serve(&store, again));
+                prop_assert_eq!(answer.unwrap(), s.stage.printed(data, &u, s.sent));
+            }
             // Where a start of the test stage made the unit, the unit also gets
             // the drawn statuses. A unit of `setup` gets no statuses, because
             // they matter only to a later start.
@@ -1413,7 +1609,7 @@ impl WalkedRun<'_> {
         let lines = log_lines(self.data, &u).len();
         self.text = self.call_with(c, repo_state.clone()).unwrap();
         let new_lines = &log_lines(self.data, &u)[lines..];
-        check_origin(new_lines, "x")?;
+        check_origin(new_lines, &a_start("feed", "x", Some(1), &[]))?;
         // `Report` also finishes the unit and ends the run, where the unit waits
         // for no stage.
         let expected = match (is_repeat, c.target.as_str()) {
@@ -2081,7 +2277,7 @@ struct Outcome {
 fn outcome_of(store: &EventStore, rt: &Runtime, u: &WorkUnitKey) -> Outcome {
     let unit = rt.block_on(store.find_work_unit(u)).unwrap();
     Outcome {
-        holder: unit.holder,
+        holder: unit.holder().cloned(),
         lifecycle_state: unit.lifecycle_state,
         runs: unit
             .runs
@@ -2116,9 +2312,19 @@ impl CutStart {
     }
 }
 
+/// Returns `text`, the text of a first step, without its notice on the session
+/// that held the unit before. Panics where it has none.
+fn without_notice(text: &str) -> String {
+    let (above, rest) = text.split_once("\n\n## Another session").unwrap();
+    let (_, below) = rest.split_once("\n\n# ").unwrap();
+    format!("{above}\n\n# {below}")
+}
+
 /// Runs the start `s` whole, then cuts it short after each number of its
 /// events and runs it again, and checks that each run again leaves the same
-/// outcome. `started_runs` is how many runs the start begins.
+/// outcome. The text is the same too, except that it has no notice on the
+/// session `y` once the cut start had taken the unit from it. `started_runs` is
+/// how many runs the start begins.
 fn check_cut_start(s: CutStart, started_runs: usize) {
     // The session holds a unit with an unfinished run and no brief, and starts
     // in an archived unit with an unfinished run of another stage. So the start
@@ -2158,7 +2364,8 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     let before = files_below(data);
 
     // The start runs whole, and its outcome and the lines that it added are kept.
-    let expected = start_in_second(&store);
+    let (text, outcomes) = start_in_second(&store);
+    let text_without_notice = without_notice(&text);
     rt.block_on(join_all_tasks(store.close()));
     let added: Vec<(PathBuf, String)> = units
         .iter()
@@ -2210,11 +2417,15 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
         }
         // The start run again in that folder leaves the same outcome.
         let (store, _panic_notices) = started(&rt, cut.path());
-        assert_eq!(
-            start_in_second(&store),
-            expected,
-            "{s:?}, {kept} lines kept"
-        );
+        let (text_again, outcomes_again) = start_in_second(&store);
+        assert_eq!(outcomes_again, outcomes, "{s:?}, {kept} lines kept");
+        let has_taken = kinds[..kept].iter().any(|k| k == "work_unit_acquired");
+        let expected = if has_taken {
+            &text_without_notice
+        } else {
+            &text
+        };
+        assert_eq!(&text_again, expected, "{s:?}, {kept} lines kept");
         rt.block_on(join_all_tasks(store.close()));
     }
 }
@@ -2247,8 +2458,19 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
     let u = rt.block_on(make_posted_unit(&store, "feed", "x"));
 
     // Eight tasks start one stage in the unit at one moment, each with a session
-    // of its own.
-    let printed = DrawnStage::Later.printed(data, &u, Sent::Least);
+    // of its own. Each start takes the unit from the one served before it, and
+    // the first one from the session that made the unit. So the eight texts name
+    // eight different sessions.
+    let mut histories: Vec<UnitHistory> = (0..=8).map(|_| UnitHistory::default()).collect();
+    histories[8].note_post("x");
+    for (i, h) in histories[..8].iter_mut().enumerate() {
+        let c = a_start("feed", &format!("session-{i}"), Some(1), &[]);
+        h.note_start(&c, Later::NAME, DrawnStage::Later.first_step());
+    }
+    let mut printed: BTreeSet<String> = histories
+        .iter()
+        .map(|h| DrawnStage::Later.printed_after(data, &u, Sent::Least, h.last_holder.as_ref()))
+        .collect();
     rt.block_on(async {
         let mut set = JoinSet::new();
         for i in 0..8 {
@@ -2260,7 +2482,8 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
             });
         }
         for answer in set.join_all().await {
-            assert_eq!(answer.unwrap(), printed);
+            let text = answer.unwrap();
+            assert!(printed.remove(&text), "{text}");
         }
     });
     // The log then holds one run and eight steps.

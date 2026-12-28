@@ -3,7 +3,8 @@
 The types of these templates are in `crates/katai/src/steps.rs`,
 `crates/katai/src/steps/format.rs` and, for those on the state of a pull
 request, `crates/katai/src/pull_request_lookup.rs`. The frame is the introduction to a run,
-above its first step. A refusal is the answer that a call gets in place of a
+above its first step. Below it stands `earlier-holder.md`, where a `start`
+takes the unit and another session held it last. A refusal is the answer that a call gets in place of a
 step, because the stage cannot run for the unit, the unit has no run for the
 call, the run does not offer the call at its step, or the step is not built.
 An error is the answer to a call that names no unit where it has to, or whose
@@ -47,6 +48,9 @@ back.
   every agent has. `handover-fresh-session.md` is printed only for a session
   that can be handed over to a fresh one, and it speaks of what such a session
   can do.
+- Name no coding agent in `earlier-holder.md`. The program fills in the one of
+  the earlier session, and a name in the text would be wrong for a session of
+  another agent.
 - Name no product in `missing-pull-request-state.md`, neither a code host nor a
   tool that reads one. katai prints this text also for a host that it has no
   reader for, and a session there would look in the wrong place. The program

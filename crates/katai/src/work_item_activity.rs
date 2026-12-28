@@ -74,13 +74,13 @@ fn check_holder(
     number: u32,
     session: &AgentSessionKey,
 ) -> Result<(), WorkItemActivityError> {
-    if unit.holder.as_ref() == Some(session) {
+    if unit.holder() == Some(session) {
         Ok(())
     } else {
         Err(WorkItemActivityError::NotTheHolder {
             work_unit_number: number,
             session: session.clone(),
-            holder: unit.holder.clone(),
+            holder: unit.holder().cloned(),
         })
     }
 }

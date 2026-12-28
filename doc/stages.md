@@ -184,6 +184,14 @@ its commands, which checkout, repository and unit the run is for, where the
 local note and the unit's artifacts lie, who the owner is, and what a session writes between
 commands.
 
+Where another session held the unit last, a `start` prints a notice below the
+frame. The notice names that session, the time of its last entry in the unit's
+log, its last step there and the folder in which it ran that step. It also says
+that subagents of that session may still be at work, and what to look at before
+a branch of the unit is changed. A `start` that the same session repeats prints
+no notice
+([0022](adr/0022-a-unit-is-held-by-one-session.md)).
+
 A transition is written as `label -> destination`. The program prints
 each transition of a step whose condition holds, in the order of the cell,
 and the session takes the first one that fits how the step ended. A step

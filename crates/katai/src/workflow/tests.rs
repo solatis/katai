@@ -97,7 +97,7 @@ fn work_unit(
 ) -> WorkUnit {
     WorkUnit {
         start_event_id: EventId::at(Timestamp::UNIX_EPOCH),
-        holder: None,
+        last_holder: None,
         lifecycle_state: WorkUnitLifecycleState::InFlight,
         runs,
         work_items,

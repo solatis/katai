@@ -38,12 +38,12 @@ use crate::files::{
     repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};
-use crate::read_model::{Run, WorkUnit, WorkUnitLifecycleState};
+use crate::read_model::{LastHolder, Run, WorkUnit, WorkUnitLifecycleState};
 use crate::repository_state::RepositoryState;
 use crate::stage_settings::LayeredSettings;
 use crate::steps::format::{
-    FrameValues, WorkUnitFrameTemplate, format_call_error, format_refusal, format_step,
-    format_unreadable_run,
+    FrameValues, StepPreamble, WorkUnitFrameTemplate, format_call_error, format_refusal,
+    format_step, format_unreadable_run,
 };
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
@@ -273,7 +273,7 @@ async fn prepare_work_unit<S: StageDefinition>(
     for r in runs_ended_by_start(unit, S::NAME) {
         end_run(store, u, r, o).await?;
     }
-    if unit.holder.as_ref() != Some(session) {
+    if unit.holder() != Some(session) {
         let acquired = WorkUnitAcquired {
             holder: session.clone(),
         };
@@ -708,15 +708,24 @@ fn build_first_step<T: StageDefinition>(
     }
 }
 
+/// Returns the session that held `unit` last, where it is another one than
+/// `session`. `unit` is the unit as it was before the `start` of `session` took
+/// it.
+fn earlier_holder<'a>(unit: &'a WorkUnit, session: &AgentSessionKey) -> Option<&'a LastHolder> {
+    unit.last_holder.as_ref().filter(|h| h.session != *session)
+}
+
 /// Records `step`, the event of the first step with the content `content`, in
 /// the unit `u`, and returns the text of the step for the start `c`. Finishes
 /// the unit where the first step is also the last one and the work is done.
-/// `files` are the versions of the artifacts. Fails with `Append`, and with
-/// `FindWorkUnit` as `find_work_unit` does.
+/// `unit` is the unit as it was before the start took it, from which the text
+/// names the session that held it. `files` are the versions of the artifacts.
+/// Fails with `Append`, and with `FindWorkUnit` as `find_work_unit` does.
 async fn record_first_step<T: StageDefinition>(
     store: &EventStore,
     c: &StageCall,
     u: &WorkUnitKey,
+    unit: &WorkUnit,
     step: StepInvoked,
     content: &StepContent<T>,
     files: Vec<EventFile>,
@@ -727,8 +736,11 @@ async fn record_first_step<T: StageDefinition>(
         .await
         .map_err(StageCallError::Append)?;
     finish_work_unit_if_work_done(store, u, content, &o).await?;
-    let frame = frame_values(store.data_folder(), c, u);
-    Ok(format_step(content, Some(u.number), Some(&frame)))
+    let preamble = StepPreamble {
+        frame: frame_values(store.data_folder(), c, u),
+        earlier_holder: earlier_holder(unit, &c.session.key()),
+    };
+    Ok(format_step(content, Some(u.number), Some(&preamble)))
 }
 
 /// Serves the start `c` and returns what `call_stage` returns. The caller holds
@@ -740,7 +752,9 @@ async fn serve_stage_start<S: StageDefinition>(
     // Everything that can refuse the start or fail on what is there comes
     // before the first write.
     //
-    // 1. We find the unit that the call names.
+    // 1. We find the unit that the call names. The unit as it is now also says
+    //    which session held it last, which the text names where it is another
+    //    one.
     // 2. We read the options and ask the step engine for the first step of the
     //    stage. A refusal of the stage ends the call here, also where a setting
     //    is missing, so that a start which the stage refuses writes nothing. The
@@ -861,7 +875,7 @@ async fn serve_stage_start<S: StageDefinition>(
         StartAnswer::OfStage(first, content) => {
             let commands = &content.next_commands;
             let step = build_first_step(&c, stage_repo, &first, commands, own_run, &unit, None);
-            record_first_step(store, &c, &u, step, &content, files).await
+            record_first_step(store, &c, &u, &unit, step, &content, files).await
         }
         StartAnswer::OfSetup(first, content, deferred_start) => {
             let setup = <S::SetupStage as StageDefinition>::NAME;
@@ -869,7 +883,7 @@ async fn serve_stage_start<S: StageDefinition>(
             let commands = &content.next_commands;
             let d = Some(&deferred_start);
             let step = build_first_step(&c, setup_repo, &first, commands, run, &unit, d);
-            record_first_step(store, &c, &u, step, &content, files).await
+            record_first_step(store, &c, &u, &unit, step, &content, files).await
         }
     }
 }
@@ -1072,8 +1086,11 @@ async fn serve_step_call<S: StageDefinition>(
 
     // 4. finish the unit where its work is done
     finish_work_unit_if_work_done(store, &u, &content, &origin_of(&c)).await?;
-    let frame = with_frame.then(|| frame_values(store.data_folder(), &c, &u));
-    Ok(format_step(&content, Some(u.number), frame.as_ref()))
+    let preamble = with_frame.then(|| StepPreamble {
+        frame: frame_values(store.data_folder(), &c, &u),
+        earlier_holder: None,
+    });
+    Ok(format_step(&content, Some(u.number), preamble.as_ref()))
 }
 
 /// Does what `katai step <stage> <target>` asks for, and returns the text of

@@ -10,7 +10,8 @@ use clap::Parser as _;
 use proptest::prelude::*;
 
 use super::format::{
-    FrameValues, WorkUnitFrameTemplate, format_call_error, format_refusal, format_step,
+    FrameValues, StepPreamble, WorkUnitFrameTemplate, format_call_error, format_refusal,
+    format_step,
 };
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, LAST_SHOWN, ListTemplate, NoWorkItemTemplate,
@@ -29,9 +30,10 @@ use super::{
     step_content,
 };
 use crate::adapter::Capability;
-use crate::event::RecordedCall;
-use crate::event::tests::{checkout_path_of, drawn_value_text};
+use crate::event::tests::{checkout_path_of, drawn_value_text, resolved_path_of};
+use crate::event::{AgentSession, RecordedCall};
 use crate::files::repository_settings_path;
+use crate::read_model::{LastHolder, LastHolderStep};
 use crate::repository_state::{RepositoryState, build_repository_state};
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
@@ -1253,6 +1255,13 @@ proptest! {
         repository_display_name in "zq[0-9]{6}/zq[0-9]{6}",
         local_note_path in "/zq[0-9]{6}/note.md",
         artifacts_folder in "/zq[0-9]{6}/artifacts",
+        // The session that held the unit before, where there was one, with its
+        // last step there, where it had one.
+        earlier in prop::option::of((
+            "zq[0-9]{6}",
+            "zq[0-9]{6}",
+            prop::option::of(("zq[0-9]{6}", "zq[0-9]{6}", "/zq[0-9]{6}")),
+        )),
     ) {
         let state = state_at("a", "", "");
         // With the capability, `Handover` has two texts of its own.
@@ -1277,7 +1286,18 @@ proptest! {
                 artifacts_folder: artifacts_folder.clone(),
             }),
         };
-        let framed = format_step(&content, work_unit_number, Some(&frame));
+        let earlier_holder = earlier.as_ref().map(|(agent, session, step)| LastHolder {
+            session: AgentSession::new(agent.clone(), session.clone()).key(),
+            is_released: false,
+            last_event_at: "2026-12-08T10:41:07Z".parse().unwrap(),
+            last_step: step.as_ref().map(|(stage, step, folder)| LastHolderStep {
+                stage: stage.clone(),
+                step: step.clone(),
+                working_folder: Some(resolved_path_of(folder)),
+            }),
+        });
+        let preamble = StepPreamble { frame, earlier_holder: earlier_holder.as_ref() };
+        let framed = format_step(&content, work_unit_number, Some(&preamble));
         let bare = format_step(&content, work_unit_number, None);
 
         let title = format!("# test: {}\n", content.title);
@@ -1296,7 +1316,15 @@ proptest! {
                 format!("`{artifacts_folder}`"),
             ]
         }));
-        parts.extend([TestStage::frame(), title.clone()]);
+        parts.push(TestStage::frame());
+        // The notice on the earlier session comes last above the title.
+        parts.extend(earlier.into_iter().flat_map(|(agent, session, step)| {
+            let missing = || "not recorded".to_owned();
+            let (stage, step, folder) = step.unwrap_or_else(|| (missing(), missing(), missing()));
+            [agent, session, "2026-12-08T10:41:07Z".to_owned(), stage, step, folder]
+                .map(|value| format!("`{value}`"))
+        }));
+        parts.push(title.clone());
         parts.extend(content.texts.iter().cloned());
         prop_assert_eq!(first_out_of_order(&framed, &parts), None, "{}", framed);
         // The part on the unit and the commands name `--work-unit` only where
