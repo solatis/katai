@@ -74,10 +74,10 @@ active units etc which the LLM can use to gather more information" (owner,
 
 A session talks to the program by one shell command, `katai`, which is on
 the `PATH` (owner, 2026-12-08: "A shell command is fine"). The command
-reads which session calls from the environment that the agent gives it,
-reads the session's checkout with git and the pull requests of the unit as
+reads which session calls from the environment that the agent gives it. It
+reads the session's checkout with git, and the pull requests of the unit as
 record [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
-says, and finds the server at the address that the settings name, which is the
+says. It finds the server at the address that the settings name, which is the
 loopback address where they name none, or at the address that the server
 recorded ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). It
 sends the server its request, writes what the answer says as text and ends.
