@@ -114,6 +114,11 @@ pub enum PullRequestReadError {
         output: String,
         source: serde_json::Error,
     },
+    /// The host shows no check of the open pull request, although the
+    /// repository has a service that checks it. The check has not started yet or
+    /// runs elsewhere, so the session has to look it up. `resolve_pull_request`
+    /// in `pull_request_lookup.rs` gives this error, and no read here does.
+    ChecksNotOnHost,
 }
 
 impl fmt::Display for PullRequestReadError {
@@ -138,6 +143,9 @@ impl fmt::Display for PullRequestReadError {
             Self::UnexpectedOutput { source, .. } => {
                 format!("cannot read the answer of gh: {source}")
             }
+            Self::ChecksNotOnHost => {
+                "the pull request is open, and its host shows no check of it".to_owned()
+            }
         };
         f.write_str(&escape_control_characters(&text))
     }
@@ -151,7 +159,8 @@ impl Error for PullRequestReadError {
             Self::UnexpectedOutput { source, .. } => Some(source),
             Self::NoRemoteRepository
             | Self::OriginIsFork { .. }
-            | Self::OnlyForkPullRequests { .. } => None,
+            | Self::OnlyForkPullRequests { .. }
+            | Self::ChecksNotOnHost => None,
         }
     }
 }

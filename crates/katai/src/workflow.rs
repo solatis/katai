@@ -138,10 +138,10 @@ fn needs_stage(
 /// The caller also puts each work item into `work_items_with_passing_checks`
 /// whose pull request is merged while its status is not `merged` yet. It does
 /// so where a check had failed too, because a merged pull request needs no
-/// repair. A work item with the status `merged` needs no entry. Where the
-/// repository's checks are not on GitHub, the caller puts every work item with
-/// a pull request into the set. A caller that could not read the checks fails
-/// and does not call this.
+/// repair. A work item with the status `merged` needs no entry. The checks
+/// count wherever they run, and a pull request without a check counts as one
+/// whose checks passed. A caller that could not read the checks asks the
+/// session for them, and calls this once it has the answer (ADR-31).
 pub fn current_stage(
     u: &WorkUnit,
     work_items_with_passing_checks: &BTreeSet<Slug>,

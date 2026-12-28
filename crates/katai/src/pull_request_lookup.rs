@@ -4,12 +4,18 @@
 //! (ADR-31).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use askama::Template;
+use jiff::Timestamp;
 
-use crate::code_host::{ChecksState, PullRequest, PullRequestState};
+use crate::checkout::RemoteRepository;
+use crate::code_host::{
+    ChecksState, PullRequest, PullRequestReadError, PullRequestState, read_pull_request,
+};
+use crate::programs::{Gh, ProgramExecutionError};
 use crate::slug::Slug;
-use crate::stage_settings::BranchName;
+use crate::stage_settings::{BranchName, CiProvider};
 use crate::steps::format::{
     format_call_command, format_command_section, format_placeholder, join_parts,
 };
@@ -189,4 +195,129 @@ pub fn extract_pull_request_answers(
         answers.insert(work_item, answer);
     }
     Ok((answers, of_the_step))
+}
+
+/// Who said how a pull request stands.
+#[derive(Debug)]
+pub enum LookupSource {
+    /// katai read it from the code host.
+    Katai,
+    /// The session handed it in, because katai's own read failed with
+    /// `read_error`. For `ChecksNotOnHost` only the checks are the session's.
+    Session { read_error: PullRequestReadError },
+}
+
+/// What is known of the pull request of a work item, and who said so.
+#[derive(Debug)]
+pub struct PullRequestLookupResult {
+    /// It is `None` where the branch has no pull request.
+    pub pull_request: Option<PullRequest>,
+    pub source: LookupSource,
+}
+
+/// Decides between katai's own read of a pull request and the session's answer,
+/// if there is one. Fails with the error of the read where there is neither,
+/// and with `ChecksNotOnHost` where only the checks are missing.
+#[expect(
+    clippy::option_option,
+    reason = "the outer one is a missing answer, and the inner one the answer that there is no pull request"
+)]
+fn resolve_pull_request(
+    read: Result<Option<PullRequest>, PullRequestReadError>,
+    answer: Option<Option<PullRequest>>,
+    ci_provider: Option<CiProvider>,
+) -> Result<PullRequestLookupResult, PullRequestReadError> {
+    let has_checks_elsewhere = matches!(ci_provider, Some(CiProvider::GitHub | CiProvider::Skill));
+    match read {
+        // GitHub shows no check in the moment after a push, and the checks of a
+        // skill can run where the host does not show them. The answer gives the
+        // checks alone, and the state and the base stay those of the read.
+        Ok(Some(p))
+            if has_checks_elsewhere
+                && p.state == PullRequestState::Open
+                && p.checks == ChecksState::None =>
+        {
+            let read_error = PullRequestReadError::ChecksNotOnHost;
+            match answer {
+                Some(Some(a)) => Ok(PullRequestLookupResult {
+                    pull_request: Some(PullRequest {
+                        checks: a.checks,
+                        ..p
+                    }),
+                    source: LookupSource::Session { read_error },
+                }),
+                Some(None) | None => Err(read_error),
+            }
+        }
+        // A read that worked counts also where the session answered, and where
+        // it found no pull request, so that a wrong word of a session replaces
+        // no read.
+        Ok(pull_request) => Ok(PullRequestLookupResult {
+            pull_request,
+            source: LookupSource::Katai,
+        }),
+        Err(read_error) => match answer {
+            Some(pull_request) => Ok(PullRequestLookupResult {
+                pull_request,
+                source: LookupSource::Session { read_error },
+            }),
+            None => Err(read_error),
+        },
+    }
+}
+
+/// A pull request that katai could not read and that the session did not hand
+/// in.
+#[derive(Debug)]
+pub struct UnreadablePullRequest {
+    pub work_item: Slug,
+    pub branch: BranchName,
+    pub read_error: PullRequestReadError,
+}
+
+/// Returns what is known of the pull request of each work item in `branches`,
+/// which gives the branch of each. Fails with those that nobody could read where
+/// there is at least one.
+///
+/// `find_gh` searches for `gh`, as `Gh::find` does. `folder` is the checkout,
+/// and `repository` its remote repository, which is `None` where the origin
+/// leads to no code host. `ci_provider` is `None` where the setting is not
+/// recorded yet, as at a `start` that will lead to `setup`. `opened_since` is
+/// the time at which the unit started. Asks the network once per work item.
+pub fn resolve_pull_requests(
+    find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
+    folder: &Path,
+    repository: Option<&RemoteRepository>,
+    ci_provider: Option<CiProvider>,
+    opened_since: Timestamp,
+    branches: &BTreeMap<Slug, BranchName>,
+    mut answers: PullRequestAnswers,
+) -> Result<BTreeMap<Slug, PullRequestLookupResult>, Vec<UnreadablePullRequest>> {
+    let mut known = BTreeMap::new();
+    let mut unreadable = Vec::new();
+    for (work_item, branch) in branches {
+        // The search runs again for each work item, because each one keeps the
+        // error of its own read. It looks into a few folders and starts nothing.
+        let read = find_gh()
+            .map_err(PullRequestReadError::Gh)
+            .and_then(|gh| read_pull_request(&gh, folder, repository, branch, opened_since));
+        // An answer for a work item that is not in `branches` is passed over.
+        // Where its name was mistyped, the one that was meant has no answer and
+        // ends up in `unreadable`.
+        match resolve_pull_request(read, answers.remove(work_item), ci_provider) {
+            Ok(result) => {
+                known.insert(work_item.clone(), result);
+            }
+            Err(read_error) => unreadable.push(UnreadablePullRequest {
+                work_item: work_item.clone(),
+                branch: branch.clone(),
+                read_error,
+            }),
+        }
+    }
+    if unreadable.is_empty() {
+        Ok(known)
+    } else {
+        Err(unreadable)
+    }
 }
