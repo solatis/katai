@@ -475,7 +475,8 @@ fn context_of<'a, T: StageDefinition>(
     deferred_start: Option<&'a DeferredStart>,
 ) -> Context<'a> {
     // The checks come from `repo_state` and not from the call, so that a repeat
-    // names the stage that it named before.
+    // names the stage that it named before. Without a state no work item counts
+    // as one with passing checks, and `current_stage` says what follows.
     let with_passing_checks =
         repo_state.map_or_else(BTreeSet::new, find_work_items_with_passing_checks);
     Context {
@@ -509,8 +510,10 @@ struct RecordedStep<'a, S: StageDefinition> {
 /// Reads back `recorded`, the event of the step that a run in the unit `unit` is
 /// at, and makes the content of that step for the call `c`. `repo_state` is the
 /// latest state that the run recorded, which the step was printed from. The text
-/// is made from it also where `c` brings a newer one (ADR-26). Fails as
-/// `parse_recorded_step` does, and panics as it and `step_content` do.
+/// is made from it also where `c` brings a newer one. With the newer one, the
+/// commands of the run could change under a session that only lost an answer
+/// (ADR-10). Fails as `parse_recorded_step` does, and panics as it and
+/// `step_content` do.
 fn read_current_step<'a, S: StageDefinition>(
     recorded: &'a StepInvoked,
     repo_state: Option<&RepositoryState>,
@@ -634,10 +637,10 @@ async fn begin_run(
     Ok(RunId::started_by(&recorded).expect("the event starts a run"))
 }
 
-/// Returns the event that records `first`, whose commands are `next_commands`,
-/// as the step of the run `run` of `T`, with the frame and with what the step
-/// changes about the unit `unit`. The other parameters are as `context_of` takes
-/// them.
+/// Returns the event of `first`, the first step of the run `run` of the stage
+/// `T`. `next_commands` are the commands of that step. The event says that the
+/// text has the frame, and holds what the step changes about the unit `unit`.
+/// The other parameters are as `context_of` takes them.
 fn build_first_step<T: StageDefinition>(
     c: &StageCall,
     repo_state: Option<&RepositoryState>,
@@ -871,7 +874,9 @@ fn find_run<S: StageDefinition>(
 }
 
 /// Returns the repository state for the step that the call `c` leads to in the run
-/// `r`: what the call read, or else the latest that the run recorded.
+/// `r`: what the call read, or else the latest that the run recorded. What the
+/// call read takes the place of the recorded state as a whole. No property is
+/// lost by that, because each read is of all the properties that the stage names.
 fn select_repo_state<'a>(c: &'a StageCall, r: &'a Run) -> Option<&'a RepositoryState> {
     c.repo_state.as_ref().or(r.repo_state.as_ref())
 }
@@ -931,6 +936,8 @@ fn build_transition<S: StageDefinition>(
     let cx = context_of::<S>(c, repo_state, &a.state, Some(unit), None);
     let content = step_content(a.accepted_call.step, &cx);
     let update = S::derive_work_unit_update(a.accepted_call.step, unit, &cx);
+    // The event keeps only what this call read. Where `repo_state` is the state
+    // of an earlier step, the event of that step holds it already.
     let event = build_step_invoked::<S>(
         run,
         a.accepted_call.step,
