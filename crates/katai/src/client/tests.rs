@@ -803,8 +803,11 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
 }
 
 /// Returns the request of a `start` of the test stage from the checkout at `c`,
-/// in the unit `number`. Every setting that is asked at `setup` is there.
+/// in the unit `number`. It has every setting that the stage `setup` would ask
+/// the owner for, so the start does not lead there.
 fn start_request(c: &Path, number: Option<u32>) -> StepRequest {
+    // The request has no field for the session, and its folders are set below, so
+    // the names `feed` and `s1` do not reach it.
     let start = a_start("feed", "s1", number, WORK_ITEM_A_OPTIONS);
     StepRequest {
         stage: TestStage::NAME.to_owned(),
@@ -847,9 +850,9 @@ fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
     assert!(text.contains(title), "{text}");
     let before = recorded_files(f.data_folder());
 
-    // Without its settings the start leads to the plain `setup`, whose first step
-    // is the one that the default branch names. The list of its steps lacks
-    // `unlisted`, which is a defect.
+    // Without its settings the start leads to the stage `setup` of the tests,
+    // `PlainStage`, whose first step is the one that the default branch names.
+    // The list of its steps lacks `unlisted`, which is a defect.
     let defective = StepRequest {
         repo_state: Some(build_repository_state("unlisted")),
         settings: Vec::new(),
@@ -881,7 +884,6 @@ fn a_wrong_request_for_a_step_writes_nothing() {
 
     // Each row is a request with one mistake, the session that sends it, and a
     // word that the reason names.
-    let gone = c.join("gone");
     let wrong_setting = ScopedSettingAssignment {
         scope: SettingScope::Repository,
         setting: "merge_style".to_owned(),
@@ -911,29 +913,29 @@ fn a_wrong_request_for_a_step_writes_nothing() {
         (
             "a main checkout that is gone",
             StepRequest {
-                main_checkout: gone.clone(),
+                main_checkout: c.join("gone-main"),
                 ..right()
             },
             Some(&caller),
-            "gone",
+            "gone-main",
         ),
         (
             "a working folder that is gone",
             StepRequest {
-                working_folder: gone.clone(),
+                working_folder: c.join("gone-folder"),
                 ..right()
             },
             Some(&caller),
-            "gone",
+            "gone-folder",
         ),
         (
             "a checkout that is gone",
             StepRequest {
-                checkout: gone,
+                checkout: c.join("gone-checkout"),
                 ..right()
             },
             Some(&caller),
-            "gone",
+            "gone-checkout",
         ),
     ];
     for (name, r, caller, word) in rows {
@@ -1055,8 +1057,8 @@ pub(crate) async fn make_unit_at_step(
     // a session of its own.
     let session = format!("s{}", u.number);
     // The test stage refuses a start without a work item, so the start has one,
-    // `a`. It names no unit, because it makes one. The work items of a unit are
-    // those of its latest step, which the append below records.
+    // `a`. A start without the number of a unit makes a new unit. The work items
+    // of a unit are those of its latest step, which the append below records.
     let start = StageCall {
         main_checkout: c.clone(),
         at,
@@ -1277,6 +1279,8 @@ proptest! {
                     .map(|(slug, b)| (slug.to_string(), b.to_text()))
                     .collect();
                 prop_assert_eq!(given, expected);
+                // The server takes the time from the id of the unit's first event,
+                // which holds it to the millisecond.
                 let to_the_millisecond =
                     Timestamp::from_millisecond(at.as_millisecond()).unwrap();
                 prop_assert_eq!(answer.started_at, to_the_millisecond);
