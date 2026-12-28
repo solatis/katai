@@ -29,6 +29,9 @@ pub enum PullRequestState {
     Merged,
 }
 
+/// The words in which a session writes the state in its answer, as
+/// `pull_request_lookup.rs` reads it. GitHub's own words are in capitals, and
+/// `Deserialize` above reads those.
 impl WordEnum for PullRequestState {
     const ALL: &'static [Self] = &[Self::Open, Self::Closed, Self::Merged];
 
@@ -56,6 +59,9 @@ pub enum ChecksState {
     Failed,
 }
 
+/// The words in which a session writes the checks in its answer. The word `none`
+/// stands there between the state and the base branch, as `open,none,main`. As
+/// the whole answer, `none` says that the branch has no pull request.
 impl WordEnum for ChecksState {
     const ALL: &'static [Self] = &[Self::None, Self::Pending, Self::Passed, Self::Failed];
 
@@ -78,8 +84,8 @@ pub struct PullRequest {
     pub base_branch: BranchName,
 }
 
-/// Why katai could not read a pull request. The text of each case is one line
-/// for a person.
+/// Why katai could not read a pull request, or, for `ChecksNotOnHost`, its
+/// checks alone. The text of each case is one line for a person.
 #[derive(Debug)]
 pub enum PullRequestReadError {
     /// The checkout has no remote `origin`, or its URL leads to no code host or
@@ -114,9 +120,10 @@ pub enum PullRequestReadError {
         output: String,
         source: serde_json::Error,
     },
-    /// The host shows no check of the open pull request, although the
-    /// repository has a service that checks it. The check has not started yet or
-    /// runs elsewhere, so the session has to look it up. `resolve_pull_request`
+    /// The host shows no check of the open pull request, although the setting
+    /// `ci_provider` is `github` or `skill` and so names a service that checks
+    /// it. With `github` the check has not started yet, and with `skill` it can
+    /// also run elsewhere, so the session has to look it up. `resolve_pull_request`
     /// in `pull_request_lookup.rs` gives this error, and no read here does.
     ChecksNotOnHost,
 }
