@@ -393,6 +393,17 @@ impl MainCheckoutPath {
     pub fn as_path(&self) -> &Path {
         Path::new(&self.0)
     }
+
+    /// Returns the name of the checkout's folder, such as `feed`, or `root`
+    /// for `/` and `C:/`, which have no last component. The repository's folder
+    /// in the data folder has another name, that of `repository_folder_name`.
+    pub fn checkout_name(&self) -> &str {
+        self.0
+            .rsplit('/')
+            .next()
+            .filter(|n| !n.is_empty())
+            .unwrap_or(ROOT_NAME)
+    }
 }
 
 /// Returns the path of the settings file of the repository with the main
@@ -405,16 +416,11 @@ pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
     c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
 }
 
-/// Names a repository's folder by the checkout's folder name and the first
-/// six hex characters of the SHA-256 of its resolved path, as `feed-887c83`
-/// for `/Users/a/feed`.
+/// Names a repository's folder by the name of its main checkout and the first
+/// six hex characters of the SHA-256 of the checkout's resolved path, as
+/// `feed-887c83` for `/Users/a/feed`.
 pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
-    // `/` and `C:/` have no last component.
-    let name =
-        c.0.rsplit('/')
-            .next()
-            .filter(|n| !n.is_empty())
-            .unwrap_or(ROOT_NAME);
+    let name = c.checkout_name();
     let d = Sha256::digest(c.0.as_bytes());
     // The first three bytes give six hex characters. The owner can type them
     // into a search, and two repositories share them with a chance of one in

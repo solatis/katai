@@ -22,7 +22,7 @@ Change a form only where it stands outside quotes. Text in quotes is a value
 that katai filled in, so `--selection '<first|second>'` stays as it is.
 
 The checkout is `{{ checkout }}`. The repository is
-`{{ repository_full_name }}`.
+`{{ repository_display_name }}`.
 
 ## The owner
 

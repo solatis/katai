@@ -88,8 +88,9 @@ pub struct StageCall<S: StageDefinition> {
     /// The frame, which is the introduction to a run above its first step,
     /// names it, and a run that this call begins keeps it.
     pub checkout: ResolvedPath,
-    /// The repository as GitHub names it, for the frame.
-    pub repository_full_name: String,
+    /// The name of the repository for the frame, from
+    /// `Checkout::repository_display_name`.
+    pub repository_display_name: String,
     pub at: Timestamp,
 }
 
@@ -360,7 +361,7 @@ fn origin_of<S: StageDefinition>(c: &StageCall<S>) -> EventOrigin {
 fn frame_values<S: StageDefinition>(c: &StageCall<S>) -> FrameValues<'_> {
     FrameValues {
         checkout: c.checkout.as_str(),
-        repository_full_name: &c.repository_full_name,
+        repository_display_name: &c.repository_display_name,
     }
 }
 

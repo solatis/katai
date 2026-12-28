@@ -1219,7 +1219,7 @@ proptest! {
         prints_work_unit in any::<bool>(),
         // No text of the stages has a word of this form.
         checkout in "/zq[0-9]{6}",
-        repository_full_name in "zq[0-9]{6}/zq[0-9]{6}",
+        repository_display_name in "zq[0-9]{6}/zq[0-9]{6}",
     ) {
         let repo = repo_state(&["a", "b"], None);
         let state = state_at("a", "", "");
@@ -1238,7 +1238,7 @@ proptest! {
         let content = step_content(s, &cx);
         let frame = FrameValues {
             checkout: &checkout,
-            repository_full_name: &repository_full_name,
+            repository_display_name: &repository_display_name,
         };
         let framed = format_step(&content, work_unit_number, Some(&frame));
         let bare = format_step(&content, work_unit_number, None);
@@ -1246,7 +1246,7 @@ proptest! {
         let title = format!("# test: {}\n", content.title);
         let mut parts = vec![
             format!("`{checkout}`"),
-            format!("`{repository_full_name}`"),
+            format!("`{repository_display_name}`"),
         ];
         // The part on the unit names the number twice: in the sentence that says
         // which unit the run works on, and in the option to pass.

@@ -324,11 +324,20 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
             .unwrap()
             .remote_repository
     };
+    let assert_display_name = |expected: &str| {
+        for folder in ["main", "linked"] {
+            let c = read_checkout(&git, &at(folder)).unwrap().unwrap();
+            assert_eq!(c.repository_display_name(), expected, "{folder}");
+        }
+    };
+    assert_display_name("feed");
     // Without its remote `main` has no remote repository, and its linked
-    // worktree reads the same.
+    // worktree reads the same. The name for a session is then that of the main
+    // checkout's folder.
     run_git(&git, &main, &["remote", "remove", "origin"]);
     assert_eq!(remote_repository_of("main"), None);
     assert_eq!(remote_repository_of("linked"), None);
+    assert_display_name("main");
     // git prints the name `origin` for a remote that has a key and no URL.
     run_git(&git, &main, &["config", "remote.origin.prune", "true"]);
     assert_eq!(remote_repository_of("main"), None);

@@ -79,7 +79,7 @@ fn setup_settings_given() -> LayeredSettings {
 
 const CHECKOUT: &str = "/src/a-worktree";
 const FOLDER: &str = "/src/a-folder";
-const FULL_NAME: &str = "octocat/feed";
+const REPOSITORY_DISPLAY_NAME: &str = "octocat/feed";
 
 fn a_time() -> Timestamp {
     "2026-12-08T10:41:07Z".parse().unwrap()
@@ -117,7 +117,7 @@ where
         capabilities: BTreeSet::new(),
         working_folder: resolved_path_of(FOLDER),
         checkout: resolved_path_of(CHECKOUT),
-        repository_full_name: FULL_NAME.to_owned(),
+        repository_display_name: REPOSITORY_DISPLAY_NAME.to_owned(),
         at: a_time(),
     }
 }
@@ -203,7 +203,7 @@ fn printed_step<S: StageDefinition>(
     };
     let frame = FrameValues {
         checkout: CHECKOUT,
-        repository_full_name: FULL_NAME,
+        repository_display_name: REPOSITORY_DISPLAY_NAME,
     };
     format_step(&step_content(s, &cx), Some(number), Some(&frame))
 }

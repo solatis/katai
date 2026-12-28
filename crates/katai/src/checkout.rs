@@ -118,6 +118,19 @@ pub struct Checkout {
     pub remote_repository: Option<RemoteRepository>,
 }
 
+impl Checkout {
+    /// Returns the name of the repository for a session to read: its full name
+    /// on the code host, or the name of the main checkout's folder where it has
+    /// no remote repository.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no command calls a stage yet"))]
+    pub fn repository_display_name(&self) -> &str {
+        self.remote_repository.as_ref().map_or_else(
+            || self.main_checkout.checkout_name(),
+            RemoteRepository::full_name,
+        )
+    }
+}
+
 /// Why katai cannot say which checkout a folder lies in.
 #[derive(Debug)]
 pub enum CheckoutError {
