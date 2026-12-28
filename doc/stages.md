@@ -188,8 +188,9 @@ Where another session held the unit last, a `start` prints a notice below the
 frame. The notice names that session, the time of its last entry in the unit's
 log, its last step there and the folder in which it ran that step. It also says
 that subagents of that session may still be at work, and what to look at before
-a branch of the unit is changed. A `start` that the same session repeats prints
-no notice
+a branch of the unit is changed. A `start` that the same session repeats, and a
+repeated call of the first step, print the frame without the notice, because the
+new session holds the unit by then
 ([0022](adr/0022-a-unit-is-held-by-one-session.md)).
 
 A transition is written as `label -> destination`. The program prints
