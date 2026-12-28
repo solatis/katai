@@ -55,11 +55,18 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   in. A wrong word of a session therefore never replaces a read that works.
 - **A read has also failed where the pull request may be in a repository that
   katai did not look in**, as where `origin` is a fork and the pull request is
-  usually opened on the repository that it was forked from. This adds to the rule on failed reads
-  in record
+  usually opened on the repository that it was forked from. This adds to the rule
+  on failed reads in record
   [0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md).
   Where the session gave the state, katai keeps the reason of its own failed
   read beside it.
+- **katai finds a pull request by its branch.** Of several, the open one counts,
+  and without an open one the newest, because an older pull request can be
+  opened again after a newer one was closed.
+- **A pull request from a fork never counts**, because anyone can open one from a
+  branch of the same name, and its state would pass for that of the unit. Where
+  the branch has pull requests from the time of the unit and each is from a fork,
+  katai asks the session.
 - **A pull request that was opened before its unit began does not count**,
   whoever reads it (owner, 2026-12-28: "Ignore older pull requests"). A branch
   name can have been used before, and the merged pull request of that time would
@@ -179,14 +186,12 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   session is asked for the checks at each step that reads the pull request.
 - Where the host shows some checks, katai takes them for all. A failed check of
   a service that reports nothing to the host then goes unnoticed.
-- Work that had a pull request before its unit began needs a new one.
-- katai finds a pull request by its branch. Of several, the open one counts, and
-  without an open one the newest, because an older pull request can be opened
-  again after a newer one was closed.
-- A pull request from a fork never counts, because anyone can open one from a
-  branch of the same name, and its state would pass for that of the unit. Where the
-  branch has pull requests from the time of the unit and each is from a fork,
-  katai asks the session.
+- Work that had a pull request before its unit began needs a new one. Where the
+  old one is still open, the owner has to close it first, because GitHub allows
+  one open pull request per branch and target. katai says that there is none and
+  does not name the old one.
+- Where the clock of the owner's machine runs ahead of GitHub's, katai does not
+  see a pull request that is opened in the first moments of a unit.
 - An owner whose `origin` is a fork is asked through the session at each read,
   and so is one who pushes to a fork. Once an owner works like this, katai should
   also read the repository that the fork was made from.
