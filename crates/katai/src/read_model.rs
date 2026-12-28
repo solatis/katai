@@ -139,7 +139,9 @@ pub struct LastHolderStep {
     pub working_folder: Option<ResolvedPath>,
 }
 
-/// The session that held a unit last, with what the log says of it there.
+/// The session that held a unit last, with what the log says of it from the time
+/// when it took the unit from another session. What it did there before that
+/// other session is left out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LastHolder {
     pub session: AgentSessionKey,
@@ -149,7 +151,7 @@ pub struct LastHolder {
     /// The time of the last event that it caused in the unit, or else of the
     /// event that gave it the unit.
     pub last_event_at: Timestamp,
-    /// The step that it invoked last in the unit, or `None` where it invoked
+    /// The step that it invoked last in that time, or `None` where it invoked
     /// none.
     pub last_step: Option<LastHolderStep>,
 }
