@@ -15,9 +15,9 @@ use std::process::{Command, ExitStatus, Stdio};
 #[cfg(test)]
 mod tests;
 
-/// Why a program gave no result.
+/// Why the execution of a program gave no result.
 #[derive(Debug)]
-pub enum ProgramError {
+pub enum ProgramExecutionError {
     /// None of `folders` holds the program.
     NotFound {
         name: &'static str,
@@ -82,7 +82,7 @@ fn find_reason(stderr: &str) -> Option<&str> {
         .or_else(|| stderr.lines().find(|l| !l.trim().is_empty()))
 }
 
-impl fmt::Display for ProgramError {
+impl fmt::Display for ProgramExecutionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotFound { name, folders } => {
@@ -130,7 +130,7 @@ impl fmt::Display for ProgramError {
     }
 }
 
-impl Error for ProgramError {
+impl Error for ProgramExecutionError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::NotStarted { source, .. } | Self::ExitStatusUnreadable { source, .. } => {
@@ -211,7 +211,7 @@ fn is_executable_file(p: &Path) -> bool {
 
 /// Finds the program `name` in the first of `folders` that holds it as an
 /// executable file. Fails with `NotFound`, which lists `folders`.
-fn find_program(name: &'static str, folders: &[PathBuf]) -> Result<PathBuf, ProgramError> {
+fn find_program(name: &'static str, folders: &[PathBuf]) -> Result<PathBuf, ProgramExecutionError> {
     // A program's file ends with `.exe` on Windows and has no ending
     // elsewhere.
     let file_name = format!("{name}{EXE_SUFFIX}");
@@ -219,7 +219,7 @@ fn find_program(name: &'static str, folders: &[PathBuf]) -> Result<PathBuf, Prog
         .iter()
         .map(|p| p.join(&file_name))
         .find(|p| is_executable_file(p))
-        .ok_or_else(|| ProgramError::NotFound {
+        .ok_or_else(|| ProgramExecutionError::NotFound {
             name,
             folders: folders.to_vec(),
         })
@@ -246,7 +246,7 @@ pub struct Invocation<'a> {
 ///
 /// Panics where the system returns an error for a read of the output,
 /// because `wait_with_output` of the standard library does (ADR-2).
-pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
+pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramExecutionError> {
     let program = i.program.to_path_buf();
     let folder = i.folder.to_path_buf();
     let arguments: Vec<OsString> = i.arguments.iter().map(OsString::from).collect();
@@ -268,7 +268,7 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
     let child = match command.spawn() {
         Ok(child) => child,
         Err(source) => {
-            return Err(ProgramError::NotStarted {
+            return Err(ProgramExecutionError::NotStarted {
                 program,
                 folder,
                 source,
@@ -279,14 +279,14 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramError> {
     // katai reads only the other would wait forever.
     match child.wait_with_output() {
         Ok(output) if output.status.success() => Ok(output.stdout),
-        Ok(output) => Err(ProgramError::UnsuccessfulExit {
+        Ok(output) => Err(ProgramExecutionError::UnsuccessfulExit {
             program,
             arguments,
             folder,
             status: output.status,
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         }),
-        Err(source) => Err(ProgramError::ExitStatusUnreadable {
+        Err(source) => Err(ProgramExecutionError::ExitStatusUnreadable {
             program,
             arguments,
             folder,
@@ -328,7 +328,7 @@ pub struct Git {
 impl Git {
     /// Finds `git` on the search path or in the usual folders of the system.
     /// Fails with `NotFound`, which lists the folders searched.
-    pub fn find() -> Result<Git, ProgramError> {
+    pub fn find() -> Result<Git, ProgramExecutionError> {
         let folders = program_folders(env::var_os("PATH").as_deref());
         find_program("git", &folders).map(|program| Git { program })
     }
@@ -336,7 +336,7 @@ impl Git {
     /// Runs git in `folder` and returns the bytes that it printed, as
     /// `run_program` does. git's messages are in English, and git answers
     /// for `folder` also where the environment names another repository.
-    pub fn run(&self, folder: &Path, arguments: &[&str]) -> Result<Vec<u8>, ProgramError> {
+    pub fn run(&self, folder: &Path, arguments: &[&str]) -> Result<Vec<u8>, ProgramExecutionError> {
         run_program(&Invocation {
             program: &self.program,
             arguments,

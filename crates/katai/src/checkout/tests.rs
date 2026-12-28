@@ -421,7 +421,9 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         let got = read_checkout(&git, &at(folder));
         let is_git_error = matches!(
             got,
-            Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { .. }))
+            Err(CheckoutError::Git(
+                ProgramExecutionError::UnsuccessfulExit { .. }
+            ))
         );
         assert!(is_git_error, "{name}: got {got:?}");
     }

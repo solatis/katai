@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use url::{Position, Url};
 
 use crate::files::{FileError, MainCheckoutPath, ResolvedPath, resolve_folder};
-use crate::programs::{Git, ProgramError, escape_control_characters};
+use crate::programs::{Git, ProgramExecutionError, escape_control_characters};
 use crate::url_host::{UrlHost, parse_url_host};
 
 #[cfg(test)]
@@ -142,7 +142,7 @@ impl Checkout {
 /// Why katai cannot say which checkout a folder lies in.
 #[derive(Debug)]
 pub enum CheckoutError {
-    Git(ProgramError),
+    Git(ProgramExecutionError),
     File(FileError),
     /// The repository has no main checkout, as a bare clone, or git does not
     /// know it, as for a git folder that was split off to another name than
@@ -269,12 +269,12 @@ fn parse_location(
         // git exits with 128 for the two cases below and for every other
         // fault, so only the message tells them apart. `Git` keeps the
         // message in English.
-        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { stderr, .. }))
+        Err(CheckoutError::Git(ProgramExecutionError::UnsuccessfulExit { stderr, .. }))
             if stderr.lines().any(|l| l.starts_with(NOT_A_REPOSITORY)) =>
         {
             return Ok(None);
         }
-        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { stderr, .. }))
+        Err(CheckoutError::Git(ProgramExecutionError::UnsuccessfulExit { stderr, .. }))
             if stderr.lines().any(|l| l.starts_with(NOT_IN_A_WORK_TREE)) =>
         {
             return Ok(Some(Location::GitFolder));
@@ -362,7 +362,7 @@ fn read_remote_repository(
         // The URL is not UTF-8. The error holds the whole URL, which can have a
         // password in it, so we drop the error.
         Err(CheckoutError::UnexpectedOutput { .. }) => Ok(None),
-        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { status, .. }))
+        Err(CheckoutError::Git(ProgramExecutionError::UnsuccessfulExit { status, .. }))
             if status.code() == Some(NO_SUCH_REMOTE) =>
         {
             Ok(None)
@@ -395,7 +395,7 @@ pub fn read_default_branch(git: &Git, folder: &Path) -> Result<Option<String>, C
             .strip_prefix(ORIGIN_BRANCH_PREFIX)
             .map(|branch| Some(branch.to_owned()))
             .ok_or_else(|| unexpected_output(folder, &arguments, &reference)),
-        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { status, .. }))
+        Err(CheckoutError::Git(ProgramExecutionError::UnsuccessfulExit { status, .. }))
             if status.code() == Some(NO_SYMBOLIC_REF) =>
         {
             Ok(None)

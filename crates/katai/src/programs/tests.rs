@@ -137,7 +137,7 @@ proptest! {
         let of_the_path = &folders[..folders.len() - USUAL_FOLDERS.len()];
         match (find_program(PROGRAM, of_the_path), first) {
             (Ok(found), Some(i)) => prop_assert_eq!(found, program_file(&paths[i])),
-            (Err(ProgramError::NotFound { name, folders: searched }), None) => {
+            (Err(ProgramExecutionError::NotFound { name, folders: searched }), None) => {
                 prop_assert_eq!(name, PROGRAM);
                 prop_assert_eq!(searched, of_the_path);
             }
@@ -341,7 +341,7 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
             }
             (Ok(got), ExpectedRun::PrintsBytes(count)) => assert_eq!(got.len(), count, "{name}"),
             (
-                Err(ref e @ ProgramError::UnsuccessfulExit { status, .. }),
+                Err(ref e @ ProgramExecutionError::UnsuccessfulExit { status, .. }),
                 ExpectedRun::Exits(code, reason),
             ) => {
                 assert_eq!(status.code(), Some(code), "{name}");
@@ -355,7 +355,7 @@ fn a_run_returns_the_output_or_its_reason_and_changes_the_variables_it_names() {
                 );
                 assert_eq!(text.lines().count(), 1, "{name}: got {text:?}");
             }
-            (Err(ProgramError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {}
+            (Err(ProgramExecutionError::NotStarted { .. }), ExpectedRun::DoesNotStart) => {}
             (got, _) => panic!("{name}: got {got:?}"),
         }
     }
