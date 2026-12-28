@@ -10,7 +10,7 @@
 //! that asks for a setting that is missing, and `Inspect`, a step that is not
 //! built. A transition to the next stage leads to the shared step `handover`,
 //! which has one more text for a session with the capability `Handover`. The
-//! stage also refuses a run for a unit that has no work item. Where the unit
+//! stage also refuses a run whose `start` gives no work item. Where the unit
 //! waits for no stage, `Report` is the last step and gives the unit every
 //! status of finished work.
 //! Except for `Handover`, its steps stand for no step of a real stage. Each
@@ -158,19 +158,53 @@ impl WordEnum for Choice {
 
 impl CommaFree for Choice {}
 
-/// What the test stage read for a call: the work items in landing order,
-/// which is the order in which a run works on them, and the owner's selection
-/// of work items, in the owner's words, where the owner gave one.
-pub struct RepoState {
-    pub work_items: Vec<Slug>,
-    pub selection: Option<String>,
+/// Returns the work item `slug` without a ticket and without a status.
+fn new_work_item(slug: Slug) -> WorkItem {
+    WorkItem {
+        slug,
+        ticket: None,
+        status: None,
+    }
 }
 
+/// The slugs of the work items of a run in landing order, which is the order in
+/// which the run works on them. The option `work-items` carries them as `a,b,c`.
+/// Each slug is there once. Only `parse` builds one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkItemSlugs(Vec<Slug>);
+
+impl WorkItemSlugs {
+    /// Returns the slugs in landing order.
+    pub fn as_slice(&self) -> &[Slug] {
+        &self.0
+    }
+}
+
+impl TextSerializable for WorkItemSlugs {
+    /// Refuses a text with a part that is no slug, and a list that `WorkItems`
+    /// refuses, which is one that names a slug twice.
+    fn parse(text: &str) -> Option<Self> {
+        let slugs: Vec<Slug> = text.split(',').map(Slug::parse).collect::<Option<_>>()?;
+        let work_items: Vec<WorkItem> = slugs.iter().cloned().map(new_work_item).collect();
+        WorkItems::try_from(work_items).ok()?;
+        Some(Self(slugs))
+    }
+
+    fn to_text(&self) -> String {
+        let slugs: Vec<&str> = self.0.iter().map(Slug::as_str).collect();
+        slugs.join(",")
+    }
+}
+
+/// The work items that the session gave at `start`. A run without it is refused.
+pub const WORK_ITEMS: StateKey<WorkItemSlugs> = StateKey::for_run("work-items");
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
 // Holds the work item that the owner asked the run to start at. No step
 // reads it. The transition back to `start` requires it, so its command always
-// differs from a call of `start` without options, which `start` also takes.
+// differs from a call of `start` without it, which `start` also takes.
 pub const START_AT: StateKey<Slug> = StateKey::for_run("start-at");
+// Holds the owner's selection of work items, in the owner's words, where the
+// owner gave one.
 pub const SELECTION: StateKey<String> = StateKey::for_run("selection");
 // A call reports the choice of its work item for one step, and
 // `derive_state` keeps it in `choices` under that work item, which the later
@@ -183,6 +217,7 @@ pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-show
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
 const STATE_KEYS: &[&UntypedKey<StateScope>] = &[
+    WORK_ITEMS.untyped_key(),
     WORK_ITEM.untyped_key(),
     START_AT.untyped_key(),
     SELECTION.untyped_key(),
@@ -266,6 +301,12 @@ pub enum TestStep {
 // the temporary that `untyped_key()` returns.
 
 const START_PARAMS: &[Parameter] = &[
+    // The option is optional, so that a call without it reaches the stage's
+    // refusal of a run without a work item.
+    Parameter {
+        key: WORK_ITEMS.untyped_key(),
+        need: Need::Optional,
+    },
     Parameter {
         key: START_AT.untyped_key(),
         need: Need::Optional,
@@ -340,6 +381,12 @@ const CHOICE_OPTIONS: &[OptionDeclaration] = &[
 ];
 
 const START_AT_OPTIONS: &[OptionDeclaration] = &[
+    // A `start` drops what the run recorded, so the command carries the work
+    // items over to the new run.
+    OptionDeclaration {
+        key: WORK_ITEMS.untyped_key(),
+        filled_by: FilledBy::Transition,
+    },
     OptionDeclaration {
         key: START_AT.untyped_key(),
         filled_by: FilledBy::Agent(Need::Required),
@@ -367,16 +414,24 @@ fn work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
-/// Returns the first work item that the stage read from the repository as
-/// the values of a transition, or `None` where it read none.
+/// Returns the work items of the run in landing order, or none where its `start`
+/// gave none.
+fn work_items_of_run<'a>(cx: &'a Context<TestStage>) -> &'a [Slug] {
+    cx.state
+        .get(&WORK_ITEMS)
+        .map_or(&[], WorkItemSlugs::as_slice)
+}
+
+/// Returns the first work item of the run as the values of a transition, or
+/// `None` where the run has none.
 fn first_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
-    cx.repo_state.work_items.first().map(work_item_state)
+    work_items_of_run(cx).first().map(work_item_state)
 }
 
 /// Returns the work item after `current` in landing order, or `None` where
 /// `current` is the last.
 fn work_item_after<'a>(cx: &'a Context<TestStage>, current: &Slug) -> Option<&'a Slug> {
-    let work_items = &cx.repo_state.work_items;
+    let work_items = work_items_of_run(cx);
     let at = work_items.iter().position(|i| i == current)?;
     work_items.get(at + 1)
 }
@@ -413,19 +468,21 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
         .then(|| state_after_approval(current, current))
 }
 
-/// Returns the owner's selection of work items as the values of the
-/// transition that picks the work item to start at, which are empty where
-/// the owner gave none. Returns `None` where fewer than two work items
-/// exist, because the run then has no other work item to start at.
+/// Returns the values of the transition that picks the work item to start at:
+/// the work items of the run, and the owner's selection where the run has one.
+/// Returns `None` where the run has fewer than two work items, because it then
+/// has no other one to start at.
 fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
-    if cx.repo_state.work_items.len() < 2 {
+    let work_items = cx.state.get(&WORK_ITEMS)?;
+    if work_items.as_slice().len() < 2 {
         return None;
     }
     let mut state = RunState::default();
+    state.insert(&WORK_ITEMS, work_items.clone());
     // No step of the test stage reads the selection. The transition passes
     // it so that a command has an option that its transition may have no
     // value for.
-    if let Some(words) = &cx.repo_state.selection {
+    if let Some(words) = cx.state.get(&SELECTION) {
         state.insert(&SELECTION, words.clone());
     }
     Some(state)
@@ -557,10 +614,12 @@ fn list_definition() -> StepDefinition<TestStage> {
     unguarded_definition(
         "list",
         "The work items of this run",
-        &[],
+        // A call of `list` with the options of the `start` that led here prints
+        // the step again, so it takes the same options.
+        START_PARAMS,
         |cx| {
             vec![render_text(&ListTemplate {
-                work_items: &cx.repo_state.work_items,
+                work_items: work_items_of_run(cx),
             })]
         },
         NO_SHARED_RULES,
@@ -629,52 +688,53 @@ fn reply_definition() -> StepDefinition<TestStage> {
     )
 }
 
-/// Returns the refusal of a run for a unit that has no work item for the
-/// stage, which leaves the stage nothing to work on. Below the reason, its
-/// text names the stage that the unit waits for, where it waits for one.
+/// Returns the refusal of a run whose `start` gave no work item, which leaves
+/// the stage nothing to work on. Below the reason, its text names the stage that
+/// the unit waits for, where it waits for one.
 fn no_work_item_refusal(cx: &Context<TestStage>) -> Refusal<TestStage> {
     let parts: Vec<String> = std::iter::once(render_text(&NoWorkItemTemplate))
         .chain(format_current_stage(cx))
         .collect();
     Refusal {
         text: parts.join("\n\n"),
-        // The commands of `List` start work on a work item, and the unit has
+        // The commands of `List` start work on a work item, and the run has
         // none, so no command of the stage would help the session.
         next_commands: Vec::new(),
     }
 }
 
-/// Returns the work items of the unit `u`, each with the status `status`. Where
-/// `u` has none yet, they are those that the stage read from the repository.
+/// Returns the work items of the unit `u`, each with the status that
+/// `new_status` gives for its earlier one. Where `u` has none yet, they are
+/// those of the run.
 fn work_items_with_status(
     u: &WorkUnit,
-    repo_state: &RepoState,
-    status: WorkItemStatus,
+    cx: &Context<TestStage>,
+    new_status: fn(Option<WorkItemStatus>) -> WorkItemStatus,
 ) -> WorkItems {
     let mut work_items = u.summary().work_items;
     if work_items.is_empty() {
-        work_items = repo_state
-            .work_items
-            .iter()
-            .map(|i| WorkItem {
-                slug: i.clone(),
-                ticket: None,
-                status: None,
-            })
-            .collect();
+        let of_run = work_items_of_run(cx).iter().cloned();
+        work_items = of_run.map(new_work_item).collect();
     }
     for w in &mut work_items {
-        w.status = Some(status);
+        w.status = Some(new_status(w.status));
     }
-    // The caller that records a step of this stage gives each slug of
-    // `repo_state` once.
-    WorkItems::try_from(work_items)
-        .expect("neither the unit nor the repository state lists a slug twice")
+    WorkItems::try_from(work_items).expect("neither the unit nor the run lists a slug twice")
+}
+
+/// Returns the status of a work item after `Report` in a unit that waits for a
+/// stage: `Approved`, or the earlier status where a later stage gave it, because
+/// that one is not taken back.
+fn approve_unless_further(earlier: Option<WorkItemStatus>) -> WorkItemStatus {
+    match earlier {
+        Some(s @ (WorkItemStatus::Reviewed | WorkItemStatus::Merged)) => s,
+        None | Some(WorkItemStatus::Draft | WorkItemStatus::Approved) => WorkItemStatus::Approved,
+    }
 }
 
 impl StageDefinition for TestStage {
     type Step = TestStep;
-    type RepoState = RepoState;
+    type RepoState = ();
     type SetupStage = PlainStage<true>;
 
     const NAME: &'static str = "test";
@@ -802,7 +862,7 @@ impl StageDefinition for TestStage {
     }
 
     fn initial_step(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
-        if cx.repo_state.work_items.is_empty() {
+        if work_items_of_run(cx).is_empty() {
             Err(no_work_item_refusal(cx))
         } else {
             Ok(TestStep::List)
@@ -812,7 +872,7 @@ impl StageDefinition for TestStage {
     /// Keeps the call's choice under the call's work item for a call of a
     /// step, and records `Preview` or `Show` as the step shown last for the
     /// work item. A call of `start` gets nothing derived.
-    fn derive_state(t: CallTarget<Self>, _repo_state: &RepoState, mut state: RunState) -> RunState {
+    fn derive_state(t: CallTarget<Self>, _repo_state: &(), mut state: RunState) -> RunState {
         match t {
             // A real stage derives the values per work item again from the
             // unit's files here. The test stage reads no files, so it has
@@ -849,11 +909,10 @@ impl StageDefinition for TestStage {
     /// Gives the unit statuses at `Report`. A unit that waits for no stage gets
     /// every status of finished work, so that a run of the test stage alone
     /// reaches a finished unit. No step of a real stage earns all of them. A
-    /// unit that waits for a stage gets a planned brief and approved work items,
-    /// as the last step of a real stage earns a status before it hands the unit
-    /// over.
+    /// unit that waits for a stage gets a planned brief, and each work item that
+    /// a later stage has not taken further gets approved, as the last step of a
+    /// real stage earns a status before it hands the unit over.
     fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context<Self>) -> WorkUnitUpdate {
-        let work_items = |status| Some(work_items_with_status(u, cx.repo_state, status));
         match s {
             // The guard sees the unit as it was before this call, so it asks
             // whether the unit waited for a stage then.
@@ -862,13 +921,13 @@ impl StageDefinition for TestStage {
                 // waits for the build after `Report` and not for the plan. So
                 // `handover` shows whether it names the stage of the unit as
                 // `Report` left it.
-                work_items: work_items(WorkItemStatus::Approved),
+                work_items: Some(work_items_with_status(u, cx, approve_unless_further)),
                 brief_status: Some(BriefStatus::Planned),
                 // The end of the build gives the lessons their first status.
                 lessons_status: None,
             },
             TestStep::Report => WorkUnitUpdate {
-                work_items: work_items(WorkItemStatus::Merged),
+                work_items: Some(work_items_with_status(u, cx, |_| WorkItemStatus::Merged)),
                 brief_status: Some(BriefStatus::Planned),
                 lessons_status: Some(LessonsStatus::Recorded),
             },

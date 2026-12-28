@@ -97,7 +97,7 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
     for (name, c, expected) in [
         (
             "a start without a unit",
-            a_start::<SeedStage>("feed", "x", None, ()),
+            a_start::<SeedStage>("feed", "x", None, &[], ()),
             not_built_refusal("intake", Vec::new(), None),
         ),
         (

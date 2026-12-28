@@ -16,7 +16,7 @@ use crate::read_model::tests::{CASES_ON_DISK, a_changed_line, write_log};
 use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
 use crate::slug::drawn_slug;
-use crate::stage_calls::tests::{a_start, append_changed_step, repo_state};
+use crate::stage_calls::tests::{WORK_ITEM_A, a_start, append_changed_step};
 use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
 use crate::status_lines;
 use crate::steps::StageDefinition as _;
@@ -896,7 +896,7 @@ async fn make_drawn_unit(
             // which are the drawn ones after the append below.
             let start = StageCall {
                 main_checkout: c.clone(),
-                ..a_start::<TestStage>("feed", &session, None, repo_state(&["a"]))
+                ..a_start::<TestStage>("feed", &session, None, WORK_ITEM_A, ())
             };
             call_stage(store, start).await.unwrap();
             let work_items: Vec<WorkItem> = work_items.iter().map(|(w, _)| w.clone()).collect();
