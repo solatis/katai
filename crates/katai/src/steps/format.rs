@@ -14,7 +14,7 @@ use super::{
 
 /// The part of the frame on the unit, the numbered container of the work that
 /// a run is for. A run without a unit leaves the part out. It is a template
-/// of its own, because a template holds no condition.
+/// of its own, because a template of katai holds no condition (ADR-27).
 #[derive(Clone, Template)]
 #[template(path = "shared/work-unit-frame.md")]
 pub struct WorkUnitFrameTemplate {
