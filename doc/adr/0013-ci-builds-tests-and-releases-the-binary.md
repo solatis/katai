@@ -134,8 +134,9 @@ update is the package's update and `katai install` again.
 - A package for every Linux distribution's own repository. Rejected for
   now: the release's files serve an owner of any of them.
 - Tests that run a coding agent in CI. Rejected for the reason above.
-- The test against GitHub in CI and by hand only. Rejected by the owner
-  (2026-12-28), who has one command run every test.
+- A plain `cargo test` that leaves the test against GitHub out, with a second
+  command for it in CI and by hand. Rejected by the owner (2026-12-28), who has
+  one command run every test.
 - A stand-in for `gh` in that test. Rejected by the owner (2026-12-28): a
   stand-in does not notice a change of the real `gh` or of GitHub.
 - A pull request of another public project in that test. Rejected by the session
@@ -193,7 +194,8 @@ update is the package's update and `katai install` again.
 - The tap is a second repository.
 - `cargo test` fails without `gh`, a login or a network, and when GitHub does
   not answer. The test that reads pull requests breaks when katai's repository is
-  renamed or when one of its two branch names is used again.
+  renamed, or when somebody opens a new pull request from one of the two old
+  branches whose pull requests it reads.
 - Every pull request has to pass on three systems, so a test of the data
   folder meets what differs between them at once: how a file is renamed
   and locked, and where an account's folders lie
