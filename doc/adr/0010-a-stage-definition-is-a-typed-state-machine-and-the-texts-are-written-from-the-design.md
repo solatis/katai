@@ -288,9 +288,10 @@ names in record
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
   A stage names the properties of the repository that it needs and the steps at
   which they are read again. A `start` always reads them. A step without a read
-  of its own sees the latest state that the run recorded. A repeat prints the
-  step from the state that it was printed from, also where the call brings a
-  newer one.
+  of its own sees the latest state that the run recorded, because its text and
+  its transitions can depend on a pull request that an earlier step read. A
+  repeat prints the step from the state that it was printed from, also where the
+  call brings a newer one.
   What a session reports with an option of a command is
   checked against the type of that option. The run state is one map from
   typed keys to values. `RunState` is the one type of the run's state, of a
