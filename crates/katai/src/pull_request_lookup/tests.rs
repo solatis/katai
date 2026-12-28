@@ -22,8 +22,9 @@ fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
         })
 }
 
-/// Draws whether katai asks the session for checks, and a read that worked and
-/// a setting `ci_provider` for which it does.
+/// Draws an outcome and an input that leads to it. The outcome says whether
+/// katai asks the session for the checks. The input is what a read of katai
+/// found, and the setting `ci_provider`.
 fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, Option<CiProvider>)> {
     let with = |states: Vec<PullRequestState>, checks: Vec<ChecksState>| {
         let words = (prop::sample::select(states), prop::sample::select(checks));
@@ -40,7 +41,8 @@ fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, Option<CiPr
     let any_provider = || prop::option::of(prop::sample::select(CiProvider::ALL));
     prop_oneof![
         3 => (Just(true), open_without_check(), prop::sample::select(services)),
-        // Each case below lacks one thing that the first one has.
+        // Each case below rules out one thing that the first one needs: the
+        // service, the open state, the missing check or the pull request.
         1 => (Just(false), open_without_check(), prop::sample::select(others)),
         1 => (
             Just(false),
@@ -80,7 +82,8 @@ enum Fault {
     OtherChecks,
 }
 
-/// Writes the answer `p` for `work_item` with the fault `f`.
+/// Writes the answer `p` for `work_item` with the fault `f`. The two wrong words
+/// are GitHub's own, which a session could copy from there.
 fn write_invalid_value(work_item: &Slug, p: &PullRequest, f: Fault) -> String {
     let (work_item, state, checks) = (work_item.as_str(), p.state.word(), p.checks.word());
     let base = p.base_branch.to_text();
@@ -102,7 +105,9 @@ proptest! {
             prop::option::of(drawn_pull_request()),
             1..=4,
         ),
+        // Without a `p`, no name is `pull-request`.
         others in prop::collection::vec(("[a-o]{1,8}", "[a-z=, ]{0,8}"), 0..=4),
+        // One for each answer, of which there are at most four.
         places in prop::collection::vec(any::<Index>(), 4),
         // A base branch that starts with a word of the checks would make a value
         // without its checks valid.
@@ -155,11 +160,12 @@ proptest! {
         prop_assert_eq!(extract_pull_request_answers(options), Err(expected));
     }
 
-    // An open pull request without a check stands on the real GitHub only while
-    // somebody keeps one open, so this test makes the read itself.
+    // This test makes up what katai read. The real GitHub has no open pull
+    // request without a check that a test could rely on.
     #[test]
     fn checks_that_the_host_does_not_show_come_from_the_session_and_nothing_else_does(
         (is_asked_for, read, ci_provider) in drawn_read(),
+        // No answer, the answer that there is no pull request, or one with it.
         answer in prop::option::of(prop::option::of(drawn_pull_request())),
     ) {
         let result = resolve_pull_request(Ok(read.clone()), answer.clone(), ci_provider);
@@ -205,8 +211,8 @@ fn find_no_gh() -> Result<Gh, ProgramExecutionError> {
 #[test]
 fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai_beats_its_answer()
 {
-    // 1. At a host without a login, and without `gh`, no work item can be read,
-    //    and each keeps its own error.
+    // 1. No pull request can be read at a host for which `gh` has no login, and
+    //    none on a machine without `gh`. Each work item keeps its own error.
     // 2. An answer of the session counts there, with the error of the read.
     // 3. At GitHub, a read of katai beats a wrong answer, also where it finds
     //    no pull request from the time of the unit.
@@ -290,7 +296,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         state: PullRequestState::Closed,
         ..answer
     };
-    // The pull requests of this branch were opened on 2026-12-26.
+    // This branch has a closed and a newer merged pull request, both opened on
+    // 2026-12-26.
     let after = "2026-12-27T00:00:00Z".parse().unwrap();
     for (since, expected) in [(since, Some(PullRequestState::Merged)), (after, None)] {
         let known = resolve_pull_requests(
@@ -363,6 +370,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     let branches = BTreeMap::from(
         ["parser", "writer"].map(|i| (slug(i), BranchName::parse(&format!("feed-{i}")).unwrap())),
     );
+    // Any time will do. The request has to show it.
     let since = Timestamp::from_second(1_798_000_000).unwrap();
     // Makes a call as the command does, and returns the options of the step or
     // the request that the session reads.
@@ -383,9 +391,11 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
             format_missing_pull_request_state(&call_with(options), &checkout, since, &unreadable)
         })
     };
+    // An option of the step, with a value that the printed command has to quote.
     let own = ("selection", "a 'b' c");
     let parser_answer = ("pull-request", "parser=open,passed,main");
-    // The form is written out, because a session fills it in and `parse` reads it.
+    // The test writes the form out and does not call `format_answer_placeholder`,
+    // so it fails where the order of the values differs from that of `parse`.
     let place_of = |work_item: &str| {
         format!("{work_item}=<open|closed|merged>,<none|pending|passed|failed>,<base-branch>")
     };
@@ -403,6 +413,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     ] {
         assert!(request.contains(part), "{part} is not in {request}");
     }
+    // The text explains the state first, so its words have to come first.
     let place_in_request = |words: &str| request.find(words).expect("the words are listed");
     assert!(
         place_in_request("`open`, `closed`, `merged`")
