@@ -177,7 +177,8 @@ enum Expected {
     clippy::too_many_lines,
     reason = "two tables hold a case per layout, on one set of scratch repositories"
 )]
-fn each_layout_gives_its_checkout_with_its_remote_repository_if_any_or_its_refusal() {
+fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_if_any_or_its_refusal()
+ {
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
@@ -360,6 +361,24 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_if_any_or_its_refus
         fs::write(&settings, text).unwrap();
         assert_eq!(remote_repository_of("main"), None);
     }
+
+    // `main` was made by `git init`, which records no default branch. A clone
+    // records one as the symbolic reference that is set here.
+    let default_branch_of = |folder| read_default_branch(&git, &at(folder));
+    assert_eq!(default_branch_of("main").unwrap(), None);
+    let point_at = |reference| {
+        let arguments = ["symbolic-ref", "refs/remotes/origin/HEAD", reference];
+        run_git(&git, &main, &arguments);
+    };
+    point_at("refs/remotes/origin/release/2.x");
+    for folder in ["main", "linked"] {
+        let got = default_branch_of(folder).unwrap();
+        assert_eq!(got.as_deref(), Some("release/2.x"), "{folder}");
+    }
+    point_at("refs/heads/feed");
+    let got = default_branch_of("main");
+    let is_refused = matches!(got, Err(CheckoutError::UnexpectedOutput { .. }));
+    assert!(is_refused, "got {got:?}");
 
     // git ends with an error in each folder of these rows. The rows above read
     // the submodule, so it goes only after them.

@@ -350,6 +350,37 @@ fn read_remote_repository(
     }
 }
 
+/// The start of the full reference of a branch of the remote `origin`.
+const ORIGIN_BRANCH_PREFIX: &str = "refs/remotes/origin/";
+/// The exit status of `git symbolic-ref --quiet` for a reference that is
+/// missing or names no other reference.
+const NO_SYMBOLIC_REF: i32 = 1;
+
+/// Reads the default branch of the remote `origin`, such as `main`, as the
+/// clone recorded it, or none where the clone recorded none. It asks no
+/// network, so it does not see that the host changed its default branch later.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command reads the state of a repository yet")
+)]
+pub fn read_default_branch(git: &Git, folder: &Path) -> Result<Option<String>, CheckoutError> {
+    let arguments = ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"];
+    match read_git(git, folder, &arguments) {
+        // Someone can point the reference outside the branches of `origin` by
+        // hand. It then names no branch of the remote, so that is an error.
+        Ok(reference) => reference
+            .strip_prefix(ORIGIN_BRANCH_PREFIX)
+            .map(|branch| Some(branch.to_owned()))
+            .ok_or_else(|| unexpected_output(folder, &arguments, &reference)),
+        Err(CheckoutError::Git(ProgramError::UnsuccessfulExit { status, .. }))
+            if status.code() == Some(NO_SYMBOLIC_REF) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// Reads which checkout `folder` lies in, or none where it lies in no
 /// repository. Fails with `NoMainCheckout` where git names no main
 /// checkout, and with `InsideGitFolder` inside `.git`. Inside the git folder
