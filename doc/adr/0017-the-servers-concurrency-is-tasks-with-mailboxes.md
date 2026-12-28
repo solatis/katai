@@ -121,8 +121,11 @@ log's read model (owner, 2026-12-16: "Yes, this design").
   event store does not use them (owner, 2026-12-27).
 - **Each call of a stage runs in a task of its own**, and not in the task of the
   turn queue or in the request. A panic of a call then ends that call alone, and
-  the next one gets its turn. A call whose request is gone still writes all
-  of its events, unless the server stops.
+  the next one gets its turn. The server catches the panic of that task and
+  answers the request with its sentence
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  A call whose request is gone still writes all of its events, unless the
+  server stops.
 - **No task loads a log while the server runs.** An append reaches a unit
   that the server's start loaded or that the unit starter made, and is
   refused for any other.

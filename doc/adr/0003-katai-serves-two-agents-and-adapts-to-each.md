@@ -55,6 +55,11 @@ a template for such a capability says in a sentence what the session does
 where it finds no such tool
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 
+The table says what an agent can do. Until the installer and the plugin report
+what a session has, and katai delivers a reply to Codex, katai gives a session
+of Claude Code the background command and the subagent model, and a session of
+Codex none.
+
 What both agents have, and every stage rests on: a skill that the owner
 types, a shell command whose output the session reads, a skill by its name,
 and a subagent by its name with a fresh context.

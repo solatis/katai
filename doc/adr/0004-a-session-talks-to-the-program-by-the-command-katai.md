@@ -203,12 +203,22 @@ The commands and the server work together as follows:
   owner said: "I consider the server to be more like an API and the other
   commands like status to be clients, and we should have a proper versioned
   API for this" (2026-12-23). An answer is JSON on a route of the API's
-  version. Where a route refuses a request that follows the greeting, the
-  answer has an HTTP error status, and its JSON body holds the reason as one
-  line. The check of the `Host` and the `Origin`, which stands before every
+  version, and the text of a step is a value in it. Where a route refuses a
+  request that follows the greeting, or fails on it, the answer has an HTTP
+  error status. Its JSON body has one key, which says what the value is and so
+  how the command prints it:
+  - `reason` has one line, which the command prints after `katai: `.
+  - `refusal` has the refusal of a step or an error of its call. Both are
+    finished texts, because only the server has their templates (owner,
+    2026-12-28), and the command prints them as they are.
+  - `defect` has the sentence of a defect of katai's own code
+    ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+    which the command prints as it is.
+
+  The check of the `Host` and the `Origin`, which stands before every
   route, refuses in plain text, because it also answers the browser
-  ([0015](0015-whoever-reaches-the-server-is-trusted.md)). The refusal of a step is a template and not one line,
-  and the work item that builds `katai step` settles how it travels.
+  ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
+
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of each request that a command sends after its greeting,
   so no request needs a field of its own for it. A request without both has no session, and
@@ -281,7 +291,10 @@ The commands and the server work together as follows:
   with one line where no whole answer comes in time, and where it cannot read
   the answer. A command whose write to standard output fails, as where the
   reader closed the pipe, has no line of its own: the print panics, and the
-  command exits 101 (owner, 2026-12-26). A call whose answer is lost on
+  command exits 101 (owner, 2026-12-26). A defect in the server ends the call
+  alone. The command prints its sentence on standard error and exits 101 too
+  (owner, 2026-12-28), because a program in Rust ends with that code after a
+  panic. A call whose answer is lost on
   the way back may have done its work
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - A later stage's `start` without `--work-unit` is an error of the call, which
@@ -396,7 +409,12 @@ The commands and the server work together as follows:
 - An answer that is finished text, which the command prints as it is. The
   agent that planned this recommended it, because the server makes the text
   of a step. Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
-  a newer server cannot show an older command anything new.
+  a newer server cannot show an older command anything new. The rejection holds
+  for every route but that of a step. There the text is a value in the data,
+  because only the server has the templates.
+- A refusal of a step as data, which the command turns into a text. Rejected by
+  the session that planned `katai step`: the command would need the templates
+  and the step engine.
 - A `katai status` of four lines, where only the tests show that the session
   arrives. Rejected by the owner (2026-12-23), who picked the line with the
   session.
@@ -472,8 +490,13 @@ The commands and the server work together as follows:
 - The step engine, the part of the server that answers `katai step`, makes the
   text of a step
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
-  so that text is a value in the data of the answer. The work item that builds `katai step`
-  settles its form.
+  so that text is a value in the data of the answer. The text of a refusal is
+  one too, so the command cannot tell why a call was refused.
+- katai parses the options of a step itself, because each step has other
+  options and only its stage knows them. So `--home` and `--config` stand
+  before the first option of the step, and katai refuses them after it.
+- A script that reads the exit code 101 cannot tell a defect in the server from
+  a panic of the command.
 - In Codex the command runs inside the sandbox, so it needs the sandbox's
   network access to reach the server and the code host. An owner who turns that
   off gets no katai in Codex, as in the first katai. Network access alone does

@@ -239,6 +239,10 @@ that repository's instruction file.
     value, `RoundTripFailed` in `crates/katai/src/settings.rs`, although
     only a mistake in the code that wrote the text brings it about.
     `crates/katai/src/README.md` keeps that branch and gives the reason.
+  - The error answer of the server, `ErrorResponse` in
+    `crates/katai/src/server.rs`, has a case for the sentence of a defect. The
+    session has to read that sentence, and it runs in another process than the
+    panic.
 
   Alternatives and costs:
   [0010](doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md).

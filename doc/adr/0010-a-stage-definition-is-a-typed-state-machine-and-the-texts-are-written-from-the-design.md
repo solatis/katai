@@ -48,9 +48,10 @@ names in record
   The step engine panics with the
   sentence of a defect (owner, 2026-12-21). The call then ends as a crash
   of katai: the session reads the sentence on standard error, and the exit
-  code is not the 2 of a refused call. A defect is a bug of katai, so a
-  crash is the right end, and no session tries to recover from it (owner,
-  2026-12-22).
+  code is 101 and not the 2 of a refused call
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)). A
+  defect is a bug of katai, so a crash is the right end, and no session tries
+  to recover from it (owner, 2026-12-22).
 - **A defect ends in a panic in all of katai's code, and not in the step
   engine alone** (owner, 2026-12-26: "panic is the way to go for code
   defects"). A defect is a state that only a mistake in katai's own code
@@ -64,11 +65,15 @@ names in record
   the network, the system or another program can bring about is no defect.
   It is an error value, and a command that it ends prints it as its reason
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  The server and the session are two processes, so a panic in the server does
+  not reach the session by itself. The route of the step therefore catches the
+  panic of a call, and its sentence is a value of the error answer,
+  `ErrorResponse`. No other type has a case for a defect.
   The root `AGENTS.md` holds the instruction for a change of katai, with an
   example of each kind. It also lists the places where the code departs
   from the rule: a state from outside that ends in a panic all the same,
-  such as a write to standard output that fails, and a defect that is an
-  error value all the same.
+  such as a write to standard output that fails, and a defect that is a
+  value all the same, such as the one in `ErrorResponse`.
 - A stage's own refusal says that the stage cannot run for the unit. A
   wrong call gets one of two kinds of text from `stages/shared/errors/`. A
   call that the run does not offer gets a refusal, whose template lies
