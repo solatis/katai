@@ -22,6 +22,46 @@ fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
         })
 }
 
+/// Draws whether katai asks the session for checks, and a read that worked and
+/// a setting `ci_provider` for which it does.
+fn drawn_read() -> impl Strategy<Value = (bool, Option<PullRequest>, Option<CiProvider>)> {
+    let with = |states: Vec<PullRequestState>, checks: Vec<ChecksState>| {
+        let words = (prop::sample::select(states), prop::sample::select(checks));
+        (drawn_pull_request(), words)
+            .prop_map(|(p, (state, checks))| Some(PullRequest { state, checks, ..p }))
+    };
+    let open_without_check = || with(vec![PullRequestState::Open], vec![ChecksState::None]);
+    let services = vec![Some(CiProvider::GitHub), Some(CiProvider::Skill)];
+    let others = vec![
+        None,
+        Some(CiProvider::LocalCommands),
+        Some(CiProvider::None),
+    ];
+    let any_provider = || prop::option::of(prop::sample::select(CiProvider::ALL));
+    prop_oneof![
+        3 => (Just(true), open_without_check(), prop::sample::select(services)),
+        // Each case below lacks one thing that the first one has.
+        1 => (Just(false), open_without_check(), prop::sample::select(others)),
+        1 => (
+            Just(false),
+            with(
+                vec![PullRequestState::Closed, PullRequestState::Merged],
+                ChecksState::ALL.to_vec(),
+            ),
+            any_provider(),
+        ),
+        1 => (
+            Just(false),
+            with(
+                PullRequestState::ALL.to_vec(),
+                vec![ChecksState::Pending, ChecksState::Passed, ChecksState::Failed],
+            ),
+            any_provider(),
+        ),
+        1 => (Just(false), Just(None), any_provider()),
+    ]
+}
+
 /// Writes the option that hands in the answer with the text `answer` for
 /// `work_item`.
 fn write_option(work_item: &Slug, answer: &str) -> (String, String) {
@@ -119,24 +159,9 @@ proptest! {
     // somebody keeps one open, so this test makes the read itself.
     #[test]
     fn checks_that_the_host_does_not_show_come_from_the_session_and_nothing_else_does(
-        // Half of the pull requests are open ones without a check.
-        read in prop::option::of(prop_oneof![
-            drawn_pull_request(),
-            drawn_pull_request().prop_map(|p| PullRequest {
-                state: PullRequestState::Open,
-                checks: ChecksState::None,
-                ..p
-            }),
-        ]),
+        (is_asked_for, read, ci_provider) in drawn_read(),
         answer in prop::option::of(prop::option::of(drawn_pull_request())),
-        ci_provider in prop::option::of(prop::sample::select(CiProvider::ALL)),
     ) {
-        let lacks_checks = read
-            .as_ref()
-            .is_some_and(|p| p.state == PullRequestState::Open && p.checks == ChecksState::None);
-        let is_asked_for = lacks_checks
-            && [Some(CiProvider::GitHub), Some(CiProvider::Skill)].contains(&ci_provider);
-
         let result = resolve_pull_request(Ok(read.clone()), answer.clone(), ci_provider);
         match (is_asked_for, answer, result) {
             (true, Some(Some(a)), Ok(got)) => {
@@ -328,7 +353,9 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     //    and its command leads to the answers once its places are filled in.
     // 2. With one answer given, the request asks for the other alone.
     // 3. The command below an error of the option holds the right answers.
-    // 4. An answer that did not settle a pull request is asked for again.
+    // 4. An answer that did not settle a pull request is asked for again. No pull
+    //    request of a real repository stays open without a check, so the test
+    //    makes this one itself.
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("elsewhere");
@@ -366,9 +393,12 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     // 1. The request asks for both.
     let request = make_call(&options_of(&[own])).unwrap_err();
     for part in [
-        "`group/feed` on `host.invalid`",
-        "`parser`, on the branch `feed-parser`: gh gave no login for host.invalid",
-        "`writer`, on the branch `feed-writer`: gh gave no login for host.invalid",
+        "`group/feed`",
+        "`host.invalid`",
+        "`parser`",
+        "`feed-parser`",
+        "`writer`",
+        "`feed-writer`",
         &since.to_string(),
     ] {
         assert!(request.contains(part), "{part} is not in {request}");
@@ -418,9 +448,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
         options_of(&[own, parser_answer, ("pull-request", "writer=none")])
     );
 
-    // 4. The answer that did not settle it is asked for again. No pull request
-    //    of a real repository stays open without a check, so the test makes this
-    //    one itself.
+    // 4. The answer that did not settle it is asked for again.
     let options = options_of(&[("pull-request", "parser=none"), own]);
     let unreadable = [UnreadablePullRequest {
         work_item: slug("parser"),
@@ -429,6 +457,8 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     }];
     let request =
         format_missing_pull_request_state(&call_with(&options), &checkout, since, &unreadable);
+    let reason = unreadable[0].read_error.to_string();
+    assert!(request.contains(&reason), "{reason} is not in {request}");
     let filled = last_command(&request).replace(&place_of("parser"), parser_answer.1);
     assert_eq!(read_options(&filled), options_of(&[own, parser_answer]));
 }

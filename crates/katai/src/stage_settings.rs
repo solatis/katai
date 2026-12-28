@@ -493,7 +493,7 @@ pub fn describe_expected_value(s: &UntypedKey<SettingDefinition>) -> String {
     if words.is_empty() {
         description.to_owned()
     } else {
-        format!("{description}, one of `{}`", words.join("`, `"))
+        format!("{description}, one of {}", format_name_list(&words))
     }
 }
 

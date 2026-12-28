@@ -125,17 +125,18 @@ fn format_answer_command(
 /// Says whether `value`, the text of an option `--pull-request`, is for
 /// `work_item`.
 fn is_answer_for(value: &str, work_item: &Slug) -> bool {
-    value
-        .split_once('=')
-        .is_some_and(|(i, _)| i == work_item.as_str())
+    // An answer that does not parse is for its work item too, so any text will do.
+    parse_work_item_pair::<String>(value).is_some_and(|(i, _)| i == *work_item)
 }
 
-/// `form` is the form of an answer with its places.
+/// `form` is the form of an answer with its places, and `no_pull_request` the
+/// answer for a branch without a pull request.
 #[derive(Template)]
 #[template(path = "shared/errors/invalid-pull-request-value.md")]
 struct InvalidPullRequestValueTemplate<'a> {
     value: &'a str,
     form: &'a str,
+    no_pull_request: &'a str,
 }
 
 #[derive(Template)]
@@ -156,6 +157,7 @@ pub fn format_pull_request_option_error(c: &Call<'_>, e: &PullRequestOptionError
             let text = render_text(&InvalidPullRequestValueTemplate {
                 value,
                 form: &format_answer_placeholder(&work_item),
+                no_pull_request: NO_PULL_REQUEST,
             });
             let command = format_answer_command(c, |v| v == value, std::iter::once(work_item));
             (text, "you have the value in this form", command)
@@ -175,16 +177,17 @@ pub fn format_pull_request_option_error(c: &Call<'_>, e: &PullRequestOptionError
     join_parts(std::iter::once(text).chain(next))
 }
 
-/// The pull request that the session handed in for each work item that it
-/// answered. The inner value is `None` where the branch has no pull request.
-type PullRequestAnswers = BTreeMap<Slug, Option<PullRequest>>;
-
 /// Takes the pull requests that the session handed in out of the options of a
-/// call. Returns them by their work item, and the other options in their order,
-/// which are those of the step.
+/// call. Returns them by their work item, with `None` for a branch that has no
+/// pull request, and the other options in their order, which are those of the
+/// step.
+#[expect(
+    clippy::type_complexity,
+    reason = "a name for the pair would hide that these are the answers and the options"
+)]
 pub fn extract_pull_request_answers(
     options: Vec<(String, String)>,
-) -> Result<(PullRequestAnswers, Vec<(String, String)>), PullRequestOptionError> {
+) -> Result<(BTreeMap<Slug, Option<PullRequest>>, Vec<(String, String)>), PullRequestOptionError> {
     let (given, of_the_step): (Vec<_>, Vec<_>) = options
         .into_iter()
         .partition(|(name, _)| name == PULL_REQUEST_OPTION);
@@ -297,7 +300,7 @@ pub fn resolve_pull_requests(
     ci_provider: Option<CiProvider>,
     opened_since: Timestamp,
     branches: &BTreeMap<Slug, BranchName>,
-    mut answers: PullRequestAnswers,
+    mut answers: BTreeMap<Slug, Option<PullRequest>>,
 ) -> Result<BTreeMap<Slug, PullRequestLookupResult>, Vec<UnreadablePullRequest>> {
     let mut known = BTreeMap::new();
     let mut unreadable = Vec::new();
@@ -329,7 +332,8 @@ pub fn resolve_pull_requests(
 }
 
 /// `repository` names the repository as a sentence of the text shows it.
-/// `states` and `checks` each list the words of an answer, joined by commas.
+/// `states` and `checks` each list the words of an answer, joined by commas, and
+/// `no_pull_request` is the answer for a branch without a pull request.
 #[derive(Template)]
 #[template(path = "shared/missing-pull-request-state.md")]
 struct MissingPullRequestStateTemplate<'a> {
@@ -338,6 +342,7 @@ struct MissingPullRequestStateTemplate<'a> {
     unreadable: &'a [UnreadablePullRequest],
     states: &'a str,
     checks: &'a str,
+    no_pull_request: &'a str,
 }
 
 /// Returns the text that asks the session for the state of each pull request in
@@ -363,6 +368,7 @@ pub fn format_missing_pull_request_state(
         unreadable,
         states: &format_name_list(&PullRequestState::words()),
         checks: &format_name_list(&ChecksState::words()),
+        no_pull_request: NO_PULL_REQUEST,
     });
     // A work item in `unreadable` can have an answer: `none` for an open pull
     // request whose checks katai asked for. Left in, the next call would hold

@@ -30,5 +30,5 @@ and hand them in, and katai prints the step.
    katai lets a merge go on by it.
 4. Run the command under "Next". Put your values in the place of each `<...>`,
    without the `<` and the `>`, and quote a value for the shell where it needs
-   it. For a branch without such a pull request, write `none` after the `=` in
-   place of the three values. The command prints the step.
+   it. For a branch without such a pull request, write `{{ no_pull_request }}`
+   after the `=` in place of the three values. The command prints the step.
