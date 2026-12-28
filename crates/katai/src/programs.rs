@@ -225,6 +225,13 @@ fn find_program(name: &'static str, folders: &[PathBuf]) -> Result<PathBuf, Prog
         })
 }
 
+/// Finds the program `name` on the search path or in the usual folders of the
+/// system, and returns its path. Fails with `NotFound`, which lists the folders
+/// searched.
+fn find_installed_program(name: &'static str) -> Result<PathBuf, ProgramExecutionError> {
+    find_program(name, &program_folders(env::var_os("PATH").as_deref()))
+}
+
 /// One call of a program, with everything that the call depends on.
 pub struct Invocation<'a> {
     pub program: &'a Path,
@@ -329,8 +336,7 @@ impl Git {
     /// Finds `git` on the search path or in the usual folders of the system.
     /// Fails with `NotFound`, which lists the folders searched.
     pub fn find() -> Result<Git, ProgramExecutionError> {
-        let folders = program_folders(env::var_os("PATH").as_deref());
-        find_program("git", &folders).map(|program| Git { program })
+        find_installed_program("git").map(|program| Git { program })
     }
 
     /// Runs git in `folder` and returns the bytes that it printed, as
