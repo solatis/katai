@@ -1,7 +1,7 @@
 //! Reads the state of a pull request from the code host of a repository, which
 //! is a service such as GitHub. GitHub is the one host with a reader, through
-//! `gh`. For every other host the read fails with a reason, and katai asks the
-//! session (ADR-31).
+//! `gh`. For every other host the read fails with a reason. katai then asks the
+//! session, which is the coding agent that runs katai (ADR-31).
 
 use std::error::Error;
 use std::fmt;
@@ -33,8 +33,8 @@ pub enum PullRequestState {
 pub enum ChecksState {
     /// The host shows no check of the commit. GitHub says so also in the moment
     /// after a push, before a check has registered, and where the checks run on
-    /// a service that does not report to it. Where the repository has a service
-    /// for its checks, katai therefore asks the session (ADR-31).
+    /// a service that does not report to it. Where the setting `ci_provider`
+    /// names such a service, katai asks the session for the checks (ADR-31).
     None,
     /// A check has not ended or has not begun.
     Pending,
@@ -68,9 +68,10 @@ pub enum PullRequestReadError {
     /// The repository is a fork, so the pull request is usually on the
     /// repository that this one was forked from.
     OriginIsFork { full_name: String },
-    /// Each pull request of a branch of this name that is new enough to count
-    /// is from a fork, which can be the owner's own or a stranger's. The read
-    /// also fails so where 100 newer ones from forks hide the repository's own.
+    /// The branch has pull requests that were opened in the time that counts,
+    /// and each of them is from a fork, the owner's own or a stranger's. The
+    /// read also fails so where 100 newer ones from forks hide the
+    /// repository's own.
     OnlyForkPullRequests {
         full_name: String,
         branch: BranchName,
@@ -89,6 +90,8 @@ pub enum PullRequestReadError {
 
 impl fmt::Display for PullRequestReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The text of an error of `gh` holds the whole query, and its `reason`
+        // leaves it out.
         let text = match self {
             Self::NoRemoteRepository => {
                 "the remote `origin` names no repository on a code host".to_owned()
@@ -158,9 +161,9 @@ struct AnswerPullRequest {
     is_cross_repository: bool,
     #[serde(deserialize_with = "deserialize_branch_name")]
     base_ref_name: BranchName,
-    /// GitHub gives `null` where the commit has no check. serde takes an absent
-    /// key for `null` too, unless the field names a function. Without it, a
-    /// query that no longer asks for the checks would read as "no check".
+    /// GitHub gives `null` where the commit has no check. The attribute makes an
+    /// absent key an error, which serde would otherwise read as `null`. A query
+    /// that no longer asks for the checks would then read as "no check".
     #[serde(deserialize_with = "Option::deserialize")]
     status_check_rollup: Option<StatusCheckRollup>,
 }
@@ -235,7 +238,7 @@ fn parse_pull_request_of_branch(
     }
 
     // Anyone can open a pull request from a fork whose branch has this name, and
-    // its state would pass for that of the unit. The owner can also push to a
+    // its state would pass for that of the owner's work. The owner can also push to a
     // fork of their own, so "none" would be wrong too.
     let mut own = recent;
     own.retain(|p| !p.is_cross_repository);
@@ -247,7 +250,8 @@ fn parse_pull_request_of_branch(
     }
 
     // An older pull request can be opened again after a newer one was closed.
-    // Where none is open, the first is the newest.
+    // Where none is open, we take the first, which is the newest, because
+    // `PULL_REQUESTS_QUERY` asks for that order.
     let position = own
         .iter()
         .position(|p| p.state == PullRequestState::Open)
@@ -296,13 +300,18 @@ const PULL_REQUESTS_QUERY: &str = "query($owner:String!,$name:String!,$branch:St
 
 /// Reads the pull request of the branch `branch` of `repository`, or none where
 /// the branch has none that was opened at `opened_since` or later. A caller
-/// passes the time at which the unit started, because an older pull request
-/// belongs to earlier work under the same branch name. Of several it is the
-/// open one, or else the newest. It sees only the 100 newest of a branch name,
-/// those from forks among them, so it misses an open one behind these.
+/// passes the time at which the unit, the piece of work that the branch belongs
+/// to, started. An older pull request belongs to earlier work under the same
+/// branch name. Of several it is the open one, or else the newest. The read gets
+/// only the 100 newest of a branch name, those from forks among them, so it
+/// misses an open one behind these.
 ///
-/// `folder` is the folder that `gh` runs in. Asks the network and waits as long
-/// as `gh` does (ADR-2).
+/// Fails where "none" could be wrong, as for a fork, and where katai cannot ask.
+/// `repository` is `None` where the checkout has no remote repository. That is
+/// an error too, so that a caller has one reason to show in each case.
+///
+/// `folder` is the folder that `gh` runs in, and it does not change the answer.
+/// Asks the network and waits as long as `gh` does (ADR-2).
 pub fn read_pull_request(
     gh: &Gh,
     folder: &Path,
@@ -312,6 +321,7 @@ pub fn read_pull_request(
 ) -> Result<Option<PullRequest>, PullRequestReadError> {
     let repository = repository.ok_or(PullRequestReadError::NoRemoteRepository)?;
     let host = repository.host();
+    // This comes before the query, so that no unknown host gets a token.
     check_login(gh, folder, host)?;
 
     // GitHub's names have two parts. For a name of another form GitHub itself
