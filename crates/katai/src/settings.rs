@@ -495,6 +495,9 @@ fn convert_parser_error(e: YamlError) -> ParseError {
 /// Parses `text` as one YAML document. Fails with `NotYaml` or
 /// `SeveralDocuments`.
 pub(crate) fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
+    // We let the library parse the text, and then refuse what its parser lets
+    // through.
+    //
     // 1. We parse the text.
     // 2. We run the library's strict check. The parser accepts a tab as
     //    indentation and a key given twice, and reads the first of two
@@ -869,6 +872,8 @@ pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
 /// on as it is. The file itself need not exist. Fails with
 /// `PathUnresolved`.
 fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
+    // We resolve the part of the path that exists, and keep the rest as it is.
+    //
     // 1. We walk from the file up to the first part that has an entry on
     //    the disk. An owner's whole settings folder can be a link into
     //    dotfiles that are not there yet, and the file then has no entry.
@@ -1310,6 +1315,9 @@ fn change_settings_text<T, K>(
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
 ) -> Result<TextChangeOutcome<T, K>, TextChangeError> {
+    // We change the tree of the text, and check the text that comes out of it
+    // before anybody writes it.
+    //
     // 1. We parse the text into its tree and into its settings, so that a
     //    file with a parse error is refused before anything changes.
     // 2. We let the caller change the tree. A conflict ends the change here.
@@ -1373,6 +1381,8 @@ pub(crate) fn change_settings_file<T, K>(
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
 ) -> Result<ChangeOutcome<T, K>, SettingsFileError> {
+    // We read the file, change its text and replace the file, all under one lock.
+    //
     // 1. We resolve a link first, so that the lock, the read and the write
     //    name the file that it points to. The write replaces a file by a
     //    rename, which would put a plain file where the link was.
