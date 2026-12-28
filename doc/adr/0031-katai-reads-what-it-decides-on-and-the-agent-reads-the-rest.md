@@ -184,11 +184,12 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   without an open one the newest, because an older pull request can be opened
   again after a newer one was closed.
 - A pull request from a fork never counts, because anyone can open one from a
-  branch of the same name, and its state would pass for that of the unit. Where
-  every pull request of the branch is from a fork, katai asks the session.
+  branch of the same name, and its state would pass for that of the unit. Where the
+  branch has pull requests from the time of the unit and each is from a fork,
+  katai asks the session.
 - An owner whose `origin` is a fork is asked through the session at each read,
-  and so is one who pushes to a fork. An owner who works like this would bring a
-  read of the repository that was forked from.
+  and so is one who pushes to a fork. Once an owner works like this, katai should
+  also read the repository that the fork was made from.
 - katai waits for `gh`, as record
   [0002](0002-the-program-is-written-in-rust.md) says.
 - Sessions that lose time or make mistakes with tickets would bring a reader for
