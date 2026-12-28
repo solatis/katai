@@ -218,7 +218,11 @@ pub enum LookupSource {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PullRequestLookupResult {
-    /// It is `None` where the branch has no pull request.
+    /// It is `None` where the branch has no pull request, and a line then holds
+    /// `null`. The attribute makes an absent key an error, which serde would
+    /// otherwise read as `null`, so a damaged line does not read as a branch
+    /// without a pull request.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub pull_request: Option<PullRequest>,
     pub source: LookupSource,
 }

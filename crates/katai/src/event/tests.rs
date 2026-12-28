@@ -16,7 +16,12 @@ use super::work_unit::{
 };
 use super::*;
 use crate::files::MainCheckoutPath;
+use crate::repository_state::{
+    BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
+    RepositoryState,
+};
 use crate::slug::Slug;
+use crate::typed_key::TextSerializable;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
@@ -339,7 +344,7 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 19] = [
+const OPTIONAL_FIELDS: [&str; 18] = [
     "agent",
     "brief_status",
     "cause",
@@ -350,7 +355,6 @@ const OPTIONAL_FIELDS: [&str; 19] = [
     "files",
     "lessons_status",
     "model",
-    "pull_request",
     "pull_requests",
     "repo_state",
     "status",
@@ -786,6 +790,58 @@ fn line_of_a_run_of_setup() -> (Event, &'static str, &'static str) {
     )
 }
 
+fn work_items_of_each_status_and_one_without() -> WorkItems {
+    let work_item = |slug: &str, ticket: Option<&str>, status| WorkItem {
+        slug: Slug::try_from(slug.to_owned()).unwrap(),
+        ticket: ticket.map(str::to_owned),
+        status,
+    };
+    WorkItems::try_from(vec![
+        work_item("a", None, Some(WorkItemStatus::Draft)),
+        work_item("b", Some("#116"), Some(WorkItemStatus::Approved)),
+        work_item("c", Some("#117"), Some(WorkItemStatus::Reviewed)),
+        work_item("d", Some("ABC-12"), Some(WorkItemStatus::Merged)),
+        work_item("e", Some("#118"), None),
+    ])
+    .unwrap()
+}
+
+/// Returns a repository state that has each state of a pull request, each state
+/// of its checks and each source at least once, and a branch without a pull
+/// request.
+fn state_with_every_word() -> RepositoryState {
+    use ChecksState::{Failed, None as NoCheck, Passed, Pending};
+    use PullRequestState::{Closed, Merged, Open};
+    let main = || BranchName::parse("main").unwrap();
+    let from_session = LookupSource::Session {
+        read_error: "no login".to_owned(),
+    };
+    let pull_requests = [
+        ("a", Some((Open, NoCheck)), LookupSource::Katai),
+        ("b", Some((Closed, Pending)), LookupSource::Katai),
+        ("c", Some((Merged, Passed)), LookupSource::Katai),
+        ("d", Some((Open, Failed)), from_session),
+        ("e", None, LookupSource::Katai),
+    ]
+    .map(|(slug, words, source)| {
+        let pull_request = words.map(|(state, checks)| PullRequest {
+            state,
+            checks,
+            base_branch: main(),
+        });
+        let looked_up = PullRequestLookupResult {
+            pull_request,
+            source,
+        };
+        (Slug::try_from(slug.to_owned()).unwrap(), looked_up)
+    });
+    RepositoryState {
+        read_at: Timestamp::UNIX_EPOCH,
+        pull_requests: Some(BTreeMap::from(pull_requests)),
+        default_branch: Some(Ok(Some(main()))),
+    }
+}
+
 /// Returns events of each kind of a run, each with two parts of its line
 /// written out by hand, which are the kind's name and the object under
 /// `data`.
@@ -814,26 +870,21 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         brief_status: None,
         lessons_status: None,
     };
-    let work_item = |slug: &str, ticket: Option<&str>, status| WorkItem {
-        slug: Slug::try_from(slug.to_owned()).unwrap(),
-        ticket: ticket.map(str::to_owned),
-        status,
+    let failed_read = RepositoryState {
+        read_at: Timestamp::UNIX_EPOCH,
+        pull_requests: None,
+        default_branch: Some(Err("git failed".to_owned())),
     };
-    let of_each_status_and_one_without = vec![
-        work_item("a", None, Some(WorkItemStatus::Draft)),
-        work_item("b", Some("#116"), Some(WorkItemStatus::Approved)),
-        work_item("c", Some("#117"), Some(WorkItemStatus::Reviewed)),
-        work_item("d", Some("ABC-12"), Some(WorkItemStatus::Merged)),
-        work_item("e", Some("#118"), None),
-    ];
     let with_a_command_and_work_items = StepInvoked {
         commands_to_itself: vec![call],
-        work_items: Some(WorkItems::try_from(of_each_status_and_one_without).unwrap()),
+        repo_state: Some(state_with_every_word()),
+        work_items: Some(work_items_of_each_status_and_one_without()),
         brief_status: Some(BriefStatus::Seeded),
         lessons_status: Some(LessonsStatus::Waiting),
         ..step.clone()
     };
     let with_an_empty_list = StepInvoked {
+        repo_state: Some(failed_read),
         work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
         brief_status: Some(BriefStatus::Planned),
         lessons_status: Some(LessonsStatus::Recorded),
@@ -867,7 +918,13 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
                 r#""call":{"target":"show","options":{"work-item":"retry-backoff"}},"#,
                 r#""commands_to_itself":[{"target":"show","options":{"work-item":"retry-backoff"}}],"#,
                 r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
-                r#""with_frame":true,"work_items":[{"slug":"a","status":"draft"},"#,
+                r#""repo_state":{"read_at":"1970-01-01T00:00:00Z","pull_requests":{"#,
+                r#""a":{"pull_request":{"state":"open","checks":"none","base_branch":"main"},"source":"katai"},"#,
+                r#""b":{"pull_request":{"state":"closed","checks":"pending","base_branch":"main"},"source":"katai"},"#,
+                r#""c":{"pull_request":{"state":"merged","checks":"passed","base_branch":"main"},"source":"katai"},"#,
+                r#""d":{"pull_request":{"state":"open","checks":"failed","base_branch":"main"},"source":{"session":{"read_error":"no login"}}},"#,
+                r#""e":{"pull_request":null,"source":"katai"}},"default_branch":{"Ok":"main"}},"with_frame":true,"#,
+                r#""work_items":[{"slug":"a","status":"draft"},"#,
                 r##"{"slug":"b","ticket":"#116","status":"approved"},"##,
                 r##"{"slug":"c","ticket":"#117","status":"reviewed"},"##,
                 r##"{"slug":"d","ticket":"ABC-12","status":"merged"},{"slug":"e","ticket":"#118"}],"##,
@@ -881,7 +938,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
                 r#""call":{"target":"show","options":{"work-item":"retry-backoff"}},"#,
                 r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
-                r#""with_frame":true,"work_items":[],"#,
+                r#""repo_state":{"read_at":"1970-01-01T00:00:00Z","default_branch":{"Err":"git failed"}},"with_frame":true,"work_items":[],"#,
                 r#""brief_status":"planned","lessons_status":"recorded"}"#,
             ),
         ),
