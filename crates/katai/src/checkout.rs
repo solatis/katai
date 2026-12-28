@@ -40,7 +40,9 @@ impl RemoteRepository {
     /// Returns the path of the repository on the host, such as
     /// `octocat/hello-world`, without a slash at either end and without
     /// `.git`. A host with groups can give it more parts. The case is that of
-    /// the URL, because each host decides whether the case of a path counts.
+    /// the URL, because each host decides whether the case of a path counts. A
+    /// letter outside ASCII is percent-encoded where the remote has the form of
+    /// a URL, and stands as it is where it has ssh's short form.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no command reads a pull request yet")
@@ -50,11 +52,10 @@ impl RemoteRepository {
     }
 
     /// Parses the URL of a remote, in the form of a URL or in ssh's short form
-    /// `git@github.com:octocat/hello-world.git`. Returns `None` where the text
-    /// names no host, as the path of a folder does, or no repository on it. It
-    /// also returns `None` for a few rare URLs that git can use: a short form
-    /// with an IPv6 address or with a host of one letter, and a path with an
-    /// `@` or a colon.
+    /// `git@github.com:octocat/hello-world.git`. Returns `None` for the path of
+    /// a folder and for a host without a repository. It also returns `None` for
+    /// a few rare URLs that git can use: a short form with an IPv6 address or
+    /// with a host of one letter, and a path with an `@` or a colon.
     fn parse(url: &str) -> Option<Self> {
         let (host, path) = if url.contains("://") {
             // A `file` URL can name a host, and it still leads to a folder.
