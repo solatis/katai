@@ -21,7 +21,8 @@ pub fn parse_url_host(text: &str) -> Option<UrlHost> {
     // The crate lowers the case and writes a name outside ASCII as punycode.
     let name = Host::parse(text).ok()?.to_string();
     // `katai.lan.`, the full form in DNS, names the same host as
-    // `katai.lan`. A text that is only a dot names no host.
-    let name = name.strip_suffix('.').unwrap_or(&name);
+    // `katai.lan`. The crate also takes more than one dot at the end. A text
+    // of dots alone names no host.
+    let name = name.trim_end_matches('.');
     (!name.is_empty()).then(|| UrlHost(name.to_owned()))
 }
