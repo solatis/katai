@@ -16,8 +16,9 @@ use crate::read_model::WorkUnit;
 use crate::slug::Slug;
 use crate::stage_calls::find_work_unit_by_number;
 
-/// Why a session may not report on a work item. The text of each case is one
-/// line. Nothing was written, except where `Append` says otherwise.
+/// Why a report on a work item was not recorded, or why the question whether a
+/// session holds a unit got no yes. The text of each case is one line. Nothing
+/// was written, except where `Append` says otherwise.
 #[derive(Debug)]
 pub enum WorkItemActivityError {
     /// `session` does not hold the unit. `holder` is the session that does, or
@@ -33,9 +34,11 @@ pub enum WorkItemActivityError {
         work_item: Slug,
     },
     FindWorkUnit(FindWorkUnitError),
-    /// The write failed. The event may be in the log.
+    /// The append of the event failed. The event may be in the log all the same,
+    /// as where the server could not read the log after the write.
     Append(AppendError),
-    /// The server stopped before the turn of the report came.
+    /// The server stopped before the report got its turn, the time in which no
+    /// other call checks and writes.
     Stopped,
 }
 
@@ -107,7 +110,8 @@ fn check_work_item_exists(
 
 /// Checks that `session` holds the unit `number` of the repository whose main
 /// checkout is `c`. Fails with `NotTheHolder` where it does not, and with
-/// `FindWorkUnit`. The answer can be old as soon as it is there, because another
+/// `FindWorkUnit` where the unit is unknown or damaged or the server stopped. The
+/// answer can be old as soon as it is there, because another
 /// session can take the unit at any moment.
 pub async fn check_session_holds_work_unit(
     store: &EventStore,
@@ -123,8 +127,12 @@ pub async fn check_session_holds_work_unit(
 
 /// Records `e` in the log of the unit `number` of the repository whose main
 /// checkout is `c`, for the session `session`, which is that of the origin `o`.
-/// It moves no holder, no run and no status. It runs to its end also where this
+/// The session is passed apart, because an origin need not have one. The report
+/// moves no holder, no run and no status. It runs to its end also where this
 /// caller leaves, unless the server stops.
+///
+/// Fails with each case of `WorkItemActivityError`. The event may be in the log
+/// only after `Append`.
 pub async fn record_work_item_activity(
     store: &Arc<EventStore>,
     c: MainCheckoutPath,
@@ -142,6 +150,8 @@ pub async fn record_work_item_activity(
                 .map_err(WorkItemActivityError::FindWorkUnit)?;
             check_holder(&unit, number, &session)?;
             check_work_item_exists(&unit, number, &e.work_item)?;
+            // The event names no files. The versions of the artifacts are in the
+            // events of the steps.
             store
                 .append_to_work_unit_log(&u, e, o, Vec::new())
                 .await
@@ -149,6 +159,8 @@ pub async fn record_work_item_activity(
             Ok(())
         })
         .map_err(|Stopped| WorkItemActivityError::Stopped)?;
+    // The first `Stopped` says that the server had closed before the turn was
+    // asked for. This one says that it stopped while the report waited.
     await_task(recorded)
         .await
         .map_err(|Stopped| WorkItemActivityError::Stopped)?
