@@ -7,6 +7,7 @@ use super::{
     NoPreviousVersion, RecordedEvent, WorkItems, WorkUnitLog,
 };
 use crate::files::ResolvedPath;
+use crate::repository_state::RepositoryState;
 
 /// The id of a run. A run is named by the id of the event that started it
 /// (ADR-5), and this type keeps that id apart from the id of any other
@@ -132,6 +133,12 @@ pub struct StepInvoked {
     /// of its key, such as the work item that the call reported as
     /// approved. The server needs them to print this step again.
     pub step_values: BTreeMap<String, String>,
+    /// What katai read from the repository for the call that led to the step, or
+    /// `None` where the call read nothing. The step was then printed from the
+    /// latest state that an earlier step of the run recorded, and so is a repeat
+    /// of it (ADR-24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_state: Option<RepositoryState>,
     /// Whether the server puts the frame, the introduction to a run, into the
     /// text of this call. A repeated call of the step writes no event, and
     /// prints the frame again where this is true (ADR-26).
@@ -264,6 +271,7 @@ fn drawn_recorded_call() -> impl proptest::strategy::Strategy<Value = RecordedCa
 #[cfg(test)]
 pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInvoked> {
     use super::work_item::{drawn_brief_status, drawn_lessons_status, drawn_work_items};
+    use crate::repository_state::drawn_repository_state;
     use proptest::prelude::*;
     (
         drawn_run_id(),
@@ -273,6 +281,7 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
         prop::collection::vec(drawn_recorded_call(), 0..=2),
         drawn_values(),
         drawn_values(),
+        prop::option::of(drawn_repository_state()),
         any::<bool>(),
         prop::option::of(drawn_work_items()),
         prop::option::of(drawn_brief_status()),
@@ -287,6 +296,7 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
                 commands_to_itself,
                 run_values,
                 step_values,
+                repo_state,
                 with_frame,
                 work_items,
                 brief_status,
@@ -299,6 +309,7 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
                 commands_to_itself,
                 run_values,
                 step_values,
+                repo_state,
                 with_frame,
                 work_items,
                 brief_status,

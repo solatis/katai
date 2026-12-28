@@ -256,15 +256,22 @@ impl DrawnRun {
 
     /// Returns the run that the read model holds once every event of this
     /// run is applied, where `id` is the run's id. The last drawn step is the
-    /// step that the run is at, also where it comes after the run's end.
+    /// step that the run is at, also where it comes after the run's end. The
+    /// repository state is the one of the last drawn step that has one.
     pub(crate) fn run(&self, id: RunId) -> Run {
         let last = self.steps_after_end.last().or(self.steps.last());
+        let mut latest_first = self
+            .steps_after_end
+            .iter()
+            .rev()
+            .chain(self.steps.iter().rev());
         Run {
             id,
             stage: self.started.stage.clone(),
             checkout: self.started.checkout.clone(),
             deferred_start: self.started.deferred_start.clone(),
             current_step: last.map(|s| self.step_of(id, s)),
+            repo_state: latest_first.find_map(|s| s.repo_state.clone()),
             ended: self.ended,
         }
     }

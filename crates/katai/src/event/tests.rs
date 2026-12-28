@@ -339,16 +339,20 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 15] = [
+const OPTIONAL_FIELDS: [&str; 19] = [
     "agent",
     "brief_status",
     "cause",
     "commands_to_itself",
+    "default_branch",
     "deferred_start",
     "effort",
     "files",
     "lessons_status",
     "model",
+    "pull_request",
+    "pull_requests",
+    "repo_state",
     "status",
     "ticket",
     "version",
@@ -463,8 +467,11 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
             with_field(line, &object, unknown, Some(Value::Null)),
             expected,
         ));
+        // The names in this object are the slugs of work items and no fields, and
+        // a line may leave out any of them.
+        let is_keyed_by_slug = object.ends_with("/pull_requests");
         for (field, value) in line.pointer(&object).unwrap().as_object().unwrap() {
-            if !OPTIONAL_FIELDS.contains(&field.as_str()) {
+            if !is_keyed_by_slug && !OPTIONAL_FIELDS.contains(&field.as_str()) {
                 lines.push((
                     format!("no `{field}` in `{object}`"),
                     with_field(line, &object, field, None),
@@ -801,6 +808,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         commands_to_itself: Vec::new(),
         run_values: values("work-item"),
         step_values: values("approved"),
+        repo_state: None,
         with_frame: true,
         work_items: None,
         brief_status: None,

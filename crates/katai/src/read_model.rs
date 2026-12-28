@@ -39,6 +39,7 @@ use crate::log::{
     EventBatch, LogError, MissingFile, OpenLog, Truncation, missing_files, open_log,
     read_events_after,
 };
+use crate::repository_state::RepositoryState;
 use crate::slug::Slug;
 
 #[cfg(test)]
@@ -74,6 +75,9 @@ pub struct Run {
     /// event may also hold work items and statuses, which a later step of
     /// another run may have changed, so those are read from the `WorkUnit`.
     pub current_step: Option<StepInvoked>,
+    /// The latest repository state that a step of the run recorded, or `None`
+    /// where none did. It is the one that `current_step` was printed from.
+    pub repo_state: Option<RepositoryState>,
     /// Whether an event ended the run.
     pub ended: bool,
 }
@@ -448,6 +452,7 @@ impl Folds for WorkUnitLog {
                         checkout: r.checkout.clone(),
                         deferred_start: r.deferred_start.clone(),
                         current_step: None,
+                        repo_state: None,
                         ended: false,
                     });
                 }
@@ -464,6 +469,11 @@ impl Folds for WorkUnitLog {
                     // not check whether the run has ended, because that
                     // check belongs to the command too.
                     r.current_step = Some(i.clone());
+                    // An event without a state leaves the earlier one, because
+                    // its step was printed from that one.
+                    if let Some(repo) = &i.repo_state {
+                        r.repo_state = Some(repo.clone());
+                    }
                     apply_statuses(u, i, e.at);
                     // The artifacts belong to the unit and not to the run,
                     // because every stage works in one folder.

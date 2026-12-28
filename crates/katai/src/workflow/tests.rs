@@ -73,6 +73,7 @@ fn unfinished_run(stage: WorkflowStage) -> Run {
         checkout: resolved_path_of("/feed"),
         deferred_start: None,
         current_step: None,
+        repo_state: None,
         ended: false,
     }
 }

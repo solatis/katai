@@ -321,14 +321,17 @@ async fn finish_work_unit_if_work_done<S: StageDefinition>(
 
 /// Returns the event that says that `call` brought the run `run` of the stage
 /// `S` to `step` with the values of `state`, and changed `update` about the
-/// unit. `next_commands` holds the commands that the step prints. The event has
-/// no frame, and the caller sets the field where the text has one.
+/// unit. `next_commands` holds the commands that the step prints. `repo_state` is
+/// what was read for this call, and never the state that the run recorded
+/// before. The event has no frame, and the caller sets the field where the text
+/// has one.
 fn build_step_invoked<S: StageDefinition>(
     run: RunId,
     step: S::Step,
     call: RecordedCall,
     next_commands: &[NextCommand<S>],
     state: &RunState,
+    repo_state: Option<RepositoryState>,
     update: WorkUnitUpdate,
 ) -> StepInvoked {
     StepInvoked {
@@ -339,6 +342,7 @@ fn build_step_invoked<S: StageDefinition>(
         commands_to_itself: commands_to_itself(step, next_commands),
         run_values: state.to_texts(StateScope::Run),
         step_values: state.to_texts(StateScope::Step),
+        repo_state,
         with_frame: false,
         work_items: update.work_items,
         brief_status: update.brief_status,
@@ -654,6 +658,7 @@ fn build_first_step<T: StageDefinition>(
             first.call.clone(),
             next_commands,
             &first.state,
+            repo_state.cloned(),
             T::derive_work_unit_update(first.step, unit, &cx),
         )
     }
@@ -693,7 +698,9 @@ async fn serve_stage_start<S: StageDefinition>(
     // 1. We find the unit that the call names.
     // 2. We read the options and ask the step engine for the first step of the
     //    stage. A refusal of the stage ends the call here, also where a setting
-    //    is missing, so that a start which the stage refuses writes nothing.
+    //    is missing, so that a start which the stage refuses writes nothing. Each
+    //    of the two stages sees only the properties that it names, because the
+    //    command read those of both.
     // 3. We look for a missing setting that is asked at `setup`. Where there is
     //    one, the call leads to `setup`. We then ask for the first step of
     //    `setup`, which takes the place of the stage's own. If `setup` has no built
@@ -747,8 +754,11 @@ async fn serve_stage_start<S: StageDefinition>(
             ),
         }
     })?;
-    let repo = c.repo_state.as_ref();
-    let of_stage = ask_first_step::<S>(&c, repo, &call, named_unit, None)?;
+    let restricted = |properties| c.repo_state.as_ref()?.restrict_to(properties);
+    let stage_repo = restricted(S::REPOSITORY_PROPERTIES);
+    let setup_repo = restricted(<S::SetupStage as StageDefinition>::REPOSITORY_PROPERTIES);
+    let (stage_repo, setup_repo) = (stage_repo.as_ref(), setup_repo.as_ref());
+    let of_stage = ask_first_step::<S>(&c, stage_repo, &call, named_unit, None)?;
 
     // 3. ask `setup` where a setting is missing
     let answer = if lacks_setup_setting::<S>(&c.settings) {
@@ -759,11 +769,12 @@ async fn serve_stage_start<S: StageDefinition>(
         // The options of this start are those of the stage, and `setup` is
         // started without any.
         let options = RunState::default();
-        let first = ask_first_step(&c, repo, &options, named_unit, Some(&deferred_start))?;
-        let content = first_step_content(&c, repo, &first, named_unit, Some(&deferred_start));
+        let d = Some(&deferred_start);
+        let first = ask_first_step(&c, setup_repo, &options, named_unit, d)?;
+        let content = first_step_content(&c, setup_repo, &first, named_unit, d);
         StartAnswer::OfSetup(first, content, deferred_start)
     } else {
-        let content = first_step_content(&c, repo, &of_stage, named_unit, None);
+        let content = first_step_content(&c, stage_repo, &of_stage, named_unit, None);
         StartAnswer::OfStage(of_stage, content)
     };
 
@@ -803,7 +814,7 @@ async fn serve_stage_start<S: StageDefinition>(
     match answer {
         StartAnswer::OfStage(first, content) => {
             let commands = &content.next_commands;
-            let step = build_first_step(&c, repo, &first, commands, own_run, &unit, None);
+            let step = build_first_step(&c, stage_repo, &first, commands, own_run, &unit, None);
             record_first_step(store, &c, &u, step, &content, files).await
         }
         StartAnswer::OfSetup(first, content, deferred_start) => {
@@ -811,7 +822,7 @@ async fn serve_stage_start<S: StageDefinition>(
             let run = begin_run(store, &c, &u, setup, Some(deferred_start.clone()), &o).await?;
             let commands = &content.next_commands;
             let d = Some(&deferred_start);
-            let step = build_first_step(&c, repo, &first, commands, run, &unit, d);
+            let step = build_first_step(&c, setup_repo, &first, commands, run, &unit, d);
             record_first_step(store, &c, &u, step, &content, files).await
         }
     }
@@ -918,6 +929,7 @@ fn build_transition<S: StageDefinition>(
         a.call,
         &content.next_commands,
         &a.state,
+        c.repo_state.clone(),
         update,
     );
     (content, event)

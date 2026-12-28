@@ -47,6 +47,7 @@ async fn put_run_at_breakdown(store: &EventStore, u: &WorkUnitKey) {
         commands_to_itself: Vec::new(),
         run_values: BTreeMap::new(),
         step_values: BTreeMap::new(),
+        repo_state: None,
         with_frame: false,
         work_items: None,
         brief_status: None,

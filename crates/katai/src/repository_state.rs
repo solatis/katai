@@ -12,6 +12,8 @@ use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::slug::Slug;
+#[cfg(test)]
+use crate::slug::drawn_slug;
 use crate::typed_key::{TextSerializable, is_single_word};
 use crate::word_enum::WordEnum;
 
@@ -251,6 +253,25 @@ pub struct RepositoryState {
     pub default_branch: Option<Result<Option<BranchName>, String>>,
 }
 
+impl RepositoryState {
+    /// Returns the state with only the properties in `properties`, or `None`
+    /// where `properties` is empty.
+    pub fn restrict_to(&self, properties: &[RepositoryProperty]) -> Option<Self> {
+        let has = |p| properties.contains(&p);
+        (!properties.is_empty()).then(|| Self {
+            read_at: self.read_at,
+            pull_requests: self
+                .pull_requests
+                .clone()
+                .filter(|_| has(RepositoryProperty::PullRequests)),
+            default_branch: self
+                .default_branch
+                .clone()
+                .filter(|_| has(RepositoryProperty::DefaultBranch)),
+        })
+    }
+}
+
 /// Returns a repository state that has only the default branch `name`. The plain
 /// and the broken stage of the tests start at the step of that name.
 #[cfg(test)]
@@ -279,4 +300,40 @@ pub fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
             checks,
             base_branch: BranchName::parse(&base).expect("the pattern draws a branch"),
         })
+}
+
+/// Draws a repository state. Each property can be missing, and the default
+/// branch can be a failed read.
+#[cfg(test)]
+pub fn drawn_repository_state() -> impl Strategy<Value = RepositoryState> {
+    let source = prop_oneof![
+        Just(LookupSource::Katai),
+        ".{0,8}".prop_map(|read_error| LookupSource::Session { read_error }),
+    ];
+    let lookup =
+        (prop::option::of(drawn_pull_request()), source).prop_map(|(pull_request, source)| {
+            PullRequestLookupResult {
+                pull_request,
+                source,
+            }
+        });
+    let branch =
+        "[a-z][a-z/]{0,8}".prop_map(|b| BranchName::parse(&b).expect("the pattern draws a branch"));
+    let default_branch = prop_oneof![
+        prop::option::of(branch).prop_map(Ok),
+        ".{0,8}".prop_map(Err),
+    ];
+    (
+        crate::event::tests::a_time(),
+        prop::option::of(prop::collection::btree_map(drawn_slug(), lookup, 0..=3)),
+        prop::option::of(default_branch),
+    )
+        .prop_map(|(read_at, pull_requests, default_branch)| RepositoryState {
+            read_at,
+            pull_requests,
+            default_branch,
+        })
+        // The strategies of the events hold this one by value, and without the
+        // box a test that draws any event overflows its stack.
+        .boxed()
 }
