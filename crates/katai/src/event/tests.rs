@@ -1025,8 +1025,8 @@ fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
 /// step, each with the name of its kind and the object under `data`, both written
 /// out by hand. A push is there with counts of rows and without.
 fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static str); 5] {
-    // Neither type can be made from its parts outside its module, so both are
-    // read as a line is.
+    // Neither a `CommitId` nor a `CheckRowCounts` can be made from its parts
+    // outside its module, so both are read as a line is.
     let commit: CommitId =
         serde_json::from_value("9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00".into()).unwrap();
     let rows = |total: u32, open: u32| -> CheckRowCounts {
