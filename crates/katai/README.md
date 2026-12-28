@@ -5,8 +5,12 @@
   reads the whole header, and its other two fields, the branch and the base
   branch, are used already. The stage `build`, which will use the title, comes
   in a later milestone. The title needs no mark, because the comparison that
-  `PlanHeader` derives reads it. Mark other waiting code, or clippy fails the
-  build:
+  `PlanHeader` derives reads it. Two routes of the server wait longer too: the
+  one by which a session reports on a work item, and the one that says whether
+  it holds a unit. The commands that call them come with the stages `build` and
+  `merge` in a later milestone, which adds no machinery to the server. The
+  routes need no mark either, because the router uses them. Mark other waiting
+  code, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
   - A module, and an item that no test uses, gets the same `expect` and also
@@ -19,4 +23,5 @@
   each `expect` that it lists as unfulfilled, because the checks of CI do not
   report a leftover on a module. This departs from rule 14
   of `code.md` of the standards, code that nothing reaches is deleted (owner,
-  2026-12-15, and 2026-12-24 for the header of a plan).
+  2026-12-15, 2026-12-24 for the header of a plan, and 2026-12-28 for the two
+  routes).

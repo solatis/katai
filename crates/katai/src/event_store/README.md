@@ -21,14 +21,16 @@
 - Two requests can pass the same check at the same moment, and both events
   are then written, also where the first one should have made the check
   refuse the second. For example, two starts of a stage both find no run, and
-  both begin one. So a command that writes what it checked asks for a turn with
-  `EventStore::request_turn` and waits for it before it checks, as `call_stage`
-  in `src/stage_calls.rs` does. A command needs no turn where a second copy of
-  its one event does no harm.
+  both begin one. So a command that writes what it checked runs its checks and
+  its writes in `EventStore::spawn_in_turn`, as `call_stage` in
+  `src/stage_calls.rs` and `record_work_item_activity` in
+  `src/work_item_activity.rs` do. That function waits for the turn, and it
+  keeps the turn until the last write is done, also where the command left. A
+  command needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
-`turn_queue.rs` and `src/stage_calls.rs` describe what each does under this
-rule, so a change of the rule changes them too.
+`turn_queue.rs`, `src/stage_calls.rs` and `src/work_item_activity.rs` describe
+what each does under this rule, so a change of the rule changes them too.
 
 ## After a fold, report the read model first and then publish the offset
 

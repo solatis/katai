@@ -30,7 +30,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::adapter::Capability;
-use crate::event::AgentSession;
+use crate::event::{AgentSession, WorkItemActivityRecorded};
 use crate::event_store::messages::{
     AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, catch_task_panic,
     join_all_tasks, run_blocking,
@@ -41,7 +41,7 @@ use crate::files::{
     repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
     write_atomic,
 };
-use crate::log::{KATAI_VERSION, LogError};
+use crate::log::{EventOrigin, KATAI_VERSION, LogError};
 use crate::plan_header::{PlanReadError, read_plan_header};
 use crate::programs::escape_control_characters;
 use crate::read_model::{
@@ -61,6 +61,9 @@ use crate::stage_settings::{
     LayeredSettings, ScopedSettingAssignment, SettingAssignmentError, parse_setting_assignments,
 };
 use crate::url_host::{UrlHost, parse_url_host};
+use crate::work_item_activity::{
+    WorkItemActivityError, check_session_holds_work_unit, record_work_item_activity,
+};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -128,6 +131,13 @@ pub(crate) const STEP_ROUTE: &str = "/agent/step";
 /// The route that gives the branches of a unit, below the prefix of its version.
 pub(crate) const WORK_UNIT_BRANCHES_ROUTE: &str = "/agent/work-unit/branches";
 
+/// The route of a report on a work item, below the prefix of its version.
+pub(crate) const WORK_ITEM_ACTIVITY_ROUTE: &str = "/agent/work-item/activity";
+
+/// The route that says whether the calling session holds a unit, below the
+/// prefix of its version.
+pub(crate) const WORK_UNIT_HOLDER_CHECK_ROUTE: &str = "/agent/work-unit/holder-check";
+
 /// The header with the name of the coding agent that calls, as
 /// `claude-code`.
 pub(crate) const AGENT_HEADER: &str = "katai-agent";
@@ -185,6 +195,9 @@ enum ApiError {
     WorkUnit(FindWorkUnitError),
     /// The plan of a work item cannot be read.
     Plan(PlanReadError),
+    /// The calling session may not report on the work item, or does not hold the
+    /// unit that it asks about.
+    WorkItemActivity(WorkItemActivityError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
     /// The event store did not answer, as where one of its tasks panicked. The
@@ -213,7 +226,7 @@ impl fmt::Display for ApiError {
             ),
             Self::NoCallingSession => write!(
                 f,
-                "the request names no calling session, and a step runs only in a session of a coding agent"
+                "the request names no calling session, and only a session of a coding agent may send it"
             ),
             Self::Stage(e) => write!(f, "{e}"),
             Self::FolderNotFound(e) => write!(f, "{e}"),
@@ -221,6 +234,7 @@ impl fmt::Display for ApiError {
             Self::StageCall(e) => write!(f, "{e}"),
             Self::WorkUnit(e) => write!(f, "{e}"),
             Self::Plan(e) => write!(f, "{e}"),
+            Self::WorkItemActivity(e) => write!(f, "{e}"),
             Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "{Stopped}"),
         }
@@ -239,7 +253,16 @@ impl IntoResponse for ApiError {
             | Self::StageCall(
                 StageCallError::Refused { .. }
                 | StageCallError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
+            )
+            | Self::WorkItemActivity(
+                WorkItemActivityError::UnknownWorkItem { .. }
+                | WorkItemActivityError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
             ) => StatusCode::BAD_REQUEST,
+            // The request is right, and the unit is with another session or with
+            // none.
+            Self::WorkItemActivity(WorkItemActivityError::NotTheHolder { .. }) => {
+                StatusCode::CONFLICT
+            }
             // Nothing is wrong with the request. The server is stopping and serves
             // no request any more.
             Self::Stopped
@@ -248,6 +271,11 @@ impl IntoResponse for ApiError {
                 StageCallError::Stopped
                 | StageCallError::Append(AppendError::Stopped)
                 | StageCallError::FindWorkUnit(FindWorkUnitError::Stopped),
+            )
+            | Self::WorkItemActivity(
+                WorkItemActivityError::Stopped
+                | WorkItemActivityError::Append(AppendError::Stopped)
+                | WorkItemActivityError::FindWorkUnit(FindWorkUnitError::Stopped),
             ) => StatusCode::SERVICE_UNAVAILABLE,
             // Nothing is wrong with the request. A file on the disk has a mistake,
             // or cannot be read or written.
@@ -259,6 +287,10 @@ impl IntoResponse for ApiError {
                 | StageCallError::Artifact(_)
                 | StageCallError::Append(_)
                 | StageCallError::FindWorkUnit(FindWorkUnitError::WorkUnitDamaged { .. }),
+            )
+            | Self::WorkItemActivity(
+                WorkItemActivityError::Append(_)
+                | WorkItemActivityError::FindWorkUnit(FindWorkUnitError::WorkUnitDamaged { .. }),
             ) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let text = self.to_string();
@@ -613,6 +645,65 @@ async fn work_unit_branches(
     }))
 }
 
+/// What happened to a work item, as a command reports it.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkItemActivityRequest {
+    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) work_unit_number: u32,
+    pub(crate) working_folder: PathBuf,
+    pub(crate) event: WorkItemActivityRecorded,
+}
+
+/// Records the report of the calling session. Fails with `InvalidAgentHeader`,
+/// `NoCallingSession`, `FolderNotFound` or `WorkItemActivity`.
+async fn report_work_item_activity(
+    State(store): State<Arc<EventStore>>,
+    h: HeaderMap,
+    Json(r): Json<WorkItemActivityRequest>,
+) -> Result<Json<()>, ApiError> {
+    let session = parse_calling_session(&h)?.ok_or(ApiError::NoCallingSession)?;
+    let working_folder = run_blocking(move || resolve_folder(&r.working_folder))
+        .await
+        .map_err(ApiError::FolderNotFound)?;
+    let key = session.key();
+    let origin = EventOrigin {
+        // The server takes the time, as `step` does.
+        at: Timestamp::now(),
+        agent: Some(session),
+        working_folder: Some(working_folder),
+        cause: None,
+    };
+    // The main checkout is taken as text. A path that names no recorded
+    // repository names no unit either, and the request is then refused before it
+    // writes.
+    record_work_item_activity(
+        &store,
+        r.main_checkout,
+        r.work_unit_number,
+        key,
+        r.event,
+        origin,
+    )
+    .await
+    .map_err(ApiError::WorkItemActivity)?;
+    Ok(Json(()))
+}
+
+/// Answers whether the calling session holds the unit that `q` names. Fails with
+/// `InvalidAgentHeader`, `NoCallingSession` or `WorkItemActivity`.
+async fn check_work_unit_holder(
+    State(store): State<Arc<EventStore>>,
+    h: HeaderMap,
+    Query(q): Query<WorkUnitRequestQuery>,
+) -> Result<Json<()>, ApiError> {
+    let session = parse_calling_session(&h)?.ok_or(ApiError::NoCallingSession)?;
+    check_session_holds_work_unit(&store, &q.main_checkout, q.work_unit_number, &session.key())
+        .await
+        .map_err(ApiError::WorkItemActivity)?;
+    Ok(Json(()))
+}
+
 /// Returns the routes of version 1 of the API, which `router` mounts under
 /// `API_V1_PREFIX`.
 fn v1_routes() -> Router<Arc<EventStore>> {
@@ -622,6 +713,8 @@ fn v1_routes() -> Router<Arc<EventStore>> {
         .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
         .route(STEP_ROUTE, post(step))
         .route(WORK_UNIT_BRANCHES_ROUTE, get(work_unit_branches))
+        .route(WORK_ITEM_ACTIVITY_ROUTE, post(report_work_item_activity))
+        .route(WORK_UNIT_HOLDER_CHECK_ROUTE, get(check_work_unit_holder))
 }
 
 /// One host that katai allows: a host in the form of `UrlHost` and a

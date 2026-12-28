@@ -2,10 +2,10 @@
 //! servers, real sockets on the loopback address and real files.
 
 use super::*;
-use crate::event::tests::resolved_path_of;
+use crate::event::tests::{drawn_work_item_activity_recorded, resolved_path_of};
 use crate::event::{
-    EventKind, RunStarted, StepInvoked, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
-    WorkUnitFinished, WorkUnitLog,
+    Event, EventKind, RecordedEvent, RunStarted, StepInvoked, WorkItem, WorkItemActivityRecorded,
+    WorkItemStatus, WorkItems, WorkUnitArchived, WorkUnitFinished, WorkUnitLog,
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
@@ -17,9 +17,11 @@ use crate::files::{
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::{CASES_ON_DISK, a_changed_line, write_log};
 use crate::repository_state::build_repository_state;
-use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
-use crate::slug::drawn_slug;
+use crate::server::{
+    WORK_ITEM_ACTIVITY_ROUTE, WORK_UNIT_HOLDER_CHECK_ROUTE, WorkItemActivityRequest, start,
+};
+use crate::slug::{Slug, drawn_slug};
 use crate::stage_calls::tests::{WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below};
 use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
 use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
@@ -1294,6 +1296,168 @@ proptest! {
             (answer, wrong) => prop_assert!(false, "{answer:?} with the wrong plan {wrong:?}"),
         }
         reason_of(branches_of(2).unwrap_err());
+        serving.stop_cleanly();
+    }
+}
+
+/// The ids of the sessions in the test of the reports. `make_unit_at_step` makes
+/// its unit 1 in the first of them.
+const REPORTING_SESSIONS: [&str; 3] = ["s1", "s2", "s3"];
+
+/// What a session does in the test of the reports on unit 1.
+#[derive(Clone, Debug)]
+enum SessionAction {
+    /// It starts the test stage in unit 1, and so takes the unit.
+    Start,
+    /// It starts the test stage in a new unit, and so lets go of unit 1 where it
+    /// holds it.
+    StartElsewhere,
+    Report(WorkItemActivityRecorded),
+}
+
+/// Draws an action with the session that takes it. Most are reports, on one of
+/// the two work items of the unit, `a` and `b`, or on `unknown`.
+fn drawn_session_action() -> impl Strategy<Value = (&'static str, SessionAction)> {
+    let report = (
+        prop::sample::select(vec!["a", "b", "unknown"]),
+        drawn_work_item_activity_recorded(),
+    )
+        .prop_map(|(slug, e)| {
+            SessionAction::Report(WorkItemActivityRecorded {
+                work_item: Slug::try_from(slug.to_owned()).unwrap(),
+                ..e
+            })
+        });
+    let action = prop_oneof![
+        2 => Just(SessionAction::Start),
+        1 => Just(SessionAction::StartElsewhere),
+        5 => report,
+    ];
+    (prop::sample::select(&REPORTING_SESSIONS[..]), action)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn only_the_session_that_holds_a_unit_reports_on_its_work_items(
+        actions in prop::collection::vec(drawn_session_action(), 1..=6),
+    ) {
+        let (_tmp, f) = a_home(BIND_ANY_PORT);
+        let data = f.data_folder();
+        let checkout = TempDir::new().unwrap();
+        let folder = resolve_folder(checkout.path()).unwrap();
+        let c = MainCheckoutPath::from_resolved(folder.clone());
+        let u = WorkUnitKey { repository_folder_name: repository_folder_name(&c), number: 1 };
+        // The server reads every log at its start, so the unit is made before that.
+        {
+            let rt = Runtime::new().unwrap();
+            let (store, _panic_notices) = started(&rt, data);
+            let work_items = ["a", "b"]
+                .map(|slug| WorkItem {
+                    slug: Slug::try_from(slug.to_owned()).unwrap(),
+                    ticket: None,
+                    status: None,
+                })
+                .to_vec();
+            let at = origin_at_a_fixed_time().at;
+            rt.block_on(make_unit_at_step(&store, &c, &u, at, work_items));
+            rt.block_on(join_all_tasks(store.close()));
+        }
+        let (serving, bound) = serve_on(&f);
+        let server = discovered_at(bound);
+        let session = |id: &str| AgentSession::new("claude-code".to_owned(), id.to_owned());
+        // Checks that `answer` is the error `status`, whose reason has one line.
+        let check_refusal = |answer: Result<(), ClientError>, status: StatusCode| {
+            let e = answer.unwrap_err();
+            prop_assert!(
+                matches!(&e, ClientError::RequestFailed {
+                    error: RequestError::ErrorStatus {
+                        status: s,
+                        response: Some(ErrorResponse::Reason(r)),
+                    },
+                    ..
+                } if *s == status && r.lines().count() == 1),
+                "{:?} is not {}", e, status
+            );
+            Ok(())
+        };
+
+        let mut holder = Some(REPORTING_SESSIONS[0]);
+        for (id, action) in actions {
+            let caller = session(id);
+            match action {
+                SessionAction::Start => {
+                    let r = start_request(checkout.path(), Some(1));
+                    request_step(&server, &r, &caller, REQUEST_TIMEOUT).unwrap();
+                    holder = Some(id);
+                }
+                SessionAction::StartElsewhere => {
+                    let r = start_request(checkout.path(), None);
+                    request_step(&server, &r, &caller, REQUEST_TIMEOUT).unwrap();
+                    holder = holder.filter(|h| *h != id);
+                }
+                SessionAction::Report(event) => {
+                    let log = work_unit_log_path(data, &u);
+                    let log_before = fs::read(&log).unwrap();
+                    let files_before = recorded_files(data);
+                    let r = WorkItemActivityRequest {
+                        main_checkout: c.clone(),
+                        work_unit_number: 1,
+                        working_folder: checkout.path().to_path_buf(),
+                        event: event.clone(),
+                    };
+                    let answer = send_http_request::<()>(
+                        &server,
+                        WORK_ITEM_ACTIVITY_ROUTE,
+                        Some(&caller),
+                        REQUEST_TIMEOUT,
+                        |c, url| c.post(url).json(&r),
+                    );
+                    let is_known = event.work_item.as_str() != "unknown";
+                    if holder == Some(id) && is_known {
+                        answer.unwrap();
+                        // The log gets one line, which holds the report and its
+                        // session.
+                        let log_after = fs::read(&log).unwrap();
+                        let line = log_after.strip_prefix(&log_before[..]).unwrap();
+                        let recorded =
+                            RecordedEvent::from_line(line, &WorkUnitLog(u.clone())).unwrap();
+                        prop_assert_eq!(recorded.event, Event::from(event));
+                        prop_assert_eq!(recorded.meta.agent, Some(caller));
+                        prop_assert_eq!(recorded.meta.working_folder.as_ref(), Some(&folder));
+                    } else {
+                        // A session that does not hold the unit is told so, also
+                        // where the work item is unknown too.
+                        let status = if holder == Some(id) {
+                            StatusCode::BAD_REQUEST
+                        } else {
+                            StatusCode::CONFLICT
+                        };
+                        check_refusal(answer, status)?;
+                        prop_assert_eq!(recorded_files(data), files_before);
+                    }
+                }
+            }
+
+            // Whatever the action was, the server says of each session whether it
+            // holds the unit.
+            for asking in REPORTING_SESSIONS {
+                let q = WorkUnitRequestQuery { main_checkout: c.clone(), work_unit_number: 1 };
+                let answer = send_http_request::<()>(
+                    &server,
+                    WORK_UNIT_HOLDER_CHECK_ROUTE,
+                    Some(&session(asking)),
+                    REQUEST_TIMEOUT,
+                    |c, url| c.get(url).query(&q),
+                );
+                if holder == Some(asking) {
+                    answer.unwrap();
+                } else {
+                    check_refusal(answer, StatusCode::CONFLICT)?;
+                }
+            }
+        }
         serving.stop_cleanly();
     }
 }

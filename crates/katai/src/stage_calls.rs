@@ -1101,24 +1101,17 @@ pub async fn call_stage<S: StageDefinition>(
     store: &Arc<EventStore>,
     c: StageCall,
 ) -> Result<String, StageCallError> {
-    // The turn is asked for before the spawn, because two spawned tasks can
-    // reach the turn queue in either order.
-    let turn = store
-        .request_turn()
+    let served = store
+        .spawn_in_turn(|store| async move {
+            match parse_target::<S>(&c.target) {
+                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c).await,
+                // The commands of the run belong below an error of the target,
+                // so the error goes to where the run is found.
+                t => serve_step_call(&store, c, t).await,
+            }
+        })
         .map_err(|Stopped| StageCallError::Stopped)?;
-    let store = Arc::clone(store);
-    // The call has a task of its own, so it runs to its end also where this
-    // caller leaves. If the call ended with its caller, an event could still
-    // be on its way to the disk, and the next call would not see it. The turn
-    // ends where `_turn` drops, at the end of the task.
-    let served = tokio::spawn(async move {
-        let _turn = turn.await.map_err(|_| StageCallError::Stopped)?;
-        match parse_target::<S>(&c.target) {
-            Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c).await,
-            // The commands of the run belong below an error of the target,
-            // so the error goes to where the run is found.
-            t => serve_step_call(&store, c, t).await,
-        }
-    });
-    await_task(served).await
+    await_task(served)
+        .await
+        .map_err(|Stopped| StageCallError::Stopped)?
 }

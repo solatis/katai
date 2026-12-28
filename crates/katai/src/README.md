@@ -23,7 +23,7 @@
   8. `steps.rs`, `setting_sources.rs`
   9. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
   10. `seed.rs`
-  11. `stage_registry.rs`
+  11. `stage_registry.rs`, `work_item_activity.rs`
   12. `server.rs`
   13. `client.rs`
   14. `step_command.rs`
@@ -67,13 +67,14 @@ file on code, and `tests.md` is their file on tests.
   route picks an adapter by that name yet. A route that delivers something
   to the session will need the adapter, and the first such route has to
   refuse a name that no adapter has (owner, 2026-12-24).
-- **The route of `katai status` and that of the branches of a unit take the
-  main checkout in their query as text**, without a check that it is a resolved
+- **The route of `katai status`, that of the branches of a unit, that of a
+  report on a work item and that of the question who holds a unit take the
+  main checkout as text**, without a check that it is a resolved
   path. This departs from rule 8 of `code.md`, a value is checked where it
-  enters the program, because neither route writes anything. For the path of a
-  repository in which katai has recorded nothing, the status gives counts of
-  zero, and the route of the branches says that the server has no such unit
-  (owner, 2026-12-28 for the branches). A route that writes to a checkout
+  enters the program, because a path that names no recorded repository ends
+  before anything is written. The status gives counts of zero for it, and the
+  other three say that the server has no such unit
+  (owner, 2026-12-28 for these three). A route that writes to a checkout
   resolves its path first, as `set_repository_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a
   new folder instead of an error (owner, 2026-12-27). A route that records the

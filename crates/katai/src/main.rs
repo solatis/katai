@@ -51,6 +51,7 @@ mod steps;
 mod typed_key;
 mod url_host;
 mod word_enum;
+mod work_item_activity;
 mod workflow;
 
 use std::env;

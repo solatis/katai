@@ -43,11 +43,12 @@ mod work_unit_index;
 mod writer;
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::task::JoinSet;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::event::{
     AgentSessionKey, EventKind, RecordedEvent, RepositorySeen, RootLog, WorkUnitLog,
@@ -669,6 +670,36 @@ impl EventStore {
             &self.lock().as_ref().ok_or(Stopped)?.turn_requests,
             |reply| reply,
         )
+    }
+
+    /// Runs `work` in a task of its own once its turn comes, and returns the
+    /// task. The turn is asked for before this returns, so two calls get their
+    /// turns in their order. The task goes on where the caller leaves. It holds
+    /// the turn until `work` ends, so an append of `work` has returned before the
+    /// next turn.
+    ///
+    /// Fails with `Stopped` after the close. The task returns `Stopped` where the
+    /// turn never came.
+    pub fn spawn_in_turn<F, T>(
+        self: &Arc<Self>,
+        work: impl FnOnce(Arc<Self>) -> F + Send + 'static,
+    ) -> Result<JoinHandle<Result<T, Stopped>>, Stopped>
+    where
+        F: Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        // The turn is asked for before the spawn, because two spawned tasks can
+        // reach the turn queue in either order.
+        let turn = self.request_turn()?;
+        let store = Arc::clone(self);
+        // The work has a task of its own, so it runs to its end also where the
+        // caller leaves. If the work ended with its caller, an event could still
+        // be on its way to the disk, and the next turn would not see it. The turn
+        // ends where `_turn` drops, at the end of the task.
+        Ok(tokio::spawn(async move {
+            let _turn = turn.await.map_err(|_| Stopped)?;
+            Ok(work(store).await)
+        }))
     }
 
     /// Takes every handle out of the event store and returns the set of
