@@ -31,10 +31,11 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 
 - **Code hosting and tickets are two parts**, and a repository combines them
   freely (owner, 2026-12-23).
-- **katai reads the state of a pull request, and the agent reads everything
-  else on the host and every ticket** (owner, 2026-12-28). The agent uses its
-  own tool or skill for that.
-- katai's documents and the code of a reader may name a product. The root
+- **katai reads the state of a pull request, and the agent reads every ticket**
+  (owner, 2026-12-28). The agent also reads everything else on the host. It uses
+  its own tool or skill for all of this.
+- katai's documents, and the code that reads a code host or a tracker, may name
+  such a product (owner, 2026-12-28). The root
   `AGENTS.md` says which names a stage text may hold.
 
 ### The state of a pull request
@@ -46,7 +47,7 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   these two.
 - **katai reads them through `gh`** where that is installed and has a login for
   the host of the repository's remote `origin`. In every other case katai asks
-  the session. How long katai waits for `gh` is in record
+  the session (owner, 2026-12-23). How long katai waits for `gh` is in record
   [0002](0002-the-program-is-written-in-rust.md).
 - **The state of a pull request has one type, whoever gave it.** katai keeps
   who gave it, and a step makes no difference between the two.
@@ -99,8 +100,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 
 ### What the agent reads
 
-- **The agent reads tickets, milestones, reviews and comments** (owner,
-  2026-12-28).
+- **The agent reads tickets** (owner, 2026-12-28), and also milestones, reviews
+  and comments.
 - **katai knows the skill that works with a tracker and not the tracker** (owner,
   2026-12-28: "Only the skill"). GitHub is the exception, because the setting
   `ticket_tracker` has a value `github`. How a team uses
@@ -155,6 +156,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 ## Consequences
 
 - There are two ways to get the state of a pull request, and both need a test.
+- Where katai lacks the state of a pull request, the session makes one more call
+  before it gets the step.
 - katai believes the session on a pull request that it cannot read.
 - The merge rests on what the agent reports about a reviewer's request for a
   change.
