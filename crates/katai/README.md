@@ -7,8 +7,9 @@
   in a later milestone. The title needs no mark, because the comparison that
   `PlanHeader` derives reads it. Two routes of the server wait longer too: the
   one by which a session reports on a work item, and the one that says whether
-  it holds a unit. The commands that call them come with the stages `build` and
-  `merge` in a later milestone, which adds no machinery to the server. The
+  it holds a unit. The stages `build` and `merge`, which a later milestone
+  brings, will have the commands that call these routes. That milestone only
+  adds the commands and changes nothing in the server for them. The
   routes need no mark either, because the router uses them. Mark other waiting
   code, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
