@@ -324,9 +324,10 @@ pub enum ParseError {
     DuplicateKey { key: String, line: usize },
 }
 
-/// Lists `keys` for a message, as `` `server.bind`, `server.hosts` ``.
-pub(crate) fn format_key_list(keys: &[impl AsRef<str>]) -> String {
-    let quoted: Vec<String> = keys.iter().map(|k| format!("`{}`", k.as_ref())).collect();
+/// Lists `names`, such as keys or the words of a value, for a message, as
+/// `` `server.bind`, `server.hosts` ``.
+pub(crate) fn format_name_list(names: &[impl AsRef<str>]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("`{}`", n.as_ref())).collect();
     quoted.join(", ")
 }
 
@@ -356,7 +357,7 @@ impl fmt::Display for ParseError {
             } => write!(
                 f,
                 "line {line}: the file holds a list or a single value, and katai expects keys in it: {}",
-                format_key_list(known_keys)
+                format_name_list(known_keys)
             ),
             Self::ExpectedMapping {
                 section: Some(section),
@@ -365,7 +366,7 @@ impl fmt::Display for ParseError {
             } => write!(
                 f,
                 "line {line}: `{section}` holds something other than keys, and katai expects its keys below it: {}",
-                format_key_list(known_keys)
+                format_name_list(known_keys)
             ),
             Self::UnknownKey {
                 key,
@@ -377,7 +378,7 @@ impl fmt::Display for ParseError {
                 // A key or a value of the file can span several lines, and
                 // the error is one line.
                 escape_control_characters(key),
-                format_key_list(known_keys)
+                format_name_list(known_keys)
             ),
             Self::InvalidValue {
                 key,
