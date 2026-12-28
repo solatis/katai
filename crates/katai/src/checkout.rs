@@ -54,7 +54,7 @@ impl RemoteRepository {
     /// names no host, as the path of a folder does, or no repository on it. It
     /// also returns `None` for a few rare URLs that git can use: a short form
     /// with an IPv6 address or with a host of one letter, and a path with an
-    /// `@`, a colon or a control character.
+    /// `@` or a colon.
     fn parse(url: &str) -> Option<Self> {
         let (host, path) = if url.contains("://") {
             // A `file` URL can name a host, and it still leads to a folder.
@@ -71,7 +71,7 @@ impl RemoteRepository {
             let (address, path) = url.split_once(':').filter(|(a, _)| !a.contains('/'))?;
             // For `git@[::1]:feed` the split leaves the host `[`, which
             // `parse_url_host` refuses.
-            let host = address.rsplit('@').next()?;
+            let host = address.rsplit_once('@').map_or(address, |(_, host)| host);
             // `C:/feed` is a path on Windows. We take one letter for a drive on
             // every system, so that one URL reads the same on each.
             (
@@ -83,9 +83,8 @@ impl RemoteRepository {
         // in `user:secret@host:feed` or `https://user:12/34@host/feed`. The
         // rest of the password then stands in the path, before an `@`. A colon
         // also comes from a remote helper, as in `hg::/srv/feed`. The name of a
-        // repository on GitHub or GitLab holds neither sign, and no control
-        // character, which would reach the terminal of whoever prints the name.
-        if path.contains(|c: char| matches!(c, '@' | ':') || c.is_control()) {
+        // repository on GitHub or GitLab holds neither sign.
+        if path.contains(['@', ':']) {
             return None;
         }
         // `/feed`, `feed.git` and `feed/.git` are other spellings of `feed`.

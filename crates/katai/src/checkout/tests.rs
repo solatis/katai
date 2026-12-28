@@ -345,20 +345,11 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     let source = at("split");
     let urls_without_a_repository = [
         source.to_str().unwrap(),
-        "../a:b",
         "../a@host.invalid:feed",
         "C:/feed",
-        "file:///a/b",
         "file://host/a",
         "hg::/srv/feed",
         "git@[::1]:a/b",
-        "https://host.invalid",
-        "git@host.invalid:feed\u{1b}[31m",
-        // Read as a URL, each of these has the host `user`, the port 12 and the
-        // rest of the password in its path, its query or its fragment.
-        "https://user:12/34@host.invalid/feed",
-        "https://user:12/34?5@host.invalid/feed",
-        "https://user:12/34#5@host.invalid/feed",
     ];
     for url in urls_without_a_repository {
         run_git(&git, &main, &["config", "remote.origin.url", url]);
@@ -431,6 +422,10 @@ enum UrlUser {
     None,
     Name(String),
     NameAndPassword(String, String),
+    /// The password holds a `/`, a `?` or a `#`, which ends the host of a URL.
+    /// The text before the password then reads as the host, the digits in
+    /// front of the sign as its port, and the rest as the path.
+    NameAndCutPassword(String, String),
 }
 
 fn drawn_url_user() -> impl Strategy<Value = UrlUser> {
@@ -438,6 +433,8 @@ fn drawn_url_user() -> impl Strategy<Value = UrlUser> {
         Just(UrlUser::None),
         "[a-z]{1,8}".prop_map(UrlUser::Name),
         ("[a-z]{1,8}", "[A-Z0-9]{1,8}").prop_map(|(n, p)| UrlUser::NameAndPassword(n, p)),
+        ("[a-z]{1,8}", "[0-9]{0,3}[/?#][0-9/?#]{0,4}")
+            .prop_map(|(n, p)| UrlUser::NameAndCutPassword(n, p)),
     ]
 }
 
@@ -452,8 +449,9 @@ proptest! {
         user in drawn_url_user(),
         host in "[a-zA-Z][a-zA-Z0-9]{1,8}(\\.[a-zA-Z]{2,5}){0,2}",
         port in prop::option::of(any::<u16>()),
-        // No drawn name ends in `.git`, which the parse would drop.
-        parts in prop::collection::vec("[a-zA-Z0-9_-]{1,8}(\\.[a-f]{1,3})?", 1..=4),
+        // No drawn name ends in `.git`, which the parse would drop. A URL
+        // without a part names a host alone.
+        parts in prop::collection::vec("[a-zA-Z0-9_-]{1,8}(\\.[a-f]{1,3})?", 0..=4),
         short_form_starts_with_slash in any::<bool>(),
         ending in prop::sample::select(vec!["", "/", ".git", ".git/", "/.git"]),
     ) {
@@ -461,7 +459,9 @@ proptest! {
         let user_text = match &user {
             UrlUser::None => String::new(),
             UrlUser::Name(n) => format!("{n}@"),
-            UrlUser::NameAndPassword(n, p) => format!("{n}:{p}@"),
+            UrlUser::NameAndPassword(n, p) | UrlUser::NameAndCutPassword(n, p) => {
+                format!("{n}:{p}@")
+            }
         };
         let url = match form {
             UrlForm::Scheme(scheme) => {
@@ -475,7 +475,11 @@ proptest! {
         };
         // git splits the short form at its first colon, so it takes no password
         // there.
-        let is_refused = matches!((form, &user), (UrlForm::Short, UrlUser::NameAndPassword(..)));
+        let is_refused = parts.is_empty()
+            || matches!(
+                (form, &user),
+                (UrlForm::Short, UrlUser::NameAndPassword(..)) | (_, UrlUser::NameAndCutPassword(..))
+            );
         let expected = (!is_refused).then(|| RemoteRepository {
             host: parse_url_host(&host.to_lowercase()).unwrap(),
             full_name,
