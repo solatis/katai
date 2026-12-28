@@ -256,6 +256,8 @@ fn resolve_pull_request(
                     }),
                     source: LookupSource::Session { read_error },
                 }),
+                // The answer that there is no pull request is wrong, because
+                // katai found one, and it says nothing of the checks.
                 Some(None) | None => Err(read_error),
             }
         }
