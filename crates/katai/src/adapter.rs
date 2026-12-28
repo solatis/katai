@@ -42,9 +42,9 @@ pub trait Adapter {
     fn session_variable(&self) -> &'static str;
 
     /// Returns what each session of the agent can do with katai as it is
-    /// installed now. A capability that rests on katai's plugin or on a setting
-    /// of the agent is left out, because nothing tells katai yet whether it is
-    /// there (ADR-3).
+    /// installed now. A capability that rests on a plugin, such as the one that
+    /// hands the owner's reply to a session, or on a setting of the agent is
+    /// left out, because nothing tells katai yet whether it is there (ADR-3).
     fn capabilities(&self) -> &'static [Capability];
 }
 
