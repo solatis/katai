@@ -1,6 +1,6 @@
 //! Reads through git which checkout a folder lies in: the checkout itself,
-//! the main checkout, by which katai knows the repository, and the remote
-//! repository (ADR-23).
+//! the main checkout, by which katai knows the repository (ADR-23), and the
+//! remote repository. It also reads the default branch that the clone recorded.
 
 use std::error::Error;
 use std::fmt;
@@ -27,8 +27,9 @@ pub struct RemoteRepository {
 impl RemoteRepository {
     /// Returns the host that git connects to, such as `github.com`. It can be
     /// an alias from the settings of ssh, which only ssh can resolve, or a
-    /// second name of a host, such as `ssh.github.com`. The port is dropped,
-    /// because the port of an ssh URL is not that of the host's web address.
+    /// second name of a host, such as `ssh.github.com`. The port is dropped:
+    /// that of an ssh URL is not the port of the host's web address, and `gh`,
+    /// the command line tool of GitHub, takes a host without one.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no command reads a pull request yet")
@@ -70,11 +71,11 @@ impl RemoteRepository {
             // git reads this form only where a colon comes before the first
             // slash, so `../a:b` is a path.
             let (address, path) = url.split_once(':').filter(|(a, _)| !a.contains('/'))?;
-            // For `git@[::1]:feed` the split leaves the host `[`, which
-            // `parse_url_host` refuses.
             let host = address.rsplit_once('@').map_or(address, |(_, host)| host);
             // `C:/feed` is a path on Windows. We take one letter for a drive on
-            // every system, so that one URL reads the same on each.
+            // every system, so that one URL reads the same on each. For
+            // `git@[::1]:feed` the split above leaves the host `[`, which
+            // `parse_url_host` refuses.
             (
                 parse_url_host(host).filter(|h| h.as_str().len() > 1)?,
                 path.to_owned(),
@@ -119,8 +120,8 @@ pub struct Checkout {
     /// and so does this field (ADR-23).
     pub main_checkout: MainCheckoutPath,
     /// The repository on its code host, from the URL of the remote `origin`
-    /// after git applied the `insteadOf` rules of the account's settings. It
-    /// is `None` where there is no such remote, where its URL leads to no code
+    /// after git applied its `insteadOf` rules, which rewrite the start of a
+    /// URL. It is `None` where there is no such remote, where its URL leads to no code
     /// host, as the path of a folder does, and where katai cannot read the URL.
     pub remote_repository: Option<RemoteRepository>,
 }
@@ -379,6 +380,8 @@ const NO_SYMBOLIC_REF: i32 = 1;
 /// Reads the default branch of the remote `origin`, such as `main`, as the
 /// clone recorded it, or none where the clone recorded none. It asks no
 /// network, so it does not see that the host changed its default branch later.
+/// Fails with `UnexpectedOutput` where the clone's record names no branch of
+/// `origin`.
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command reads the state of a repository yet")
@@ -406,6 +409,9 @@ pub fn read_default_branch(git: &Git, folder: &Path) -> Result<Option<String>, C
 /// checkout, and with `InsideGitFolder` inside `.git`. Inside the git folder
 /// of a submodule it gives the submodule's checkout, as git does.
 pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, CheckoutError> {
+    // We ask git where the folder lies, and find from there the main checkout
+    // and the remote repository.
+    //
     // 1. We ask where the folder lies. A folder of no repository ends the
     //    read here, because git can list nothing for it.
     // 2. We read the first entry of git's list of the worktrees, because it
