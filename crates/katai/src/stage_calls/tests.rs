@@ -91,8 +91,12 @@ pub(crate) fn a_time() -> Timestamp {
     "2026-12-08T10:41:07Z".parse().unwrap()
 }
 
-fn session_of(id: &str) -> AgentSession {
-    AgentSession::new("claude-code".to_owned(), id.to_owned())
+/// Returns the session that the tests call `name`: `codex x` is the session `x`
+/// of the agent `codex`, and a name without an agent is a session of
+/// `claude-code`.
+fn session_of(name: &str) -> AgentSession {
+    let (agent, id) = name.split_once(' ').unwrap_or(("claude-code", name));
+    AgentSession::new(agent.to_owned(), id.to_owned())
 }
 
 /// Returns a start with `options` by the session `session`, in the unit `number`
@@ -465,7 +469,10 @@ struct DrawnStart {
     is_repeated: bool,
 }
 
-const SESSIONS: [&str; 3] = ["x", "y", "z"];
+/// The sessions of the drawn starts, by the names that `session_of` takes. Two
+/// share the agent and two share the id, so a comparison of only one of the two
+/// takes one session for another.
+const SESSIONS: [&str; 3] = ["x", "y", "codex x"];
 
 fn drawn_start() -> impl Strategy<Value = DrawnStart> {
     (

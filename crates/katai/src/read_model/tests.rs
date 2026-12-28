@@ -583,6 +583,12 @@ proptest! {
             drawn_work_item_activity_recorded(),
             0..=MAX_ACTIVITY_EVENTS,
         ),
+        // The sessions that the events come from, used again from the start where
+        // there are more events.
+        origins in prop::collection::vec(
+            prop::option::of(prop::sample::select(HOLDERS.to_vec())),
+            1..=MAX_PICKS,
+        ),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test applies the events of a drawn history one by one, and
@@ -670,7 +676,11 @@ proptest! {
         for (e, seconds) in events.into_iter().zip(1..) {
             // Each event has a time of its own, so a time names its event.
             let at = start.at + jiff::SignedDuration::from_secs(seconds);
-            let e = RecordedEvent { at, ..e };
+            // The event comes from one of the sessions or from none.
+            let origin = origins[usize::try_from(seconds).unwrap() % origins.len()];
+            let agent = origin.map(|(name, id)| AgentSession::new(name.to_owned(), id.to_owned()));
+            let meta = Meta { agent, ..e.meta };
+            let e = RecordedEvent { at, meta, ..e };
             let after = WorkUnitLog::apply(Some(unit.clone()), &e).expect("no event ends the unit");
             runs.extend(RunId::started_by(&e));
             // Only a step of a run that has started changes the work items
@@ -729,6 +739,14 @@ proptest! {
                 _ => unit.holder(),
             };
             prop_assert_eq!(after.holder(), holder);
+            // An event of any kind counts as the latest one of the last holder
+            // where it comes from that session, and only there.
+            if let Some(h) = &after.last_holder {
+                let earlier = unit.last_holder.as_ref().filter(|b| b.session == h.session);
+                let is_own = origin == Some((h.session.name.as_str(), h.session.session.as_str()));
+                let expected = earlier.filter(|_| !is_own).map_or(at, |b| b.last_event_at);
+                prop_assert_eq!(h.last_event_at, expected);
+            }
             // Only an event of the lifecycle changes the lifecycle state.
             let lifecycle_state = lifecycle_state_of(&e.event).unwrap_or(unit.lifecycle_state);
             prop_assert_eq!(after.lifecycle_state, lifecycle_state);
