@@ -105,10 +105,11 @@ fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Opti
     join_command(S::NAME, target_name(c.target), work_unit_number, options)
 }
 
-/// Returns the shell command that makes a call, as
-/// `katai step test start --work-unit 41 --selection 'a and b'`, from the name
-/// of its stage, its target and the text of each option. `unfilled_options`
-/// come last, each as a command shows it.
+/// Returns the shell command that makes a call, such as
+/// `katai step test start --work-unit 41 --selection 'a and b'`. `options` are
+/// the names and the values of its options, and this function quotes the values.
+/// `unfilled_options` come last. Each is a whole option with a place for its
+/// value, as `--selection <name>`, and is printed as it is.
 pub fn format_call_command<'a>(
     stage: &str,
     target: &str,
