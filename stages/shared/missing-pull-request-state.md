@@ -13,7 +13,7 @@ and hand them in, and katai prints the step.
    use for the host of the repository. Leave out each one that was opened
    before {{ opened_since }}, because it belongs to earlier work. Of the others
    take the open one, or the newest where none is open. Take one from a fork
-   only where the fork is the owner's.
+   only where the fork is the owner's, and ask the owner where you are not sure.
 2. Read three values of it:
    - its state, as one of the words {{ states }}
    - how the checks of its last commit stand together, as one of the words
@@ -24,7 +24,8 @@ and hand them in, and katai prints the step.
    Right after a push a check may not have started yet. Write `none` for the
    checks only where none will come, and otherwise look again until one shows.
    Where the reason above is that the host shows no check, katai has read the
-   other two values and takes only the checks from you.
+   other two values and takes only the checks from you. Write all three into the
+   command all the same.
 
 3. Where you cannot find a value out, ask the owner. Never guess one, because
    katai lets a merge go on by it.
