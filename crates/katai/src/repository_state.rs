@@ -250,7 +250,7 @@ impl RepositoryState {
 /// because they start at the step of that name. Where `PlainStage` has no step of
 /// that name, it starts at `Only`.
 #[cfg(test)]
-pub fn state_with_default_branch(name: &str) -> RepositoryState {
+pub fn build_repository_state(name: &str) -> RepositoryState {
     RepositoryState {
         read_at: Timestamp::UNIX_EPOCH,
         pull_requests: None,

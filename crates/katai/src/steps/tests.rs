@@ -30,7 +30,7 @@ use crate::adapter::Capability;
 use crate::event::RecordedCall;
 use crate::event::tests::{checkout_path_of, drawn_value_text};
 use crate::files::repository_settings_path;
-use crate::repository_state::{RepositoryState, state_with_default_branch};
+use crate::repository_state::{RepositoryState, build_repository_state};
 use crate::slug::drawn_slug;
 use crate::stage_settings::{
     JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, describe_expected_value,
@@ -1835,7 +1835,7 @@ fn broken_step_of(r: Option<&RepositoryState>) -> BrokenStep {
 /// Returns the repository state with which a run of `BrokenStage` starts at `s`.
 /// Its default branch has the name of that step, which `initial_step` looks up.
 fn starting_at(s: BrokenStep) -> RepositoryState {
-    state_with_default_branch(BrokenStage::step_definition(s).name)
+    build_repository_state(BrokenStage::step_definition(s).name)
 }
 
 // This is a call of `start` whose initial step is not built.

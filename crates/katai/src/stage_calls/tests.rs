@@ -15,7 +15,7 @@ use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::CASES_ON_DISK;
 use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
-    RepositoryState, state_with_default_branch,
+    RepositoryState, build_repository_state,
 };
 use crate::slug::Slug;
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, LayeredSettings, SettingScope};
@@ -1154,7 +1154,7 @@ fn refused_starts() -> Vec<RefusedCall> {
             "a setting is missing, and the first step of `setup` is not built",
             StageCall {
                 settings: settings_with(false, true),
-                repo_state: Some(state_with_default_branch("not-built")),
+                repo_state: Some(build_repository_state("not-built")),
                 ..a_start("feed", "x", Some(1), WORK_ITEM_A_OPTIONS)
             },
             format!("{not_built}\n"),
@@ -1222,7 +1222,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     // A defect of the stage panics in the caller. Here `Setup` starts at a step
     // that its list of steps lacks.
     let defective = StageCall {
-        repo_state: Some(state_with_default_branch("unlisted")),
+        repo_state: Some(build_repository_state("unlisted")),
         ..a_start("feed", "x", None, &[])
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -1771,7 +1771,7 @@ proptest! {
             options: owned_options(WORK_ITEM_A_OPTIONS).into_iter().collect(),
         };
         let with_branch = at_start.clone().map(|s| RepositoryState {
-            default_branch: state_with_default_branch("main").default_branch,
+            default_branch: build_repository_state("main").default_branch,
             ..s
         });
         let mut text = send(&store, &call, with_branch);
@@ -1986,7 +1986,7 @@ proptest! {
             let start = StageCall {
                 repo_state: Some(RepositoryState {
                     pull_requests: Some(BTreeMap::new()),
-                    ..state_with_default_branch("main")
+                    ..build_repository_state("main")
                 }),
                 ..a_test_start(Some(1), settings(), selection)
             };
@@ -2014,7 +2014,7 @@ proptest! {
         prop_assert_eq!(&found, &expected);
         // Only the second start brought a repository state. `Setup` names the
         // default branch alone, so its event has no pull requests.
-        let of_setup_alone = second.map(|_| state_with_default_branch("main"));
+        let of_setup_alone = second.map(|_| build_repository_state("main"));
         prop_assert_eq!(&unit.runs.last().unwrap().repo_state, &of_setup_alone);
         prop_assert_eq!(unit.lifecycle_state, WorkUnitLifecycleState::InFlight);
         let brief = (unit_before == UnitBefore::WorkDone).then(|| BRIEF.to_owned());
