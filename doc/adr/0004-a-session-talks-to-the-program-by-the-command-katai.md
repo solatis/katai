@@ -203,14 +203,16 @@ The commands and the server work together as follows:
   owner said: "I consider the server to be more like an API and the other
   commands like status to be clients, and we should have a proper versioned
   API for this" (2026-12-23). An answer is JSON on a route of the API's
-  version, and the text of a step is a value in it. Where a route refuses a
-  request that follows the greeting, or fails on it, the answer has an HTTP
-  error status. Its JSON body has one key, which says what the value is and so
-  how the command prints it:
+  version, and the text of a step is a value in it. A command first greets the
+  server, to learn whether both speak the same version, and then sends its
+  request. Where a route refuses that request, or fails on it, the answer has
+  an HTTP error status. A request that the server cannot parse gets plain text.
+  Every other error answer has a JSON body with one key, which says what the
+  value is and so how the command prints it:
   - `reason` has one line, which the command prints after `katai: `.
   - `refusal` has the refusal of a step or an error of its call. Both are
-    finished texts, because only the server has their templates (owner,
-    2026-12-28), and the command prints them as they are.
+    finished texts (owner, 2026-12-28), because the step engine, which writes
+    them, runs in the server. The command prints them as they are.
   - `defect` has the sentence of a defect of katai's own code
     ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
     which the command prints as it is.
@@ -411,7 +413,7 @@ The commands and the server work together as follows:
   of a step. Rejected by the owner, who picked "Data" (2026-12-23). What this gives up:
   a newer server cannot show an older command anything new. The rejection holds
   for every route but that of a step. There the text is a value in the data,
-  because only the server has the templates.
+  because the step engine, which writes it, runs in the server.
 - A refusal of a step as data, which the command turns into a text. Rejected by
   the session that planned `katai step`: the command would need the templates
   and the step engine.

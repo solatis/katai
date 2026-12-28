@@ -68,7 +68,8 @@ names in record
   The server and the session are two processes, so a panic in the server does
   not reach the session by itself. The route of the step therefore catches the
   panic of a call, and its sentence is a value of the error answer,
-  `ErrorResponse`. No other type has a case for a defect.
+  `ErrorResponse`. The one other case for a defect is `RoundTripFailed` of the
+  settings files.
   The root `AGENTS.md` holds the instruction for a change of katai, with an
   example of each kind. It also lists the places where the code departs
   from the rule: a state from outside that ends in a panic all the same,
