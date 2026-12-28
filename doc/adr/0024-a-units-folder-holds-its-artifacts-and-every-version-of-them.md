@@ -162,16 +162,21 @@ lies in the same folder
   form carries the idempotency key of that draft, so the send removes that
   draft as well as its own.
 
-### What a run reads from git and GitHub
+### What a run reads from git and the code host
 
-- **What a command reads from git and GitHub is the repository state of a
-  run, and it stands in the event of the step that it was read for** (owner,
+- **What a command reads from git and the code host is the repository state of
+  a run, and it stands in the event of the step that it was read for** (owner,
   2026-12-24). It has no file and no id of its own. It is kept from the first
   call of a run, and read again at the steps that judge a pull request, whose
   events hold the new read. It is derived, and the page that shows it says
   when it was read.
+- **The repository state also holds the state of each pull request that the
+  session handed in**, because katai could not read it
+  ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
+  Of each such pull request it says that the session gave it and why katai's own
+  read failed.
 - **The event holds only the values that the steps use**, and not the whole
-  answers of git and GitHub, because every start reads every event.
+  answers of git and the code host, because every start reads every event.
 - **A read that failed is kept as failed with its reason**, such as a fetch
   that the sandbox or the network refused, and no step takes it for an empty
   answer.

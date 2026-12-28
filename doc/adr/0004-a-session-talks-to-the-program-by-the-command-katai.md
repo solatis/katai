@@ -75,14 +75,17 @@ active units etc which the LLM can use to gather more information" (owner,
 A session talks to the program by one shell command, `katai`, which is on
 the `PATH` (owner, 2026-12-08: "A shell command is fine"). The command
 reads which session calls from the environment that the agent gives it,
-does the reads of git and GitHub in the session's checkout, and finds the
-server at the address that the settings name, which is the loopback address
-where they name none, or at the address that the server recorded
-([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). It sends the
-server its request, writes what the answer says as text and ends.
-Every command that a session runs returns at once. Nothing waits in a call
-for the owner (owner, 2026-12-08). The one request that waits is the
-adapter's own, with which it asks for a session's next message, and no
+reads the session's checkout with git and the pull requests of the unit as
+record [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
+says, and finds the server at the address that the settings name, which is the
+loopback address where they name none, or at the address that the server
+recorded ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). It
+sends the server its request, writes what the answer says as text and ends.
+Every command that a session runs returns at once, except that a read of a pull
+request waits for the code host
+([0002](0002-the-program-is-written-in-rust.md)). Nothing waits in a call
+for the owner (owner, 2026-12-08). The one request to the server that waits is
+the adapter's own, with which it asks for a session's next message, and no
 session runs it
 ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
 
@@ -472,14 +475,17 @@ The commands and the server work together as follows:
   so that text is a value in the data of the answer. The work item that builds `katai step`
   settles its form.
 - In Codex the command runs inside the sandbox, so it needs the sandbox's
-  network access to reach the server and GitHub. An owner who turns that off
-  gets no katai in Codex, as in the first katai. Network access alone does
+  network access to reach the server and the code host. An owner who turns that
+  off gets no katai in Codex, as in the first katai. Network access alone does
   not promise the rest: a profile that sends the network through a proxy
   can keep local addresses out, and a sandbox that only reads, or that
   keeps git's own folder from being written, refuses the fetch that a
   stage's first read does (both read). The command then says which of the
   two failed, and the repository state keeps the read as failed
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
+  Where the sandbox refuses the network to `gh` alone, katai asks the session
+  for the state of the pull request
+  ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
   One profile was run: a command in it reached a server on the loopback
   address. A server that is bound to another address was not run from
   the sandbox.

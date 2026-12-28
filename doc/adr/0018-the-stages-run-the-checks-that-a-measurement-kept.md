@@ -20,7 +20,7 @@ that reads and changes no file:
 A reader answers with rows, one per finding, and the session saves the
 answer. Two checks are no reader. The linter is the command `katai lint`.
 The readiness of a pull request says whether the pull request may land,
-from its review, its checks on GitHub, the linter and its base.
+from its review, its checks, the linter and its base.
 
 In the first katai the plan stage ran the linter, an attack and two audits
 on each plan. The build ran an attack, three audits and two rounds of cold

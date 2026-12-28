@@ -48,13 +48,16 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   answers in the first katai stays, by the rule of record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md).
 - **The stages share a short part of the frame, two sets of rules, one step
-  and two templates** (owner, 2026-12-18 and 2026-12-23). The frame of a
-  stage has a part that every stage shares, written once, and a part that
-  only that stage has. The step `handover` is defined once. The templates
-  `missing-setting` and `delegate` are written once. A sentence that stood word for
-  word in every frame of the first katai goes into the shared part of the
-  frame where every step needs it, and into a set of rules where only some
-  steps do.
+  and three templates.** The frame of a stage has a part that every stage
+  shares, written once, and a part that only that stage has. The step
+  `handover` is defined once. The templates `missing-setting` and `delegate`
+  are written once (owner, 2026-12-18 and 2026-12-23, for all of these). The
+  third template is `missing-pull-request-state`, the request to the session of
+  record
+  [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md).
+  A sentence that stood word for word in every
+  frame of the first katai goes into the shared part of the frame where every
+  step needs it, and into a set of rules where only some steps do.
 - **A step prints the shared rules that it needs.** One set holds the rules
   for asking the owner, and the other the rules for writing to the owner. A
   step's definition lists the sets that the step needs, also where it needs

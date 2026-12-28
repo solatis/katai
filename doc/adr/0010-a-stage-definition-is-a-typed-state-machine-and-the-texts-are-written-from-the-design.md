@@ -181,9 +181,16 @@ names in record
   up** (owner, 2026-12-18). It computes the first step from the status of
   the unit, its files, its events and a review that waits.
 - **Every call whose step and options parse, and that has each option it
-  requires, answers with a step or a refusal** (owner, 2026-12-21). A
-  refusal tells the session why the call gets no step. Any other call gets
-  an error of the call, as the bullet on the texts of a wrong call says.
+  requires, answers with a step or a refusal** (owner, 2026-12-21), or with a
+  request to the session where the command lacks the state of a pull request. A
+  refusal tells the session why the call gets no step. The command prints the
+  request before it sends the call, so the server never sees that call. The
+  session's next call has an option with the state, which the command removes
+  before it sends the call. The rules here on the options of a call therefore do
+  not concern that option
+  ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
+  Any other call gets an error of the call, as the bullet on the texts of a
+  wrong call says.
   Where the stage cannot run for the unit, `start` answers with a refusal of
   the stage, whose text gives the reason and the stage that the unit waits
   for. A `start` for a unit that waits for another stage is refused, also
@@ -223,10 +230,10 @@ names in record
   changes the code.
   The amended plan gets no review of its own (owner, 2026-12-25). The
   lessons stay as they are recorded.
-- **Where the checks of a pull request are not on GitHub, its head counts
-  as green.** The setting `ci_provider` is then `local`, `skill` or `none`,
-  and no place holds the result for a later session to read. The build goes
-  on to the review only once those checks passed.
+- **The build goes on to the review only once the checks passed**, wherever
+  they run. Record
+  [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
+  says which heads count as green.
 - **The owner's word wins over what a stage does by default**, for the work
   that it names: "I can waive what I want, the workflow should not be too
   strict and follow a user's instructions on these kind of things. It's a case
@@ -276,9 +283,10 @@ names in record
   key holds the name, the type of the value, and what its use adds: the
   scope of a value of the run state, or the definition of a setting
   ([0019](0019-a-setting-has-a-scope.md)).
-- There is no status `landed`. A pull request that is merged while its
-  work item is not yet `merged` is read from GitHub and from the unit's
-  events.
+- There is no status `landed`. That a pull request is merged while its work item
+  is not yet `merged` is known from the state of the pull request, as record
+  [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
+  says, and from the unit's events.
 - **The codebase analysis is ported** (owner, 2026-12-15). It is the
   skill `katai-codebase-analysis`, which runs when the owner types it or
   asks for it, also outside a stage, with its steps as
@@ -293,10 +301,11 @@ names in record
   `stages/codebase-analysis/`, a folder of its own beside those of the
   six stages.
 - **The stages share the code that reads.** One module reads the checkout
-  through git, one reads GitHub, one reads a plan's header, and one decides
-  where a work item stands and whether its pull request may merge. Each
-  stage's module holds what is the stage's own: its definition and its
-  conditions.
+  through git, one reads a code host, one reads a plan's header, and one decides
+  where a work item stands and what the state of its pull request allows.
+  Whether a reviewer asked for a change is no part of that state. The agent
+  reads it at the merge's `queue` and `land` and reports it. Each stage's
+  module holds what is the stage's own: its definition and its conditions.
 - **A stage hands its unit to the next stage by the one shared step
   `handover`.** Each fact that a later stage needs stands in the file of the
   unit where that stage reads it, so that the fact is there after a clear too,
@@ -317,11 +326,12 @@ names in record
   ([0022](0022-a-unit-is-held-by-one-session.md)).
 - **The other scripts of the first katai become commands of the program**
   when their stage is built: the writers of a reader's task, the linter,
-  which is `katai lint`, the list of a change's parts, the watches of
-  checks and reviews, and the command that records the model of a
-  subagent's role, which is `katai settings set` once it can write the
-  owner's settings file
-  ([0019](0019-a-setting-has-a-scope.md)).
+  which is `katai lint`, the list of a change's parts, the watch of the
+  checks, and the command that records the model of a subagent's role,
+  which is `katai settings set` once it can write the owner's settings file
+  ([0019](0019-a-setting-has-a-scope.md)). The watch of the reviews becomes no
+  command, because the agent reads the reviews
+  ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
   The command that prepares a check also saves the exact text that the
   check reads, beside the check's task, because a session can change a plan
   between two checks of one step (owner, 2026-12-22). The work item that
@@ -491,9 +501,9 @@ names in record
   the build and through the pull request.
 - What a repair teaches is in no lesson, because the lessons are recorded
   before it.
-- Where a command cannot read the checks from GitHub, it fails, and the
+- Where a command cannot read the checks, it asks the session for them, and the
   workflow does not guess a stage.
-- Where the checks are not on GitHub, a later session does not see a check
+- Where `ci_provider` is `local`, a later session does not see a local check
   that failed after the review. Such a check runs, for example, after a
   restack, which puts a branch on top of a changed branch below it.
 - The unit is no option of a stage, and no stage declares an option named
