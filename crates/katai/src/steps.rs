@@ -64,6 +64,14 @@ pub trait CommaFree: TextSerializable {}
 
 impl CommaFree for Slug {}
 
+/// Parses `<slug>=<value>`, the value of one work item, or returns `None` where
+/// the slug or the value does not parse.
+pub fn parse_work_item_pair<T: TextSerializable>(text: &str) -> Option<(Slug, T)> {
+    // A slug has no `=`, so the first one ends it, and the value can hold more.
+    let (work_item, value) = text.split_once('=')?;
+    Some((Slug::parse(work_item)?, T::parse(value)?))
+}
+
 /// A value of the run state that keeps one value per work item, under the
 /// slug of the work item (ADR-10). Its text is `<slug>=<value>` per work
 /// item, joined by commas, as `a=first,b=second`, and the empty text has no
@@ -97,13 +105,12 @@ impl<T: CommaFree> TextSerializable for PerWorkItem<T> {
         if text.is_empty() {
             return Some(Self(values));
         }
-        // A pair that does not split at `=`, or whose slug or value does not
-        // parse, refuses the whole text.
+        // A pair that does not parse refuses the whole text.
         for pair in text.split(',') {
-            let (i, v) = pair.split_once('=')?;
+            let (i, v) = parse_work_item_pair(pair)?;
             // A second value of one work item would replace the first
             // without a word, so the text is refused instead.
-            if values.insert(Slug::parse(i)?, T::parse(v)?).is_some() {
+            if values.insert(i, v).is_some() {
                 return None;
             }
         }

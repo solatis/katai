@@ -52,6 +52,17 @@ fn format_frame<S: StageDefinition>(v: &FrameValues, work_unit_number: Option<u3
         .collect()
 }
 
+/// Returns the text that stands where a session fills a value in:
+/// `<first|second>` for a value with the listed `words`, or `<name>` for any
+/// other.
+pub fn format_placeholder(name: &str, words: &[&str]) -> String {
+    if words.is_empty() {
+        format!("<{name}>")
+    } else {
+        format!("<{}>", words.join("|"))
+    }
+}
+
 /// Returns option `o` as a command shows it. An option that the program
 /// filled has its value, quoted for a shell. An option that the session fills
 /// shows its words, as `--choice <first|second|third>`, or its name, as
@@ -61,12 +72,8 @@ fn format_option(o: &NextCommandOption) -> String {
     match &o.value {
         OptionValue::Filled(text) => format_shell_option(o.name, text),
         OptionValue::Unfilled(need) => {
-            let placeholder = if o.allowed_words.is_empty() {
-                o.name.to_owned()
-            } else {
-                o.allowed_words.join("|")
-            };
-            let option = format!("--{} <{placeholder}>", o.name);
+            let placeholder = format_placeholder(o.name, &o.allowed_words);
+            let option = format!("--{} {placeholder}", o.name);
             match need {
                 Need::Required => option,
                 Need::Optional => format!("[{option}]"),
@@ -98,39 +105,31 @@ fn format_command<S: StageDefinition>(c: &NextCommand<S>, work_unit_number: Opti
     join_command(S::NAME, target_name(c.target), work_unit_number, options)
 }
 
-/// Returns the shell command of `c`, as
-/// `katai step test start --work-unit 41 --selection 'a and b'`. The stage is
-/// the one that was started and not the one that prints the command.
-fn format_deferred_start_command(
-    c: &DeferredStartCommand,
+/// Returns the shell command that makes a call, as
+/// `katai step test start --work-unit 41 --selection 'a and b'`, from the name
+/// of its stage, its target and the text of each option. `unfilled_options`
+/// come last, each as a command shows it.
+pub fn format_call_command<'a>(
+    stage: &str,
+    target: &str,
     work_unit_number: Option<u32>,
+    options: impl Iterator<Item = (&'a str, &'a str)>,
+    unfilled_options: impl Iterator<Item = String>,
 ) -> String {
-    // The event holds each text as the call carried it, without the quotes of
-    // the shell.
-    let options = c
-        .start
-        .options
-        .iter()
-        .map(|(name, text)| format_shell_option(name, text));
-    join_command(&c.start.stage, START, work_unit_number, options)
+    // A call carries each text without the quotes of the shell.
+    let options = options
+        .map(|(name, text)| format_shell_option(name, text))
+        .chain(unfilled_options);
+    join_command(stage, target, work_unit_number, options)
 }
 
-/// Returns the section "Next" with one entry per command of `next_commands`, as
+/// Returns the section "Next" with one entry per pair of a label and a
+/// command, as
 /// "- the work is done: `katai step test show --work-unit 41 --work-item a`",
-/// and after them one for `deferred_start_command`, or `None` where there is no
-/// command, so that no heading stands above an empty list.
-fn format_next_commands<S: StageDefinition>(
-    next_commands: &[NextCommand<S>],
-    deferred_start_command: Option<&DeferredStartCommand>,
-    work_unit_number: Option<u32>,
-) -> Option<String> {
-    let within_run = next_commands
-        .iter()
-        .map(|c| (c.label, format_command(c, work_unit_number)));
-    let back = deferred_start_command
-        .map(|c| (c.label, format_deferred_start_command(c, work_unit_number)));
-    let entries: Vec<String> = within_run
-        .chain(back)
+/// or `None` where there is no pair, so that no heading stands above an empty
+/// list.
+pub fn format_command_section(commands: impl Iterator<Item = (String, String)>) -> Option<String> {
+    let entries: Vec<String> = commands
         // A value with a line feed makes its entry span lines, and one with a
         // backtick ends the code mark early. The command itself stays right.
         .map(|(label, command)| format!("- {label}: `{command}`"))
@@ -138,10 +137,41 @@ fn format_next_commands<S: StageDefinition>(
     (!entries.is_empty()).then(|| format!("## Next\n\n{}", entries.join("\n")))
 }
 
+/// Returns the section "Next" with one entry per command of `next_commands`,
+/// and after them one for `deferred_start_command`, or `None` where there is no
+/// command.
+fn format_next_commands<S: StageDefinition>(
+    next_commands: &[NextCommand<S>],
+    deferred_start_command: Option<&DeferredStartCommand>,
+    work_unit_number: Option<u32>,
+) -> Option<String> {
+    let within_run = next_commands
+        .iter()
+        .map(|c| (c.label.to_owned(), format_command(c, work_unit_number)));
+    // The stage is the one that was started and not the one that prints the
+    // command.
+    let back = deferred_start_command.map(|c| {
+        let options = c
+            .start
+            .options
+            .iter()
+            .map(|(n, t)| (n.as_str(), t.as_str()));
+        let command = format_call_command(
+            &c.start.stage,
+            START,
+            work_unit_number,
+            options,
+            std::iter::empty(),
+        );
+        (c.label.to_owned(), command)
+    });
+    format_command_section(within_run.chain(back))
+}
+
 /// Joins the parts of a text with one empty line between them, and ends the
 /// text with a line feed. No part ends with a line feed of its own, because
 /// askama leaves out the one that ends a template file.
-fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
+pub fn join_parts(parts: impl IntoIterator<Item = String>) -> String {
     let mut text = parts.into_iter().collect::<Vec<_>>().join("\n\n");
     text.push('\n');
     text
