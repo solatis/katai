@@ -469,9 +469,9 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
 
     /// The properties of the repository that the stage reads. A stage that reads
     /// nothing keeps the default. A stage needs `PullRequests` where one of its
-    /// texts names the stage that the unit waits for, because once the build
-    /// began, that stage depends on the checks. The text can be that of a step, of
-    /// a refusal or of `handover`.
+    /// texts names the stage that the unit waits for. From the end of the build
+    /// until the lessons are recorded, that stage depends on the checks. The text
+    /// can be that of a step, of a refusal or of `handover`.
     const REPOSITORY_PROPERTIES: &'static [RepositoryProperty] = &[];
 
     /// The steps for which the properties are read again. `start` always reads
@@ -985,6 +985,9 @@ pub fn parse_call_options<S: StageDefinition>(
     t: CallTarget<S>,
     options: &[(String, String)],
 ) -> Result<RunState, CallError> {
+    // We build the run state of the call one option at a time, and then check the
+    // call as a whole.
+    //
     // 1. We parse each option through the key of its name.
     // 2. We refuse the call where an option that `t` requires is missing,
     //    which only the whole call shows.
@@ -1509,6 +1512,9 @@ pub fn answer_call<S: StageDefinition>(
     call: &RunState,
     cx: &Context,
 ) -> Result<AcceptedCall<S>, Refusal<S>> {
+    // We first find out how the call fits the run, and then give the answer for
+    // that case.
+    //
     // 1. We look for the call among the commands to itself that the step printed
     //    and that the run offers no more. Then we compare it with the last call,
     //    and then we take the command of the run that it matches, if any. The
@@ -1607,6 +1613,9 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 /// target does not accept. Panics also where `t` leads to a deferred start,
 /// because `step_content` makes that command itself.
 fn next_command<S: StageDefinition>(t: &StepTransition<S>, cx: &Context) -> Option<NextCommand<S>> {
+    // We get the values of the transition first, because the target and the
+    // options of the command both depend on them.
+    //
     // 1. We ask the transition for its values.
     // 2. We lay those values over the run state, so that the destination and
     //    the guards see them, such as the work item that the transition is
