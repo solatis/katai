@@ -1,7 +1,8 @@
 //! Three stages for the tests: the test stage, and two plain stages, `setup` and
 //! `later`, of which each has one step that is built. The plain stage `setup`
 //! stands in the place of the real `setup` for the test stage. A plain stage
-//! starts at the step that the default branch of the repository names.
+//! starts at the step that the default branch of the repository names, and at
+//! `Only` where the branch names none.
 //!
 //! The test stage is a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
@@ -440,8 +441,8 @@ fn first_work_item_values(cx: &Context) -> Option<RunState> {
 }
 
 /// Returns the work item after `current` in landing order, or `None` where
-/// `current` is the last. The run always has `current`, because each command
-/// that leads to a step carries one of the run's work items.
+/// `current` is the last. The run always has `current`, because a command that
+/// carries a work item carries one of the run's.
 fn work_item_after<'a>(cx: &'a Context, current: &Slug) -> Option<&'a Slug> {
     let work_items = work_items_of_run(cx);
     let at = work_items.iter().position(|i| i == current)?;
