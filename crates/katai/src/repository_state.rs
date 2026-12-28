@@ -152,11 +152,8 @@ impl fmt::Display for NotAChecksState {
 pub enum ChecksState {
     /// The host shows no check of the commit. GitHub says so also in the moment
     /// after a push, before a check has registered, and where the checks run on
-    /// a service that does not report to it. So for an open pull request, a caller
-    /// asks the session for the checks where the settings say that a service
-    /// checks it. They say so where `ci_provider`, which names who checks a pull
-    /// request, is `github` or `skill`, or where `ci_skill` names the skill that
-    /// takes that step (ADR-31).
+    /// a service that does not report to it. `CiSettings::has_check_service` says
+    /// when the session is asked for the checks instead (ADR-31).
     None,
     /// A check has not ended or has not begun.
     Pending,
@@ -213,7 +210,8 @@ pub enum LookupSource {
     Katai,
     /// The session handed it in, because katai's own read was not enough.
     /// `read_error` is the one line of the `PullRequestReadError` that says why.
-    /// For `ChecksNotOnHost` only the checks are the session's.
+    /// It is a text, because that error can hold the error of a program, which
+    /// cannot be written into an event. For `ChecksNotOnHost` only the checks are the session's.
     Session { read_error: String },
 }
 
@@ -255,8 +253,8 @@ pub struct RepositoryState {
     /// asks the session and sends no call (ADR-31).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_requests: Option<BTreeMap<Slug, PullRequestLookupResult>>,
-    /// The branch, none where the clone recorded none, or the one line of the
-    /// error of the read.
+    /// `Ok` holds the branch, or `None` where the clone recorded none. Where the
+    /// read failed, `Err` holds the reason as one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_branch: Option<Result<Option<BranchName>, String>>,
 }
