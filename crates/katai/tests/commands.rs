@@ -628,9 +628,11 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
     // `katai: `.
     let not_built = "The step `intake` of the stage `seed` is not built yet";
     let unknown_option = [&clarify[..], &["--nothing", "x"]].concat();
+    let malformed_answer = [&clarify[..], &["--pull-request", "a=MERGED"]].concat();
     for (args, named) in [
         (&["seed", "start"][..], [not_built, "Tell the owner."]),
         (&unknown_option, ["nothing", "\n## Next\n"]),
+        (&malformed_answer, ["`a=MERGED`", "\n## Next\n"]),
     ] {
         let refused = step(args);
         assert_eq!(refused.status.code(), Some(2), "{refused:?}");

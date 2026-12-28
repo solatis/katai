@@ -1177,6 +1177,16 @@ proptest! {
     }
 }
 
+/// Writes the plan of `work_item` into the artifacts of the unit `u`. Its header
+/// has no line for the branch where `branch` is `None`, which makes it wrong.
+pub(crate) fn write_plan(data: &Path, u: &WorkUnitKey, work_item: &str, branch: Option<&str>) {
+    let artifacts = work_unit_folder(data, u).join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    let branch_line = branch.map_or_else(String::new, |b| format!("Branch: {b}\n"));
+    let text = format!("{branch_line}Base: main\nPR title: a title\n\n# Outcome\n");
+    fs::write(artifacts.join(format!("{work_item}-plan.md")), text).unwrap();
+}
+
 /// The plan of a work item on the disk.
 #[derive(Clone, Debug)]
 enum DrawnPlan {
@@ -1225,16 +1235,12 @@ proptest! {
             rt.block_on(make_unit_at_step(&store, &c, &u, at, work_items));
             rt.block_on(join_all_tasks(store.close()));
         }
-        let artifacts = work_unit_folder(data, &u).join("artifacts");
-        fs::create_dir_all(&artifacts).unwrap();
         for (slug, plan) in &plans {
-            let branch_line = match plan {
-                DrawnPlan::Missing => continue,
-                DrawnPlan::WithBranch(b) => format!("Branch: {b}\n"),
-                DrawnPlan::WithoutBranch => String::new(),
-            };
-            let text = format!("{branch_line}Base: main\nPR title: a title\n\n# Outcome\n");
-            fs::write(artifacts.join(format!("{slug}-plan.md")), text).unwrap();
+            match plan {
+                DrawnPlan::Missing => {}
+                DrawnPlan::WithBranch(b) => write_plan(data, &u, slug.as_str(), Some(b)),
+                DrawnPlan::WithoutBranch => write_plan(data, &u, slug.as_str(), None),
+            }
         }
         let (serving, bound) = serve_on(&f);
         let branches_of = |work_unit_number| {

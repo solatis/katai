@@ -5,7 +5,7 @@
 use super::*;
 use crate::checkout::NotARepository;
 use crate::checkout::tests::{add_worktree, make_repository, run_git};
-use crate::client::tests::{make_unit_at_step, recorded_files, serve_on};
+use crate::client::tests::{make_unit_at_step, recorded_files, serve_on, write_plan};
 use crate::event::{BriefStatus, StepInvoked, WorkItem};
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
@@ -15,7 +15,9 @@ use crate::files::{
 use crate::server::ErrorResponse;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
 use crate::slug::Slug;
-use crate::stage_calls::tests::{a_time, append_changed_step, commands_in, log_lines};
+use crate::stage_calls::tests::{
+    WORK_ITEM_A_OPTIONS, a_time, append_changed_step, commands_in, log_lines, owned_options,
+};
 use crate::stage_registry::StageLookupError;
 use crate::steps::StageDefinition as _;
 use crate::steps::step_named;
@@ -92,11 +94,8 @@ fn make_scene(work_items: &[&str], is_seeded: bool) -> Scene {
         }));
     }
     rt.block_on(join_all_tasks(store.close()));
-    let artifacts = work_unit_folder(f.data_folder(), &unit).join("artifacts");
-    fs::create_dir_all(&artifacts).unwrap();
     for i in work_items {
-        let text = format!("Branch: feed-{i}\nBase: main\nPR title: a title\n\n# Outcome\n");
-        fs::write(artifacts.join(format!("{i}-plan.md")), text).unwrap();
+        write_plan(f.data_folder(), &unit, i, Some(&format!("feed-{i}")));
     }
 
     let (serving, _) = serve_on(&f);
@@ -275,13 +274,6 @@ proptest! {
     }
 }
 
-fn owned(options: &[(&str, &str)]) -> Vec<(String, String)> {
-    options
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect()
-}
-
 #[test]
 fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     let scene = make_scene(&["a"], true);
@@ -298,15 +290,18 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     let work_items = ("work-items", "a");
 
     // A start prints the request to the session, and the server sees no call.
-    let request = call("start", &owned(&[work_items])).unwrap();
+    let request = call("start", &owned_options(&[work_items])).unwrap();
     assert!(
         request.starts_with("# katai needs the state of a pull request first\n"),
         "{request}"
     );
+    // An older pull request does not count, so the request names the start of the
+    // unit.
+    assert!(request.contains(&a_time().to_string()), "{request}");
     assert_eq!(recorded_files(data), before);
 
     // A malformed answer never reaches the server either.
-    let malformed = owned(&[work_items, ("pull-request", "a=MERGED")]);
+    let malformed = owned_options(&[work_items, ("pull-request", "a=MERGED")]);
     match call("start", &malformed) {
         Err(StepCommandError::InvalidPullRequestOption { text }) => {
             assert!(text.contains("`a=MERGED`"), "{text}");
@@ -338,6 +333,8 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
         text.contains("# test: The work items of this run\n"),
         "{text}"
     );
+    // The introduction names the repository by its name on the host.
+    assert!(text.contains("`group/feed`"), "{text}");
 
     // The event of the step holds the answer and why katai's own read was not
     // enough. Its call has no option `--pull-request`.
@@ -355,6 +352,21 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
         step["data"]["call"]["options"],
         serde_json::json!({"work-items": "a"})
     );
+    scene.serving.stop_cleanly();
+}
+
+#[test]
+fn the_server_gets_the_capabilities_of_the_calling_agent() {
+    let scene = make_scene(&["a"], false);
+    // Without the base branch, a start leads to the plain `setup` of the tests,
+    // whose one step prints the capabilities that the server got.
+    write_repository_settings(&scene.main, "milestone_order: by number\n");
+    let options = owned_options(WORK_ITEM_A_OPTIONS);
+    let text = scene
+        .call(&scene.main, "test", "start", None, &options)
+        .unwrap();
+    let named = "The session has {BackgroundCommand, SubagentModelOverride}.";
+    assert!(text.contains(named), "{text}");
     scene.serving.stop_cleanly();
 }
 
@@ -377,7 +389,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
             stage,
             "start",
             number,
-            &owned(&[("work-items", "a")]),
+            &owned_options(WORK_ITEM_A_OPTIONS),
         )
     };
 

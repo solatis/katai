@@ -45,7 +45,7 @@ type Later = PlainStage<false>;
 /// item `a`. The test stage refuses a `start` without a work item.
 pub(crate) const WORK_ITEM_A_OPTIONS: &[(&str, &str)] = &[("work-items", "a")];
 
-fn owned_options(options: &[(&str, &str)]) -> Vec<(String, String)> {
+pub(crate) fn owned_options(options: &[(&str, &str)]) -> Vec<(String, String)> {
     options
         .iter()
         .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
