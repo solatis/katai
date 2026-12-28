@@ -186,6 +186,9 @@ The rest of what the command prints follows these rules:
   a word would pass for one that does not exist.
 - A unit in flight prints `no run` where no stage has started in it, and where
   every run in it ended.
+- Below a work item stands the last thing that happened to it outside a step,
+  such as a push, where the log has one. In the build all work items are in
+  progress at one step, so the step does not say where each one stands.
 - Where the command finds the main checkout of a repository, the closing line
   is always there, also with counts of zero. Outside a repository the command
   prints the server and the session alone.

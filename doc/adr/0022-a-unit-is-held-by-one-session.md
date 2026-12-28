@@ -56,7 +56,11 @@ A session is the pair of an agent and the agent's own id
   begins a run or picks one up. A `start` that is refused, or that is an
   error of the call, such as a later stage's `start` without `--work-unit`,
   takes nothing, and the session keeps the unit that it holds. A `start` by the
-  session that already holds the unit moves nothing.
+  session that already holds the unit moves nothing. A `start` that takes a unit
+  which another session held last names that session in its text, with what the
+  log holds on it (owner, 2026-12-28). It does so also where that session had
+  let go of the unit, because agents of that session may still be at work
+  there.
 - **The owner can assign a unit to another session, on the web**, also to
   one of the other agent: "It is driven by the UI / user, the user can assign
   different agents to a thread" (owner, 2026-12-08).
@@ -67,7 +71,10 @@ A session is the pair of an agent and the agent's own id
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **Nothing else moves a unit.** A command that views moves none, and
   neither does any other step of a stage. No command exists only to take a
-  unit or to hand one on.
+  unit or to hand one on. A command that reports on a work item outside a step
+  moves nothing either. The server refuses it for a session that does not hold
+  the unit, so an agent that an earlier session left behind stops at its next
+  such command.
 - **The holder changes at once**, also while a reply of the unit is on its
   way. Record
   [0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)
