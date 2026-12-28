@@ -122,6 +122,11 @@ A session is the pair of an agent and the agent's own id
 
 ## Rejected alternatives
 
+- **A report on a work item by any session**, also by one that does not hold
+  the unit. Two sessions would then report on one work item.
+- **A notice at `start` only where a session holds the unit at that moment.** It
+  would be missing where the earlier session went on to another unit, and agents
+  of that session can still be at work in the one that it left.
 - **A command with which a session takes a unit over**, `katai unit take`.
   Rejected by the owner: "an agent can never take over a thread themselves".
 - **A unit that stays with the session that made it until the owner assigns
