@@ -113,19 +113,20 @@ fn format_answer_command(
         .iter()
         .filter(|(name, value)| name != PULL_REQUEST_OPTION || !is_replaced(value))
         .map(|(name, value)| (name.as_str(), value.as_str()));
-    // The places are not quoted, because the introduction to a run says that a
-    // session changes nothing inside quotes.
-    let open = work_items.map(|i| {
+    // The places are not quoted, because `stages/shared/frame.md`, which a
+    // session reads at the start of a run, says to change nothing inside quotes.
+    let unfilled = work_items.map(|i| {
         let answer = format_answer_placeholder(&i);
         format!("--{PULL_REQUEST_OPTION} {answer}")
     });
-    format_call_command(c.stage, c.target, c.work_unit_number, kept, open)
+    format_call_command(c.stage, c.target, c.work_unit_number, kept, unfilled)
 }
 
 /// Says whether `value`, the text of an option `--pull-request`, is for
 /// `work_item`.
 fn is_answer_for(value: &str, work_item: &Slug) -> bool {
-    // An answer that does not parse is for its work item too, so any text will do.
+    // The answer is read as plain text, because a malformed one also belongs to
+    // the work item before its `=`.
     parse_work_item_pair::<String>(value).is_some_and(|(i, _)| i == *work_item)
 }
 
@@ -146,8 +147,8 @@ struct DuplicatePullRequestAnswerTemplate<'a> {
     value: &'a str,
 }
 
-/// Returns the text of `e` for the session, with the call `c` again below it
-/// and the refused answer open.
+/// Returns the text that tells the session about `e`. Below it stands the
+/// command that makes the call `c` again, with a place for the refused answer.
 pub fn format_pull_request_option_error(c: &Call<'_>, e: &PullRequestOptionError) -> String {
     let (text, label, command) = match e {
         PullRequestOptionError::InvalidValue { value } => {
@@ -168,8 +169,8 @@ pub fn format_pull_request_option_error(c: &Call<'_>, e: &PullRequestOptionError
                 value,
             });
             // Both values go, because katai cannot tell which one is right.
-            let open = std::iter::once(work_item.as_str().to_owned());
-            let command = format_answer_command(c, |v| is_answer_for(v, work_item), open);
+            let asked = std::iter::once(work_item.as_str().to_owned());
+            let command = format_answer_command(c, |v| is_answer_for(v, work_item), asked);
             (text, "you know which value is right", command)
         }
     };
@@ -210,8 +211,9 @@ pub fn extract_pull_request_answers(
 pub enum LookupSource {
     /// katai read it from the code host.
     Katai,
-    /// The session handed it in, because katai's own read failed with
-    /// `read_error`. For `ChecksNotOnHost` only the checks are the session's.
+    /// The session handed it in, because of `read_error`. For `ChecksNotOnHost`
+    /// katai read the pull request, and only the checks are the session's. For
+    /// every other error its read failed, and all is the session's.
     Session { read_error: PullRequestReadError },
 }
 
@@ -235,13 +237,13 @@ fn resolve_pull_request(
     answer: Option<Option<PullRequest>>,
     ci_provider: Option<CiProvider>,
 ) -> Result<PullRequestLookupResult, PullRequestReadError> {
-    let has_checks_elsewhere = matches!(ci_provider, Some(CiProvider::GitHub | CiProvider::Skill));
+    let has_check_service = matches!(ci_provider, Some(CiProvider::GitHub | CiProvider::Skill));
     match read {
         // GitHub shows no check in the moment after a push, and the checks of a
         // skill can run where the host does not show them. The answer gives the
         // checks alone, and the state and the base stay those of the read.
         Ok(Some(p))
-            if has_checks_elsewhere
+            if has_check_service
                 && p.state == PullRequestState::Open
                 && p.checks == ChecksState::None =>
         {
@@ -257,9 +259,9 @@ fn resolve_pull_request(
                 Some(None) | None => Err(read_error),
             }
         }
-        // A read that worked counts also where the session answered, and where
-        // it found no pull request, so that a wrong word of a session replaces
-        // no read.
+        // A read that worked wins over an answer of the session, because the
+        // session can be wrong. This holds also for a read that found no pull
+        // request.
         Ok(pull_request) => Ok(PullRequestLookupResult {
             pull_request,
             source: LookupSource::Katai,
@@ -275,8 +277,10 @@ fn resolve_pull_request(
 }
 
 /// A pull request of which katai could not read everything, and for which the
-/// session gave no answer that settles it. For `ChecksNotOnHost` only the checks
-/// are missing, and an answer `none` does not settle them.
+/// session gave no answer that settles it. With the error `ChecksNotOnHost`,
+/// katai read an open pull request for which the host shows no check, so only
+/// the checks are missing. The answer that there is no pull request does not
+/// settle them.
 #[derive(Debug)]
 pub struct UnreadablePullRequest {
     pub work_item: Slug,
@@ -290,9 +294,18 @@ pub struct UnreadablePullRequest {
 ///
 /// `find_gh` searches for `gh`, as `Gh::find` does. `folder` is the checkout,
 /// and `repository` its remote repository, which is `None` where the origin
-/// leads to no code host. `ci_provider` is `None` where the setting is not
-/// recorded yet, as at a `start` that will lead to `setup`. `opened_since` is
-/// the time at which the unit started. Asks the network once per work item.
+/// leads to no code host. `opened_since` is the time at which the unit started.
+///
+/// With `GitHub` or `Skill` as `ci_provider`, an open pull request without a
+/// check needs an answer of the session. With any other value it is returned as
+/// it was read. `ci_provider` is `None` where the setting is not recorded yet,
+/// as in the first call of a stage, `start`, before the stage `setup` has asked
+/// the owner for the settings.
+///
+/// `answers` are those that `extract_pull_request_answers` returns. One counts
+/// only where katai could not read the pull request or its checks.
+///
+/// Asks the network at most once per work item.
 pub fn resolve_pull_requests(
     find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
     folder: &Path,
@@ -305,8 +318,9 @@ pub fn resolve_pull_requests(
     let mut known = BTreeMap::new();
     let mut unreadable = Vec::new();
     for (work_item, branch) in branches {
-        // The search runs again for each work item, because each one keeps the
-        // error of its own read. It looks into a few folders and starts nothing.
+        // The search runs again for each work item, because its error cannot be
+        // copied and each work item keeps one. It looks into a few folders and
+        // starts nothing.
         let read = find_gh()
             .map_err(PullRequestReadError::Gh)
             .and_then(|gh| read_pull_request(&gh, folder, repository, branch, opened_since));
@@ -370,12 +384,13 @@ pub fn format_missing_pull_request_state(
         checks: &format_name_list(&ChecksState::words()),
         no_pull_request: NO_PULL_REQUEST,
     });
-    // A work item in `unreadable` can have an answer: `none` for an open pull
-    // request whose checks katai asked for. Left in, the next call would hold
-    // two.
+    // The call can already hold an answer for a work item in `unreadable`. The
+    // session said that there is no pull request, and katai found an open one
+    // and needs its checks. That answer goes, because the next call would
+    // otherwise hold two for this work item.
     let is_replaced = |v: &str| unreadable.iter().any(|u| is_answer_for(v, &u.work_item));
-    let open = unreadable.iter().map(|u| u.work_item.as_str().to_owned());
-    let command = format_answer_command(c, is_replaced, open);
+    let asked = unreadable.iter().map(|u| u.work_item.as_str().to_owned());
+    let command = format_answer_command(c, is_replaced, asked);
     let next = format_command_section(std::iter::once((
         "you found every value".to_owned(),
         command,
