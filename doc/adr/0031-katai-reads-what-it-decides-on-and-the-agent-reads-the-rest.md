@@ -63,10 +63,11 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - **katai finds a pull request by its branch.** Of several, the open one counts,
   and without an open one the newest, because an older pull request can be
   opened again after a newer one was closed.
-- **A pull request from a fork never counts**, because anyone can open one from a
+- **A pull request from a fork never counts in a read of katai**, because anyone can open one from a
   branch of the same name, and its state would pass for that of the unit. Where
   the branch has pull requests from the time of the unit and each is from a fork,
-  katai asks the session.
+  katai asks the session. The session takes one from a fork only where the fork
+  is the owner's.
 - **A pull request that was opened before its unit began does not count**,
   whoever reads it (owner, 2026-12-28: "Ignore older pull requests"). A branch
   name can have been used before, and the merged pull request of that time would
@@ -97,8 +98,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   Nothing is recorded before that.
 - **The command makes the request, and not the server.** The command reads the
   pull requests, so it knows first that one is missing. The server never sees
-  the call that led to the request, so the run stays where it is, and the server
-  needs no rule that tells the next call from a repeat.
+  the call that led to the request, so the run stays where it is. The next call
+  is then the first that the server gets. The server needs no rule for telling it
+  from a repeat, which is a call of the step that the run is already at.
 - The request to the session is a template of its own,
   `missing-pull-request-state`, beside `missing-setting`. The template
   `missing-setting` asks the owner, the server prints it and the run records it.
@@ -170,7 +172,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   same session: most services report to the host, and the
   session would look up what katai has read.
 - A request that the server prints as the text of the step, as it does for a
-  missing setting. Rejected by the same session: the event would say that the
+  missing setting. Rejected by the same session: the server writes an event to the
+  log of the unit when a session gets a new step. This event would say that the
   session got a step that it did not get, and a call with an answer in it would
   have to count as a repeat of the call without one.
 - One template for the request and for a missing setting. Rejected by the same
@@ -185,8 +188,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   before it gets the step.
 - A call that the run would refuse can lead to a request first. The session then
   reads the refusal only after it answered.
-- Where a `start` leads to `setup`, the answers that it brought are lost, because
-  the server keeps none of them. The `start` after `setup` asks again.
+- Where a `start` leads to `setup`, its answers do not serve the `start` after
+  `setup`, which asks again. Each call gets its answers only from its own
+  options, and none from the log of the unit.
 - katai believes the session on a pull request that it cannot read.
 - The merge rests on what the agent reports about a reviewer's request for a
   change.
