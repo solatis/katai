@@ -652,9 +652,9 @@ fn parse_assignments_at(
     s: SettingScope,
     assignments: &[(String, String)],
 ) -> Result<(), SettingAssignmentError> {
-    // A repository may give the settings that its settings file may hold. Any
-    // other one, such as a model, which only the owner sets, is refused here as it
-    // is in the file.
+    // Each scope may give only some of the settings, and any other name is refused
+    // as an unknown one. A repository, for example, may not give a model, which
+    // only the owner sets.
     let keys: Vec<_> = allowed_setting_keys(s).collect();
     for found in find_keys_by_name(&keys, assignments) {
         let (key, text) = found.map_err(|error| SettingAssignmentError::Key { scope: s, error })?;
