@@ -84,9 +84,8 @@ impl From<RunStarted> for Event {
 /// because its answer can have been lost. A real second pass with the same
 /// options cannot be told from that (ADR-10). Two calls that equal it do not
 /// count as a repeat. One is a `start`, because every `start` writes its step.
-/// The other is a call that is among the `commands_to_itself` of the step and
-/// that the run no longer offers. It gets the step's own text for the first
-/// time.
+/// The other is a command in `commands_to_itself` once the run no longer offers
+/// it. A call of that gets the step's own text for the first time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordedCall {
