@@ -1,14 +1,14 @@
 # The rules of the crate
 
 - Code may land before its caller where a work item of the same milestone
-  brings that caller. The title in a plan's header waits longer. One function
+  brings that caller. Three things have a caller only in a later milestone. The
+  first is the title in a plan's header. One function
   reads the whole header, and its other two fields, the branch and the base
-  branch, are used already. The stage `build`, which will use the title, comes
-  in a later milestone. The title needs no mark, because the comparison that
-  `PlanHeader` derives reads it. Two routes of the server wait longer too: the
-  one by which a session reports on a work item, and the one that says whether
-  it holds a unit. The stages `build` and `merge`, which a later milestone
-  brings, will have the commands that call these routes. That milestone only
+  branch, are used already. The stage `build` will use the title. The title
+  needs no mark, because the comparison that `PlanHeader` derives reads it. The
+  other two are routes of the server: the one by which a session reports on a
+  work item, and the one that says whether it holds a unit. The stages `build`
+  and `merge` will have the commands that call these routes. That milestone only
   adds the commands and changes nothing in the server for them. The
   routes need no mark either, because the router uses them. Mark other waiting
   code, or clippy fails the build:
