@@ -210,6 +210,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   them.
 - Where `ci_provider` or `ci_skill` names a service and a pull request starts no check, the
   session is asked for the checks at each step that reads the pull request.
+- A reviewed work item whose pull request was closed without a merge keeps the
+  unit waiting for the build until the lessons are recorded. The build has to
+  open the pull request again or ask the owner.
 - Where the host shows some checks, katai takes them for all. A failed check of
   a service that reports nothing to the host then goes unnoticed.
 - Work that had a pull request before its unit began needs a new one. Where the
