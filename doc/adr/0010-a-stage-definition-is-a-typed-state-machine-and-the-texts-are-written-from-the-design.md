@@ -205,8 +205,10 @@ names in record
   order, with the status of a unit that each waits for
   ([stages.md](../stages.md), "The map").
 - **The stage that a unit waits for is read from the unit's statuses and
-  from which of its pull requests have a green head**, which is a last
-  commit whose checks all passed. The first stage whose condition holds
+  from which of its pull requests have a green head**. The head is the last
+  commit, and record
+  [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
+  says which heads count as green. The first stage whose condition holds
   wins. The stage that follows a stage is read in the same way when that
   stage ends, so no stage has a fixed next one (owner, 2026-12-25: "Yes,
   this is the flow").
@@ -231,9 +233,7 @@ names in record
   The amended plan gets no review of its own (owner, 2026-12-25). The
   lessons stay as they are recorded.
 - **The build goes on to the review only once the checks passed**, wherever
-  they run. Record
-  [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
-  says which heads count as green.
+  they run.
 - **The owner's word wins over what a stage does by default**, for the work
   that it names: "I can waive what I want, the workflow should not be too
   strict and follow a user's instructions on these kind of things. It's a case
