@@ -679,7 +679,8 @@ impl EventStore {
     /// next turn.
     ///
     /// Fails with `Stopped` after the close. The task returns `Stopped` where the
-    /// turn never came.
+    /// turn never came. A panic of `work` ends the task, and `await_task` raises
+    /// it again in the caller that waits for the task.
     pub fn spawn_in_turn<F, T>(
         self: &Arc<Self>,
         work: impl FnOnce(Arc<Self>) -> F + Send + 'static,
