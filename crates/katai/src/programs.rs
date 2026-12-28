@@ -1,5 +1,6 @@
 //! Finds the programs of the owner's machine that katai runs, and runs them
-//! with a typed reason for a failure. `Git` is the one program so far.
+//! with a typed reason for a failure. The programs are git, as `Git`, and the
+//! command line tool of GitHub, as `Gh`.
 
 use std::env::{self, consts::EXE_SUFFIX};
 use std::error::Error;
@@ -82,50 +83,58 @@ fn find_reason(stderr: &str) -> Option<&str> {
         .or_else(|| stderr.lines().find(|l| !l.trim().is_empty()))
 }
 
-impl fmt::Display for ProgramExecutionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl ProgramExecutionError {
+    /// Returns why the program gave no result, on one line and without its
+    /// arguments, which can be long. For an exit it is the line of the error
+    /// output that gives the reason, or the exit status where the program
+    /// printed none.
+    pub fn reason(&self) -> String {
         match self {
             Self::NotFound { name, folders } => {
                 let folders: Vec<String> =
                     folders.iter().map(|p| p.display().to_string()).collect();
-                write!(f, "cannot find {name} in any of {}", folders.join(", "))
+                format!("cannot find {name} in any of {}", folders.join(", "))
             }
             Self::NotStarted {
                 program,
                 folder,
                 source,
-            } => write!(
-                f,
+            } => format!(
                 "cannot start {} in {}: {source}",
                 program.display(),
                 folder.display()
             ),
+            Self::UnsuccessfulExit { status, stderr, .. } => {
+                find_reason(stderr).map_or_else(|| status.to_string(), str::to_owned)
+            }
+            Self::ExitStatusUnreadable { source, .. } => {
+                format!("cannot read the exit status: {source}")
+            }
+        }
+    }
+}
+
+impl fmt::Display for ProgramExecutionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let reason = self.reason();
+        match self {
+            // The reason names the program and its folder already.
+            Self::NotFound { .. } | Self::NotStarted { .. } => f.write_str(&reason),
             Self::UnsuccessfulExit {
                 program,
                 arguments,
                 folder,
-                status,
-                stderr,
-            } => {
-                let invocation = describe_invocation(program, arguments, folder);
-                // A failing command prints one line, so the message holds
-                // one line of the error text, or the exit status where the
-                // program printed none.
-                match find_reason(stderr) {
-                    Some(reason) => write!(f, "{invocation} failed: {reason}"),
-                    None => write!(f, "{invocation} failed: {status}"),
-                }
+                ..
             }
-            Self::ExitStatusUnreadable {
+            | Self::ExitStatusUnreadable {
                 program,
                 arguments,
                 folder,
-                source,
-            } => write!(
-                f,
-                "cannot read the exit status of {}: {source}",
-                describe_invocation(program, arguments, folder)
-            ),
+                ..
+            } => {
+                let invocation = describe_invocation(program, arguments, folder);
+                write!(f, "{invocation} failed: {reason}")
+            }
         }
     }
 }
@@ -154,10 +163,12 @@ const USUAL_FOLDERS: &[&str] = if cfg!(target_os = "macos") {
     ]
 } else if cfg!(windows) {
     // The installer of Git for Windows uses the first folder in its 64-bit
-    // form and the second in its 32-bit form.
+    // form and the second in its 32-bit form. The installer of `gh` uses the
+    // third.
     &[
         r"C:\Program Files\Git\cmd",
         r"C:\Program Files (x86)\Git\cmd",
+        r"C:\Program Files\GitHub CLI",
     ]
 } else {
     // These are the folders of a local install, the system, Homebrew on
@@ -348,6 +359,51 @@ impl Git {
             arguments,
             folder,
             variables: GIT_VARIABLES,
+        })
+    }
+}
+
+/// How the environment of `gh` differs from katai's own.
+const GH_VARIABLES: &[(&str, Option<&str>)] = &[
+    // `gh` fails where it would ask, because the coding agent that runs katai
+    // could not answer.
+    ("GH_PROMPT_DISABLED", Some("1")),
+    // A notice on a new version of `gh` would stand before the reason of a
+    // failure.
+    ("GH_NO_UPDATE_NOTIFIER", Some("1")),
+    // Each of these two puts colour codes into the JSON that katai reads.
+    ("GH_FORCE_TTY", None),
+    ("CLICOLOR_FORCE", None),
+    // Each of these two prints log lines before the reason of a failure.
+    ("GH_DEBUG", None),
+    ("DEBUG", None),
+];
+
+/// The `gh` program of this machine, the command line tool of GitHub. katai
+/// works without it (ADR-31). It is a type of its own beside `Git`, so that the
+/// compiler finds one that is passed in the place of the other.
+#[expect(dead_code, reason = "no command reads a pull request yet")]
+#[derive(Debug)]
+pub struct Gh {
+    program: PathBuf,
+}
+
+#[expect(dead_code, reason = "no command reads a pull request yet")]
+impl Gh {
+    /// Finds `gh` on the search path or in the usual folders of the system.
+    /// Fails with `NotFound`, which lists the folders searched.
+    pub fn find() -> Result<Gh, ProgramExecutionError> {
+        find_installed_program("gh").map(|program| Gh { program })
+    }
+
+    /// Runs `gh` in `folder` and returns the bytes that it printed, as
+    /// `run_program` does. It asks nothing on the terminal.
+    pub fn run(&self, folder: &Path, arguments: &[&str]) -> Result<Vec<u8>, ProgramExecutionError> {
+        run_program(&Invocation {
+            program: &self.program,
+            arguments,
+            folder,
+            variables: GH_VARIABLES,
         })
     }
 }
