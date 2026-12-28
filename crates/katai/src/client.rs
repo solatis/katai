@@ -1,8 +1,9 @@
 //! How a command reaches the server. It finds the server of its data
 //! folder and greets it at `/api/v1/agent/hello`, the greeting of its API
-//! version (ADR-7). Then it sends its request, which names the calling
-//! session in two headers (ADR-4). The client uses `src/server.rs`, and the
-//! server uses nothing of the client.
+//! version (ADR-7). Then it sends its request. Two headers of the request name
+//! the calling session (ADR-4), except where the answer is the same for every
+//! session. The client uses `src/server.rs`, and the server uses nothing of the
+//! client.
 
 use std::error::Error;
 use std::fmt;
@@ -177,9 +178,9 @@ impl fmt::Display for ClientError {
                 a.name,
                 escape_control_characters(&a.session)
             ),
-            // The text of katai's own error answer is the whole text, of
-            // whichever kind it is. Every other line names the address and
-            // what is known of the cause.
+            // An error answer of katai already says what went wrong, so its text
+            // is printed alone. For each other failure the message names the
+            // address of the server and the cause, as far as it is known.
             Self::RequestFailed {
                 error:
                     RequestError::ErrorStatus {
@@ -598,6 +599,7 @@ pub fn request_step(
 
 /// Asks the server `s` for when the unit that `q` names started and for the
 /// branches of its work items. Waits `t` and fails as `send_http_request` does.
+/// The request names no session, because every session gets the same answer.
 pub fn request_work_unit_branches(
     s: &DiscoveredServer,
     q: &WorkUnitRequestQuery,
