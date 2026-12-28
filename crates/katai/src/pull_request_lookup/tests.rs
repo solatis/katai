@@ -213,11 +213,6 @@ fn find_no_gh() -> Result<Gh, ProgramExecutionError> {
 #[test]
 fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai_beats_its_answer()
 {
-    // 1. No pull request can be read at a host for which `gh` has no login, and
-    //    none on a machine without `gh`. Each work item keeps its own error.
-    // 2. An answer of the session counts there, with the error of the read.
-    // 3. At GitHub, a read of katai beats a wrong answer, also where it finds
-    //    no pull request from the time of the unit.
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let elsewhere = tmp.path().join("elsewhere");
@@ -241,7 +236,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         )
     };
 
-    // 1. No work item can be read.
+    // No pull request can be read at a host for which `gh` has no login, and
+    // none on a machine without `gh`. Each work item keeps its own error.
     let unreadable = resolve(Gh::find, BTreeMap::new()).unwrap_err();
     let asked: Vec<_> = unreadable
         .iter()
@@ -265,7 +261,7 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         );
     }
 
-    // 2. An answer of the session counts.
+    // An answer of the session counts there, with the error of the read.
     let answer = PullRequest {
         state: PullRequestState::Open,
         checks: ChecksState::Passed,
@@ -290,7 +286,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         );
     }
 
-    // 3. A read of katai beats a wrong answer.
+    // At GitHub, a read of katai beats a wrong answer, also where it finds no
+    // pull request from the time of the unit.
     let at_github = tmp.path().join("at-github");
     let repository =
         make_checkout(&git, &at_github, "https://github.com/solatis/katai").remote_repository;
@@ -358,13 +355,6 @@ fn call_with(options: &[(String, String)]) -> Call<'_> {
 
 #[test]
 fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer() {
-    // 1. No pull request can be read at this host, so the request asks for both,
-    //    and its command leads to the answers once its places are filled in.
-    // 2. With one answer given, the request asks for the other alone.
-    // 3. The command below an error of the option holds the right answers.
-    // 4. An answer that did not settle a pull request is asked for again. The
-    //    real GitHub has no open pull request without a check that a test could
-    //    rely on, so the test makes this one itself.
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("elsewhere");
@@ -402,7 +392,8 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
         format!("{work_item}=<open|closed|merged>,<none|pending|passed|failed>,<base-branch>")
     };
 
-    // 1. The request asks for both.
+    // No pull request can be read at this host, so the request asks for both, and
+    // its command leads to the answers once its places are filled in.
     let request = make_call(&options_of(&[own])).unwrap_err();
     for part in [
         "`group/feed`",
@@ -432,14 +423,14 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     );
     assert_eq!(make_call(&options), Ok(options_of(&[own])));
 
-    // 2. The request asks for the other alone.
+    // With one answer given, the request asks for the other alone.
     let request = make_call(&options_of(&[own, parser_answer])).unwrap_err();
     assert!(!request.contains("`parser`"), "{request}");
     let for_writer = last_command(&request);
     let options = read_options(&for_writer.replace(&place_of("writer"), "writer=none"));
     assert_eq!(make_call(&options), Ok(options_of(&[own])));
 
-    // 3. The command below an error holds the right answers.
+    // The command below an error of the option holds the right answers.
     let error_of = |options: &[(String, String)]| {
         let e = extract_pull_request_answers(options.to_vec()).unwrap_err();
         format_pull_request_option_error(&call_with(options), &e)
@@ -447,6 +438,8 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     let first = ("pull-request", "writer=none");
     let second = ("pull-request", "writer=closed,none,main");
     let error = error_of(&options_of(&[own, first, parser_answer, second]));
+    // Both answers for `writer` are left out, so this is the command that the
+    // request for `writer` alone printed.
     assert_eq!(last_command(&error), for_writer);
     assert!(error.contains("`writer`"), "{error}");
     assert!(error.contains("`writer=closed,none,main`"), "{error}");
@@ -461,7 +454,9 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
         options_of(&[own, parser_answer, ("pull-request", "writer=none")])
     );
 
-    // 4. The answer that did not settle it is asked for again.
+    // An answer that did not settle a pull request is asked for again. The real
+    // GitHub has no open pull request without a check that a test could rely on,
+    // so the test makes this one itself.
     let options = options_of(&[("pull-request", "parser=none"), own]);
     let unreadable = [UnreadablePullRequest {
         work_item: slug("parser"),
