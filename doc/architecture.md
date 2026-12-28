@@ -108,7 +108,7 @@ The files below `<data>` are laid out the same on each system.
 
 - **The command** is the binary run in a session or a terminal. It reads
   which session calls from its environment, greets the server, and reads the
-  checkout where the command needs it. Then it sends its request, which names
+  checkout and the pull requests where the command needs them. Then it sends its request, which names
   the calling session, and turns the data of the answer into the text that it
   prints
   ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
@@ -261,8 +261,8 @@ step also finishes the unit and ends its runs.
    earlier does not count. Where it cannot read the state of a pull request, it
    prints a request to the session and does not send the call. The session's next call brings what the session found
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-2. It sends the stage, the step, the options, the repository state where it read
-   one, the settings and the calling session to `POST /api/v1/agent/step`. With each call
+2. It sends the stage, the step, the options, the repository state where the call
+   has one, the settings and the calling session to `POST /api/v1/agent/step`. With each call
    of a stage it also sends what `setup` reads of the repository, because only
    the server finds out whether a `start` leads to `setup`.
 3. For a stage, the server checks that the call names `start`, the step
