@@ -21,11 +21,12 @@ document adds these words:
   passes over one that is not ready. A work item that needs the code of
   another one comes after it.
 - **The head** of a pull request is the last commit of its branch. A head
-  is green where all its checks passed, and red where one failed, wherever they
-  run. In the map below, two more heads count as green: that of a merged pull
-  request, and one without a check. Where `ci_provider` is `skill`, katai asks
-  the session before it takes the head of an open pull request for one without a
-  check
+  is green where all its checks passed, and red where one failed. A check counts
+  wherever it runs, as far as the host shows it or the session reports it. In
+  the map below, two more heads count as green: that of a merged pull request,
+  and one for which no check is known. Where `ci_provider` is `skill` and the
+  host shows no check of an open pull request, katai first asks the session for
+  them
   ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 - **A cleanup** is the repair of a small defect that was there before the
   unit, such as a false comment, a misleading name or a repeated function. A
