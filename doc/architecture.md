@@ -254,14 +254,15 @@ step also finishes the unit and ends its runs.
 
 1. The command finds the checkout from its folder and reads what the stage
    needs from git and the code host: at `start` the whole repository state, and
-   at a step that judges a pull request the pull requests again. Before it reads
-   pull requests, it asks the server for the branches of the unit and for the
-   time at which the unit started. Where it cannot
-   read the state of a pull request, it prints a request to the session and does
-   not send the call. The session's next call brings what the session found
+   at a step that judges a pull request, such as `queue` and `land` of the merge,
+   the pull requests again. The call of any other step has no repository state. Before the command
+   reads pull requests, it asks the server for the branches of the unit and for
+   the time at which the unit started, because a pull request that was opened
+   earlier does not count. Where it cannot read the state of a pull request, it
+   prints a request to the session and does not send the call. The session's next call brings what the session found
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-2. It sends the stage, the step, the options, the repository state, the
-   settings and the calling session to `POST /api/v1/agent/step`. With each call
+2. It sends the stage, the step, the options, the repository state where it read
+   one, the settings and the calling session to `POST /api/v1/agent/step`. With each call
    of a stage it also sends what `setup` reads of the repository, because only
    the server finds out whether a `start` leads to `setup`.
 3. For a stage, the server checks that the call names `start`, the step
