@@ -1,7 +1,8 @@
 //! The request by which a session says what happened to a work item between two
 //! steps, and the question whether a session holds a unit. Both refuse a session
 //! that does not hold the unit, so that an agent which an earlier session left
-//! behind stops at its next command (ADR-22).
+//! behind stops where it makes one of them. A call of a step checks no holder
+//! (ADR-22).
 
 use std::fmt;
 use std::sync::Arc;
