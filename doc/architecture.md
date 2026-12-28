@@ -439,7 +439,9 @@ command, its first request, with 404
 A route below `/api/v<n>/` answers with JSON. Where it refuses a request that
 a command sends after its greeting, it gives the reason in JSON too. For a call
 of a step, that JSON can hold the finished text of a refusal, or the sentence of
-a defect, in place of the reason. A request after the greeting names the
+a defect, in place of the reason. A request that the server cannot parse, such
+as one with a field that it does not know, gets plain text, and the command
+says that the server gave no reason. A request after the greeting names the
 calling session in two headers. The request for the branches of a unit names
 none, because its answer is the same for every session. The routes of the
 adapter need no headers either, because their path names the session
