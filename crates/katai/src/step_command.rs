@@ -1,7 +1,7 @@
 //! What `katai step` does between the command line and its output. It parses the
-//! options of the step, reads the repository, the settings and the pull requests,
-//! because the server runs neither `git` nor `gh` (ADR-4), and sends the call to
-//! the server. `main.rs` prints the answer.
+//! options of the step and reads the settings. It also reads the repository and
+//! the pull requests, because the server runs neither `git` nor `gh` (ADR-4).
+//! Then it sends the call to the server. `main.rs` prints the answer.
 
 use std::error::Error;
 use std::fmt;
@@ -190,7 +190,9 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 /// session for it, and the server never sees the call (ADR-31).
 /// Fails with `BeforeCall` where the caller is no session, the stage, the
 /// repository or git is not there, a settings file cannot be read, no server
-/// answers, or the server cannot give the branches of the unit.
+/// answers, or the server cannot give the branches of the unit. Fails with
+/// `InvalidPullRequestOption` for a wrong answer on a pull request, and with
+/// `Call` where the server refuses the call or the request fails.
 pub fn run_step_command(
     f: &KataiPaths,
     folder: &Path,

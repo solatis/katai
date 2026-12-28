@@ -206,9 +206,9 @@ proptest! {
             format!("katai step test start --work-unit 1 --work-items {}", work_items.join(","));
         let mut text = String::new();
         let mut step = String::new();
-        // The bound ends a walk that never reaches the last step, and is no exact
-        // count. Each work item takes at most five turns on the way to `Report`,
-        // and one more turn leads to `Handover`.
+        // The bound only ends a walk that never reaches the last step, so it is no
+        // exact count. After the drawn turns a walk needs fewer: `Ask`, `Work`,
+        // `Show` and `Reply` for each work item, then `Report` and `Handover`.
         for i in 0..=turns.len() + 5 * work_item_count + 2 {
             let (target, mut options) =
                 read_command(&command, Some(1), &Slug::parse("a").unwrap());
