@@ -209,7 +209,8 @@ A command that a session or a person runs and that cannot do its work exits
 the error. A call of a step that meets a defect of katai exits 101 with the
 sentence of the defect. A mistake on the command line, such as an unknown
 command, gets the parser's own lines with the usage text, and exits 2 too. A
-command whose write to standard output fails ends with a panic and exits 101
+mistake in the form of a step's options gets one line `katai: <reason>`, because
+katai parses those itself. A command whose write to standard output fails ends with a panic and exits 101
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 What an adapter runs stays silent where it fails, so that no error becomes a
 prompt of a session.
@@ -264,8 +265,11 @@ step also finishes the unit and ends its runs.
    call brings what the session found, in one option `--pull-request` per work
    item, which the command takes out before it sends the call
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-2. It sends the stage, the step, the options, the repository state where the call
-   has one, the settings and the calling session to `POST /api/v1/agent/step`.
+2. It sends the call to `POST /api/v1/agent/step`: the stage, the step, the
+   number of the unit where the call names one, and the options. With them go
+   the repository state where the call has one, the settings, the calling session
+   and its capabilities, the name of the repository, and three folders. These are
+   the main checkout, the checkout and the folder that the session works in.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions
    leads to. It refuses a call of the step that the run is at where the options
