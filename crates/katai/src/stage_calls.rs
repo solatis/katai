@@ -476,7 +476,8 @@ fn context_of<'a, T: StageDefinition>(
 ) -> Context<'a> {
     // The checks come from `repo_state` and not from the call, so that a repeat
     // names the stage that it named before. Without a state no work item counts
-    // as one with passing checks, and `current_stage` says what follows.
+    // as one with passing checks, so a unit that is built and reviewed waits for
+    // the build until its lessons are recorded.
     let with_passing_checks =
         repo_state.map_or_else(BTreeSet::new, find_work_items_with_passing_checks);
     Context {
