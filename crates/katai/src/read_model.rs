@@ -368,10 +368,11 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
 }
 
-/// Applies the correction `c` to `u`, with `at`, the time of its event. Changes
-/// nothing where `u` has no work item that `c` names, because the command that
-/// writes the event checks that. That command also calls this function, on a copy
-/// of the unit, to work out what the correction leads to.
+/// Applies the correction `c` to `u`, with `at`, the time of its event. Where `c`
+/// names a work item that `u` does not have, it changes nothing. No command writes
+/// such an event, because each checks the work item first. The command that
+/// corrects a status also calls this function before it writes, on a copy of the
+/// unit, to find out what the correction leads to.
 pub(crate) fn apply_correction(u: &mut WorkUnit, c: &StatusCorrection, at: Timestamp) {
     match c {
         StatusCorrection::Brief(s) => add_status(&mut u.brief_statuses, *s, at),
@@ -638,6 +639,8 @@ impl Folds for WorkUnitLog {
                 if let Some(u) = &mut s {
                     apply_correction(u, &c.correction, e.at);
                 }
+                // A finish makes the unit finished, and a reopening puts it back in
+                // flight.
                 if let Some(change) = c.lifecycle_change {
                     set_lifecycle_state(&mut s, change.into());
                 }
