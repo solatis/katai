@@ -34,8 +34,9 @@ fn slug_of(text: &str) -> Slug {
     Slug::try_from(text.to_owned()).unwrap()
 }
 
-/// What a correction can read or change of a unit. The drawn test starts a unit
-/// from one, and then keeps one up to date by a table of its own.
+/// What a correction can read or change of a unit. The drawn test makes its unit
+/// from one. After each correction it works out the next one with `with_status` and
+/// `expected_outcome`, which use none of the tested code.
 #[derive(Clone, Debug, PartialEq)]
 struct UnitState {
     lifecycle_state: WorkUnitLifecycleState,
@@ -49,7 +50,8 @@ struct UnitState {
 
 impl UnitState {
     /// Returns the state of a unit in flight whose work is done and whose run has
-    /// not ended, as between the last two steps of the merge.
+    /// not ended. A unit is in it between the steps `complete` and `report` of the
+    /// merge (ADR-26).
     fn with_work_done() -> Self {
         Self {
             lifecycle_state: WorkUnitLifecycleState::InFlight,
@@ -88,6 +90,9 @@ impl UnitState {
 
 /// Makes unit 1 of `feed` with the state `s`, which has a work item.
 async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
+    // A start makes the unit with its run. A step then gives the work items and all
+    // statuses. The end of the run and the finish or the archive come last, because
+    // the unit has to exist, and the step belongs to a run that goes on.
     let u = key_of("feed", 1);
     let start = a_start("feed", "s1", None, WORK_ITEM_A_OPTIONS);
     call_stage::<TestStage>(store, start).await.unwrap();
@@ -207,7 +212,8 @@ fn drawn_correction() -> impl Strategy<Value = DrawnCorrection> {
         2 => Just("b"),
         1 => Just("unknown"),
     ];
-    // Half of the statuses are those of finished work.
+    // At least half of the corrections of a work item set `Merged`, so that many of
+    // them complete the work.
     let work_item = (
         slug,
         prop_oneof![drawn_work_item_status(), Just(WorkItemStatus::Merged)],
@@ -237,7 +243,8 @@ fn drawn_correction() -> impl Strategy<Value = DrawnCorrection> {
         )
 }
 
-/// What the table says of a correction of a status that the unit has.
+/// What the table in `expected_outcome` says of a correction. A correction in
+/// another repository or of an unknown work item is not in the table.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Outcome {
     NoBrief,
@@ -248,11 +255,15 @@ enum Outcome {
     Corrected(WorkUnitLifecycleState),
 }
 
-/// Returns the outcome of a correction in a unit in the state `before`, which
-/// changes a status where `changes` says so, after which the work is done where
-/// `done` says so.
+/// Returns the outcome of a correction in a unit in the state `before`. `changes`
+/// says whether the correction gives another status than the one that holds, and
+/// `done` whether the work is done with the status that it gives.
 fn expected_outcome(before: &UnitState, changes: bool, done: bool, reopens: bool) -> Outcome {
     use WorkUnitLifecycleState::{Archived, Finished, InFlight};
+    // The first row that fits decides, by the rules of ADR-26. A unit whose brief has
+    // no status takes no correction at all. A status that holds already is no error
+    // in a finished unit, so that a command can be run again. The owner gave an
+    // archived unit up, so a correction does not take it back.
     match (before.brief, changes, before.lifecycle_state, done, reopens) {
         (None, _, _, _, _) => Outcome::NoBrief,
         (_, false, _, _, _) => Outcome::NothingToCorrect,
@@ -320,11 +331,18 @@ proptest! {
         start in drawn_unit_state(),
         corrections in prop::collection::vec(drawn_correction(), 1..=6),
     ) {
+        // The corrections run one after the other in one unit. After each, the test
+        // compares the answer, the unit and whether the log changed with what the
+        // table says. A refused correction has to leave the log as it was, and the
+        // round ends there. For every other one the unit and the reported changes are
+        // compared too, and the next round starts from the new state.
+
         let tmp = TempDir::new().unwrap();
         let rt = Runtime::new().unwrap();
         let (store, _panic_notices) = started(&rt, tmp.path());
         let u = key_of("feed", 1);
         rt.block_on(make_unit(&store, &start));
+        // katai knows the repository `site`, which has no unit.
         let (feed, site) = (checkout_path_of("/src/feed"), checkout_path_of("/src/site"));
         rt.block_on(store.find_or_record_repository(&site, origin_at_a_fixed_time())).unwrap();
 
@@ -334,7 +352,8 @@ proptest! {
         let log_path = work_unit_log_path(tmp.path(), &u);
         let mut state = start;
         for (c, seconds) in calls.zip(1..) {
-            // Each correction has a time of its own, so a time names its event.
+            // Each correction has a time of its own, so the time of a status tells
+            // which correction gave it.
             let mut o = origin_at_a_fixed_time();
             o.at += SignedDuration::from_secs(seconds);
             let at = o.at;
@@ -406,6 +425,7 @@ proptest! {
             let (old_value, new_value) = (state.lifecycle_state, expected.lifecycle_state);
             let lifecycle_change = (old_value != new_value)
                 .then_some(WorkUnitChange::LifecycleState { old_value, new_value });
+            // `find_work_unit_changes` puts the changes in this order.
             let reported = WorkUnitChanges {
                 work_unit: u.clone(),
                 changes: [status_change, run_ended, lifecycle_change]
@@ -421,10 +441,11 @@ proptest! {
 }
 
 /// Makes unit 1 of `feed` with the state `s` and corrects the status of its work
-/// item `a` to `status`, which writes events of the kinds `expected_kinds`. Then
-/// cuts the log off after each number of these events, as a crash does, corrects
-/// the status again there, and checks that the unit is the same as after the whole
-/// correction. `case` names the correction in a failure.
+/// item `a` to `status`, which writes events of the kinds `expected_kinds`. A crash
+/// can leave none of these events, some of them or all. For each such number of
+/// events it corrects the status again in a data folder with only these, and checks
+/// that the unit is the same as after the whole correction. `case` names the
+/// correction in a failure.
 fn check_cut_correction(
     case: &str,
     s: &UnitState,
@@ -433,6 +454,8 @@ fn check_cut_correction(
 ) {
     let rt = Runtime::new().unwrap();
     let u = key_of("feed", 1);
+    // A unit in flight needs no `reopens`, and it does no harm there.
+    let reopens = true;
     let correct = |store: &Arc<EventStore>| {
         let correction = StatusCorrection::WorkItem {
             work_item: slug_of("a"),
@@ -443,7 +466,7 @@ fn check_cut_correction(
             checkout_path_of("/src/feed"),
             1,
             correction,
-            true,
+            reopens,
             origin_at_a_fixed_time(),
         ))
         .unwrap();
@@ -504,7 +527,7 @@ fn a_correction_whose_caller_leaves_runs_to_its_end_on_disk() {
 #[test]
 fn a_correction_that_a_crash_cut_off_is_completed_by_a_repeat_on_disk() {
     // This test is an example, because a drawn unit seldom gets a correction that
-    // writes two events. The correction of each row writes two.
+    // writes two events. Both corrections below write two.
     let done = UnitState::with_work_done();
     // The correction finishes the unit and ends its run.
     let almost_done = UnitState {
