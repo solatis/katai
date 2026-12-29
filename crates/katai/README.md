@@ -5,15 +5,17 @@
   first is the title in a plan's header. One function
   reads the whole header, and its other two fields, the branch and the base
   branch, are used already. The stage `build` will use the title. The title
-  needs no mark, because the comparison that `PlanHeader` derives reads it. The
+  needs no mark, which is an attribute that allows unused code, because the
+  comparison that `PlanHeader` derives reads it. The
   next two are routes of the server: the one by which a session reports on a
   work item, and the one that says whether it holds a unit. The stages `build`
-  and `merge` will have the commands that call these routes. That milestone only
-  adds the commands and changes nothing in the server for them. The
+  and `merge` will have the commands that call these routes. The milestone of those
+  stages adds the commands and leaves the server as it is. The
   routes need no mark either, because the router uses them. The fourth is
   `src/subagents.rs`, the texts by which a session starts a subagent and waits
   for it. The first step or command that needs a subagent will print them. Until
-  then only the test stage does, so the module has a mark. Mark other waiting
+  then only the test stage does, a stage that exists in the test build alone, so
+  the module has a mark. Mark other waiting
   code too, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
