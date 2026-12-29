@@ -654,8 +654,9 @@ fn set_settings(
         Some(find_current_main_checkout()?.as_path().to_path_buf())
     };
     let request = SetSettingsRequest {
-        // The next step reads the file that these options name, which may be
-        // another one than that of the server.
+        // A later `katai step` reads the models from the file that its options
+        // `--home` and `--config` name. So the models go into the file that the
+        // same options name here, which may be another one than that of the server.
         owner_settings_file: paths.owner_settings_file().clone(),
         main_checkout,
         assignments,
