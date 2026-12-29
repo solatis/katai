@@ -16,7 +16,8 @@ report has to make sense on its own.
   without the name, leave it out.
 - Put a sentence directly above each code block that says what it shows. Say so if
   parts are left out and a reader could take the block for the whole. If it shows
-  code that a caller writes, say who writes such code.
+  code that is not part of the change, such as a call that a user of a library writes,
+  say who writes it.
 - If the text of the step says which parts a message has, write exactly these parts,
   with nothing before or after them. What the owner asked is then answered in a message
   of its own, before that one.
