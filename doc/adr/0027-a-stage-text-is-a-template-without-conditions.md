@@ -48,8 +48,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   answers in the first katai stays, by the rule of record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md).
 - **The stages share a short part of the frame, two sets of rules, one step,
-  three templates and the texts on subagents.** The frame of a stage has a part that every stage
-  shares, written once, and a part that only that stage has. The step
+  three templates and the texts on subagents.** The frame of a stage has a
+  part that every stage shares, written once, and a part that only that stage
+  has. The step
   `handover` is defined once. The templates `missing-setting` and `delegate`
   are written once (owner, 2026-12-18 and 2026-12-23, for all of these). The
   third template is `missing-pull-request-state`, the request to the session of
@@ -119,9 +120,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   katai's tests did. A context is what a step is printed for: the
   repository state, the settings, the run state, the unit, the capabilities of
   the calling session and how it waits for its subagents, and for a run of
-  `setup` also the `start` that led to it. A change of a text then shows as a change of what a session
-  reads. A test fails for a template that holds a block other than a loop,
-  such as an `if`.
+  `setup` also the `start` that led to it. A change of a text then shows as a
+  change of what a session reads. A test fails for a template that holds a
+  block other than a loop, such as an `if`.
 - **A step differs per agent by its templates.** A template can ask for a
   capability of the calling session
   ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)), as it can
@@ -133,8 +134,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   from the owner's reply, and the template for a session that can be woken
   adds that its next prompt names the reply and the command that prints
   it. The wait for a subagent has no base text. How the calling session waits
-  picks one of two texts, and every session gets one of them, because "end your
-  turn" and "do not end your turn" cannot stand in one text. No text names an
+  picks one of two texts, and every session gets one of them
+  ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)). No text names an
   agent, and apart from these two no text exists per agent.
 
 The table says what a text of this branch holds, with the record that
