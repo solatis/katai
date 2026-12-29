@@ -34,8 +34,8 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   changes, and where the merge withdrew the approval because a failed check
   needs a complicated repair, which the build then makes (owner,
   2026-12-25). The same holds for a complicated change that another reviewer
-  asked for and the owner took over. A small one of either kind, which the merge
-  makes itself, needs no second review
+  asked for and that the owner or the agent took over. A small one of either kind,
+  which the merge makes itself, needs no second review
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The owner may leave out the review of any pull request**, in their own
   words and case by case (owner, 2026-12-27), such as with the approval of the
@@ -50,9 +50,12 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   build's `report` marks it as ready and asks the reviewer that the settings
   name. The merge then waits for them, also where the host requires no review.
   The session that wrote this down chose what follows there: a request for
-  changes stops the pull request, a plain comment is shown to the owner, and a
-  change that the owner takes over goes the way of a failed check, after which
-  the reviewer is asked again.
+  changes stops the pull request, and a plain comment is shown to the owner. A
+  requested change that is taken over goes the way of a failed check, after which
+  the reviewer is asked again. An agent that is confident takes such a change over
+  itself and reports it. It asks the owner before it refuses one, because only the
+  owner overrules the stop
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
 - **A restack takes no approval back.** A work item above a changed one
   gets a new head, stays `reviewed`, and has its CI run again. The rules of
   the host of the pull requests decide whether a new head needs a new

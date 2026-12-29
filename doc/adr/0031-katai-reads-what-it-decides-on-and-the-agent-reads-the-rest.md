@@ -108,7 +108,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   its own to tell whether the call repeats the last one.
 - The request to the session is a template of its own,
   `missing-pull-request-state`, beside `missing-setting`. The template
-  `missing-setting` asks the owner, the server prints it and the run records it.
+  `missing-setting` has the session find a value or ask the owner. The server
+  prints it, and the run records it.
   The request asks the session, the command prints it and nothing records it.
 - **The option that hands the state in belongs to the command** and is no option
   of the step. The command takes it out of the call and puts the state into the

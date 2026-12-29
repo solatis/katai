@@ -92,7 +92,10 @@ which only the seed read, or it was asked again and kept nowhere:
     new one (owner, 2026-12-25). A change from a page is refused where the
     file no longer has the value that the page showed
     ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). The command
-    has no such check, because the owner just gave the new answer.
+    has no such check. The owner just gave the new value, or the agent found it for
+    a setting that had none. Where the value of an agent replaced one that another
+    session recorded meanwhile, the session tells the owner both and asks which one
+    holds.
   - The file is changed under its lock and written whole
     ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)), and
     keeps its comments and each line that did not change.
@@ -107,12 +110,14 @@ which only the seed read, or it was asked again and kept nowhere:
   words, which the table of the stages document gives. `start` checks
   those that are asked at `setup`, and runs the stage `setup` first where
   one of them is missing at every scope.
-- **A setting that a step finds it needs in the middle of a stage is asked
-  at that step**, with the shared template `missing-setting`. `start` does not
-  check such a setting. The step prints this template in place of its own text,
-  because its own text can hold the value. The step's only transition then
-  leads back to the step. Once the setting is recorded, that call prints the
-  step with its own text.
+- **A setting that a step finds it needs in the middle of a stage is settled
+  at that step**, with the shared template `missing-setting`. The agent takes a
+  value that it is confident of and tells the owner, and otherwise asks the owner
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
+  `start` does not check such a setting. The step prints this template in place
+  of its own text, because its own text can hold the value. The step's only
+  transition then leads back to the step. Once the setting is recorded, that call
+  prints the step with its own text.
 - **The answer to a missing setting is kept for the repository**, also where
   it names the skill that does a step in katai's place, such as the merge
   (owner, 2026-12-25, "Always the repository"), so no later unit asks again.
@@ -193,6 +198,11 @@ which only the seed read, or it was asked again and kept nowhere:
   all the same. Rejected by the owner (owner, 2026-12-25). Where two sessions
   ask for one missing setting and get different answers, the later answer
   wins and nothing is refused.
+- **A refusal only where an agent chose the new value and one stands already.**
+  Rejected by the session that planned record
+  [0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md): the
+  command would have to be told who chose the value, for two sessions that
+  settle one setting within seconds of each other.
 - **A command that writes the settings file itself.** It would need no running
   server. Rejected by the session that planned the command: the write fails
   in the sandbox of an agent that allows no write outside its folder.
@@ -271,8 +281,8 @@ which only the seed read, or it was asked again and kept nowhere:
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.
 - A stage reads only the settings that it declared, and those include the
-  ones that a step of it asks. A setting that is not asked at `setup` is
-  asked at the step that needs it, so the owner meets such a question in
+  ones that a step of it settles. A setting that is not settled at `setup` is
+  settled at the step that needs it, so the owner can meet such a question in
   the middle of a stage.
 - Release lines may come back as a feature of their own: "This could be
   considered in the future" (owner, 2026-12-24).

@@ -2,8 +2,9 @@
 
 katai is a staged workflow for coding agents. A person, whom katai calls
 the owner, describes a piece of work to a coding agent. katai takes that
-work through its stages, and at each point where a person has to decide
-something, it asks the owner on the web and waits.
+work through its stages. The agent decides what it is confident of and tells the
+owner. Where a person has to decide something, katai asks the owner on the web
+and waits.
 
 This document says what the owner does and sees from the start of a unit to
 its merge. `architecture.md` says how the program does it, and
@@ -60,12 +61,14 @@ katai is one program, `katai`.
    `/katai-start` in Claude Code and as `$katai-start` in Codex. Where a
    setting that a stage needs before it starts is missing, as in a
    repository that katai sees for the first time, the stage setup runs
-   first. It reads what the
-   repository says of its settings and asks the owner for the rest.
+   first. It takes the
+   settings that the repository shows, tells the owner which ones it took, and
+   asks the owner for the rest.
 2. **The seed reads and asks.** The session reads the repository and shapes
-   the work into work items. Then it asks the owner each choice that the code
-   would rest on. It writes the questions of one subject as a document,
-   posts it as a message, and ends its turn.
+   the work into work items. Then it settles each choice that the code
+   would rest on. It decides those that it is confident of, and asks the owner
+   the rest. It writes the questions of one subject and its own decisions as a
+   document, posts it as a message, and ends its turn where it asked something.
 3. **The owner replies on the web.** The list "What waits for you" names
    the message under its unit. The owner opens it, on any device, reads
    each question with its context, picks a choice or writes words of their
@@ -92,10 +95,10 @@ katai is one program, `katai`.
 7. **The retrospective records** the lessons of the unit, from the owner's
    remarks on its reviews.
 8. **The merge lands** each pull request of the unit that is ready, also while
-   another one is not. It waits for the reviewer, and asks the owner what to do
-   where they request changes. Where a check fails meanwhile, it makes a small
-   repair itself. For a repair that changes the
-   design of the plan, it takes the owner's approval of that pull request
+   another one is not. It waits for the reviewer. Where they request changes, it
+   makes those that it is confident of, and asks the owner about the others.
+   Where a check fails meanwhile, it makes a small repair itself. For a repair
+   that changes the design of the plan, it takes the owner's approval of that pull request
    back and hands the unit to the build, and the owner reviews the pull
    request again.
 

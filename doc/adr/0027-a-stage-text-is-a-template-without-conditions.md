@@ -63,7 +63,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   frame of the first katai goes into the shared part of the frame where every
   step needs it, and into a set of rules where only some steps do.
 - **A step prints the shared rules that it needs.** One set holds the rules
-  for asking the owner, and the other the rules for writing to the owner. A
+  on when the agent answers itself and how it asks the owner
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)), and
+  the other the rules for writing to the owner. A
   step's definition lists the sets that the step needs, also where it needs
   none, and the step prints them below its own texts (owner, 2026-12-23). So
   a session gets a rule when it needs it, also after the start of a long

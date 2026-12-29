@@ -257,8 +257,9 @@ names in record
 - **The build finds the repair in the events of the unit**, so a new session
   after a crash finds it too, and the handover note adds what failed and why
   (owner, 2026-12-25). A complicated repair departs from the plan, so the
-  build asks the owner about it, writes the answer into the plan and then
-  changes the code.
+  build asks the owner about it, also where it is confident of the answer
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
+  It writes the answer into the plan and then changes the code.
   The amended plan gets no review of its own (owner, 2026-12-25). The
   lessons stay as they are recorded.
 - **The build goes on to the review only once the checks passed**, wherever
@@ -287,9 +288,9 @@ names in record
   `setup` first where one that is asked at `setup` is missing
   ([0019](0019-a-setting-has-a-scope.md)). The stage is asked first whether
   it can run, so a `start` that the stage refuses is refused also where a
-  setting is missing. The definition of a stage says which stage asks the
-  owner for the missing settings. This is always `setup`, but a test stage
-  can name a stage of the tests in its place.
+  setting is missing. The definition of a stage says which stage settles the
+  missing settings, by a value that it finds or by a question to the owner. This
+  is always `setup`, but a test stage can name a stage of the tests in its place.
 - The step engine holds the type of a value of the run state that keeps
   one value per work item, and no stage defines that type for itself,
   because the build and the merge both keep such values.
@@ -350,7 +351,8 @@ names in record
   and where the agent has no handover. The step that learns the fact writes
   it, and `handover` has the session check that none is missing. The owner's
   answers in the seed's `clarify` are the one exception: the session keeps them
-  in its context until `brief` writes them (owner, 2026-12-27). The handover
+  in its context until `brief` writes them (owner, 2026-12-27), and with them the
+  answers that it gave itself. The handover
   note for the next session points to these files. It repeats from them the
   owner's decisions on which the next stage builds and each view that turned
   out to be wrong, and it says where the talk with the owner stands. After a
@@ -545,10 +547,11 @@ names in record
 
 - The merge has to tell a small repair from a complicated one, and its
   session decides which one it is.
-- The merge asks the owner where the base is red, CI has an outage or a
-  rebase conflicts, because the failed check does not say what to do
-  about those, such as which side of a conflict is right. It also asks what to
-  do with another reviewer's request for changes. The
+- Where the base is red, CI has an outage or a rebase conflicts, the failed
+  check does not say what to do, such as which side of a conflict is right. The
+  merge decides it where it is confident, and asks the owner otherwise. The same
+  holds for another reviewer's request for changes, but only the owner refuses one
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)). The
   first katai's merge did not ask about a failed check
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The owner sees a plan that a repair amended only through the question of
@@ -605,8 +608,8 @@ names in record
 - A `start` that picks an unfinished run up drops the recorded run state.
   The seed keeps its candidates in the run state, and its session keeps the
   owner's answers in its context until it writes the brief (owner,
-  2026-12-27). So a seed that is picked up after a cleared session begins
-  again, as in the first katai (owner, 2026-12-20).
+  2026-12-27), as it does with its own answers. So a seed that is picked up after
+  a cleared session begins again, as in the first katai (owner, 2026-12-20).
   Answers that the owner gave on the web stay as replies of the unit,
   and the `start` that picks the seed up prints those that wait
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
