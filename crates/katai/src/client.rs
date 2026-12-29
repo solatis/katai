@@ -586,7 +586,8 @@ pub fn request_work_unit_list(
 /// Asks the server `s` to correct the status that `r` names, for the calling
 /// session `caller` or for none, and returns what changed. Waits `t` and fails as
 /// `send_http_request` does. After a `RequestFailed` without an answer the server
-/// may have corrected the status, and the same request can be sent again (ADR-26).
+/// may have corrected the status. The same request can be sent again, because a
+/// status that already holds is not corrected and not refused (ADR-26).
 pub fn request_status_correction(
     s: &DiscoveredServer,
     r: &StatusCorrectionRequest,
