@@ -60,22 +60,24 @@ fn transition_to(label: &'static str, to: SeedStep) -> StepTransition<SeedStage>
     }
 }
 
-/// Returns the definition of `clarify`, which puts the open design choices of
-/// the unit to the owner.
+/// Returns the definition of `clarify`, which settles the open design choices of
+/// the unit. The session decides those that it is confident of and asks the
+/// owner the rest (ADR-32).
 fn clarify_definition() -> StepDefinition<SeedStage> {
     StepDefinition {
         name: "clarify",
-        title: "Put the open choices to the owner",
-        // No option passes an answer of the owner to katai. The session keeps
-        // the answers until the step `brief` writes them (ADR-10).
+        title: "Settle the open choices",
+        // No option passes an answer to katai, neither the owner's nor the
+        // session's own. The session keeps the answers until the step `brief`
+        // writes them (ADR-10).
         params: &[],
         texts: StepTexts::Built {
             own: |_| vec![render_text(&ClarifyTemplate)],
             shared_rules: ASKING_RULES,
         },
         transitions: vec![
-            // An answer of the owner can change what a work item is, and the work
-            // is then cut again.
+            // An answer can change what a work item is, and the work is then cut
+            // again.
             transition_to("a new direction", SeedStep::Breakdown),
             transition_to("settled", SeedStep::Brief),
         ],
