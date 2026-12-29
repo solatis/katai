@@ -208,7 +208,8 @@ fn text_in_file(file: &[DrawnSetting], name: &str) -> Option<&'static str> {
     })
 }
 
-/// What a drawn call sets of one role: a model, an effort, or both.
+/// What a drawn call of `change_settings_files` sets of one role: a model, an
+/// effort, or both.
 type DrawnRoleUpdate = (Option<String>, Option<&'static str>);
 
 /// An owner's file and what a drawn call sets of the roles.
@@ -231,7 +232,8 @@ fn drawn_owner_change() -> impl Strategy<Value = DrawnOwnerChange> {
             .map(|words| {
                 let in_file = roles.get(&words).map(|r| r.value().0);
                 let has_model = in_file.is_some();
-                // Some calls name the model that the file has already.
+                // Some calls name the model that the file has already. Such a call
+                // removes an effort that it does not name, as a new model does.
                 let same_or_new = in_file.map_or_else(
                     || drawn_model().boxed(),
                     |same| prop_oneof![Just(same), drawn_model()].boxed(),
@@ -290,6 +292,8 @@ impl DrawnOwnerChange {
                 let in_file = self.role_in_file(words);
                 let (model, effort) = match self.updates.get(&words) {
                     None => in_file?,
+                    // A model and its effort are one choice, so the old effort does
+                    // not stay beside a model that the call names (ADR-19).
                     Some((Some(model), effort)) => (model.clone(), *effort),
                     Some((None, effort)) => (in_file?.0, *effort),
                 };
@@ -338,6 +342,7 @@ impl DrawnOwnerChange {
                 let had_effort = self
                     .role_in_file((agent, role))
                     .is_some_and(|(_, old)| old.is_some());
+                // `DrawnRole` writes this comment beside each effort.
                 had_effort && effort.is_none() && comment == format!("effort of {agent} {role}")
             })
         };
@@ -353,7 +358,8 @@ impl DrawnOwnerChange {
 /// it.
 fn check_owner_file(d: &DrawnOwnerChange, path: &Path) -> Result<(), TestCaseError> {
     let Some(before) = d.text() else {
-        // A call without a model makes no file where none was.
+        // A call that sets no role makes no file where none was. A new file names
+        // no address, no public URL and no host.
         prop_assert_eq!(path.exists(), !d.updates.is_empty());
         if path.exists() {
             let read = read_settings_file(path, parse_owner_settings).unwrap();
@@ -386,7 +392,8 @@ proptest! {
         // hold after it.
 
         let tmp = tempfile::tempdir().unwrap();
-        // The owner's file has a folder of its own, which is there only with it.
+        // The owner's file lies in the folder `owner`. Where the owner has no file,
+        // that folder is missing too.
         let owner_file = tmp.path().join("owner").join("config.yaml");
         if let Some(text) = owner.text() {
             fs::create_dir(owner_file.parent().unwrap()).unwrap();
