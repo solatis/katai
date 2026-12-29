@@ -96,7 +96,7 @@ component says:
 - Where the session can pass a model, the text names the model and the effort
   that the owner chose for the role. It names the session's own where the owner
   chose none, because an agent can start a subagent on another model where the
-  session names none. The session leaves out what its tool has no setting for
+  session names none, and at another effort (read). The session leaves out what its tool has no setting for
   or does not take.
 - The wait stands once, below the starts, because a step can start several
   subagents.
@@ -154,6 +154,8 @@ These were run on 2026-12-27, with Claude Code 2.1.358 and Codex 0.178.0:
   `CLAUDE_CODE_SUBAGENT_MODEL` was set to `opus`, a subagent of a session on
   haiku ran on opus.
 - `claude -p` stops what still runs 10 minutes after its last turn (read).
+- Both agents refused a start above their number of subagents with an error.
+  The instructions that Codex gives its model named the number.
 
 On 2026-12-29 a session of `codex exec` on `gpt-6-luna`, with the same version
 and no settings of the owner, started a subagent on `gpt-6-sol` at the effort
@@ -183,9 +185,9 @@ with UNKNOWN:
   effort `medium`, which the text named, waited with `wait_agent` and gave back
   the number and UNKNOWN. Another subagent ran on the session's own model and
   effort.
-- With an earlier text that did not say when a subagent has ended, 2 of 4
-  sessions of Codex called `wait_agent` again after an answer without the number,
-  and did not go on. With the present text, 0 of 3 did. In 3 of 3 sessions with
+- With a text that does not say when a subagent has ended, 2 of 4 sessions of
+  Codex called `wait_agent` again after an answer without the number, and did not
+  go on. With the text of the component, 0 of 3 did. In 3 of 3 sessions with
   two subagents, of which one answered at once, the session waited for the other
   one too.
 
