@@ -953,13 +953,7 @@ proptest! {
         starts in prop::collection::vec(drawn_start(), 1..=8),
     ) {
         // The test makes the drawn starts one after the other, and holds the
-        // units after each start against the units before it. A round first makes
-        // what is drawn before the start: a unit without a run, a step, and a
-        // new text of an artifact. It then makes the start, and checks its text,
-        // the unit that it takes and the units that the session leaves. It ends
-        // with the start once more. `histories` gets each call before the check
-        // that needs it there. The text of the start names the holder from before
-        // it, so it is checked before the start goes in.
+        // units after each start against the units before it.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
@@ -1054,7 +1048,9 @@ proptest! {
                 key_of(s.repository, highest + 1)
             });
             // The text has a notice exactly where another session held the unit
-            // last, also where that one let go of it.
+            // last, also where that one let go of it. The notice and the reported
+            // changes depend on the unit from before the start, so both are checked
+            // before `histories` gets the start.
             let earlier_holder = history
                 .and_then(|h| h.last_holder.as_ref())
                 .filter(|h| h.session != start.session.key());
@@ -2103,8 +2099,7 @@ proptest! {
     ) {
         // The session reads each command from the text that it got last. The
         // drawn turns go anywhere, and the turns after them lead to the last
-        // step. That is `Handover` in a seeded unit, which waits for a stage, and
-        // else `Report`.
+        // step.
         let work_items = &["a", "b", "c"][..work_item_count];
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
@@ -2139,8 +2134,9 @@ proptest! {
         prop_assert_eq!(run.call(&list).unwrap(), answer_without_changes(&run.text));
         prop_assert_eq!(files_below(data), before);
 
-        // Each work item takes at most five turns on the way to `Report`, and one
-        // more turn leads to `Handover`.
+        // The last step is `Handover` in a seeded unit, which waits for a stage, and
+        // else `Report`. Each work item takes at most five turns on the way to
+        // `Report`, and one more turn leads to `Handover`.
         for i in 0..=turns.len() + 5 * work_item_count + 1 {
             // Each turn picks a printed command. After the drawn turns that is the
             // last one at `Reply`, where the owner approves, and the first one at
