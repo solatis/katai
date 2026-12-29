@@ -67,8 +67,8 @@ katai is one program, `katai`.
 2. **The seed reads and asks.** The session reads the repository and shapes
    the work into work items. Then it settles each choice that the code
    would rest on. It decides those that it is confident of, and asks the owner
-   the rest. It writes the questions of one subject and its own decisions as a
-   document, posts it as a message, and ends its turn where it asked something.
+   the rest. It writes its questions and its own decisions as a document, posts it
+   as a message, and ends its turn where it asked something.
 3. **The owner replies on the web.** The list "What waits for you" names
    the message under its unit. The owner opens it, on any device, reads
    each question with its context, picks a choice or writes words of their
