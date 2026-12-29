@@ -108,7 +108,7 @@ which only the seed read, or it was asked again and kept nowhere:
 - **Each stage declares the typed settings that it reads.** A typed
   setting has a type for its value, such as a branch or one of a list of
   words, which the table of the stages document gives. `start` checks
-  those that are asked at `setup`, and runs the stage `setup` first where
+  those that are settled at `setup`, and runs the stage `setup` first where
   one of them is missing at every scope.
 - **A setting that a step finds it needs in the middle of a stage is settled
   at that step**, with the shared template `missing-setting`. The agent takes a

@@ -285,7 +285,7 @@ names in record
   and the last step of `setup` prints the `start` again from this event. A
   `setup` typed alone prints no such command.
 - A stage declares the typed settings that it reads, and `start` runs
-  `setup` first where one that is asked at `setup` is missing
+  `setup` first where one that is settled at `setup` is missing
   ([0019](0019-a-setting-has-a-scope.md)). The stage is asked first whether
   it can run, so a `start` that the stage refuses is refused also where a
   setting is missing. The definition of a stage says which stage settles the

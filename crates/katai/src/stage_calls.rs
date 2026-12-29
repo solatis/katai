@@ -820,7 +820,7 @@ async fn serve_stage_start<S: StageDefinition>(
     //    command read the properties of the stage and those of `setup`, because
     //    the start can lead there. Each of the two sees only the properties that
     //    it names, and its event keeps only those.
-    // 3. We look for a missing setting that is asked at `setup`. Where there is
+    // 3. We look for a missing setting that is settled at `setup`. Where there is
     //    one, the call leads to `setup`. We then ask for the first step of
     //    `setup`, which takes the place of the stage's own. If `setup` has no built
     //    first step, the start is refused here, so nothing is recorded (ADR-10).
@@ -1228,7 +1228,7 @@ fn collect_work_unit_changes(
 ///
 /// A `start` begins a run or picks up the unfinished one, and its text has
 /// the frame above the first step. The session then holds the unit, and lets
-/// go of the one that it held before. Where a setting that is asked at `setup`
+/// go of the one that it held before. Where a setting that is settled at `setup`
 /// is missing, the `start` also begins a run of `setup` and gets the first step
 /// of that run. A call of a step brings the run to that step, or prints the run's
 /// step again where its answer was lost, and moves no unit. A call that prints a

@@ -116,7 +116,7 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
     const STARTS_WORK_UNIT: bool = IS_SETUP;
     const START_PARAMS: &'static [Parameter] = &[];
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>] = &[];
-    // The stage named `setup` declares a setting that is asked at `setup`. A
+    // The stage named `setup` declares a setting that is settled at `setup`. A
     // start of any other stage with such a setting missing leads to `setup`. A
     // test starts this one with the setting missing and expects its own step,
     // because a start of `setup` is not checked for missing settings.

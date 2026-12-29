@@ -32,7 +32,7 @@ use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
 /// The settings that the owner gives in a home of the tests. The role `judge` is
-/// a setting of the test stage that is asked at `setup`.
+/// a setting of the test stage that is settled at `setup`.
 fn owner_settings() -> String {
     format!("{BIND_ANY_PORT}models:\n  claude-code:\n    judge: {{model: opus}}\n")
 }

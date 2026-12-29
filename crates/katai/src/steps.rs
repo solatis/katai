@@ -462,8 +462,8 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// for which `parse_run_state` panics.
     const STATE_KEYS: &'static [&'static UntypedKey<StateScope>];
 
-    /// The settings that the stage reads, also those that a step of it asks
-    /// for. A `start` checks the settings of this list that are asked at `setup`,
+    /// The settings that the stage reads, also those that a step of it settles.
+    /// A `start` checks the settings of this list that are settled at `setup`,
     /// with `lacks_setup_setting`, and runs `setup` first where one is missing
     /// (ADR-19). A step that looks up a setting outside the list can find it
     /// missing. No code finds such a lookup, so the author of a stage has to
@@ -499,7 +499,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// Returns the step that a run starts at, before the steps whose guard
     /// fails are skipped, or the stage's refusal where it cannot run for
     /// what it read. A `start` asks it before it looks for a missing setting,
-    /// so here and in a guard a setting that is asked at `setup` can be
+    /// so here and in a guard a setting that is settled at `setup` can be
     /// missing.
     fn initial_step(cx: &Context) -> Result<Self::Step, Refusal<Self>>;
 
@@ -527,9 +527,9 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     }
 }
 
-/// Says whether `settings` lacks, at every scope, a setting of `S` that is asked
-/// at `setup`. It is never so for `setup` itself, because `setup` is where
-/// these settings are asked for (ADR-19).
+/// Says whether `settings` lacks, at every scope, a setting of `S` that is
+/// settled at `setup`. It is never so for `setup` itself, because `setup` is
+/// where these settings are settled (ADR-19).
 pub fn lacks_setup_setting<S: StageDefinition>(settings: &LayeredSettings) -> bool {
     // The program knows `setup` by its name, as `workflow::runs_ended_by_start`
     // does. That `setup` names itself as its `SetupStage` could tell it too, but

@@ -57,7 +57,7 @@ pub(crate) fn owned_options(options: &[(&str, &str)]) -> Vec<(String, String)> {
 
 /// Returns settings that give the base branch and the model of the role `judge`
 /// where the parameters say so, and no order of the milestones. These two are
-/// the settings of the test stage that are asked at `setup`.
+/// the settings of the test stage that are settled at `setup`.
 fn settings_with(base_branch: bool, judge_model: bool) -> LayeredSettings {
     let mut settings = LayeredSettings::default();
     for (is_given, scope, key, text) in [
@@ -104,7 +104,7 @@ fn session_of(name: &str) -> AgentSession {
 /// Returns a start with `options` by the session `session`, in the unit `number`
 /// of the repository whose main checkout is `/src/<repository>`. Nothing was read
 /// of the repository for it. Its settings are those of `setup_settings_given`,
-/// so no setting that is asked at `setup` is missing. The test stage declares two
+/// so no setting that is settled at `setup` is missing. The test stage declares two
 /// such settings. A start of it that lacks one of them leads to `Setup`, the
 /// stage of the tests that is named `setup`, and prints its step `Only`.
 pub(crate) fn a_start(
@@ -360,7 +360,7 @@ impl DrawnStage {
             Self::Test => call_stage::<TestStage>(store, c).await,
             Self::Later => call_stage::<Later>(store, c).await,
             // The start sends no settings, although `Setup` declares one that is
-            // asked at `setup`. It still has to print its own step, because a
+            // settled at `setup`. It still has to print its own step, because a
             // start of `setup` is not checked for missing settings.
             Self::Setup => {
                 let c = StageCall {
@@ -1602,7 +1602,7 @@ fn refused_starts() -> Vec<RefusedCall> {
             a_start("feed", "x", None, &[("nothing", "v")]),
             format_call_error::<TestStage>(&unknown_option, &[], None),
         ),
-        // The starts below lack a setting that is asked at `setup`. The stage
+        // The starts below lack a setting that is settled at `setup`. The stage
         // `Setup` starts at the step whose name the default branch has.
         (
             "a setting is missing, and the first step of `setup` is not built",
@@ -2476,7 +2476,7 @@ proptest! {
     #[test]
     fn a_start_runs_setup_first_where_a_setting_is_missing_and_setup_leads_back_with_the_options_on_disk(
         (has_base_branch, has_judge_model) in any::<(bool, bool)>(),
-        // The order of the milestones is asked at a step, so it never leads to
+        // The order of the milestones is settled at a step, so it never leads to
         // `setup`.
         has_order in any::<bool>(),
         unit_before in prop::sample::select(vec![
@@ -2500,7 +2500,7 @@ proptest! {
         };
         let printed_first_step = DrawnStage::Test.printed(data, &key_of("feed", 1), Sent::Least);
 
-        // The stage is started. With every setting that is asked at `setup`, it
+        // The stage is started. With every setting that is settled at `setup`, it
         // goes on with its own run alone.
         let start = a_test_start(number, settings(), first.0);
         let answer = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
