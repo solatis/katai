@@ -1352,7 +1352,7 @@ fn change_settings_text<T, E>(
 
 /// A change of a settings file whose new text is worked out and not written
 /// yet. A call that changes two files prepares both before it writes one, so that
-/// a mistake in either writes nothing (ADR-19). The change holds the lock of the
+/// it writes nothing where either has a mistake (ADR-19). The change holds the lock of the
 /// file until it is written or dropped, and a drop writes nothing.
 #[derive(Debug)]
 pub(crate) struct PreparedSettingsChange<T> {
