@@ -213,8 +213,9 @@ pub struct UnfinishedRun {
 }
 
 /// What a list shows of a unit. It is not the whole unit, because a list
-/// would then copy every run and every artifact. The answer to `katai status`
-/// carries it, so a field added here also reaches the body of that route.
+/// would then copy every run and every artifact. The answers to `katai status` and
+/// to `katai work-unit list` carry it, so a field added here also reaches the
+/// bodies of these two routes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkUnitSummary {
     /// The session that holds the unit, which gets the owner's replies in it, or
