@@ -2,7 +2,7 @@
 
 This is usual after a handover, or after the owner cleared the session. The change of
 the session itself needs nothing from you. The log of the unit says this about the last
-session that worked on it:
+session that held it:
 
 - its coding agent: `{{ agent }}`
 - the id of the session: `{{ session }}`
