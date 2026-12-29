@@ -515,10 +515,14 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
 
 /// Writes the logs of a data folder below `home` in which the repository at
 /// `main` has unit 1, with a run of the seed at `breakdown` that the session `s1`
-/// of Claude Code holds. The fields of `earned`, an object, go into the event of
-/// that step, such as the work items and the statuses that it gives. No command
-/// brings a run of the seed there yet. Returns the path of the unit's log.
-fn write_seed_run_at_breakdown(home: &Path, main: &Path, earned: &serde_json::Value) -> PathBuf {
+/// of Claude Code holds. The object `step_fields` holds further fields of the event
+/// of that step, such as the work items and the statuses that the step gives. No
+/// command brings a run of the seed there yet. Returns the path of the unit's log.
+fn write_seed_run_at_breakdown(
+    home: &Path,
+    main: &Path,
+    step_fields: &serde_json::Value,
+) -> PathBuf {
     // katai would end the name with a hash of the path. The server takes the name
     // that the log gives.
     let repository_folder_name = "main-000000";
@@ -559,7 +563,7 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path, earned: &serde_json::Va
         "with_frame": false,
     });
     let fields = step.as_object_mut().unwrap();
-    fields.extend(earned.as_object().unwrap().clone());
+    fields.extend(step_fields.as_object().unwrap().clone());
     let unit_log = [
         line(2, "work_unit_started", &unit_meta, serde_json::json!({})),
         line(3, "work_unit_acquired", &unit_meta, holder),
@@ -687,20 +691,27 @@ fn read_correction_origins(log: &Path) -> Vec<(PathBuf, Option<String>)> {
 
 #[test]
 fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_session() {
-    // One unit, whose work lacks two statuses, goes through a correction in a
-    // terminal, one in a session that finishes the unit, and one that reopens it.
-    // The list is printed between them.
+    // The work of a unit is done once its brief is planned, its work items are merged
+    // and its lessons are recorded. The one unit here lacks the last two. It goes
+    // through five corrections: the work item in a terminal, the lessons in a
+    // session, which finishes the unit, the brief to a wrong status and back, which
+    // reopens and finishes it, and the work item, which reopens it. The list is
+    // printed before them and after the unit is finished. The end checks what the
+    // log holds of the five, and commands that the parser refuses.
+    //
+    // `main-000000` in the output is the name of the repository's folder in the logs
+    // that the helper writes.
 
     let home = a_home();
     let tmp = TempDir::new().unwrap();
     let main = dunce::canonicalize(tmp.path()).unwrap().join("main");
     fs::create_dir(&main).unwrap();
     git(&main, &["init", "--quiet"]);
-    let earned = serde_json::json!({
+    let step_fields = serde_json::json!({
         "work_items": [{"slug": "upload-retries", "ticket": "#391", "status": "reviewed"}],
         "brief_status": "planned",
     });
-    let log = write_seed_run_at_breakdown(home.path(), &main, &earned);
+    let log = write_seed_run_at_breakdown(home.path(), &main, &step_fields);
     let (_server, _) = start_server(home.path());
     let run = |folder: &Path, vars: &[(&str, &str)], args: &[&str]| {
         katai_command(home.path(), args)
@@ -763,7 +774,8 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     );
 
     // The finished unit refuses a correction, and the line names the option with
-    // which the same command reopens the unit. Each of the two commands takes it.
+    // which the same command reopens the unit. Both commands have
+    // the option.
     let refused = set_work_item(&["upload-retries", "approved"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
     let reason = String::from_utf8_lossy(&refused.stderr);
@@ -792,7 +804,8 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     );
 
     // The event of each correction names the folder that the command ran in and the
-    // session that ran it, which is none for a command in a terminal.
+    // session that ran it, which is none for a command in a terminal. Of the five,
+    // only the second, that of the lessons, ran in a session.
     let mut expected = vec![(main.clone(), None); 5];
     expected[1] = (inside, Some("s2".to_owned()));
     assert_eq!(read_correction_origins(&log), expected);
