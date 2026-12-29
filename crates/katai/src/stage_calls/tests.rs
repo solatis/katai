@@ -572,9 +572,8 @@ fn read_models_of(
     store: &EventStore,
     keys: &[WorkUnitKey],
 ) -> BTreeMap<WorkUnitKey, WorkUnit> {
-    keys.iter()
-        .map(|u| (u.clone(), rt.block_on(store.find_work_unit(u)).unwrap()))
-        .collect()
+    rt.block_on(read_work_units(store, keys.iter().cloned()))
+        .unwrap()
 }
 
 /// Makes a unit in `repository`. The session `session` holds it, and no stage
@@ -2795,8 +2794,8 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
                     .await
             });
         }
-        // Each answer reports only what its own start changed, although the eight
-        // starts overlap. So one of them alone names the run.
+        // Each answer says that its session took the unit. Only the start that was
+        // served first began the run, so one answer alone names it.
         let mut reports_of_run = 0;
         for answer in set.join_all().await {
             let StepResponse {

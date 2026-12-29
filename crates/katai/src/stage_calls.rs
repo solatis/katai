@@ -797,11 +797,13 @@ async fn record_first_step<T: StageDefinition>(
 }
 
 /// Serves the start `c` and returns the text of its step, or fails as `call_stage`
-/// does. The caller holds
-/// the turn, so no other call of a stage writes meanwhile.
+/// does. `units_before` has each unit that the session holds, and can also have the
+/// one that `c` names. The caller holds the turn, so no other call of a stage
+/// writes meanwhile.
 async fn serve_stage_start<S: StageDefinition>(
     store: &EventStore,
     c: StageCall,
+    units_before: &BTreeMap<WorkUnitKey, WorkUnit>,
 ) -> Result<String, StageCallError> {
     // Everything that can refuse the start or fail on what is there comes
     // before the first write.
@@ -900,12 +902,8 @@ async fn serve_stage_start<S: StageDefinition>(
 
     // 5. leave the held units
     let o = origin_of(&c);
-    let held = store
-        .find_held_work_units(&session)
-        .await
-        .map_err(|Stopped| StageCallError::Stopped)?;
     let called = named.as_ref().map(|(u, _)| u);
-    for u in held.iter().filter(|u| Some(*u) != called) {
+    for u in units_before.keys().filter(|u| Some(*u) != called) {
         release_work_unit(store, u, &session, &o).await?;
     }
 
@@ -1274,7 +1272,7 @@ pub async fn call_stage<S: StageDefinition>(
 
             // 2. serve the call
             let text = match target {
-                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c).await?,
+                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c, &before).await?,
                 // The commands of the run belong below an error of the target,
                 // so the error goes to where the run is found.
                 t => serve_step_call(&store, c, t).await?,
