@@ -1289,8 +1289,9 @@ pub async fn call_stage<S: StageDefinition>(
             })
         })
         .map_err(|Stopped| StageCallError::Stopped)?;
-    // The error above says that the server took no call any more, and this one that
-    // it stopped before the call was at its end.
+    // The error above says that the server took no call any more. This one says that
+    // it stopped before the turn of the call came, or before the call was at its
+    // end.
     await_task(served)
         .await
         .map_err(|Stopped| StageCallError::Stopped)?
