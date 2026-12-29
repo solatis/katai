@@ -450,7 +450,7 @@ pub enum SettingValueError {
         scope: SettingScope,
     },
     /// `text` is no value of the setting's type. `expected` says what the
-    /// setting takes, as `describe_expected_value` gives it.
+    /// setting takes.
     InvalidValue {
         /// The name of the setting, or the path of its key in the owner's file.
         setting: String,
