@@ -85,6 +85,7 @@ before your own questions.
 
 What you write costs the owner reading time and the session tokens. Between commands,
 write nothing, or one line that says what you found or decided. A report of the
-answers that you gave yourself has a line for each. Do not announce a step before you
-run it, and do not repeat what a step printed. Read a file once, and again only if it
-changed.
+answers that you gave yourself has a line for each. The owner may see only a summary of
+what you write there, so give such a report again, whole, in the last message of your
+turn. Do not announce a step before you run it, and do not repeat what a step printed.
+Read a file once, and again only if it changed.

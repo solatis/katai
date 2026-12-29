@@ -12,7 +12,9 @@ order:
 3. If you are not confident, ask the owner. Recommend an answer if you have one.
 4. Report every answer that you gave yourself in your next message to the owner:
    the question, your answer, and the reason in one clause. The owner may
-   overrule it.
+   overrule it. If you go on with a command after that message, the owner may see
+   only a summary of it. So give the whole report again in the last message of your
+   turn.
 5. If you write such an answer into a file of the unit, mark it as your decision
    and not the owner's, and as not told to the owner yet if that is so. If it goes
    into no file, report it at once and go on, because a cleared session loses it.

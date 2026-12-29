@@ -36,6 +36,11 @@ should always report to the user the answers it gave, though." (owner,
   - An answer that goes into no file, such as how a conflict was resolved. A
     session that is cleared would lose it.
 
+  Where the session goes on with a command after a report, it gives the whole
+  report again in the last message of its turn. Claude Code shows the owner only a
+  summary of a message that a command follows, without the reasons (run,
+  [0003](0003-katai-serves-two-agents-and-adapts-to-each.md)).
+
   The seed's `clarify` writes a report also where no question is left, and does
   not wait for a reply to it.
 
@@ -113,6 +118,7 @@ should always report to the user the answers it gave, though." (owner,
 
 ## Consequences
 
+- An owner whose agent shows every message whole reads such a report twice.
 - The owner reads some decisions only after they are taken. A wrong choice that
   is expensive to undo can be costly. The session does not wait after its report,
   so an owner who was away meets the choice again in the plan, whose review comes
