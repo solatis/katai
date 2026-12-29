@@ -274,9 +274,9 @@ fn drawn_wrong_texts() -> impl Strategy<Value = Vec<(SettingScope, String)>> {
 proptest! {
     #[test]
     fn a_value_of_the_wrong_type_is_refused(drawn in drawn_wrong_texts()) {
-        // Each drawn case has a wrong text for every setting. If it had one
-        // setting only, the one setting with a branch would come up too rarely
-        // to test the refusal of a `-`.
+        // Each drawn case has a wrong text for every setting. Only one setting
+        // takes a branch, whose name may not start with a `-`. If a case had one
+        // setting only, such a name would come up too rarely to test its refusal.
         for ((s, d), (scope, wrong)) in documented_settings().zip(drawn) {
             let mut values = LayeredSettings::default();
             let done = values.parse_and_insert(scope, s, &wrong);
@@ -520,8 +520,7 @@ pub(crate) fn drawn_repository_values(
         .prop_map(|drawn| drawn.into_iter().flatten().collect())
 }
 
-/// Draws the text of a value for each of the two keys of a role, `model` or
-/// `effort`, which it takes.
+/// Draws a right value for `key`, which is `model` or `effort`.
 fn drawn_role_text(key: &str) -> BoxedStrategy<String> {
     match key {
         "model" => drawn_model().boxed(),
