@@ -351,7 +351,7 @@ pub fn change_settings_files(
     //    This comes before the locks, because the wait for the second lock would
     //    never end.
     // 2. We prepare the change of each file, the owner's first. Every mistake
-    //    shows here, and both locks are held from here on.
+    //    that is left shows here, and both locks are held from here on.
     // 3. We write the files in the same order.
 
     // 1. compare the two paths
