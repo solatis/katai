@@ -86,7 +86,14 @@ fn make_scene(work_items: &[&str], brief: Option<BriefStatus>) -> Scene {
             status: None,
         })
         .collect();
-    rt.block_on(make_unit_at_step(&store, &c, &unit, a_time(), of_unit));
+    rt.block_on(make_unit_at_step(
+        &store,
+        &c,
+        &unit,
+        "s1",
+        a_time(),
+        of_unit,
+    ));
     rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
         brief_status: brief,
         ..s
@@ -118,7 +125,7 @@ impl Scene {
         number: Option<u32>,
         options: &[(String, String)],
     ) -> Result<String, StepCommandError> {
-        // `make_unit_at_step` starts the unit `n` as the session `s<n>`.
+        // The session `s1` started unit 1.
         let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
         let c = Call {
             stage: stage.to_owned(),

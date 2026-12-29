@@ -107,8 +107,9 @@ katai message post <file.md> --stage <stage> --work-unit <work-unit>
 katai message post <file.md> --for-review <id>
                                                   a review that a step asked for, as the step prints it
 katai message view <message>                      manual: one message and each reply to it
-katai work-unit list [--all] [--ended]            manual: the active units of this repository, or of all,
-                                                  with title, stage and step; --ended adds the units whose runs ended
+katai work-unit list [--all] [--ended]            manual: the units in flight of this repository, or of all,
+                                                  with title, stage, step and work items; --ended adds the
+                                                  finished and the archived units
 katai work-unit view --work-unit <work-unit> [--repo <path>]
                                                   manual: a unit's messages and replies, in order;
                                                   --repo reads the unit of another repository
@@ -150,7 +151,8 @@ or for `katai work-unit view` the one that `--repo <path>` names (owner,
 - Where the folder is gone, katai compares the path with the paths of the
   repositories that it has recorded, so the units of a checkout that was
   moved or deleted can still be read.
-- `katai work-unit list --all` prints the path of each repository.
+- `katai work-unit list --all` prints the path of each repository above its
+  units.
 - No other command takes `--repo`. A session posts into, and runs the steps
   of, the units of its own repository only
   ([0022](0022-a-unit-is-held-by-one-session.md)).
@@ -199,6 +201,21 @@ The rest of what the command prints follows these rules:
   git or in a bare clone, it prints the server and the session, and then fails
   with the reason. What it printed is still true, and a success would say
   that the folder lies in no repository.
+
+`katai work-unit list` prints a unit in flight in the same lines as
+`katai status`. It follows these rules:
+
+- It shows every unit in flight, also one without an unfinished run (owner,
+  2026-12-29, who picked "Every unit in flight"). A crash between two writes can
+  leave a unit without a run, and the list is how a session finds it.
+- With `--ended` it also shows the finished and the archived units, and the
+  first line of each says which of the two it is.
+- It names each damaged unit with its number and the error, with and without
+  `--ended`. The session looks for a number there, and a count, as the status
+  has it, would not say which unit is meant.
+- A repository with nothing to list gets the line `no unit in flight`, or
+  `no unit` with `--ended`. So does `--all` where katai has recorded no
+  repository. An empty output looks like a failed command.
 
 The commands and the server work together as follows:
 
@@ -328,7 +345,7 @@ The commands and the server work together as follows:
   command that a step printed. A resumed session has it from its own
   context. After a crash, the owner tells a new session in words what to
   restart, and the session looks the unit up with `katai work-unit list`,
-  which by default lists the active units with their title, stage and step,
+  which by default lists the units in flight with their title, stage and step,
   and `katai work-unit view` (owner, 2026-12-22). The session chooses, and katai
   chooses nothing. No `start` lists the units that wait or asks the owner
   which unit, as the first katai's `start` did (Rejected alternatives).
@@ -449,6 +466,10 @@ The commands and the server work together as follows:
   the others" (2026-12-27) and gave no reason. The session that planned this
   had a reason against the first: the list grows with every unit that the
   repository ever had.
+- A `katai work-unit list` of only the units with an unfinished run, and
+  `--ended` for the units whose runs ended. Rejected by the owner, who picked
+  "Every unit in flight" (2026-12-29): a unit that a crash left without a run
+  would be hidden.
 - The status asked by a POST with the main checkout in its body, as the
   settings are set. Rejected by the session that planned this, because the
   status changes nothing.
@@ -510,6 +531,8 @@ The commands and the server work together as follows:
   older command passes over it. The type of a work item refuses a field that it
   does not know, so a field that a work item gains makes an older command
   refuse the whole answer.
+- A unit in flight that nobody goes on with stays in the list until it is
+  archived.
 - A command that changes a unit reads the unit once more after its writes. A
   state that it changed and changed back is not named. A command that fails after
   its first write prints its error alone, and the same command run again names

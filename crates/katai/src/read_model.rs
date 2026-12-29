@@ -128,6 +128,17 @@ pub enum WorkUnitLifecycleState {
     Finished,
 }
 
+impl WorkUnitLifecycleState {
+    /// Returns the state in the words that a command prints.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InFlight => "in flight",
+            Self::Archived => "archived",
+            Self::Finished => "finished",
+        }
+    }
+}
+
 /// The last step of a `LastHolder` in the unit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LastHolderStep {

@@ -54,6 +54,7 @@ mod word_enum;
 mod work_item_activity;
 mod workflow;
 
+use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
 use std::path::PathBuf;
@@ -66,19 +67,19 @@ use tokio::runtime::Runtime;
 use crate::checkout::{find_checkout_around, read_checkout_around};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server,
-    request_repository_settings_change, request_status,
+    request_repository_settings_change, request_status, request_work_unit_list,
 };
 use crate::event::{AgentSession, CheckRowCounts, WorkItemActivity};
 use crate::files::{
-    FileError, KataiPaths, RawPathOverrides, find_user_base_folders, katai_paths,
+    FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
-use crate::read_model::{UnfinishedRun, WorkUnitSummary};
+use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
 use crate::server::{
     ErrorResponse, ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse,
-    StatusResponse, start,
+    StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
 };
 use crate::session::read_calling_session;
 use crate::step_command::{
@@ -124,6 +125,9 @@ enum Command {
     /// Changes settings.
     #[command(subcommand)]
     Settings(SettingsCommand),
+    /// Reads units.
+    #[command(subcommand)]
+    WorkUnit(WorkUnitCommand),
     /// Calls a step of a stage and prints its text. A coding agent runs this
     /// command when a skill, or the text of the step before, tells it to.
     /// `--home` and `--config` stand before the options of the step.
@@ -149,6 +153,25 @@ enum SettingsCommand {
         /// A setting and its value, as `merge_style=squash`.
         #[arg(required = true, value_name = "KEY=VALUE", value_parser = parse_assignment)]
         assignments: Vec<(String, String)>,
+    },
+}
+
+/// The commands on units.
+#[derive(Subcommand)]
+enum WorkUnitCommand {
+    /// Prints the units in flight of the repository around the current folder,
+    /// each with the stage and the step of its run and its work items, as
+    /// `katai status` prints them. A unit whose log the server could not read, or
+    /// not open for writes, is always in the list, with the error. The command
+    /// picks no unit. The caller chooses the one to go on with.
+    List {
+        /// Also prints the finished and the archived units.
+        #[arg(long)]
+        ended: bool,
+        /// Prints the units of every repository that katai knows, below the path
+        /// of each. The command then runs in any folder.
+        #[arg(long)]
+        all: bool,
     },
 }
 
@@ -209,9 +232,17 @@ fn format_activity(a: &WorkItemActivity) -> String {
 
 /// Returns the lines of the unit `number` whose summary is `u`: one line with
 /// the stage and the step of its run, and then one indented line per work item,
-/// in landing order. Where something happened to a work item outside a step, a
-/// line on the latest such thing stands below it, indented further.
+/// in landing order. The first line says so where the unit is archived or
+/// finished, as `unit 40 (finished): no run`. Where something happened to a work
+/// item outside a step, a line on the latest such thing stands below it, indented
+/// further.
 fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
+    let state = match u.lifecycle_state {
+        WorkUnitLifecycleState::InFlight => String::new(),
+        s @ (WorkUnitLifecycleState::Archived | WorkUnitLifecycleState::Finished) => {
+            format!(" ({})", s.as_str())
+        }
+    };
     // A unit without an unfinished run, and a run before its first step, each
     // say so. An empty place would look like a line that was cut off.
     let run = match &u.latest_unfinished_run {
@@ -235,7 +266,7 @@ fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
         std::iter::once(format!("  {}{ticket}: {status}", w.slug))
             .chain(activity.map(|a| format!("    {}", format_activity(a))))
     });
-    std::iter::once(format!("unit {number}: {run}"))
+    std::iter::once(format!("unit {number}{state}: {run}"))
         .chain(work_items)
         // A ticket is the text of a tracker and can hold a line feed.
         .map(|line| escape_control_characters(&line) + "\n")
@@ -338,6 +369,87 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     main_checkout.map(|_| ())
 }
 
+/// Returns the calling session where there is one, the server that the folders of
+/// `o` lead to, and the main checkout of the repository around the current
+/// folder. Fails as `discover_session_and_server` does, and with
+/// `NotARepository` outside a repository.
+fn discover_session_server_and_main_checkout(
+    o: RawPathOverrides,
+) -> Result<(Option<AgentSession>, DiscoveredServer, MainCheckoutPath), Box<dyn Error>> {
+    let (caller, server) = discover_session_and_server(o)?;
+    // A linked worktree has the settings (ADR-19) and the units (ADR-23) of its
+    // main checkout.
+    let main_checkout = find_checkout_around(&env::current_dir()?)?.main_checkout;
+    Ok((caller, server, main_checkout))
+}
+
+/// Returns what `katai work-unit list` prints of the answer `r`: the lines of
+/// each unit, and for a damaged unit one line with its error. With
+/// `names_repositories` the path of each repository stands above its units.
+/// `includes_ended` says whether `r` was asked for the ended units too.
+fn format_work_unit_list(
+    r: &WorkUnitListResponse,
+    includes_ended: bool,
+    names_repositories: bool,
+) -> String {
+    let format_units = |units: &BTreeMap<u32, Result<WorkUnitSummary, String>>| -> String {
+        units
+            .iter()
+            .map(|(number, unit)| match unit {
+                Ok(u) => work_unit_lines(*number, u),
+                Err(e) => escape_control_characters(&format!("unit {number}: damaged, {e}")) + "\n",
+            })
+            .collect()
+    };
+    // An empty output looks like a failed command, so this line stands in place of
+    // the units of a repository that has none, and also where katai has recorded
+    // no repository.
+    let no_unit = if includes_ended {
+        "no unit\n"
+    } else {
+        "no unit in flight\n"
+    };
+    if r.repositories.is_empty() {
+        return no_unit.to_owned();
+    }
+    r.repositories
+        .iter()
+        .map(|repository| {
+            let path = if names_repositories {
+                let path = repository.main_checkout.as_path().display().to_string();
+                escape_control_characters(&path) + "\n"
+            } else {
+                String::new()
+            };
+            let units = if repository.work_units.is_empty() {
+                no_unit.to_owned()
+            } else {
+                format_units(&repository.work_units)
+            };
+            path + &units
+        })
+        .collect()
+}
+
+/// Runs `katai work-unit list` with the folders that `o` names. Fails where the
+/// request fails, and as `discover_session_server_and_main_checkout` does. With
+/// `all` it needs no repository around the current folder.
+fn list_work_units(o: RawPathOverrides, ended: bool, all: bool) -> Result<(), Box<dyn Error>> {
+    let (server, main_checkout) = if all {
+        (discover_session_and_server(o)?.1, None)
+    } else {
+        let (_, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
+        (server, Some(main_checkout))
+    };
+    let q = WorkUnitListQuery {
+        main_checkout,
+        includes_ended: ended,
+    };
+    let r = request_work_unit_list(&server, &q, REQUEST_TIMEOUT)?;
+    print!("{}", format_work_unit_list(&r, ended, all));
+    Ok(())
+}
+
 /// Returns what `katai settings set` prints: the settings file, and a line per
 /// setting with its new value and what it was before, as
 /// `merge_style: "squash" (was "merge-commit")`, `(was not set)` or
@@ -368,9 +480,7 @@ fn set_settings(
     o: RawPathOverrides,
     assignments: Vec<(String, String)>,
 ) -> Result<(), Box<dyn Error>> {
-    let (caller, server) = discover_session_and_server(o)?;
-    // A linked worktree has the settings of its main checkout (ADR-19).
-    let main_checkout = find_checkout_around(&env::current_dir()?)?.main_checkout;
+    let (caller, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
     let request = SetRepositorySettingsRequest {
         main_checkout: main_checkout.as_path().to_path_buf(),
         assignments,
@@ -488,6 +598,9 @@ fn main() -> ExitCode {
         Command::Status => status(o).map(succeeded),
         Command::Settings(SettingsCommand::Set { assignments }) => {
             set_settings(o, assignments).map(succeeded)
+        }
+        Command::WorkUnit(WorkUnitCommand::List { ended, all }) => {
+            list_work_units(o, ended, all).map(succeeded)
         }
         Command::Step {
             stage,

@@ -26,10 +26,10 @@ use crate::slug::{Slug, drawn_slug};
 use crate::stage_calls::tests::{WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below};
 use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
 use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
-use crate::status_lines;
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::{TestStage, TestStep};
 use crate::typed_key::TextSerializable as _;
+use crate::{format_work_unit_list, status_lines};
 use jiff::Timestamp;
 use proptest::prelude::*;
 use serde_json::json;
@@ -1092,25 +1092,25 @@ async fn start_unit_with(
 }
 
 /// Makes the unit `u`, whose number is the next one of the repository with the
-/// main checkout `c`. It starts at `at` with a run of the test stage, which is at
-/// its first step and has the work items `work_items`.
+/// main checkout `c`. It starts at `at`, by the session `session` of Claude Code,
+/// with a run of the test stage, which is at its first step and has the work
+/// items `work_items`. A session that starts a second unit leaves its first one,
+/// so each unit of a test needs a session of its own.
 pub(crate) async fn make_unit_at_step(
     store: &Arc<EventStore>,
     c: &MainCheckoutPath,
     u: &WorkUnitKey,
+    session: &str,
     at: Timestamp,
     work_items: Vec<WorkItem>,
 ) {
-    // A session that starts a second unit leaves its first one, so each unit has
-    // a session of its own.
-    let session = format!("s{}", u.number);
     // The test stage refuses a start without a work item, so the start has one,
     // `a`. A start without the number of a unit makes a new unit. The work items
     // of a unit are those of its latest step, which the append below records.
     let start = StageCall {
         main_checkout: c.clone(),
         at,
-        ..a_start("feed", &session, None, WORK_ITEM_A_OPTIONS)
+        ..a_start("feed", session, None, WORK_ITEM_A_OPTIONS)
     };
     call_stage::<TestStage>(store, start).await.unwrap();
     append_changed_step(store, u, |s| StepInvoked {
@@ -1133,7 +1133,9 @@ async fn make_drawn_unit(
         DrawnWorkUnit::AtStep(drawn) => {
             let work_items = drawn.iter().map(|d| d.work_item.clone()).collect();
             let at = origin_at_a_fixed_time().at;
-            make_unit_at_step(store, c, u, at, work_items).await;
+            // Two repositories of one test both have a unit 1.
+            let session = format!("{}-{}", u.repository_folder_name, u.number);
+            make_unit_at_step(store, c, u, &session, at, work_items).await;
             for d in drawn {
                 for activity in d.activities.clone() {
                     let work_item = d.work_item.slug.clone();
@@ -1188,27 +1190,47 @@ fn make_drawn_units(data: &Path, c: &MainCheckoutPath, drawn: &[DrawnWorkUnit]) 
     }
 }
 
+/// Returns the lines that a command prints of the unit `d` with the number
+/// `number`. `test` is the name of the test stage, and `list` that of its first
+/// step. The line of a damaged unit is there without its error.
+fn expected_unit_lines(number: u32, d: &DrawnWorkUnit) -> String {
+    match d {
+        DrawnWorkUnit::AtStep(work_items) => {
+            let lines: String = work_items.iter().map(|d| d.lines.as_str()).collect();
+            format!("unit {number}: test at list\n{lines}")
+        }
+        DrawnWorkUnit::BeforeFirstStep => {
+            format!("unit {number}: test, before its first step\n")
+        }
+        DrawnWorkUnit::NoRun => format!("unit {number}: no run\n"),
+        DrawnWorkUnit::Archived => format!("unit {number} (archived): no run\n"),
+        DrawnWorkUnit::Finished => format!("unit {number} (finished): no run\n"),
+        DrawnWorkUnit::Damaged => format!("unit {number}: damaged\n"),
+    }
+}
+
+/// Returns the lines of those of the units `drawn`, numbered from 1, that
+/// `is_printed` picks.
+fn expected_lines_of(drawn: &[DrawnWorkUnit], is_printed: fn(&DrawnWorkUnit) -> bool) -> String {
+    (1..)
+        .zip(drawn)
+        .filter(|(_, d)| is_printed(d))
+        .map(|(number, d)| expected_unit_lines(number, d))
+        .collect()
+}
+
+/// Returns whether `d` is a unit in flight.
+fn is_in_flight(d: &DrawnWorkUnit) -> bool {
+    matches!(
+        d,
+        DrawnWorkUnit::AtStep(_) | DrawnWorkUnit::BeforeFirstStep | DrawnWorkUnit::NoRun
+    )
+}
+
 /// Returns the lines that the status prints of the units `drawn`, numbered from
 /// 1: those of the units in flight and then the line that counts the others.
-/// `test` is the name of the test stage, and `list` that of its first step.
-fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
-    let in_flight: String = (1..)
-        .zip(drawn)
-        .map(|(number, d): (u32, _)| match d {
-            DrawnWorkUnit::AtStep(work_items) => {
-                let lines: String = work_items.iter().map(|d| d.lines.as_str()).collect();
-                format!("unit {number}: test at list\n{lines}")
-            }
-            DrawnWorkUnit::BeforeFirstStep => {
-                format!("unit {number}: test, before its first step\n")
-            }
-            DrawnWorkUnit::NoRun => format!("unit {number}: no run\n"),
-            DrawnWorkUnit::Archived | DrawnWorkUnit::Finished | DrawnWorkUnit::Damaged => {
-                String::new()
-            }
-        })
-        .collect::<Vec<_>>()
-        .concat();
+fn expected_status_lines(drawn: &[DrawnWorkUnit]) -> String {
+    let in_flight = expected_lines_of(drawn, is_in_flight);
     let count =
         |is_counted: fn(&DrawnWorkUnit) -> bool| drawn.iter().filter(|d| is_counted(d)).count();
     let archived = count(|d| matches!(d, DrawnWorkUnit::Archived));
@@ -1220,22 +1242,97 @@ fn expected_unit_lines(drawn: &[DrawnWorkUnit]) -> String {
     format!("{in_flight}other units: {archived} archived, {finished} finished{damaged}\n")
 }
 
+/// Returns the lines that the list prints of the units `drawn` of one
+/// repository, numbered from 1, with the archived and the finished ones where
+/// `ended`.
+fn expected_list_lines(drawn: &[DrawnWorkUnit], ended: bool) -> String {
+    let (lines, no_unit) = if ended {
+        (expected_lines_of(drawn, |_| true), "no unit\n")
+    } else {
+        // A damaged unit may be in flight, so the list has it.
+        let is_listed = |d: &DrawnWorkUnit| is_in_flight(d) || matches!(d, DrawnWorkUnit::Damaged);
+        (expected_lines_of(drawn, is_listed), "no unit in flight\n")
+    };
+    if lines.is_empty() {
+        no_unit.to_owned()
+    } else {
+        lines
+    }
+}
+
+/// Returns `printed`, what the list printed, with the error cut off from the
+/// line of each damaged unit. Fails where such an error does not name the first
+/// line of the log, which is the wrong one.
+fn without_the_errors(printed: &str) -> Result<String, TestCaseError> {
+    let mut lines = String::new();
+    for line in printed.lines() {
+        // A slug, a ticket and a path of these tests hold no such text.
+        let kept = match line.split_once(": damaged, ") {
+            Some((unit, error)) => {
+                prop_assert!(error.contains("line 1:"), "{}", line);
+                format!("{unit}: damaged")
+            }
+            None => line.to_owned(),
+        };
+        lines += &(kept + "\n");
+    }
+    Ok(lines)
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn the_status_prints_the_units_in_flight_and_counts_the_others(
+    fn the_status_and_the_list_print_the_units_of_a_repository(
         drawn in prop::collection::vec(drawn_work_unit(), 0..6),
+        other in prop::option::of(prop::collection::vec(drawn_work_unit(), 1..4)),
     ) {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
-        let checkout = TempDir::new().unwrap();
+        let (checkout, other_checkout) = (TempDir::new().unwrap(), TempDir::new().unwrap());
         // The command sends the resolved path of the main checkout.
-        let c = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
+        let path_of = |t: &TempDir| {
+            MainCheckoutPath::from_resolved(resolve_folder(t.path()).unwrap())
+        };
+        let (c, other_c) = (path_of(&checkout), path_of(&other_checkout));
         // The server hands its event store to nobody. It reads every log at its
         // start, so the units are made before that.
         make_drawn_units(f.data_folder(), &c, &drawn);
+        if let Some(other) = &other {
+            make_drawn_units(f.data_folder(), &other_c, other);
+        }
         let (serving, bound) = serve_on(&f);
         let server = discovered_at(bound);
+
+        // katai records a repository with its first unit, so a repository without
+        // a unit is not in the list of all repositories.
+        let mut recorded: Vec<(&MainCheckoutPath, &[DrawnWorkUnit])> = Vec::new();
+        if !drawn.is_empty() {
+            recorded.push((&c, &drawn));
+        }
+        if let Some(other) = &other {
+            recorded.push((&other_c, other));
+        }
+        recorded.sort_by_key(|(c, _)| c.as_path());
+        for ended in [false, true] {
+            let list_of = |c: Option<&MainCheckoutPath>| {
+                let q = WorkUnitListQuery { main_checkout: c.cloned(), includes_ended: ended };
+                let r = request_work_unit_list(&server, &q, REQUEST_TIMEOUT).unwrap();
+                without_the_errors(&format_work_unit_list(&r, ended, c.is_none()))
+            };
+            prop_assert_eq!(list_of(Some(&c))?, expected_list_lines(&drawn, ended));
+            let of_all: String = recorded
+                .iter()
+                .map(|(c, units)| {
+                    c.as_path().display().to_string() + "\n" + &expected_list_lines(units, ended)
+                })
+                .collect();
+            let of_all = if recorded.is_empty() {
+                expected_list_lines(&[], ended)
+            } else {
+                of_all
+            };
+            prop_assert_eq!(list_of(None)?, of_all);
+        }
 
         // A request without a main checkout gives the lines on the server and the
         // session alone, and the lines of the units follow them.
@@ -1243,7 +1340,7 @@ proptest! {
             let s = request_status(&server, c, None, REQUEST_TIMEOUT).unwrap();
             status_lines(&server, &s)
         };
-        prop_assert_eq!(status_of(Some(&c)), status_of(None) + &expected_unit_lines(&drawn));
+        prop_assert_eq!(status_of(Some(&c)), status_of(None) + &expected_status_lines(&drawn));
         serving.stop_cleanly();
     }
 }
@@ -1303,7 +1400,7 @@ proptest! {
                 .keys()
                 .map(|slug| WorkItem { slug: slug.clone(), ticket: None, status: None })
                 .collect();
-            rt.block_on(make_unit_at_step(&store, &c, &u, at, work_items));
+            rt.block_on(make_unit_at_step(&store, &c, &u, "s1", at, work_items));
             rt.block_on(join_all_tasks(store.close()));
         }
         for (slug, plan) in &plans {
@@ -1358,8 +1455,8 @@ proptest! {
     }
 }
 
-/// The ids of the sessions in the test of the reports. `make_unit_at_step` makes
-/// its unit 1 in the first of them.
+/// The ids of the sessions in the test of the reports. The first of them starts
+/// its unit 1.
 const REPORTING_SESSIONS: [&str; 3] = ["s1", "s2", "s3"];
 
 /// What a session does in the test of the reports on unit 1.
@@ -1419,7 +1516,7 @@ proptest! {
                 })
                 .to_vec();
             let at = origin_at_a_fixed_time().at;
-            rt.block_on(make_unit_at_step(&store, &c, &u, at, work_items));
+            rt.block_on(make_unit_at_step(&store, &c, &u, "s1", at, work_items));
             rt.block_on(join_all_tasks(store.close()));
         }
         let (serving, bound) = serve_on(&f);

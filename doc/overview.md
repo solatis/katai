@@ -116,8 +116,8 @@ question, a proposal to accept. It writes a Markdown document and runs
 `--work-unit <work-unit>` to post into the unit of that number. Word of the
 owner's reply arrives in that session by itself, with the command that prints
 it. A session reads a unit with `katai work-unit view --work-unit <work-unit>`
-and `katai message view`. `katai work-unit list` lists the active units. A
-session that the owner told in words what to pick up finds the number of that
+and `katai message view`. `katai work-unit list` lists the units in
+flight, and with `--ended` also the finished and the archived ones. A session that the owner told in words what to pick up finds the number of that
 unit there. Nothing restricts where a session does this.
 
 A unit belongs to one session at a time, and the owner's replies in it

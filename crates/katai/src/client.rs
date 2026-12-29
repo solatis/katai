@@ -27,8 +27,8 @@ use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
     REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, STEP_ROUTE, ServerRecord,
     SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusQuery, StatusResponse,
-    StepRequest, StepResponse, WORK_UNIT_BRANCHES_ROUTE, WorkUnitBranchesResponse,
-    WorkUnitRequestQuery,
+    StepRequest, StepResponse, WORK_UNIT_BRANCHES_ROUTE, WORK_UNIT_LIST_ROUTE,
+    WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
 };
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 
@@ -566,6 +566,19 @@ pub fn request_status(
         main_checkout: main_checkout.cloned(),
     };
     send_http_request(s, STATUS_ROUTE, caller, t, |c, url| c.get(url).query(&q))
+}
+
+/// Asks the server `s` for the units that `q` selects. Waits `t` and fails as
+/// `send_http_request` does. The request names no session, because every session
+/// gets the same answer.
+pub fn request_work_unit_list(
+    s: &DiscoveredServer,
+    q: &WorkUnitListQuery,
+    t: Duration,
+) -> Result<WorkUnitListResponse, ClientError> {
+    send_http_request(s, WORK_UNIT_LIST_ROUTE, None, t, |c, url| {
+        c.get(url).query(q)
+    })
 }
 
 /// Asks the server `s` to set the settings of `r`, for the calling session
