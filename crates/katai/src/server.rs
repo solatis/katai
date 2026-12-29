@@ -211,7 +211,7 @@ enum ApiError {
     WorkItemActivity(WorkItemActivityError),
     /// A status was not corrected.
     StatusCorrection(StatusCorrectionError),
-    /// The settings of a call were not written.
+    /// Not all settings of a call were written.
     SettingsChange(SettingsChangeError),
     /// The event store did not answer, as where one of its tasks panicked. The
     /// server then stops.
@@ -582,9 +582,10 @@ async fn list_work_units(
 }
 
 /// The request of `katai settings set`. The command finds the main checkout,
-/// because the server runs no git (ADR-4). The server trusts that the path is
-/// one, as it trusts whoever reaches it (ADR-15), so a request made by hand
-/// can write the settings file into any folder that exists.
+/// because the server runs no git (ADR-4). The server trusts both paths, as it
+/// trusts whoever reaches it (ADR-15). So a request made by hand can write the
+/// settings file of a repository into any folder that exists, and the owner's to
+/// any path.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct SetSettingsRequest {
     /// The settings file that the command reads. The server may have started
