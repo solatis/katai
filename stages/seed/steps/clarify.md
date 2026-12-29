@@ -1,8 +1,8 @@
-Put every open design choice of the unit to the owner now, before anything is written.
+Put every open design choice of the unit to the owner now, before you write the brief.
 The plans come after this step, and they carry the approach that the owner wants.
 
-1. Find the choices. Go through the work items of the unit, and look for the choices
-   that the code of each one rests on. A choice needs a question if one of these holds:
+1. Find the choices. For each work item of the unit, look for the choices that its code
+   will rest on. A choice needs a question if one of these holds:
    - You made the choice yourself, and neither the owner nor a document of the
      repository settles it.
    - Two sources disagree about it, or a source disagrees with the code.
