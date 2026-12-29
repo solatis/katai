@@ -62,8 +62,8 @@ proptest! {
         prop_assert!(start.contains(&tagged), "{}", start);
 
         // The second text is there only for a session that can pass a model. The
-        // phrase says which value is the model and which the effort, so a model of
-        // another role, or a model that is called an effort, shows.
+        // check fails where the text names the model of another role, and where it
+        // calls the model an effort.
         prop_assert_eq!(model.len(), usize::from(can_pass_model));
         for text in model {
             let expected = format!("{expected_model} at {expected_effort}");
