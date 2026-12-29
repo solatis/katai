@@ -1,4 +1,4 @@
-use super::{Adapter, Capability};
+use super::{Adapter, Capability, SubagentWaitMethod};
 
 /// Claude Code.
 pub struct ClaudeCode;
@@ -17,5 +17,9 @@ impl Adapter for ClaudeCode {
             Capability::BackgroundCommand,
             Capability::SubagentModelOverride,
         ]
+    }
+
+    fn subagent_wait_method(&self) -> SubagentWaitMethod {
+        SubagentWaitMethod::WakeOnEnd
     }
 }

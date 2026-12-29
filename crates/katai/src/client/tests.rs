@@ -822,6 +822,7 @@ fn start_request(c: &Path, number: Option<u32>) -> StepRequest {
         repo_state: start.repo_state,
         settings: start.settings.to_assignments(),
         capabilities: start.capabilities,
+        subagent_wait_method: start.subagent_wait_method,
         main_checkout: c.to_path_buf(),
         working_folder: c.to_path_buf(),
         checkout: c.to_path_buf(),

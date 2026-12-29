@@ -1,4 +1,4 @@
-use super::{Adapter, Capability};
+use super::{Adapter, Capability, SubagentWaitMethod};
 
 /// Codex.
 pub struct Codex;
@@ -19,5 +19,11 @@ impl Adapter for Codex {
         // The end of a background command does not wake a session of Codex, which
         // reads the running command again until it ends (ADR-3).
         &[Capability::SubagentModelOverride]
+    }
+
+    fn subagent_wait_method(&self) -> SubagentWaitMethod {
+        // The feature `wake_on_agent_messages` of Codex would wake the session at
+        // the end of a subagent. It is off by default (ADR-3).
+        SubagentWaitMethod::Tool("wait_agent".to_owned())
     }
 }

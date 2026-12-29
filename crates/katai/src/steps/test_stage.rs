@@ -40,8 +40,8 @@ use crate::word_enum::WordEnum;
 
 /// A stage with one step that is built. Its one transition leads back to a
 /// deferred start, which is the `start` of another stage that found a setting
-/// missing and so ran `setup` first. The text of the step names the capabilities
-/// that the stage was given.
+/// missing and so ran `setup` first. The text of the step names what the stage was
+/// given of the session: its capabilities, and how it waits for its subagents.
 /// The stage named `setup` makes a unit. The stage named `later` makes none, as
 /// the later stages of the workflow do. No `start` of another stage leads to
 /// `later`, so its step prints no command.
@@ -87,7 +87,12 @@ fn plain_definition<const IS_SETUP: bool>(
         title: "The only step",
         params: &[],
         texts: StepTexts::Built {
-            own: |cx| vec![format!("The session has {:?}.", cx.capabilities)],
+            own: |cx| {
+                vec![format!(
+                    "The session has {:?} and waits by {:?}.",
+                    cx.capabilities, cx.subagent_wait_method
+                )]
+            },
             shared_rules: &[],
         },
         transitions: vec![StepTransition {

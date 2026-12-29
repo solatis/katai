@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 use url::{Host, Url};
 
-use crate::adapter::Capability;
+use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::event::{AgentSession, StatusCorrection, WorkItemActivityRecorded};
 use crate::event_store::messages::{
     AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, catch_task_panic,
@@ -634,6 +634,7 @@ pub(crate) struct StepRequest {
     pub(crate) repo_state: Option<RepositoryState>,
     pub(crate) settings: Vec<ScopedSettingAssignment>,
     pub(crate) capabilities: BTreeSet<Capability>,
+    pub(crate) subagent_wait_method: SubagentWaitMethod,
     pub(crate) main_checkout: PathBuf,
     pub(crate) working_folder: PathBuf,
     pub(crate) checkout: PathBuf,
@@ -674,6 +675,7 @@ async fn step(
         settings,
         session,
         capabilities: r.capabilities,
+        subagent_wait_method: r.subagent_wait_method,
         working_folder,
         checkout,
         repository_display_name: r.repository_display_name,

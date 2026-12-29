@@ -270,8 +270,9 @@ completes the work of a unit in flight does the same.
    ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 2. It sends the call to `POST /api/v1/agent/step`: the stage, the step, the
    number of the unit where the call names one, and the options. With them go
-   the repository state where the call has one, the settings, the calling session
-   and its capabilities, the name of the repository, and three folders. These are
+   the repository state where the call has one, the settings, the calling
+   session, its capabilities and how it waits for its subagents, the name of the
+   repository, and three folders. These are
    the main checkout, the checkout and the folder that the session works in.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions

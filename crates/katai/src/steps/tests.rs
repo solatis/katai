@@ -29,7 +29,7 @@ use super::{
     parse_call_options, parse_run_state, parse_target, render_text, run_state_for_call,
     step_content,
 };
-use crate::adapter::Capability;
+use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::event::tests::{checkout_path_of, drawn_value_text, resolved_path_of};
 use crate::event::{AgentSession, RecordedCall};
 use crate::files::repository_settings_path;
@@ -754,6 +754,7 @@ proptest! {
             settings: &settings,
             state: &state,
             capabilities: &capabilities,
+            subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
             work_unit,
             deferred_start: None,
         };
@@ -1037,6 +1038,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
         settings: &milestone_order_given(),
         state: &state,
         capabilities: &none,
+        subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         work_unit: None,
         deferred_start: None,
     };
@@ -1272,6 +1274,7 @@ proptest! {
             settings: &milestone_order_given(),
             state: &state,
             capabilities: &capabilities,
+            subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
             work_unit,
             deferred_start: None,
         };
@@ -1489,6 +1492,7 @@ proptest! {
             settings: &milestone_order_given(),
             state: &state,
             capabilities: &none,
+            subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
             work_unit,
             deferred_start: None,
         };
@@ -1892,6 +1896,7 @@ fn a_step_that_is_not_built_is_refused() {
         settings: &LayeredSettings::default(),
         state: &call,
         capabilities: &BTreeSet::new(),
+        subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         work_unit: None,
         deferred_start: None,
     };
@@ -1911,6 +1916,7 @@ fn the_content_of_a_step_that_is_not_built_has_no_text_and_the_command_of_its_tr
         settings: &LayeredSettings::default(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
+        subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         work_unit: None,
         deferred_start: None,
     };
@@ -1944,6 +1950,7 @@ proptest! {
             settings: &LayeredSettings::default(),
             state: &call,
             capabilities: &none,
+            subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
             work_unit: None,
             deferred_start: None,
         };
@@ -2169,6 +2176,7 @@ fn stage_defects_panic() {
             settings: &LayeredSettings::default(),
             state: &state,
             capabilities: &none,
+            subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
             work_unit,
             deferred_start: None,
         };

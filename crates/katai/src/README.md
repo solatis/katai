@@ -77,12 +77,16 @@ file on code, and `tests.md` is their file on tests.
   carries no value in its refusal.** This departs from rule 6 of `code.md`, an error carries the
   value that caused it, because katai assumes clients that behave, and no
   check of security depends on the value (owner, 2026-12-15).
-- **The server takes the agent's name in a request's header as text** and
-  does not check it against the adapters. This departs from rule 8 of
-  `code.md`, a value is checked where it enters the program, because no
-  route picks an adapter by that name yet. A route that delivers something
-  to the session will need the adapter, and the first such route has to
-  refuse a name that no adapter has (owner, 2026-12-24).
+- **The server takes two names that a command sends of its agent as text**, and
+  checks neither against the adapters. This departs from rule 8 of `code.md`,
+  a value is checked where it enters the program.
+  - The agent's name in a request's header is not checked, because no route
+    picks an adapter by that name yet. A route that delivers something to the
+    session will need the adapter, and the first such route has to refuse a
+    name that no adapter has (owner, 2026-12-24).
+  - The name of the tool with which the session waits for a subagent, in a call
+    of a step, is not checked, because only katai's own command sends it, from
+    a constant of the adapter (owner, 2026-12-29).
 - **Six routes take the main checkout as text**: the route of `katai status`,
   the one that lists units, the one that returns the branches of a unit, the one
   that takes a report on a work item, the one that says whether the calling

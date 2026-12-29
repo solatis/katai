@@ -23,7 +23,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::adapter::Capability;
+use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
 use crate::event::{
     AgentSession, AgentSessionKey, DeferredStart, RecordedCall, RunEnded, RunId, RunStarted,
@@ -89,6 +89,8 @@ pub struct StageCall {
     pub session: AgentSession,
     /// The capabilities of that session.
     pub capabilities: BTreeSet<Capability>,
+    /// How that session waits for its subagents.
+    pub subagent_wait_method: SubagentWaitMethod,
     /// The folder that the session works in.
     pub working_folder: ResolvedPath,
     /// The checkout that the session works in, which may be a linked worktree.
@@ -574,6 +576,7 @@ fn context_of<'a, T: StageDefinition>(
         settings: &c.settings,
         state,
         capabilities: &c.capabilities,
+        subagent_wait_method: &c.subagent_wait_method,
         // The number is the one that the call names. A `start` that makes its
         // unit names none, and its context has no unit, because its text is
         // made before the unit exists.

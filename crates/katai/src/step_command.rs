@@ -298,6 +298,7 @@ pub fn run_step_command(
         repo_state,
         settings: settings.to_assignments(),
         capabilities: coding_agent.capabilities(),
+        subagent_wait_method: coding_agent.subagent_wait_method(),
         main_checkout: checkout.main_checkout.as_path().to_path_buf(),
         working_folder: folder.to_path_buf(),
         checkout: PathBuf::from(checkout.path.as_str()),

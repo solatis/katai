@@ -17,8 +17,9 @@
 //! the stage says no to it.
 //!
 //! The step engine answers which texts a step has and which commands end it,
-//! for the run state and the capabilities of the calling session. The module
-//! `format` writes such an answer as the text that a session reads.
+//! for the run state, the capabilities of the calling session and the way in
+//! which it waits for its subagents. The module `format` writes such an answer as
+//! the text that a session reads.
 //!
 //! A run keeps each value under the name of its key, in a map of the same
 //! form, `RunState`, whatever its stage.
@@ -34,7 +35,7 @@ use std::fmt;
 
 use askama::Template;
 
-use crate::adapter::Capability;
+use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::event::{
     BriefStatus, DeferredStart, LessonsStatus, RecordedCall, StepInvoked, WorkItems,
 };
@@ -552,8 +553,8 @@ pub struct ContextWorkUnit {
 
 /// What `answer_call`, `step_content` and the other functions of the step
 /// engine read of a run: what was read from the repository, the settings, the
-/// run state, the capabilities of the calling session, which decide the texts
-/// that a step has, and the unit.
+/// run state, the capabilities of the calling session and how it waits for its
+/// subagents, which both decide the texts that a step has, and the unit.
 pub struct Context<'a> {
     /// The state that the call read, or the latest one that the run recorded, or
     /// `None` where there is neither.
@@ -564,6 +565,7 @@ pub struct Context<'a> {
     pub settings: &'a LayeredSettings,
     pub state: &'a RunState,
     pub capabilities: &'a BTreeSet<Capability>,
+    pub subagent_wait_method: &'a SubagentWaitMethod,
     /// The unit of the call. It is `None` where the call has no unit yet, such
     /// as a `start` that makes one.
     pub work_unit: Option<ContextWorkUnit>,
@@ -1647,6 +1649,7 @@ fn next_command<S: StageDefinition>(t: &StepTransition<S>, cx: &Context) -> Opti
         settings: cx.settings,
         state: &state,
         capabilities: cx.capabilities,
+        subagent_wait_method: cx.subagent_wait_method,
         work_unit: cx.work_unit,
         deferred_start: cx.deferred_start,
     };

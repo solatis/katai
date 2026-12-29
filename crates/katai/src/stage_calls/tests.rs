@@ -3,7 +3,7 @@
 //! of `PlainStage`.
 
 use super::*;
-use crate::adapter::Capability;
+use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::event::tests::{checkout_path_of, resolved_path_of};
 use crate::event::{
     BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
@@ -122,6 +122,7 @@ pub(crate) fn a_start(
         settings: setup_settings_given(),
         session: session_of(session),
         capabilities: BTreeSet::new(),
+        subagent_wait_method: SubagentWaitMethod::WakeOnEnd,
         working_folder: resolved_path_of(FOLDER),
         checkout: resolved_path_of(CHECKOUT),
         repository_display_name: REPOSITORY_DISPLAY_NAME.to_owned(),
@@ -214,6 +215,7 @@ fn printed_step<S: StageDefinition>(
         settings: &setup_settings_given(),
         state: &parse_run_state::<S>(&sent.run_values(stage), &BTreeMap::new()).unwrap(),
         capabilities: &sent.capabilities(),
+        subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         work_unit: None,
         deferred_start: None,
     };
@@ -1387,6 +1389,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
         settings: &setup_settings_given(),
         state: &parse_run_state::<TestStage>(&run_values, &BTreeMap::new()).unwrap(),
         capabilities: &BTreeSet::new(),
+        subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         work_unit: None,
         deferred_start: None,
     };
@@ -1536,6 +1539,7 @@ fn refused_waiting_for(s: WorkflowStage) -> String {
         settings: &setup_settings_given(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
+        subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         // The refusal names the stage and not the number.
         work_unit: Some(ContextWorkUnit {
             number: 1,

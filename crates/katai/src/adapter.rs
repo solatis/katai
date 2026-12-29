@@ -1,8 +1,8 @@
 //! The adapters, one per coding agent that katai serves. An adapter knows
 //! what differs for its agent, and the rest of the program asks an adapter
 //! and names no agent (ADR-3). This module also names the capabilities that
-//! a session may have, because which of them a session has differs per
-//! agent.
+//! a session may have and the ways in which it may wait for its subagents,
+//! because both differ per agent.
 
 mod claude_code;
 mod codex;
@@ -28,6 +28,18 @@ pub enum Capability {
     SubagentModelOverride,
 }
 
+/// How a session waits for the subagents that it started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SubagentWaitMethod {
+    /// The end of a subagent starts the session's next turn by itself.
+    WakeOnEnd,
+    /// The end of a subagent starts no turn. The session calls the tool of this
+    /// name, which returns once a subagent has ended or its own time limit has
+    /// passed.
+    Tool(String),
+}
+
 /// What katai knows of one coding agent.
 pub trait Adapter {
     /// Returns the agent's name in an event, as `claude-code`. It is also the
@@ -49,6 +61,10 @@ pub trait Adapter {
     /// have turned it off, so a text for such a capability says what the session
     /// does without it.
     fn capabilities(&self) -> &'static [Capability];
+
+    /// Returns how a session of the agent waits for its subagents, with the
+    /// agent's default settings.
+    fn subagent_wait_method(&self) -> SubagentWaitMethod;
 }
 
 /// Every adapter. A command that finds the variables of several agents
@@ -74,13 +90,25 @@ impl CodingAgent {
         self.0
     }
 
+    /// Returns the adapter of this agent.
+    fn adapter(self) -> &'static dyn Adapter {
+        ADAPTERS
+            .into_iter()
+            .find(|a| a.name() == self.0)
+            // Only `all` makes a `CodingAgent`, and it takes each name from an
+            // adapter.
+            .expect("a `CodingAgent` has the name of an adapter")
+    }
+
     /// Returns what a session of this agent can do, as `Adapter::capabilities`
     /// says.
     pub fn capabilities(self) -> BTreeSet<Capability> {
-        ADAPTERS
-            .into_iter()
-            .filter(|a| a.name() == self.0)
-            .flat_map(|a| a.capabilities().iter().copied())
-            .collect()
+        self.adapter().capabilities().iter().copied().collect()
+    }
+
+    /// Returns how a session of this agent waits for its subagents, as
+    /// `Adapter::subagent_wait_method` says.
+    pub fn subagent_wait_method(self) -> SubagentWaitMethod {
+        self.adapter().subagent_wait_method()
     }
 }

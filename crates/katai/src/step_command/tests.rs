@@ -118,17 +118,17 @@ fn make_scene(work_items: &[&str], brief: Option<BriefStatus>) -> Scene {
 
 impl Scene {
     /// Runs the call of `target` in the unit `number`, in `folder`, as the session
-    /// that holds unit 1.
+    /// `s1` of `coding_agent`. The one of `claude-code` started unit 1.
     fn call(
         &self,
+        coding_agent: &str,
         folder: &Path,
         stage: &str,
         target: &str,
         number: Option<u32>,
         options: &[(String, String)],
     ) -> Result<StepResponse, StepCommandError> {
-        // The session `s1` started unit 1.
-        let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+        let caller = AgentSession::new(coding_agent.to_owned(), "s1".to_owned());
         let c = Call {
             stage: stage.to_owned(),
             target: target.to_owned(),
@@ -227,7 +227,8 @@ proptest! {
                 options.extend(answers.clone());
             }
             let line_count = scene.events_after(0).len();
-            let answer = scene.call(folder, "test", &target, Some(1), &options);
+            let answer =
+                scene.call("claude-code", folder, "test", &target, Some(1), &options);
 
             // `Inspect` is not built, so the session stays at the text that it has.
             if target == "inspect" {
@@ -286,7 +287,8 @@ proptest! {
 }
 
 #[test]
-fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
+fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_what_its_agent_can_do_and_how_it_waits()
+ {
     let scene = make_scene(&["a"], Some(BriefStatus::Seeded));
     // katai has no reader for this host.
     let url = "https://host.invalid/group/feed";
@@ -296,7 +298,7 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     let before = recorded_files(data);
     let line_count = scene.events_after(0).len();
     let call = |target, options: &[(String, String)]| {
-        scene.call(&scene.main, "test", target, Some(1), options)
+        scene.call("claude-code", &scene.main, "test", target, Some(1), options)
     };
     let work_items = ("work-items", "a");
 
@@ -359,17 +361,27 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     );
 
     // Without the base branch, a start leads to the stage `setup` of the tests,
-    // whose first step prints the capabilities that the server got. They are
-    // those of the adapter of Claude Code. This start names no unit, so it reads
-    // no pull request.
+    // whose first step prints the capabilities and the way to wait that the server
+    // got. They are those of the calling session's agent. These starts name no
+    // unit, so they read no pull request.
     write_repository_settings(&scene.main, "milestone_order: by number\n");
     let options = owned_options(&[work_items]);
-    let text = scene
-        .call(&scene.main, "test", "start", None, &options)
-        .unwrap()
-        .text;
-    let capabilities = "{BackgroundCommand, SubagentModelOverride}";
-    assert!(text.contains(capabilities), "{text}");
+    for (coding_agent, sent) in [
+        (
+            "claude-code",
+            "{BackgroundCommand, SubagentModelOverride} and waits by WakeOnEnd.",
+        ),
+        (
+            "codex",
+            "{SubagentModelOverride} and waits by Tool(\"wait_agent\").",
+        ),
+    ] {
+        let text = scene
+            .call(coding_agent, &scene.main, "test", "start", None, &options)
+            .unwrap()
+            .text;
+        assert!(text.contains(sent), "{coding_agent}: {text}");
+    }
     scene.serving.stop_cleanly();
 }
 
@@ -388,6 +400,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     };
     let start_in = |folder: &Path, stage: &str, number| {
         scene.call(
+            "claude-code",
             folder,
             stage,
             "start",
