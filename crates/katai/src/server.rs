@@ -516,9 +516,9 @@ pub(crate) struct WorkUnitListResponse {
     pub(crate) repositories: Vec<ListedRepository>,
 }
 
-/// Returns the units that a list shows of a repository whose units the event store
-/// listed as `listed`, by their numbers. The finished and the archived ones are
-/// among them only with `includes_ended`.
+/// Picks the units that the list shows from `listed`, the units of one repository,
+/// and returns them by their numbers. The finished and the archived ones are among
+/// them only with `includes_ended`.
 fn select_work_units(
     listed: BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>,
     includes_ended: bool,
@@ -704,8 +704,8 @@ async fn step(
     }
 }
 
-/// The query string of a request below `/agent/work-unit/`, which asks something
-/// about one unit.
+/// The query of the request for the branches of a unit and of the one that asks
+/// whether the calling session holds it.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct WorkUnitRequestQuery {
     /// The server takes the path as it arrives, as `StatusQuery` says. A path
@@ -1445,7 +1445,8 @@ pub async fn serve(
     // 2. We start the tasks of the event store: the writer of each log, its
     //    projection, which owns the log's read model, the unit starter, which
     //    starts each new unit, the index, which answers the lists of units,
-    //    and the turn queue, which lets one call of a stage run at a time.
+    //    and the turn queue, which lets one command at a time check and
+    //    write.
     //    They start here and not in `start`, because only `serve` has a
     //    runtime.
     // 3. We serve until `stop` resolves or a task's panic notice comes. A
