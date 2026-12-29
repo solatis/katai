@@ -4,10 +4,11 @@
 
 use std::fmt;
 
-/// An enum whose values are picked by listed words, such as the effort of a
-/// session, whose words go from `none` to `max`. `word` names each value in a
-/// `match`. `ALL` lists every value, and no check finds a value that it
-/// lacks, so a new value goes into both.
+/// An enum whose values each have one word. A person or a program picks a value by
+/// its word, such as the effort of a session, or a command only prints the word,
+/// such as the state of a unit. `word` names each value in a `match`. `ALL` lists
+/// every value, and no check finds a value that it lacks, so a new value goes into
+/// both.
 pub trait WordEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
