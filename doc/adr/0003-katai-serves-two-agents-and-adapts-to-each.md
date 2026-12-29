@@ -51,8 +51,9 @@ without the capability there, and no text is chosen by an agent's name
 | subagent model     | the session passes a model and an effort when it starts a subagent  | yes                                                                                                                      | yes, unless the owner turned the feature off: run with 0.178.0 |
 
 Once the module is built, the program will know the first capability per
-session, from the module's calls. It knows the other three per install: that a plugin is installed
-or a feature is turned on does not say that this session has the tool. So
+session, from the module's calls. The other three it can know only per agent
+and per install: that a plugin is installed or a feature is turned on does not
+say that this session has the tool. So
 a template for such a capability says in a sentence what the session does
 where it finds no such tool
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
@@ -174,7 +175,8 @@ with UNKNOWN:
   agent". It did not know a word that the session had made up. A search of the
   transcripts of earlier sessions on the same machine found this heading in
   sessions whose transcript names the mode `auto`, or names no mode, and in none
-  that names `default` or `bypassPermissions`.
+  that names `default` or `bypassPermissions`. So it is likely that only the
+  mode `auto` adds it, and that is not proven.
 - Claude Code passed the effort in one of the two starts whose text named one.
   In the other, the session said that its tool has no setting for it.
 - A session of Codex on `gpt-6-luna` started a subagent on `gpt-6-sol` at the
