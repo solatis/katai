@@ -595,7 +595,8 @@ the owner, and asks the rest
 ([0032](adr/0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
 The tables below mark the questions that only the owner answers. A session asks
 those also where it is confident. It also asks before any other answer that
-deviates from what the owner decided or approved.
+deviates from what the owner decided or approved, except a small deviation from an
+approved plan, which it makes and reports.
 
 A question is asked once, at the step that the tables below name. Where a
 row names two steps, a case reaches one of them: a run of the seed begins
