@@ -186,10 +186,11 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 
 /// Runs the call `c` of a step for the session `caller` in `folder`, and returns
 /// what standard output has to say: the text of the step, and what the call changed
-/// about each unit. `f` gives the server and the owner's settings file, and
+/// about each unit. A `start` can change two units, because the session lets go of
+/// the one that it held. `f` gives the server and the owner's settings file, and
 /// `read_at` is the time that the call gives for its read of the repository.
-/// Where a pull request cannot be read, the text asks the session for it. The
-/// server never sees such a call, so it changes no unit (ADR-31).
+/// Where a pull request cannot be read, the text asks the session for it. Such a
+/// call is not sent to the server, so it changes no unit (ADR-31).
 /// Fails with `BeforeCall` where the caller is no session, the stage, the
 /// repository or git is not there, a settings file cannot be read, no server
 /// answers, or the server cannot give the branches of the unit. Fails with
