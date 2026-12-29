@@ -23,7 +23,7 @@ use yaml_edit::{
 
 use crate::adapter::CodingAgent;
 use crate::event::Effort;
-use crate::files::{self, FileError};
+use crate::files::{self, FileError, LockedFile};
 use crate::programs::escape_control_characters;
 use crate::typed_key::is_single_word;
 use crate::url_host::{UrlHost, parse_url_host};
@@ -975,33 +975,29 @@ pub struct OwnerSettingsPatch {
     pub role_models: BTreeMap<(CodingAgent, SubagentRole), CompareAndSet<Option<RoleModel>>>,
 }
 
-/// The conflict of a change: the keys whose value in the file differs from
-/// the value that the caller expected, and the current settings of the
-/// file.
+/// The conflict of a patch: the keys whose value in the file differs from the
+/// value that the caller expected, and the current settings of the file.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Conflict<T, K> {
-    pub keys: K,
-    pub current: T,
+pub struct Conflict {
+    pub keys: Vec<OwnerSettingsKey>,
+    pub current: OwnerSettings,
 }
 
-/// What a change did. Each case carries the settings of the file, of type
-/// `T`. `K` is the type of the conflicting keys. It is `Infallible` for a
-/// change that expects no value, which therefore has no conflict.
+/// What a change did to the file. Each case has the settings of the file.
 #[derive(Debug, PartialEq, Eq)]
-pub enum ChangeOutcome<T, K> {
+pub enum ChangeOutcome<T> {
     Written(T),
     /// The change asked for what the file already holds.
     Unchanged(T),
-    Conflict(Conflict<T, K>),
 }
 
-/// What a change does to the text of a file. The types are those of
-/// `ChangeOutcome`.
+/// What a change does to the text of a file.
 #[derive(Debug, PartialEq, Eq)]
-enum TextChangeOutcome<T, K> {
-    Changed { text: String, settings: T },
-    Unchanged(T),
-    Conflict(Conflict<T, K>),
+struct TextChange<T> {
+    /// `None` where the change asked for what the file already holds.
+    new_text: Option<String>,
+    /// The settings of the file after the change.
+    settings: T,
 }
 
 /// Why the new text of a change could not be worked out.
@@ -1299,16 +1295,21 @@ fn apply_role_change(
 }
 
 /// Applies the patch `p` to the tree of the owner's file, which reads as
-/// `in_file`. Fails with the keys that conflict, and then changes nothing
-/// (ADR-7).
+/// `in_file`. Fails with the conflict where a key has another value than the
+/// caller expected, and then changes nothing (ADR-7).
 pub(crate) fn apply_owner_settings_patch(
     f: &YamlFile,
     p: &OwnerSettingsPatch,
     in_file: &OwnerSettings,
-) -> Result<(), Vec<OwnerSettingsKey>> {
+    // The box keeps the error below the 128 bytes at which clippy refuses a
+    // `Result`.
+) -> Result<(), Box<Conflict>> {
     let keys = find_conflicting_keys(p, in_file);
     if !keys.is_empty() {
-        return Err(keys);
+        return Err(Box::new(Conflict {
+            keys,
+            current: in_file.clone(),
+        }));
     }
     apply_server_change(f, p, in_file);
     for (&(coding_agent, role), change) in &p.role_models {
@@ -1320,21 +1321,22 @@ pub(crate) fn apply_owner_settings_patch(
 
 /// Works out what `apply` does to the text of a settings file. `parse` reads
 /// the settings from a tree. It also gets the text of that tree, to find the
-/// line that an error names. `apply` changes the tree, or fails
-/// with the keys that conflict and changes nothing. Fails with
+/// line that an error names. `apply` changes the tree, or fails and changes
+/// nothing. Returns the inner error where `apply` fails with it. Fails with
 /// `InvalidCurrentText` where `text` has a parse error, and with
 /// `RoundTripFailed` where the new text does not read as settings.
-fn change_settings_text<T, K>(
+fn change_settings_text<T, E>(
     text: &str,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
-    apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
-) -> Result<TextChangeOutcome<T, K>, TextChangeError> {
+    apply: impl FnOnce(&YamlFile, &T) -> Result<(), E>,
+) -> Result<Result<TextChange<T>, E>, TextChangeError> {
     // We change the tree of the text, and check the text that comes out of it
     // before anybody writes it.
     //
     // 1. We parse the text into its tree and into its settings, so that a
     //    file with a parse error is refused before anything changes.
-    // 2. We let the caller change the tree. A conflict ends the change here.
+    // 2. We let the caller change the tree. An error of the caller ends the
+    //    change here.
     // 3. We read the new text back. The YAML crate is young, and a text that
     //    does not read would stop the next command that needs the file. No
     //    known input makes the read fail.
@@ -1344,23 +1346,23 @@ fn change_settings_text<T, K>(
     let in_file = parse(text, &f).map_err(TextChangeError::InvalidCurrentText)?;
 
     // 2. change the tree
-    if let Err(keys) = apply(&f, &in_file) {
-        return Ok(TextChangeOutcome::Conflict(Conflict {
-            keys,
-            current: in_file,
-        }));
+    if let Err(e) = apply(&f, &in_file) {
+        return Ok(Err(e));
     }
     let new_text = f.to_string();
     if new_text == text {
-        return Ok(TextChangeOutcome::Unchanged(in_file));
+        return Ok(Ok(TextChange {
+            new_text: None,
+            settings: in_file,
+        }));
     }
 
     // 3. read the new text back
     match parse_strict_yaml(&new_text).and_then(|f| parse(&new_text, &f)) {
-        Ok(settings) => Ok(TextChangeOutcome::Changed {
-            text: new_text,
+        Ok(settings) => Ok(Ok(TextChange {
+            new_text: Some(new_text),
             settings,
-        }),
+        })),
         Err(error) => Err(TextChangeError::RoundTripFailed {
             text: new_text,
             error,
@@ -1368,8 +1370,18 @@ fn change_settings_text<T, K>(
     }
 }
 
-/// Changes the settings file at `file` with `apply`. Makes the file where it
-/// is missing. `parse` and `apply` are those of `change_settings_text`.
+/// A change of a settings file whose new text is worked out and not written
+/// yet. It holds the lock of the file until it is written or dropped, and a
+/// drop writes nothing.
+#[derive(Debug)]
+pub(crate) struct PreparedSettingsChange<T> {
+    locked: LockedFile,
+    change: TextChange<T>,
+}
+
+/// Works out the change of the settings file at `file` by `apply`, and leaves
+/// the file as it is. Makes the folder of the file and its lock file where they
+/// are missing. `parse` and `apply` are those of `change_settings_text`.
 ///
 /// The comments of the file stay, except these:
 ///
@@ -1384,26 +1396,23 @@ fn change_settings_text<T, K>(
 /// - Where a host name stands on a line below its dash, a removal takes along
 ///   every comment from the dash to the name.
 ///
-/// Returns `Conflict` or `Unchanged` where it wrote nothing. Fails with
-/// `Parse`, with `RoundTripFailed`, with `PathUnresolved` where a link of the
-/// path points at nothing, and with `File` where the file cannot be locked,
-/// read or written. After `File` the file may already have its new text,
-/// where only the sync of its folder failed.
-pub(crate) fn change_settings_file<T, K>(
+/// Returns the inner error where `apply` fails with it, and gives the lock
+/// back. Fails with `Parse`, with `RoundTripFailed`, with `PathUnresolved`
+/// where a link of the path points at nothing, and with `File` where the file
+/// cannot be locked or read.
+pub(crate) fn prepare_settings_change<T, E>(
     file: &Path,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
-    apply: impl FnOnce(&YamlFile, &T) -> Result<(), K>,
-) -> Result<ChangeOutcome<T, K>, SettingsFileError> {
-    // We read the file, change its text and replace the file, all under one lock.
+    apply: impl FnOnce(&YamlFile, &T) -> Result<(), E>,
+) -> Result<Result<PreparedSettingsChange<T>, E>, SettingsFileError> {
+    // We read the file under its lock and work out its new text.
     //
     // 1. We resolve a link first, so that the lock, the read and the write
     //    name the file that it points to. The write replaces a file by a
     //    rename, which would put a plain file where the link was.
     // 2. We read the file under its lock, so that no other change of katai
     //    lands between this read and the write.
-    // 3. We work out the new text.
-    // 4. We replace the file, which gives the lock back. Returning without
-    //    a write gives it back too.
+    // 3. We work out the new text and hand it on with the lock.
 
     // The errors name the path as the caller gave it, and not the path that a
     // link resolves to.
@@ -1428,16 +1437,22 @@ pub(crate) fn change_settings_file<T, K>(
             error: Box::new(error),
         },
     })?;
+    Ok(change.map(|change| PreparedSettingsChange { locked, change }))
+}
 
-    // 4. replace the file
-    match change {
-        TextChangeOutcome::Changed { text, settings } => {
-            locked
-                .replace(text.as_bytes())
-                .map_err(SettingsFileError::File)?;
-            Ok(ChangeOutcome::Written(settings))
-        }
-        TextChangeOutcome::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),
-        TextChangeOutcome::Conflict(conflict) => Ok(ChangeOutcome::Conflict(conflict)),
+impl<T> PreparedSettingsChange<T> {
+    /// Replaces the file by its new text where it has one, makes the file where
+    /// it is missing, and gives the lock back. Fails with `File`. The file may
+    /// then already have its new text, where only the sync of its folder
+    /// failed.
+    pub(crate) fn write(self) -> Result<ChangeOutcome<T>, SettingsFileError> {
+        let TextChange { new_text, settings } = self.change;
+        let Some(text) = new_text else {
+            return Ok(ChangeOutcome::Unchanged(settings));
+        };
+        self.locked
+            .replace(text.as_bytes())
+            .map_err(SettingsFileError::File)?;
+        Ok(ChangeOutcome::Written(settings))
     }
 }

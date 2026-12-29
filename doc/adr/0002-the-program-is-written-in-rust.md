@@ -172,7 +172,7 @@ server.
   program reads it and changes it through one crate, yaml-edit, so that
   what the read accepts is what the write can change (owner, 2026-12-11).
 - The crate keeps the comments when a value changes, with a few exceptions,
-  which the comment of `change_settings_file` in
+  which the comment of `prepare_settings_change` in
   `crates/katai/src/settings.rs` lists. A test of the settings pins that.
 - Its parser accepts a file that is no YAML, such as one with a tab as
   indentation or a key given twice, so the read also runs the crate's

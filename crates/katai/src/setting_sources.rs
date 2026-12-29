@@ -17,9 +17,8 @@ use crate::adapter::CodingAgent;
 use crate::files::{MainCheckoutPath, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    ChangeOutcome, OwnerSettings, ParseError, SettingsFileError, SubagentRole,
-    change_settings_file, parse_key, parse_owner_settings, parse_root_mapping, parse_strict_yaml,
-    read_settings_file,
+    OwnerSettings, ParseError, SettingsFileError, SubagentRole, parse_key, parse_owner_settings,
+    parse_root_mapping, parse_strict_yaml, prepare_settings_change, read_settings_file,
 };
 use crate::stage_settings::{
     BASE_BRANCH, LayeredSettings, SettingScope, allowed_setting_keys, describe_expected_value,
@@ -129,17 +128,19 @@ fn apply_repository_settings_to_yaml(
 
 /// Sets each value that `new` has at the scope of the repository in the
 /// settings file of the repository with the main checkout `c`. Keeps the other
-/// settings, and the comments that `change_settings_file` keeps. Returns one
+/// settings, and the comments that `prepare_settings_change` keeps. Returns one
 /// change per value, in the order of `ALL_SETTINGS`. Fails as
-/// `change_settings_file` does.
+/// `prepare_settings_change` and the write of the change do.
 pub fn change_repository_settings(
     c: &MainCheckoutPath,
     new: &LayeredSettings,
 ) -> Result<Vec<AppliedSettingChange>, SettingsFileError> {
-    // `change_settings_file` returns only the settings after the change, so
-    // the closure keeps the old values here.
+    // The preparation returns only the settings after the change, so the closure
+    // keeps the old values here.
     let mut changes = Vec::new();
-    let outcome = change_settings_file(
+    // The closure never fails, so its error has a type without a value, and the
+    // pattern covers every inner result.
+    let Ok(prepared) = prepare_settings_change(
         &repository_settings_path(c),
         parse_repository_settings_yaml,
         |f, in_file| {
@@ -147,12 +148,8 @@ pub fn change_repository_settings(
             Ok::<(), Infallible>(())
         },
     )?;
-    match outcome {
-        ChangeOutcome::Written(_) | ChangeOutcome::Unchanged(_) => Ok(changes),
-        // The change expects no value of the file, so it has no conflict, and
-        // the type of the keys has no value.
-        ChangeOutcome::Conflict(conflict) => match conflict.keys {},
-    }
+    prepared.write()?;
+    Ok(changes)
 }
 
 /// Returns the settings of the owner's scope for a session of `coding_agent`:

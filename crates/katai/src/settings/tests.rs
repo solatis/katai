@@ -4,7 +4,7 @@
 //! files, which "Drawn files" below builds. A property runs on a text and
 //! touches no disk. What only a real file shows, such as a missing file, a
 //! link or two writers, is an example that runs through `read_settings_file`
-//! and `change_settings_file` in a temporary folder.
+//! and `prepare_settings_change` in a temporary folder.
 
 use super::*;
 use proptest::prelude::*;
@@ -1150,7 +1150,7 @@ fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleM
 fn patch_owner_text(
     text: &str,
     p: &OwnerSettingsPatch,
-) -> Result<TextChangeOutcome<OwnerSettings, Vec<OwnerSettingsKey>>, TextChangeError> {
+) -> Result<Result<TextChange<OwnerSettings>, Box<Conflict>>, TextChangeError> {
     change_settings_text(text, parse_owner_settings_yaml, |f, in_file| {
         apply_owner_settings_patch(f, p, in_file)
     })
@@ -1187,15 +1187,12 @@ proptest! {
             let default = SocketAddr::from(([127, 0, 0, 1], 5282));
             prop_assert_eq!(read.bind_or_default(), file.bind().unwrap_or(default));
 
-            let outcome = patch_owner_text(&text, &drawn.change(&file, &read)).unwrap();
+            let change = patch_owner_text(&text, &drawn.change(&file, &read)).unwrap();
 
-            let (new_text, settings) = match outcome {
-                TextChangeOutcome::Changed { text, settings } => (text, settings),
-                TextChangeOutcome::Unchanged(settings) => (text.clone(), settings),
-                // The change expects the values that the text names, so it
-                // meets no conflict.
-                TextChangeOutcome::Conflict(conflict) => panic!("conflict: {conflict:?}"),
-            };
+            // The change expects the values that the text names, so it meets no
+            // conflict.
+            let TextChange { new_text, settings } = change.unwrap();
+            let new_text = new_text.unwrap_or_else(|| text.clone());
             prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
             prop_assert_eq!(parse_owner_settings(&new_text).unwrap(), settings);
 
@@ -1274,7 +1271,7 @@ proptest! {
             role_models: role_changes.iter().map(|(key, _, change)| (*key, change.clone())).collect(),
         };
 
-        let outcome = patch_owner_text(&text,&p).unwrap();
+        let change = patch_owner_text(&text, &p).unwrap();
 
         let stale_roles = role_changes.iter().filter(|(_, is_stale, _)| *is_stale).map(
             |&((coding_agent, role), ..)| OwnerSettingsKey::RoleModel { coding_agent, role },
@@ -1286,9 +1283,9 @@ proptest! {
             .chain(stale_roles)
             .collect();
         if keys.is_empty() {
-            prop_assert_eq!(outcome, TextChangeOutcome::Unchanged(in_file));
+            prop_assert_eq!(change, Ok(TextChange { new_text: None, settings: in_file }));
         } else {
-            prop_assert_eq!(outcome, TextChangeOutcome::Conflict(Conflict { keys, current: in_file }));
+            prop_assert_eq!(change, Err(Box::new(Conflict { keys, current: in_file })));
         }
     }
 }
@@ -1339,9 +1336,8 @@ proptest! {
                 ..OwnerSettingsPatch::default()
             };
 
-            if let TextChangeOutcome::Changed { text: new_text, .. } = patch_owner_text(&text,&p).unwrap() {
-                text = new_text;
-            }
+            let change = patch_owner_text(&text, &p).unwrap().unwrap();
+            text = change.new_text.unwrap_or(text);
 
             // The read of the new text refuses a name twice, so the list
             // holds each name once.
@@ -1363,13 +1359,17 @@ proptest! {
 // The file on the disk
 
 /// What a change of an owner's file on the disk returns.
-type PatchResult = Result<ChangeOutcome<OwnerSettings, Vec<OwnerSettingsKey>>, SettingsFileError>;
+type PatchResult = Result<Result<ChangeOutcome<OwnerSettings>, Box<Conflict>>, SettingsFileError>;
 
 /// Applies the patch `p` to the owner's settings file at `file`.
 fn patch_owner_file(file: &Path, p: &OwnerSettingsPatch) -> PatchResult {
-    change_settings_file(file, parse_owner_settings_yaml, |f, in_file| {
+    let prepared = prepare_settings_change(file, parse_owner_settings_yaml, |f, in_file| {
         apply_owner_settings_patch(f, p, in_file)
-    })
+    })?;
+    match prepared {
+        Ok(change) => change.write().map(Ok),
+        Err(conflict) => Ok(Err(conflict)),
+    }
 }
 
 fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> OwnerSettingsPatch {
@@ -1455,7 +1455,7 @@ models: # per agent
 fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_value_where_none_is() {
     // The type of `written` is written out, so that the closure of each later
     // row becomes a `fn` of the same type and the rows are one array.
-    let written: fn(&PatchResult) -> bool = |r| matches!(r, Ok(ChangeOutcome::Written(_)));
+    let written: fn(&PatchResult) -> bool = |r| matches!(r, Ok(Ok(ChangeOutcome::Written(_))));
     let opus = ("opus".to_owned(), Some("max"));
     let sonnet = ("sonnet".to_owned(), Some("high"));
     let first_role = || change_of_role(("claude-code", "judge"), None, Some(&opus));
@@ -1468,7 +1468,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
     // file as it was, or missing.
     let nothing_set = |name, text: Option<&'static str>| {
         let no_value: fn(&PatchResult) -> bool =
-            |r| matches!(r, Ok(ChangeOutcome::Unchanged(s)) if *s == OwnerSettings::default());
+            |r| matches!(r, Ok(Ok(ChangeOutcome::Unchanged(s))) if *s == OwnerSettings::default());
         let after = text.map(str::to_owned);
         (name, text, change_of_bind(None, None), no_value, after)
     };
@@ -1592,7 +1592,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             "a key that conflicts",
             Some(by_hand),
             to_port_9000(),
-            |r| matches!(r, Ok(ChangeOutcome::Conflict(c)) if c.keys == [OwnerSettingsKey::Bind]),
+            |r| matches!(r, Ok(Err(c)) if c.keys == [OwnerSettingsKey::Bind]),
             Some(by_hand.to_owned()),
         ),
         // A change that sets nothing finds no value in a file that names
@@ -1637,10 +1637,10 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             // them too where the change set nothing. A failed change returns
             // no settings, and the row of a conflict checks its keys alone,
             // so neither is compared with a read.
-            if let Ok(ChangeOutcome::Written(s) | ChangeOutcome::Unchanged(s)) = &got {
+            if let Ok(Ok(ChangeOutcome::Written(s) | ChangeOutcome::Unchanged(s))) = &got {
                 let read = read_settings_file(&file, parse_owner_settings);
                 assert_eq!(read.as_ref().ok(), Some(s), "{name} at {path}: {read:?}");
-                if matches!(got, Ok(ChangeOutcome::Unchanged(_))) {
+                if matches!(got, Ok(Ok(ChangeOutcome::Unchanged(_)))) {
                     assert_eq!(first.as_ref().ok(), Some(s), "{name} at {path}: {first:?}");
                 }
             }
@@ -1667,7 +1667,8 @@ fn two_writers_of_different_keys_lose_no_change() {
                     bind: Some(CompareAndSet { expected, new }),
                     ..OwnerSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = patch_owner_file(&file, &p).unwrap() else {
+                let Ok(ChangeOutcome::Written(settings)) = patch_owner_file(&file, &p).unwrap()
+                else {
                     panic!("port {port}:the change was not written");
                 };
                 expected = settings.bind;
@@ -1681,7 +1682,8 @@ fn two_writers_of_different_keys_lose_no_change() {
                     hosts: Some(HostsChange { expected, edits }),
                     ..OwnerSettingsPatch::default()
                 };
-                let ChangeOutcome::Written(settings) = patch_owner_file(&file, &p).unwrap() else {
+                let Ok(ChangeOutcome::Written(settings)) = patch_owner_file(&file, &p).unwrap()
+                else {
                     panic!("host {h}: the change was not written");
                 };
                 expected = settings.hosts;
@@ -1745,7 +1747,10 @@ fn the_read_and_the_change_refuse_a_link_that_points_at_nothing_and_go_through_o
         // The change writes that file and leaves the link in its place.
         let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
         let got = patch_owner_file(&file, &change).unwrap();
-        assert!(matches!(got, ChangeOutcome::Written(_)), "{name}: {got:?}");
+        assert!(
+            matches!(got, Ok(ChangeOutcome::Written(_))),
+            "{name}: {got:?}"
+        );
         assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
         let after = "server:\n  bind: 0.0.0.0:9000 # loopback\n";
         assert_eq!(fs::read_to_string(&behind).unwrap(), after, "{name}");
