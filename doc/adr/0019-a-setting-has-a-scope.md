@@ -146,7 +146,7 @@ which only the seed read, or it was asked again and kept nowhere:
   this place. The session that wrote it down chose it, because a rule of the
   repository also binds the others who work there.
 - The table of the settings, with the type, the scopes, where each is
-  asked and who reads it, is in the stages document
+  settled and who reads it, is in the stages document
   ([stages.md](../stages.md), "Settings").
 
 ## Rejected alternatives
