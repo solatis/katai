@@ -1086,8 +1086,8 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
             if let Some(name) = renamed.as_ref().and_then(YamlNode::as_scalar) {
                 // The name gets quotes where YAML would read it as something
                 // else, as `[::1]`, which is a list. In a list on one line it
-                // always gets them, because the crate does not see that a comma
-                // or a brace ends a name there.
+                // always gets them, because a comma or a brace ends a name there,
+                // and `to_yaml_string` does not know where its text will stand.
                 let text = if s.is_flow_style() {
                     ScalarValue::double_quoted(to.as_str())
                 } else {
