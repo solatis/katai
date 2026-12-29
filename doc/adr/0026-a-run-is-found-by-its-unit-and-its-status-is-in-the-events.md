@@ -55,7 +55,43 @@ builds where everything stands from them
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   A session never runs one by its own judgement,
   and the command says so in its help. Each is an event, which names the
-  session where one ran it.
+  session where one ran it. A session may correct a status in a unit that
+  another session holds, and the correction moves no holder, because the owner
+  runs the command in a terminal too, where no session is.
+- **What a correction does to the unit depends on where the unit stands:**
+  - A correction that completes the work of a unit in flight finishes the unit
+    and ends its unfinished runs (owner, 2026-12-29, who picked "Finish the
+    unit"). It does so also while the merge has not reported yet.
+  - A correction in a finished unit is refused, and the refusal names the
+    option `--reopen` (owner, 2026-12-29, who picked "Refuse the correction"
+    and added "Give a hint on how to reopen the unit."). With `--reopen` the
+    same command corrects the status and puts the unit back in flight (owner,
+    2026-12-29, who picked "An option on the correction"). Any other status in
+    a finished unit leaves open work, so a reopened unit always has something
+    to do.
+  - A correction in an archived unit changes the status and leaves the unit
+    archived, also where its work is then done. The owner gave the unit up, and
+    only a post or a `start` takes it back.
+- **A command that names the status that already holds corrects nothing.** It
+  writes no correction, finishes nothing and reopens nothing, and it is not
+  refused in a finished unit. So a command whose answer was lost can be run
+  again as it was. Between the steps `complete` and `report` of the merge the
+  work is done and the unit in flight, and such a command does not end the run
+  of the merge.
+- **`--reopen` is not refused where there is nothing to reopen**, as in a unit
+  in flight, for the same reason.
+- **The corrected status and what it does to the unit are one event**
+  ([0005](0005-the-state-is-one-event-log-per-unit.md)). No crash can then
+  leave a finished unit with open work, or a unit in flight whose correction
+  completed its work. The ends of the runs are events of their own.
+- **A correction leaves no unfinished run in a finished unit.** Where a crash
+  cut off the end of a run after an earlier finish, the command ends that run
+  before it reopens the unit, because the reopened unit would otherwise stand
+  at the step of the old run. The command that names the status that already
+  holds ends such a run too.
+- **A unit whose brief has no status takes no correction.** No stage gave it a
+  status that could be wrong. A mistyped number could otherwise give the unit
+  of `setup` typed alone a brief, and nothing would archive that unit any more.
 - **The event of a step also carries what the step changed about the unit.**
   It carries the whole list of the unit's work items, in landing order, where
   it changed anything about them, and no list where it changed nothing
@@ -104,7 +140,9 @@ builds where everything stands from them
   waits for no stage. This holds for every stage, and the program names none
   for it. The finish is written before the end of the runs. A crash between the
   two leaves the run unfinished. The last call run again then finds the run and ends
-  it, unless that call was a `start`, which a finished unit refuses.
+  it, unless that call was a `start`, which a finished unit refuses. A correction
+  of a status that completes the work finishes the unit too, as the part on the
+  status says.
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs. For the same reason, a step
   of `setup` that offers only the command back to that stage finishes no unit.
@@ -147,7 +185,9 @@ builds where everything stands from them
   left to do in it, and new work gets a unit of its own. A unit is finished
   once its log says so, and not where its statuses alone do
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)). So a
-  merge that stopped before its last step is still picked up.
+  merge that stopped before its last step is still picked up. The refusal does
+  not name `--reopen`. A session reads it without the owner's word, and could
+  then reopen units by its own judgement.
 - **A seed's `start` that names an archived seed unit without a brief begins
   a new seed run there** and takes the unit back from the archived units.
 - **A `setup` that the `start` of another stage led to runs in that stage's
@@ -256,6 +296,22 @@ builds where everything stands from them
   refuse to run in a session. Rejected by the session that wrote this rule: the
   owner works through a session, often from another device, and the unit would
   wait until they reach a terminal.
+- **A command that only reopens a finished unit.** Rejected by the owner, who
+  picked the option on the correction (2026-12-29). After such a command a unit
+  could stay in flight with nothing to do.
+- **A unit that stays in flight after a correction completed its work.**
+  Rejected by the owner, who picked "Finish the unit" (2026-12-29). Nothing
+  could take such a unit out of the units in flight before a command can
+  archive one.
+- **A refusal of `--reopen` where the unit is not finished.** Rejected by the
+  session: the repeat of a command that worked would fail.
+- **A second event for the finish or the reopening of a correction.** Rejected
+  by the session: a crash between the two events would leave a state that only
+  the same command repairs, and the program could not tell that repeat from a
+  command that corrects nothing.
+- **A command that takes a status away**, such as a word `none`. Rejected by
+  the session: no case is known that needs it, and a unit whose brief lost its
+  status would be archived when its session starts another run.
 - **The other lines of the first katai's header, such as the merge style and
   the reviewer.** Rejected by the session: they are settings of the
   repository, and a copy in each plan goes stale when the setting changes.
@@ -307,6 +363,14 @@ builds where everything stands from them
 - katai cannot tell whether the owner asked for a status that a session sets.
   A session that takes a remark for such an order writes a wrong status, and
   the event shows which session did it.
+- A mistyped correction can finish a unit. The same command with the right
+  status and `--reopen` takes that back, and the runs that ended stay ended.
+- A reopened unit has no unfinished run, so work in it goes on with the `start`
+  of a stage.
+- A work item or the lessons that got a status by mistake can only get another
+  one.
+- A correction does not stop a subagent that an earlier session left behind,
+  because it checks no holder.
 - A run no longer belongs to a checkout's path alone. Two sessions that call
   steps of one unit write one run, and each event names the session that
   called. The program cannot tell a late command of an earlier visit of a

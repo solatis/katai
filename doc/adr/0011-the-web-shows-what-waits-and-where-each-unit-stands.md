@@ -77,9 +77,14 @@ The web has these in its first version:
   it is merged and the lessons of its retrospective are recorded, while an
   archived unit was given up. The last step of the stage merge finishes it,
   by an event of its own (owner, 2026-12-26, who picked "The merge writes an
-  event of its own"). A finished unit leaves the units in flight. The
-  session that holds the unit stays its holder, as with an archived unit, so
-  a reply that is on its way still reaches it.
+  event of its own"). A correction of a status that completes the work finishes
+  it too (owner, 2026-12-29, who picked "Finish the unit"). A finished unit
+  leaves the units in flight. The session that holds the unit stays its holder,
+  as with an archived unit, so a reply that is on its way still reaches it. A
+  finished unit is reopened by the correction of a status with the option
+  `--reopen`, and by nothing else (owner, 2026-12-29, who picked "An option on
+  the correction")
+  ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - **The conversation of a unit.** The unit's messages and the owner's replies
   in order: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
@@ -177,7 +182,9 @@ page can add finished HTML for each new event.
   the archive would mix what was given up with what was completed.
 - A unit that counts as finished once its statuses say so, without an event.
   Rejected by the owner, who picked the event (2026-12-26): the last status
-  would finish the unit before the merge reports to the owner.
+  would finish the unit before the merge reports to the owner. This holds for
+  the statuses that the steps write. A correction on the owner's word is the
+  exception, and it finishes the unit by its own event (owner, 2026-12-29).
 
 ## Consequences
 
@@ -203,8 +210,6 @@ page can add finished HTML for each new event.
   the time of that read.
 - In which list a page shows a finished unit is decided by the work item that
   builds the lists.
-- A status that the owner sets back later leaves the unit finished. The work
-  item that builds `set-status` settles what happens then.
 - Whether a finished unit may be archived is decided with the button that
   archives a unit. Taking such a unit back would put it in flight, and its
   state would no longer say that it was finished.
