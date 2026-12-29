@@ -120,15 +120,18 @@ log's read model (owner, 2026-12-16: "Yes, this design").
   nothing of a stage, so the calls of the stages use the event store, and the
   event store does not use them (owner, 2026-12-27). A report on a work item
   takes a turn too, so that no `start` of another session comes between its
-  check of the holder and its write.
+  check of the holder and its write. So does a correction of a status, so that
+  no other command writes between its check, its writes and the comparison by
+  which it finds what it changed.
 - **Each call of a stage runs in a task of its own**, and not in the task of the
   turn queue or in the request. A panic of a call then ends that call alone, and
   the next one gets its turn. The server catches the panic of that task and
   answers the request with its sentence
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   A call whose request is gone still writes all of its events, unless the
-  server stops. A report on a work item runs in a task of its own for the same
-  reason: its turn has to last until its write has returned.
+  server stops. A report on a work item and a correction of a status each run in
+  a task of their own for the same reason: the turn has to last until the last
+  write has returned.
 - **No task loads a log while the server runs.** An append reaches a unit
   that the server's start loaded or that the unit starter made, and is
   refused for any other.

@@ -13,8 +13,7 @@ use crate::event_store::messages::{AppendError, FindWorkUnitError, Stopped, awai
 use crate::files::MainCheckoutPath;
 use crate::log::EventOrigin;
 use crate::read_model::WorkUnit;
-use crate::slug::Slug;
-use crate::stage_calls::find_work_unit_by_number;
+use crate::stage_calls::{UnknownWorkItem, check_work_item_exists, find_work_unit_by_number};
 
 /// Why a report on a work item was not recorded, or why the question whether a
 /// session holds a unit got no yes. The text of each case is one line. Nothing
@@ -28,11 +27,7 @@ pub enum WorkItemActivityError {
         session: AgentSessionKey,
         holder: Option<AgentSessionKey>,
     },
-    /// The unit has no work item `work_item`.
-    UnknownWorkItem {
-        work_unit_number: u32,
-        work_item: Slug,
-    },
+    UnknownWorkItem(UnknownWorkItem),
     FindWorkUnit(FindWorkUnitError),
     /// The append of the event failed. The event may be in the log all the same,
     /// as where the server could not read the log after the write.
@@ -60,10 +55,7 @@ impl fmt::Display for WorkItemActivityError {
                     session.session, session.name
                 )
             }
-            Self::UnknownWorkItem {
-                work_unit_number,
-                work_item,
-            } => write!(f, "unit {work_unit_number} has no work item `{work_item}`"),
+            Self::UnknownWorkItem(e) => write!(f, "{e}"),
             Self::FindWorkUnit(e) => write!(f, "{e}"),
             Self::Append(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "{Stopped}"),
@@ -85,25 +77,6 @@ fn check_holder(
             work_unit_number: number,
             session: session.clone(),
             holder: unit.holder().cloned(),
-        })
-    }
-}
-
-/// Fails with `UnknownWorkItem` where `unit`, which is the unit `number`, has no
-/// work item `work_item`.
-fn check_work_item_exists(
-    unit: &WorkUnit,
-    number: u32,
-    work_item: &Slug,
-) -> Result<(), WorkItemActivityError> {
-    // `katai status` prints only the work items that the unit has, so nobody
-    // would see an event with a mistyped name.
-    if unit.work_items.iter().any(|w| w.slug == *work_item) {
-        Ok(())
-    } else {
-        Err(WorkItemActivityError::UnknownWorkItem {
-            work_unit_number: number,
-            work_item: work_item.clone(),
         })
     }
 }
@@ -149,7 +122,8 @@ pub async fn record_work_item_activity(
                 .await
                 .map_err(WorkItemActivityError::FindWorkUnit)?;
             check_holder(&unit, number, &session)?;
-            check_work_item_exists(&unit, number, &e.work_item)?;
+            check_work_item_exists(&unit, number, &e.work_item)
+                .map_err(WorkItemActivityError::UnknownWorkItem)?;
             // The event names no files. The versions of the artifacts are in the
             // events of the steps.
             store

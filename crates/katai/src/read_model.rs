@@ -370,8 +370,9 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
 
 /// Applies the correction `c` to `u`, with `at`, the time of its event. Changes
 /// nothing where `u` has no work item that `c` names, because the command that
-/// writes the event checks that.
-fn apply_correction(u: &mut WorkUnit, c: &StatusCorrection, at: Timestamp) {
+/// writes the event checks that. That command also calls this function, on a copy
+/// of the unit, to work out what the correction leads to.
+pub(crate) fn apply_correction(u: &mut WorkUnit, c: &StatusCorrection, at: Timestamp) {
     match c {
         StatusCorrection::Brief(s) => add_status(&mut u.brief_statuses, *s, at),
         StatusCorrection::Lessons(s) => add_status(&mut u.lessons_statuses, *s, at),

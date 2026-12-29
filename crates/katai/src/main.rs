@@ -38,6 +38,7 @@ mod slug;
 mod stage_calls;
 mod stage_registry;
 mod stage_settings;
+mod status_correction;
 mod step_command;
 #[cfg_attr(
     not(test),
@@ -52,6 +53,7 @@ mod typed_key;
 mod url_host;
 mod word_enum;
 mod work_item_activity;
+mod work_unit_change;
 mod workflow;
 
 use std::collections::BTreeMap;

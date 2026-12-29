@@ -30,7 +30,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::adapter::Capability;
-use crate::event::{AgentSession, WorkItemActivityRecorded};
+use crate::event::{AgentSession, StatusCorrection, WorkItemActivityRecorded};
 use crate::event_store::messages::{
     AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, catch_task_panic,
     join_all_tasks, run_blocking,
@@ -60,10 +60,12 @@ use crate::stage_registry::{StageLookupError, find_stage};
 use crate::stage_settings::{
     LayeredSettings, ScopedSettingAssignment, SettingAssignmentError, parse_setting_assignments,
 };
+use crate::status_correction::{StatusCorrectionError, correct_status};
 use crate::url_host::{UrlHost, parse_url_host};
 use crate::work_item_activity::{
     WorkItemActivityError, check_session_holds_work_unit, record_work_item_activity,
 };
+use crate::work_unit_change::WorkUnitChanges;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -134,6 +136,10 @@ pub(crate) const WORK_UNIT_LIST_ROUTE: &str = "/agent/work-unit/list";
 /// The route that gives the branches of a unit, below the prefix of its version.
 pub(crate) const WORK_UNIT_BRANCHES_ROUTE: &str = "/agent/work-unit/branches";
 
+/// The route that corrects a status of a unit or of one of its work items, below
+/// the prefix of its version.
+pub(crate) const STATUS_CORRECTION_ROUTE: &str = "/agent/work-unit/status-correction";
+
 /// The route of a report on a work item, below the prefix of its version.
 pub(crate) const WORK_ITEM_ACTIVITY_ROUTE: &str = "/agent/work-item/activity";
 
@@ -201,6 +207,8 @@ enum ApiError {
     /// A report on a work item was not recorded, or the question whether the
     /// calling session holds a unit did not get a yes.
     WorkItemActivity(WorkItemActivityError),
+    /// A status was not corrected.
+    StatusCorrection(StatusCorrectionError),
     /// The settings file could not be read or changed.
     SettingsFileChangeFailed(SettingsFileError),
     /// The event store did not answer, as where one of its tasks panicked. The
@@ -238,9 +246,31 @@ impl fmt::Display for ApiError {
             Self::WorkUnit(e) => write!(f, "{e}"),
             Self::Plan(e) => write!(f, "{e}"),
             Self::WorkItemActivity(e) => write!(f, "{e}"),
+            Self::StatusCorrection(e) => write!(f, "{e}"),
             Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "{Stopped}"),
         }
+    }
+}
+
+/// Returns the status code of an answer that `e` ends.
+fn map_find_work_unit_error(e: &FindWorkUnitError) -> StatusCode {
+    match e {
+        FindWorkUnitError::UnknownWorkUnit { .. } => StatusCode::BAD_REQUEST,
+        FindWorkUnitError::Stopped => StatusCode::SERVICE_UNAVAILABLE,
+        FindWorkUnitError::WorkUnitDamaged { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+/// Returns the status code of an answer that `e` ends.
+fn map_append_error(e: &AppendError) -> StatusCode {
+    match e {
+        AppendError::Stopped => StatusCode::SERVICE_UNAVAILABLE,
+        AppendError::Write(_)
+        | AppendError::Read(_)
+        | AppendError::WorkUnitDamaged { .. }
+        | AppendError::UnknownWorkUnit { .. }
+        | AppendError::Claim(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 
@@ -252,49 +282,41 @@ impl IntoResponse for ApiError {
             | Self::Stage(_)
             | Self::FolderNotFound(_)
             | Self::InvalidSettingAssignment(_)
-            | Self::WorkUnit(FindWorkUnitError::UnknownWorkUnit { .. })
-            | Self::StageCall(
-                StageCallError::Refused { .. }
-                | StageCallError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
-            )
-            | Self::WorkItemActivity(
-                WorkItemActivityError::UnknownWorkItem { .. }
-                | WorkItemActivityError::FindWorkUnit(FindWorkUnitError::UnknownWorkUnit { .. }),
-            ) => StatusCode::BAD_REQUEST,
-            // The request is right, and the unit is with another session or with
-            // none.
-            Self::WorkItemActivity(WorkItemActivityError::NotTheHolder { .. }) => {
-                StatusCode::CONFLICT
+            | Self::StageCall(StageCallError::Refused { .. })
+            | Self::WorkItemActivity(WorkItemActivityError::UnknownWorkItem(_))
+            | Self::StatusCorrection(StatusCorrectionError::UnknownWorkItem(_)) => {
+                StatusCode::BAD_REQUEST
             }
+            // The request is right, and the state of the unit refuses it.
+            Self::WorkItemActivity(WorkItemActivityError::NotTheHolder { .. })
+            | Self::StatusCorrection(
+                StatusCorrectionError::NoBrief { .. }
+                | StatusCorrectionError::WorkUnitFinished { .. },
+            ) => StatusCode::CONFLICT,
             // Nothing is wrong with the request. The server is stopping and serves
             // no request any more.
             Self::Stopped
-            | Self::WorkUnit(FindWorkUnitError::Stopped)
-            | Self::StageCall(
-                StageCallError::Stopped
-                | StageCallError::Append(AppendError::Stopped)
-                | StageCallError::FindWorkUnit(FindWorkUnitError::Stopped),
-            )
-            | Self::WorkItemActivity(
-                WorkItemActivityError::Stopped
-                | WorkItemActivityError::Append(AppendError::Stopped)
-                | WorkItemActivityError::FindWorkUnit(FindWorkUnitError::Stopped),
-            ) => StatusCode::SERVICE_UNAVAILABLE,
+            | Self::StageCall(StageCallError::Stopped)
+            | Self::WorkItemActivity(WorkItemActivityError::Stopped)
+            | Self::StatusCorrection(StatusCorrectionError::Stopped) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             // Nothing is wrong with the request. A file on the disk has a mistake,
             // or cannot be read or written.
             Self::SettingsFileChangeFailed(_)
-            | Self::WorkUnit(FindWorkUnitError::WorkUnitDamaged { .. })
             | Self::Plan(_)
-            | Self::StageCall(
-                StageCallError::UnreadableRun { .. }
-                | StageCallError::Artifact(_)
-                | StageCallError::Append(_)
-                | StageCallError::FindWorkUnit(FindWorkUnitError::WorkUnitDamaged { .. }),
-            )
-            | Self::WorkItemActivity(
-                WorkItemActivityError::Append(_)
-                | WorkItemActivityError::FindWorkUnit(FindWorkUnitError::WorkUnitDamaged { .. }),
-            ) => StatusCode::INTERNAL_SERVER_ERROR,
+            | Self::StageCall(StageCallError::UnreadableRun { .. } | StageCallError::Artifact(_)) => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+            Self::WorkUnit(e)
+            | Self::StageCall(StageCallError::FindWorkUnit(e))
+            | Self::WorkItemActivity(WorkItemActivityError::FindWorkUnit(e))
+            | Self::StatusCorrection(StatusCorrectionError::FindWorkUnit(e)) => {
+                map_find_work_unit_error(e)
+            }
+            Self::StageCall(StageCallError::Append(e))
+            | Self::WorkItemActivity(WorkItemActivityError::Append(e))
+            | Self::StatusCorrection(StatusCorrectionError::Append(e)) => map_append_error(e),
         };
         let text = self.to_string();
         let body = match self {
@@ -727,6 +749,67 @@ async fn work_unit_branches(
     }))
 }
 
+/// Returns the origin of an event that a command causes at `at` for `session`, or
+/// for no session where the owner ran it in a terminal. `f` is the folder that the
+/// command ran in, which is resolved. Fails with `FolderNotFound`.
+async fn build_command_origin(
+    session: Option<AgentSession>,
+    f: PathBuf,
+    at: Timestamp,
+) -> Result<EventOrigin, ApiError> {
+    let working_folder = run_blocking(move || resolve_folder(&f))
+        .await
+        .map_err(ApiError::FolderNotFound)?;
+    Ok(EventOrigin {
+        at,
+        agent: session,
+        working_folder: Some(working_folder),
+        // A cause names what an event answers, and a command answers nothing.
+        cause: None,
+    })
+}
+
+/// A correction of a status, as a command asks for it.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StatusCorrectionRequest {
+    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) work_unit_number: u32,
+    pub(crate) working_folder: PathBuf,
+    pub(crate) correction: StatusCorrection,
+    /// Whether the correction reopens a finished unit.
+    pub(crate) reopens: bool,
+}
+
+/// Corrects a status for the owner or for the calling session, and answers with
+/// what changed. A request without a session is accepted, because the owner runs
+/// the command in a terminal. Fails with `InvalidAgentHeader`, `FolderNotFound` or
+/// `StatusCorrection`.
+async fn correct_work_unit_status(
+    State(store): State<Arc<EventStore>>,
+    h: HeaderMap,
+    Json(r): Json<StatusCorrectionRequest>,
+) -> Result<Json<WorkUnitChanges>, ApiError> {
+    let session = parse_calling_session(&h)?;
+    // The server takes the time, so that the times of all events of a log come
+    // from one clock.
+    let origin = build_command_origin(session, r.working_folder, Timestamp::now()).await?;
+    // The main checkout is taken as text. A path that names no recorded
+    // repository names no unit either, and the request is then refused before it
+    // writes.
+    correct_status(
+        &store,
+        r.main_checkout,
+        r.work_unit_number,
+        r.correction,
+        r.reopens,
+        origin,
+    )
+    .await
+    .map(Json)
+    .map_err(ApiError::StatusCorrection)
+}
+
 /// What happened to a work item, as a command reports it.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -745,19 +828,10 @@ async fn report_work_item_activity(
     Json(r): Json<WorkItemActivityRequest>,
 ) -> Result<Json<()>, ApiError> {
     let session = parse_calling_session(&h)?.ok_or(ApiError::NoCallingSession)?;
-    let working_folder = run_blocking(move || resolve_folder(&r.working_folder))
-        .await
-        .map_err(ApiError::FolderNotFound)?;
     let key = session.key();
-    let origin = EventOrigin {
-        // The server takes the time, so that the times of all events of a log
-        // come from one clock.
-        at: Timestamp::now(),
-        agent: Some(session),
-        working_folder: Some(working_folder),
-        // A cause names what an event answers, and a report answers nothing.
-        cause: None,
-    };
+    // The server takes the time, so that the times of all events of a log come
+    // from one clock.
+    let origin = build_command_origin(Some(session), r.working_folder, Timestamp::now()).await?;
     // The main checkout is taken as text. A path that names no recorded
     // repository names no unit either, and the request is then refused before it
     // writes.
@@ -801,6 +875,7 @@ fn v1_routes() -> Router<Arc<EventStore>> {
         .route(STEP_ROUTE, post(step))
         .route(WORK_UNIT_LIST_ROUTE, get(list_work_units))
         .route(WORK_UNIT_BRANCHES_ROUTE, get(work_unit_branches))
+        .route(STATUS_CORRECTION_ROUTE, post(correct_work_unit_status))
         .route(WORK_ITEM_ACTIVITY_ROUTE, post(report_work_item_activity))
         .route(WORK_UNIT_HOLDER_CHECK_ROUTE, get(check_work_unit_holder))
 }

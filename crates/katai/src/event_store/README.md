@@ -23,15 +23,16 @@
   refuse the second. For example, two starts of a stage both find no run, and
   both begin one. So a command that writes what it checked runs its checks and
   its writes in `EventStore::spawn_in_turn`, as `call_stage` in
-  `src/stage_calls.rs` and `record_work_item_activity` in
-  `src/work_item_activity.rs` do. That function starts the work
+  `src/stage_calls.rs`, `record_work_item_activity` in
+  `src/work_item_activity.rs` and `correct_status` in
+  `src/status_correction.rs` do. That function starts the work
   once the turn comes, and the next turn comes only when the work has ended. This
   holds also where the command no longer waits for the answer. A
   command needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
-`turn_queue.rs`, `src/stage_calls.rs` and `src/work_item_activity.rs` describe
-what each does under this rule, so a change of the rule changes them too.
+`turn_queue.rs`, `src/stage_calls.rs`, `src/work_item_activity.rs` and
+`src/status_correction.rs` describe what each does under this rule, so a change of the rule changes them too.
 
 ## After a fold, report the read model first and then publish the offset
 

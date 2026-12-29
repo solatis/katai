@@ -1,0 +1,512 @@
+//! The tests of the correction of a status. Each runs on a real event store in a
+//! temporary data folder.
+
+use super::*;
+use crate::event::tests::{
+    checkout_path_of, drawn_brief_status, drawn_lessons_status, drawn_work_item_status,
+};
+use crate::event::{
+    BriefStatus, LessonsStatus, RunEnded, StepInvoked, WorkItem, WorkItemStatus, WorkItems,
+    WorkUnitArchived, WorkUnitFinished,
+};
+use crate::event_store::messages::join_all_tasks;
+use crate::event_store::tests::started;
+use crate::files::work_unit_log_path;
+use crate::log::tests::origin_at_a_fixed_time;
+use crate::read_model::tests::CASES_ON_DISK;
+use crate::read_model::{TimedStatus, latest_status};
+use crate::slug::Slug;
+use crate::stage_calls::call_stage;
+use crate::stage_calls::tests::{
+    WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below, key_of,
+};
+use crate::steps::test_stage::TestStage;
+use crate::work_unit_change::WorkUnitChange;
+use jiff::SignedDuration;
+use proptest::prelude::*;
+use std::collections::BTreeMap;
+use std::fs;
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+fn slug_of(text: &str) -> Slug {
+    Slug::try_from(text.to_owned()).unwrap()
+}
+
+/// What a correction can read or change of a unit. The drawn test starts a unit
+/// from one, and then keeps one up to date by a table of its own.
+#[derive(Clone, Debug, PartialEq)]
+struct UnitState {
+    lifecycle_state: WorkUnitLifecycleState,
+    brief: Option<BriefStatus>,
+    lessons: Option<LessonsStatus>,
+    /// The latest status of each work item, by its slug.
+    work_items: BTreeMap<Slug, Option<WorkItemStatus>>,
+    /// Whether the unit's one run, of the test stage, has not ended.
+    has_unfinished_run: bool,
+}
+
+impl UnitState {
+    /// Returns the state of a unit in flight whose work is done and whose run has
+    /// not ended, as between the last two steps of the merge.
+    fn with_work_done() -> Self {
+        Self {
+            lifecycle_state: WorkUnitLifecycleState::InFlight,
+            brief: Some(BriefStatus::Planned),
+            lessons: Some(LessonsStatus::Recorded),
+            work_items: BTreeMap::from([(slug_of("a"), Some(WorkItemStatus::Merged))]),
+            has_unfinished_run: true,
+        }
+    }
+
+    /// Returns what the read model `u` holds of such a state.
+    fn of(u: &WorkUnit) -> Self {
+        Self {
+            lifecycle_state: u.lifecycle_state,
+            brief: latest_status(&u.brief_statuses),
+            lessons: latest_status(&u.lessons_statuses),
+            work_items: u
+                .work_items
+                .iter()
+                .map(|w| (w.slug.clone(), latest_status(&w.statuses)))
+                .collect(),
+            has_unfinished_run: u.unfinished_runs().next().is_some(),
+        }
+    }
+
+    /// Says whether the work is done, by the statuses that finished work has.
+    fn is_done(&self) -> bool {
+        self.brief == Some(BriefStatus::Planned)
+            && self.lessons == Some(LessonsStatus::Recorded)
+            && self
+                .work_items
+                .values()
+                .all(|s| *s == Some(WorkItemStatus::Merged))
+    }
+}
+
+/// Makes unit 1 of `feed` with the state `s`, which has a work item.
+async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
+    let u = key_of("feed", 1);
+    let start = a_start("feed", "s1", None, WORK_ITEM_A_OPTIONS);
+    call_stage::<TestStage>(store, start).await.unwrap();
+    let work_items = s
+        .work_items
+        .iter()
+        .map(|(slug, status)| WorkItem {
+            slug: slug.clone(),
+            ticket: None,
+            status: *status,
+        })
+        .collect::<Vec<_>>();
+    append_changed_step(store, &u, |i| StepInvoked {
+        work_items: Some(WorkItems::try_from(work_items).unwrap()),
+        brief_status: s.brief,
+        lessons_status: s.lessons,
+        ..i
+    })
+    .await;
+    let o = origin_at_a_fixed_time();
+    if !s.has_unfinished_run {
+        let unit = store.find_work_unit(&u).await.unwrap();
+        let ended = RunEnded {
+            run: unit.runs[0].id,
+            stage: unit.runs[0].stage.clone(),
+        };
+        store
+            .append_to_work_unit_log(&u, ended, o.clone(), Vec::new())
+            .await
+            .unwrap();
+    }
+    match s.lifecycle_state {
+        WorkUnitLifecycleState::InFlight => {}
+        WorkUnitLifecycleState::Archived => {
+            store
+                .append_to_work_unit_log(&u, WorkUnitArchived {}, o, Vec::new())
+                .await
+                .unwrap();
+        }
+        WorkUnitLifecycleState::Finished => {
+            store
+                .append_to_work_unit_log(&u, WorkUnitFinished {}, o, Vec::new())
+                .await
+                .unwrap();
+        }
+    }
+    let unit = store.find_work_unit(&u).await.unwrap();
+    assert_eq!(UnitState::of(&unit), *s, "the unit is made as asked");
+}
+
+fn drawn_unit_state() -> impl Strategy<Value = UnitState> {
+    let lifecycle_state = || {
+        prop::sample::select(vec![
+            WorkUnitLifecycleState::InFlight,
+            WorkUnitLifecycleState::Archived,
+            WorkUnitLifecycleState::Finished,
+        ])
+    };
+    let any_state = (
+        lifecycle_state(),
+        prop::option::of(drawn_brief_status()),
+        prop::option::of(drawn_lessons_status()),
+        prop::option::of(drawn_work_item_status()),
+        prop::option::of(prop::option::of(drawn_work_item_status())),
+        any::<bool>(),
+    )
+        .prop_map(
+            |(lifecycle_state, brief, lessons, a, b, has_unfinished_run)| {
+                let b = b.map(|status| (slug_of("b"), status));
+                UnitState {
+                    lifecycle_state,
+                    brief,
+                    lessons,
+                    work_items: std::iter::once((slug_of("a"), a)).chain(b).collect(),
+                    has_unfinished_run,
+                }
+            },
+        );
+    // The work is done, or lacks the last status of its work item. One correction
+    // then completes or reopens it, which the state above seldom leads to.
+    let near_the_end = (lifecycle_state(), any::<bool>(), any::<bool>()).prop_map(
+        |(lifecycle_state, is_merged, has_unfinished_run)| {
+            let status = if is_merged {
+                WorkItemStatus::Merged
+            } else {
+                WorkItemStatus::Reviewed
+            };
+            UnitState {
+                lifecycle_state,
+                work_items: BTreeMap::from([(slug_of("a"), Some(status))]),
+                has_unfinished_run,
+                ..UnitState::with_work_done()
+            }
+        },
+    );
+    prop_oneof![
+        2 => any_state,
+        2 => near_the_end,
+        1 => Just(UnitState::with_work_done()),
+    ]
+}
+
+/// A correction as the drawn test makes it in unit 1.
+#[derive(Clone, Debug)]
+struct DrawnCorrection {
+    correction: StatusCorrection,
+    reopens: bool,
+    /// Whether it names the repository `site`, which has no unit.
+    is_elsewhere: bool,
+    /// Whether the test makes it twice in a row.
+    is_repeated: bool,
+}
+
+fn drawn_correction() -> impl Strategy<Value = DrawnCorrection> {
+    let slug = prop_oneof![
+        5 => Just("a"),
+        2 => Just("b"),
+        1 => Just("unknown"),
+    ];
+    // Half of the statuses are those of finished work.
+    let work_item = (
+        slug,
+        prop_oneof![drawn_work_item_status(), Just(WorkItemStatus::Merged)],
+    )
+        .prop_map(|(slug, status)| StatusCorrection::WorkItem {
+            work_item: slug_of(slug),
+            status,
+        });
+    let correction = prop_oneof![
+        1 => drawn_brief_status().prop_map(StatusCorrection::Brief),
+        1 => drawn_lessons_status().prop_map(StatusCorrection::Lessons),
+        2 => work_item,
+    ];
+    (
+        correction,
+        any::<bool>(),
+        prop::bool::weighted(0.1),
+        any::<bool>(),
+    )
+        .prop_map(
+            |(correction, reopens, is_elsewhere, is_repeated)| DrawnCorrection {
+                correction,
+                reopens,
+                is_elsewhere,
+                is_repeated,
+            },
+        )
+}
+
+/// What the table says of a correction of a status that the unit has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Outcome {
+    NoBrief,
+    RefusedAsFinished,
+    /// The status holds already.
+    NothingToCorrect,
+    /// The status changes, and the unit is then in this state.
+    Corrected(WorkUnitLifecycleState),
+}
+
+/// Returns the outcome of a correction in a unit in the state `before`, which
+/// changes a status where `changes` says so, after which the work is done where
+/// `done` says so.
+fn expected_outcome(before: &UnitState, changes: bool, done: bool, reopens: bool) -> Outcome {
+    use WorkUnitLifecycleState::{Archived, Finished, InFlight};
+    match (before.brief, changes, before.lifecycle_state, done, reopens) {
+        (None, _, _, _, _) => Outcome::NoBrief,
+        (_, false, _, _, _) => Outcome::NothingToCorrect,
+        (_, true, Finished, _, false) => Outcome::RefusedAsFinished,
+        (_, true, Finished, _, true) | (_, true, InFlight, false, _) => {
+            Outcome::Corrected(InFlight)
+        }
+        (_, true, InFlight, true, _) => Outcome::Corrected(Finished),
+        (_, true, Archived, _, _) => Outcome::Corrected(Archived),
+    }
+}
+
+/// Returns the state `before` with the status that `c` gives, and the change of
+/// that status, or `None` in its place where the status holds already. Returns
+/// `None` where the unit has no work item that `c` names.
+fn with_status(
+    before: &UnitState,
+    c: &StatusCorrection,
+) -> Option<(UnitState, Option<WorkUnitChange>)> {
+    let mut after = before.clone();
+    let change = match c {
+        StatusCorrection::Brief(new_value) => {
+            let old_value = after.brief.replace(*new_value);
+            // A unit without a status of its brief takes no correction, so a change
+            // from none is never reported.
+            old_value.map(|old_value| WorkUnitChange::BriefStatus {
+                old_value,
+                new_value: *new_value,
+            })
+        }
+        StatusCorrection::Lessons(new_value) => Some(WorkUnitChange::LessonsStatus {
+            old_value: after.lessons.replace(*new_value),
+            new_value: *new_value,
+        }),
+        StatusCorrection::WorkItem { work_item, status } => Some(WorkUnitChange::WorkItemStatus {
+            work_item: work_item.clone(),
+            old_value: after.work_items.get_mut(work_item)?.replace(*status),
+            new_value: *status,
+        }),
+    };
+    let change = change.filter(|_| after != *before);
+    Some((after, change))
+}
+
+/// Returns when the latest status of what `c` names in `u` was given.
+fn latest_status_time(u: &WorkUnit, c: &StatusCorrection) -> Option<Timestamp> {
+    fn time_of<S>(statuses: &[TimedStatus<S>]) -> Option<Timestamp> {
+        statuses.last().map(|s| s.since)
+    }
+    match c {
+        StatusCorrection::Brief(_) => time_of(&u.brief_statuses),
+        StatusCorrection::Lessons(_) => time_of(&u.lessons_statuses),
+        StatusCorrection::WorkItem { work_item, .. } => {
+            let w = u.work_items.iter().find(|w| w.slug == *work_item)?;
+            time_of(&w.statuses)
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_correction_leaves_the_unit_as_the_table_says_and_reports_what_changed_on_disk(
+        start in drawn_unit_state(),
+        corrections in prop::collection::vec(drawn_correction(), 1..=6),
+    ) {
+        let tmp = TempDir::new().unwrap();
+        let rt = Runtime::new().unwrap();
+        let (store, _panic_notices) = started(&rt, tmp.path());
+        let u = key_of("feed", 1);
+        rt.block_on(make_unit(&store, &start));
+        let (feed, site) = (checkout_path_of("/src/feed"), checkout_path_of("/src/site"));
+        rt.block_on(store.find_or_record_repository(&site, origin_at_a_fixed_time())).unwrap();
+
+        let calls = corrections
+            .into_iter()
+            .flat_map(|c| vec![c.clone(); if c.is_repeated { 2 } else { 1 }]);
+        let log_path = work_unit_log_path(tmp.path(), &u);
+        let mut state = start;
+        for (c, seconds) in calls.zip(1..) {
+            // Each correction has a time of its own, so a time names its event.
+            let mut o = origin_at_a_fixed_time();
+            o.at += SignedDuration::from_secs(seconds);
+            let at = o.at;
+            let log_before = fs::read(&log_path).unwrap();
+            let checkout = if c.is_elsewhere { &site } else { &feed };
+            let answer = rt.block_on(correct_status(
+                &store,
+                checkout.clone(),
+                1,
+                c.correction.clone(),
+                c.reopens,
+                o,
+            ));
+            let unit = rt.block_on(store.find_work_unit(&u)).unwrap();
+            let writes_nothing = fs::read(&log_path).unwrap() == log_before;
+
+            let corrected = with_status(&state, &c.correction);
+            let (corrected, status_change) = match corrected {
+                _ if c.is_elsewhere => {
+                    let is_unknown = matches!(
+                        answer,
+                        Err(StatusCorrectionError::FindWorkUnit(
+                            FindWorkUnitError::UnknownWorkUnit { .. }
+                        ))
+                    );
+                    prop_assert!(is_unknown, "{:?}", answer);
+                    prop_assert!(writes_nothing);
+                    continue;
+                }
+                None => {
+                    prop_assert!(matches!(answer, Err(StatusCorrectionError::UnknownWorkItem(_))));
+                    prop_assert!(writes_nothing);
+                    continue;
+                }
+                Some(corrected) => corrected,
+            };
+            let changes = corrected != state;
+            let outcome = expected_outcome(&state, changes, corrected.is_done(), c.reopens);
+            let mut expected = match outcome {
+                Outcome::NoBrief => {
+                    let has_no_brief = matches!(answer, Err(StatusCorrectionError::NoBrief { .. }));
+                    prop_assert!(has_no_brief, "{:?}", answer);
+                    prop_assert!(writes_nothing);
+                    continue;
+                }
+                Outcome::RefusedAsFinished => {
+                    let e = answer.unwrap_err();
+                    let is_finished = matches!(e, StatusCorrectionError::WorkUnitFinished { .. });
+                    prop_assert!(is_finished, "{:?}", e);
+                    prop_assert!(e.to_string().contains("--reopen"));
+                    prop_assert!(writes_nothing);
+                    continue;
+                }
+                Outcome::NothingToCorrect => state.clone(),
+                Outcome::Corrected(lifecycle_state) => {
+                    prop_assert_eq!(latest_status_time(&unit, &c.correction), Some(at));
+                    UnitState { lifecycle_state, ..corrected }
+                }
+            };
+            // No run goes on in a unit that was finished before the correction or
+            // is finished after it.
+            let finished = WorkUnitLifecycleState::Finished;
+            let ends_run = state.has_unfinished_run
+                && (state.lifecycle_state == finished || expected.lifecycle_state == finished);
+            expected.has_unfinished_run = state.has_unfinished_run && !ends_run;
+            prop_assert_eq!(&UnitState::of(&unit), &expected, "{:?}", c);
+            prop_assert_eq!(writes_nothing, expected == state);
+
+            let run_ended = ends_run.then(|| WorkUnitChange::RunEnded { stage: "test".to_owned() });
+            let (old_value, new_value) = (state.lifecycle_state, expected.lifecycle_state);
+            let lifecycle_change = (old_value != new_value)
+                .then_some(WorkUnitChange::LifecycleState { old_value, new_value });
+            let reported = WorkUnitChanges {
+                work_unit: u.clone(),
+                changes: [status_change, run_ended, lifecycle_change]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+            };
+            prop_assert_eq!(answer.unwrap(), reported, "{:?}", c);
+            state = expected;
+        }
+        rt.block_on(join_all_tasks(store.close()));
+    }
+}
+
+/// Makes unit 1 of `feed` with the state `s` and corrects the status of its work
+/// item `a` to `status`, which writes events of the kinds `expected_kinds`. Then
+/// cuts the log off after each number of these events, as a crash does, corrects
+/// the status again there, and checks that the unit is the same as after the whole
+/// correction.
+fn check_cut_correction(s: &UnitState, status: WorkItemStatus, expected_kinds: &[&str]) {
+    let rt = Runtime::new().unwrap();
+    let u = key_of("feed", 1);
+    let correct = |store: &Arc<EventStore>| {
+        let correction = StatusCorrection::WorkItem {
+            work_item: slug_of("a"),
+            status,
+        };
+        rt.block_on(correct_status(
+            store,
+            checkout_path_of("/src/feed"),
+            1,
+            correction,
+            true,
+            origin_at_a_fixed_time(),
+        ))
+        .unwrap();
+        rt.block_on(store.find_work_unit(&u)).unwrap()
+    };
+
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let (store, _panic_notices) = started(&rt, data);
+    rt.block_on(make_unit(&store, s));
+    let before = files_below(data);
+    let whole = correct(&store);
+    rt.block_on(join_all_tasks(store.close()));
+
+    let log_path = work_unit_log_path(data, &u);
+    let log = fs::read_to_string(&log_path).unwrap();
+    let added: Vec<&str> = log[before[&log_path].len()..]
+        .split_inclusive('\n')
+        .collect();
+    let kinds: Vec<String> = added
+        .iter()
+        .map(|l| {
+            let line: serde_json::Value = serde_json::from_str(l).unwrap();
+            line["kind"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(kinds, expected_kinds);
+
+    for kept in 0..=added.len() {
+        let cut = TempDir::new().unwrap();
+        for (path, bytes) in &before {
+            let mut bytes = bytes.clone();
+            if *path == log_path {
+                bytes.extend(added[..kept].concat().as_bytes());
+            }
+            let path = cut.path().join(path.strip_prefix(data).unwrap());
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+        let (store, _panic_notices) = started(&rt, cut.path());
+        assert_eq!(correct(&store), whole, "{kept} lines kept");
+        rt.block_on(join_all_tasks(store.close()));
+    }
+}
+
+#[test]
+fn a_correction_that_a_crash_cut_off_is_completed_by_a_repeat_on_disk() {
+    // This test is an example, because a drawn unit seldom gets a correction that
+    // writes two events. The correction of each row writes two.
+    let done = UnitState::with_work_done();
+    // The correction finishes the unit and ends its run.
+    let almost_done = UnitState {
+        work_items: BTreeMap::from([(slug_of("a"), Some(WorkItemStatus::Reviewed))]),
+        ..done.clone()
+    };
+    check_cut_correction(
+        &almost_done,
+        WorkItemStatus::Merged,
+        &["status_corrected", "run_ended"],
+    );
+    // An earlier crash left the run, and the correction reopens the unit.
+    let finished_with_a_run = UnitState {
+        lifecycle_state: WorkUnitLifecycleState::Finished,
+        ..done
+    };
+    check_cut_correction(
+        &finished_with_a_run,
+        WorkItemStatus::Approved,
+        &["run_ended", "status_corrected"],
+    );
+}

@@ -19,15 +19,29 @@
   4. `event.rs`
   5. `settings.rs`, `log.rs`, `session.rs`
   6. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
-  7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`
+  7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
+     `work_unit_change.rs`
   8. `steps.rs`, `setting_sources.rs`
   9. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
   10. `seed.rs`
-  11. `stage_registry.rs`, `work_item_activity.rs`
+  11. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
   12. `server.rs`
   13. `client.rs`
   14. `step_command.rs`
   15. `main.rs`
+
+- **Name in the output of a command each state of a unit that it changed.**
+  Read the unit before the first write and after the last one, inside the turn
+  of the command, and pass both to `find_work_unit_changes` in
+  `work_unit_change.rs`, as `correct_status` in `status_correction.rs` does. The
+  answer of the server carries the result, and the command prints it. A state
+  that no kind of `WorkUnitChange` covers needs a new kind there. Otherwise a
+  command changes something, such as the finish of the unit, that no output
+  names, and the session learns of it only from the next refusal. Outside the
+  turn, the comparison would also show what another command changed. Exception:
+  a command that changes no unit, such as `katai settings set`, prints its own
+  changes
+  ([0004](../../../doc/adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their
@@ -67,15 +81,16 @@ file on code, and `tests.md` is their file on tests.
   route picks an adapter by that name yet. A route that delivers something
   to the session will need the adapter, and the first such route has to
   refuse a name that no adapter has (owner, 2026-12-24).
-- **Five routes take the main checkout as text**: the route of `katai status`,
+- **Six routes take the main checkout as text**: the route of `katai status`,
   the one that lists units, the one that returns the branches of a unit, the one
-  that takes a report on a work item, and the one that says whether the calling
-  session holds a unit. They take it without a check that it is a resolved
-  path. This departs from rule 8 of `code.md`, a value is checked where it
-  enters the program, because a path that names no recorded repository ends
-  before anything is written. The status gives counts of zero for it, the list
-  has no unit for it, and the other three say that the server has no such unit
-  (owner, 2026-12-28 for these three). A route that writes to a checkout
+  that takes a report on a work item, the one that says whether the calling
+  session holds a unit, and the one that corrects a status. They take it without
+  a check that it is a resolved path. This departs from rule 8 of `code.md`, a
+  value is checked where it enters the program, because a path that names no
+  recorded repository ends before anything is written. The status gives counts of
+  zero for it, the list has no unit for it, and the other four say that the
+  server has no such unit (owner, 2026-12-28 for the branches, the report and the
+  holder). A route that writes to a checkout
   resolves its path first, as `set_repository_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a
   new folder instead of an error (owner, 2026-12-27). A route that records the

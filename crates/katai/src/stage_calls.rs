@@ -40,6 +40,7 @@ use crate::files::{
 use crate::log::{EventFile, EventOrigin};
 use crate::read_model::{LastHolder, Run, WorkUnit, WorkUnitLifecycleState};
 use crate::repository_state::RepositoryState;
+use crate::slug::Slug;
 use crate::stage_settings::LayeredSettings;
 use crate::steps::format::{
     FrameValues, StepPreamble, WorkUnitFrameTemplate, format_call_error, format_refusal,
@@ -215,6 +216,20 @@ async fn end_run(
     Ok(())
 }
 
+/// Records that each unfinished run of the unit `u`, whose read model is `unit`,
+/// ended, as `o` describes the events. Fails as `append_to_work_unit_log` does.
+pub(crate) async fn end_unfinished_runs(
+    store: &EventStore,
+    u: &WorkUnitKey,
+    unit: &WorkUnit,
+    o: &EventOrigin,
+) -> Result<(), AppendError> {
+    for r in unit.unfinished_runs() {
+        end_run(store, u, r, o).await?;
+    }
+    Ok(())
+}
+
 /// Releases the unit `u` from the session `session`, which holds it. Where
 /// `is_archived_when_left` holds for the unit, its unfinished runs end and it
 /// is archived first (ADR-26). `o` describes each event. Fails with
@@ -231,11 +246,9 @@ async fn release_work_unit(
         .await
         .map_err(StageCallError::FindWorkUnit)?;
     if is_archived_when_left(&unit) {
-        for r in unit.unfinished_runs() {
-            end_run(store, u, r, o)
-                .await
-                .map_err(StageCallError::Append)?;
-        }
+        end_unfinished_runs(store, u, &unit, o)
+            .await
+            .map_err(StageCallError::Append)?;
         store
             .append_to_work_unit_log(u, WorkUnitArchived {}, o.clone(), Vec::new())
             .await
@@ -297,16 +310,13 @@ async fn finish_work_unit(
     // The finish comes first. After a crash between the two the run is still
     // unfinished, and the last call of a step run again finds it and ends it. A
     // `start` run again is refused in a finished unit, so the run then stays
-    // unfinished.
+    // unfinished until a correction of a status in the unit ends it.
     if unit.lifecycle_state != WorkUnitLifecycleState::Finished {
         store
             .append_to_work_unit_log(u, WorkUnitFinished {}, o.clone(), Vec::new())
             .await?;
     }
-    for r in unit.unfinished_runs() {
-        end_run(store, u, r, o).await?;
-    }
-    Ok(())
+    end_unfinished_runs(store, u, unit, o).await
 }
 
 /// Finishes the unit `u` after a call that prints `content`, where that step has
@@ -434,6 +444,41 @@ pub(crate) async fn find_work_unit_by_number(
     };
     let unit = store.find_work_unit(&u).await?;
     Ok((u, unit))
+}
+
+/// The unit `work_unit_number` has no work item `work_item`. The text is one line.
+#[derive(Debug)]
+pub struct UnknownWorkItem {
+    pub work_unit_number: u32,
+    pub work_item: Slug,
+}
+
+impl fmt::Display for UnknownWorkItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "unit {} has no work item `{}`",
+            self.work_unit_number, self.work_item
+        )
+    }
+}
+
+/// Fails where `unit`, which is the unit `number`, has no work item `work_item`.
+pub(crate) fn check_work_item_exists(
+    unit: &WorkUnit,
+    number: u32,
+    work_item: &Slug,
+) -> Result<(), UnknownWorkItem> {
+    // A list of units prints only the work items that the unit has, so nobody
+    // would see an event with a mistyped name.
+    if unit.work_items.iter().any(|w| w.slug == *work_item) {
+        Ok(())
+    } else {
+        Err(UnknownWorkItem {
+            work_unit_number: number,
+            work_item: work_item.clone(),
+        })
+    }
 }
 
 /// Finds the unit that the call `c` names, and returns its key and its read
