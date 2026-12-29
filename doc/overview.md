@@ -136,11 +136,11 @@ no run. The owner can also give a unit
 to another session of the same repository, on the web. A session reads
 the units of every repository and posts only into those of its own.
 
-A unit is finished once its last pull request is merged, its lessons are
-recorded and the merge has printed its last step, or once a correction gives it
-the last of these statuses. It then leaves the units in flight and keeps the
-session that holds it. A finished unit is not an archived
-one, which the owner or the program gave up before its work was done.
+The work of a unit is done once its last pull request is merged and its lessons
+are recorded. The last step of the merge then finishes the unit, and so does a
+correction of a status that completes the work. A finished unit leaves the units
+in flight and keeps the session that holds it. It is not an archived unit, which
+the owner or the program gave up before its work was done.
 
 Where a status of a unit is wrong, the owner corrects it with
 `katai work-unit set-status` or `katai work-item set-status`, or tells a session
