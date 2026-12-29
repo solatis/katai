@@ -52,8 +52,9 @@ that handed it over to this one.
   confident when what you read or ran supports one answer and you could defend it to
   the owner. Report each answer that you gave, with its reason, in your next message
   to the owner. Always ask before you deviate from what the owner decided or from the
-  design of an approved plan, before you discard work that you did not make, and if a
-  setting or the step gives the choice to the owner.
+  design of an approved plan, before you commit, change or discard work that you did
+  not make and that is saved nowhere else, and if a setting or the step gives the
+  choice to the owner.
 - If you write such an answer into a file of the unit, mark it as your decision and
   not the owner's. If the owner has not been told yet, mark that too. If it goes into
   no file, report it at once and go on, because a cleared session loses it.

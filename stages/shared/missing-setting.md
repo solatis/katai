@@ -7,8 +7,9 @@ The setting takes {{ expected_value }}.
 
 1. Look up the setting in the unit's `brief.md`, if there is one. A value there holds
    for this unit and wins over that of the repository. If it is `none`, ask the owner
-   what this unit takes, correct `brief.md`, and go to point 4. Otherwise look it up
-   in `.katai/config.yaml` of the main checkout.
+   what this unit takes, correct `brief.md`, and go to point 4. If it is another
+   value, go to point 4 at once. If `brief.md` does not give the setting, look it up in
+   `.katai/config.yaml` of the main checkout.
    - If it is not there, find the value in the instructions, the files and the
      history of the repository. If you are confident of it, take it. Otherwise ask
      the owner. The rules on answering and asking are below.
