@@ -31,8 +31,8 @@ use std::fs;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
-/// The text of the owner's settings file in the katai home of a test. The model of the role
-/// `judge` is a setting of the test stage that is settled at `setup`.
+/// The text of the owner's settings file in the katai home of a test. The model
+/// of the role `judge` is a setting of the test stage that is settled at `setup`.
 fn owner_settings() -> String {
     format!("{BIND_ANY_PORT}models:\n  claude-code:\n    judge: {{model: opus}}\n")
 }
