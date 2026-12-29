@@ -104,8 +104,8 @@ pub async fn check_session_holds_work_unit(
 /// moves no holder, no run and no status. It runs to its end also where this
 /// caller leaves, unless the server stops.
 ///
-/// Fails with each case of `WorkItemActivityError`. The event may be in the log
-/// only after `Append`.
+/// Fails with each case of `WorkItemActivityError`. After `Append` the event may be
+/// in the log all the same. After each other case it is not.
 pub async fn record_work_item_activity(
     store: &Arc<EventStore>,
     c: MainCheckoutPath,
