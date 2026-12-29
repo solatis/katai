@@ -1,7 +1,7 @@
 # The rules of the crate
 
 - Code may land before its caller where a work item of the same milestone
-  brings that caller. Four things have a caller only in a later milestone. The
+  brings that caller. Five things have a caller only in a later milestone. The
   first is the title in a plan's header. One function
   reads the whole header, and its other two fields, the branch and the base
   branch, are used already. The stage `build` will use the title. The title
@@ -17,7 +17,9 @@
   land before it because the first katai already shows what a start needs, and
   the stages can then all build on one form. Until
   then only the test stage does, a stage that exists in the test build alone, so
-  the module has a mark. Mark other waiting
+  the module has a mark. The fifth is the change of the server's settings in
+  `src/settings.rs`, which the settings page will call. Its module has a mark
+  too. Mark other waiting
   code too, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.

@@ -4,9 +4,13 @@
 //! files, which "Drawn files" below builds. A property runs on a text and
 //! touches no disk. What only a real file shows, such as a missing file, a
 //! link or two writers, is an example that runs through `read_settings_file`
-//! and `prepare_settings_change` in a temporary folder.
+//! and `prepare_settings_change` in a temporary folder. The examples that set a
+//! role run through `change_settings_files`. Its drawn test in
+//! `setting_sources/tests.rs` changes the roles of the drawn files here.
 
 use super::*;
+use crate::setting_sources::change_settings_files;
+use crate::stage_settings::RoleModelUpdate;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::thread;
@@ -913,8 +917,7 @@ fn renamed(name: &str) -> String {
     format!("new-{name}")
 }
 
-/// The new value that a drawn change gives `bind`, `public_url` or a role of
-/// a subagent.
+/// The new value that a drawn change gives `bind` or `public_url`.
 #[derive(Debug, Clone)]
 enum NewValue<T> {
     /// The change does not name the key.
@@ -959,12 +962,10 @@ struct DrawnChange {
     /// One fate per host of the file, in the file's order, and the names
     /// that the change adds. `None` leaves `hosts` out of the change.
     hosts: Option<(Vec<HostFate>, Vec<String>)>,
-    /// The new value of each role of a subagent.
-    roles: BTreeMap<RoleWords, NewValue<RoleValue>>,
 }
 
-/// Returns every pair of an agent and a role, in the order in which a
-/// conflict names them.
+/// Returns every pair of an agent and a role, in the order in which the program
+/// lists them.
 pub(crate) fn every_role() -> impl Iterator<Item = RoleWords> {
     AGENT_WORDS
         .into_iter()
@@ -1007,24 +1008,19 @@ impl DrawnChange {
                 edits: edits_of_listed.chain(adds).collect(),
             }
         });
-        let role_changes = self.roles.iter().filter_map(|(words, new)| {
-            let key = agent_and_role(*words);
-            let expected = read.role_models.get(&key).cloned();
-            Some((key, new.compare_and_set(expected, role_model)?))
-        });
         OwnerSettingsPatch {
             bind: self.bind.compare_and_set(read.bind, |a| *a),
             public_url: self
                 .public_url
                 .compare_and_set(read.public_url.clone(), |u| parse_public_url(u).unwrap()),
             hosts,
-            role_models: role_changes.collect(),
         }
     }
 
     /// Returns the values that the file must name after the change: each
-    /// new value, and each value of a key that the change leaves out. A
-    /// renamed host keeps its position, and an added one goes to the end.
+    /// new value, and each value of a key that the change leaves out, such as
+    /// the roles. A renamed host keeps its position, and an added one goes to
+    /// the end.
     fn values_after(&self, file: &DrawnFile) -> PlainSettings {
         let hosts = match &self.hosts {
             None => file.host_names(),
@@ -1037,22 +1033,16 @@ impl DrawnChange {
                 listed.chain(added.iter().cloned()).collect()
             }
         };
-        let roles = self.roles.iter().filter_map(|(words, new)| {
-            let before = file.roles.get(words).map(DrawnRole::value);
-            let (model, effort) = new.after(before)?;
-            Some((*words, plain_role(&model, effort)))
-        });
         (
             self.bind.after(file.bind()),
             self.public_url.after(file.public_url()),
             hosts,
-            roles.collect(),
+            file.plain_roles(),
         )
     }
 
     /// Returns the comments that the change takes out of the file: the one
-    /// beside a value that it removes, those of the entry of a removed host,
-    /// and those beside a removed role and inside it.
+    /// beside a value that it removes, and those of the entry of a removed host.
     fn removed_comments(&self, file: &DrawnFile) -> Vec<String> {
         // A key without a value is absent for the change, so a removal leaves
         // its line.
@@ -1061,21 +1051,12 @@ impl DrawnChange {
         let fates = self.hosts.iter().flat_map(|(fates, _)| fates);
         let hosts = file.hosts().iter().zip(fates);
         let removed_hosts = hosts.filter(|(_, fate)| **fate == HostFate::Removed);
-        let of_roles = file.roles.iter().flat_map(|((agent, name), role)| {
-            let places: &[&str] = match &self.roles[&(*agent, *name)] {
-                NewValue::Removed => &["beside", "inside", "model of", "effort of"],
-                NewValue::Set((_, None)) if role.effort.named().is_some() => &["effort of"],
-                NewValue::Set(_) | NewValue::NotNamed => &[],
-            };
-            places.iter().map(move |p| format!("{p} {agent} {name}"))
-        });
         let beside_bind = bind_goes.then(|| "beside bind".to_owned());
         let beside_url = url_goes.then(|| "beside public_url".to_owned());
         beside_bind
             .into_iter()
             .chain(beside_url)
             .chain(removed_hosts.flat_map(|(h, _)| h.comments()))
-            .chain(of_roles)
             .collect()
     }
 }
@@ -1088,17 +1069,6 @@ fn drawn_new_value<T: Clone + std::fmt::Debug>(
         Just(NewValue::Removed),
         value.prop_map(NewValue::Set),
     ]
-}
-
-fn drawn_role_value() -> impl Strategy<Value = RoleValue> {
-    (drawn_model(), drawn_effort())
-}
-
-/// Draws the new value of every role.
-fn drawn_new_roles() -> impl Strategy<Value = BTreeMap<RoleWords, NewValue<RoleValue>>> {
-    let count = every_role().count();
-    prop::collection::vec(drawn_new_value(drawn_role_value()), count)
-        .prop_map(|values| every_role().zip(values).collect())
 }
 
 /// Draws a file and a change of it. An added name is none that the file
@@ -1114,13 +1084,11 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
                 drawn_new_value(drawn_socket_addr()),
                 drawn_new_value(drawn_public_url()),
                 prop::option::of((fates, added)),
-                drawn_new_roles(),
             )
-                .prop_map(|(bind, public_url, hosts, roles)| DrawnChange {
+                .prop_map(|(bind, public_url, hosts)| DrawnChange {
                     bind,
                     public_url,
                     hosts,
-                    roles,
                 });
             (Just(file), change)
         })
@@ -1131,20 +1099,6 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
                 .iter()
                 .all(|(_, added)| added.iter().all(|n| !listed.contains(n)))
         })
-}
-
-/// Returns a value of a role that differs from `in_file`: `drawn`, or
-/// another one where the two are equal. A `prop_assume` would drop each draw
-/// in which one of the roles is equal, which is most of them, because
-/// a role is often absent on both sides.
-fn unlike(in_file: Option<&RoleModel>, drawn: Option<RoleModel>) -> Option<RoleModel> {
-    if drawn.as_ref() != in_file {
-        return drawn;
-    }
-    match in_file {
-        Some(_) => None,
-        None => Some(role_model(&("session".to_owned(), None))),
-    }
 }
 
 /// Applies the patch `p` to the text of an owner's file.
@@ -1221,12 +1175,6 @@ proptest! {
         // names the key, and whether the caller's read of it is stale.
         named in any::<[bool; 3]>(),
         stale in any::<[bool; 3]>(),
-        // Each entry says the same two things of a role, and holds what a
-        // stale read of the role gives.
-        roles in prop::collection::vec(
-            (any::<bool>(), any::<bool>(), prop::option::of(drawn_role_value())),
-            every_role().count(),
-        ),
     ) {
         let text = file.text();
         let in_file = parse_owner_settings(&text).unwrap();
@@ -1240,22 +1188,6 @@ proptest! {
         // of `hosts` change no list: they remove a name that is not listed
         // and rename it to itself.
         let unlisted = host("not-listed.lan");
-        // Each entry holds a named role, whether its read is stale, and its
-        // change.
-        let role_changes: Vec<_> = every_role()
-            .zip(&roles)
-            .filter(|(_, (named, ..))| *named)
-            .map(|(words, (_, is_stale, drawn))| {
-                let key = agent_and_role(words);
-                let value = in_file.role_models.get(&key).cloned();
-                let read_value = if *is_stale {
-                    unlike(value.as_ref(), drawn.as_ref().map(role_model))
-                } else {
-                    value
-                };
-                (key, *is_stale, CompareAndSet { expected: read_value.clone(), new: read_value })
-            })
-            .collect();
         let p = OwnerSettingsPatch {
             bind: named[0].then(|| CompareAndSet { expected: read(0).bind, new: read(0).bind }),
             public_url: named[1].then(|| CompareAndSet {
@@ -1269,19 +1201,14 @@ proptest! {
                     HostEdit::Rename { from: unlisted.clone(), to: unlisted },
                 ],
             }),
-            role_models: role_changes.iter().map(|(key, _, change)| (*key, change.clone())).collect(),
         };
 
         let change = patch_owner_text(&text, &p).unwrap();
 
-        let stale_roles = role_changes.iter().filter(|(_, is_stale, _)| *is_stale).map(
-            |&((coding_agent, role), ..)| OwnerSettingsKey::RoleModel { coding_agent, role },
-        );
         let keys: Vec<OwnerSettingsKey> = OwnerSettingsKey::SERVER_KEYS
             .into_iter()
             .enumerate()
             .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
-            .chain(stale_roles)
             .collect();
         if keys.is_empty() {
             prop_assert_eq!(change, Ok(TextChange { new_text: None, settings: in_file }));
@@ -1398,20 +1325,16 @@ fn rename_of_host(listed: &[&str], from: &str, to: &str) -> OwnerSettingsPatch {
     }
 }
 
-/// Builds the change of the role of `words` from `expected` to `new`.
-fn change_of_role(
-    words: RoleWords,
-    expected: Option<&RoleValue>,
-    new: Option<&RoleValue>,
-) -> OwnerSettingsPatch {
-    let change = CompareAndSet {
-        expected: expected.map(role_model),
-        new: new.map(role_model),
-    };
-    OwnerSettingsPatch {
-        role_models: BTreeMap::from([(agent_and_role(words), change)]),
-        ..OwnerSettingsPatch::default()
+/// Makes a temporary folder in which the file at `path` holds `text`, or in which
+/// that file and its folder are missing for `None`.
+fn file_with_text(path: &str, text: Option<&str>) -> (TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join(path);
+    if let Some(text) = text {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, text).unwrap();
     }
+    (tmp, file)
 }
 
 /// An owner's file with comments above its keys, beside them and between hosts.
@@ -1457,10 +1380,6 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
     // The type of `written` is written out, so that the closure of each later
     // row becomes a `fn` of the same type and the rows are one array.
     let written: fn(&PatchResult) -> bool = |r| matches!(r, Ok(Ok(ChangeOutcome::Written(_))));
-    let opus = ("opus".to_owned(), Some("max"));
-    let sonnet = ("sonnet".to_owned(), Some("high"));
-    let first_role = || change_of_role(("claude-code", "judge"), None, Some(&opus));
-    let made = "models:\n  claude-code:\n    judge:\n      model: opus\n      effort: max\n";
     let to_port_9000 = || change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
     let misspelled = "server:\n  bnid: 127.0.0.1:5282\n";
     let by_hand = "server:\n  bind: 127.0.0.1:5283 # by hand\n";
@@ -1486,65 +1405,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             written,
             Some(COMMENTED.replace("bind: 127.0.0.1:5282 #", "bind: 0.0.0.0:9000 #")),
         ),
-        (
-            "one role, in a file with comments",
-            Some(COMMENTED),
-            change_of_role(("claude-code", "judge"), Some(&opus), Some(&sonnet)),
-            written,
-            Some(
-                COMMENTED
-                    .replace("model: opus #", "model: sonnet #")
-                    .replace("effort: max #", "effort: high #"),
-            ),
-        ),
-        // The first role that is set makes the sections that it needs, in a
-        // file that lacks some or all of them. The file names no default.
-        (
-            "a missing file",
-            None,
-            first_role(),
-            written,
-            Some(made.to_owned()),
-        ),
-        (
-            "an empty file",
-            Some(""),
-            first_role(),
-            written,
-            Some(made.to_owned()),
-        ),
-        (
-            "only the start of a document",
-            Some("---\n"),
-            first_role(),
-            written,
-            Some(format!("---\n{made}")),
-        ),
-        (
-            "server alone",
-            Some("server:\n  bind: 127.0.0.1:5282 # loopback\n"),
-            first_role(),
-            written,
-            Some(format!(
-                "server:\n  bind: 127.0.0.1:5282 # loopback\n{made}"
-            )),
-        ),
-        (
-            "models with only commented-out keys",
-            Some("models:\n  # codex:\n  #   judge:\n"),
-            first_role(),
-            written,
-            Some(format!("{made}  # codex:\n  #   judge:\n")),
-        ),
-        // A section in flow style takes the role in the same style.
-        (
-            "an agent with no role",
-            Some("models:\n  claude-code: {}\n"),
-            first_role(),
-            written,
-            Some("models:\n  claude-code: {judge: {model: opus, effort: max}}\n".to_owned()),
-        ),
-        // The first key of the server makes its section too.
+        // The first key of the server makes its section.
         (
             "the first key of the server, in a missing file",
             None,
@@ -1612,18 +1473,13 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             Some("models:\n  codex:\n    judge:\n"),
         ),
     ];
+    // The file lies in the temporary folder, and once more in a folder below it,
+    // which is there only where the row gives the file a text. So a missing file is
+    // read and changed with its folder and without it.
+    let paths = ["config.yaml", "settings/config.yaml"];
     for (name, before, change, returned, after) in rows {
-        // The file lies in the temporary folder, and once more in a folder
-        // below it, which is there only where the row gives the file a text.
-        // So a missing file is read and changed with its folder and without
-        // it.
-        for path in ["config.yaml", "settings/config.yaml"] {
-            let tmp = tempfile::tempdir().unwrap();
-            let file = tmp.path().join(path);
-            if let Some(text) = before {
-                fs::create_dir_all(file.parent().unwrap()).unwrap();
-                fs::write(&file, text).unwrap();
-            }
+        for path in paths {
+            let (_tmp, file) = file_with_text(path, before);
             // The first read finds no lock file beside the file, because no
             // change has run in the folder yet.
             let first = read_settings_file(&file, parse_owner_settings);
@@ -1645,6 +1501,66 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
                     assert_eq!(first.as_ref().ok(), Some(s), "{name} at {path}: {first:?}");
                 }
             }
+        }
+    }
+
+    // Each row below sets the role `judge` of Claude Code, as `katai settings set`
+    // does. It has its name, the text of the file before the call, the model and
+    // the effort, and the text of the file after it.
+    let opus = || ("opus".to_owned(), Some("max"));
+    let made = "models:\n  claude-code:\n    judge:\n      model: opus\n      effort: max\n";
+    let role_rows = [
+        (
+            "one role, in a file with comments",
+            Some(COMMENTED),
+            ("sonnet".to_owned(), Some("high")),
+            COMMENTED
+                .replace("model: opus #", "model: sonnet #")
+                .replace("effort: max #", "effort: high #"),
+        ),
+        // The first role that is set makes the sections that it needs, in a
+        // file that lacks some or all of them. The file names no default.
+        ("a missing file", None, opus(), made.to_owned()),
+        ("an empty file", Some(""), opus(), made.to_owned()),
+        (
+            "only the start of a document",
+            Some("---\n"),
+            opus(),
+            format!("---\n{made}"),
+        ),
+        (
+            "server alone",
+            Some("server:\n  bind: 127.0.0.1:5282 # loopback\n"),
+            opus(),
+            format!("server:\n  bind: 127.0.0.1:5282 # loopback\n{made}"),
+        ),
+        (
+            "models with only commented-out keys",
+            Some("models:\n  # codex:\n  #   judge:\n"),
+            opus(),
+            format!("{made}  # codex:\n  #   judge:\n"),
+        ),
+        // A section in flow style takes the role in the same style.
+        (
+            "an agent with no role",
+            Some("models:\n  claude-code: {}\n"),
+            opus(),
+            "models:\n  claude-code: {judge: {model: opus, effort: max}}\n".to_owned(),
+        ),
+    ];
+    for (name, before, value, after) in role_rows {
+        for path in paths {
+            let (_tmp, file) = file_with_text(path, before);
+            let role = agent_and_role(("claude-code", "judge"));
+            let new = role_model(&value);
+            let updates = BTreeMap::from([(role, RoleModelUpdate::Replace(new.clone()))]);
+
+            change_settings_files(Some((&file, &updates)), None).unwrap();
+
+            let text = fs::read_to_string(&file).unwrap();
+            assert_eq!(text, after, "{name} at {path}");
+            let read = read_settings_file(&file, parse_owner_settings).unwrap();
+            assert_eq!(read.role_models.get(&role), Some(&new), "{name} at {path}");
         }
     }
 }

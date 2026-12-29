@@ -972,17 +972,13 @@ pub struct HostsChange {
     pub edits: Vec<HostEdit>,
 }
 
-/// The keys that a caller changes. A key that is `None`, or a role that is
-/// not in `role_models`, is not changed. A new value of `None` removes
-/// `bind`, `public_url` or the role from the file.
-/// A role changes as a whole, because its model and its effort are one
-/// choice: a new model with the old effort is a pair that nobody chose.
+/// The keys of the server that a caller changes. A key that is `None` is not
+/// changed. A new value of `None` removes `bind` or `public_url` from the file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OwnerSettingsPatch {
     pub bind: Option<CompareAndSet<Option<SocketAddr>>>,
     pub public_url: Option<CompareAndSet<Option<PublicUrl>>>,
     pub hosts: Option<HostsChange>,
-    pub role_models: BTreeMap<(CodingAgent, SubagentRole), CompareAndSet<Option<RoleModel>>>,
 }
 
 /// The conflict of a patch: the keys whose value in the file differs from the
@@ -1046,15 +1042,8 @@ fn find_conflicting_keys(p: &OwnerSettingsPatch, in_file: &OwnerSettings) -> Vec
                 .is_some_and(|h| h.expected != in_file.hosts),
         ),
     ];
-    let role_differs = p.role_models.iter().map(|(&(coding_agent, role), change)| {
-        (
-            OwnerSettingsKey::RoleModel { coding_agent, role },
-            change.expected.as_ref() != in_file.role_models.get(&(coding_agent, role)),
-        )
-    });
     differs_by_key
         .into_iter()
-        .chain(role_differs)
         .filter_map(|(k, differs)| differs.then_some(k))
         .collect()
 }
@@ -1251,33 +1240,15 @@ fn apply_server_change(f: &YamlFile, p: &OwnerSettingsPatch, in_file: &OwnerSett
     }
 }
 
-/// Sets the role `role` of `coding_agent` to `new`, or takes the role out of the
-/// file for `None`. The file reads the role as `in_file`.
+/// Sets the role `role` of `coding_agent` to `new`, and removes the effort in the
+/// file where `new` has none. The file reads the role as `in_file`.
 pub(crate) fn apply_role_change(
     f: &YamlFile,
     coding_agent: CodingAgent,
     role: SubagentRole,
-    new: Option<&RoleModel>,
+    new: &RoleModel,
     in_file: Option<&RoleModel>,
 ) {
-    // The whole role is compared first, because the removal below would also
-    // take a role that reads as absent, such as `judge:` with a commented-out
-    // model below it.
-    if new == in_file {
-        return;
-    }
-    let Some(new) = new else {
-        // The role goes with the comments inside it. Its agent's section may
-        // be left empty, which reads as an agent without a role. No section
-        // is made for a removal.
-        let roles = root_mapping(f)
-            .and_then(|root| root.get_mapping(MODELS_SECTION))
-            .and_then(|models| models.get_mapping(coding_agent.as_str()));
-        if let Some(roles) = roles {
-            roles.remove(role.word());
-        }
-        return;
-    };
     // The root is always there, as `ensure_root_mapping` says.
     let Some(root) = ensure_root_mapping(f, MODELS_SECTION) else {
         return;
@@ -1321,10 +1292,6 @@ pub(crate) fn apply_owner_settings_patch(
         }));
     }
     apply_server_change(f, p, in_file);
-    for (&(coding_agent, role), change) in &p.role_models {
-        let role_in_file = in_file.role_models.get(&(coding_agent, role));
-        apply_role_change(f, coding_agent, role, change.new.as_ref(), role_in_file);
-    }
     Ok(())
 }
 
@@ -1394,10 +1361,8 @@ pub(crate) struct PreparedSettingsChange<T> {
 ///
 /// The comments of the file stay, except these:
 ///
-/// - A removal by `apply` takes comments along: the one beside the key or
-///   host name that it removes, and those inside a role that it removes. A
-///   comment on the line above stays, and so does one below the last key of
-///   a removed role.
+/// - A removal by `apply` takes along the comment beside the key or host name
+///   that it removes. A comment on the line above stays.
 /// - A new value takes along the comments of an old value that stands on a
 ///   line below its key: those on lines of their own between the key and
 ///   the old value, and the one beside the old value. A removal takes them

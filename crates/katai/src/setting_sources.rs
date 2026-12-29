@@ -236,7 +236,7 @@ fn apply_role_models_to_yaml(
     let mut changes = Vec::new();
     for ((coding_agent, role), new) in new_models {
         let old = in_file.role_models.get(&(coding_agent, role));
-        apply_role_change(f, coding_agent, role, Some(&new), old);
+        apply_role_change(f, coding_agent, role, &new, old);
 
         let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
         if let RoleModelUpdate::Replace(_) = updates[&(coding_agent, role)] {
