@@ -528,8 +528,9 @@ for a session that has it:
 | background command | That a watch runs beside the work and that its end wakes the session |
 | subagent model     | The model and the effort of a subagent's role                        |
 
-One component writes how a session starts a subagent and waits for it, and
-no step words either. How the session waits is no capability, because every
+One component writes the texts that tell a session how to start a subagent
+and how to wait for it. A step prints these texts and has no words of its own
+for either. How the session waits is no capability, because every
 session has a way. Where the end of a subagent wakes the session, the
 component tells it that it may end its turn. Any other session gets the name of
 the tool to wait with
