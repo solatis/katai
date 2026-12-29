@@ -25,7 +25,8 @@ back.
   there. Otherwise the text names a wrong stage once the workflow changes. The
   stage prints `refusals/current-stage.md` below its reason. The program fills in
   the stage that the unit waits for, and the text says what the session does
-  next, so a stage's own reason does not say it.
+  next, so a stage's own reason does not say it. Where the unit waits for no
+  stage, that text is left out, and the session reads the reason alone.
 - `errors/` holds the texts of a wrong call: each error, and the two refusals
   `call-not-offered.md` and `step-not-built.md`. A text there says why the
   call got no step and how the session goes on. Do not write the

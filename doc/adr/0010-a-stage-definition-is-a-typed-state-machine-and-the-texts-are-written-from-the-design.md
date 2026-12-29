@@ -75,11 +75,11 @@ names in record
   such as a write to standard output that fails, and a defect that is a
   value all the same, such as the one in `ErrorResponse`.
 - A stage's own refusal says that the stage cannot run for the unit. Below
-  it, the program names the stage that the unit waits for, and tells the
-  session to tell the owner and not to start that stage itself. The refusals of
-  a finished unit, of the unit of `setup` typed alone and of a `handover`
-  without a next stage end with "Tell the owner" too. Without such a sentence
-  the session knows why the call failed and not what to do next. A
+  it, the program names the stage that the unit waits for, if there is one, and
+  tells the session to tell the owner and not to start that stage itself. The
+  refusals of a finished unit, of the unit of `setup` typed alone and of a
+  `handover` without a next stage end with "Tell the owner" too. Without such a
+  sentence the session knows why the call failed and not what to do next. A
   wrong call gets one of two kinds of text from `stages/shared/errors/`. A
   call that the run does not offer gets a refusal, whose template lies
   there. A call whose step or options do not parse gets an error of the
