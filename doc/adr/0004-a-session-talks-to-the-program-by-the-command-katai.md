@@ -544,8 +544,10 @@ The commands and the server work together as follows:
 - The API and the log share the type of a session. A field that the log's
   session gains can therefore reach an answer, and a command of another
   version refuses an answer with a field that it does not know.
-- The answer to `katai status` carries the summary of each unit in flight from
-  the read model, which the server keeps in memory. The summary contains the
+- The answers to `katai status` and to `katai work-unit list` carry the summary
+  of each unit in flight from the read model, which the server keeps in memory.
+  With `--ended` the second also carries those of the finished and the archived
+  units. The summary contains the
   work items in the type that the log has for them. A field that the
   summary gains therefore changes the body of version 1 of the API, and an
   older command passes over it. The type of a work item refuses a field that it
