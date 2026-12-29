@@ -18,8 +18,8 @@ use crate::read_model::{TimedStatus, latest_status};
 use crate::slug::Slug;
 use crate::stage_calls::call_stage;
 use crate::stage_calls::tests::{
-    WORK_ITEM_A_OPTIONS, a_start, append_changed_step, data_folder_after_a_crash, files_below,
-    key_of, kinds_of, lines_added,
+    WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below, key_of, kinds_of, lines_added,
+    make_crashed_data_folder,
 };
 use crate::steps::test_stage::TestStage;
 use crate::work_unit_change::WorkUnitChange;
@@ -462,7 +462,7 @@ fn check_cut_correction(
     assert_eq!(kinds_of(&added), expected_kinds, "{case}");
 
     for kept in 0..=added.len() {
-        let cut = data_folder_after_a_crash(data, &before, &added[..kept]);
+        let cut = make_crashed_data_folder(data, &before, &added[..kept]);
         let (store, _panic_notices) = started(&rt, cut.path());
         assert_eq!(correct(&store), whole, "{case}, {kept} lines kept");
         rt.block_on(join_all_tasks(store.close()));

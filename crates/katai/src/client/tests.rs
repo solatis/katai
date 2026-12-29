@@ -1263,7 +1263,7 @@ fn expected_list_lines(drawn: &[DrawnWorkUnit], ended: bool) -> String {
 /// Returns `printed`, what the list printed, with the error cut off from the
 /// line of each damaged unit. Fails where such an error does not name the first
 /// line of the log, which is the wrong one.
-fn without_the_errors(printed: &str) -> Result<String, TestCaseError> {
+fn check_and_strip_errors(printed: &str) -> Result<String, TestCaseError> {
     let mut lines = String::new();
     for line in printed.lines() {
         // A slug, a ticket and a path of these tests hold no such text.
@@ -1317,7 +1317,7 @@ proptest! {
             let list_of = |c: Option<&MainCheckoutPath>| {
                 let q = WorkUnitListQuery { main_checkout: c.cloned(), includes_ended: ended };
                 let r = request_work_unit_list(&server, &q, REQUEST_TIMEOUT).unwrap();
-                without_the_errors(&format_work_unit_list(&r, ended, c.is_none()))
+                check_and_strip_errors(&format_work_unit_list(&r, ended, c.is_none()))
             };
             prop_assert_eq!(list_of(Some(&c))?, expected_list_lines(&drawn, ended));
             let of_all: String = recorded

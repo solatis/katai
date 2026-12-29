@@ -1038,7 +1038,7 @@ pub(crate) fn kinds_of(added: &[(PathBuf, String)]) -> Vec<String> {
 /// Returns a new data folder with the files `before` of the data folder `data`
 /// and the lines `kept` at the end of their logs, as a crash leaves them that let
 /// only these lines be written.
-pub(crate) fn data_folder_after_a_crash(
+pub(crate) fn make_crashed_data_folder(
     data: &Path,
     before: &BTreeMap<PathBuf, Vec<u8>>,
     kept: &[(PathBuf, String)],
@@ -2453,7 +2453,7 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     // start are written with the first of those lines into a new folder, as a
     // crash leaves them.
     for kept in 0..=added.len() {
-        let cut = data_folder_after_a_crash(data, &before, &added[..kept]);
+        let cut = make_crashed_data_folder(data, &before, &added[..kept]);
         // The start run again in that folder leaves the same outcome.
         let (store, _panic_notices) = started(&rt, cut.path());
         let (text_again, outcomes_again) = start_in_second(&store);
