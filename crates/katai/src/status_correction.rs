@@ -41,7 +41,7 @@ pub enum StatusCorrectionError {
     /// A write failed. An event of the correction may be in the log, and the same
     /// command goes on from there.
     Append(AppendError),
-    /// The server stopped before the correction got its turn or before it ended.
+    /// The server stopped before the correction got its turn.
     Stopped,
 }
 
