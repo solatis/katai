@@ -113,7 +113,8 @@ pub struct SettingsFileChanges {
     pub changes: Vec<AppliedSettingChange>,
 }
 
-/// Why the settings of a call were not written.
+/// Why not all settings of a call were written. Only after a `File` that a write
+/// brought about may one of two files have its new values.
 #[derive(Debug)]
 pub enum SettingsChangeError {
     File(SettingsFileError),
@@ -254,8 +255,8 @@ fn apply_role_models_to_yaml(
                 old_value,
                 new_value: e.word().to_owned(),
             }),
-            // No assignment of the call names this effort, so the owner learns
-            // only here that it is gone.
+            // No assignment of the call names this effort, so the answer has to
+            // say that it is gone.
             (None, Some(old_value)) => {
                 changes.push(AppliedSettingChange::Removed { key, old_value });
             }
@@ -321,8 +322,9 @@ fn prepare_repository_change(
 /// Sets the values of a call in their files: those of the owner in the file at
 /// the given path, and those of a repository in the file of its main checkout.
 /// A file for which the call has no value is not read. Keeps what the call does
-/// not name, and the comments that `prepare_settings_change` keeps. Returns the
-/// changes of the owner's file first.
+/// not name, except the effort of a role that gets a model without one, and keeps
+/// the comments that `prepare_settings_change` keeps. Returns the changes of the
+/// owner's file first.
 /// Every mistake is found before the first write. Where the second write fails,
 /// the first file keeps its new values, and the same call can be sent again
 /// (ADR-19).
