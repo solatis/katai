@@ -28,6 +28,6 @@ Approve?
 
 <example type="correct">
 A user without a limit of their own now gets the limit of their team. Before, they
-had no limit at all. The function that decides this is `resolve_limit`. Please
-approve this change, or say what should be different.
+had no limit at all. Please approve the change of the function that decides this,
+`resolve_limit`, or say what should be different.
 </example>
