@@ -221,8 +221,9 @@ impl TextSerializable for RoleModel {
 
 // The definition of a setting
 
-/// When a setting that no scope gives is settled. The session takes a value that
-/// it is confident of, and asks the owner otherwise (ADR-32).
+/// Says where a missing setting is settled, which is one that no scope gives. The
+/// session takes a value that it is confident of, and asks the owner otherwise
+/// (ADR-32).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AskPolicy {
     /// In the stage `setup`, before the stage that reads the setting. `setup`
