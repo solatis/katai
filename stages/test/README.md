@@ -37,5 +37,6 @@ is refused. The rules below hold for the texts of every stage.
   example, so add none that only repeats the rule.
 - End a refusal that every stage shares with what the session does next, such
   as "Tell the owner". Otherwise the session knows why the call failed and not
-  how to go on. In a stage's own refusal, give only the reason. The program
-  prints the rest below it, as `stages/shared/README.md` says.
+  how to go on. In a stage's own refusal, give only the reason. Where the
+  unit waits for another stage, the program prints that stage and what the
+  session does next below it, as `stages/shared/README.md` says.
