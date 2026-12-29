@@ -3,8 +3,8 @@
 When the work needs an answer that you do not have yet, go through these steps in
 order:
 
-1. Look for the answer. Read the code, the documents, the local note and what the
-   owner said, and run what can be run.
+1. Look for the answer. Read the code, the documents, the local note of the
+   repository and what the owner said, and run what can be run.
 2. If you are confident, answer it yourself and go on, even if the choice is
    expensive to undo. You are confident when what you read or ran supports one
    answer and you could defend it to the owner. That you prefer an answer is not
@@ -12,13 +12,14 @@ order:
 3. If you are not confident, ask the owner. Recommend an answer if you have one.
 4. Report every answer that you gave yourself in your next message to the owner:
    the question, your answer, and the reason in one clause. The owner may
-   overrule it. If you go on with a command after that message, the owner may see
-   only a summary of it. So give the whole report again in the last message of your
-   turn.
-5. If you write such an answer into a file of the unit, mark it as your decision
-   and not the owner's, and as not told to the owner yet if that is so. If it goes
-   into no file, report it at once and go on, because a cleared session loses it.
-   An example is how you resolved a conflict in a rebase.
+   overrule it. Some agents show the owner only a summary of a message that a command
+   follows. So if you run a command after that message, give the whole report again
+   in the last message of your turn.
+5. If you write such an answer into a file of the unit, such as `brief.md` or a plan,
+   mark it as your decision and not the owner's, and as not told to the owner yet if
+   that is so. If it goes into no file, such as how you resolved a conflict in a
+   rebase, do not keep it for a later message. Write a message with it at once, and
+   then go on, because a cleared session loses it.
 
 <example type="confident">
 The unit adds an export, and nobody said which format it has. The three exports
@@ -38,7 +39,7 @@ Five answers are the owner's alone. Ask for them even if you are confident:
 - a deviation from what the owner decided or approved, such as a plan
 - what happens to work that you did not make and that is saved nowhere else, such as
   changes that someone left in the worktree
-- a choice that a setting says to ask about
+- a choice that a setting says to ask about. The step says so where it is the case.
 - a choice that the step says only the owner makes. If the step says to recommend
   nothing, recommend nothing.
 
