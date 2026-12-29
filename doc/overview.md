@@ -116,9 +116,12 @@ question, a proposal to accept. It writes a Markdown document and runs
 `--work-unit <work-unit>` to post into the unit of that number. Word of the
 owner's reply arrives in that session by itself, with the command that prints
 it. A session reads a unit with `katai work-unit view --work-unit <work-unit>`
-and `katai message view`. `katai work-unit list` lists the units in
-flight, and with `--ended` also the finished and the archived ones. A session that the owner told in words what to pick up finds the number of that
-unit there. Nothing restricts where a session does this.
+and `katai message view`. `katai work-unit list` lists the units in flight of
+the repository around the current folder, or with `--all` of every repository.
+With `--ended` it also lists the finished and the archived ones. A session that
+the owner told in words what to pick up finds the number of that unit there, by
+the unit's title, stage and work items. Nothing restricts where a session does
+this.
 
 A unit belongs to one session at a time, and the owner's replies in it
 go to that session. It is the session that posted into the unit last,
@@ -134,15 +137,17 @@ to another session of the same repository, on the web. A session reads
 the units of every repository and posts only into those of its own.
 
 A unit is finished once its last pull request is merged, its lessons are
-recorded and the merge has printed its last step. It then leaves the units in
-flight and keeps the session that holds it. A finished unit is not an archived
+recorded and the merge has printed its last step, or once a correction gives it
+the last of these statuses. It then leaves the units in flight and keeps the
+session that holds it. A finished unit is not an archived
 one, which the owner or the program gave up before its work was done.
 
 Where a status of a unit is wrong, the owner corrects it with
 `katai work-unit set-status` or `katai work-item set-status`, or tells a session
 to do so. A correction that completes the work of a unit in flight finishes the
-unit. An archived unit stays archived. In a finished unit the command corrects a status only with `--reopen`, which puts the unit back
-in flight.
+unit. In an archived unit it changes the status, and the unit stays archived. In
+a finished unit the command corrects a status only with `--reopen`, which puts
+the unit back in flight.
 
 ## What lies on the owner's machine
 
