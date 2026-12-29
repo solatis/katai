@@ -32,7 +32,8 @@ should always report to the user the answers it gave, though." (owner,
   each with its reason, in its next message to the owner. Two kinds are reported
   at once:
   - A setting, before the command that records it. It holds for every later unit,
-    and nothing else shows that an agent chose it.
+    and nothing else shows that an agent chose it. The text by which a step asks
+    for a setting, `stages/shared/missing-setting.md`, says so.
   - An answer that goes into no file, such as how a conflict was resolved. A
     session that is cleared would lose it.
 
