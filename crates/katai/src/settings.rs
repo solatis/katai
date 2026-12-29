@@ -741,6 +741,18 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<UrlHosts, ParseError>
     Ok(UrlHosts(names))
 }
 
+/// Says what the key `model` of a role takes, for the error of a wrong value.
+pub(crate) fn describe_expected_model() -> String {
+    format!(
+        "one word, which is the name of a model or `{SESSION_MODEL}` for the session's own model"
+    )
+}
+
+/// Says what the key `effort` of a role takes, for the error of a wrong value.
+pub(crate) fn describe_expected_effort() -> String {
+    format!("one of {}", Effort::words().join(", "))
+}
+
 /// Parses one role, whose keys are `m` and whose path is `path`. Returns
 /// `None` where it names neither a model nor an effort. Fails with
 /// `InvalidValue`, or with `MissingKey` for an effort without a model.
@@ -751,9 +763,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
         m,
         MODEL_KEY,
         &model_path,
-        &format!(
-            "one word, which is the name of a model or `{SESSION_MODEL}` for the session's own model"
-        ),
+        &describe_expected_model(),
         parse_subagent_model,
     )?;
     let effort = parse_key(
@@ -761,7 +771,7 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
         m,
         EFFORT_KEY,
         &join_key_path(path, EFFORT_KEY),
-        &format!("one of {}", Effort::words().join(", ")),
+        &describe_expected_effort(),
         Effort::from_word,
     )?;
     match (model, effort) {
