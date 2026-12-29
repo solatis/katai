@@ -692,15 +692,7 @@ fn read_correction_origins(log: &Path) -> Vec<(PathBuf, Option<String>)> {
 #[test]
 fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_session() {
     // The work of a unit is done once its brief is planned, its work items are merged
-    // and its lessons are recorded. The one unit here lacks the last two. It goes
-    // through five corrections: the work item in a terminal, the lessons in a
-    // session, which finishes the unit, the brief to a wrong status and back, which
-    // reopens and finishes it, and the work item, which reopens it. The list is
-    // printed before them and after the unit is finished. The end checks what the
-    // log holds of the five, and commands that the parser refuses.
-    //
-    // `main-000000` in the output is the name of the repository's folder in the logs
-    // that the helper writes.
+    // and its lessons are recorded. The one unit here lacks the last two.
 
     let home = a_home();
     let tmp = TempDir::new().unwrap();
@@ -742,6 +734,8 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
         let args = ["work-item", "set-status", "--work-unit", "1"];
         in_terminal(&[&args, rest].concat())
     };
+    // `main-000000` is the name of the repository's folder in the logs that
+    // `write_seed_run_at_breakdown` writes.
     let merged = ["upload-retries", "merged"];
     assert_eq!(
         printed_lines(&set_work_item(&merged)),
