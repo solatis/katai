@@ -90,9 +90,9 @@ impl UnitState {
 
 /// Makes unit 1 of `feed` with the state `s`, which has a work item.
 async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
-    // A start makes the unit with its run. A step then gives the work items and all
-    // statuses. The end of the run and the finish or the archive come last, because
-    // the unit has to exist, and the step belongs to a run that goes on.
+    // A start makes the unit with its run. A step of that run then gives the work
+    // items and all statuses. After that the run ends, where `s` has no unfinished
+    // one, and the unit is archived or finished, where `s` says so.
     let u = key_of("feed", 1);
     let start = a_start("feed", "s1", None, WORK_ITEM_A_OPTIONS);
     call_stage::<TestStage>(store, start).await.unwrap();
@@ -331,11 +331,11 @@ proptest! {
         start in drawn_unit_state(),
         corrections in prop::collection::vec(drawn_correction(), 1..=6),
     ) {
-        // The corrections run one after the other in one unit. After each, the test
-        // compares the answer, the unit and whether the log changed with what the
-        // table says. A refused correction has to leave the log as it was, and the
-        // round ends there. For every other one the unit and the reported changes are
-        // compared too, and the next round starts from the new state.
+        // The corrections run one after the other in one unit, and `state` holds what
+        // the unit should be. Where the table refuses a correction, the test checks
+        // the error and that the log did not change. Where the table accepts it, the
+        // test checks the unit, the reported changes and whether the log changed, and
+        // `state` becomes the new state.
 
         let tmp = TempDir::new().unwrap();
         let rt = Runtime::new().unwrap();
