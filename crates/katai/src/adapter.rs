@@ -57,9 +57,9 @@ pub trait Adapter {
     /// installed now. A capability that rests on a plugin, such as the one that
     /// hands the owner's reply to a session, is left out, because nothing tells
     /// katai yet whether the plugin is there (ADR-3). One that rests on a setting
-    /// of the agent is listed where the setting is on by default. The owner may
-    /// have turned it off, so a text for such a capability says what the session
-    /// does without it.
+    /// of the agent, as `SubagentModelOverride` does in Codex, is listed where
+    /// the setting is on by default. The owner may have turned it off, so a text
+    /// for such a capability says what the session does without it.
     fn capabilities(&self) -> &'static [Capability];
 
     /// Returns how a session of the agent waits for its subagents, with the
