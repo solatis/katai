@@ -716,6 +716,11 @@ proptest! {
         // no setting has. The error is still that of the drawn mistake, because
         // the first one of a kind is reported.
         assignments.push(pair(if is_of_model { "models.port" } else { "port" }, "1"));
+        // A mistake in a setting of a repository is reported before one in a model,
+        // also where that one stands first.
+        if !is_of_model {
+            assignments.insert(0, pair("models.port", "1"));
+        }
         let error = parse_setting_assignments(&assignments).err();
         prop_assert_eq!(error.as_ref(), Some(&expected));
         // A command prints its error as one line.

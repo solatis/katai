@@ -977,6 +977,8 @@ enum OwnerFile {
     Own(&'static str),
     /// To the settings file of the repository.
     OfRepository,
+    /// To the settings file of the repository, with the folder spelled `.KATAI`.
+    OfRepositoryInCapitals,
     /// To a link to the settings file of the repository.
     #[cfg(unix)]
     LinkToRepository,
@@ -1076,19 +1078,35 @@ fn refused_settings_request_changes_nothing_on_disk() {
             assignments: serde_json::json!([
                 ["merge_style", "squash"],
                 ["models.codex.judge.effort", "high"],
+                ["models.codex.explore.effort", "low"],
                 ["models.codex.trace.model", "gpt-5"],
             ]),
             repository_text: None,
             ..refused(
-                "an effort without a model",
+                "two efforts without a model",
                 409,
-                &["config.yaml", "models.codex.judge.model"],
+                &[
+                    "config.yaml",
+                    "models.codex.explore.model",
+                    "models.codex.judge.model",
+                ],
             )
         },
         // Without the refusal, the request would wait for its own lock.
         RefusedSettingsRequest {
             owner_file: OwnerFile::OfRepository,
             ..refused("one file for both", 500, &["config.yaml", "both"])
+        },
+        // Two paths that differ only in case count as one, also where the file is
+        // missing.
+        RefusedSettingsRequest {
+            owner_file: OwnerFile::OfRepositoryInCapitals,
+            repository_text: None,
+            ..refused(
+                "one missing file for both, in another case",
+                500,
+                &[".KATAI", "both"],
+            )
         },
         #[cfg(unix)]
         RefusedSettingsRequest {
@@ -1125,6 +1143,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
                 file
             }
             OwnerFile::OfRepository => repository_file.clone(),
+            OwnerFile::OfRepositoryInCapitals => checkout.join(".KATAI").join("config.yaml"),
             #[cfg(unix)]
             OwnerFile::LinkToRepository => {
                 let link = owner_folder.join("owner.yaml");
