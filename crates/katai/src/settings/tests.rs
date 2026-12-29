@@ -174,8 +174,8 @@ pub(crate) struct DrawnRole {
     effort: DrawnKey<&'static str>,
 }
 
-/// A settings file in block style. It has comments above its keys, beside
-/// them and beside its hosts, and each comment names what it belongs to, so
+/// A settings file in block style. It has comments above its keys, beside them
+/// and in the entries of its hosts, and each comment names what it belongs to, so
 /// that a test can look for it after a change.
 #[derive(Debug, Clone)]
 pub(crate) struct DrawnFile {
