@@ -457,8 +457,9 @@ of a step, that JSON can hold the finished text of a refusal, or the sentence of
 a defect, in place of the reason. A request that the server cannot parse, such
 as one without a field that it needs, gets plain text, and the command
 says that the server gave no reason. A request after the greeting names the
-calling session in two headers. The request for the branches of a unit names
-none, because its answer is the same for every session. The routes of the
+calling session in two headers, where a session runs the command. The requests
+for the list of units and for the branches of a unit name none, because their
+answer is the same for every session. The routes of the
 adapter need no headers either, because their path names the session
 ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 Record
