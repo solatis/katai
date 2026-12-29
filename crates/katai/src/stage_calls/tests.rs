@@ -1011,8 +1011,8 @@ pub(crate) fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         .collect()
 }
 
-/// Returns each line that the log `path` got since `before`, the result of
-/// `files_below`, with the path beside it.
+/// Returns the lines that the log at `path` has and `before` lacks, each with
+/// `path` beside it. `before` is what `files_below` returned at an earlier time.
 pub(crate) fn lines_added(
     path: &Path,
     before: &BTreeMap<PathBuf, Vec<u8>>,
@@ -1035,9 +1035,9 @@ pub(crate) fn kinds_of(added: &[(PathBuf, String)]) -> Vec<String> {
         .collect()
 }
 
-/// Returns a new data folder with the files `before` of the data folder `data`
-/// and the lines `kept` at the end of their logs, as a crash leaves them that let
-/// only these lines be written.
+/// Makes a data folder as a crash leaves it. It holds `before`, the files that the
+/// data folder `data` had before a call. The lines `kept` stand at the end of their
+/// logs, as the ones that the call wrote before the crash.
 pub(crate) fn make_crashed_data_folder(
     data: &Path,
     before: &BTreeMap<PathBuf, Vec<u8>>,
