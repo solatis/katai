@@ -300,8 +300,8 @@ completes the work of a unit in flight does the same.
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 4. It makes the texts of the step: the templates that the repository state,
    the run state, the session's capabilities and its way to wait for a subagent
-   call for, with the values filled in, the shared rules that the step needs, and the command of each
-   transition. The repository state is that of the call, or the latest one that
+   call for, with the values filled in, the shared rules that the step needs,
+   and the command of each transition. The repository state is that of the call, or the latest one that
    the run recorded where the call has none. A repeat is printed from the
    recorded one, also where the call brings a newer one. The server makes the
    texts before it writes the event of the step, so that a
@@ -530,10 +530,9 @@ for a session that has it:
 
 One component writes the texts that tell a session how to start a subagent
 and how to wait for it. A step prints these texts and has no words of its own
-for either. How the session waits is no capability, because every
-session has a way. Where the end of a subagent wakes the session, the
-component tells it that it may end its turn. Any other session gets the name of
-the tool to wait with
+for either. How the session waits is no capability. Where the end of a
+subagent wakes the session, the component tells it that it may end its turn.
+Any other session gets the name of the tool to wait with
 ([0003](adr/0003-katai-serves-two-agents-and-adapts-to-each.md)).
 
 ## How it is built and released
