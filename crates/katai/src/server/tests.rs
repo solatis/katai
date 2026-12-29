@@ -1092,10 +1092,13 @@ fn refused_settings_request_changes_nothing_on_disk() {
                 ],
             )
         },
-        // Without the refusal, the request would wait for its own lock.
+        // Without the refusal, the request would wait for its own lock. The file is
+        // empty, so it is right for an owner and for a repository, and no other
+        // error can refuse the request.
         RefusedSettingsRequest {
             owner_file: OwnerFile::OfRepository,
-            ..refused("one file for both", 500, &["config.yaml", "both"])
+            repository_text: Some(""),
+            ..refused("one file for both", 500, &["config.yaml"])
         },
         // Two paths that differ only in case count as one, also where the file is
         // missing.
@@ -1105,17 +1108,14 @@ fn refused_settings_request_changes_nothing_on_disk() {
             ..refused(
                 "one missing file for both, in another case",
                 500,
-                &[".KATAI", "both"],
+                &[".KATAI"],
             )
         },
         #[cfg(unix)]
         RefusedSettingsRequest {
             owner_file: OwnerFile::LinkToRepository,
-            ..refused(
-                "a link from one file to the other",
-                500,
-                &["owner.yaml", "both"],
-            )
+            repository_text: Some(""),
+            ..refused("a link from one file to the other", 500, &["owner.yaml"])
         },
     ];
     let (_home, f) = a_home(BIND_ANY_PORT);
