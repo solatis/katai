@@ -49,6 +49,19 @@ impl<T: Clone> DrawnKey<T> {
     }
 }
 
+/// Where the name of a host stands in its entry of the list, in block style.
+#[derive(Debug, Clone, Copy)]
+enum NamePlace {
+    /// On the line of its dash.
+    OnDashLine,
+    /// On a line below its dash. `between` is the number of comment lines
+    /// between the two.
+    BelowDash {
+        has_dash_comment: bool,
+        between: usize,
+    },
+}
+
 /// A host name of a drawn file. `name` is what a read must find. The file
 /// may spell it with capitals and with a dot at its end.
 #[derive(Debug, Clone)]
@@ -56,9 +69,68 @@ pub(crate) struct DrawnHost {
     pub(crate) name: String,
     capitals: bool,
     dot: bool,
+    place: NamePlace,
+    has_name_comment: bool,
 }
 
 impl DrawnHost {
+    /// Returns the comment beside the dash, where the name stands below it, and
+    /// those on the lines between the two.
+    fn comments_above_name(&self) -> (Option<String>, Vec<String>) {
+        let name = &self.name;
+        match self.place {
+            NamePlace::OnDashLine => (None, Vec::new()),
+            NamePlace::BelowDash {
+                has_dash_comment,
+                between,
+            } => (
+                has_dash_comment.then(|| format!("dash of {name}")),
+                (0..between)
+                    .map(|i| format!("between {i} {name}"))
+                    .collect(),
+            ),
+        }
+    }
+
+    fn name_comment(&self) -> Option<String> {
+        self.has_name_comment
+            .then(|| format!("beside {}", self.name))
+    }
+
+    /// Returns every comment of the entry, from its dash to its name.
+    fn comments(&self) -> Vec<String> {
+        let (beside_dash, between) = self.comments_above_name();
+        beside_dash
+            .into_iter()
+            .chain(between)
+            .chain(self.name_comment())
+            .collect()
+    }
+
+    /// Returns what stands before the name on its line.
+    fn before_name(&self) -> &'static str {
+        match self.place {
+            NamePlace::OnDashLine => "    - ",
+            NamePlace::BelowDash { .. } => "      ",
+        }
+    }
+
+    /// Appends the lines of the entry. The last one holds the name.
+    fn push_lines(&self, lines: &mut Vec<String>) {
+        let beside = |c: Option<String>| c.map_or_default(|c| format!(" # {c}"));
+        let (beside_dash, between) = self.comments_above_name();
+        if matches!(self.place, NamePlace::BelowDash { .. }) {
+            lines.push(format!("    -{}", beside(beside_dash)));
+        }
+        lines.extend(between.iter().map(|c| format!("      # {c}")));
+        lines.push(format!(
+            "{}{}{}",
+            self.before_name(),
+            self.spelled(),
+            beside(self.name_comment())
+        ));
+    }
+
     pub(crate) fn spelled(&self) -> String {
         let name = if self.capitals {
             self.name.to_uppercase()
@@ -129,7 +201,8 @@ struct Layout {
     server: Option<usize>,
     bind: Option<usize>,
     public_url: Option<usize>,
-    hosts: Vec<usize>,
+    /// The line of each host name, and what stands before the name on it.
+    hosts: Vec<(usize, &'static str)>,
     models: Option<usize>,
     agents: Vec<(&'static str, usize)>,
     roles: Vec<RoleLayout>,
@@ -196,9 +269,8 @@ impl DrawnServer {
             l.lines.push("  # above hosts".to_owned());
             l.lines.push("  hosts:".to_owned());
             for h in &self.hosts {
-                l.lines
-                    .push(format!("    - {} # beside {}", h.spelled(), h.name));
-                l.hosts.push(l.lines.len());
+                h.push_lines(&mut l.lines);
+                l.hosts.push((l.lines.len(), h.before_name()));
             }
         }
     }
@@ -486,16 +558,31 @@ fn drawn_role_words() -> impl Strategy<Value = RoleWords> {
     )
 }
 
+fn drawn_name_place() -> impl Strategy<Value = NamePlace> {
+    prop_oneof![
+        Just(NamePlace::OnDashLine),
+        (any::<bool>(), 0usize..=2).prop_map(|(has_dash_comment, between)| NamePlace::BelowDash {
+            has_dash_comment,
+            between,
+        }),
+    ]
+}
+
 /// Draws up to four hosts with distinct names.
 pub(crate) fn drawn_hosts() -> impl Strategy<Value = Vec<DrawnHost>> {
-    prop::collection::btree_map(drawn_host_name(), any::<(bool, bool)>(), 0..=4)
+    let spelling = (any::<[bool; 3]>(), drawn_name_place());
+    prop::collection::btree_map(drawn_host_name(), spelling, 0..=4)
         .prop_map(|m| {
             m.into_iter()
-                .map(|(name, (capitals, dot))| DrawnHost {
-                    name,
-                    capitals,
-                    dot,
-                })
+                .map(
+                    |(name, ([capitals, dot, has_name_comment], place))| DrawnHost {
+                        name,
+                        capitals,
+                        dot,
+                        place,
+                        has_name_comment,
+                    },
+                )
                 .collect::<Vec<_>>()
         })
         .prop_shuffle()
@@ -591,7 +678,7 @@ proptest! {
             // `http://./` is a URL whose host names no host.
             public_url.map(|l| ("server.public_url".to_owned(), l, "  public_url: ", vec!["12", "ftp://x.example", "x.example", "http://./"])),
         ];
-        let host_lines = hosts.iter().map(|&l| ("server.hosts".to_owned(), l, "    - ", vec!["katai.lan:8080", "a/b", "a b"]));
+        let host_lines = hosts.iter().map(|&(l, before)| ("server.hosts".to_owned(), l, before, vec!["katai.lan:8080", "a/b", "a b"]));
         let model_lines = roles.iter().map(|r| (format!("{}.model", r.path), r.model, "      model: ", NO_SINGLE_WORD.to_vec()));
         let effort_lines = roles.iter().filter_map(|r| {
             let wrongs = [&["hgih"], &NO_SINGLE_WORD[..]].concat();
@@ -661,7 +748,7 @@ proptest! {
         // value of `hosts`, with the line and the text of the second entry,
         // also where the two entries differ in case. A file without a host has
         // no entry for this step.
-        if let Some(&last) = hosts.last() {
+        if let Some(&(last, _)) = hosts.last() {
             let again = twice.get(file.hosts()).name.to_uppercase();
             let mut changed = lines.clone();
             changed.insert(last, format!("    - {again}"));
@@ -963,8 +1050,8 @@ impl DrawnChange {
     }
 
     /// Returns the comments that the change takes out of the file: the one
-    /// beside a value that it removes, and those beside a removed role and
-    /// inside it.
+    /// beside a value that it removes, those of the entry of a removed host,
+    /// and those beside a removed role and inside it.
     fn removed_comments(&self, file: &DrawnFile) -> Vec<String> {
         // A key without a value is absent for the change, so a removal leaves
         // its line.
@@ -986,7 +1073,7 @@ impl DrawnChange {
         beside_bind
             .into_iter()
             .chain(beside_url)
-            .chain(removed_hosts.map(|(h, _)| format!("beside {}", h.name)))
+            .chain(removed_hosts.flat_map(|(h, _)| h.comments()))
             .chain(of_roles)
             .collect()
     }
@@ -1295,6 +1382,21 @@ fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> OwnerSettingsPat
     }
 }
 
+/// Builds the change of the host `from` into `to`, in a list that holds
+/// `listed`.
+fn rename_of_host(listed: &[&str], from: &str, to: &str) -> OwnerSettingsPatch {
+    OwnerSettingsPatch {
+        hosts: Some(HostsChange {
+            expected: UrlHosts(listed.iter().map(|n| host(n)).collect()),
+            edits: vec![HostEdit::Rename {
+                from: host(from),
+                to: host(to),
+            }],
+        }),
+        ..OwnerSettingsPatch::default()
+    }
+}
+
 /// Builds the change of the role of `words` from `expected` to `new`.
 fn change_of_role(
     words: RoleWords,
@@ -1455,6 +1557,27 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
             change_of_bind(None, Some("0.0.0.0:9000")),
             written,
             Some("---\nserver:\n  bind: 0.0.0.0:9000\n".to_owned()),
+        ),
+        // A new host name gets quotes where YAML would read it as something
+        // else. The drawn names need none.
+        (
+            "a host below its dash renamed to an IPv6 address",
+            Some(
+                "server:\n  hosts:\n    - # beside dash\n      # between\n      b.lan # beside b\n",
+            ),
+            rename_of_host(&["b.lan"], "b.lan", "[::1]"),
+            written,
+            Some(
+                "server:\n  hosts:\n    - # beside dash\n      # between\n      '[::1]' # beside b\n"
+                    .to_owned(),
+            ),
+        ),
+        (
+            "a host in a list on one line renamed to a name with a comma",
+            Some("server:\n  hosts: [b.lan, c.lan]\n"),
+            rename_of_host(&["b.lan", "c.lan"], "b.lan", "a.lan,b.org"),
+            written,
+            Some("server:\n  hosts: [\"a.lan,b.org\", c.lan]\n".to_owned()),
         ),
         // A change that is not made leaves the file as it was.
         (

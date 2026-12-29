@@ -17,7 +17,7 @@ use std::str::{self, FromStr};
 use url::Url;
 use yaml_edit::validator::{Severity, Validator};
 use yaml_edit::{
-    Mapping, Scalar, Sequence, TextPosition, YamlError, YamlFile, YamlNode,
+    Mapping, Scalar, ScalarValue, Sequence, TextPosition, YamlError, YamlFile, YamlNode,
     byte_offset_to_line_column,
 };
 
@@ -1082,11 +1082,25 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
         // without its comment.
         HostEdit::Rename { from, to } if from == to => {}
         HostEdit::Rename { from, to } => {
-            // Setting the entry in place keeps its position and the comment
-            // beside it.
-            if let (Some(i), None) = (position_of(s, from), position_of(s, to)) {
-                s.set(i, to.as_str());
+            let renamed = position_of(s, from)
+                .filter(|_| position_of(s, to).is_none())
+                .and_then(|i| s.get(i));
+            // Only the text of the name changes, so the entry keeps its position
+            // and every comment, also where the name stands on a line below its
+            // dash.
+            if let Some(name) = renamed.as_ref().and_then(YamlNode::as_scalar) {
+                // The name gets quotes where YAML would read it as something
+                // else, as `[::1]`, which is a list. In a list on one line it
+                // always gets them, because the crate does not see that a comma
+                // or a brace ends a name there.
+                let text = if s.is_flow_style() {
+                    ScalarValue::double_quoted(to.as_str())
+                } else {
+                    ScalarValue::string(to.as_str())
+                };
+                name.set_value(&text.to_yaml_string());
             } else {
+                // The new name is listed already, or the old one is not.
                 apply_host_edit(s, &HostEdit::Remove(from.clone()));
                 apply_host_edit(s, &HostEdit::Add(to.clone()));
             }
@@ -1367,9 +1381,8 @@ fn change_settings_text<T, K>(
 ///   line below its key: those on lines of their own between the key and
 ///   the old value, and the one beside the old value. A removal takes them
 ///   along too.
-/// - Where a host name stands on a line below its dash, a new name takes
-///   along the comment beside the old name, and a removal takes along every
-///   comment from the dash to the name.
+/// - Where a host name stands on a line below its dash, a removal takes along
+///   every comment from the dash to the name.
 ///
 /// Returns `Conflict` or `Unchanged` where it wrote nothing. Fails with
 /// `Parse`, with `RoundTripFailed`, with `PathUnresolved` where a link of the
