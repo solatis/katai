@@ -132,6 +132,8 @@ of the unit that `--work-unit` names, its files and its events:
 - It makes the session let go of the unit that it held before. Where that is
   the unit of a seed without a brief or of `setup` typed alone, its run ends
   and the program archives it.
+- It says above its step what it did to each unit, such as the run that it ended
+  or the unit that it archived. So does every later call of a step.
 - Where the stage cannot run, it refuses with a template of its refusals,
   which gives the reason and the stage that the unit waits for. A finished
   unit and the unit of `setup` typed alone take no stage, and a text that all

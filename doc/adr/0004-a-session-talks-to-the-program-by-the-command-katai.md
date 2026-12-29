@@ -268,6 +268,16 @@ The commands and the server work together as follows:
   ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). The answer
   carries the changes as data. One function covers every write that way, also one
   that a later change adds.
+- **`katai step` prints the changes above the text of the step**, as a list,
+  because a session takes its next command from the end of the output. A call that
+  changed nothing but the step of its run prints the step alone.
+  - The list names what the call did to the unit's lifecycle, its holder, its runs,
+    its statuses and its list of work items. A `start` can also change the unit
+    that its session held before, so each line names its unit.
+  - The step that a run is at has no line, because every call of a step moves its
+    run and the title of the printed step says where to. What the session itself
+    put into the call has none either: the ticket of a work item, the landing order
+    and the versions of the artifacts.
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,
   so no request needs a field of its own for it. The request for the branches
@@ -470,6 +480,13 @@ The commands and the server work together as follows:
   comparison of the unit before and after. Rejected by the session that planned
   this: each such function would have to pass its changes up, and a forgotten one
   would leave a change out of the output.
+- A template of the step engine for the changes that a call of a step made.
+  Rejected by the same session: the words of a change would stand in the template
+  and in the function that the commands which correct a status use.
+- A list of changes that leaves out a started run and a new unit, because the
+  introduction to a run names them. Rejected by the same session: a `start` that
+  leads to `setup` begins two runs and its introduction names one, and no
+  introduction says that the session holds the unit from then on.
 - A refusal of a step as data, which the command turns into a text. Rejected by
   the session that planned `katai step`: the command would need the templates
   and the step engine.

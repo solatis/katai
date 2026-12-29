@@ -192,7 +192,8 @@ names in record
   step's template values.
 - `katai step <stage> <step>` prints a step: the frame above the first
   step of a run, the templates, and under "Next" the command of each
-  transition
+  transition. Where the call changed a state of a unit, the list of these changes
+  stands above all of it
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
   A `start` that picks a run up prints the frame too, where the program
   cannot tell that the session still holds it

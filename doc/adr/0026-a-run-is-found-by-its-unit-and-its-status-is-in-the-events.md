@@ -204,9 +204,11 @@ builds where everything stands from them
 - **A number reaches its unit for good.** Where the stage cannot run for the
   unit, `start` answers with a refusal, a template that gives the reason and
   names the stage that the unit waits for, as record 0010 says.
-- **The last call of a run, sent again, prints what it printed before**, with
-  the frame where that held it, and writes no event of a step. So a command
-  whose answer was lost can be run again. A `start` run again picks the run up
+- **The last call of a run, sent again, prints the same step again**, with
+  the frame where it stood there before, and writes no event of a step. So a
+  command whose answer was lost can be run again. The states that the first call
+  changed are not named again, because a call reports only what it changed itself
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)). A `start` run again picks the run up
   instead where it names the unit, and writes the event of its step each time.
   Record
   [0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
