@@ -84,10 +84,37 @@ which only the seed read, or it was asked again and kept nowhere:
     a model has several, as `models.claude-code.judge.model`. A stage looks the
     same model up as `judge_model`, for the agent that runs it. One call takes
     several pairs, so that a model and its effort are written together
-    (owner, 2026-12-25).
-  - The command checks every value before it writes one. One invalid value of
-    several writes nothing: "the benefit of batching writes is that they're
-    atomic, together" (owner, 2026-12-25).
+    (owner, 2026-12-25). One call may name settings of the owner and of the
+    repository (owner, 2026-12-29).
+  - The command finds every mistake before it writes a value, whether the mistake
+    is in the call or in one of the two files. One mistake writes nothing: "the
+    benefit of batching writes is that they're atomic, together" (owner,
+    2026-12-25). To do so, katai works out the new text of both files before it
+    writes one.
+  - The two files are then written one after the other. Where the system refuses
+    the second write, as for a full disk or a folder without the permission to
+    write, the first file keeps its new values. The owner accepts this for the
+    full disk: "the full disk exception is exceptional enough to not be an
+    issue, it's mostly about 'expected' exceptions, like invalid config options
+    provided etc that all-or-nothing is important" (owner, 2026-12-29). The
+    session that planned the command counts a missing permission as the same
+    kind of failure. katai takes nothing back, because that would be one more
+    write on a system that just refused one. The same call can be sent again
+    once the cause is gone.
+  - A call that names a model without an effort removes the effort of that role
+    from the file, and prints that it did (owner, 2026-12-29). The effort was
+    chosen for another model. This also holds where the file already has the
+    model that the call names, so what a call does to a role depends on the call
+    alone.
+  - A call that names only an effort keeps the model of the file, and is refused
+    where the file has none.
+  - A call that names only models runs in every folder. The command looks for a
+    repository only where the call names a setting of one.
+  - The command writes the owner's settings file that its own options name,
+    because a step reads the models from the file that the options of the step
+    name.
+  - The command takes no key of the section `server`. A setting is a value that
+    the stages read, and no stage reads these keys.
   - It replaces the value that is there and prints the old one beside the
     new one (owner, 2026-12-25). A change from a page is refused where the
     file no longer has the value that the page showed
@@ -194,6 +221,20 @@ which only the seed read, or it was asked again and kept nowhere:
 - **The right values of a call written and the wrong ones reported.**
   Rejected by the owner (owner, 2026-12-25): the session would have to find
   out which half was written.
+- **A refusal of a call that names settings of both files.** Rejected by the
+  owner (owner, 2026-12-29).
+- **The old effort kept beside a new model.** Rejected by the owner (owner,
+  2026-12-29): the file would hold a pair that nobody chose.
+- **A refusal of a model without an effort where the file has one.** Rejected by
+  the owner (owner, 2026-12-29): only an edit by hand could then remove an
+  effort.
+- **A route of the server per file.** Rejected by the session that planned the
+  command: it would send two requests, and a mistake in the second would come
+  after the first write.
+- **The settings file that the server read at its start as the one to write.**
+  Rejected by the session that planned the command: a command with another
+  `--config` would set the model in a file that its own steps do not read, and
+  would report success.
 - **A refusal where the setting already has a value**, with an option to go on
   all the same. Rejected by the owner (owner, 2026-12-25). Where two sessions
   ask for one missing setting and get different answers, the later answer
@@ -243,8 +284,19 @@ which only the seed read, or it was asked again and kept nowhere:
 - The command refuses the models until it can write them into the owner's
   file.
 - No command takes a key out of a file or adds a paragraph to a text, and a
-  wrong setting is taken out by hand. The first stage that needs one of the
-  two brings it.
+  wrong setting is taken out by hand. The effort of a role is the exception,
+  because a new model without an effort removes it. The first stage that needs
+  one of the two brings it.
+- A call that sets a model again without its effort drops an effort that was set
+  in between. The output names it.
+- After a second write that the system refused, the error names the file that
+  failed and does not say that the other one was written.
+- A call for both files is refused where the two paths lead to one file, as
+  where `KATAI_CONFIG` names the settings file of a repository. No such call
+  could succeed, because a file with keys of both kinds is a mistake for either
+  reader.
+- A path to the owner's settings file that is no UTF-8 text fails every call of
+  the command, because the request carries the path as text.
 - A set of a setting that holds prose replaces the whole text. The command
   prints the old value, so a session can put a lost part back. It prints the
   value in quotes with escapes, so the session writes a line feed where `\n`

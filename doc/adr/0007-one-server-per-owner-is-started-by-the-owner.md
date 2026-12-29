@@ -173,8 +173,8 @@ One server per owner serves every repository, unit and session of that owner
     record [0005](0005-the-state-is-one-event-log-per-unit.md).
   - A role with an effort and no model is a parse error, because the effort
     would run at a model that the owner did not name.
-  - A change of a role is a compare-and-set of its model and its effort
-    together, because the two are one choice.
+  - `katai settings set` sets the model and the effort of a role as one choice,
+    and record [0019](0019-a-setting-has-a-scope.md) says how.
   - The file holds only the keys that the owner set. A default is never
     written, so that a later default reaches every owner who did not set
     the key, and a change can take a key out again (owner, 2026-12-11).
@@ -404,8 +404,8 @@ One server per owner serves every repository, unit and session of that owner
 - A mistake below `models` stops the server at its start and each command
   that looks for the server, because they read the same file.
 - A misspelled model shows only when a subagent starts.
-- The removal of a role takes the comments inside it along. The removal of
-  its effort takes the comment beside the effort along.
+- The removal of the effort of a role takes the comment beside the effort
+  along.
 - A file with several YAML documents is refused.
 - `bind` takes an address and no name such as `localhost`, because a name
   can resolve to several addresses. A file whose `bind` holds a name is
