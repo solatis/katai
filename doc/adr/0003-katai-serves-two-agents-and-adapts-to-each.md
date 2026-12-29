@@ -56,6 +56,14 @@ a template for such a capability says in a sentence what the session does
 where it finds no such tool
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 
+The table says what an agent can do. Wake on reply and handover rest on a
+plugin in Claude Code, and nothing reports to katai yet whether a session has
+it. So for now katai gives a session of Claude Code only the background command
+and the subagent model. It gives a session of Codex the subagent model alone,
+because katai delivers no reply to Codex yet. The model rests on the feature
+`multi_agent_v2`, which is on by default. katai cannot see whether the owner
+turned it off, and the text says what the session does then.
+
 How a session waits for the subagents that it started is no capability,
 because every session has a way, and the two ways exclude each other. The
 adapter names the way:
@@ -92,13 +100,6 @@ component says:
 katai says nothing of how many subagents run at once: "Keep only the waking"
 (owner, 2026-12-29). Codex tells its model the number, and both agents refuse a
 start above it with an error.
-
-The table says what an agent can do. Wake on reply and handover rest on a plugin in
-Claude Code, and nothing reports to katai yet whether a session has it. So for
-now katai gives a session of Claude Code only the background command and the
-subagent model. It gives a session of Codex none, because katai delivers no
-reply to Codex yet and cannot see whether the owner turned on the model of a
-subagent.
 
 What both agents have, and every stage rests on: a skill that the owner
 types, a shell command whose output the session reads, a skill by its name,

@@ -17,9 +17,7 @@ impl Adapter for Codex {
 
     fn capabilities(&self) -> &'static [Capability] {
         // The end of a background command does not wake a session of Codex, which
-        // reads the running command again until it ends (ADR-3). A subagent of
-        // Codex takes a model only where the owner turned that feature on, and
-        // katai cannot see yet whether they did.
-        &[]
+        // reads the running command again until it ends (ADR-3).
+        &[Capability::SubagentModelOverride]
     }
 }

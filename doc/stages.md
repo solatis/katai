@@ -660,8 +660,8 @@ step already and the step printed that call.
   and that no step asks for a skill. Where no skill is named, `close-ticket`
   reports such a ticket and leaves it open.
 - A model is missing where the owner's settings give none for the agent of the
-  calling session. Some agents take no model for a subagent. The owner then
-  answers `session`, which is the model of the session.
+  calling session. An owner who wants the subagents of a role to run on the
+  model of the session answers `session`.
 - No stage reads the model of the role `developer` yet, so `setup` does not
   ask for it.
 
