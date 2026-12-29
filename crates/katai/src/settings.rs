@@ -907,8 +907,8 @@ pub(crate) fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, Setti
             Err(source) => Some(Err(unresolved(part, source))),
         })
         .transpose()?;
-    // Only a relative path below a missing folder has no part that exists,
-    // and it holds no link.
+    // Only a relative path whose first name is missing has no part that exists.
+    // There is then no link to resolve in it.
     let Some(existing) = existing else {
         return Ok(file.to_path_buf());
     };
@@ -1086,8 +1086,9 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
             if let Some(name) = renamed.as_ref().and_then(YamlNode::as_scalar) {
                 // The name gets quotes where YAML would read it as something
                 // else, as `[::1]`, which is a list. In a list on one line it
-                // always gets them, because a comma or a brace ends a name there,
-                // and `to_yaml_string` does not know where its text will stand.
+                // always gets them. A name may hold a comma, as `a.lan,b.org`, which
+                // would end the name there, and `to_yaml_string` does not know
+                // where its text will stand.
                 let text = if s.is_flow_style() {
                     ScalarValue::double_quoted(to.as_str())
                 } else {
@@ -1298,9 +1299,10 @@ pub(crate) fn apply_owner_settings_patch(
 /// Works out what `apply` does to the text of a settings file. `parse` reads
 /// the settings from a tree. It also gets the text of that tree, to find the
 /// line that an error names. `apply` changes the tree, or fails and changes
-/// nothing. Returns the inner error where `apply` fails with it. Fails with
-/// `InvalidCurrentText` where `text` has a parse error, and with
-/// `RoundTripFailed` where the new text does not read as settings.
+/// nothing. Returns the inner error where `apply` fails with it. That error is
+/// apart from `TextChangeError`, because each caller has its own type for it, such
+/// as `Conflict`. Fails with `InvalidCurrentText` where `text` has a parse error,
+/// and with `RoundTripFailed` where the new text does not read as settings.
 fn change_settings_text<T, E>(
     text: &str,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
@@ -1325,6 +1327,8 @@ fn change_settings_text<T, E>(
     if let Err(e) = apply(&f, &in_file) {
         return Ok(Err(e));
     }
+    // The tree keeps every byte of its text, so a tree that `apply` left alone
+    // prints the same text.
     let new_text = f.to_string();
     if new_text == text {
         return Ok(Ok(TextChange {
@@ -1347,8 +1351,9 @@ fn change_settings_text<T, E>(
 }
 
 /// A change of a settings file whose new text is worked out and not written
-/// yet. It holds the lock of the file until it is written or dropped, and a
-/// drop writes nothing.
+/// yet. A call that changes two files prepares both before it writes one, so that
+/// a mistake in either writes nothing (ADR-19). The change holds the lock of the
+/// file until it is written or dropped, and a drop writes nothing.
 #[derive(Debug)]
 pub(crate) struct PreparedSettingsChange<T> {
     locked: LockedFile,
@@ -1363,10 +1368,9 @@ pub(crate) struct PreparedSettingsChange<T> {
 ///
 /// - A removal by `apply` takes along the comment beside the key or host name
 ///   that it removes. A comment on the line above stays.
-/// - A new value takes along the comments of an old value that stands on a
-///   line below its key: those on lines of their own between the key and
-///   the old value, and the one beside the old value. A removal takes them
-///   along too.
+/// - Where the old value stands on a line below its key, the comments between the
+///   key and that value go, and so does the one beside the value. This holds for
+///   a new value and for a removal.
 /// - Where a host name stands on a line below its dash, a removal takes along
 ///   every comment from the dash to the name.
 ///
