@@ -274,9 +274,10 @@ fn drawn_wrong_texts() -> impl Strategy<Value = Vec<(SettingScope, String)>> {
 proptest! {
     #[test]
     fn a_value_of_the_wrong_type_is_refused(drawn in drawn_wrong_texts()) {
-        // Each drawn case has a wrong text for every setting. Only one setting
-        // takes a branch, whose name may not start with a `-`. If a case had one
-        // setting only, such a name would come up too rarely to test its refusal.
+        // Each drawn case has a wrong text for every setting. A text that starts
+        // with a `-` is wrong only for the setting that takes the name of a branch.
+        // If a case had one setting only, such a text would come up too rarely to
+        // test its refusal.
         for ((s, d), (scope, wrong)) in documented_settings().zip(drawn) {
             let mut values = LayeredSettings::default();
             let done = values.parse_and_insert(scope, s, &wrong);
