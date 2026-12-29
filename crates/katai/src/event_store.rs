@@ -441,7 +441,8 @@ impl EventStore {
     }
 
     /// Returns every repository that katai recorded, in no order that a caller
-    /// may rely on. Fails with `Stopped` after the close.
+    /// may rely on. A line of the log that the projection could not read is left
+    /// out, as in `find_repository`. Fails with `Stopped` after the close.
     pub async fn list_repositories(&self) -> Result<Vec<Repository>, Stopped> {
         // The query needs the projection's mailbox alone, as in
         // `find_repository`.
