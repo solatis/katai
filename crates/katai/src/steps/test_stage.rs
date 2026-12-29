@@ -8,12 +8,12 @@
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start`, two
 //! transitions to one step that a value of their commands tells apart, a step
-//! that asks for a setting that is missing, and `Inspect`, a step that is not
-//! built. A transition to the next stage leads to the shared step `handover`,
-//! which has one more text for a session with the capability `Handover`. The
-//! stage also refuses a run whose `start` gives no work item. Where the unit
-//! waits for no stage, `Report` is the last step and gives the unit every
-//! status of finished work.
+//! that asks for a setting that is missing, a step that starts a subagent, and
+//! `Inspect`, a step that is not built. A transition to the next stage leads to
+//! the shared step `handover`, which has one more text for a session with the
+//! capability `Handover`. The stage also refuses a run whose `start` gives no
+//! work item. Where the unit waits for no stage, `Report` is the last step and
+//! gives the unit every status of finished work.
 //! Except for `Handover`, its steps stand for no step of a real stage. Each
 //! one is named for what it does in the run.
 //!
@@ -32,7 +32,9 @@ use super::{
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::read_model::WorkUnit;
 use crate::repository_state::{RepositoryProperty, RepositoryState};
+use crate::settings::SubagentRole;
 use crate::stage_settings::{BASE_BRANCH, JUDGE_MODEL, MILESTONE_ORDER, SettingDefinition};
+use crate::subagents::{SubagentSpec, format_subagent_start, format_subagent_wait};
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
 
@@ -274,6 +276,13 @@ pub struct WorkTemplate<'a> {
     pub work_item: &'a Slug,
 }
 
+/// The prompt of the subagent that `RunSubagent` has the session start.
+#[derive(Template)]
+#[template(path = "test/tasks/subagent.md")]
+pub struct SubagentTaskTemplate<'a> {
+    pub work_item: &'a Slug,
+}
+
 #[derive(Template)]
 #[template(path = "test/steps/preview.md")]
 pub struct PreviewTemplate<'a> {
@@ -306,6 +315,7 @@ pub enum TestStep {
     List,
     Ask,
     Work,
+    RunSubagent,
     Inspect,
     Preview,
     Show,
@@ -659,6 +669,21 @@ fn list_definition() -> StepDefinition<TestStage> {
     )
 }
 
+/// Returns the texts of `RunSubagent`: the start of one subagent, and the wait.
+fn format_run_subagent(cx: &Context) -> Vec<String> {
+    let prompt = render_text(&SubagentTaskTemplate {
+        work_item: work_item(cx),
+    });
+    let spec = SubagentSpec {
+        name: "katai-test-subagent",
+        role: SubagentRole::Judge,
+        prompt: &prompt,
+    };
+    let mut texts = format_subagent_start(&spec, cx.settings, cx.capabilities);
+    texts.push(format_subagent_wait(cx.subagent_wait_method));
+    texts
+}
+
 /// Returns the definition of `Reply`, which acts on the owner's reply to
 /// what `Preview` or `Show` showed.
 fn reply_definition() -> StepDefinition<TestStage> {
@@ -764,6 +789,7 @@ impl StageDefinition for TestStage {
         TestStep::List,
         TestStep::Ask,
         TestStep::Work,
+        TestStep::RunSubagent,
         TestStep::Inspect,
         TestStep::Preview,
         TestStep::Show,
@@ -781,7 +807,7 @@ impl StageDefinition for TestStage {
     // Three settings of different kinds: three scopes may give the base
     // branch, only the owner gives the model of the role `judge`, and the
     // repository gives the order of the milestones. The first two are for
-    // the stage `setup` to ask, and no step looks them up.
+    // the stage `setup` to ask. No step looks the base branch up.
     const SETTINGS: &'static [&'static UntypedKey<SettingDefinition>] = &[
         BASE_BRANCH.untyped_key(),
         JUDGE_MODEL.untyped_key(),
@@ -823,12 +849,31 @@ impl StageDefinition for TestStage {
                         values: work_item_values,
                     },
                     StepTransition {
+                        label: "the work goes to a subagent",
+                        to: Destination::Fixed(TestStep::RunSubagent),
+                        options: WORK_ITEM_OPTIONS,
+                        values: work_item_values,
+                    },
+                    StepTransition {
                         label: "the work needs an inspection",
                         to: Destination::Fixed(TestStep::Inspect),
                         options: WORK_ITEM_OPTIONS,
                         values: work_item_values,
                     },
                 ],
+            ),
+            TestStep::RunSubagent => unguarded_definition(
+                "run-subagent",
+                "Give the work to a subagent",
+                WORK_ITEM_PARAMS,
+                format_run_subagent,
+                NO_SHARED_RULES,
+                vec![StepTransition {
+                    label: "the subagent has ended",
+                    to: Destination::Fixed(TestStep::Show),
+                    options: WORK_ITEM_OPTIONS,
+                    values: work_item_values,
+                }],
             ),
             // A run at `Work` offers this step, and a call that leads to it is
             // refused, as at a step of a real stage before its text is written.

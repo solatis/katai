@@ -136,8 +136,10 @@ impl ArtifactVersionId {
 
 /// How hard an agent was asked to reason, on katai's own scale (ADR-5). An
 /// event and the owner's settings file name a level of the scale by the same
-/// word. An agent's own value, where it differs, is turned into a level by the
-/// code that speaks to that agent, and no such code exists yet.
+/// word. The text that has a session start a subagent gives the agent this word
+/// as it is, and the session leaves out one that its tool does not take (ADR-3).
+/// An agent's own value, where it differs, is turned into a level by the code
+/// that reads it from that agent, and no such code exists yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum Effort {

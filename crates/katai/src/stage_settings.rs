@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
 use crate::repository_state::BranchName;
-use crate::settings::{RoleModel, format_name_list, parse_subagent_model};
+use crate::settings::{RoleModel, SubagentRole, format_name_list, parse_subagent_model};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
     is_single_word,
@@ -306,6 +306,16 @@ pub const JUDGE_MODEL: SettingKey<RoleModel> = role_model_key("judge_model");
 /// The model of the role `developer`. No stage starts such a subagent yet, so
 /// no stage declares the setting and nobody is asked for it.
 pub const DEVELOPER_MODEL: SettingKey<RoleModel> = role_model_key("developer_model");
+
+/// Returns the setting that holds the model of the role `r`.
+pub fn model_setting(r: SubagentRole) -> &'static SettingKey<RoleModel> {
+    match r {
+        SubagentRole::Explore => &EXPLORE_MODEL,
+        SubagentRole::Trace => &TRACE_MODEL,
+        SubagentRole::Judge => &JUDGE_MODEL,
+        SubagentRole::Developer => &DEVELOPER_MODEL,
+    }
+}
 
 /// The base branch. For a work item it is the branch that its pull request
 /// targets, which is the branch of another work item where the two are

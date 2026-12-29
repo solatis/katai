@@ -49,6 +49,15 @@ mod step_command;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "no step or command of katai starts a subagent yet"
+    )
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod subagents;
 mod typed_key;
 mod url_host;
 mod word_enum;

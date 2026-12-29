@@ -1,7 +1,8 @@
 # The rules of the shared texts
 
 The types of these templates are in `crates/katai/src/steps.rs`,
-`crates/katai/src/steps/format.rs` and, for those on the state of a pull
+`crates/katai/src/steps/format.rs`, for those in `subagents/`
+`crates/katai/src/subagents.rs` and, for those on the state of a pull
 request, `crates/katai/src/pull_request_lookup.rs`. The frame is the introduction to a run,
 above its first step. Below it stands `earlier-holder.md`, where a `start`
 takes the unit and another session held it last. A refusal is the answer that a call gets in place of a
@@ -61,6 +62,22 @@ back.
 - Keep the command that starts the next stage at the end of `handover.md`. The
   program prints no command below the step, because that command belongs to a
   run of another stage. Without it in the text, the session has no way on.
+- Do not write into the text of a step how a session starts a subagent or waits
+  for one. Take both from `crates/katai/src/subagents.rs`:
+  `format_subagent_start` for each subagent, and `format_subagent_wait` once,
+  below the last start. The two agents wait in opposite ways, and a session that
+  the end of a subagent does not wake would end its turn on a wrong text and never
+  go on. A step may say in its own words why it needs the subagent and what
+  to do with the answer. A start that needs something else, such as a prompt that
+  the session adds to, is a new case in `subagents.rs` and no text of the step.
+  Alternatives and costs:
+  [0003](../../doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md).
+- List the setting of the subagent's role, such as `judge_model`, among the
+  settings of a stage that starts one. Otherwise `setup` never asks the owner for
+  it, and the subagent runs on the session's model without a word to the owner.
+- Name no tool and no model in `subagents/`. The program fills in the tool from
+  the adapter of the agent and the model from the owner's settings, and a name in
+  the text would be wrong for another agent or another owner.
 - `doc/stages.md`, "The shared rules", says which step prints which file of
   `rules/`.
 - What a template may hold and how a list is written is in

@@ -21,7 +21,8 @@ use crate::stage_settings::tests::{
     DOCUMENTED, drawn_repository_values, other_documented, repository_documented,
 };
 use crate::stage_settings::{
-    ALL_SETTINGS, MERGE_STYLE, SettingDefinition, parse_setting_assignments,
+    ALL_SETTINGS, DEVELOPER_MODEL, EXPLORE_MODEL, JUDGE_MODEL, MERGE_STYLE, SettingDefinition,
+    SettingKey, TRACE_MODEL, parse_setting_assignments,
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 

@@ -16,7 +16,7 @@ use super::format::{
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, LAST_SHOWN, ListTemplate, NoWorkItemTemplate,
     PlainStage, PreviewTemplate, ReplyTemplate, ReportTemplate, SELECTION, START_AT, ShowTemplate,
-    TestStage, TestStep, WORK_ITEM, WORK_ITEMS, WorkItemSlugs, WorkTemplate,
+    SubagentTaskTemplate, TestStage, TestStep, WORK_ITEM, WORK_ITEMS, WorkItemSlugs, WorkTemplate,
 };
 use super::{
     AcceptedCall, AskingRulesTemplate, CallError, CallKind, CallNotOfferedTemplate, CallTarget,
@@ -39,6 +39,10 @@ use crate::slug::drawn_slug;
 use crate::stage_settings::{
     JUDGE_MODEL, LayeredSettings, MILESTONE_ORDER, SettingDefinition, SettingScope,
     allowed_setting_keys, describe_expected_value, parse_setting_assignments,
+};
+use crate::subagents::{
+    SubagentModelTemplate, SubagentStartTemplate, SubagentWaitByWakeTemplate,
+    SubagentWaitToolTemplate,
 };
 use crate::typed_key::{TextSerializable, UntypedKey};
 use crate::word_enum::WordEnum;
@@ -336,6 +340,43 @@ fn expected_ask(
     }
 }
 
+/// Returns the commands that `Work` has to offer at `work_item`. One of them
+/// leads to `Inspect`, although that step is not built.
+fn expected_work_commands(work_item: &Slug) -> Vec<NextCommand<TestStage>> {
+    let to = |label, s| {
+        let of_work_item = filled("work-item", work_item.as_str());
+        command(label, CallTarget::Step(s), vec![of_work_item])
+    };
+    vec![
+        to("the work is done", TestStep::Show),
+        to("the work goes to a subagent", TestStep::RunSubagent),
+        to("the work needs an inspection", TestStep::Inspect),
+    ]
+}
+
+/// Returns the texts that `RunSubagent` has to print at `work_item`, for a
+/// session that waits by `wait_method`, and without a model from the owner.
+fn expected_run_subagent_texts(
+    work_item: &Slug,
+    can_pass_model: bool,
+    wait_method: &SubagentWaitMethod,
+) -> Vec<String> {
+    let start = render_text(&SubagentStartTemplate {
+        name: "katai-test-subagent",
+        prompt: &render_text(&SubagentTaskTemplate { work_item }),
+    });
+    let model = can_pass_model.then(|| {
+        render_text(&SubagentModelTemplate {
+            model_and_effort: "your own model at your own effort",
+        })
+    });
+    let wait = match wait_method {
+        SubagentWaitMethod::WakeOnEnd => render_text(&SubagentWaitByWakeTemplate),
+        SubagentWaitMethod::Tool(tool) => render_text(&SubagentWaitToolTemplate { tool }),
+    };
+    std::iter::once(start).chain(model).chain([wait]).collect()
+}
+
 /// Returns the commands that `Reply` has to offer in the run `run` at
 /// `work_item`.
 fn expected_reply_commands(run: &GivenRun, work_item: &Slug) -> Vec<NextCommand<TestStage>> {
@@ -385,8 +426,9 @@ fn expected_reply_commands(run: &GivenRun, work_item: &Slug) -> Vec<NextCommand<
 /// session.
 /// The function works the content out from what a test gave the run: the values
 /// of `run`, the number of the unit and the stage that it waits for in
-/// `work_unit`, whether the session can be handed over, and whether a scope
-/// gives the order of the milestones. It reads no transition, guard or
+/// `work_unit`, whether the session can be handed over, whether a scope gives
+/// the order of the milestones, whether the session can pass the model of a
+/// subagent, and how it waits for one. It reads no transition, guard or
 /// destination of the stage's definition and no run state, so that a mistake in
 /// one of them, or in a lookup of the run state, shows as a difference to
 /// `step_content`.
@@ -402,6 +444,8 @@ fn expected_content(
     work_unit: Option<ContextWorkUnit>,
     has_handover: bool,
     has_milestone_order: bool,
+    can_pass_model: bool,
+    wait_method: &SubagentWaitMethod,
 ) -> StepContent<TestStage> {
     let work_item = || {
         run.work_item
@@ -432,19 +476,18 @@ fn expected_content(
         TestStep::Work => {
             let work_item = work_item();
             let text = render_text(&WorkTemplate { work_item });
-            let of_work_item = || filled("work-item", work_item.as_str());
-            let done = command(
-                "the work is done",
+            let next_commands = expected_work_commands(work_item);
+            ("Work on the work item", vec![text], next_commands)
+        }
+        TestStep::RunSubagent => {
+            let work_item = work_item();
+            let texts = expected_run_subagent_texts(work_item, can_pass_model, wait_method);
+            let ended = command(
+                "the subagent has ended",
                 CallTarget::Step(TestStep::Show),
-                vec![of_work_item()],
+                vec![filled("work-item", work_item.as_str())],
             );
-            // `Work` offers `Inspect` although the step is not built.
-            let inspection = command(
-                "the work needs an inspection",
-                CallTarget::Step(TestStep::Inspect),
-                vec![of_work_item()],
-            );
-            ("Work on the work item", vec![text], vec![done, inspection])
+            ("Give the work to a subagent", texts, vec![ended])
         }
         TestStep::Inspect => panic!("no run of the test stage is at `Inspect`"),
         TestStep::Preview => {
@@ -696,6 +739,8 @@ proptest! {
         waits_for_stage in any::<bool>(),
         has_handover in any::<bool>(),
         has_milestone_order in any::<bool>(),
+        can_pass_model in any::<bool>(),
+        wait_tool in proptest::option::of("[a-z_]{1,12}"),
     ) {
         // The test asks for the content of a drawn step, prints it, sends
         // each printed command back as a call, sends each again with a
@@ -737,9 +782,17 @@ proptest! {
         } else {
             LayeredSettings::default()
         };
-        // A session that can be handed over gets a second text at `Handover`.
-        let capabilities: BTreeSet<Capability> =
-            has_handover.then_some(Capability::Handover).into_iter().collect();
+        // A session that can be handed over gets a second text at `Handover`, and
+        // one that can pass the model of a subagent gets one more at `RunSubagent`.
+        let capabilities: BTreeSet<Capability> = [
+            has_handover.then_some(Capability::Handover),
+            can_pass_model.then_some(Capability::SubagentModelOverride),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let wait_method =
+            wait_tool.map_or(SubagentWaitMethod::WakeOnEnd, SubagentWaitMethod::Tool);
         // `Handover` panics without a unit that waits for a stage, so a run there
         // always has both. At every other step each can be absent, and `Report`
         // offers its command only where both are there.
@@ -754,7 +807,7 @@ proptest! {
             settings: &settings,
             state: &state,
             capabilities: &capabilities,
-            subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
+            subagent_wait_method: &wait_method,
             work_unit,
             deferred_start: None,
         };
@@ -768,7 +821,15 @@ proptest! {
         // of another work item shows here.
         prop_assert_eq!(
             &content,
-            &expected_content(at, &given, work_unit, has_handover, has_milestone_order)
+            &expected_content(
+                at,
+                &given,
+                work_unit,
+                has_handover,
+                has_milestone_order,
+                can_pass_model,
+                &wait_method,
+            )
         );
 
         let next_commands = &content.next_commands;
@@ -802,6 +863,15 @@ proptest! {
         if is_at_handover {
             let start = format!("`katai step {} start --work-unit {number}`", stage.word());
             prop_assert!(printed.contains(&start), "{}", printed);
+        }
+        // `expected_content` renders the same templates, so it cannot show that
+        // one of them lost its value. A session needs the subagent's name to
+        // start it, and the name of the tool to wait with it.
+        if at == TestStep::RunSubagent {
+            prop_assert!(printed.contains("`katai-test-subagent`"), "{}", printed);
+            if let SubagentWaitMethod::Tool(tool) = &wait_method {
+                prop_assert!(printed.contains(&format!("`{tool}`")), "{}", printed);
+            }
         }
         prop_assert_eq!(next_section(&printed).is_some(), !next_commands.is_empty());
         if next_commands.is_empty() {

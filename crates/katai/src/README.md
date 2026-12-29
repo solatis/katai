@@ -22,13 +22,14 @@
   7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
      `work_unit_change.rs`
   8. `steps.rs`, `setting_sources.rs`
-  9. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
-  10. `seed.rs`
-  11. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
-  12. `server.rs`
-  13. `client.rs`
-  14. `step_command.rs`
-  15. `main.rs`
+  9. `subagents.rs`
+  10. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
+  11. `seed.rs`
+  12. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
+  13. `server.rs`
+  14. `client.rs`
+  15. `step_command.rs`
+  16. `main.rs`
 
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn

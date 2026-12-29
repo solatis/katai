@@ -17,13 +17,13 @@ use crate::adapter::CodingAgent;
 use crate::files::{MainCheckoutPath, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    ChangeOutcome, OwnerSettings, ParseError, RoleModel, SettingsFileError, SubagentRole,
+    ChangeOutcome, OwnerSettings, ParseError, SettingsFileError, SubagentRole,
     change_settings_file, parse_key, parse_owner_settings, parse_root_mapping, parse_strict_yaml,
     read_settings_file,
 };
 use crate::stage_settings::{
-    BASE_BRANCH, DEVELOPER_MODEL, EXPLORE_MODEL, JUDGE_MODEL, LayeredSettings, SettingKey,
-    SettingScope, TRACE_MODEL, allowed_setting_keys, describe_expected_value,
+    BASE_BRANCH, LayeredSettings, SettingScope, allowed_setting_keys, describe_expected_value,
+    model_setting,
 };
 use crate::word_enum::WordEnum;
 
@@ -152,16 +152,6 @@ pub fn change_repository_settings(
         // The change expects no value of the file, so it has no conflict, and
         // the type of the keys has no value.
         ChangeOutcome::Conflict(conflict) => match conflict.keys {},
-    }
-}
-
-/// Returns the setting that holds the model of the role `r`.
-fn model_setting(r: SubagentRole) -> &'static SettingKey<RoleModel> {
-    match r {
-        SubagentRole::Explore => &EXPLORE_MODEL,
-        SubagentRole::Trace => &TRACE_MODEL,
-        SubagentRole::Judge => &JUDGE_MODEL,
-        SubagentRole::Developer => &DEVELOPER_MODEL,
     }
 }
 
