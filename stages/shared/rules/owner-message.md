@@ -11,14 +11,14 @@ report has to make sense on its own.
   Repeat what they need to follow the message, and leave out the rest, such as how a
   check ran, what it fixed and how much it found.
 - Say what a thing is before or beside its name. This holds for a name from the
-  code, for a word of katai's own, and for a ticket, a pull request, a build or a
-  rule that you cite by its number. If the message works without the name, leave it
-  out.
+  code, for a word of katai's own, such as "unit" or "work item", and for a ticket, a
+  pull request, a build or a rule that you cite by its number. If the message works
+  without the name, leave it out.
 - Put a sentence directly above each code block that says what it shows. Say so if
   parts are left out and a reader could take the block for the whole. If it shows
   code that a caller writes, say who writes such code.
-- If the step fixes the form of a message, write that message in exactly that form,
-  with nothing before or after it. What the owner asked is then answered in a message
+- If the text of the step says which parts a message has, write exactly these parts,
+  with nothing before or after them. What the owner asked is then answered in a message
   of its own, before that one.
 
 <example type="incorrect">
