@@ -47,11 +47,12 @@ pub struct WorkUnitChanges {
 }
 
 /// Returns what differs between `before` and `after`, two read models of one
-/// unit: the statuses, then the runs that ended, in the order in which they
-/// started, then the lifecycle state. Leaves out what the correction of a status,
-/// which calls it, cannot cause: the first status of a brief, because the
-/// correction refuses a unit without one, a run that started, a work item that
-/// joined or left the list, and a status that was taken away.
+/// unit: the statuses, then the runs that ended, the one that started last first,
+/// then the lifecycle state.
+///
+/// It leaves out four changes, because its caller, the correction of a status,
+/// makes none of them: a brief that got its first status, a run that started, a
+/// work item that joined or left the list, and a status that was taken away.
 pub fn find_work_unit_changes(before: &WorkUnit, after: &WorkUnit) -> Vec<WorkUnitChange> {
     let brief = latest_status(&before.brief_statuses)
         .zip(latest_status(&after.brief_statuses))
