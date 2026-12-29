@@ -28,7 +28,8 @@ pub struct SubagentSpec<'a> {
 
 /// How to start a subagent, for every session. The text puts the prompt between
 /// two tags, so that a prompt with empty lines or headings of its own still has
-/// two clear ends. Nothing escapes a closing tag inside the prompt.
+/// two clear ends. A caller passes no prompt that holds the closing tag itself.
+/// Nothing checks that, and a session could take the tag for the end.
 #[derive(Template)]
 #[template(path = "shared/subagents/start.md")]
 pub(crate) struct SubagentStartTemplate<'a> {
@@ -43,7 +44,7 @@ pub(crate) struct SubagentModelTemplate<'a> {
     pub model_and_effort: &'a str,
 }
 
-/// How a session waits that the end of a subagent wakes.
+/// How a session waits where the end of a subagent wakes it.
 #[derive(Template)]
 #[template(path = "shared/subagents/wait-wake.md")]
 pub(crate) struct SubagentWaitByWakeTemplate;
@@ -56,9 +57,9 @@ pub(crate) struct SubagentWaitToolTemplate<'a> {
 }
 
 /// Returns the words for the model and the effort that the owner chose for a
-/// role, such as "the model `opus` at the effort `high`". Without a choice, and
-/// for `session`, the model is "your own model". Without an effort it is "your
-/// own effort".
+/// role, such as "the model `opus` at the effort `high`". The model is "your own
+/// model" where they chose none or chose that of the session, and the effort is
+/// "your own effort" where they chose none.
 fn describe_model_and_effort(r: Option<&RoleModel>) -> String {
     // The session's own model and effort are named, although they sound like the
     // default. An agent can start a subagent on another model, or at another
@@ -87,10 +88,9 @@ pub fn format_subagent_start(
         prompt: s.prompt,
     })];
     if capabilities.contains(&Capability::SubagentModelOverride) {
-        // The model can be missing, although `setup` asks for each one that a
-        // stage declares. The owner chooses the models per coding agent, and only
-        // a `start` looks for a missing one. So a session of another agent can go
-        // on with the run without one.
+        // `setup` asks the owner for the model at the `start` of a stage, and for
+        // the agent of that session alone. Where a session of the other agent
+        // goes on with the run, its model can still be missing here.
         let model = settings.resolve(model_setting(s.role));
         texts.push(render_text(&SubagentModelTemplate {
             model_and_effort: &describe_model_and_effort(model),
