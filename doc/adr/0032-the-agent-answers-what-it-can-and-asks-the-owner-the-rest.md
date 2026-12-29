@@ -46,12 +46,13 @@ should always report to the user the answers it gave, though." (owner,
 
 - **An answer in a file of the unit says who gave it.** An answer of the agent is
   marked as the agent's decision and not as the owner's, because a later step may
-  overrule the agent's choice and not the owner's. It also says so where the
-  owner has not been told of it yet. Whoever writes the next message to the owner
+  overrule the agent's choice and not the owner's. Where the owner has not
+  been told of the answer yet, the file says that too. Whoever writes the next message to the owner
   reports it then, also in another session. A setting has no such mark, because
   its file has no place for who gave the value.
 - **Five answers are the owner's alone**, however confident the agent is. In
-  each of them the owner has decided already, or has decided to be asked:
+  each of them the owner has decided already or has decided to be asked, or a report
+  would come too late:
   - the approval of a review;
   - a deviation from what the owner decided or approved, such as a plan;
   - what happens to work that the session did not make and that is saved nowhere
@@ -85,7 +86,8 @@ should always report to the user the answers it gave, though." (owner,
     ([0020](0020-a-pull-request-gets-one-review.md)).
 - **The rule stands in full in `stages/shared/rules/asking.md` and in short in
   `stages/shared/frame.md`**, the introduction to a run. Some steps, such as
-  `draft` of the plan, print the introduction and no rules on asking.
+  `draft` of the plan, print no rules on asking. A session at such a step has only
+  the introduction, which it got at the start of the run.
 
 ## Rejected alternatives
 
