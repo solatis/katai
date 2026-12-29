@@ -1106,15 +1106,14 @@ pub(crate) async fn make_unit_at_step(
     work_items: Vec<WorkItem>,
 ) {
     // The test stage refuses a start without a work item, so the start has one,
-    // `a`. A start without the number of a unit makes a new unit. The work items
-    // of a unit are those of its latest step, which the append below records.
-    // `a_start` makes a main checkout out of `feed`, and `c` replaces it.
+    // `a`. A start without the number of a unit makes a new unit. `a_start` makes a main checkout out of `feed`, and `c` replaces it.
     let start = StageCall {
         main_checkout: c.clone(),
         at,
         ..a_start("feed", session, None, WORK_ITEM_A_OPTIONS)
     };
     call_stage::<TestStage>(store, start).await.unwrap();
+    // The work items of a unit are those of its latest step.
     append_changed_step(store, u, |s| StepInvoked {
         work_items: Some(WorkItems::try_from(work_items).unwrap()),
         ..s
@@ -1246,7 +1245,7 @@ fn expected_status_lines(drawn: &[DrawnWorkUnit]) -> String {
 
 /// Returns the lines that the list prints of the units `drawn` of one
 /// repository, numbered from 1, with the archived and the finished ones where
-/// `ended`.
+/// `ended` is true.
 fn expected_list_lines(drawn: &[DrawnWorkUnit], ended: bool) -> String {
     let (lines, no_unit) = if ended {
         (expected_lines_of(drawn, |_| true), "no unit\n")
@@ -1290,10 +1289,8 @@ proptest! {
         other in prop::option::of(prop::collection::vec(drawn_work_unit(), 1..4)),
     ) {
         // A server runs on one repository with the units `drawn`, and in some cases
-        // on a second one with the units `other`. The list is printed for the first
-        // repository and for all of them, each with and without the ended units, and
-        // then the status. Each output is compared with lines that the test makes
-        // from the drawn units.
+        // on a second one with the units `other`. Each output is compared with lines
+        // that the test makes from the drawn units.
 
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let (checkout, other_checkout) = (TempDir::new().unwrap(), TempDir::new().unwrap());
@@ -1321,6 +1318,8 @@ proptest! {
             recorded.push((&other_c, other));
         }
         recorded.sort_by_key(|(c, _)| c.as_path());
+        // The list is printed for the first repository and for all of them, each
+        // without and with the ended units.
         for ended in [false, true] {
             let list_of = |c: Option<&MainCheckoutPath>| {
                 let q = WorkUnitListQuery { main_checkout: c.cloned(), includes_ended: ended };
