@@ -191,9 +191,7 @@ proptest! {
         turns in prop::collection::vec(any::<Index>(), 0..=6),
     ) {
         // The session reads each command from the text that it got last. The drawn
-        // turns go anywhere, and the turns after them lead to the last step. That
-        // is `Handover` in a seeded unit, which waits for a stage, and else
-        // `Report`.
+        // turns go anywhere, and the turns after them lead to the last step.
         let work_items = &["a", "b", "c"][..work_item_count];
         let scene = make_scene(work_items, is_seeded.then_some(BriefStatus::Seeded));
         let linked = scene.main.with_file_name("linked");
@@ -215,8 +213,9 @@ proptest! {
             format!("katai step test start --work-unit 1 --work-items {}", work_items.join(","));
         let mut text = String::new();
         let mut step = String::new();
-        // The bound only ends a walk that never reaches the last step, so it is no
-        // exact count. After the drawn turns a walk needs fewer: `Ask`, `Work`,
+        // The last step is `Handover` in a seeded unit, which waits for a stage, and
+        // else `Report`. The bound only ends a walk that never reaches it, so it is
+        // no exact count. After the drawn turns a walk needs fewer: `Ask`, `Work`,
         // `Show` and `Reply` for each work item, then `Report` and `Handover`.
         for i in 0..=turns.len() + 5 * work_item_count + 2 {
             let (target, mut options) =
