@@ -32,7 +32,7 @@
 
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn
-  of the command, and pass both to `find_work_unit_changes` in
+  of the command, in which no other command writes, and pass both to `find_work_unit_changes` in
   `work_unit_change.rs`, as `correct_status` in `status_correction.rs` does. The
   answer of the server carries the result, and the command prints it. A state
   that no kind of `WorkUnitChange` covers needs a new kind there. Otherwise a
