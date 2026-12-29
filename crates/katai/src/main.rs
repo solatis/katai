@@ -187,15 +187,17 @@ enum WorkUnitCommand {
     },
     /// Corrects a wrong status of the brief or of the lessons, and prints each
     /// state that it changed. A session runs it only where the owner said so in
-    /// words, and never by its own judgement. A correction that completes the work
-    /// of a unit in flight finishes the unit and ends its runs.
+    /// words, and never by its own judgement. Where the change leaves a unit in
+    /// flight with its brief planned, its lessons recorded and every work item
+    /// merged, the unit is finished and its runs end.
     SetStatus {
         /// The number of the unit.
         #[arg(long)]
         work_unit: u32,
         #[command(flatten)]
         status: WorkUnitStatusOptions,
-        /// Reopens the unit where it is finished and the status changes.
+        /// Reopens the unit where it is finished and the status changes. Without
+        /// this option the command refuses to change a status of a finished unit.
         #[arg(long)]
         reopen: bool,
     },
@@ -218,8 +220,9 @@ struct WorkUnitStatusOptions {
 enum WorkItemCommand {
     /// Corrects a wrong status of a work item, and prints each state that it
     /// changed. A session runs it only where the owner said so in words, and never
-    /// by its own judgement. A correction that completes the work of a unit in
-    /// flight finishes the unit and ends its runs.
+    /// by its own judgement. Where the change leaves a unit in flight with its brief
+    /// planned, its lessons recorded and every work item merged, the unit is
+    /// finished and its runs end.
     SetStatus {
         /// The number of the unit that the work item is in.
         #[arg(long)]
@@ -230,14 +233,15 @@ enum WorkItemCommand {
         /// The right status of the work item.
         #[arg(value_parser = build_word_parser::<WorkItemStatus>())]
         status: WorkItemStatus,
-        /// Reopens the unit where it is finished and the status changes.
+        /// Reopens the unit where it is finished and the status changes. Without
+        /// this option the command refuses to change a status of a finished unit.
         #[arg(long)]
         reopen: bool,
     },
 }
 
-/// Returns a parser of the command line that takes the words of `W`, which the
-/// help and the error of a wrong word then list.
+/// Returns a parser that accepts the words of the enum `W` and no other text. The
+/// help and the error of a wrong word list these words.
 fn build_word_parser<W: WordEnum>() -> impl TypedValueParser<Value = W> {
     // clap maps only a text that is one of the words, and refuses every other one
     // before.
@@ -477,9 +481,8 @@ fn format_work_unit_list(
             })
             .collect()
     };
-    // An empty output looks like a failed command, so this line stands in place of
-    // the units of a repository that has none, and also where katai has recorded
-    // no repository.
+    // A repository without a unit gets this line, and so does a list without a
+    // repository, because an empty output looks like a failed command.
     let no_unit = if includes_ended {
         "no unit\n"
     } else {
@@ -511,6 +514,8 @@ fn format_work_unit_list(
 /// request fails, and as `discover_session_server_and_main_checkout` does. With
 /// `all` it needs no repository around the current folder.
 fn list_work_units(o: RawPathOverrides, ended: bool, all: bool) -> Result<(), Box<dyn Error>> {
+    // Both calls find the calling session together with the server. The list is the
+    // same for every session, so the request does not name it.
     let (server, main_checkout) = if all {
         (discover_session_and_server(o)?.1, None)
     } else {
@@ -553,6 +558,8 @@ fn set_status(
     let request = StatusCorrectionRequest {
         main_checkout,
         work_unit_number: number,
+        // Only the event of the correction holds this folder. The unit is found by
+        // the main checkout.
         working_folder: env::current_dir()?,
         correction: s,
         reopens,
