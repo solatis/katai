@@ -253,7 +253,7 @@ impl fmt::Display for ApiError {
     }
 }
 
-/// Returns the status code of an answer that `e` ends.
+/// Returns the status code of the answer to a request that failed with `e`.
 fn map_find_work_unit_error(e: &FindWorkUnitError) -> StatusCode {
     match e {
         FindWorkUnitError::UnknownWorkUnit { .. } => StatusCode::BAD_REQUEST,
@@ -262,10 +262,12 @@ fn map_find_work_unit_error(e: &FindWorkUnitError) -> StatusCode {
     }
 }
 
-/// Returns the status code of an answer that `e` ends.
+/// Returns the status code of the answer to a request that failed with `e`.
 fn map_append_error(e: &AppendError) -> StatusCode {
     match e {
         AppendError::Stopped => StatusCode::SERVICE_UNAVAILABLE,
+        // Each request finds its unit before it writes. A unit that is unknown only
+        // at the write is no mistake of the request.
         AppendError::Write(_)
         | AppendError::Read(_)
         | AppendError::WorkUnitDamaged { .. }
@@ -556,6 +558,8 @@ async fn list_work_units(
     main_checkouts.sort_by(|a, b| a.as_path().cmp(b.as_path()));
     let mut repositories = Vec::new();
     for main_checkout in main_checkouts {
+        // The repository is looked up by its checkout, because the one that the
+        // request names may not be recorded.
         let listed = list_work_units_of_checkout(&store, &main_checkout).await?;
         repositories.push(ListedRepository {
             main_checkout,
@@ -760,7 +764,8 @@ async fn work_unit_branches(
 
 /// Returns the origin of an event that a command causes at `at` for `session`, or
 /// for no session where the owner ran it in a terminal. `f` is the folder that the
-/// command ran in, which is resolved. Fails with `FolderNotFound`.
+/// command ran in, as the command sent it. This function resolves it. Fails with
+/// `FolderNotFound`.
 async fn build_command_origin(
     session: Option<AgentSession>,
     f: PathBuf,
@@ -773,12 +778,13 @@ async fn build_command_origin(
         at,
         agent: session,
         working_folder: Some(working_folder),
-        // A cause names what an event answers, and a command answers nothing.
+        // Only an event that answers something has a cause.
         cause: None,
     })
 }
 
-/// A correction of a status, as a command asks for it.
+/// A correction of a status, as a command asks for it. It refuses a field that it
+/// does not know, as each other request with a body does.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StatusCorrectionRequest {
@@ -803,9 +809,9 @@ async fn correct_work_unit_status(
     // The server takes the time, so that the times of all events of a log come
     // from one clock.
     let origin = build_command_origin(session, r.working_folder, Timestamp::now()).await?;
-    // The main checkout is taken as text. A path that names no recorded
-    // repository names no unit either, and the request is then refused before it
-    // writes.
+    // The main checkout is not resolved, unlike the folder. A path that names no
+    // recorded repository names no unit either, and the request is then refused
+    // before it writes.
     correct_status(
         &store,
         r.main_checkout,
