@@ -31,7 +31,7 @@ proptest! {
         // another role in the text shows.
         let model_name = |r: SubagentRole| format!("model-of-{}", r.word());
         let mut settings = LayeredSettings::default();
-        // What the session reads where the owner chose nothing for the role.
+        // The session reads these words where the owner chose nothing for the role.
         let mut expected_model = "your own model".to_owned();
         let mut expected_effort = "your own effort".to_owned();
         for (&r, choice) in SubagentRole::ALL.iter().zip(choices) {
