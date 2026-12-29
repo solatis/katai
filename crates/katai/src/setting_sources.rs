@@ -87,14 +87,15 @@ pub fn read_repository_settings(
     read_settings_file(&repository_settings_path(c), parse_repository_settings)
 }
 
-/// What a call did to one setting. The key is its path in its file. A value is
-/// the parsed value written as text. The parse of a free text drops the
-/// whitespace around it, so a call that differs from the file only in that
-/// whitespace changes nothing.
+/// What a call of `katai settings set` did to one setting. The key is its path in
+/// its file. A value is the parsed value written as text. The parse of a free
+/// text drops the whitespace around it, so a call that differs from the file only
+/// in that whitespace changes nothing.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AppliedSettingChange {
-    /// `old_value` is `None` where the file gave none.
+    /// The call named the key. `old_value` is `None` where the file gave none, and
+    /// equals `new_value` where the file had that value already.
     Set {
         key: String,
         old_value: Option<String>,
@@ -108,13 +109,15 @@ pub enum AppliedSettingChange {
 /// What a call did to one settings file.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SettingsFileChanges {
-    /// The text of the file's path.
+    /// The text of the file's path, which the command only prints. A part of the
+    /// path that is no UTF-8 is replaced in it.
     pub settings_file: String,
     pub changes: Vec<AppliedSettingChange>,
 }
 
-/// Why not all settings of a call were written. Only after a `File` that a write
-/// brought about may one of two files have its new values.
+/// Why not all settings of a call were written. After a mistake, neither file has
+/// changed. After a write that failed, which is a `File` too, a file may have its
+/// new values.
 #[derive(Debug)]
 pub enum SettingsChangeError {
     File(SettingsFileError),
@@ -240,6 +243,8 @@ fn apply_role_models_to_yaml(
         apply_role_change(f, coding_agent, role, &new, old);
 
         let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
+        // A call that names only an effort leaves the model alone, so the answer
+        // does not list it.
         if let RoleModelUpdate::Replace(_) = updates[&(coding_agent, role)] {
             changes.push(AppliedSettingChange::Set {
                 key: join_key_path(&section, MODEL_KEY),
@@ -267,11 +272,14 @@ fn apply_role_models_to_yaml(
 }
 
 /// Works out the change of the owner's settings file at `file` by `updates`.
-/// Fails with `EffortWithoutModel` too.
+/// Fails with `File` where `prepare_settings_change` fails, and with
+/// `EffortWithoutModel`.
 fn prepare_owner_change(
     file: &Path,
     updates: &BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>,
 ) -> Result<(PreparedSettingsChange<OwnerSettings>, SettingsFileChanges), SettingsChangeError> {
+    // The preparation returns only the settings after the change, so the closure
+    // keeps the list with the old values here.
     let mut changes = Vec::new();
     let prepared = prepare_settings_change(file, parse_owner_settings_yaml, |f, in_file| {
         changes = apply_role_models_to_yaml(f, in_file, updates)?;
@@ -298,8 +306,6 @@ fn prepare_repository_change(
     new: &LayeredSettings,
 ) -> Result<(PreparedSettingsChange<LayeredSettings>, SettingsFileChanges), SettingsChangeError> {
     let file = repository_settings_path(c);
-    // The preparation returns only the settings after the change, so the closure
-    // keeps the old values here.
     let mut changes = Vec::new();
     // The closure never fails, so its error has a type without a value, and the
     // pattern covers every inner result.
@@ -351,6 +357,8 @@ pub fn change_settings_files(
     // 1. compare the two paths
     if let (Some((owner_file, _)), Some((c, _))) = (owner, repository) {
         // A link may lead from one path to the other, so both are resolved first.
+        // Two paths that differ only in case count as one file, as katai compares
+        // paths on every system.
         let resolve = |p: &Path| canonicalize_existing_prefix(p).map_err(SettingsChangeError::File);
         let resolved_owner_file = resolve(owner_file)?;
         let resolved_repository_file = resolve(&repository_settings_path(c))?;
