@@ -3,11 +3,12 @@
 The types of most of these templates are in `crates/katai/src/steps.rs` and
 `crates/katai/src/steps/format.rs`. The types of those in `subagents/` are in
 `crates/katai/src/subagents.rs`, and the types of those on the state of a pull
-request are in `crates/katai/src/pull_request_lookup.rs`. The frame is the introduction to a run,
-above its first step. Below it stands `earlier-holder.md`, where a `start`
-takes the unit and another session held it last. A refusal is the answer that a call gets in place of a
-step, because the stage cannot run for the unit, the unit has no run for the
-call, the run does not offer the call at its step, or the step is not built.
+request are in `crates/katai/src/pull_request_lookup.rs`. The frame is the
+introduction to a run, above its first step. Below it stands
+`earlier-holder.md`, where a `start` takes the unit and another session held it
+last. A refusal is the answer that a call gets in place of a step, because the
+stage cannot run for the unit, the unit has no run for the call, the run does
+not offer the call at its step, or the step is not built.
 An error is the answer to a call that names no unit where it has to, or whose
 step or options do not parse, or whose run is at a step that cannot be read
 back.
