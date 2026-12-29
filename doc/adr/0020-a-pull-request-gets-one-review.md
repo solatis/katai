@@ -51,8 +51,9 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   name. The merge then waits for them, also where the host requires no review.
   The session that wrote this down chose what follows there: a request for
   changes stops the pull request, and a plain comment is shown to the owner. A
-  requested change that is taken over goes the way of a failed check, after which
-  the reviewer is asked again. An agent that is confident takes such a change over
+  requested change that is taken over is made like the repair of a failed check:
+  the merge makes a small one, and the build a complicated one. The reviewer is
+  then asked again. An agent that is confident takes such a change over
   itself and reports it. It asks the owner before it refuses one, because only the
   owner overrules the stop
   ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
