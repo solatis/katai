@@ -549,8 +549,9 @@ names in record
   session decides which one it is.
 - The merge can meet a red base, an outage of CI or a conflict in a rebase. No log
   of a check says what to do then, such as which side of a conflict is right. The
-  merge decides it where it is confident, and asks the owner otherwise. The same holds for another reviewer's request for changes, but only the owner refuses one
-  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)). The
+  merge decides it where it is confident, and asks the owner otherwise. The
+  same holds for another reviewer's request for changes, but only the owner refuses
+  one ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)). The
   first katai's merge did not ask about a failed check
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The owner sees a plan that a repair amended only through the question of
