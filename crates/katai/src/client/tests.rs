@@ -29,6 +29,7 @@ use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::{TestStage, TestStep};
 use crate::typed_key::TextSerializable as _;
+use crate::work_unit_change::{WorkUnitChange, WorkUnitChanges, format_work_unit_changes};
 use crate::{format_step_response, format_work_unit_list, status_lines};
 use jiff::Timestamp;
 use proptest::prelude::*;
@@ -860,13 +861,25 @@ fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
     let answer = send(&start_request(&longer, None)).unwrap();
     assert!(answer.text.contains(title), "{answer:?}");
     let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
-    let unit = format!("unit 1 of {}", repository_folder_name(&main_checkout));
-    assert_eq!(
-        printed_above_the_step(&answer),
-        format!(
-            "This call changed:\n\n- {unit}: started\n- {unit}: the run of test started\n- {unit}: this session now works on it\n\n"
-        )
-    );
+    let unit = WorkUnitKey {
+        repository_folder_name: repository_folder_name(&main_checkout),
+        number: 1,
+    };
+    let changes = WorkUnitChanges {
+        work_unit: unit.clone(),
+        changes: vec![
+            WorkUnitChange::WorkUnitStarted,
+            WorkUnitChange::RunStarted {
+                stage: TestStage::NAME.to_owned(),
+            },
+            WorkUnitChange::WorkUnitAcquired,
+        ],
+    };
+    let above = printed_above_the_step(&answer);
+    for line in format_work_unit_changes(&changes) {
+        assert!(above.contains(&format!("- {line}\n")), "{line} in {above}");
+    }
+    assert_eq!(answer.work_unit_changes, [changes]);
     let before = recorded_files(f.data_folder());
 
     // Without its settings the start leads to the stage `setup` of the tests,
