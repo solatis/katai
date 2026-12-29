@@ -640,15 +640,10 @@ pub(crate) struct StepRequest {
     pub(crate) repository_display_name: String,
 }
 
-/// The answer to `StepRequest`: the text of the step.
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct StepResponse {
-    pub(crate) text: String,
-}
-
-/// Answers the call of a step. Fails before anything is written with
-/// `InvalidAgentHeader`, `NoCallingSession`, `Stage`, `InvalidSettingAssignment`
-/// or `FolderNotFound`, and otherwise as `call_stage` does. A defect of the
+/// Answers the call of a step with a `StepResponse`. Fails before anything is
+/// written with `InvalidAgentHeader`, `NoCallingSession`, `Stage`,
+/// `InvalidSettingAssignment` or `FolderNotFound`, and otherwise as `call_stage`
+/// does. A defect of the
 /// stage ends this call alone, and the answer has its sentence (ADR-10).
 async fn step(
     State(store): State<Arc<EventStore>>,
@@ -692,8 +687,8 @@ async fn step(
     let served = tokio::spawn(async move { stage.serve_call(&store, c).await });
     match catch_task_panic(served).await {
         Ok(answer) => {
-            let text = answer.map_err(ApiError::StageCall)?;
-            Ok(Json(StepResponse { text }).into_response())
+            let response = answer.map_err(ApiError::StageCall)?;
+            Ok(Json(response).into_response())
         }
         // The answer is made here and is no case of `ApiError`, because a defect
         // has no case of an error enum (ADR-10).

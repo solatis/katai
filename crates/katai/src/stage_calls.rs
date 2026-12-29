@@ -15,12 +15,13 @@
 //! A call that prints the last step of finished work also finishes the unit, as
 //! far as the read model lacks that.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::adapter::Capability;
 use crate::artifacts::{ArtifactError, collect_artifact_versions};
@@ -58,6 +59,8 @@ use crate::workflow::{
     current_stage, find_work_items_with_passing_checks, is_archived_when_left, is_setup_alone,
     is_work_done, runs_ended_by_start,
 };
+
+use crate::work_unit_change::{WorkUnitChanges, find_work_unit_changes};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -129,8 +132,9 @@ pub enum StageCallError {
     /// written. Where the server stopped, events of the call may be in the
     /// logs, as with `Append`.
     FindWorkUnit(FindWorkUnitError),
-    /// The server stopped before the call got its turn, or before the answer
-    /// on the units that the session holds. Nothing was written.
+    /// The server stopped before the call got its turn, or before an answer on
+    /// the units that the session holds. The last such answer comes after the
+    /// writes, so events of the call may be in the logs, as with `Append`.
     Stopped,
 }
 
@@ -792,7 +796,8 @@ async fn record_first_step<T: StageDefinition>(
     Ok(format_step(content, Some(u.number), Some(&preamble)))
 }
 
-/// Serves the start `c` and returns what `call_stage` returns. The caller holds
+/// Serves the start `c` and returns the text of its step, or fails as `call_stage`
+/// does. The caller holds
 /// the turn, so no other call of a stage writes meanwhile.
 async fn serve_stage_start<S: StageDefinition>(
     store: &EventStore,
@@ -1068,9 +1073,9 @@ fn build_transition<S: StageDefinition>(
     (content, event)
 }
 
-/// Serves the call `c` of a step and returns what `call_stage` returns. `t` is
-/// the target that the call names, or why it names none. The caller holds the
-/// turn, so no other call of a stage writes meanwhile.
+/// Serves the call `c` of a step and returns the text of the step, or fails as
+/// `call_stage` does. `t` is the target that the call names, or why it names none.
+/// The caller holds the turn, so no other call of a stage writes meanwhile.
 async fn serve_step_call<S: StageDefinition>(
     store: &EventStore,
     c: StageCall,
@@ -1156,9 +1161,69 @@ async fn serve_step_call<S: StageDefinition>(
     Ok(format_step(&content, Some(u.number), preamble.as_ref()))
 }
 
+/// The answer to a call of a stage: the text of its step, and what the call changed
+/// about each unit. The step that the run is at counts as no change, because the
+/// text names it.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct StepResponse {
+    pub text: String,
+    /// Only a unit that the call changed has an entry. The answer of an older
+    /// server lacks the list, and a command then reads an empty one.
+    #[serde(default)]
+    pub work_unit_changes: Vec<WorkUnitChanges>,
+}
+
+/// Returns each unit that the session `s` holds, with its read model. Fails with
+/// `Stopped`, and with `FindWorkUnit` as `find_work_unit` does.
+async fn read_held_work_units(
+    store: &EventStore,
+    s: &AgentSessionKey,
+) -> Result<BTreeMap<WorkUnitKey, WorkUnit>, StageCallError> {
+    let held = store
+        .find_held_work_units(s)
+        .await
+        .map_err(|Stopped| StageCallError::Stopped)?;
+    read_work_units(store, held).await
+}
+
+/// Returns the read model of each unit of `keys`. Fails with `FindWorkUnit` as
+/// `find_work_unit` does.
+async fn read_work_units(
+    store: &EventStore,
+    keys: impl IntoIterator<Item = WorkUnitKey>,
+) -> Result<BTreeMap<WorkUnitKey, WorkUnit>, StageCallError> {
+    let mut units = BTreeMap::new();
+    for u in keys {
+        let unit = store
+            .find_work_unit(&u)
+            .await
+            .map_err(StageCallError::FindWorkUnit)?;
+        units.insert(u, unit);
+    }
+    Ok(units)
+}
+
+/// Returns what changed about each unit of `after`, in the order of the keys. A
+/// unit without a change has no entry. `after` has every unit of `before`, and a
+/// unit that only `after` has was made in between.
+fn collect_work_unit_changes(
+    before: &BTreeMap<WorkUnitKey, WorkUnit>,
+    after: &BTreeMap<WorkUnitKey, WorkUnit>,
+) -> Vec<WorkUnitChanges> {
+    after
+        .iter()
+        .map(|(u, unit)| WorkUnitChanges {
+            work_unit: u.clone(),
+            changes: find_work_unit_changes(before.get(u), unit),
+        })
+        .filter(|c| !c.changes.is_empty())
+        .collect()
+}
+
 /// Does what `katai step <stage> <target>` asks for, and returns the text of
-/// the step that the call gets. `S` is that stage. Fails with a `StageCallError`
-/// where the call gets no step or a write fails.
+/// the step that the call gets, with what the call changed about each unit. `S` is
+/// that stage. Fails with a `StageCallError` where the call gets no step or a write
+/// fails, and then does not say what it had changed by then.
 /// A `start` begins a run or picks up the unfinished one, and its text has
 /// the frame above the first step. The session then holds the unit, and lets
 /// go of the one that it held before. Where a setting that is asked at `setup`
@@ -1180,15 +1245,50 @@ async fn serve_step_call<S: StageDefinition>(
 pub async fn call_stage<S: StageDefinition>(
     store: &Arc<EventStore>,
     c: StageCall,
-) -> Result<String, StageCallError> {
+) -> Result<StepResponse, StageCallError> {
+    // We read the units that the call can change before it and after it, and
+    // compare them. All of it runs in one turn, so that a change of another
+    // command is never reported here.
+    //
+    // 1. We read the unit that the call names and, for a `start`, each unit that
+    //    the session holds, because a `start` makes the session let go of them.
+    // 2. We serve the call. Where it fails, its changes are not reported, also
+    //    where it wrote some of its events (ADR-4).
+    // 3. We read the same units again. For a `start` we also read what the session
+    //    holds now, because that includes a unit that the call made. A call of a
+    //    step changes only the unit that it names.
     let served = store
         .spawn_in_turn(|store| async move {
-            match parse_target::<S>(&c.target) {
-                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c).await,
+            let target = parse_target::<S>(&c.target);
+            let session = c.session.key();
+            let is_start = matches!(target, Ok(CallTarget::Start));
+
+            // 1. read the units before the call
+            // An error on the named unit is passed over, because the call reads the
+            // unit again and fails with the same error.
+            let named = find_work_unit_of_call(&store, &c).await.ok().flatten();
+            let mut before: BTreeMap<_, _> = named.into_iter().collect();
+            if is_start {
+                before.extend(read_held_work_units(&store, &session).await?);
+            }
+
+            // 2. serve the call
+            let text = match target {
+                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c).await?,
                 // The commands of the run belong below an error of the target,
                 // so the error goes to where the run is found.
-                t => serve_step_call(&store, c, t).await,
+                t => serve_step_call(&store, c, t).await?,
+            };
+
+            // 3. read the units again and compare
+            let mut after = read_work_units(&store, before.keys().cloned()).await?;
+            if is_start {
+                after.extend(read_held_work_units(&store, &session).await?);
             }
+            Ok(StepResponse {
+                text,
+                work_unit_changes: collect_work_unit_changes(&before, &after),
+            })
         })
         .map_err(|Stopped| StageCallError::Stopped)?;
     await_task(served)

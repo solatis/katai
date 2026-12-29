@@ -285,27 +285,22 @@ fn with_status(
 ) -> Option<(UnitState, Option<WorkUnitChange>)> {
     let mut after = before.clone();
     let change = match c {
-        StatusCorrection::Brief(new_value) => {
-            let old_value = after.brief.replace(*new_value);
-            // A unit without a status of its brief takes no correction, so a change
-            // from none is never reported.
-            old_value.map(|old_value| WorkUnitChange::BriefStatus {
-                old_value,
-                new_value: *new_value,
-            })
-        }
-        StatusCorrection::Lessons(new_value) => Some(WorkUnitChange::LessonsStatus {
+        StatusCorrection::Brief(new_value) => WorkUnitChange::BriefStatus {
+            old_value: after.brief.replace(*new_value),
+            new_value: *new_value,
+        },
+        StatusCorrection::Lessons(new_value) => WorkUnitChange::LessonsStatus {
             old_value: after.lessons.replace(*new_value),
             new_value: *new_value,
-        }),
-        StatusCorrection::WorkItem { work_item, status } => Some(WorkUnitChange::WorkItemStatus {
+        },
+        StatusCorrection::WorkItem { work_item, status } => WorkUnitChange::WorkItemStatus {
             work_item: work_item.clone(),
             old_value: after.work_items.get_mut(work_item)?.replace(*status),
-            new_value: *status,
-        }),
+            new_value: Some(*status),
+        },
     };
-    let change = change.filter(|_| after != *before);
-    Some((after, change))
+    let has_changed = after != *before;
+    Some((after, has_changed.then_some(change)))
 }
 
 /// Returns when the latest status of what `c` names in `u` was given.

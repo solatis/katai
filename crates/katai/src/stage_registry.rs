@@ -13,7 +13,7 @@ use crate::repository_state::RepositoryProperty;
 use crate::seed::SeedStage;
 use crate::settings::format_name_list;
 use crate::setup::SetupStage;
-use crate::stage_calls::{StageCall, StageCallError, call_stage};
+use crate::stage_calls::{StageCall, StageCallError, StepResponse, call_stage};
 use crate::steps::required_repository_properties;
 #[cfg(test)]
 use crate::steps::{StageDefinition, test_stage::TestStage};
@@ -107,7 +107,7 @@ impl Stage {
         self,
         store: &Arc<EventStore>,
         c: StageCall,
-    ) -> Result<String, StageCallError> {
+    ) -> Result<StepResponse, StageCallError> {
         match self {
             Self::Setup => call_stage::<SetupStage>(store, c).await,
             Self::Seed => call_stage::<SeedStage>(store, c).await,

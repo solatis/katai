@@ -14,7 +14,7 @@ use crate::slug::Slug;
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// A stage that a unit passes. `doc/stages.md` says what each does.
 /// The test stage in `steps/test_stage.rs` is no such stage, because it does

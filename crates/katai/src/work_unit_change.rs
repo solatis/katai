@@ -7,16 +7,22 @@ use serde::{Deserialize, Serialize};
 use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
 use crate::files::WorkUnitKey;
 use crate::programs::escape_control_characters;
-use crate::read_model::{WorkUnit, WorkUnitLifecycleState, latest_status};
+use crate::read_model::{Run, WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::slug::Slug;
 use crate::word_enum::WordEnum;
+
+#[cfg(test)]
+mod tests;
 
 /// One state of a unit that a command changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkUnitChange {
+    /// The command made the unit.
+    WorkUnitStarted,
+    /// `old_value` is `None` where the brief had no status.
     BriefStatus {
-        old_value: BriefStatus,
+        old_value: Option<BriefStatus>,
         new_value: BriefStatus,
     },
     /// `old_value` is `None` where the lessons had no status.
@@ -24,18 +30,36 @@ pub enum WorkUnitChange {
         old_value: Option<LessonsStatus>,
         new_value: LessonsStatus,
     },
-    /// `old_value` is `None` where the work item had no status.
+    /// The unit's list of work items has no `work_item` any more.
+    WorkItemRemoved {
+        work_item: Slug,
+    },
+    WorkItemAdded {
+        work_item: Slug,
+    },
+    /// A value is `None` where the work item had, or has, no status.
     WorkItemStatus {
         work_item: Slug,
         old_value: Option<WorkItemStatus>,
-        new_value: WorkItemStatus,
+        new_value: Option<WorkItemStatus>,
     },
     /// A run of the stage named `stage` ended.
-    RunEnded { stage: String },
+    RunEnded {
+        stage: String,
+    },
+    /// A run of the stage named `stage` started.
+    RunStarted {
+        stage: String,
+    },
     LifecycleState {
         old_value: WorkUnitLifecycleState,
         new_value: WorkUnitLifecycleState,
     },
+    /// The calling session took the unit. A command gives a unit to no other
+    /// session.
+    WorkUnitAcquired,
+    /// The calling session let go of the unit.
+    WorkUnitReleased,
 }
 
 /// What a command changed about one unit. `changes` is empty where the command
@@ -46,58 +70,125 @@ pub struct WorkUnitChanges {
     pub changes: Vec<WorkUnitChange>,
 }
 
-/// Returns what differs between `before` and `after`, two read models of one
-/// unit: the statuses, then the runs that ended, the one that started last first,
-/// then the lifecycle state.
-///
-/// It leaves out four changes, because its caller, the correction of a status,
-/// makes none of them: a brief that got its first status, a run that started, a
-/// work item that joined or left the list, and a status that was taken away.
-pub fn find_work_unit_changes(before: &WorkUnit, after: &WorkUnit) -> Vec<WorkUnitChange> {
-    let brief = latest_status(&before.brief_statuses)
-        .zip(latest_status(&after.brief_statuses))
-        .filter(|(old_value, new_value)| old_value != new_value)
-        .map(|(old_value, new_value)| WorkUnitChange::BriefStatus {
+/// Returns what differs between `before` and `after`, the work items of one unit:
+/// the ones that left the list, and then each one that joined it or has another
+/// status, in the order of `after`.
+fn find_work_item_changes(
+    before: &[WorkItemState],
+    after: &[WorkItemState],
+) -> Vec<WorkUnitChange> {
+    let find =
+        |items: &[WorkItemState], slug: &Slug| items.iter().find(|w| w.slug == *slug).cloned();
+    let removed = before
+        .iter()
+        .filter(|b| find(after, &b.slug).is_none())
+        .map(|b| WorkUnitChange::WorkItemRemoved {
+            work_item: b.slug.clone(),
+        });
+    let added_or_changed = after.iter().flat_map(|w| {
+        let earlier = find(before, &w.slug);
+        let added = earlier.is_none().then(|| WorkUnitChange::WorkItemAdded {
+            work_item: w.slug.clone(),
+        });
+        let old_value = earlier.and_then(|b| latest_status(&b.statuses));
+        let new_value = latest_status(&w.statuses);
+        let status = (old_value != new_value).then(|| WorkUnitChange::WorkItemStatus {
+            work_item: w.slug.clone(),
             old_value,
             new_value,
         });
-    let old_lessons = latest_status(&before.lessons_statuses);
-    let lessons = latest_status(&after.lessons_statuses)
+        added.into_iter().chain(status)
+    });
+    removed.chain(added_or_changed).collect()
+}
+
+/// Returns what differs between `before` and `after`, the runs of one unit: the
+/// earlier runs that ended, the one that started last first, and then the runs that
+/// started.
+fn find_run_changes(before: &[Run], after: &[Run]) -> Vec<WorkUnitChange> {
+    let ended = |r: &Run| WorkUnitChange::RunEnded {
+        stage: r.stage.clone(),
+    };
+    let ended_runs = after
+        .iter()
+        .rev()
+        .filter(|r| r.ended && before.iter().any(|b| b.id == r.id && !b.ended))
+        .map(ended);
+    let started_runs = after
+        .iter()
+        .filter(|r| before.iter().all(|b| b.id != r.id))
+        .flat_map(|r| {
+            let started = WorkUnitChange::RunStarted {
+                stage: r.stage.clone(),
+            };
+            // One command can start a run and end it, as where the first step of a
+            // stage is also its last one and the work is done. Such a run gives
+            // both changes.
+            std::iter::once(started).chain(r.ended.then(|| ended(r)))
+        });
+    ended_runs.chain(started_runs).collect()
+}
+
+/// Returns what differs between `before` and `after`, two read models of one unit.
+/// `before` is `None` for a unit that the command made.
+///
+/// It leaves out the step that a run is at, because the title of the printed step
+/// names it. It also leaves out the tickets, the landing order and the versions of
+/// the artifacts, because the session itself put them into the call (ADR-4).
+pub fn find_work_unit_changes(before: Option<&WorkUnit>, after: &WorkUnit) -> Vec<WorkUnitChange> {
+    // The pattern names every field, so that a new one does not compile until
+    // someone decides here whether a change of it is reported.
+    let WorkUnit {
+        start_event_id: _,
+        last_holder: _,
+        lifecycle_state,
+        runs,
+        work_items,
+        brief_statuses,
+        lessons_statuses,
+        artifact_manifest: _,
+    } = after;
+    let started = before.is_none().then_some(WorkUnitChange::WorkUnitStarted);
+    let old_brief = before.and_then(|b| latest_status(&b.brief_statuses));
+    let brief = latest_status(brief_statuses)
+        .filter(|new_value| old_brief != Some(*new_value))
+        .map(|new_value| WorkUnitChange::BriefStatus {
+            old_value: old_brief,
+            new_value,
+        });
+    let old_lessons = before.and_then(|b| latest_status(&b.lessons_statuses));
+    let lessons = latest_status(lessons_statuses)
         .filter(|new_value| old_lessons != Some(*new_value))
         .map(|new_value| WorkUnitChange::LessonsStatus {
             old_value: old_lessons,
             new_value,
         });
-    let work_items = after.work_items.iter().filter_map(|w| {
-        let earlier = before.work_items.iter().find(|b| b.slug == w.slug)?;
-        let old_value = latest_status(&earlier.statuses);
-        let new_value = latest_status(&w.statuses).filter(|s| old_value != Some(*s))?;
-        Some(WorkUnitChange::WorkItemStatus {
-            work_item: w.slug.clone(),
-            old_value,
-            new_value,
-        })
-    });
-    let ended_runs = before
-        .unfinished_runs()
-        .filter(|b| after.runs.iter().any(|r| r.id == b.id && r.ended))
-        .map(|r| WorkUnitChange::RunEnded {
-            stage: r.stage.clone(),
+    let work_items = find_work_item_changes(before.map_or(&[][..], |b| &b.work_items), work_items);
+    let runs = find_run_changes(before.map_or(&[][..], |b| &b.runs), runs);
+    // A unit begins in flight.
+    let old_state = before.map_or(WorkUnitLifecycleState::InFlight, |b| b.lifecycle_state);
+    let lifecycle_state =
+        (old_state != *lifecycle_state).then_some(WorkUnitChange::LifecycleState {
+            old_value: old_state,
+            new_value: *lifecycle_state,
         });
-    let lifecycle_state = (before.lifecycle_state != after.lifecycle_state).then_some(
-        WorkUnitChange::LifecycleState {
-            old_value: before.lifecycle_state,
-            new_value: after.lifecycle_state,
-        },
-    );
-    // The lifecycle state comes last, because the statuses and the ended runs
-    // explain it to the reader of the output.
-    brief
+    // `last_holder` stays after a session let go of the unit, so the holders are
+    // compared and not that field.
+    let holder = match (before.and_then(WorkUnit::holder), after.holder()) {
+        (Some(_), None) => Some(WorkUnitChange::WorkUnitReleased),
+        (old, Some(new)) if old != Some(new) => Some(WorkUnitChange::WorkUnitAcquired),
+        _ => None,
+    };
+    // The lifecycle state and the holder come last, because the statuses and the
+    // runs explain them to the reader of the output.
+    started
         .into_iter()
+        .chain(brief)
         .chain(lessons)
         .chain(work_items)
-        .chain(ended_runs)
+        .chain(runs)
         .chain(lifecycle_state)
+        .chain(holder)
         .collect()
 }
 
@@ -109,10 +200,14 @@ pub fn format_work_unit_changes(c: &WorkUnitChanges) -> Vec<String> {
         old.map_or_else(|| "had no status".to_owned(), |w| format!("was {w}"))
     };
     let format_change = |change: &WorkUnitChange| match change {
+        WorkUnitChange::WorkUnitStarted => "started".to_owned(),
         WorkUnitChange::BriefStatus {
             old_value,
             new_value,
-        } => format!("brief is {} (was {})", new_value.word(), old_value.word()),
+        } => {
+            let old = format_old_status(old_value.map(WordEnum::word));
+            format!("brief is {} ({old})", new_value.word())
+        }
         WorkUnitChange::LessonsStatus {
             old_value,
             new_value,
@@ -120,19 +215,30 @@ pub fn format_work_unit_changes(c: &WorkUnitChanges) -> Vec<String> {
             let old = format_old_status(old_value.map(WordEnum::word));
             format!("lessons are {} ({old})", new_value.word())
         }
+        WorkUnitChange::WorkItemRemoved { work_item } => format!("work item {work_item} removed"),
+        WorkUnitChange::WorkItemAdded { work_item } => format!("work item {work_item} added"),
         WorkUnitChange::WorkItemStatus {
             work_item,
             old_value,
             new_value,
         } => {
             let old = format_old_status(old_value.map(WordEnum::word));
-            format!("work item {work_item} is {} ({old})", new_value.word())
+            let new = new_value.map_or_else(
+                || "has no status".to_owned(),
+                |s| format!("is {}", s.word()),
+            );
+            format!("work item {work_item} {new} ({old})")
         }
         WorkUnitChange::RunEnded { stage } => format!("the run of {stage} ended"),
+        WorkUnitChange::RunStarted { stage } => format!("the run of {stage} started"),
         WorkUnitChange::LifecycleState {
             old_value,
             new_value,
         } => format!("{} (was {})", new_value.word(), old_value.word()),
+        // "Held" and "released" are katai's own words, which a session need not
+        // know.
+        WorkUnitChange::WorkUnitAcquired => "this session now works on it".to_owned(),
+        WorkUnitChange::WorkUnitReleased => "this session no longer works on it".to_owned(),
     };
     let texts = if c.changes.is_empty() {
         vec!["nothing changed".to_owned()]

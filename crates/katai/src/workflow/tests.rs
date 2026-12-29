@@ -58,7 +58,7 @@ fn slug_of(text: &str) -> Slug {
     Slug::try_from(text.to_owned()).unwrap()
 }
 
-fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemState {
+pub(crate) fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemState {
     WorkItemState {
         slug,
         ticket: None,
@@ -89,7 +89,7 @@ fn ended_run(stage: WorkflowStage) -> Run {
     }
 }
 
-fn work_unit(
+pub(crate) fn work_unit(
     runs: Vec<Run>,
     brief: &[BriefStatus],
     work_items: Vec<WorkItemState>,

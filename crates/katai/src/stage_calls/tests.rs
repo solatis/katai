@@ -29,6 +29,7 @@ use crate::steps::{
     parse_run_state, step_named,
 };
 use crate::typed_key::TextSerializable;
+use crate::work_unit_change::WorkUnitChange;
 use crate::workflow::WorkflowStage;
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -236,6 +237,28 @@ fn printed_step<S: StageDefinition>(
     format_step(&step_content::<S>(s, &cx), Some(u.number), Some(&preamble))
 }
 
+/// Returns the answer to a call that prints `text` and changes no state of a unit.
+fn answer_without_changes(text: &str) -> StepResponse {
+    StepResponse {
+        text: text.to_owned(),
+        work_unit_changes: Vec::new(),
+    }
+}
+
+/// Returns the change that a run of the stage `stage` started.
+fn run_started(stage: &str) -> WorkUnitChange {
+    WorkUnitChange::RunStarted {
+        stage: stage.to_owned(),
+    }
+}
+
+/// Returns the change that a run of the stage `stage` ended.
+fn run_ended(stage: &str) -> WorkUnitChange {
+    WorkUnitChange::RunEnded {
+        stage: stage.to_owned(),
+    }
+}
+
 /// Which stage a drawn start is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DrawnStage {
@@ -292,7 +315,7 @@ impl DrawnStage {
         repository: &str,
         session: &str,
         number: Option<u32>,
-    ) -> Result<String, StageCallError> {
+    ) -> Result<StepResponse, StageCallError> {
         self.start_sending(store, repository, session, number, Sent::Least)
             .await
     }
@@ -305,7 +328,7 @@ impl DrawnStage {
         session: &str,
         number: Option<u32>,
         sent: Sent,
-    ) -> Result<String, StageCallError> {
+    ) -> Result<StepResponse, StageCallError> {
         self.serve(store, self.start_with(repository, session, number, sent))
             .await
     }
@@ -326,7 +349,11 @@ impl DrawnStage {
     }
 
     /// Serves `c`, a call of the stage.
-    async fn serve(self, store: &Arc<EventStore>, c: StageCall) -> Result<String, StageCallError> {
+    async fn serve(
+        self,
+        store: &Arc<EventStore>,
+        c: StageCall,
+    ) -> Result<StepResponse, StageCallError> {
         match self {
             Self::Test => call_stage::<TestStage>(store, c).await,
             Self::Later => call_stage::<Later>(store, c).await,
@@ -573,7 +600,6 @@ pub(crate) async fn make_posted_unit(
 }
 
 /// What the drawn test did in a unit.
-#[derive(Default)]
 struct UnitHistory {
     /// Whether the first start in the unit was of `setup`. The owner then typed
     /// `setup` by itself, and every later start in this unit is refused (ADR-26).
@@ -581,15 +607,47 @@ struct UnitHistory {
     has_run: bool,
     /// The statuses that the test gave the unit.
     given: Option<GivenStatuses>,
-    /// Whether a start finished the unit, because the work was done and the step
-    /// that it printed has no command.
-    is_finished: bool,
+    /// Where the starts left the unit. A start finishes it where the work is done
+    /// and the step that it prints has no command. A start in another unit can
+    /// archive it, and a start in this one takes it back.
+    lifecycle_state: WorkUnitLifecycleState,
     /// The session that took the unit last, with what the test did as that
     /// session in the unit.
     last_holder: Option<LastHolder>,
+    /// The stage of each run that has not ended, in the order in which the runs
+    /// started.
+    unfinished_runs: Vec<String>,
+}
+
+impl Default for UnitHistory {
+    /// Returns the history of a unit in which the test did nothing yet.
+    fn default() -> Self {
+        Self {
+            is_of_setup: false,
+            has_run: false,
+            given: None,
+            lifecycle_state: WorkUnitLifecycleState::InFlight,
+            last_holder: None,
+            unfinished_runs: Vec::new(),
+        }
+    }
 }
 
 impl UnitHistory {
+    fn is_held_by(&self, session: &AgentSessionKey) -> bool {
+        self.last_holder
+            .as_ref()
+            .is_some_and(|h| h.session == *session && !h.is_released)
+    }
+
+    /// Says whether the unit is archived once its session leaves it. The next stage
+    /// works from the brief, so a run without one leaves nothing to go on with. A
+    /// brief counts by its status, and the file that `write_brief` writes gives
+    /// none. A unit without a run still waits for replies.
+    fn is_archived_when_left(&self) -> bool {
+        self.has_run && matches!(self.given, None | Some(GivenStatuses::Nothing))
+    }
+
     /// Notes that `make_posted_unit` gave the unit to the session `session`. The
     /// session has called no step there, so it has no last step.
     fn note_post(&mut self, session: &str) {
@@ -610,6 +668,14 @@ impl UnitHistory {
             last_event_at: c.at,
             last_step: Some(last_step_of(c, stage, step)),
         });
+        self.lifecycle_state = WorkUnitLifecycleState::InFlight;
+        // Only a start of `setup` leaves the runs of other stages.
+        if stage != Setup::NAME {
+            self.unfinished_runs.retain(|r| r == stage);
+        }
+        if !self.unfinished_runs.iter().any(|r| r == stage) {
+            self.unfinished_runs.push(stage.to_owned());
+        }
     }
 
     /// Notes the call `c` of a step of the test stage. The call of a session that
@@ -634,6 +700,10 @@ impl UnitHistory {
         {
             h.is_released = true;
             h.last_event_at = c.at;
+            if self.is_archived_when_left() {
+                self.lifecycle_state = WorkUnitLifecycleState::Archived;
+                self.unfinished_runs.clear();
+            }
         }
     }
 }
@@ -667,7 +737,9 @@ fn expected_refusal(
             let error = CallError::MissingWorkUnit { stage: "later" };
             Some(format_call_error::<Later>(&error, &[], None))
         }
-        (Some(n), Some(h)) if h.is_finished => Some(refused_in_finished(n)),
+        (Some(n), Some(h)) if h.lifecycle_state == WorkUnitLifecycleState::Finished => {
+            Some(refused_in_finished(n))
+        }
         (Some(n), Some(h)) if h.is_of_setup => {
             let text = render_text(&SetupAloneTemplate {
                 work_unit_number: n,
@@ -807,17 +879,68 @@ fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
         last_holder: h.last_holder.clone(),
         ..u
     };
-    // The next stage works from the brief, so a run without one leaves nothing
-    // to go on with. A brief counts by its status, and the file that `write_brief`
-    // writes gives none. A unit without a run still waits for replies.
-    let has_brief = !matches!(h.given, None | Some(GivenStatuses::Nothing));
-    if h.has_run && !has_brief {
+    if h.is_archived_when_left() {
         left.lifecycle_state = WorkUnitLifecycleState::Archived;
         for r in &mut left.runs {
             r.ended = true;
         }
     }
     left
+}
+
+/// Returns the changes that a start of the stage `stage` by `session` has to report
+/// about the unit that it makes or takes. `h` is the history of the unit from
+/// before the start, or `None` where the start makes it. `finishes` says whether
+/// the start finishes the unit.
+fn changes_of_called_unit(
+    h: Option<&UnitHistory>,
+    stage: DrawnStage,
+    session: &AgentSessionKey,
+    finishes: bool,
+) -> Vec<WorkUnitChange> {
+    let unfinished = h.map_or(&[][..], |h| &h.unfinished_runs);
+    let mut changes = Vec::new();
+    if h.is_none() {
+        changes.push(WorkUnitChange::WorkUnitStarted);
+    }
+    // The run that started last is named first.
+    let ends = |r: &&String| finishes || (stage != DrawnStage::Setup && *r != stage.name());
+    changes.extend(unfinished.iter().rev().filter(ends).map(|r| run_ended(r)));
+    if !unfinished.iter().any(|r| r == stage.name()) {
+        changes.push(run_started(stage.name()));
+        changes.extend(finishes.then(|| run_ended(stage.name())));
+    }
+    let old_value = h.map_or(WorkUnitLifecycleState::InFlight, |h| h.lifecycle_state);
+    let new_value = if finishes {
+        WorkUnitLifecycleState::Finished
+    } else {
+        WorkUnitLifecycleState::InFlight
+    };
+    if old_value != new_value {
+        changes.push(WorkUnitChange::LifecycleState {
+            old_value,
+            new_value,
+        });
+    }
+    if !h.is_some_and(|h| h.is_held_by(session)) {
+        changes.push(WorkUnitChange::WorkUnitAcquired);
+    }
+    changes
+}
+
+/// Returns the changes that a start in another unit has to report about the unit
+/// with the history `h`, which the session of that start held until then.
+fn changes_of_left_unit(h: &UnitHistory) -> Vec<WorkUnitChange> {
+    let mut changes = Vec::new();
+    if h.is_archived_when_left() {
+        changes.extend(h.unfinished_runs.iter().rev().map(|r| run_ended(r)));
+        changes.push(WorkUnitChange::LifecycleState {
+            old_value: WorkUnitLifecycleState::InFlight,
+            new_value: WorkUnitLifecycleState::Archived,
+        });
+    }
+    changes.push(WorkUnitChange::WorkUnitReleased);
+    changes
 }
 
 proptest! {
@@ -934,18 +1057,36 @@ proptest! {
                 .and_then(|h| h.last_holder.as_ref())
                 .filter(|h| h.session != start.session.key());
             let printed = s.stage.printed_after(data, &u, s.sent, earlier_holder);
-            prop_assert_eq!(answer.unwrap(), printed);
+            // Only a step without a command finishes a unit. The first step of the
+            // test stage has commands, and the one step of the other two stages
+            // has none.
+            let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
+            let finishes = is_done && s.stage != DrawnStage::Test;
+            // The answer names what changed about the called unit and about each
+            // other unit that the session held, in the order of their keys.
+            let session = start.session.key();
+            let called_changes = changes_of_called_unit(history, s.stage, &session, finishes);
+            let changes: BTreeMap<_, _> = histories
+                .iter()
+                .filter(|(other, h)| **other != u && h.is_held_by(&session))
+                .map(|(other, h)| (other.clone(), changes_of_left_unit(h)))
+                .chain(std::iter::once((u.clone(), called_changes)))
+                .collect();
+            let expected = StepResponse {
+                text: printed,
+                work_unit_changes: changes
+                    .into_iter()
+                    .filter(|(_, changes)| !changes.is_empty())
+                    .map(|(work_unit, changes)| WorkUnitChanges { work_unit, changes })
+                    .collect(),
+            };
+            prop_assert_eq!(answer.unwrap(), expected);
             check_origin(&log_lines(data, &u)[lines_before..], &start)?;
             if named.is_none() {
                 keys.push(u.clone());
             }
             let mut after = read_models_of(&rt, &store, &keys);
             let called = after.remove(&u).unwrap();
-            // Only a step without a command finishes a unit. The first step of the
-            // test stage has commands, and the one step of the other two stages
-            // has none.
-            let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
-            let finishes = is_done && s.stage != DrawnStage::Test;
             check_called_unit(s, before.remove(&u).as_ref(), &called, artifacts.get(&u), finishes)?;
             histories.entry(u.clone()).or_default().note_start(&start, s.stage.name(), s.stage.first_step());
             prop_assert_eq!(&called.last_holder, &histories[&u].last_holder);
@@ -969,15 +1110,20 @@ proptest! {
             // refused above. So this never takes the mark back.
             h.is_of_setup = !h.has_run && s.stage == DrawnStage::Setup;
             h.has_run = true;
-            h.is_finished = finishes;
+            if finishes {
+                h.lifecycle_state = WorkUnitLifecycleState::Finished;
+                h.unfinished_runs.clear();
+            }
             // Made once more, the start has no notice, because its session holds
-            // the unit by now. A finished unit and one of `setup` refuse it.
-            if s.is_repeated && !h.is_finished && !h.is_of_setup {
+            // the unit by now, and it changes no state. A finished unit and one of
+            // `setup` refuse it.
+            if s.is_repeated && !finishes && !h.is_of_setup {
                 let again = s.stage.start_with(s.repository, s.session, Some(u.number), s.sent);
                 let again = with_own_origin(again, 3 * i + 2);
                 h.note_start(&again, s.stage.name(), s.stage.first_step());
                 let answer = rt.block_on(s.stage.serve(&store, again));
-                prop_assert_eq!(answer.unwrap(), s.stage.printed(data, &u, s.sent));
+                let printed = s.stage.printed(data, &u, s.sent);
+                prop_assert_eq!(answer.unwrap(), answer_without_changes(&printed));
             }
             // Where a start of the test stage made the unit, the unit also gets
             // the drawn statuses. A unit of `setup` gets no statuses, because
@@ -1521,6 +1667,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
         a_step_call("s10", Some(10), "list", WORK_ITEM_A_OPTIONS),
     ));
     let expected = DrawnStage::Test.printed(data, &key_of("feed", 10), Sent::Least);
+    let expected = answer_without_changes(&expected);
     assert_eq!(answer.unwrap(), expected, "a repeat in a finished unit");
     assert_eq!(files_below(data), before, "a repeat in a finished unit");
 
@@ -1625,6 +1772,21 @@ pub(crate) fn commands_in(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Returns the changes that a call reports which writes the last `event_count` of
+/// the two events that finish a unit. They are the finish of the unit and the end
+/// of its run of the test stage, in this order.
+fn changes_of_finish(event_count: usize) -> Vec<WorkUnitChange> {
+    let finished = WorkUnitChange::LifecycleState {
+        old_value: WorkUnitLifecycleState::InFlight,
+        new_value: WorkUnitLifecycleState::Finished,
+    };
+    // The answer names the end of the run first.
+    [run_ended(TestStage::NAME), finished]
+        .into_iter()
+        .take(event_count)
+        .collect()
+}
+
 /// A run of the test stage in unit 1 of `feed`, as the session `x` sees it.
 struct WalkedRun<'a> {
     rt: &'a Runtime,
@@ -1644,11 +1806,13 @@ struct WalkedRun<'a> {
     choices: BTreeMap<String, String>,
     /// The text of the brief, where the test wrote one.
     brief: Option<String>,
+    /// Whether a call of `Report` gave the unit its statuses.
+    has_reported: bool,
 }
 
 impl WalkedRun<'_> {
     /// Sends `c`, for which nothing was read of the repository.
-    fn call(&self, c: &RecordedCall) -> Result<String, StageCallError> {
+    fn call(&self, c: &RecordedCall) -> Result<StepResponse, StageCallError> {
         self.call_with(c, None)
     }
 
@@ -1656,7 +1820,7 @@ impl WalkedRun<'_> {
         &self,
         c: &RecordedCall,
         repo_state: Option<RepositoryState>,
-    ) -> Result<String, StageCallError> {
+    ) -> Result<StepResponse, StageCallError> {
         let settings = if self.has_order {
             setup_settings_given().merge(milestone_order_given())
         } else {
@@ -1686,8 +1850,48 @@ impl WalkedRun<'_> {
         self.store = started(self.rt, self.data).0;
     }
 
+    /// Returns the changes that the first call of `Report` has to report. In a
+    /// seeded unit it approves the work items and the unit goes on, and else it
+    /// gives every status of finished work and so finishes the unit.
+    fn changes_of_report(&self) -> Vec<WorkUnitChange> {
+        let brief = WorkUnitChange::BriefStatus {
+            old_value: self.is_seeded.then_some(BriefStatus::Seeded),
+            new_value: BriefStatus::Planned,
+        };
+        let status = if self.is_seeded {
+            WorkItemStatus::Approved
+        } else {
+            WorkItemStatus::Merged
+        };
+        let work_items = self.work_items.iter().flat_map(|w| {
+            let work_item = Slug::parse(w).unwrap();
+            [
+                WorkUnitChange::WorkItemAdded {
+                    work_item: work_item.clone(),
+                },
+                WorkUnitChange::WorkItemStatus {
+                    work_item,
+                    old_value: None,
+                    new_value: Some(status),
+                },
+            ]
+        });
+        if self.is_seeded {
+            return std::iter::once(brief).chain(work_items).collect();
+        }
+        let lessons = WorkUnitChange::LessonsStatus {
+            old_value: None,
+            new_value: LessonsStatus::Recorded,
+        };
+        [brief, lessons]
+            .into_iter()
+            .chain(work_items)
+            .chain(changes_of_finish(2))
+            .collect()
+    }
+
     /// Sends the printed command `c`, which leads to a step that is built, and
-    /// checks the text and the event.
+    /// checks the text, the reported changes and the event.
     fn take(&mut self, c: &RecordedCall) -> Result<(), TestCaseError> {
         // The event in the log and the fields of `self` say where the run was, so
         // whether the call is a repeat is worked out before the call changes them.
@@ -1706,7 +1910,19 @@ impl WalkedRun<'_> {
         let repo_state = is_call_back.then(|| state_with_checks_of_a(ChecksState::Passed));
         let u = key_of("feed", 1);
         let lines = log_lines(self.data, &u).len();
-        self.text = self.call_with(c, repo_state.clone()).unwrap();
+        let answer = self.call_with(c, repo_state.clone()).unwrap();
+        self.text = answer.text;
+        // Only the first `Report` changes a state of the unit. A later one, after
+        // a new `start`, gives the same statuses again.
+        let mut changes = Vec::new();
+        if c.target == "report" && !self.has_reported {
+            self.has_reported = true;
+            changes.push(WorkUnitChanges {
+                work_unit: u.clone(),
+                changes: self.changes_of_report(),
+            });
+        }
+        prop_assert_eq!(answer.work_unit_changes, changes);
         let new_lines = &log_lines(self.data, &u)[lines..];
         check_origin(new_lines, &a_start("feed", "x", Some(1), &[]))?;
         // `Report` also finishes the unit and ends the run, where the unit waits
@@ -1831,7 +2047,10 @@ impl WalkedRun<'_> {
         // The call run again prints the same text and writes nothing.
         let before = files_below(self.data);
         let handover = self.recorded_step().call;
-        prop_assert_eq!(&self.call(&handover).unwrap(), &self.text);
+        prop_assert_eq!(
+            self.call(&handover).unwrap(),
+            answer_without_changes(&self.text)
+        );
         prop_assert_eq!(files_below(self.data), before);
 
         // The run stays unfinished until the next stage starts.
@@ -1902,6 +2121,7 @@ proptest! {
             step: "list".to_owned(),
             choices: BTreeMap::new(),
             brief: None,
+            has_reported: false,
         };
         let options = BTreeMap::from([("work-items".to_owned(), work_items.join(","))]);
         run.take(&RecordedCall { target: "start".to_owned(), options: options.clone() })?;
@@ -1909,7 +2129,7 @@ proptest! {
         // start's text, with the frame, and writes nothing.
         let before = files_below(data);
         let list = RecordedCall { target: "list".to_owned(), options };
-        prop_assert_eq!(&run.call(&list).unwrap(), &run.text);
+        prop_assert_eq!(run.call(&list).unwrap(), answer_without_changes(&run.text));
         prop_assert_eq!(files_below(data), before);
 
         // Each work item takes at most five turns on the way to `Report`, and one
@@ -1965,7 +2185,7 @@ proptest! {
                     run.restart();
                 }
                 let before = files_below(data);
-                prop_assert_eq!(&run.call(&c).unwrap(), &run.text);
+                prop_assert_eq!(run.call(&c).unwrap(), answer_without_changes(&run.text));
                 prop_assert_eq!(files_below(data), before);
             }
 
@@ -1988,9 +2208,12 @@ proptest! {
         let kept = lines[..lines.len() - cut_line_count].join("\n");
         fs::write(work_unit_log_path(data, &u), kept + "\n").unwrap();
         // The last call run again gives the same text and writes the lines that
-        // are missing.
+        // are missing. It reports only what these lines change.
         run.store = started(&rt, data).0;
-        prop_assert_eq!(&run.call(&last_call).unwrap(), &run.text);
+        let answer = run.call(&last_call).unwrap();
+        prop_assert_eq!(&answer.text, &run.text);
+        let reported: Vec<_> = answer.work_unit_changes.into_iter().flat_map(|c| c.changes).collect();
+        prop_assert_eq!(reported, changes_of_finish(cut_line_count));
         let kinds: Vec<_> = log_lines(data, &u)[lines.len() - 3..]
             .iter()
             .map(|l| {
@@ -2060,7 +2283,7 @@ proptest! {
                 settings: setup_settings_given().merge(milestone_order_given()),
                 ..a_start("feed", "x", Some(1), &[])
             };
-            rt.block_on(call_stage::<TestStage>(store, c)).unwrap()
+            rt.block_on(call_stage::<TestStage>(store, c)).unwrap().text
         };
         let recorded_step = |store: &Arc<EventStore>| {
             let unit = rt.block_on(store.find_work_unit(&u)).unwrap();
@@ -2273,8 +2496,22 @@ proptest! {
         // The stage is started. With every setting that is asked at `setup`, it
         // goes on with its own run alone.
         let start = a_test_start(number, settings(), first.0);
-        let mut text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
-        if has_base_branch && has_judge_model {
+        let answer = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
+        let mut text = answer.text;
+        // The answer names each run that the start began. A run of the stage itself
+        // begins only where the unit has none.
+        let leads_to_setup = !(has_base_branch && has_judge_model);
+        let own_run = (unit_before != UnitBefore::WorkDone).then(|| run_started("test"));
+        let expected: Vec<_> =
+            own_run.into_iter().chain(leads_to_setup.then(|| run_started("setup"))).collect();
+        let reported: Vec<_> = answer
+            .work_unit_changes
+            .into_iter()
+            .flat_map(|c| c.changes)
+            .filter(|c| matches!(c, WorkUnitChange::RunStarted { .. }))
+            .collect();
+        prop_assert_eq!(reported, expected);
+        if !leads_to_setup {
             prop_assert_eq!(text, printed_first_step);
             let unit = first_unit(&rt, &store);
             let stages: Vec<_> = unit.runs.iter().map(|r| r.stage.as_str()).collect();
@@ -2295,7 +2532,7 @@ proptest! {
                 }),
                 ..a_test_start(Some(1), settings(), selection)
             };
-            text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
+            text = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap().text;
             prop_assert_eq!(&text, &printed_setup(data, shown));
         }
 
@@ -2333,7 +2570,7 @@ proptest! {
         }
         for target in ["only", "start"] {
             let again = rt.block_on(call_stage::<Setup>(&store, a_setup_call(target))).unwrap();
-            prop_assert_eq!(&again, &text, "{}", target);
+            prop_assert_eq!(again, answer_without_changes(&text), "{}", target);
         }
         prop_assert_eq!(first_unit(&rt, &store).runs.len(), unit.runs.len());
 
@@ -2349,7 +2586,10 @@ proptest! {
             options,
             ..a_test_start(Some(1), setup_settings_given(), None)
         };
-        prop_assert_eq!(rt.block_on(call_stage::<TestStage>(&store, back)).unwrap(), printed_first_step);
+        prop_assert_eq!(
+            rt.block_on(call_stage::<TestStage>(&store, back)).unwrap().text,
+            printed_first_step
+        );
         let after = first_unit(&rt, &store).runs;
         let ended: Vec<_> = after.iter().map(|r| r.ended).collect();
         prop_assert_eq!(ended, [&[false][..], &vec![true; unit.runs.len() - 1]].concat());
@@ -2407,7 +2647,7 @@ impl CutStart {
                 call_stage::<TestStage>(store, start).await
             }
         };
-        answer.unwrap()
+        answer.unwrap().text
     }
 }
 
@@ -2555,10 +2795,31 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
                     .await
             });
         }
+        // Each answer reports only what its own start changed, although the eight
+        // starts overlap. So one of them alone names the run.
+        let mut reports_of_run = 0;
         for answer in set.join_all().await {
-            let text = answer.unwrap();
+            let StepResponse {
+                text,
+                work_unit_changes,
+            } = answer.unwrap();
             assert!(printed.remove(&text), "{text}");
+            let begins_run = work_unit_changes
+                .iter()
+                .any(|c| c.changes.contains(&run_started(Later::NAME)));
+            reports_of_run += usize::from(begins_run);
+            let changes = begins_run
+                .then(|| run_started(Later::NAME))
+                .into_iter()
+                .chain([WorkUnitChange::WorkUnitAcquired])
+                .collect();
+            let expected = WorkUnitChanges {
+                work_unit: u.clone(),
+                changes,
+            };
+            assert_eq!(work_unit_changes, [expected]);
         }
+        assert_eq!(reports_of_run, 1);
     });
     // The log then holds one run and eight steps.
     assert_eq!(count_kind(data, &u, "run_started"), 1);

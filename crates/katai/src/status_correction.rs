@@ -193,7 +193,7 @@ pub async fn correct_status(
                 .await
                 .map_err(StatusCorrectionError::FindWorkUnit)?;
             Ok(WorkUnitChanges {
-                changes: find_work_unit_changes(&before, &after),
+                changes: find_work_unit_changes(Some(&before), &after),
                 work_unit: u,
             })
         })
