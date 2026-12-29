@@ -138,8 +138,9 @@ impl ArtifactVersionId {
 /// event and the owner's settings file name a level of the scale by the same
 /// word. Where katai tells a session to start a subagent, it names the effort by
 /// this word too, whatever the words of the agent are. A session whose tool does
-/// not take the word leaves the effort out (ADR-3). An agent's own value, where it differs, is turned into a level by the code
-/// that reads it from that agent, and no such code exists yet.
+/// not take the word leaves the effort out (ADR-3). An agent's own value, where
+/// it differs, is turned into a level by the code that reads it from that agent,
+/// and no such code exists yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum Effort {
