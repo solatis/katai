@@ -392,7 +392,8 @@ pub enum StatusCorrection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LifecycleChange {
-    /// The corrected status completed the work of a unit in flight.
+    /// The corrected status completed the work of a unit in flight, which is one
+    /// that is neither finished nor archived.
     Finished,
     /// The corrected status left open work in a finished unit, which is in
     /// flight again.
