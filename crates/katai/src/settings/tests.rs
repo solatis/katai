@@ -161,8 +161,8 @@ const MODELS_THAT_NEED_QUOTES: [&str; 5] = ["null", "~", "12", "yes", "opus[1m]"
 /// A coding agent and a role, by their words.
 pub(crate) type RoleWords = (&'static str, &'static str);
 
-/// The model of a role by the word that the file has, which is `session` for
-/// the session's model, and the word of its effort.
+/// The model and the effort of a role as the words in the file. The word of the
+/// session's model is `session`.
 pub(crate) type RoleValue = (String, Option<&'static str>);
 
 /// What a drawn file holds for one role.
@@ -452,7 +452,8 @@ impl DrawnFile {
 pub(crate) type PlainRole = (Option<String>, Option<&'static str>);
 pub(crate) type PlainRoles = BTreeMap<RoleWords, PlainRole>;
 
-/// Builds the plain role of the file's word `model` and of `effort`.
+/// Builds the `PlainRole` of a role whose words in the file are `model` and
+/// `effort`.
 pub(crate) fn plain_role(model: &str, effort: Option<&'static str>) -> PlainRole {
     ((model != "session").then(|| model.to_owned()), effort)
 }
@@ -778,8 +779,8 @@ fn bind(text: &str) -> SocketAddr {
     text.parse().unwrap()
 }
 
-/// Makes a temporary folder in which the file at `path` holds `bytes`, or in which
-/// that file and its folder are missing for `None`.
+/// Makes a temporary folder in which the file at `path` holds `bytes`. For `None`
+/// the temporary folder is empty.
 fn settings_file(path: &str, bytes: Option<&[u8]>) -> (TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join(path);
@@ -1374,6 +1375,11 @@ models: # per agent
     reason = "one table holds a row per change of an owner's file on the disk"
 )]
 fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_value_where_none_is() {
+    // Both tables below compare the text of an owner's file before and after a
+    // change, at the same two paths. The first one changes the keys of the server
+    // by a patch. The second one sets a role by `change_settings_files`, because a
+    // patch holds no role.
+
     // The type of `written` is written out, so that the closure of each later
     // row becomes a `fn` of the same type and the rows are one array.
     let written: fn(&PatchResult) -> bool = |r| matches!(r, Ok(Ok(ChangeOutcome::Written(_))));
@@ -1431,6 +1437,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
                     .to_owned(),
             ),
         ),
+        // In a list on one line, a new name always gets double quotes.
         (
             "a host in a list on one line renamed to a name with a comma",
             Some("server:\n  hosts: [b.lan, c.lan]\n"),
@@ -1516,7 +1523,9 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
                 .replace("effort: max #", "effort: high #"),
         ),
         // The first role that is set makes the sections that it needs, in a
-        // file that lacks some or all of them. The file names no default.
+        // file that lacks some or all of them. No other key is added, such as the
+        // default of `bind`. Comments that stand alone in a section stay below the
+        // new role.
         ("a missing file", None, opus(), made.to_owned()),
         ("an empty file", Some(""), opus(), made.to_owned()),
         (
