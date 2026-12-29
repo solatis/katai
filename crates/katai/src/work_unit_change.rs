@@ -38,8 +38,8 @@ pub enum WorkUnitChange {
     },
 }
 
-/// The states of one unit that a command changed, which are none where the
-/// command found everything as it should be.
+/// What a command changed about one unit. `changes` is empty where the command
+/// changed nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkUnitChanges {
     pub work_unit: WorkUnitKey,
@@ -47,10 +47,11 @@ pub struct WorkUnitChanges {
 }
 
 /// Returns what differs between `before` and `after`, two read models of one
-/// unit: the statuses, then the runs that ended, then the lifecycle state. Leaves
-/// out the first status of a brief, a run that started, a work item that joined or
-/// left the list and a status that was taken away, because no command that calls
-/// it causes one.
+/// unit: the statuses, then the runs that ended, in the order in which they
+/// started, then the lifecycle state. Leaves out what the correction of a status,
+/// which calls it, cannot cause: the first status of a brief, because the
+/// correction refuses a unit without one, a run that started, a work item that
+/// joined or left the list, and a status that was taken away.
 pub fn find_work_unit_changes(before: &WorkUnit, after: &WorkUnit) -> Vec<WorkUnitChange> {
     let brief = latest_status(&before.brief_statuses)
         .zip(latest_status(&after.brief_statuses))
