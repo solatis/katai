@@ -19,7 +19,7 @@ use crate::read_model::tests::CASES_ON_DISK;
 use crate::settings::tests::{
     DrawnFile, DrawnKey, PlainRoles, Quotes, RoleValue, RoleWords, comments_of, drawn_effort,
     drawn_file, drawn_key, drawn_model, every_role, join_lines, plain_role, plain_settings_of,
-    quoted,
+    quoted, role_key_path,
 };
 use crate::stage_settings::tests::{
     DOCUMENTED, drawn_repository_values, other_documented, repository_documented,
@@ -274,8 +274,8 @@ impl DrawnOwnerChange {
     fn assignments(&self) -> Vec<(String, String)> {
         self.updates
             .iter()
-            .flat_map(|((agent, role), (model, effort))| {
-                let path = |key: &str| format!("models.{agent}.{role}.{key}");
+            .flat_map(|(&words, (model, effort))| {
+                let path = |key: &str| role_key_path(words, key);
                 let model = model.clone().map(|m| (path("model"), m));
                 let effort = effort.map(|e| (path("effort"), e.to_owned()));
                 model.into_iter().chain(effort)
@@ -304,8 +304,7 @@ impl DrawnOwnerChange {
         let named = every_role().filter_map(|words| Some((words, self.updates.get(&words)?)));
         named
             .flat_map(|(words, (model, effort))| {
-                let (agent, role) = words;
-                let path = |key: &str| format!("models.{agent}.{role}.{key}");
+                let path = |key: &str| role_key_path(words, key);
                 let (old_model, old_effort) = self.role_in_file(words).unzip();
                 let old_effort = old_effort.flatten().map(str::to_owned);
                 let of_model = model.clone().map(|new_value| AppliedSettingChange::Set {

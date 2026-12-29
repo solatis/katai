@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use proptest::prelude::*;
 
 use super::*;
-use crate::settings::tests::{EFFORT_WORDS, drawn_model, every_role};
+use crate::settings::tests::{EFFORT_WORDS, drawn_model, every_role, role_key_path};
 
 // The settings of the stages document
 
@@ -534,9 +534,7 @@ fn drawn_role_text(key: &str) -> BoxedStrategy<String> {
 /// Returns the path of each key of a model with its last word.
 fn role_keys() -> Vec<(String, &'static str)> {
     every_role()
-        .flat_map(|(agent, role)| {
-            ["model", "effort"].map(|key| (format!("models.{agent}.{role}.{key}"), key))
-        })
+        .flat_map(|words| ["model", "effort"].map(|key| (role_key_path(words, key), key)))
         .collect()
 }
 

@@ -778,12 +778,13 @@ fn bind(text: &str) -> SocketAddr {
     text.parse().unwrap()
 }
 
-/// Makes a temporary folder and the path of a settings file in it, which
-/// holds `bytes` or is missing for `None`.
-fn settings_file(bytes: Option<&[u8]>) -> (TempDir, PathBuf) {
+/// Makes a temporary folder in which the file at `path` holds `bytes`, or in which
+/// that file and its folder are missing for `None`.
+fn settings_file(path: &str, bytes: Option<&[u8]>) -> (TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
-    let file = tmp.path().join("config.yaml");
+    let file = tmp.path().join(path);
     if let Some(b) = bytes {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, b).unwrap();
     }
     (tmp, file)
@@ -868,7 +869,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
         ),
     ];
     for (name, bytes, expected) in rows {
-        let (_tmp, file) = settings_file(Some(bytes));
+        let (_tmp, file) = settings_file("config.yaml", Some(bytes));
         let error = read_settings_file(&file, parse_owner_settings).unwrap_err();
         // The error is one line, which names the file.
         let shown = error.to_string();
@@ -970,6 +971,14 @@ pub(crate) fn every_role() -> impl Iterator<Item = RoleWords> {
     AGENT_WORDS
         .into_iter()
         .flat_map(|agent| ROLE_WORDS.into_iter().map(move |role| (agent, role)))
+}
+
+/// Returns the path of `key`, which is `model` or `effort`, of the role of `words`
+/// in the owner's file. It is written out apart from the program, so a changed
+/// spelling there fails a test.
+pub(crate) fn role_key_path(words: RoleWords, key: &str) -> String {
+    let (agent, role) = words;
+    format!("models.{agent}.{role}.{key}")
 }
 
 /// Returns the agent and the role of the program that `words` name.
@@ -1325,18 +1334,6 @@ fn rename_of_host(listed: &[&str], from: &str, to: &str) -> OwnerSettingsPatch {
     }
 }
 
-/// Makes a temporary folder in which the file at `path` holds `text`, or in which
-/// that file and its folder are missing for `None`.
-fn file_with_text(path: &str, text: Option<&str>) -> (TempDir, PathBuf) {
-    let tmp = tempfile::tempdir().unwrap();
-    let file = tmp.path().join(path);
-    if let Some(text) = text {
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, text).unwrap();
-    }
-    (tmp, file)
-}
-
 /// An owner's file with comments above its keys, beside them and between hosts.
 const COMMENTED: &str = "\
 # katai's settings
@@ -1479,7 +1476,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
     let paths = ["config.yaml", "settings/config.yaml"];
     for (name, before, change, returned, after) in rows {
         for path in paths {
-            let (_tmp, file) = file_with_text(path, before);
+            let (_tmp, file) = settings_file(path, before.map(str::as_bytes));
             // The first read finds no lock file beside the file, because no
             // change has run in the folder yet.
             let first = read_settings_file(&file, parse_owner_settings);
@@ -1550,7 +1547,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
     ];
     for (name, before, value, after) in role_rows {
         for path in paths {
-            let (_tmp, file) = file_with_text(path, before);
+            let (_tmp, file) = settings_file(path, before.map(str::as_bytes));
             let role = agent_and_role(("claude-code", "judge"));
             let new = role_model(&value);
             let updates = BTreeMap::from([(role, RoleModelUpdate::Replace(new.clone()))]);
@@ -1570,7 +1567,7 @@ fn changes_keep_comments_make_sections_or_write_nothing_and_a_read_finds_no_valu
 /// a change of the other.
 #[test]
 fn two_writers_of_different_keys_lose_no_change() {
-    let (_tmp, file) = settings_file(None);
+    let (_tmp, file) = settings_file("config.yaml", None);
     let ports = 6000..6020u16;
     let hosts: Vec<String> = (0..20).map(|i| format!("h{i}.lan")).collect();
     // Each writer passes as `expected` what its last change returned for
