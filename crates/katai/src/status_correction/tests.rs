@@ -62,7 +62,7 @@ impl UnitState {
         }
     }
 
-    /// Returns what the read model `u` holds of such a state.
+    /// Returns the state of the unit whose read model is `u`.
     fn of(u: &WorkUnit) -> Self {
         Self {
             lifecycle_state: u.lifecycle_state,
@@ -90,10 +90,8 @@ impl UnitState {
 
 /// Makes unit 1 of `feed` with the state `s`, which has a work item.
 async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
-    // A start makes the unit with its run. A step of that run then gives the work
-    // items and all statuses. After that the run ends, where `s` has no unfinished
-    // one, and the unit is archived or finished, where `s` says so.
     let u = key_of("feed", 1);
+    // A start makes the unit with its run.
     let start = a_start("feed", "s1", None, WORK_ITEM_A_OPTIONS);
     call_stage::<TestStage>(store, start).await.unwrap();
     let work_items = s
@@ -105,6 +103,7 @@ async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
             status: *status,
         })
         .collect::<Vec<_>>();
+    // A step of that run gives the work items and all statuses.
     append_changed_step(store, &u, |i| StepInvoked {
         work_items: Some(WorkItems::try_from(work_items).unwrap()),
         brief_status: s.brief,
@@ -112,6 +111,7 @@ async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
         ..i
     })
     .await;
+    // Then the run ends, and the unit is archived or finished, where `s` says so.
     let o = origin_at_a_fixed_time();
     if !s.has_unfinished_run {
         let unit = store.find_work_unit(&u).await.unwrap();
@@ -332,10 +332,7 @@ proptest! {
         corrections in prop::collection::vec(drawn_correction(), 1..=6),
     ) {
         // The corrections run one after the other in one unit, and `state` holds what
-        // the unit should be. Where the table refuses a correction, the test checks
-        // the error and that the log did not change. Where the table accepts it, the
-        // test checks the unit, the reported changes and whether the log changed, and
-        // `state` becomes the new state.
+        // the unit should be.
 
         let tmp = TempDir::new().unwrap();
         let rt = Runtime::new().unwrap();
@@ -370,6 +367,8 @@ proptest! {
             let unit = rt.block_on(store.find_work_unit(&u)).unwrap();
             let writes_nothing = fs::read(&log_path).unwrap() == log_before;
 
+            // A refused correction gives its error and leaves the log as it was, and
+            // the next correction follows.
             let corrected = with_status(&state, &c.correction);
             let (corrected, status_change) = match corrected {
                 _ if c.is_elsewhere => {
@@ -412,6 +411,9 @@ proptest! {
                     UnitState { lifecycle_state, ..corrected }
                 }
             };
+            // For an accepted correction, the unit, the log and the reported changes
+            // are checked.
+            //
             // No run goes on in a unit that was finished before the correction or
             // is finished after it.
             let finished = WorkUnitLifecycleState::Finished;
