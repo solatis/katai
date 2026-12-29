@@ -56,9 +56,10 @@ more, and do not argue for the step. Take the entry under "Next" that fits as if
 step had been done, and say in your next message what was left out.
 
 If such words, on how the work runs, concern a later step or stage, write them into
-`brief.md` as well, because a session that was cleared finds them only there. For the
-same reason, if the unit has a `brief.md` already, look for such words in it before
-the first step, and follow them.
+`brief.md` as well, because a session that was cleared finds them only there. That
+file says what the unit is to do and what was decided about it. For the same reason,
+if the unit has a `brief.md` already, look for such words in it before the first
+step, and follow them.
 
 An example that the owner gives usually stands for a wider idea. Say in one sentence
 which idea you take it for, and build for that idea. If the owner asks for that one
