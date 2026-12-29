@@ -13,7 +13,8 @@ repository showed the value.
 The owner asked for another split: "a general rule in how agents interact with
 katai. Agents are arbiters in a way, and can decide to ask the user for
 clarifications or can just do the heavy lifting themselves. We assume the agent
-is capable" (owner, 2026-12-29). On what the owner still learns of it: "It
+is capable" (owner, 2026-12-29). On what the owner still
+learns of it, the owner said: "It
 should always report to the user the answers it gave, though." (owner,
 2026-12-29).
 
@@ -40,7 +41,10 @@ should always report to the user the answers it gave, though." (owner,
   Where the session goes on with a command after a report, it gives the whole
   report again in the last message of its turn. Claude Code shows the owner only a
   summary of a message that a command follows, without the reasons (run,
-  [0003](0003-katai-serves-two-agents-and-adapts-to-each.md)).
+  [0003](0003-katai-serves-two-agents-and-adapts-to-each.md)). Where a step fixes
+  the parts of its message, the report stands in a message of its own right before
+  it. No command runs between the two, so the owner sees both whole and nothing is
+  repeated.
 
   The seed's `clarify` writes a report also where no question is left, and does
   not wait for a reply to it.
