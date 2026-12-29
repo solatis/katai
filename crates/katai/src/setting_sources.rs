@@ -382,6 +382,8 @@ pub fn change_settings_files(
         .transpose()?;
 
     // 3. write both files
+    // `write` returns whether the text changed. The answer does not need it,
+    // because `changes` has the old and the new value of each setting.
     let mut file_changes = Vec::new();
     if let Some((prepared, changes)) = owner_change {
         prepared.write().map_err(SettingsChangeError::File)?;
