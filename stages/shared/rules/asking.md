@@ -38,8 +38,8 @@ Should `RetentionPolicy` be global or per export?
 
 <example type="correct">
 Exports are files that a user downloads, and today they stay on the server until
-someone deletes them. This unit deletes old ones by itself, so it needs a time limit.
-Should one time limit hold for all exports?
+someone deletes them. This work makes the server delete old ones by itself, so it
+needs a time limit. Should one time limit hold for all exports?
 
 - One limit for all: a single setting, `export_days`. A large export then stays as
   long as a small one.
