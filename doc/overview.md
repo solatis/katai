@@ -140,8 +140,8 @@ one, which the owner or the program gave up before its work was done.
 
 Where a status of a unit is wrong, the owner corrects it with
 `katai work-unit set-status` or `katai work-item set-status`, or tells a session
-to do so. A correction that completes the work finishes the unit. In a finished
-unit the command corrects a status only with `--reopen`, which puts the unit back
+to do so. A correction that completes the work of a unit in flight finishes the
+unit. An archived unit stays archived. In a finished unit the command corrects a status only with `--reopen`, which puts the unit back
 in flight.
 
 ## What lies on the owner's machine
