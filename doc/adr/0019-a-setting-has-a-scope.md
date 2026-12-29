@@ -87,13 +87,14 @@ which only the seed read, or it was asked again and kept nowhere:
     (owner, 2026-12-25). One call may name settings of the owner and of the
     repository (owner, 2026-12-29).
   - The command finds every mistake before it writes a value, whether the mistake
-    is in the call or in one of the two files. One mistake writes nothing: "the
-    benefit of batching writes is that they're atomic, together" (owner,
-    2026-12-25). To do so, katai works out the new text of both files before it
-    writes one.
-  - The two files are then written one after the other, the owner's first. Where the system refuses
-    the second write, as for a full disk or a folder without the permission to
-    write, the first file keeps its new values. The owner accepts this for the
+    is in the call or in one of the two files. Where it finds one, it writes
+    nothing: "the benefit of batching writes is that they're atomic, together"
+    (owner, 2026-12-25). To do so, katai works out the new text of both files
+    before it writes one. The command reports a mistake in the call before it
+    looks for a server or a repository.
+  - The two files are then written one after the other, the owner's first. Where
+    the system refuses the second write, as for a full disk or a folder without
+    the permission to write, the first file keeps its new values. The owner accepts this for the
     full disk: "the full disk exception is exceptional enough to not be an
     issue, it's mostly about 'expected' exceptions, like invalid config options
     provided etc that all-or-nothing is important" (owner, 2026-12-29). The
