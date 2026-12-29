@@ -149,7 +149,8 @@ decided it:
   the owner's.
 - A subagent's file names its role, and whether a session starts it with
   a fresh context and with the model that the session passes depends on
-  settings of that agent which the install does not read (read). The
+  settings of that agent (read). Of these the install reads only the feature
+  `multi_agent_v2` of Codex, and the owner can turn it off again later. The
   template of a step that names a model says what the session does where it
   cannot pass one.
 - An install of the new katai finds a setting of Codex in place that the
