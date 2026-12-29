@@ -514,6 +514,27 @@ pub(crate) struct WorkUnitListResponse {
     pub(crate) repositories: Vec<ListedRepository>,
 }
 
+/// Returns the units that a list shows of a repository whose units the event store
+/// listed as `listed`, by their numbers. The finished and the archived ones are
+/// among them only with `includes_ended`.
+fn select_work_units(
+    listed: BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>,
+    includes_ended: bool,
+) -> BTreeMap<u32, Result<WorkUnitSummary, String>> {
+    listed
+        .into_iter()
+        .map(|(key, summary)| (key.number, summary.map_err(|e| e.to_string())))
+        // The error of a damaged unit does not say whether the unit ended, so the
+        // unit is always in the list.
+        .filter(|(_, summary)| {
+            includes_ended
+                || summary.as_ref().map_or(true, |u| {
+                    u.lifecycle_state == WorkUnitLifecycleState::InFlight
+                })
+        })
+        .collect()
+}
+
 /// Answers with the units of one repository or of all. Changes nothing. Fails
 /// with `Stopped`.
 async fn list_work_units(
@@ -535,22 +556,10 @@ async fn list_work_units(
     main_checkouts.sort_by(|a, b| a.as_path().cmp(b.as_path()));
     let mut repositories = Vec::new();
     for main_checkout in main_checkouts {
-        let work_units = list_work_units_of_checkout(&store, &main_checkout)
-            .await?
-            .into_iter()
-            .map(|(key, summary)| (key.number, summary.map_err(|e| e.to_string())))
-            // The error of a damaged unit does not say whether the unit ended, so
-            // the unit is always in the list.
-            .filter(|(_, summary)| {
-                q.includes_ended
-                    || summary.as_ref().map_or(true, |u| {
-                        u.lifecycle_state == WorkUnitLifecycleState::InFlight
-                    })
-            })
-            .collect();
+        let listed = list_work_units_of_checkout(&store, &main_checkout).await?;
         repositories.push(ListedRepository {
             main_checkout,
-            work_units,
+            work_units: select_work_units(listed, q.includes_ended),
         });
     }
     Ok(Json(WorkUnitListResponse { repositories }))
