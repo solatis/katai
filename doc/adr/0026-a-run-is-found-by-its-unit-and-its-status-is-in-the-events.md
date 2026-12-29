@@ -70,8 +70,9 @@ builds where everything stands from them
     a finished unit leaves open work, so a reopened unit always has something
     to do.
   - A correction in an archived unit changes the status and leaves the unit
-    archived, also where its work is then done. The owner gave the unit up, and
-    only a post or a `start` takes it back.
+    archived, also where its work is then done. The owner gave the unit up. A
+    post, a `start` or the button on the web takes it back, and a correction does
+    not.
 - **A command that names the status that already holds corrects nothing.** It
   writes no correction, finishes nothing and reopens nothing, and it is not
   refused in a finished unit. So a command whose answer was lost can be run
@@ -300,9 +301,9 @@ builds where everything stands from them
   picked the option on the correction (2026-12-29). After such a command a unit
   could stay in flight with nothing to do.
 - **A unit that stays in flight after a correction completed its work.**
-  Rejected by the owner, who picked "Finish the unit" (2026-12-29). Nothing
-  could take such a unit out of the units in flight before a command can
-  archive one.
+  Rejected by the owner, who picked "Finish the unit" (2026-12-29). No
+  command archives a unit yet, so such a unit would stay among the units in
+  flight.
 - **A refusal of `--reopen` where the unit is not finished.** Rejected by the
   session: the repeat of a command that worked would fail.
 - **A second event for the finish or the reopening of a correction.** Rejected
@@ -367,10 +368,11 @@ builds where everything stands from them
   status and `--reopen` takes that back, and the runs that ended stay ended.
 - A reopened unit has no unfinished run, so work in it goes on with the `start`
   of a stage.
-- A work item or the lessons that got a status by mistake can only get another
-  one.
+- No command takes a status away. So where a correction by mistake gives a first
+  status to a work item or to the lessons, they can only get another one. A brief
+  without a status takes no correction, so this cannot happen to it.
 - A correction does not stop a subagent that an earlier session left behind,
-  because it checks no holder.
+  because it does not check which session holds the unit.
 - A run no longer belongs to a checkout's path alone. Two sessions that call
   steps of one unit write one run, and each event names the session that
   called. The program cannot tell a late command of an earlier visit of a
