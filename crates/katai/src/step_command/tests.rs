@@ -94,6 +94,8 @@ fn make_scene(work_items: &[&str], brief: Option<BriefStatus>) -> Scene {
         a_time(),
         of_unit,
     ));
+    // `make_unit_at_step` gives the brief no status, so the step is recorded once
+    // more with it. Without a status in `brief` this changes nothing.
     rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
         brief_status: brief,
         ..s
