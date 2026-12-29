@@ -27,7 +27,8 @@ pub struct SubagentSpec<'a> {
 }
 
 /// How to start a subagent, for every session. The text puts the prompt between
-/// two tags, which mark both its ends whatever it holds.
+/// two tags, so that a prompt with empty lines or headings of its own still has
+/// two clear ends. Nothing escapes a closing tag inside the prompt.
 #[derive(Template)]
 #[template(path = "shared/subagents/start.md")]
 pub(crate) struct SubagentStartTemplate<'a> {
