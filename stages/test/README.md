@@ -38,5 +38,6 @@ is refused. The rules below hold for the texts of every stage.
 - End a refusal that every stage shares with what the session does next, such
   as "Tell the owner". Otherwise the session knows why the call failed and not
   how to go on. In a stage's own refusal, give only the reason. Where the
-  unit waits for another stage, the program prints that stage and what the
-  session does next below it, as `stages/shared/README.md` says.
+  unit waits for another stage, have the code of the stage add the text of
+  `format_current_stage` (`crates/katai/src/steps.rs`) below the reason. It
+  names that stage and says what the session does next.
