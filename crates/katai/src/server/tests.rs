@@ -970,16 +970,16 @@ fn the_greeting_refuses_a_body_without_the_version_and_a_request_names_its_agent
     serving.stop_cleanly();
 }
 
-/// Where the path of the owner's settings file in a request leads.
+/// The file that a request names as the owner's settings file.
 #[derive(Clone, Copy)]
 enum OwnerFile {
-    /// To a file of its own with this text.
+    /// A file of its own with this text.
     Own(&'static str),
-    /// To the settings file of the repository.
+    /// The settings file of the repository.
     OfRepository,
-    /// To the settings file of the repository, with the folder spelled `.KATAI`.
+    /// The settings file of the repository, with the folder spelled `.KATAI`.
     OfRepositoryInCapitals,
-    /// To a link to the settings file of the repository.
+    /// A link to the settings file of the repository.
     #[cfg(unix)]
     LinkToRepository,
 }
@@ -987,7 +987,8 @@ enum OwnerFile {
 /// A request that sets settings and is refused.
 struct RefusedSettingsRequest {
     name: &'static str,
-    /// The agent's name in the request.
+    /// The agent's name in the request, or `None` where the request names no
+    /// session, as that of an owner who types the command in a terminal.
     agent: Option<&'static str>,
     /// The folder of the checkout, below the temporary folder.
     folder: &'static str,
@@ -1074,6 +1075,8 @@ fn refused_settings_request_changes_nothing_on_disk() {
                 &["config.yaml", "line 3", "models.codex.jugde"],
             )
         },
+        // The role `trace` gets a model, and the two other roles still refuse the
+        // whole call.
         RefusedSettingsRequest {
             assignments: serde_json::json!([
                 ["merge_style", "squash"],
@@ -1094,7 +1097,8 @@ fn refused_settings_request_changes_nothing_on_disk() {
         },
         // Without the refusal, the request would wait for its own lock. The file is
         // empty, so it is right for an owner and for a repository, and no other
-        // error can refuse the request.
+        // error can refuse the request. The status is that of a fault on the server's
+        // side, because no other value in the request would help.
         RefusedSettingsRequest {
             owner_file: OwnerFile::OfRepository,
             repository_text: Some(""),
@@ -1179,9 +1183,13 @@ fn refused_settings_request_changes_nothing_on_disk() {
             row.repository_text.is_some(),
             "{name}: no new folder"
         );
-        if let OwnerFile::Own(text) = row.owner_file {
-            assert_eq!(fs::read_to_string(&owner_file).unwrap(), text, "{name}");
-        }
+        let owner_text_before = match row.owner_file {
+            OwnerFile::Own(text) => Some(text),
+            // The owner's path leads to the file of the repository.
+            _ => row.repository_text,
+        };
+        let owner_text = fs::read_to_string(&owner_file).ok();
+        assert_eq!(owner_text.as_deref(), owner_text_before, "{name}");
         let entries = fs::read_dir(tmp.path()).unwrap().count();
         assert_eq!(entries, 2, "{name}: only the two folders are there");
     }
