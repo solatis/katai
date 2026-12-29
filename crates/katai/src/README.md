@@ -90,7 +90,7 @@ file on code, and `tests.md` is their file on tests.
   recorded repository ends before anything is written. The status gives counts of
   zero for it, the list has no unit for it, and the other four say that the
   server has no such unit (owner, 2026-12-28 for the branches, the report and the
-  holder). A route that writes to a checkout
+  holder, 2026-12-29 for the list and the correction). A route that writes to a checkout
   resolves its path first, as `set_repository_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a
   new folder instead of an error (owner, 2026-12-27). A route that records the
