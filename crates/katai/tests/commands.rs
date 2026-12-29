@@ -476,7 +476,8 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
     assert!(!folder.join("linked").join(".katai").exists());
 
     // One call sets two models of one agent and a setting of the repository. The
-    // owner's file comes first.
+    // pairs are mixed, because their order in the call does not matter. In the
+    // output, the owner's file comes first.
     let owner_file = home.path().join("config.yaml");
     let owner_text = || fs::read_to_string(&owner_file).unwrap();
     let for_both_files = [
@@ -502,6 +503,7 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
         owner_text(),
         format!("{BIND_ANY_PORT}{explore}    judge:\n      model: opus\n      effort: max\n")
     );
+    // Below its start, the file still has the values of the earlier calls.
     assert!(
         file_text().starts_with(&text("squash", "")),
         "{}",
