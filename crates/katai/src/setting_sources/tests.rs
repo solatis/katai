@@ -241,7 +241,7 @@ proptest! {
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
             .collect();
         let new = parse_setting_assignments(&assignments).unwrap();
-        let changes = change_repository_settings(&main_checkout, &new).unwrap();
+        let changes = change_settings_files(&main_checkout, &new).unwrap();
 
         // The settings of the file after the call are held against the draw.
         let mut expected = LayeredSettings::default();
@@ -276,8 +276,8 @@ proptest! {
         }
 
         // The returned changes are held against the draw, and both are in the
-        // order of `ALL_SETTINGS`.
-        let expected_changes: Vec<_> = new_values
+        // order of `ALL_SETTINGS`. The answer also names the file.
+        let expected_changes = new_values
             .iter()
             .map(|(name, text)| AppliedSettingChange {
                 key: (*name).to_owned(),
@@ -285,7 +285,8 @@ proptest! {
                 new_value: (*text).to_owned(),
             })
             .collect();
-        prop_assert_eq!(changes, expected_changes);
+        let settings_file = path.to_str().unwrap().to_owned();
+        prop_assert_eq!(changes, [SettingsFileChanges { settings_file, changes: expected_changes }]);
     }
 }
 

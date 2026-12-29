@@ -78,9 +78,8 @@ use tokio::runtime::Runtime;
 
 use crate::checkout::{find_checkout_around, read_checkout_around};
 use crate::client::{
-    API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server,
-    request_repository_settings_change, request_status, request_status_correction,
-    request_work_unit_list,
+    API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
+    request_status, request_status_correction, request_work_unit_list,
 };
 use crate::event::{
     AgentSession, BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity,
@@ -94,10 +93,11 @@ use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
 use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
 use crate::server::{
-    ErrorResponse, ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse,
-    StatusCorrectionRequest, StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
+    ErrorResponse, ServeError, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest,
+    StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
 };
 use crate::session::read_calling_session;
+use crate::setting_sources::AppliedSettingChange;
 use crate::slug::Slug;
 use crate::stage_calls::StepResponse;
 use crate::step_command::{
@@ -583,26 +583,33 @@ fn set_status(
     Ok(())
 }
 
-/// Returns what `katai settings set` prints: the settings file, and a line per
+/// Returns the line that `katai settings set` prints for the change `c`: the
 /// setting with its new value and what it was before, as
 /// `merge_style: "squash" (was "merge-commit")`, `(was not set)` or
 /// `(unchanged)`.
-fn format_setting_changes(r: &SetRepositorySettingsResponse) -> String {
-    let lines = r.changes.iter().map(|c| {
-        // A text can have several lines, and each setting has one line here.
-        // The quotes and the escapes show a line feed apart from a typed
-        // backslash.
-        let new_value = format!("{:?}", c.new_value);
-        let before = match &c.old_value {
-            None => "was not set".to_owned(),
-            Some(old_value) if *old_value == c.new_value => "unchanged".to_owned(),
-            Some(old_value) => format!("was {old_value:?}"),
-        };
-        format!("{}: {new_value} ({before})\n", c.key)
-    });
-    // The path stands without escapes, so that it opens the file as printed.
-    std::iter::once(format!("{}\n", r.settings_file))
-        .chain(lines)
+fn format_setting_change(c: &AppliedSettingChange) -> String {
+    // A text can have several lines, and each setting has one line here. The
+    // quotes and the escapes show a line feed apart from a typed backslash.
+    let new_value = format!("{:?}", c.new_value);
+    let before = match &c.old_value {
+        None => "was not set".to_owned(),
+        Some(old_value) if *old_value == c.new_value => "unchanged".to_owned(),
+        Some(old_value) => format!("was {old_value:?}"),
+    };
+    format!("{}: {new_value} ({before})\n", c.key)
+}
+
+/// Returns what `katai settings set` prints: the path of each settings file,
+/// and below it a line per setting.
+fn format_setting_changes(r: &SetSettingsResponse) -> String {
+    r.settings_file_changes
+        .iter()
+        .flat_map(|f| {
+            // The path stands without escapes, so that it opens the file as
+            // printed.
+            std::iter::once(format!("{}\n", f.settings_file))
+                .chain(f.changes.iter().map(format_setting_change))
+        })
         .collect()
 }
 
@@ -614,12 +621,11 @@ fn set_settings(
     assignments: Vec<(String, String)>,
 ) -> Result<(), Box<dyn Error>> {
     let (caller, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
-    let request = SetRepositorySettingsRequest {
+    let request = SetSettingsRequest {
         main_checkout: main_checkout.as_path().to_path_buf(),
         assignments,
     };
-    let r =
-        request_repository_settings_change(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
+    let r = request_settings_change(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
     print!("{}", format_setting_changes(&r));
     Ok(())
 }

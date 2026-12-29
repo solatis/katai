@@ -38,8 +38,7 @@ use crate::event_store::messages::{
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
     FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder, plan_path,
-    repository_settings_path, resolve_folder, server_record_path, try_lock, work_unit_folder,
-    write_atomic,
+    resolve_folder, server_record_path, try_lock, work_unit_folder, write_atomic,
 };
 use crate::log::{EventOrigin, KATAI_VERSION, LogError};
 use crate::plan_header::{PlanReadError, read_plan_header};
@@ -49,7 +48,7 @@ use crate::read_model::{
     WorkUnitLifecycleState, WorkUnitSummary, load_logs,
 };
 use crate::repository_state::{BranchName, RepositoryState};
-use crate::setting_sources::{AppliedSettingChange, change_repository_settings};
+use crate::setting_sources::{SettingsFileChanges, change_settings_files};
 use crate::settings::{
     OwnerSettings, OwnerSettingsKey, SettingsFileError, host_and_port_of_url, parse_owner_settings,
     read_settings_file,
@@ -122,10 +121,10 @@ pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
 /// The route of the status below the prefix of its version.
 pub(crate) const STATUS_ROUTE: &str = "/agent/status";
 
-/// The route that sets settings of a repository, below the prefix of its
-/// version. It is asked by POST, as every route that changes something. A PUT
-/// would stand for a replacement of all settings of the repository.
-pub(crate) const REPOSITORY_SETTINGS_ROUTE: &str = "/agent/repository/settings";
+/// The route that sets settings, below the prefix of its version. It is asked by
+/// POST, as every route that changes something. A PUT would stand for a
+/// replacement of all settings.
+pub(crate) const SETTINGS_ROUTE: &str = "/agent/settings";
 
 /// The route of a call of a step, below the prefix of its version.
 pub(crate) const STEP_ROUTE: &str = "/agent/step";
@@ -209,8 +208,9 @@ enum ApiError {
     WorkItemActivity(WorkItemActivityError),
     /// A status was not corrected.
     StatusCorrection(StatusCorrectionError),
-    /// The settings file could not be read or changed.
-    SettingsFileChangeFailed(SettingsFileError),
+    /// The settings of a call were not written, because a settings file could not
+    /// be read or changed.
+    SettingsChange(SettingsFileError),
     /// The event store did not answer, as where one of its tasks panicked. The
     /// server then stops.
     Stopped,
@@ -247,7 +247,7 @@ impl fmt::Display for ApiError {
             Self::Plan(e) => write!(f, "{e}"),
             Self::WorkItemActivity(e) => write!(f, "{e}"),
             Self::StatusCorrection(e) => write!(f, "{e}"),
-            Self::SettingsFileChangeFailed(e) => write!(f, "{e}"),
+            Self::SettingsChange(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "{Stopped}"),
         }
     }
@@ -305,7 +305,7 @@ impl IntoResponse for ApiError {
             }
             // Nothing is wrong with the request. A file on the disk has a mistake,
             // or cannot be read or written.
-            Self::SettingsFileChangeFailed(_)
+            Self::SettingsChange(_)
             | Self::Plan(_)
             | Self::StageCall(StageCallError::UnreadableRun { .. } | StageCallError::Artifact(_)) => {
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -574,28 +574,27 @@ async fn list_work_units(
 /// one, as it trusts whoever reaches it (ADR-15), so a request made by hand
 /// can write the settings file into any folder that exists.
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct SetRepositorySettingsRequest {
+pub(crate) struct SetSettingsRequest {
     pub(crate) main_checkout: PathBuf,
     /// Each setting's name and the text of its value, as they were typed.
     pub(crate) assignments: Vec<(String, String)>,
 }
 
-/// The answer to `SetRepositorySettingsRequest`: the text of the path of the
-/// settings file, and what became of each setting.
+/// The answer to `SetSettingsRequest`: each settings file that the call has a
+/// value for, and what became of each setting in it.
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct SetRepositorySettingsResponse {
-    pub(crate) settings_file: String,
-    pub(crate) changes: Vec<AppliedSettingChange>,
+pub(crate) struct SetSettingsResponse {
+    pub(crate) settings_file_changes: Vec<SettingsFileChanges>,
 }
 
 /// Sets the settings of `r` in the file of their repository. Fails with
 /// `InvalidAgentHeader`, `InvalidSettingAssignment` or `FolderNotFound` before it
-/// writes anything. Fails with `SettingsFileChangeFailed` where
-/// `change_repository_settings` fails.
-async fn set_repository_settings(
+/// writes anything. Fails with `SettingsChange` where `change_settings_files`
+/// fails.
+async fn set_settings(
     h: HeaderMap,
-    Json(r): Json<SetRepositorySettingsRequest>,
-) -> Result<Json<SetRepositorySettingsResponse>, ApiError> {
+    Json(r): Json<SetSettingsRequest>,
+) -> Result<Json<SetSettingsResponse>, ApiError> {
     // A request that names half a session is refused, as the status route
     // refuses it. The session itself is not used, because no event records who
     // changed a setting (ADR-19).
@@ -609,13 +608,10 @@ async fn set_repository_settings(
         // gone is refused first.
         let resolved = resolve_folder(&r.main_checkout).map_err(ApiError::FolderNotFound)?;
         let main_checkout = MainCheckoutPath::from_resolved(resolved);
-        let changes = change_repository_settings(&main_checkout, &new)
-            .map_err(ApiError::SettingsFileChangeFailed)?;
-        Ok(Json(SetRepositorySettingsResponse {
-            settings_file: repository_settings_path(&main_checkout)
-                .to_string_lossy()
-                .into_owned(),
-            changes,
+        let settings_file_changes =
+            change_settings_files(&main_checkout, &new).map_err(ApiError::SettingsChange)?;
+        Ok(Json(SetSettingsResponse {
+            settings_file_changes,
         }))
     })
     .await
@@ -884,7 +880,7 @@ fn v1_routes() -> Router<Arc<EventStore>> {
     Router::new()
         .route(HELLO_ROUTE, post(hello))
         .route(STATUS_ROUTE, get(status))
-        .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
+        .route(SETTINGS_ROUTE, post(set_settings))
         .route(STEP_ROUTE, post(step))
         .route(WORK_UNIT_LIST_ROUTE, get(list_work_units))
         .route(WORK_UNIT_BRANCHES_ROUTE, get(work_unit_branches))

@@ -1043,9 +1043,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
         fs::write(&settings_file, before).unwrap();
 
         let mut request = client
-            .post(format!(
-                "http://{bound}{API_V1_PREFIX}/agent/repository/settings"
-            ))
+            .post(format!("http://{bound}{API_V1_PREFIX}/agent/settings"))
             .json(&serde_json::json!({
                 "main_checkout": tmp.path().join(folder),
                 "assignments": assignments,

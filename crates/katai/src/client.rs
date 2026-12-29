@@ -25,11 +25,10 @@ use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
 use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
-    REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_CORRECTION_ROUTE, STATUS_ROUTE, STEP_ROUTE,
-    ServerRecord, SetRepositorySettingsRequest, SetRepositorySettingsResponse,
-    StatusCorrectionRequest, StatusQuery, StatusResponse, StepRequest, WORK_UNIT_BRANCHES_ROUTE,
-    WORK_UNIT_LIST_ROUTE, WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse,
-    WorkUnitRequestQuery,
+    SESSION_HEADER, SETTINGS_ROUTE, STATUS_CORRECTION_ROUTE, STATUS_ROUTE, STEP_ROUTE,
+    ServerRecord, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest, StatusQuery,
+    StatusResponse, StepRequest, WORK_UNIT_BRANCHES_ROUTE, WORK_UNIT_LIST_ROUTE,
+    WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
 };
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 use crate::stage_calls::StepResponse;
@@ -603,15 +602,13 @@ pub fn request_status_correction(
 /// Asks the server `s` to set the settings of `r`, for the calling session
 /// `caller`. Waits `t` and fails as `send_http_request` does. After a
 /// `RequestFailed` without an answer the server may still write the settings.
-pub fn request_repository_settings_change(
+pub fn request_settings_change(
     s: &DiscoveredServer,
-    r: &SetRepositorySettingsRequest,
+    r: &SetSettingsRequest,
     caller: Option<&AgentSession>,
     t: Duration,
-) -> Result<SetRepositorySettingsResponse, ClientError> {
-    send_http_request(s, REPOSITORY_SETTINGS_ROUTE, caller, t, |c, url| {
-        c.post(url).json(r)
-    })
+) -> Result<SetSettingsResponse, ClientError> {
+    send_http_request(s, SETTINGS_ROUTE, caller, t, |c, url| c.post(url).json(r))
 }
 
 /// Sends the call `r` of the session `caller` to the server `s`. Returns the text

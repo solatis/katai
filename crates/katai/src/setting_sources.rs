@@ -96,6 +96,14 @@ pub struct AppliedSettingChange {
     pub new_value: String,
 }
 
+/// What a call did to one settings file.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingsFileChanges {
+    /// The text of the file's path.
+    pub settings_file: String,
+    pub changes: Vec<AppliedSettingChange>,
+}
+
 /// Sets each value that `new` has at the scope of the repository in the tree
 /// `f`, which reads as `in_file`. Returns one change per value, also for a
 /// value that the file already had.
@@ -128,28 +136,29 @@ fn apply_repository_settings_to_yaml(
 
 /// Sets each value that `new` has at the scope of the repository in the
 /// settings file of the repository with the main checkout `c`. Keeps the other
-/// settings, and the comments that `prepare_settings_change` keeps. Returns one
-/// change per value, in the order of `ALL_SETTINGS`. Fails as
+/// settings, and the comments that `prepare_settings_change` keeps. Returns the
+/// changes of the file, one per value, in the order of `ALL_SETTINGS`. Fails as
 /// `prepare_settings_change` and the write of the change do.
-pub fn change_repository_settings(
+pub fn change_settings_files(
     c: &MainCheckoutPath,
     new: &LayeredSettings,
-) -> Result<Vec<AppliedSettingChange>, SettingsFileError> {
+) -> Result<Vec<SettingsFileChanges>, SettingsFileError> {
+    let file = repository_settings_path(c);
     // The preparation returns only the settings after the change, so the closure
     // keeps the old values here.
     let mut changes = Vec::new();
     // The closure never fails, so its error has a type without a value, and the
     // pattern covers every inner result.
-    let Ok(prepared) = prepare_settings_change(
-        &repository_settings_path(c),
-        parse_repository_settings_yaml,
-        |f, in_file| {
+    let Ok(prepared) =
+        prepare_settings_change(&file, parse_repository_settings_yaml, |f, in_file| {
             changes = apply_repository_settings_to_yaml(f, in_file, new);
             Ok::<(), Infallible>(())
-        },
-    )?;
+        })?;
     prepared.write()?;
-    Ok(changes)
+    Ok(vec![SettingsFileChanges {
+        settings_file: file.to_string_lossy().into_owned(),
+        changes,
+    }])
 }
 
 /// Returns the settings of the owner's scope for a session of `coding_agent`:
