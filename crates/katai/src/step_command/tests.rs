@@ -360,9 +360,9 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_w
         serde_json::json!({"work-items": "a"})
     );
 
-    // Without the base branch, a start leads to the stage `setup` of the tests,
-    // whose first step prints the capabilities and the way to wait that the server
-    // got. They are those of the calling session's agent. These starts name no
+    // The new settings file gives the order of the milestones alone. Without the
+    // base branch, a start leads to the stage `setup` of the tests, whose first
+    // step prints the capabilities and the way to wait that the server got. They are those of the calling session's agent. These starts name no
     // unit, so they read no pull request.
     write_repository_settings(&scene.main, "milestone_order: by number\n");
     let options = owned_options(&[work_items]);
