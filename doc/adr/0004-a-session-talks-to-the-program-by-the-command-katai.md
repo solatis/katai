@@ -271,7 +271,8 @@ The commands and the server work together as follows:
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,
   so no request needs a field of its own for it. The request for the branches
-  of a unit names no session, because its answer is the same for every session.
+  of a unit and the one for the list of units name no session, because their
+  answers are the same for every session.
   A request without both has no session, and
   a request with only one of them is refused. The server and
   the answer to `katai status` name it `agent`, with the agent's name and the
