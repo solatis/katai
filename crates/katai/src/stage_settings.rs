@@ -639,7 +639,9 @@ pub enum SettingAssignmentError {
         scope: SettingScope,
         error: KeyLookupError,
     },
-    /// The key starts with `models.` and is no key of a model.
+    /// The key starts with `models.` and is no key of a model. `Key` does not fit,
+    /// because its text would list the names by which a stage looks a model up,
+    /// such as `judge_model`, and not the keys of the file.
     UnknownModelKey { name: String },
     /// The value does not fit its setting.
     Value(SettingValueError),
