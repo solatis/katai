@@ -314,7 +314,8 @@ impl IntoResponse for ApiError {
             }
             // Nothing is wrong with the request. A file on the disk has a mistake,
             // cannot be read or written, or is the settings file of the owner and
-            // of the repository at once.
+            // of the repository at once. No call that names settings of both can
+            // then succeed, whatever their values are.
             Self::SettingsChange(
                 SettingsChangeError::File(_) | SettingsChangeError::SameSettingsFile { .. },
             )
