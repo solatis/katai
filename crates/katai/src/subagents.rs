@@ -22,14 +22,15 @@ pub struct SubagentSpec<'a> {
     pub name: &'a str,
     /// The role, whose setting gives the model and the effort.
     pub role: SubagentRole,
-    /// The whole prompt. It may have several lines.
+    /// The whole prompt. It may have several lines. It may not hold the tag
+    /// `</subagent_prompt>`, which ends the prompt in the text, so a session could
+    /// take it for the end. Nothing checks that.
     pub prompt: &'a str,
 }
 
 /// How to start a subagent, for every session. The text puts the prompt between
 /// two tags, so that a prompt with empty lines or headings of its own still has
-/// two clear ends. A caller passes no prompt that holds the closing tag itself.
-/// Nothing checks that, and a session could take the tag for the end.
+/// two clear ends.
 #[derive(Template)]
 #[template(path = "shared/subagents/start.md")]
 pub(crate) struct SubagentStartTemplate<'a> {
