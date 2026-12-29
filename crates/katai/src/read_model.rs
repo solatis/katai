@@ -121,13 +121,18 @@ pub struct WorkItemState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WorkUnitLifecycleState {
-    /// Work on it goes on or waits. A unit begins here.
+    /// Work on it goes on or waits.
     InFlight,
     /// It was given up, and can be taken back.
     Archived,
     /// Its work is done: the event `WorkUnitFinished`, or a correction, said that
     /// every work item is merged and the lessons are recorded.
     Finished,
+}
+
+impl WorkUnitLifecycleState {
+    /// The state in which a unit begins.
+    pub const INITIAL: Self = Self::InFlight;
 }
 
 impl WordEnum for WorkUnitLifecycleState {
@@ -533,7 +538,7 @@ impl Folds for WorkUnitLog {
                 return s.or(Some(WorkUnit {
                     start_event_id: e.id,
                     last_holder: None,
-                    lifecycle_state: WorkUnitLifecycleState::InFlight,
+                    lifecycle_state: WorkUnitLifecycleState::INITIAL,
                     runs: Vec::new(),
                     work_items: Vec::new(),
                     brief_statuses: Vec::new(),

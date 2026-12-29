@@ -167,8 +167,7 @@ pub fn find_work_unit_changes(before: Option<&WorkUnit>, after: &WorkUnit) -> Ve
         });
     let work_items = find_work_item_changes(before.map_or(&[][..], |b| &b.work_items), work_items);
     let runs = find_run_changes(before.map_or(&[][..], |b| &b.runs), runs);
-    // A unit begins in flight.
-    let old_state = before.map_or(WorkUnitLifecycleState::InFlight, |b| b.lifecycle_state);
+    let old_state = before.map_or(WorkUnitLifecycleState::INITIAL, |b| b.lifecycle_state);
     let lifecycle_state =
         (old_state != *lifecycle_state).then_some(WorkUnitChange::LifecycleState {
             old_value: old_state,
