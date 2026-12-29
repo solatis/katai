@@ -1095,7 +1095,8 @@ async fn start_unit_with(
 /// main checkout `c`. It starts at `at`, by the session `session` of Claude Code,
 /// with a run of the test stage, which is at its first step and has the work
 /// items `work_items`. A session that starts a second unit leaves its first one,
-/// so each unit of a test needs a session of its own.
+/// and katai then archives that one where it has no brief. So each unit of a test
+/// needs a session of its own.
 pub(crate) async fn make_unit_at_step(
     store: &Arc<EventStore>,
     c: &MainCheckoutPath,
@@ -1287,6 +1288,12 @@ proptest! {
         drawn in prop::collection::vec(drawn_work_unit(), 0..6),
         other in prop::option::of(prop::collection::vec(drawn_work_unit(), 1..4)),
     ) {
+        // A server runs on one repository with the units `drawn`, and in some cases
+        // on a second one with the units `other`. The list is printed for the first
+        // repository and for all of them, each with and without the ended units, and
+        // then the status. Each output is compared with lines that the test makes
+        // from the drawn units.
+
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let (checkout, other_checkout) = (TempDir::new().unwrap(), TempDir::new().unwrap());
         // The command sends the resolved path of the main checkout.
@@ -1456,7 +1463,7 @@ proptest! {
 }
 
 /// The ids of the sessions in the test of the reports. The first of them starts
-/// its unit 1.
+/// unit 1, on which the sessions report.
 const REPORTING_SESSIONS: [&str; 3] = ["s1", "s2", "s3"];
 
 /// What a session does in the test of the reports on unit 1.
