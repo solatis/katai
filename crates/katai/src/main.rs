@@ -320,7 +320,7 @@ fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
     let state = match u.lifecycle_state {
         WorkUnitLifecycleState::InFlight => String::new(),
         s @ (WorkUnitLifecycleState::Archived | WorkUnitLifecycleState::Finished) => {
-            format!(" ({})", s.as_str())
+            format!(" ({})", s.word())
         }
     };
     // A unit without an unfinished run, and a run before its first step, each

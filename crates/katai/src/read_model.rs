@@ -42,6 +42,7 @@ use crate::log::{
 };
 use crate::repository_state::RepositoryState;
 use crate::slug::Slug;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -129,9 +130,12 @@ pub enum WorkUnitLifecycleState {
     Finished,
 }
 
-impl WorkUnitLifecycleState {
-    /// Returns the state in the words that a command prints.
-    pub fn as_str(self) -> &'static str {
+impl WordEnum for WorkUnitLifecycleState {
+    const ALL: &'static [Self] = &[Self::InFlight, Self::Archived, Self::Finished];
+
+    /// Returns the state in the words that a command prints. The answers of the
+    /// server write `in-flight` with a hyphen, by the derive above.
+    fn word(self) -> &'static str {
         match self {
             Self::InFlight => "in flight",
             Self::Archived => "archived",

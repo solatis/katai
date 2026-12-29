@@ -132,7 +132,7 @@ pub fn format_work_unit_changes(c: &WorkUnitChanges) -> Vec<String> {
         WorkUnitChange::LifecycleState {
             old_value,
             new_value,
-        } => format!("{} (was {})", new_value.as_str(), old_value.as_str()),
+        } => format!("{} (was {})", new_value.word(), old_value.word()),
     };
     let texts = if c.changes.is_empty() {
         vec!["nothing changed".to_owned()]
