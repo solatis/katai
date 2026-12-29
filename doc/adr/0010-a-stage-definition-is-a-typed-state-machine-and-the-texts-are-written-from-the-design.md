@@ -368,7 +368,7 @@ names in record
   when their stage is built: the writers of a reader's task, the linter,
   which is `katai lint`, the list of a change's parts, the watch of the
   checks, and the command that records the model of a subagent's role,
-  which is `katai settings set` once it can write the owner's settings file
+  which is `katai settings set`
   ([0019](0019-a-setting-has-a-scope.md)). The watch of the reviews becomes no
   command, because the agent reads the reviews
   ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).

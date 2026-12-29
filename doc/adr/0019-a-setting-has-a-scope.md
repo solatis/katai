@@ -281,8 +281,6 @@ which only the seed read, or it was asked again and kept nowhere:
   the later ones too, until it is set again.
 - A missing setting costs the session one more call, and each step that can
   ask for one declares the transition back to itself.
-- The command refuses the models until it can write them into the owner's
-  file.
 - No command takes a key out of a file or adds a paragraph to a text, and a
   wrong setting is taken out by hand. The effort of a role is the exception,
   because a new model without an effort removes it. The first stage that needs
