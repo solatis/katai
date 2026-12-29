@@ -18,7 +18,8 @@ use crate::read_model::{TimedStatus, latest_status};
 use crate::slug::Slug;
 use crate::stage_calls::call_stage;
 use crate::stage_calls::tests::{
-    WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below, key_of,
+    WORK_ITEM_A_OPTIONS, a_start, append_changed_step, data_folder_after_a_crash, files_below,
+    key_of, kinds_of, lines_added,
 };
 use crate::steps::test_stage::TestStage;
 use crate::work_unit_change::WorkUnitChange;
@@ -453,31 +454,11 @@ fn check_cut_correction(s: &UnitState, status: WorkItemStatus, expected_kinds: &
     let whole = correct(&store);
     rt.block_on(join_all_tasks(store.close()));
 
-    let log_path = work_unit_log_path(data, &u);
-    let log = fs::read_to_string(&log_path).unwrap();
-    let added: Vec<&str> = log[before[&log_path].len()..]
-        .split_inclusive('\n')
-        .collect();
-    let kinds: Vec<String> = added
-        .iter()
-        .map(|l| {
-            let line: serde_json::Value = serde_json::from_str(l).unwrap();
-            line["kind"].as_str().unwrap().to_owned()
-        })
-        .collect();
-    assert_eq!(kinds, expected_kinds);
+    let added = lines_added(&work_unit_log_path(data, &u), &before);
+    assert_eq!(kinds_of(&added), expected_kinds);
 
     for kept in 0..=added.len() {
-        let cut = TempDir::new().unwrap();
-        for (path, bytes) in &before {
-            let mut bytes = bytes.clone();
-            if *path == log_path {
-                bytes.extend(added[..kept].concat().as_bytes());
-            }
-            let path = cut.path().join(path.strip_prefix(data).unwrap());
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, bytes).unwrap();
-        }
+        let cut = data_folder_after_a_crash(data, &before, &added[..kept]);
         let (store, _panic_notices) = started(&rt, cut.path());
         assert_eq!(correct(&store), whole, "{kept} lines kept");
         rt.block_on(join_all_tasks(store.close()));

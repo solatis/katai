@@ -1011,6 +1011,51 @@ pub(crate) fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         .collect()
 }
 
+/// Returns each line that the log `path` got since `before`, the result of
+/// `files_below`, with the path beside it.
+pub(crate) fn lines_added(
+    path: &Path,
+    before: &BTreeMap<PathBuf, Vec<u8>>,
+) -> Vec<(PathBuf, String)> {
+    let log = fs::read_to_string(path).unwrap();
+    log[before[path].len()..]
+        .split_inclusive('\n')
+        .map(|l| (path.to_owned(), l.to_owned()))
+        .collect()
+}
+
+/// Returns the kind of the event of each line of `added`.
+pub(crate) fn kinds_of(added: &[(PathBuf, String)]) -> Vec<String> {
+    added
+        .iter()
+        .map(|(_, l)| {
+            let line: serde_json::Value = serde_json::from_str(l).unwrap();
+            line["kind"].as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// Returns a new data folder with the files `before` of the data folder `data`
+/// and the lines `kept` at the end of their logs, as a crash leaves them that let
+/// only these lines be written.
+pub(crate) fn data_folder_after_a_crash(
+    data: &Path,
+    before: &BTreeMap<PathBuf, Vec<u8>>,
+    kept: &[(PathBuf, String)],
+) -> TempDir {
+    let mut files = before.clone();
+    for (path, line) in kept {
+        files.get_mut(path).unwrap().extend(line.as_bytes());
+    }
+    let cut = TempDir::new().unwrap();
+    for (path, bytes) in files {
+        let path = cut.path().join(path.strip_prefix(data).unwrap());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    cut
+}
+
 /// Makes three units of `feed`. Unit 1 has a seeded brief, so it waits for the
 /// plan, and the session `x` holds it. Unit 2 is finished. Unit 3 waits for the
 /// build until the checks of its work item pass, and for the retrospective from
@@ -2380,27 +2425,14 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     rt.block_on(join_all_tasks(store.close()));
     let added: Vec<(PathBuf, String)> = units
         .iter()
-        .flat_map(|u| {
-            let path = work_unit_log_path(data, u);
-            let text = fs::read_to_string(&path).unwrap();
-            let new = text[before[&path].len()..].to_owned();
-            new.split_inclusive('\n')
-                .map(|l| (path.clone(), l.to_owned()))
-                .collect::<Vec<_>>()
-        })
+        .flat_map(|u| lines_added(&work_unit_log_path(data, u), &before))
         .collect();
     // Made once more, the start prints its text without the notice, because its
     // session holds the unit by now.
     let (store, _panic_notices) = started(&rt, data);
     let (text_without_notice, _) = start_in_second(&store);
     rt.block_on(join_all_tasks(store.close()));
-    let kinds: Vec<_> = added
-        .iter()
-        .map(|(_, l)| {
-            let line: serde_json::Value = serde_json::from_str(l).unwrap();
-            line["kind"].as_str().unwrap().to_owned()
-        })
-        .collect();
+    let kinds = kinds_of(&added);
     // The start writes all its events in the unit that it leaves before the first
     // one in the unit that it takes. So a cut of this list is what a crash leaves.
     // The unit that it leaves has a run and no brief, so it is archived before
@@ -2421,16 +2453,7 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
     // start are written with the first of those lines into a new folder, as a
     // crash leaves them.
     for kept in 0..=added.len() {
-        let mut files = before.clone();
-        for (path, line) in &added[..kept] {
-            files.get_mut(path).unwrap().extend(line.as_bytes());
-        }
-        let cut = TempDir::new().unwrap();
-        for (path, bytes) in files {
-            let path = cut.path().join(path.strip_prefix(data).unwrap());
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, bytes).unwrap();
-        }
+        let cut = data_folder_after_a_crash(data, &before, &added[..kept]);
         // The start run again in that folder leaves the same outcome.
         let (store, _panic_notices) = started(&rt, cut.path());
         let (text_again, outcomes_again) = start_in_second(&store);
