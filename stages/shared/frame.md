@@ -85,8 +85,8 @@ before your own questions.
 ## What you write between commands
 
 What you write costs the owner reading time and the session tokens. Between commands,
-write nothing, or one line that says what you found or decided. A report of the
-answers that you gave yourself has a line for each. The owner may see only a summary of
-what you write there, so give such a report again, whole, in the last message of your
-turn. Do not announce a step before you run it, and do not repeat what a step printed.
+write nothing, or one line that says what you found or decided. If you report answers
+that you gave yourself there, write a line for each, and give the whole report again in
+the last message of your turn. Some agents show the owner only a summary of what stands
+between commands. Do not announce a step before you run it, and do not repeat what a step printed.
 Read a file once, and again only if it changed.
