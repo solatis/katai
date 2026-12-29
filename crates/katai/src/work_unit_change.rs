@@ -134,7 +134,9 @@ fn find_run_changes(before: &[Run], after: &[Run]) -> Vec<WorkUnitChange> {
 ///
 /// It leaves out the step that a run is at, because the title of the printed step
 /// names it. It also leaves out the tickets, the landing order and the versions of
-/// the artifacts, because the session itself put them into the call (ADR-4).
+/// the artifacts, because the session itself put them into the call (ADR-4). The
+/// activity of a work item is left out too, because no step and no correction
+/// records one.
 pub fn find_work_unit_changes(before: Option<&WorkUnit>, after: &WorkUnit) -> Vec<WorkUnitChange> {
     // The pattern names every field, so that a new one does not compile until
     // someone decides here whether a change of it is reported.
