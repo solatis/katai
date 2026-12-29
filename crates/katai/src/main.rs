@@ -177,8 +177,8 @@ enum SettingsCommand {
     /// folder, each in its settings file: the models of the subagents in the
     /// owner's, and every other setting in `.katai/config.yaml` of the main
     /// checkout. A call that sets only models runs in any folder. A model that
-    /// is set without an effort removes the old effort. The command checks
-    /// everything first, and where something is wrong it writes nothing. It
+    /// is set without an effort removes the old effort. The command checks the
+    /// call and the files first, and a mistake in one of them writes nothing. It
     /// prints each value with the one that it replaced.
     Set {
         /// A setting and its value, as `merge_style=squash` or
