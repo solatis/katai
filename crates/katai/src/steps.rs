@@ -890,17 +890,18 @@ pub struct NoUnfinishedRunTemplate<'a> {
     pub work_unit_number: u32,
 }
 
-/// The sentence of a stage's refusal at `start` that names the stage which
-/// the unit waits for.
+/// The end of a stage's refusal at `start`. It names the stage which the unit
+/// waits for, and says what the session does next.
 #[derive(Template)]
 #[template(path = "shared/refusals/current-stage.md")]
 struct CurrentStageTemplate<'a> {
     current_stage: &'a str,
 }
 
-/// Returns the sentence of a refusal at `start` that names the stage which the
-/// unit waits for, or `None` where it waits for none. A stage puts it below
-/// its own reason, so no text of a stage names another stage (ADR-10).
+/// Returns the end of a refusal at `start`, which names the stage that the unit
+/// waits for and says what the session does next, or `None` where the unit waits
+/// for no stage. A stage puts it below its own reason, so no text of a stage
+/// names another stage (ADR-10).
 pub fn format_current_stage(cx: &Context) -> Option<String> {
     cx.work_unit.and_then(|u| u.current_stage).map(|s| {
         render_text(&CurrentStageTemplate {

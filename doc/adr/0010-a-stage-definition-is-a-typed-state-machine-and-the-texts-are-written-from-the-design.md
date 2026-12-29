@@ -74,7 +74,12 @@ names in record
   from the rule: a state from outside that ends in a panic all the same,
   such as a write to standard output that fails, and a defect that is a
   value all the same, such as the one in `ErrorResponse`.
-- A stage's own refusal says that the stage cannot run for the unit. A
+- A stage's own refusal says that the stage cannot run for the unit. Below
+  it, the program names the stage that the unit waits for, and tells the
+  session to tell the owner and not to start that stage itself. The refusals of
+  a finished unit, of the unit of `setup` typed alone and of a `handover`
+  without a next stage end with "Tell the owner" too. Without such a sentence
+  the session knows why the call failed and not what to do next. A
   wrong call gets one of two kinds of text from `stages/shared/errors/`. A
   call that the run does not offer gets a refusal, whose template lies
   there. A call whose step or options do not parse gets an error of the
@@ -215,9 +220,10 @@ names in record
   Any other call gets an error of the call, as the bullet on the texts of a
   wrong call says.
   Where the stage cannot run for the unit, `start` answers with a refusal of
-  the stage, whose text gives the reason and the stage that the unit waits
-  for. A `start` for a unit that waits for another stage is refused, also
-  the retrospective's (owner, 2026-12-20). A refusal is no step.
+  the stage, whose text gives the reason, the stage that the unit waits for
+  and what the session does next. A `start` for a unit that waits for another
+  stage is refused, also the retrospective's (owner, 2026-12-20). A refusal is
+  no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
   run up and begins no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run
@@ -438,6 +444,9 @@ names in record
 - An error of a call without the commands of the run. Rejected by the owner
   (owner, 2026-12-23): a session that lost track would get no command to
   copy.
+- The command that starts the waiting stage, below a stage's own refusal.
+  Rejected by the session that planned the sentence there: a session could then
+  start a stage that the owner did not ask for.
 - A stage's definition as data, such as a TOML file per stage. Rejected by
   the session that wrote this record: the templates of a step are chosen by
   conditions, which are code, and the types of the run state and of the

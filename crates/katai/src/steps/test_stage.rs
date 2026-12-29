@@ -733,8 +733,8 @@ fn reply_definition() -> StepDefinition<TestStage> {
 }
 
 /// Returns the refusal of a run whose `start` gave no work item, which leaves
-/// the stage nothing to work on. Below the reason, its text names the stage that
-/// the unit waits for, where it waits for one.
+/// the stage nothing to work on. Where the unit waits for a stage, the text below
+/// the reason names that stage and says what the session does next.
 fn no_work_item_refusal(cx: &Context) -> Refusal<TestStage> {
     let parts: Vec<String> = std::iter::once(render_text(&NoWorkItemTemplate))
         .chain(format_current_stage(cx))

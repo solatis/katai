@@ -22,9 +22,10 @@ back.
   first where it finds one. For a step it prints `work-unit-finished.md` or
   `no-unfinished-run.md`, and for a run at `handover` also `no-next-stage.md`.
   A stage's own reason lies in `<stage>/refusals/`. Do not name another stage
-  there. The stage prints `refusals/current-stage.md` below its reason, and the program
-  fills in the stage that the unit waits for. Otherwise the text names a wrong
-  stage once the workflow changes.
+  there. Otherwise the text names a wrong stage once the workflow changes. The
+  stage prints `refusals/current-stage.md` below its reason. The program fills in
+  the stage that the unit waits for, and the text says what the session does
+  next, so a stage's own reason does not say it.
 - `errors/` holds the texts of a wrong call: each error, and the two refusals
   `call-not-offered.md` and `step-not-built.md`. A text there says why the
   call got no step and how the session goes on. Do not write the

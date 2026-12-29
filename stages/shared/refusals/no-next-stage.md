@@ -1,3 +1,3 @@
 The work of unit {{ work_unit_number }} is done: all its work items are merged and
 its lessons are recorded. No stage comes next, so there is nothing to hand over.
-This call changed nothing.
+This call changed nothing. Tell the owner.

@@ -1,48 +1,38 @@
-The plans are written after this step, and they carry the approach that the
-owner wants. So put each open design choice of the unit to the owner now, while
-nothing is written yet. Go through the work items of the unit, and look for
-the choices that the code of each one rests on.
+Put every open design choice of the unit to the owner now, before anything is written.
+The plans come after this step, and they carry the approach that the owner wants.
 
-Ask about a choice where one of these holds:
+1. Find the choices. Go through the work items of the unit, and look for the choices
+   that the code of each one rests on. Ask about a choice if one of these holds:
+   - You made the choice yourself, and neither the owner nor a document of the
+     repository settles it.
+   - Two sources disagree about it, or a source disagrees with the code.
+   - It is expensive to undo once code exists, such as the format of a message between
+     programs, a name that a user outside the repository reads, a key of a
+     configuration, the layout of files on disk, or a new dependency.
+   - A solution with fewer concepts exists, and no source says why it was not taken.
 
-- You made the choice yourself, and neither the owner nor a document of the
-  repository settles it.
-- Two sources disagree about it, or a source disagrees with the code.
-- It is expensive to reverse once code exists. Examples are the format of a
-  message between programs, a name that a user outside the repository reads, a
-  key of a configuration, the layout of files on disk, and a new dependency.
-- A solution with fewer concepts exists, and no source says why it was not
-  taken.
+   Do not ask about a choice that the owner already made, that a fact of the code
+   settles, that belongs to work after this unit, that is only about wording, or whose
+   answer changes nothing that this unit builds.
 
-These get no question:
+2. Ask these two as well, if they apply:
+   - If the unit repairs a failure whose cause is still unknown, ask whether the unit
+     first makes the failure visible, for example with a line in a log, or waits for
+     more evidence. Never present a guess as the cause.
+   - If the unit may belong on another branch than the base branch of the repository,
+     ask which branch it is based on. The answer holds for this unit alone.
 
-- a choice that the owner already made
-- a choice that a fact of the code settles
-- a choice that belongs to work after this unit
-- a choice between two wordings
-- a question whose answer changes nothing that this unit builds
+3. Put one choice into each question. If well-known software of the same kind has solved
+   the same problem, make its way one of the options.
+4. Keep each answer in your context, with its date and as the owner's decision. A later
+   step writes them into the brief, so do not write them into a file now, and do not
+   pass them to katai, because no command takes one.
+   - If the owner leaves a choice to you, keep your recommendation, marked as your
+     proposal.
+   - If the owner says how a later step or stage is to run, such as which review to
+     leave out, write those words into `brief.md` at once, as the introduction to the
+     run says. Create the file if the unit has none yet.
 
-Put one choice into each question. Where well-known software of the same kind
-has solved the same problem, make its way one of the options.
-
-Ask these two as well, where they apply:
-
-- Where the unit repairs a failure whose cause is still unknown, ask whether
-  the unit first makes the failure visible, such as by a line in a log, or
-  waits for more evidence. Never present a guess as the cause.
-- Where the unit may belong on another branch than the base branch of the
-  repository, ask which branch it is based on. The answer holds for this unit
-  alone.
-
-Keep each answer in your context, with its date and as the owner's decision.
-You write the answers into the brief at the step that writes it, which follows
-once every choice is settled. Until then, write them into no file, and pass
-none of them to katai, because no command takes one. Where the owner also says
-how a later step or stage is to run, such as which review to leave out, write
-those words into `brief.md` at once, as the introduction to the run says, and
-make the file where the unit has none yet. Where the owner leaves a choice to
-you, keep your recommendation and mark it as your proposal.
-
-Where an answer changes what a work item is, take the entry for a new direction
-under "Next". Take the entry for settled choices once no choice is open, also
-where there was none to ask about.
+If an answer changes what a work item is, take the entry for a new direction under
+"Next". Take the entry for settled choices once no choice is open, also if there was
+none to ask about.

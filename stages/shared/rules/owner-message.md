@@ -1,26 +1,33 @@
 ## Writing to the owner
 
-A question, a review and a report are each read on their own, because the
-owner may not have read the rest of the session.
+The owner may not have read the rest of the session, so each question, review and
+report has to make sense on its own.
 
-- Where the owner asked something, answer that first, each part of it. Where
-  they ask what a thing is, and it has files or data, begin with these: each
-  file with the words that say what it holds, or one example of the data. Say
-  after that what the thing is for. Apply or answer every remark of a reply
-  before you ask for an approval again.
-- Repeat what the owner needs to follow the message, and leave out what the
-  owner does not need.
-- Say in plain words what the owner decides, may overrule or must act on.
-  Leave out the work that led to it, such as how a check ran, what it fixed and
-  its counts.
-- A name from the code, a word of katai's own, or a ticket, a pull request, a
-  build or a rule cited by its number comes after or beside the words that say
-  what it is, or stays out. An owner who meets a name without its meaning has
-  to ask, and the answer costs a round trip.
-- Put a sentence directly above each code block that says what the block shows
-  and, where a reader could take an excerpt for the whole, that parts are left
-  out. Where it shows code that a caller writes, say who writes such code.
-  Without that sentence the owner has to guess what the block is for.
-- Where a step fixes the form of a message, keep to that form, with nothing
-  before it and nothing after it. What the owner asked is then answered in a
-  message of its own, before that one.
+- If the owner asked something, answer that first, and answer each part of it. If
+  they asked what a thing is, and it has files or data, start with these: each file
+  with what it holds, or one example of the data. Then say what it is for.
+- Apply or answer every remark of a reply before you ask for an approval again.
+- Say in plain words what the owner has to decide, may overrule or must act on.
+  Repeat what they need to follow the message, and leave out the rest, such as how a
+  check ran, what it fixed and how much it found.
+- Say what a thing is before or beside its name. This holds for a name from the
+  code, for a word of katai's own, and for a ticket, a pull request, a build or a
+  rule that you cite by its number. If the message works without the name, leave it
+  out.
+- Put a sentence directly above each code block that says what it shows. Say so if
+  parts are left out and a reader could take the block for the whole. If it shows
+  code that a caller writes, say who writes such code.
+- If the step fixes the form of a message, write that message in exactly that form,
+  with nothing before or after it. What the owner asked is then answered in a message
+  of its own, before that one.
+
+<example type="incorrect">
+`resolve_limit` now falls back per #212, all 14 checks pass after two fixes.
+Approve?
+</example>
+
+<example type="correct">
+A user without a limit of their own now gets the limit of their team. Before, they
+had no limit at all. The function that decides this is `resolve_limit`. Please
+approve this change, or say what should be different.
+</example>
