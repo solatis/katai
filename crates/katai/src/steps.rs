@@ -551,10 +551,9 @@ pub struct ContextWorkUnit {
     pub current_stage: Option<WorkflowStage>,
 }
 
-/// What `answer_call`, `step_content` and the other functions of the step
-/// engine read of a run: what was read from the repository, the settings, the
-/// run state, the capabilities of the calling session and how it waits for its
-/// subagents, which both decide the texts that a step has, and the unit.
+/// What the functions of the step engine, such as `answer_call` and
+/// `step_content`, know of a call and its run. The capabilities of the calling
+/// session and its way to wait for a subagent decide which texts a step has.
 pub struct Context<'a> {
     /// The state that the call read, or the latest one that the run recorded, or
     /// `None` where there is neither.
