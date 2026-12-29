@@ -72,7 +72,8 @@ pub struct WorkUnitChanges {
 
 /// Returns what differs between `before` and `after`, the work items of one unit:
 /// the ones that left the list, and then each one that joined it or has another
-/// status, in the order of `after`.
+/// status, in the order of `after`. One that joined the list with a status gives
+/// two changes.
 fn find_work_item_changes(
     before: &[WorkItemState],
     after: &[WorkItemState],
@@ -103,8 +104,9 @@ fn find_work_item_changes(
 }
 
 /// Returns what differs between `before` and `after`, the runs of one unit: the
-/// earlier runs that ended, the one that started last first, and then the runs that
-/// started.
+/// earlier runs that ended, and then the runs that started. Each group is in the
+/// order in which a command does it. A command ends the run first that started
+/// last, as `end_unfinished_runs` does.
 fn find_run_changes(before: &[Run], after: &[Run]) -> Vec<WorkUnitChange> {
     let ended = |r: &Run| WorkUnitChange::RunEnded {
         stage: r.stage.clone(),
@@ -133,10 +135,10 @@ fn find_run_changes(before: &[Run], after: &[Run]) -> Vec<WorkUnitChange> {
 /// `before` is `None` for a unit that the command made.
 ///
 /// It leaves out the step that a run is at, because the title of the printed step
-/// names it. It also leaves out the tickets, the landing order and the versions of
-/// the artifacts, because the session itself put them into the call (ADR-4). The
-/// activity of a work item is left out too, because no step and no correction
-/// records one.
+/// names it. It also leaves out the tickets, the landing order and the artifacts,
+/// because the session itself wrote them (ADR-4). The activity of a work item is
+/// left out too, because neither a call of a step nor a command that corrects a
+/// status records one.
 pub fn find_work_unit_changes(before: Option<&WorkUnit>, after: &WorkUnit) -> Vec<WorkUnitChange> {
     // The pattern names every field, so that a new one does not compile until
     // someone decides here whether a change of it is reported.
@@ -151,6 +153,8 @@ pub fn find_work_unit_changes(before: Option<&WorkUnit>, after: &WorkUnit) -> Ve
         artifact_manifest: _,
     } = after;
     let started = before.is_none().then_some(WorkUnitChange::WorkUnitStarted);
+    // No event takes the status of the brief or of the lessons away, so a change
+    // always has a new value. A work item can lose its status.
     let old_brief = before.and_then(|b| latest_status(&b.brief_statuses));
     let brief = latest_status(brief_statuses)
         .filter(|new_value| old_brief != Some(*new_value))
