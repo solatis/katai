@@ -191,6 +191,38 @@ with UNKNOWN:
   two subagents, of which one answered at once, the session waited for the other
   one too.
 
+The step `clarify` of the seed was run on 2026-12-29 with the same two versions, on
+sonnet in Claude Code and on `gpt-6-luna` in Codex. Each session worked in a
+repository of a small tool, on a unit whose seed was at `breakdown`. The first
+prompt held the shared introduction to a run, because no built step prints it yet.
+The code settled where the new command reads its data, the code and the `README.md`
+together supported one file format, and nothing said which data another command
+deletes:
+
+- In both agents the session chose the file format itself, although a format is
+  expensive to undo, and reported it with its reason. It asked about the deletion
+  and went on after the answer. This was 1 of 1 session in Claude Code and 3 of 3
+  in Codex, of which one was given an answer.
+- A second call of the step printed the same text. After a restart of the server
+  the unit was still at `clarify`. A new session of each agent found the unit with
+  `katai work-unit list` and called the step again.
+- The call of `brief` was refused with the line that the step is not built, and
+  each session told the owner so.
+- Without the choice on the deletion, no session asked anything, and each went on
+  without a reply, in 6 of 6 sessions of Claude Code and 3 of 3 of Codex.
+- In Claude Code a report that a command followed did not reach the owner whole. In
+  an interactive session the owner saw a summary of it without the reasons. In one
+  of `claude -p` it was in no message at all. In both, the last message of the turn
+  only pointed to it. With the rule that the last message gives the report again,
+  the whole report was in the last message in 4 of 4 sessions
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
+- In 1 of 3 sessions of Codex the question had no choices and no recommendation,
+  against the rules on asking that the step printed.
+
+These runs show nothing about the answers that only the owner gives, about a small
+deviation from a plan, or about an answer that a later session reports, because
+`clarify` has no approved plan and writes no file.
+
 Each run is one case. What was not run is named where a record rests on
 it: a reply that arrives while a turn runs in Codex, a session that was
 interrupted or closed, a reply into a session that was resumed or that
