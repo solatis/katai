@@ -619,15 +619,13 @@ pub enum RoleModelUpdate {
     SetEffort(Effort),
 }
 
-/// What a call sets of each role that it names.
-pub type RoleModelUpdates = BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>;
-
 /// What one call of `katai settings set` changes, by the file that it belongs
 /// to.
 #[derive(Debug, Default)]
 pub struct SettingsUpdate {
     pub repository_settings: LayeredSettings,
-    pub role_model_updates: RoleModelUpdates,
+    /// What the call sets of each role that it names.
+    pub role_model_updates: BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>,
 }
 
 /// Why a list of assignments is refused, such as that of `katai settings set` or
@@ -731,7 +729,7 @@ fn parse_assignments_at(
 fn join_role_model_updates(
     models: BTreeMap<(CodingAgent, SubagentRole), SubagentModel>,
     efforts: &BTreeMap<(CodingAgent, SubagentRole), Effort>,
-) -> RoleModelUpdates {
+) -> BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate> {
     // Each role with an effort first gets `SetEffort`. A role that also has a
     // model then gets `Replace` with both in its place.
     let mut updates: BTreeMap<_, _> = efforts
@@ -770,7 +768,7 @@ fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), &'static
 /// per role. Fails with the first assignment that is wrong.
 fn parse_role_model_assignments(
     assignments: &[(String, String)],
-) -> Result<RoleModelUpdates, SettingAssignmentError> {
+) -> Result<BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>, SettingAssignmentError> {
     // The two keys of a role may stand in any order in the call, so they are
     // joined only after the loop.
     let mut models = BTreeMap::new();

@@ -24,8 +24,8 @@ use crate::settings::{
     parse_root_mapping, parse_strict_yaml, prepare_settings_change, read_settings_file,
 };
 use crate::stage_settings::{
-    BASE_BRANCH, LayeredSettings, RoleModelUpdate, RoleModelUpdates, SettingScope,
-    allowed_setting_keys, describe_expected_value, model_setting,
+    BASE_BRANCH, LayeredSettings, RoleModelUpdate, SettingScope, allowed_setting_keys,
+    describe_expected_value, model_setting,
 };
 use crate::word_enum::WordEnum;
 
@@ -202,7 +202,7 @@ fn apply_repository_settings_to_yaml(
 fn apply_role_models_to_yaml(
     f: &YamlFile,
     in_file: &OwnerSettings,
-    updates: &RoleModelUpdates,
+    updates: &BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>,
 ) -> Result<Vec<AppliedSettingChange>, Vec<(CodingAgent, SubagentRole)>> {
     // We work out the new model of each role, and then change the tree.
     //
@@ -270,7 +270,7 @@ fn apply_role_models_to_yaml(
 /// Fails with `EffortWithoutModel` too.
 fn prepare_owner_change(
     file: &Path,
-    updates: &RoleModelUpdates,
+    updates: &BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>,
 ) -> Result<(PreparedSettingsChange<OwnerSettings>, SettingsFileChanges), SettingsChangeError> {
     let mut changes = Vec::new();
     let prepared = prepare_settings_change(file, parse_owner_settings_yaml, |f, in_file| {
@@ -328,8 +328,15 @@ fn prepare_repository_change(
 /// Every mistake is found before the first write. Where the second write fails,
 /// the first file keeps its new values, and the same call can be sent again
 /// (ADR-19).
+#[expect(
+    clippy::type_complexity,
+    reason = "a type alias would hide that the updates are a map by agent and role"
+)]
 pub fn change_settings_files(
-    owner: Option<(&Path, &RoleModelUpdates)>,
+    owner: Option<(
+        &Path,
+        &BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>,
+    )>,
     repository: Option<(&MainCheckoutPath, &LayeredSettings)>,
 ) -> Result<Vec<SettingsFileChanges>, SettingsChangeError> {
     // We work out both changes before we write one.
