@@ -405,8 +405,8 @@ proptest! {
         let path = repository_settings_path(&main_checkout);
         let exists = file.is_some();
         let file = file.unwrap_or_default();
-        // The drawn file has a comment on a line above each key and one
-        // beside its value.
+        // The drawn file of the repository has a comment on a line above each key
+        // and one beside its value.
         let comment_above = |name: &str| format!("# above {name}");
         let lines: Vec<String> = file
             .iter()
@@ -440,7 +440,8 @@ proptest! {
         check_owner_file(&owner, &owner_file)?;
         prop_assert_eq!(path.exists(), exists || !new_values.is_empty());
 
-        // The settings of the file after the call are held against the draw.
+        // The settings of the repository's file after the call are held against the
+        // draw.
         let mut expected = LayeredSettings::default();
         let old_values = file.iter().filter_map(|(n, _)| Some((*n, text_in_file(&file, n)?)));
         // The new values come last, so each replaces the old one of its setting.
@@ -452,9 +453,10 @@ proptest! {
         let read = read_repository_settings(&main_checkout).unwrap();
         prop_assert_eq!(format!("{read:?}"), format!("{expected:?}"));
 
-        // A call without values makes no file where none was.
+        // A call without a value for the repository makes no file where none was.
         let after = fs::read_to_string(&path).unwrap_or_default();
-        // The comments and the lines of the file are held against the draw.
+        // The comments and the lines of the repository's file are held against the
+        // draw.
         // A line stays whole where the call does not name its setting, or
         // gives it the text that it has.
         for s in &file {
