@@ -15,7 +15,7 @@ anything else only if the owner alone can decide it. These are no questions:
 - what the owner or a rule of the repository settled
 - a choice with only one answer that works
 
-That you prefer one answer does not settle a choice.
+A choice is still open if you only prefer one of its answers.
 
 ### How to ask
 
