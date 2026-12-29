@@ -7,9 +7,9 @@ report has to make sense on its own.
   they asked what a thing is, and it has files or data, start with these: each file
   with what it holds, or one example of the data. Then say what it is for.
 - Apply or answer every remark of a reply before you ask for an approval again.
-- Look in the files of the unit for answers that an agent gave and that are marked
-  as not told to the owner yet. Report each one with its reason, and remove the
-  mark.
+- Look in the files of the unit for answers that an agent gave and that the file says
+  the owner has not been told of yet. Report each one with its reason, and take those
+  words out of the file right before you send the message.
 - Say in plain words what the owner has to decide, may overrule or must act on.
   Repeat what they need to follow the message, and leave out the rest, such as how a
   check ran, what it fixed and how much it found.
@@ -23,7 +23,8 @@ report has to make sense on its own.
   say who writes it.
 - If the text of the step says which parts a message has, write exactly these parts,
   with nothing before or after them. What the owner asked and what you have to report
-  then go into a message of their own, before that one.
+  then go into a message of their own, before that one, and you do not repeat them in
+  it.
 
 <example type="incorrect">
 `resolve_limit` now falls back per #212, all 14 checks pass after two fixes.
