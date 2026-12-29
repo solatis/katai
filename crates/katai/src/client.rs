@@ -600,8 +600,9 @@ pub fn request_status_correction(
 }
 
 /// Asks the server `s` to set the settings of `r`, for the calling session
-/// `caller`. Waits `t` and fails as `send_http_request` does. After a
-/// `RequestFailed` without an answer the server may still write the settings.
+/// `caller`, of which the server only checks that the headers are right. Waits `t`
+/// and fails as `send_http_request` does. After a `RequestFailed` without an
+/// answer the server may still write the settings.
 pub fn request_settings_change(
     s: &DiscoveredServer,
     r: &SetSettingsRequest,
