@@ -91,7 +91,7 @@ which only the seed read, or it was asked again and kept nowhere:
     benefit of batching writes is that they're atomic, together" (owner,
     2026-12-25). To do so, katai works out the new text of both files before it
     writes one.
-  - The two files are then written one after the other. Where the system refuses
+  - The two files are then written one after the other, the owner's first. Where the system refuses
     the second write, as for a full disk or a folder without the permission to
     write, the first file keeps its new values. The owner accepts this for the
     full disk: "the full disk exception is exceptional enough to not be an
@@ -104,8 +104,8 @@ which only the seed read, or it was asked again and kept nowhere:
   - A call that names a model without an effort removes the effort of that role
     from the file, and prints that it did (owner, 2026-12-29). The effort was
     chosen for another model. This also holds where the file already has the
-    model that the call names, so what a call does to a role depends on the call
-    alone.
+    model that the call names, so the result of a call that names a model does
+    not depend on what the file held.
   - A call that names only an effort keeps the model of the file, and is refused
     where the file has none.
   - A call that names only models runs in every folder. The command looks for a
@@ -222,19 +222,20 @@ which only the seed read, or it was asked again and kept nowhere:
   Rejected by the owner (owner, 2026-12-25): the session would have to find
   out which half was written.
 - **A refusal of a call that names settings of both files.** Rejected by the
-  owner (owner, 2026-12-29).
+  owner: "Write both files, one after the other" (owner, 2026-12-29).
 - **The old effort kept beside a new model.** Rejected by the owner (owner,
   2026-12-29): the file would hold a pair that nobody chose.
-- **A refusal of a model without an effort where the file has one.** Rejected by
-  the owner (owner, 2026-12-29): only an edit by hand could then remove an
-  effort.
+- **A refusal of a call that names a model and no effort, where the file has an
+  effort for that role.** Rejected by the owner (owner, 2026-12-29): only an edit
+  by hand could then remove an effort.
 - **A route of the server per file.** Rejected by the session that planned the
   command: it would send two requests, and a mistake in the second would come
   after the first write.
 - **The settings file that the server read at its start as the one to write.**
-  Rejected by the session that planned the command: a command with another
-  `--config` would set the model in a file that its own steps do not read, and
-  would report success.
+  Rejected by the session that planned the command. The option `--config` of a
+  command can name another file than the server read. The model would then land in
+  a file that the steps with that option do not read, and the command would
+  report success.
 - **A refusal where the setting already has a value**, with an option to go on
   all the same. Rejected by the owner (owner, 2026-12-25). Where two sessions
   ask for one missing setting and get different answers, the later answer
@@ -282,15 +283,16 @@ which only the seed read, or it was asked again and kept nowhere:
 - A missing setting costs the session one more call, and each step that can
   ask for one declares the transition back to itself.
 - No command takes a key out of a file or adds a paragraph to a text, and a
-  wrong setting is taken out by hand. The effort of a role is the exception,
-  because a new model without an effort removes it. The first stage that needs
-  one of the two brings it.
-- A call that sets a model again without its effort drops an effort that was set
-  in between. The output names it.
+  wrong setting is taken out by hand. The first stage that needs one of these two
+  commands adds it. The effort of a role is an exception already, because a new
+  model without an effort removes it.
+- A call that sets the same model again without an effort drops an effort that
+  somebody set after the first call. The output names it.
 - After a second write that the system refused, the error names the file that
   failed and does not say that the other one was written.
 - A call for both files is refused where the two paths lead to one file, as
-  where `KATAI_CONFIG` names the settings file of a repository. No such call
+  where the environment variable `KATAI_CONFIG`, which names the owner's settings
+  file, names that of a repository. No such call
   could succeed, because a file with keys of both kinds is a mistake for either
   reader.
 - A path to the owner's settings file that is no UTF-8 text fails every call of
