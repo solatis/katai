@@ -1,6 +1,6 @@
 //! The tests of what a command changed about a unit. They run on units that they
-//! build as values, because no step of the tests' stages takes a work item or a
-//! status away. The tests of the commands reach every other change.
+//! build as values, because no step of the stages in `steps/test_stage.rs` takes a
+//! work item or a status away. The tests of the commands reach every other change.
 
 use super::*;
 use crate::event::tests::drawn_work_item_status;
@@ -44,6 +44,7 @@ proptest! {
                 .filter_map(|(slug, f)| Some((slug, status_of(*f)?)))
                 .map(|(slug, status)| work_item(slug.clone(), status.as_slice()))
                 .collect();
+            // The unit has no run and no status of its brief or its lessons.
             work_unit(Vec::new(), &[], work_items, &[])
         };
         // Each function returns `None` where the unit has no such work item then.
@@ -83,7 +84,9 @@ proptest! {
         let expected: Vec<_> = removed.chain(others).collect();
         prop_assert_eq!(find_work_unit_changes(Some(&before), &after), expected);
 
-        // Each line names the work item and says what happened to it.
+        // Each line names the work item and says what happened to it. The lines are
+        // checked for each drawn slug and not for its drawn fate, because a line
+        // depends on its change alone.
         for (work_item, _) in &fates {
             let work_item = work_item.clone();
             let rows = [
