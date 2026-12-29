@@ -83,6 +83,6 @@ back.
   the text would be wrong for another agent or another owner.
 - `doc/stages.md`, "The shared rules", says which step prints which file of
   `rules/`.
-- What a template may hold and how a list is written is in
+- What a template may hold and how a stage text is written is in
   `stages/test/README.md`, and holds here too. A test reads this README as
   well, so quote no block in it other than a loop.

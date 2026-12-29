@@ -4,7 +4,7 @@ The texts of the test stage, on which the tests of the step engine run.
 
 | File                       | What                                                              | When to open                                                               |
 | -------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `README.md`                | What a template may hold and how a list is written                | Before you write or change a stage text, of any stage                      |
+| `README.md`                | What a template may hold and how a stage text is written          | Before you write or change a stage text, of any stage                      |
 | `frame.md`                 | The stage's own part of the introduction to a run                 | Testing the text above the first step                                      |
 | `steps/list.md`            | The text of `List`, with a loop                                   | Writing a list in a stage text                                             |
 | `steps/ask.md`             | The text of `Ask`                                                 | Changing the step that asks                                                |
