@@ -970,104 +970,201 @@ fn the_greeting_refuses_a_body_without_the_version_and_a_request_names_its_agent
     serving.stop_cleanly();
 }
 
+/// Where the path of the owner's settings file in a request leads.
+#[derive(Clone, Copy)]
+enum OwnerFile {
+    /// To a file of its own with this text.
+    Own(&'static str),
+    /// To the settings file of the repository.
+    OfRepository,
+    /// To a link to the settings file of the repository.
+    #[cfg(unix)]
+    LinkToRepository,
+}
+
+/// A request that sets settings and is refused.
+struct RefusedSettingsRequest {
+    name: &'static str,
+    /// The agent's name in the request.
+    agent: Option<&'static str>,
+    /// The folder of the checkout, below the temporary folder.
+    folder: &'static str,
+    assignments: serde_json::Value,
+    owner_file: OwnerFile,
+    /// The text of the repository's settings file, or `None` where the checkout
+    /// has no folder `.katai`.
+    repository_text: Option<&'static str>,
+    status: u16,
+    /// Words of the reason.
+    words: &'static [&'static str],
+}
+
+impl RefusedSettingsRequest {
+    /// Returns a right request with a value for each of the two files, which a row
+    /// makes wrong. `status` and `words` say how it is refused.
+    fn new(name: &'static str, status: u16, words: &'static [&'static str]) -> Self {
+        Self {
+            name,
+            agent: None,
+            folder: "checkout",
+            assignments: serde_json::json!([
+                ["merge_style", "squash"],
+                ["models.codex.judge.model", "gpt-5"],
+            ]),
+            owner_file: OwnerFile::Own("server:\n  bind: 127.0.0.1:5282\n"),
+            repository_text: Some("merge_style: skill\n"),
+            status,
+            words,
+        }
+    }
+}
+
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a row per refused request"
+)]
 fn refused_settings_request_changes_nothing_on_disk() {
     // Each row sends one request for a checkout in a temporary folder, and
-    // expects the status, words of the reason, an unchanged settings file and
-    // no new checkout. The lock file beside the settings file may appear. The
-    // test writes the route and the fields of the request out, so a changed
-    // name fails it.
-    //
-    // A row has its name, the agent's name in the request, the folder of the
-    // checkout, the assignments, the text of the settings file, the status and
-    // the words.
-    type Row = (
-        &'static str,
-        Option<&'static str>,
-        &'static str,
-        serde_json::Value,
-        &'static str,
-        u16,
-        &'static [&'static str],
-    );
-    let squash = || serde_json::json!([["merge_style", "squash"]]);
-    let rows: [Row; 4] = [
-        (
-            "an agent without its session",
-            Some("codex"),
-            "checkout",
-            squash(),
-            "merge_style: skill\n",
-            400,
-            &[SESSION_HEADER],
-        ),
-        (
-            "a wrong value beside a right one",
-            None,
-            "checkout",
-            serde_json::json!([["merge_style", "squash"], ["ci_provider", "jenkins"]]),
-            "merge_style: skill\n",
-            400,
-            &["ci_provider", "jenkins"],
-        ),
-        (
-            "a main checkout that is missing",
-            None,
+    // expects the status, words of the reason, two unchanged settings files, no
+    // new folder `.katai` and no new checkout. The lock file beside a settings
+    // file may appear. The owner's file is not the one that the server read at its
+    // start. The test writes the route and the fields of the request out, so a
+    // changed name fails it.
+    let refused = RefusedSettingsRequest::new;
+    let rows = vec![
+        RefusedSettingsRequest {
+            agent: Some("codex"),
+            ..refused("an agent without its session", 400, &[SESSION_HEADER])
+        },
+        RefusedSettingsRequest {
+            assignments: serde_json::json!([
+                ["merge_style", "squash"],
+                ["ci_provider", "jenkins"],
+                ["models.codex.judge.model", "gpt-5"],
+            ]),
+            ..refused(
+                "a wrong value beside a right one",
+                400,
+                &["ci_provider", "jenkins"],
+            )
+        },
+        RefusedSettingsRequest {
             // The reason stays one line although the path has two.
-            "gone\nfolder",
-            squash(),
-            "merge_style: skill\n",
-            400,
-            &["gone"],
-        ),
-        (
-            "a settings file with an unknown key",
-            None,
-            "checkout",
-            squash(),
-            "merge_style: skill\nport: 1\n",
-            500,
-            &["config.yaml", "line 2", "port"],
-        ),
+            folder: "gone\nfolder",
+            ..refused("a main checkout that is missing", 400, &["gone"])
+        },
+        RefusedSettingsRequest {
+            repository_text: Some("merge_style: skill\nport: 1\n"),
+            ..refused(
+                "a repository's file with an unknown key",
+                500,
+                &["config.yaml", "line 2", "port"],
+            )
+        },
+        // The owner's file is read before the folder `.katai` is made.
+        RefusedSettingsRequest {
+            owner_file: OwnerFile::Own("models:\n  codex:\n    jugde:\n"),
+            repository_text: None,
+            ..refused(
+                "an owner's file with an unknown key",
+                500,
+                &["config.yaml", "line 3", "models.codex.jugde"],
+            )
+        },
+        RefusedSettingsRequest {
+            assignments: serde_json::json!([
+                ["merge_style", "squash"],
+                ["models.codex.judge.effort", "high"],
+                ["models.codex.trace.model", "gpt-5"],
+            ]),
+            repository_text: None,
+            ..refused(
+                "an effort without a model",
+                409,
+                &["config.yaml", "models.codex.judge.model"],
+            )
+        },
+        // Without the refusal, the request would wait for its own lock.
+        RefusedSettingsRequest {
+            owner_file: OwnerFile::OfRepository,
+            ..refused("one file for both", 500, &["config.yaml", "both"])
+        },
+        #[cfg(unix)]
+        RefusedSettingsRequest {
+            owner_file: OwnerFile::LinkToRepository,
+            ..refused(
+                "a link from one file to the other",
+                500,
+                &["owner.yaml", "both"],
+            )
+        },
     ];
     let (_home, f) = a_home(BIND_ANY_PORT);
     let s = start(&f).unwrap();
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
     let client = client_without_proxy();
-    for (name, agent, folder, assignments, before, status, words) in rows {
+    for row in rows {
+        let name = row.name;
         let tmp = TempDir::new().unwrap();
-        let katai_folder = tmp.path().join("checkout").join(".katai");
-        fs::create_dir_all(&katai_folder).unwrap();
-        let settings_file = katai_folder.join("config.yaml");
-        fs::write(&settings_file, before).unwrap();
+        let checkout = tmp.path().join("checkout");
+        fs::create_dir(&checkout).unwrap();
+        let katai_folder = checkout.join(".katai");
+        let repository_file = katai_folder.join("config.yaml");
+        if let Some(text) = row.repository_text {
+            fs::create_dir(&katai_folder).unwrap();
+            fs::write(&repository_file, text).unwrap();
+        }
+        let owner_folder = tmp.path().join("owner");
+        fs::create_dir(&owner_folder).unwrap();
+        let owner_file = match row.owner_file {
+            OwnerFile::Own(text) => {
+                let file = owner_folder.join("config.yaml");
+                fs::write(&file, text).unwrap();
+                file
+            }
+            OwnerFile::OfRepository => repository_file.clone(),
+            #[cfg(unix)]
+            OwnerFile::LinkToRepository => {
+                let link = owner_folder.join("owner.yaml");
+                std::os::unix::fs::symlink(&repository_file, &link).unwrap();
+                link
+            }
+        };
 
         let mut request = client
             .post(format!("http://{bound}{API_V1_PREFIX}/agent/settings"))
             .json(&serde_json::json!({
-                "main_checkout": tmp.path().join(folder),
-                "assignments": assignments,
+                "owner_settings_file": owner_file,
+                "main_checkout": tmp.path().join(row.folder),
+                "assignments": row.assignments,
             }));
-        if let Some(a) = agent {
+        if let Some(a) = row.agent {
             request = request.header(AGENT_HEADER, a);
         }
         let response = request.send().unwrap();
 
-        assert_eq!(response.status().as_u16(), status, "{name}");
+        assert_eq!(response.status().as_u16(), row.status, "{name}");
         let ErrorResponse::Reason(reason) = response.json().unwrap() else {
             panic!("{name}: the answer has no reason")
         };
         assert_eq!(reason.lines().count(), 1, "{name}: {reason}");
-        for word in words {
+        for word in row.words {
             assert!(reason.contains(word), "{name}: `{word}` in {reason}");
         }
+        let repository_text = fs::read_to_string(&repository_file).ok();
+        assert_eq!(repository_text.as_deref(), row.repository_text, "{name}");
         assert_eq!(
-            fs::read_to_string(&settings_file).unwrap(),
-            before,
-            "{name}"
+            katai_folder.exists(),
+            row.repository_text.is_some(),
+            "{name}: no new folder"
         );
+        if let OwnerFile::Own(text) = row.owner_file {
+            assert_eq!(fs::read_to_string(&owner_file).unwrap(), text, "{name}");
+        }
         let entries = fs::read_dir(tmp.path()).unwrap().count();
-        assert_eq!(entries, 1, "{name}: only the checkout is there");
+        assert_eq!(entries, 2, "{name}: only the two folders are there");
     }
     serving.stop_cleanly();
 }

@@ -150,7 +150,8 @@ const WORK: CallTarget<TestStage> = CallTarget::Step(TestStep::Work);
 /// the one setting that a step of the test stage asks for.
 pub(crate) fn milestone_order_given() -> LayeredSettings {
     let order = ("milestone_order".to_owned(), "by number".to_owned());
-    parse_setting_assignments(&[order]).expect("the value is a text")
+    let update = parse_setting_assignments(&[order]).expect("the value is a text");
+    update.repository_settings
 }
 
 proptest! {

@@ -11,10 +11,15 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::adapter::CodingAgent;
 use crate::event::Effort;
 use crate::programs::escape_control_characters;
 use crate::repository_state::BranchName;
-use crate::settings::{RoleModel, SubagentRole, format_name_list, parse_subagent_model};
+use crate::settings::{
+    EFFORT_KEY, MODEL_KEY, MODELS_SECTION, OwnerSettingsKey, RoleModel, SubagentModel,
+    SubagentRole, describe_expected_effort, describe_expected_model, format_name_list,
+    join_key_path, parse_subagent_model,
+};
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
     is_single_word,
@@ -447,7 +452,8 @@ pub enum SettingValueError {
     /// `text` is no value of the setting's type. `expected` says what the
     /// setting takes, as `describe_expected_value` gives it.
     InvalidValue {
-        setting: &'static str,
+        /// The name of the setting, or the path of its key in the owner's file.
+        setting: String,
         scope: SettingScope,
         text: String,
         expected: String,
@@ -512,6 +518,11 @@ fn check_scope(
 pub struct LayeredSettings(BTreeMap<(&'static str, SettingScope), Box<dyn DynValue>>);
 
 impl LayeredSettings {
+    /// Says whether no setting has a value at any scope.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Sets the value of `s` at `scope` to `v`. Fails with `DisallowedScope`.
     pub fn insert<T: TextSerializable>(
         &mut self,
@@ -537,7 +548,7 @@ impl LayeredSettings {
     ) -> Result<(), SettingValueError> {
         check_scope(scope, s)?;
         let v = (s.parse)(text).ok_or_else(|| SettingValueError::InvalidValue {
-            setting: s.name,
+            setting: s.name.to_owned(),
             scope,
             text: text.to_owned(),
             expected: describe_expected_value(s),
@@ -597,6 +608,28 @@ impl LayeredSettings {
 
 // The assignments of a command
 
+/// What a call sets of one role.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoleModelUpdate {
+    /// The call names a model. An effort that it does not name goes from the
+    /// file, also where the file has the same model, because a model and its
+    /// effort are one choice.
+    Replace(RoleModel),
+    /// The call names only an effort, which joins the model of the file.
+    SetEffort(Effort),
+}
+
+/// What a call sets of each role that it names.
+pub type RoleModelUpdates = BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>;
+
+/// What one call of `katai settings set` changes, by the file that it belongs
+/// to.
+#[derive(Debug, Default)]
+pub struct SettingsUpdate {
+    pub repository_settings: LayeredSettings,
+    pub role_model_updates: RoleModelUpdates,
+}
+
 /// Why a list of assignments is refused, such as that of `katai settings set` or
 /// that of a call of a step.
 #[derive(Debug, PartialEq, Eq)]
@@ -607,6 +640,8 @@ pub enum SettingAssignmentError {
         scope: SettingScope,
         error: KeyLookupError,
     },
+    /// The key starts with `models.` and is no key of a model.
+    UnknownModelKey { name: String },
     /// The value does not fit its setting.
     Value(SettingValueError),
 }
@@ -642,6 +677,20 @@ impl fmt::Display for SettingAssignmentError {
                 "the setting `{name}` is given twice, the second time as `{}`",
                 escape_control_characters(value)
             ),
+            Self::UnknownModelKey { name } => {
+                let role_section =
+                    join_key_path(&join_key_path(MODELS_SECTION, "<agent>"), "<role>");
+                let agents = CodingAgent::all().map(CodingAgent::as_str);
+                write!(
+                    f,
+                    "no model has the key `{}`. The keys of a model are `{}` and `{}`, with {} for the agent and {} for the role",
+                    escape_control_characters(name),
+                    join_key_path(&role_section, MODEL_KEY),
+                    join_key_path(&role_section, EFFORT_KEY),
+                    format_name_list(&agents),
+                    format_name_list(&SubagentRole::words())
+                )
+            }
             Self::Value(e) => write!(f, "{e}"),
         }
     }
@@ -650,7 +699,7 @@ impl fmt::Display for SettingAssignmentError {
 impl Error for SettingAssignmentError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Key { .. } => None,
+            Self::Key { .. } | Self::UnknownModelKey { .. } => None,
             Self::Value(e) => Some(e),
         }
     }
@@ -677,15 +726,110 @@ fn parse_assignments_at(
     Ok(())
 }
 
-/// Parses `assignments`, each a setting's name and the text of its value, as
-/// settings of a repository. Fails with the first assignment that is wrong, so
-/// a caller never gets half of them.
+/// Joins the models and the efforts that one call names into an update per
+/// role.
+fn join_role_model_updates(
+    models: BTreeMap<(CodingAgent, SubagentRole), SubagentModel>,
+    efforts: &BTreeMap<(CodingAgent, SubagentRole), Effort>,
+) -> RoleModelUpdates {
+    // Each role with an effort first gets `SetEffort`. A role that also has a
+    // model then gets `Replace` with both in its place.
+    let mut updates: BTreeMap<_, _> = efforts
+        .iter()
+        .map(|(&role, &e)| (role, RoleModelUpdate::SetEffort(e)))
+        .collect();
+    updates.extend(models.into_iter().map(|(role, model)| {
+        let effort = efforts.get(&role).copied();
+        (role, RoleModelUpdate::Replace(RoleModel { model, effort }))
+    }));
+    updates
+}
+
+/// Finds the role that the key `path` of the owner's file belongs to, and
+/// returns it with the last word of the key, `MODEL_KEY` or `EFFORT_KEY`.
+/// Returns `None` where no role has the key.
+fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), &'static str)> {
+    // The two paths of every role are built and compared with the text, so that
+    // only `OwnerSettingsKey::key_path` and `join_key_path` know how a path is
+    // spelled.
+    CodingAgent::all()
+        .into_iter()
+        .flat_map(|coding_agent| {
+            SubagentRole::ALL
+                .iter()
+                .map(move |&role| (coding_agent, role))
+        })
+        .flat_map(|role| [MODEL_KEY, EFFORT_KEY].map(|key| (role, key)))
+        .find(|&((coding_agent, role), key)| {
+            let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
+            join_key_path(&section, key) == path
+        })
+}
+
+/// Parses `assignments`, whose keys all start with `models.`, into an update
+/// per role. Fails with the first assignment that is wrong.
+fn parse_role_model_assignments(
+    assignments: &[(String, String)],
+) -> Result<RoleModelUpdates, SettingAssignmentError> {
+    // The two keys of a role may stand in any order in the call, so they are
+    // joined only after the loop.
+    let mut models = BTreeMap::new();
+    let mut efforts = BTreeMap::new();
+    // The name comes along for the error of a wrong value.
+    let find_key = |name: &str| find_role_of_key(name).map(|found| (name.to_owned(), found));
+    for found in find_keys_by_name(find_key, assignments) {
+        let ((name, (role, key)), text) = found.map_err(|error| match error {
+            KeyLookupError::UnknownKey { name, .. } => {
+                SettingAssignmentError::UnknownModelKey { name }
+            }
+            KeyLookupError::DuplicateKey { .. } => SettingAssignmentError::Key {
+                scope: SettingScope::Owner,
+                error,
+            },
+        })?;
+        let invalid_value = |expected| {
+            SettingAssignmentError::Value(SettingValueError::InvalidValue {
+                setting: name,
+                scope: SettingScope::Owner,
+                text: text.to_owned(),
+                expected,
+            })
+        };
+        if key == MODEL_KEY {
+            let model = parse_subagent_model(text)
+                .ok_or_else(|| invalid_value(describe_expected_model()))?;
+            models.insert(role, model);
+        } else {
+            let effort =
+                Effort::from_word(text).ok_or_else(|| invalid_value(describe_expected_effort()))?;
+            efforts.insert(role, effort);
+        }
+    }
+    Ok(join_role_model_updates(models, &efforts))
+}
+
+/// Parses `assignments`, each a key of `katai settings set` and the text of its
+/// value. Fails where one is wrong, so a caller never gets a part of them. The
+/// error is that of the first wrong one among the settings of a repository, and
+/// else of the first among the models.
 pub fn parse_setting_assignments(
     assignments: &[(String, String)],
-) -> Result<LayeredSettings, SettingAssignmentError> {
-    let mut settings = LayeredSettings::default();
-    parse_assignments_at(&mut settings, SettingScope::Repository, assignments)?;
-    Ok(settings)
+) -> Result<SettingsUpdate, SettingAssignmentError> {
+    let models_prefix = join_key_path(MODELS_SECTION, "");
+    let (of_models, of_repository): (Vec<_>, Vec<_>) = assignments
+        .iter()
+        .cloned()
+        .partition(|(name, _)| name.starts_with(&models_prefix));
+    let mut repository_settings = LayeredSettings::default();
+    parse_assignments_at(
+        &mut repository_settings,
+        SettingScope::Repository,
+        &of_repository,
+    )?;
+    Ok(SettingsUpdate {
+        repository_settings,
+        role_model_updates: parse_role_model_assignments(&of_models)?,
+    })
 }
 
 /// One value of `LayeredSettings`, in the form in which `katai step` sends it to

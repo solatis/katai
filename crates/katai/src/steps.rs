@@ -736,8 +736,8 @@ struct MissingSettingTemplate<'a> {
 /// because the printed command would be refused. The panic's message names
 /// the setting and no stage, because this function gets only the setting.
 pub fn format_missing_setting(s: &UntypedKey<SettingDefinition>) -> String {
-    // `katai settings set` accepts the names of this same list, so the check
-    // and the command agree on which setting is refused.
+    // `katai settings set` accepts the names of this same list for a repository,
+    // so the check and the command agree on which setting is refused.
     assert!(
         allowed_setting_keys(SettingScope::Repository).any(|k| k.name == s.name),
         "a step asks for the setting `{}`, which no repository may give",

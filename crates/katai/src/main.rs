@@ -1,5 +1,5 @@
 // Temporary: some modules below have items that no command uses yet, such as
-// the functions that change the owner's settings. Each such module carries a
+// the functions that change the settings of the server. Each such module carries a
 // pair of attributes that allows its dead code, and the reason in the pair says
 // what the module waits for. A module with only one or two such items, such as
 // `event`, has the attribute at each of them and no pair here. Remove the
@@ -27,7 +27,10 @@ mod session;
 mod setting_sources;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command changes the owner's settings yet")
+    expect(
+        dead_code,
+        reason = "the settings page of a later milestone changes the settings of the server"
+    )
 )]
 // The tests may call every item of a module or only some of them, so the test
 // build allows dead code and does not expect any.
@@ -100,6 +103,7 @@ use crate::session::read_calling_session;
 use crate::setting_sources::AppliedSettingChange;
 use crate::slug::Slug;
 use crate::stage_calls::StepResponse;
+use crate::stage_settings::parse_setting_assignments;
 use crate::step_command::{
     CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
 };
@@ -169,12 +173,16 @@ enum Command {
 /// The commands on settings.
 #[derive(Subcommand)]
 enum SettingsCommand {
-    /// Sets settings of the repository around the current folder, in
-    /// `.katai/config.yaml` of its main checkout. Checks every value first,
-    /// and where one is wrong it writes none. Prints each value with the one
-    /// that it replaced.
+    /// Sets settings of the owner and of the repository around the current
+    /// folder, each in its settings file: the models of the subagents in the
+    /// owner's, and every other setting in `.katai/config.yaml` of the main
+    /// checkout. A call that sets only models runs in any folder. A model that
+    /// is set without an effort removes the old effort. The command checks
+    /// everything first, and where something is wrong it writes nothing. It
+    /// prints each value with the one that it replaced.
     Set {
-        /// A setting and its value, as `merge_style=squash`.
+        /// A setting and its value, as `merge_style=squash` or
+        /// `models.claude-code.judge.model=opus`.
         #[arg(required = true, value_name = "KEY=VALUE", value_parser = parse_assignment)]
         assignments: Vec<(String, String)>,
     },
@@ -412,13 +420,14 @@ fn read_session_and_paths(
     Ok((caller, find_katai_paths(o)?))
 }
 
-/// Returns the calling session, and the server that the folders of `o` lead
-/// to. Fails as `read_session_and_paths` and `discover_server` do.
+/// Returns the calling session, the server that the folders of `o` lead to, and
+/// those folders. Fails as `read_session_and_paths` and `discover_server` do.
 fn discover_session_and_server(
     o: RawPathOverrides,
-) -> Result<(Option<AgentSession>, DiscoveredServer), Box<dyn Error>> {
+) -> Result<(Option<AgentSession>, DiscoveredServer, KataiPaths), Box<dyn Error>> {
     let (caller, f) = read_session_and_paths(o)?;
-    Ok((caller, discover_server(&f, REQUEST_TIMEOUT)?))
+    let server = discover_server(&f, REQUEST_TIMEOUT)?;
+    Ok((caller, server, f))
 }
 
 /// Runs `katai status` with the folders that `o` names. Fails as
@@ -443,7 +452,7 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     //    say that the folder lies in no repository.
 
     // 1. find the session and the server
-    let (caller, server) = discover_session_and_server(o)?;
+    let (caller, server, _) = discover_session_and_server(o)?;
 
     // 2. look for the main checkout
     // A linked worktree has the units of its main checkout (ADR-23).
@@ -461,18 +470,23 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     main_checkout.map(|_| ())
 }
 
+/// Returns the main checkout of the repository around the current folder. Fails
+/// with `NotARepository` outside a repository, and where git fails.
+fn find_current_main_checkout() -> Result<MainCheckoutPath, Box<dyn Error>> {
+    // A linked worktree has the settings (ADR-19) and the units (ADR-23) of its
+    // main checkout.
+    Ok(find_checkout_around(&env::current_dir()?)?.main_checkout)
+}
+
 /// Returns the calling session where there is one, the server that the folders of
 /// `o` lead to, and the main checkout of the repository around the current
-/// folder. Fails as `discover_session_and_server` does, and with
-/// `NotARepository` outside a repository.
+/// folder. Fails as `discover_session_and_server` and
+/// `find_current_main_checkout` do.
 fn discover_session_server_and_main_checkout(
     o: RawPathOverrides,
 ) -> Result<(Option<AgentSession>, DiscoveredServer, MainCheckoutPath), Box<dyn Error>> {
-    let (caller, server) = discover_session_and_server(o)?;
-    // A linked worktree has the settings (ADR-19) and the units (ADR-23) of its
-    // main checkout.
-    let main_checkout = find_checkout_around(&env::current_dir()?)?.main_checkout;
-    Ok((caller, server, main_checkout))
+    let (caller, server, _) = discover_session_and_server(o)?;
+    Ok((caller, server, find_current_main_checkout()?))
 }
 
 /// Returns what `katai work-unit list` prints of the answer `r`: the lines of
@@ -585,18 +599,28 @@ fn set_status(
 
 /// Returns the line that `katai settings set` prints for the change `c`: the
 /// setting with its new value and what it was before, as
-/// `merge_style: "squash" (was "merge-commit")`, `(was not set)` or
-/// `(unchanged)`.
+/// `merge_style: "squash" (was "merge-commit")`, `(was not set)`,
+/// `(unchanged)` or `models.claude-code.judge.effort: removed (was "max")`.
 fn format_setting_change(c: &AppliedSettingChange) -> String {
     // A text can have several lines, and each setting has one line here. The
     // quotes and the escapes show a line feed apart from a typed backslash.
-    let new_value = format!("{:?}", c.new_value);
-    let before = match &c.old_value {
-        None => "was not set".to_owned(),
-        Some(old_value) if *old_value == c.new_value => "unchanged".to_owned(),
-        Some(old_value) => format!("was {old_value:?}"),
-    };
-    format!("{}: {new_value} ({before})\n", c.key)
+    match c {
+        AppliedSettingChange::Set {
+            key,
+            old_value,
+            new_value,
+        } => {
+            let before = match old_value {
+                None => "was not set".to_owned(),
+                Some(old_value) if old_value == new_value => "unchanged".to_owned(),
+                Some(old_value) => format!("was {old_value:?}"),
+            };
+            format!("{key}: {new_value:?} ({before})\n")
+        }
+        AppliedSettingChange::Removed { key, old_value } => {
+            format!("{key}: removed (was {old_value:?})\n")
+        }
+    }
 }
 
 /// Returns what `katai settings set` prints: the path of each settings file,
@@ -613,16 +637,27 @@ fn format_setting_changes(r: &SetSettingsResponse) -> String {
         .collect()
 }
 
-/// Runs `katai settings set` with the folders that `o` names, for the
-/// repository around the current folder. Fails with the error of the first
-/// step that fails, and with `NotARepository` outside a repository.
+/// Runs `katai settings set` with the folders that `o` names. Fails with the
+/// error of the first step that fails, and with `NotARepository` where the call
+/// names a setting of a repository and none is around the current folder.
 fn set_settings(
     o: RawPathOverrides,
     assignments: Vec<(String, String)>,
 ) -> Result<(), Box<dyn Error>> {
-    let (caller, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
+    // The server parses the call again. Here the parse only says whether the call
+    // needs a repository, so that a call for models runs also where git fails.
+    let update = parse_setting_assignments(&assignments)?;
+    let (caller, server, paths) = discover_session_and_server(o)?;
+    let main_checkout = if update.repository_settings.is_empty() {
+        None
+    } else {
+        Some(find_current_main_checkout()?.as_path().to_path_buf())
+    };
     let request = SetSettingsRequest {
-        main_checkout: main_checkout.as_path().to_path_buf(),
+        // The next step reads the file that these options name, which may be
+        // another one than that of the server.
+        owner_settings_file: paths.owner_settings_file().clone(),
+        main_checkout,
         assignments,
     };
     let r = request_settings_change(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;

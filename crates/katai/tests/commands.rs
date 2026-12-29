@@ -371,12 +371,17 @@ fn printed_lines(o: &Output) -> Vec<String> {
 }
 
 #[test]
-fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repository_and_fails_in_a_bare_clone()
+#[expect(
+    clippy::too_many_lines,
+    reason = "each call starts from the files that the last one left"
+)]
+fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_and_status_counts_the_units_of_a_repository_and_fails_in_a_bare_clone()
  {
     // One repository with a linked worktree goes through several calls of
-    // `katai settings set`, and each call starts from the file that the last one
+    // `katai settings set`, and each call starts from the files that the last one
     // left. `katai status` then runs in the linked worktree and in a bare clone
-    // of the repository.
+    // of the repository. Calls for a model alone run in the bare clone and in a
+    // folder outside a repository.
 
     let home = a_home();
     let tmp = TempDir::new().unwrap();
@@ -470,6 +475,39 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
     );
     assert!(!folder.join("linked").join(".katai").exists());
 
+    // One call sets two models of one agent and a setting of the repository. The
+    // owner's file comes first.
+    let owner_file = home.path().join("config.yaml");
+    let owner_text = || fs::read_to_string(&owner_file).unwrap();
+    let for_both_files = [
+        "models.claude-code.judge.effort=max",
+        "merge_style=squash",
+        "models.claude-code.judge.model=opus",
+        "models.claude-code.explore.model=haiku",
+    ];
+    let lines = printed_lines(&set_settings(home.path(), &main, &for_both_files));
+    assert_eq!(Path::new(&lines[0]), owner_file);
+    assert_eq!(
+        lines[1..4],
+        [
+            r#"models.claude-code.explore.model: "haiku" (was not set)"#,
+            r#"models.claude-code.judge.model: "opus" (was not set)"#,
+            r#"models.claude-code.judge.effort: "max" (was not set)"#,
+        ]
+    );
+    assert_eq!(Path::new(&lines[4]), settings_file);
+    assert_eq!(lines[5..], [r#"merge_style: "squash" (was "skill")"#]);
+    let explore = "models:\n  claude-code:\n    explore:\n      model: haiku\n";
+    assert_eq!(
+        owner_text(),
+        format!("{BIND_ANY_PORT}{explore}    judge:\n      model: opus\n      effort: max\n")
+    );
+    assert!(
+        file_text().starts_with(&text("squash", "")),
+        "{}",
+        file_text()
+    );
+
     let status_in = |folder: &Path| {
         katai_command(home.path(), &["status"])
             .current_dir(folder)
@@ -492,6 +530,20 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
     let stdout = String::from_utf8_lossy(&in_bare_clone.stdout);
     assert_eq!(stdout.lines().count(), 5, "{stdout}");
     assert!(stdout.ends_with("session: none\n"), "{stdout}");
+    // A call for a model alone needs no main checkout. It names no effort, so the
+    // old one goes.
+    let sonnet = ["models.claude-code.judge.model=sonnet"];
+    let lines = printed_lines(&set_settings(home.path(), &folder.join("bare"), &sonnet));
+    assert_eq!(Path::new(&lines[0]), owner_file);
+    assert_eq!(
+        lines[1..],
+        [
+            r#"models.claude-code.judge.model: "sonnet" (was "opus")"#,
+            r#"models.claude-code.judge.effort: removed (was "max")"#,
+        ]
+    );
+    let with_sonnet = format!("{BIND_ANY_PORT}{explore}    judge:\n      model: sonnet\n");
+    assert_eq!(owner_text(), with_sonnet);
 
     // A call from a folder of no repository fails with one line. The error
     // names the folder and has to stay one line, also where the name holds a
@@ -500,6 +552,26 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
     fs::create_dir(&outside).unwrap();
     let refused = set_settings(home.path(), &outside, &["merge_style=squash"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
+    // A call for a model alone runs there. It writes the file that `--config`
+    // names, which is not the file of the server.
+    let other_file = folder.join("other.yaml");
+    let with_config = katai_command(home.path(), &["--config"])
+        .arg(&other_file)
+        .args(["settings", "set", "models.codex.judge.model=gpt-5"])
+        .current_dir(&outside)
+        .output()
+        .unwrap();
+    let lines = printed_lines(&with_config);
+    assert_eq!(Path::new(&lines[0]), other_file);
+    assert_eq!(
+        lines[1..],
+        [r#"models.codex.judge.model: "gpt-5" (was not set)"#]
+    );
+    assert_eq!(
+        fs::read_to_string(&other_file).unwrap(),
+        "models:\n  codex:\n    judge:\n      model: gpt-5\n"
+    );
+    assert_eq!(owner_text(), with_sonnet);
     // The request names the calling session, and this id fits in no header,
     // so the command fails with one line.
     let unsendable = katai_command(home.path(), &["settings", "set", "merge_style=squash"])

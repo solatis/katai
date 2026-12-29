@@ -1,7 +1,7 @@
 //! The tests of the sources of the settings. One property runs on drawn
-//! texts and touches no disk. Another one changes a real file in a temporary
-//! folder. The other tests are examples with a repository of the real `git`
-//! and real files.
+//! texts and touches no disk. Another one changes the two real settings files
+//! of a call in a temporary folder. The other tests are examples with a
+//! repository of the real `git` and real files.
 
 use std::fs;
 use std::path::PathBuf;
@@ -16,7 +16,11 @@ use crate::checkout::tests::{add_worktree, make_repository};
 use crate::files::{FileError, resolve_folder};
 use crate::programs::Git;
 use crate::read_model::tests::CASES_ON_DISK;
-use crate::settings::tests::{DrawnKey, Quotes, drawn_key, join_lines, quoted};
+use crate::settings::tests::{
+    DrawnFile, DrawnKey, PlainRoles, Quotes, RoleValue, RoleWords, comments_of, drawn_effort,
+    drawn_file, drawn_key, drawn_model, every_role, join_lines, plain_role, plain_settings_of,
+    quoted,
+};
 use crate::stage_settings::tests::{
     DOCUMENTED, drawn_repository_values, other_documented, repository_documented,
 };
@@ -204,19 +208,194 @@ fn text_in_file(file: &[DrawnSetting], name: &str) -> Option<&'static str> {
     })
 }
 
+/// What a drawn call sets of one role: a model, an effort, or both.
+type DrawnRoleUpdate = (Option<String>, Option<&'static str>);
+
+/// An owner's file and what a drawn call sets of the roles.
+#[derive(Clone, Debug)]
+struct DrawnOwnerChange {
+    /// The file, or `None` where the owner has none.
+    file: Option<DrawnFile>,
+    /// Whether the file is written in flow style, which has no comments.
+    in_flow_style: bool,
+    updates: BTreeMap<RoleWords, DrawnRoleUpdate>,
+}
+
+/// Draws an owner's file and what a call sets of each role. An effort without a
+/// model is drawn only for a role that has a model in the file.
+fn drawn_owner_change() -> impl Strategy<Value = DrawnOwnerChange> {
+    let file = prop::option::weighted(0.8, drawn_file());
+    (file, any::<bool>()).prop_flat_map(|(file, in_flow_style)| {
+        let roles = file.as_ref().map_or_default(|f| f.roles.clone());
+        let updates: Vec<_> = every_role()
+            .map(|words| {
+                let in_file = roles.get(&words).map(|r| r.value().0);
+                let has_model = in_file.is_some();
+                // Some calls name the model that the file has already.
+                let same_or_new = in_file.map_or_else(
+                    || drawn_model().boxed(),
+                    |same| prop_oneof![Just(same), drawn_model()].boxed(),
+                );
+                (prop::option::of(same_or_new), drawn_effort()).prop_map(move |(model, effort)| {
+                    let effort = effort.filter(|_| has_model || model.is_some());
+                    (words, (model, effort))
+                })
+            })
+            .collect();
+        updates.prop_map(move |updates| DrawnOwnerChange {
+            file: file.clone(),
+            in_flow_style,
+            updates: updates
+                .into_iter()
+                .filter(|(_, (model, effort))| model.is_some() || effort.is_some())
+                .collect(),
+        })
+    })
+}
+
+impl DrawnOwnerChange {
+    /// Returns the text of the file, or `None` where the owner has none.
+    fn text(&self) -> Option<String> {
+        let file = self.file.as_ref()?;
+        Some(if self.in_flow_style {
+            file.flow_text()
+        } else {
+            file.text()
+        })
+    }
+
+    /// Returns the model and the effort that the file gives the role of `words`.
+    fn role_in_file(&self, words: RoleWords) -> Option<RoleValue> {
+        let role = self.file.as_ref()?.roles.get(&words)?;
+        Some(role.value())
+    }
+
+    /// Returns the assignments of the call.
+    fn assignments(&self) -> Vec<(String, String)> {
+        self.updates
+            .iter()
+            .flat_map(|((agent, role), (model, effort))| {
+                let path = |key: &str| format!("models.{agent}.{role}.{key}");
+                let model = model.clone().map(|m| (path("model"), m));
+                let effort = effort.map(|e| (path("effort"), e.to_owned()));
+                model.into_iter().chain(effort)
+            })
+            .collect()
+    }
+
+    /// Returns the roles that the file must name after the call.
+    fn roles_after(&self) -> PlainRoles {
+        every_role()
+            .filter_map(|words| {
+                let in_file = self.role_in_file(words);
+                let (model, effort) = match self.updates.get(&words) {
+                    None => in_file?,
+                    Some((Some(model), effort)) => (model.clone(), *effort),
+                    Some((None, effort)) => (in_file?.0, *effort),
+                };
+                Some((words, plain_role(&model, effort)))
+            })
+            .collect()
+    }
+
+    /// Returns what the call must report, in the order of the agents and the
+    /// roles.
+    fn changes(&self) -> Vec<AppliedSettingChange> {
+        let named = every_role().filter_map(|words| Some((words, self.updates.get(&words)?)));
+        named
+            .flat_map(|(words, (model, effort))| {
+                let (agent, role) = words;
+                let path = |key: &str| format!("models.{agent}.{role}.{key}");
+                let (old_model, old_effort) = self.role_in_file(words).unzip();
+                let old_effort = old_effort.flatten().map(str::to_owned);
+                let of_model = model.clone().map(|new_value| AppliedSettingChange::Set {
+                    key: path("model"),
+                    old_value: old_model,
+                    new_value,
+                });
+                let of_effort = match (*effort, old_effort) {
+                    (Some(e), old_value) => Some(AppliedSettingChange::Set {
+                        key: path("effort"),
+                        old_value,
+                        new_value: e.to_owned(),
+                    }),
+                    (None, old_effort) => {
+                        old_effort.map(|old_value| AppliedSettingChange::Removed {
+                            key: path("effort"),
+                            old_value,
+                        })
+                    }
+                };
+                of_model.into_iter().chain(of_effort)
+            })
+            .collect()
+    }
+
+    /// Returns the comments of the file that must be there after the call: all but
+    /// the one beside an effort that goes.
+    fn comments_after(&self, text: &str) -> Vec<String> {
+        let goes = |comment: &str| {
+            self.updates.iter().any(|((agent, role), (_, effort))| {
+                let had_effort = self
+                    .role_in_file((agent, role))
+                    .is_some_and(|(_, old)| old.is_some());
+                had_effort && effort.is_none() && comment == format!("effort of {agent} {role}")
+            })
+        };
+        comments_of(text)
+            .into_iter()
+            .filter(|c| !goes(c))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// Checks that the owner's file at `path` holds what the call of `d` leaves in
+/// it.
+fn check_owner_file(d: &DrawnOwnerChange, path: &Path) -> Result<(), TestCaseError> {
+    let Some(before) = d.text() else {
+        // A call without a model makes no file where none was.
+        prop_assert_eq!(path.exists(), !d.updates.is_empty());
+        if path.exists() {
+            let read = read_settings_file(path, parse_owner_settings).unwrap();
+            let expected = (None, None, Vec::new(), d.roles_after());
+            prop_assert_eq!(plain_settings_of(&read), expected);
+        }
+        return Ok(());
+    };
+    let mut expected = plain_settings_of(&parse_owner_settings(&before).unwrap());
+    expected.3 = d.roles_after();
+    let read = read_settings_file(path, parse_owner_settings).unwrap();
+    prop_assert_eq!(plain_settings_of(&read), expected);
+    let after = fs::read_to_string(path).unwrap();
+    prop_assert_eq!(comments_of(&after), d.comments_after(&before), "{}", after);
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn changing_repository_settings_keeps_other_values_and_comments(
+    fn a_call_sets_its_values_and_keeps_the_other_values_and_comments_of_both_files(
         file in prop::option::of(drawn_repository_file()),
         new_values in drawn_repository_values(&TEXTS_THAT_NEED_QUOTES),
+        owner in drawn_owner_change(),
+        // One index per assignment, and more than any call has.
+        order in Just((0..64).collect::<Vec<usize>>()).prop_shuffle(),
     ) {
-        // We change a drawn file by a drawn call, and check what the file
-        // holds after it.
+        // We change two drawn files by a drawn call, and check what the files
+        // hold after it.
 
         let tmp = tempfile::tempdir().unwrap();
-        let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(tmp.path()).unwrap());
+        // The owner's file has a folder of its own, which is there only with it.
+        let owner_file = tmp.path().join("owner").join("config.yaml");
+        if let Some(text) = owner.text() {
+            fs::create_dir(owner_file.parent().unwrap()).unwrap();
+            fs::write(&owner_file, text).unwrap();
+        }
+        let checkout = tmp.path().join("checkout");
+        fs::create_dir(&checkout).unwrap();
+        let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(&checkout).unwrap());
         let path = repository_settings_path(&main_checkout);
         let exists = file.is_some();
         let file = file.unwrap_or_default();
@@ -235,13 +414,25 @@ proptest! {
         }
 
         // The call sets the new texts. Some equal the text of the file, and
-        // some belong to a setting that the file does not have.
-        let assignments: Vec<_> = new_values
+        // some belong to a setting that the file does not have. The assignments
+        // of the two files stand in a drawn order.
+        let in_order: Vec<_> = new_values
             .iter()
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+            .chain(owner.assignments())
             .collect();
+        let assignments: Vec<_> = order.iter().filter_map(|i| in_order.get(*i).cloned()).collect();
+        prop_assert_eq!(assignments.len(), in_order.len());
         let new = parse_setting_assignments(&assignments).unwrap();
-        let changes = change_settings_files(&main_checkout, &new).unwrap();
+        // The server hands on only the files that the call has a value for.
+        let owner_update = (!new.role_model_updates.is_empty())
+            .then_some((owner_file.as_path(), &new.role_model_updates));
+        let repository_update = (!new.repository_settings.is_empty())
+            .then_some((&main_checkout, &new.repository_settings));
+        let changes = change_settings_files(owner_update, repository_update).unwrap();
+
+        check_owner_file(&owner, &owner_file)?;
+        prop_assert_eq!(path.exists(), exists || !new_values.is_empty());
 
         // The settings of the file after the call are held against the draw.
         let mut expected = LayeredSettings::default();
@@ -275,18 +466,27 @@ proptest! {
             }
         }
 
-        // The returned changes are held against the draw, and both are in the
-        // order of `ALL_SETTINGS`. The answer also names the file.
-        let expected_changes = new_values
+        // The returned changes are held against the draw. Those of the owner's file
+        // come first, and those of the repository's are in the order of
+        // `ALL_SETTINGS`. The answer names each file that the call has a value
+        // for.
+        let repository_changes: Vec<_> = new_values
             .iter()
-            .map(|(name, text)| AppliedSettingChange {
+            .map(|(name, text)| AppliedSettingChange::Set {
                 key: (*name).to_owned(),
                 old_value: text_in_file(&file, name).map(str::to_owned),
                 new_value: (*text).to_owned(),
             })
             .collect();
-        let settings_file = path.to_str().unwrap().to_owned();
-        prop_assert_eq!(changes, [SettingsFileChanges { settings_file, changes: expected_changes }]);
+        let expected_changes: Vec<_> = [(&owner_file, owner.changes()), (&path, repository_changes)]
+            .into_iter()
+            .filter(|(_, changes)| !changes.is_empty())
+            .map(|(file, changes)| SettingsFileChanges {
+                settings_file: file.to_str().unwrap().to_owned(),
+                changes,
+            })
+            .collect();
+        prop_assert_eq!(changes, expected_changes);
     }
 }
 

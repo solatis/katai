@@ -38,18 +38,18 @@ const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST)
 const SERVER_SECTION: &str = "server";
 /// The section of the file that holds the models, with a section per coding
 /// agent in it, and in that a section per role (ADR-7).
-const MODELS_SECTION: &str = "models";
+pub(crate) const MODELS_SECTION: &str = "models";
 /// The key of a role's model (ADR-7).
-const MODEL_KEY: &str = "model";
+pub(crate) const MODEL_KEY: &str = "model";
 /// The key of a role's effort (ADR-7).
-const EFFORT_KEY: &str = "effort";
+pub(crate) const EFFORT_KEY: &str = "effort";
 /// The word that the file has for the model of the session (ADR-7).
 const SESSION_MODEL: &str = "session";
 /// The schemes of a public URL, which are those a browser opens as a page.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
 /// Spells the key `name` with its section in front, as `server.bind`.
-fn join_key_path(section: &str, name: &str) -> String {
+pub(crate) fn join_key_path(section: &str, name: &str) -> String {
     format!("{section}.{name}")
 }
 
@@ -881,7 +881,7 @@ pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
 /// canonical form of the longest prefix that exists, with the rest joined
 /// on as it is. The file itself need not exist. Fails with
 /// `PathUnresolved`.
-fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
+pub(crate) fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
     // We resolve the part of the path that exists, and keep the rest as it is.
     //
     // 1. We walk from the file up to the first part that has an entry on
@@ -1251,23 +1251,22 @@ fn apply_server_change(f: &YamlFile, p: &OwnerSettingsPatch, in_file: &OwnerSett
     }
 }
 
-/// Sets the role `role` of `coding_agent` to the new value of `change`, or
-/// takes the role out of the file for `None`. The file reads the role as
-/// `in_file`.
-fn apply_role_change(
+/// Sets the role `role` of `coding_agent` to `new`, or takes the role out of the
+/// file for `None`. The file reads the role as `in_file`.
+pub(crate) fn apply_role_change(
     f: &YamlFile,
     coding_agent: CodingAgent,
     role: SubagentRole,
-    change: &CompareAndSet<Option<RoleModel>>,
+    new: Option<&RoleModel>,
     in_file: Option<&RoleModel>,
 ) {
     // The whole role is compared first, because the removal below would also
     // take a role that reads as absent, such as `judge:` with a commented-out
     // model below it.
-    if change.new.as_ref() == in_file {
+    if new == in_file {
         return;
     }
-    let Some(new) = &change.new else {
+    let Some(new) = new else {
         // The role goes with the comments inside it. Its agent's section may
         // be left empty, which reads as an agent without a role. No section
         // is made for a removal.
@@ -1324,7 +1323,7 @@ pub(crate) fn apply_owner_settings_patch(
     apply_server_change(f, p, in_file);
     for (&(coding_agent, role), change) in &p.role_models {
         let role_in_file = in_file.role_models.get(&(coding_agent, role));
-        apply_role_change(f, coding_agent, role, change, role_in_file);
+        apply_role_change(f, coding_agent, role, change.new.as_ref(), role_in_file);
     }
     Ok(())
 }

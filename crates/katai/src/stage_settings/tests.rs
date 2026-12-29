@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use proptest::prelude::*;
 
 use super::*;
-use crate::settings::SubagentRole;
+use crate::settings::tests::{EFFORT_WORDS, drawn_model, every_role};
 
 // The settings of the stages document
 
@@ -305,7 +305,12 @@ proptest! {
             }
             prop_assert_eq!(
                 e,
-                SettingValueError::InvalidValue { setting: d.name, scope, text: wrong, expected }
+                SettingValueError::InvalidValue {
+                    setting: d.name.to_owned(),
+                    scope,
+                    text: wrong,
+                    expected,
+                }
             );
         }
     }
@@ -486,16 +491,16 @@ proptest! {
 /// What is wrong in the assignments of a drawn call.
 #[derive(Clone, Debug)]
 enum WrongAssignment {
-    /// No repository may give the name.
+    /// No setting of a repository and no key of a model has the name.
     UnknownName { name: String, value: String },
     /// The call gives the setting two values. Each alone would be right.
     SecondValue {
-        name: &'static str,
-        first: &'static str,
-        second: &'static str,
+        name: String,
+        first: String,
+        second: String,
     },
     /// The setting does not take the text.
-    WrongValue { name: &'static str, text: String },
+    WrongValue { name: String, text: String },
 }
 
 /// Draws a part of the settings of a repository, in the order of
@@ -515,14 +520,86 @@ pub(crate) fn drawn_repository_values(
         .prop_map(|drawn| drawn.into_iter().flatten().collect())
 }
 
-fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
+/// Draws the text of a value for each of the two keys of a role, `model` or
+/// `effort`, which it takes.
+fn drawn_role_text(key: &str) -> BoxedStrategy<String> {
+    match key {
+        "model" => drawn_model().boxed(),
+        _ => proptest::sample::select(&EFFORT_WORDS[..])
+            .prop_map(str::to_owned)
+            .boxed(),
+    }
+}
+
+/// Returns the path of each key of a model with its last word.
+fn role_keys() -> Vec<(String, &'static str)> {
+    every_role()
+        .flat_map(|(agent, role)| {
+            ["model", "effort"].map(|key| (format!("models.{agent}.{role}.{key}"), key))
+        })
+        .collect()
+}
+
+/// Draws the assignments of a part of the keys of the models, each with a text
+/// that it takes.
+fn drawn_role_assignments() -> impl Strategy<Value = Vec<(String, String)>> {
+    role_keys()
+        .into_iter()
+        .map(|(path, key)| proptest::option::of((Just(path), drawn_role_text(key))))
+        .collect::<Vec<_>>()
+        .prop_map(|drawn| drawn.into_iter().flatten().collect())
+}
+
+/// Draws a mistake in the assignment of a model.
+fn drawn_wrong_role_assignment() -> impl Strategy<Value = WrongAssignment> {
+    let key = || proptest::sample::select(role_keys());
+    // The path has one wrong level below `models`, or one level too few.
+    let wrong_path = prop_oneof![
+        (key(), 1..4usize, "[a-z\n]{0,6}").prop_map(|((path, _), level, word)| {
+            let mut levels: Vec<&str> = path.split('.').collect();
+            levels[level] = &word;
+            levels.join(".")
+        }),
+        key().prop_map(|(path, key)| path[..path.len() - key.len() - 1].to_owned()),
+    ]
+    .prop_filter("the path is a right one", |path| {
+        role_keys().iter().all(|(right, _)| right != path)
+    });
+    prop_oneof![
+        (wrong_path, "[a-z\n]{0,5}")
+            .prop_map(|(name, value)| WrongAssignment::UnknownName { name, value }),
+        key()
+            .prop_flat_map(|(path, key)| (Just(path), drawn_role_text(key), drawn_role_text(key)))
+            .prop_map(|(name, first, second)| WrongAssignment::SecondValue {
+                name,
+                first,
+                second
+            }),
+        key()
+            .prop_flat_map(|(path, key)| {
+                // A model is one word, and no effort has a capital. Both
+                // patterns also draw an empty text and two words.
+                let wrong_text = match key {
+                    "model" => "[ \t\n]{0,3}|[a-z]{1,5}[ \n][a-z]{1,5}",
+                    _ => "[A-Z]{0,5}|[a-z]{1,5}[ \n][a-z]{1,5}",
+                };
+                (Just(path), wrong_text)
+            })
+            .prop_map(|(name, text)| WrongAssignment::WrongValue { name, text }),
+    ]
+}
+
+/// Draws a mistake in the assignment of a setting of a repository.
+fn drawn_wrong_repository_assignment() -> impl Strategy<Value = WrongAssignment> {
     let name = prop_oneof![
         // A name may hold dots, as the path of a model does, and characters
         // that would break the one line of the error.
         "[a-z.\n\t]{0,12}",
-        // These are the models, which only the owner gives.
+        // These are the names by which a stage looks the models up. The command
+        // takes the keys of the owner's file for them.
         proptest::sample::select(other_documented()).prop_map(|d| d.name.to_owned()),
-        Just("models.claude-code.judge.model".to_owned()),
+        // The command takes no key of the server.
+        Just("server.bind".to_owned()),
     ]
     .prop_filter("the name has to be unknown to a repository", |name| {
         repository_documented().iter().all(|d| d.name != name)
@@ -537,12 +614,12 @@ fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
                 (Just(d.name), text(), text())
             })
             .prop_map(|(name, first, second)| WrongAssignment::SecondValue {
-                name,
-                first,
-                second
+                name: name.to_owned(),
+                first: first.to_owned(),
+                second: second.to_owned(),
             }),
         setting()
-            .prop_flat_map(|d| (Just(d.name), d.wrong_text))
+            .prop_flat_map(|d| (Just(d.name.to_owned()), d.wrong_text))
             .prop_map(|(name, text)| WrongAssignment::WrongValue { name, text }),
     ]
 }
@@ -550,8 +627,15 @@ fn drawn_wrong_assignment() -> impl Strategy<Value = WrongAssignment> {
 proptest! {
     #[test]
     fn one_invalid_assignment_refuses_all_assignments(
-        right in drawn_repository_values(&[]).prop_shuffle(),
-        wrong in drawn_wrong_assignment(),
+        right in (drawn_repository_values(&[]), drawn_role_assignments()).prop_map(
+            |(of_repository, of_models)| {
+                let of_repository = of_repository
+                    .into_iter()
+                    .map(|(name, text)| (name.to_owned(), text.to_owned()));
+                of_repository.chain(of_models).collect::<Vec<_>>()
+            }
+        ).prop_shuffle(),
+        wrong in prop_oneof![drawn_wrong_repository_assignment(), drawn_wrong_role_assignment()],
         at in any::<proptest::sample::Index>(),
         first_at in any::<proptest::sample::Index>(),
     ) {
@@ -566,47 +650,57 @@ proptest! {
             WrongAssignment::SecondValue { name, .. }
             | WrongAssignment::WrongValue { name, .. } => name,
         };
-        let mut assignments: Vec<_> = right
-            .iter()
-            .filter(|(name, _)| *name != wrong_name)
-            .map(|(name, text)| pair(name, text))
-            .collect();
+        let mut assignments = right;
+        assignments.retain(|(name, _)| name != wrong_name);
         prop_assert!(parse_setting_assignments(&assignments).is_ok());
 
         // The mistake goes to a drawn position among the right assignments.
         let position = at.index(assignments.len() + 1);
+        let is_of_model = wrong_name.starts_with("models.");
+        let scope = if is_of_model { SettingScope::Owner } else { SettingScope::Repository };
         let (assignment, expected) = match &wrong {
             WrongAssignment::UnknownName { name, value } => (
                 pair(name, value),
-                SettingAssignmentError::Key {
-                    scope: SettingScope::Repository,
-                    error: KeyLookupError::UnknownKey {
-                        name: name.clone(),
-                        value: value.clone(),
-                    },
+                if is_of_model {
+                    SettingAssignmentError::UnknownModelKey { name: name.clone() }
+                } else {
+                    SettingAssignmentError::Key {
+                        scope,
+                        error: KeyLookupError::UnknownKey {
+                            name: name.clone(),
+                            value: value.clone(),
+                        },
+                    }
                 },
             ),
             WrongAssignment::SecondValue { name, second, .. } => (
                 pair(name, second),
                 SettingAssignmentError::Key {
-                    scope: SettingScope::Repository,
+                    scope,
                     error: KeyLookupError::DuplicateKey {
-                        name: (*name).to_owned(),
-                        value: (*second).to_owned(),
+                        name: name.clone(),
+                        value: second.clone(),
                     },
                 },
             ),
             WrongAssignment::WrongValue { name, text } => {
-                let (s, _) = documented_settings()
-                    .find(|(s, _)| s.name == *name)
-                    .expect("the drawn setting is documented");
+                let expected = if !is_of_model {
+                    let (s, _) = documented_settings()
+                        .find(|(s, _)| s.name == *name)
+                        .expect("the drawn setting is documented");
+                    describe_expected_value(s)
+                } else if name.rsplit('.').next() == Some("effort") {
+                    describe_expected_effort()
+                } else {
+                    describe_expected_model()
+                };
                 (
                     pair(name, text),
                     SettingAssignmentError::Value(SettingValueError::InvalidValue {
-                        setting: s.name,
-                        scope: SettingScope::Repository,
+                        setting: name.clone(),
+                        scope,
                         text: text.clone(),
-                        expected: describe_expected_value(s),
+                        expected,
                     }),
                 )
             }
@@ -618,10 +712,10 @@ proptest! {
             assignments.insert(first_at.index(position + 1), pair(name, first));
         }
 
-        // The call ends with a second mistake, the name `port`, which no
-        // setting has. The error is still that of the drawn mistake, because
-        // the first one of a call is reported.
-        assignments.push(pair("port", "1"));
+        // The call ends with a second mistake of the same kind of key, a name that
+        // no setting has. The error is still that of the drawn mistake, because
+        // the first one of a kind is reported.
+        assignments.push(pair(if is_of_model { "models.port" } else { "port" }, "1"));
         let error = parse_setting_assignments(&assignments).err();
         prop_assert_eq!(error.as_ref(), Some(&expected));
         // A command prints its error as one line.
@@ -707,7 +801,7 @@ proptest! {
                 error: KeyLookupError::UnknownKey { name: setting.clone(), value: text },
             },
             WrongPart::Text => SettingAssignmentError::Value(SettingValueError::InvalidValue {
-                setting: s.name,
+                setting: s.name.to_owned(),
                 scope,
                 text,
                 expected: describe_expected_value(s),

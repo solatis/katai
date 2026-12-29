@@ -2,27 +2,30 @@
 //! as `SettingScope` lists them. The values of a work item come from its plan,
 //! those of a repository and of the owner from a settings file each (ADR-19),
 //! and those of a unit are handed in. Nothing here keeps a value, so an edit
-//! of a file holds at the next lookup (ADR-7). The settings file of a
-//! repository is changed here too.
+//! of a file holds at the next lookup (ADR-7). `katai settings set` changes both
+//! settings files, and the change is here too.
 
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::error::Error;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use yaml_edit::YamlFile;
 
 use crate::adapter::CodingAgent;
-use crate::files::{MainCheckoutPath, repository_settings_path};
+use crate::files::{MainCheckoutPath, paths_eq_ignore_case, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    OwnerSettings, ParseError, SettingsFileError, SubagentRole, parse_key, parse_owner_settings,
+    EFFORT_KEY, MODEL_KEY, OwnerSettings, OwnerSettingsKey, ParseError, PreparedSettingsChange,
+    RoleModel, SettingsFileError, SubagentRole, apply_role_change, canonicalize_existing_prefix,
+    format_name_list, join_key_path, parse_key, parse_owner_settings, parse_owner_settings_yaml,
     parse_root_mapping, parse_strict_yaml, prepare_settings_change, read_settings_file,
 };
 use crate::stage_settings::{
-    BASE_BRANCH, LayeredSettings, SettingScope, allowed_setting_keys, describe_expected_value,
-    model_setting,
+    BASE_BRANCH, LayeredSettings, RoleModelUpdate, RoleModelUpdates, SettingScope,
+    allowed_setting_keys, describe_expected_value, model_setting,
 };
 use crate::word_enum::WordEnum;
 
@@ -84,16 +87,22 @@ pub fn read_repository_settings(
     read_settings_file(&repository_settings_path(c), parse_repository_settings)
 }
 
-/// What a call did to one setting. `old_value` is the value that the file gave
-/// `key`, or `None` where it gave none, and `new_value` the value that it gives
-/// now. Both are parsed values written as text. The parse of a free text drops
-/// the whitespace around it, so a call that differs from the file only in that
+/// What a call did to one setting. The key is its path in its file. A value is
+/// the parsed value written as text. The parse of a free text drops the
+/// whitespace around it, so a call that differs from the file only in that
 /// whitespace changes nothing.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AppliedSettingChange {
-    pub key: String,
-    pub old_value: Option<String>,
-    pub new_value: String,
+#[serde(rename_all = "kebab-case")]
+pub enum AppliedSettingChange {
+    /// `old_value` is `None` where the file gave none.
+    Set {
+        key: String,
+        old_value: Option<String>,
+        new_value: String,
+    },
+    /// The call did not name the key. It is the effort of a role that got a
+    /// model without one.
+    Removed { key: String, old_value: String },
 }
 
 /// What a call did to one settings file.
@@ -102,6 +111,58 @@ pub struct SettingsFileChanges {
     /// The text of the file's path.
     pub settings_file: String,
     pub changes: Vec<AppliedSettingChange>,
+}
+
+/// Why the settings of a call were not written.
+#[derive(Debug)]
+pub enum SettingsChangeError {
+    File(SettingsFileError),
+    /// The call sets the effort of these roles and not their model, and the
+    /// owner's settings file `file` has none. The text names the key of each
+    /// model that is missing.
+    EffortWithoutModel {
+        file: PathBuf,
+        roles: Vec<(CodingAgent, SubagentRole)>,
+    },
+    /// The settings file of the repository and that of the owner are one file.
+    SameSettingsFile {
+        file: PathBuf,
+    },
+}
+
+impl fmt::Display for SettingsChangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::File(e) => write!(f, "{e}"),
+            Self::EffortWithoutModel { file, roles } => {
+                let missing: Vec<String> = roles
+                    .iter()
+                    .map(|&(coding_agent, role)| OwnerSettingsKey::RoleModel { coding_agent, role })
+                    .map(|k| join_key_path(&k.key_path(), MODEL_KEY))
+                    .collect();
+                write!(
+                    f,
+                    "an effort needs a model, and neither the call nor {} gives {}",
+                    file.display(),
+                    format_name_list(&missing)
+                )
+            }
+            Self::SameSettingsFile { file } => write!(
+                f,
+                "one call cannot set settings of the owner and of the repository here, because {} is the settings file of both",
+                file.display()
+            ),
+        }
+    }
+}
+
+impl Error for SettingsChangeError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::File(e) => Some(e),
+            Self::EffortWithoutModel { .. } | Self::SameSettingsFile { .. } => None,
+        }
+    }
 }
 
 /// Sets each value that `new` has at the scope of the repository in the tree
@@ -125,7 +186,7 @@ fn apply_repository_settings_to_yaml(
             // this makes the mapping there where the file has none.
             f.set(key.name, new_value.as_str());
         }
-        changes.push(AppliedSettingChange {
+        changes.push(AppliedSettingChange::Set {
             key: key.name.to_owned(),
             old_value,
             new_value,
@@ -134,15 +195,107 @@ fn apply_repository_settings_to_yaml(
     changes
 }
 
-/// Sets each value that `new` has at the scope of the repository in the
-/// settings file of the repository with the main checkout `c`. Keeps the other
-/// settings, and the comments that `prepare_settings_change` keeps. Returns the
-/// changes of the file, one per value, in the order of `ALL_SETTINGS`. Fails as
-/// `prepare_settings_change` and the write of the change do.
-pub fn change_settings_files(
+/// Sets each role that `updates` names in the tree `f`, which reads as
+/// `in_file`. Returns the changes in the order of the agents and the roles.
+/// Fails with the roles that lack a model, and then changes nothing.
+fn apply_role_models_to_yaml(
+    f: &YamlFile,
+    in_file: &OwnerSettings,
+    updates: &RoleModelUpdates,
+) -> Result<Vec<AppliedSettingChange>, Vec<(CodingAgent, SubagentRole)>> {
+    // We work out the new model of each role, and then change the tree.
+    //
+    // 1. We join each update with the role in the file and collect the roles
+    //    that lack a model. This comes first, because a change that fails must
+    //    leave the tree as it was.
+    // 2. We change each role and list what became of its keys.
+
+    // 1. join with the file
+    let mut new_models = BTreeMap::new();
+    let mut roles_without_model = Vec::new();
+    for (&role, u) in updates {
+        match (u, in_file.role_models.get(&role)) {
+            (RoleModelUpdate::Replace(new), _) => {
+                new_models.insert(role, new.clone());
+            }
+            (RoleModelUpdate::SetEffort(e), Some(old)) => {
+                let new = RoleModel {
+                    model: old.model.clone(),
+                    effort: Some(*e),
+                };
+                new_models.insert(role, new);
+            }
+            (RoleModelUpdate::SetEffort(_), None) => roles_without_model.push(role),
+        }
+    }
+    if !roles_without_model.is_empty() {
+        return Err(roles_without_model);
+    }
+
+    // 2. change the tree
+    let mut changes = Vec::new();
+    for ((coding_agent, role), new) in new_models {
+        let old = in_file.role_models.get(&(coding_agent, role));
+        apply_role_change(f, coding_agent, role, Some(&new), old);
+
+        let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
+        if let RoleModelUpdate::Replace(_) = updates[&(coding_agent, role)] {
+            changes.push(AppliedSettingChange::Set {
+                key: join_key_path(&section, MODEL_KEY),
+                old_value: old.map(|m| m.model.as_str().to_owned()),
+                new_value: new.model.as_str().to_owned(),
+            });
+        }
+        let key = join_key_path(&section, EFFORT_KEY);
+        let old_effort = old.and_then(|m| m.effort).map(|e| e.word().to_owned());
+        match (new.effort, old_effort) {
+            (Some(e), old_value) => changes.push(AppliedSettingChange::Set {
+                key,
+                old_value,
+                new_value: e.word().to_owned(),
+            }),
+            // No assignment of the call names this effort, so the owner learns
+            // only here that it is gone.
+            (None, Some(old_value)) => {
+                changes.push(AppliedSettingChange::Removed { key, old_value });
+            }
+            (None, None) => {}
+        }
+    }
+    Ok(changes)
+}
+
+/// Works out the change of the owner's settings file at `file` by `updates`.
+/// Fails with `EffortWithoutModel` too.
+fn prepare_owner_change(
+    file: &Path,
+    updates: &RoleModelUpdates,
+) -> Result<(PreparedSettingsChange<OwnerSettings>, SettingsFileChanges), SettingsChangeError> {
+    let mut changes = Vec::new();
+    let prepared = prepare_settings_change(file, parse_owner_settings_yaml, |f, in_file| {
+        changes = apply_role_models_to_yaml(f, in_file, updates)?;
+        Ok(())
+    })
+    .map_err(SettingsChangeError::File)?
+    .map_err(|roles| SettingsChangeError::EffortWithoutModel {
+        file: file.to_path_buf(),
+        roles,
+    })?;
+    let settings_file = file.to_string_lossy().into_owned();
+    Ok((
+        prepared,
+        SettingsFileChanges {
+            settings_file,
+            changes,
+        },
+    ))
+}
+
+/// Works out the change of the repository's settings file by the values `new`.
+fn prepare_repository_change(
     c: &MainCheckoutPath,
     new: &LayeredSettings,
-) -> Result<Vec<SettingsFileChanges>, SettingsFileError> {
+) -> Result<(PreparedSettingsChange<LayeredSettings>, SettingsFileChanges), SettingsChangeError> {
     let file = repository_settings_path(c);
     // The preparation returns only the settings after the change, so the closure
     // keeps the old values here.
@@ -153,12 +306,75 @@ pub fn change_settings_files(
         prepare_settings_change(&file, parse_repository_settings_yaml, |f, in_file| {
             changes = apply_repository_settings_to_yaml(f, in_file, new);
             Ok::<(), Infallible>(())
-        })?;
-    prepared.write()?;
-    Ok(vec![SettingsFileChanges {
-        settings_file: file.to_string_lossy().into_owned(),
-        changes,
-    }])
+        })
+        .map_err(SettingsChangeError::File)?;
+    let settings_file = file.to_string_lossy().into_owned();
+    Ok((
+        prepared,
+        SettingsFileChanges {
+            settings_file,
+            changes,
+        },
+    ))
+}
+
+/// Sets the values of a call in their files: those of the owner in the file at
+/// the given path, and those of a repository in the file of its main checkout.
+/// A file for which the call has no value is not read. Keeps what the call does
+/// not name, and the comments that `prepare_settings_change` keeps. Returns the
+/// changes of the owner's file first.
+/// Every mistake is found before the first write. Where the second write fails,
+/// the first file keeps its new values, and the same call can be sent again
+/// (ADR-19).
+pub fn change_settings_files(
+    owner: Option<(&Path, &RoleModelUpdates)>,
+    repository: Option<(&MainCheckoutPath, &LayeredSettings)>,
+) -> Result<Vec<SettingsFileChanges>, SettingsChangeError> {
+    // We work out both changes before we write one.
+    //
+    // 1. We refuse a call for both files where the two paths lead to one file.
+    //    This comes before the locks, because the wait for the second lock would
+    //    never end.
+    // 2. We prepare the change of each file, the owner's first. Every mistake
+    //    shows here, and both locks are held from here on.
+    // 3. We write the files in the same order.
+
+    // 1. compare the two paths
+    if let (Some((owner_file, _)), Some((c, _))) = (owner, repository) {
+        // A link may lead from one path to the other, so both are resolved first.
+        let resolve = |p: &Path| canonicalize_existing_prefix(p).map_err(SettingsChangeError::File);
+        let resolved_owner_file = resolve(owner_file)?;
+        let resolved_repository_file = resolve(&repository_settings_path(c))?;
+        if paths_eq_ignore_case(&resolved_owner_file, &resolved_repository_file) {
+            return Err(SettingsChangeError::SameSettingsFile {
+                file: owner_file.to_path_buf(),
+            });
+        }
+    }
+
+    // 2. prepare both changes
+    // The lock of the repository's file makes the folder `.katai`, and a mistake
+    // in the owner's file must leave no such folder. Any function that takes both
+    // locks has to take them in this order, or two calls could wait for each
+    // other.
+    let owner_change = owner
+        .map(|(file, updates)| prepare_owner_change(file, updates))
+        .transpose()?;
+    let repository_change = repository
+        .map(|(c, new)| prepare_repository_change(c, new))
+        .transpose()?;
+
+    // 3. write both files
+    let mut file_changes = Vec::new();
+    if let Some((prepared, changes)) = owner_change {
+        prepared.write().map_err(SettingsChangeError::File)?;
+        file_changes.push(changes);
+    }
+    if let Some((prepared, changes)) = repository_change {
+        prepared.write().map_err(SettingsChangeError::File)?;
+        file_changes.push(changes);
+    }
+    Ok(file_changes)
 }
 
 /// Returns the settings of the owner's scope for a session of `coding_agent`:

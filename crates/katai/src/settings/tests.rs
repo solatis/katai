@@ -146,7 +146,8 @@ impl DrawnHost {
 // word fails a test.
 const AGENT_WORDS: [&str; 2] = ["claude-code", "codex"];
 const ROLE_WORDS: [&str; 4] = ["explore", "trace", "judge", "developer"];
-const EFFORT_WORDS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+pub(crate) const EFFORT_WORDS: [&str; 7] =
+    ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /// The names of models that YAML would read as null, a number or a boolean
 /// where they stand without quotes, and one whose brackets need quotes in
@@ -154,15 +155,15 @@ const EFFORT_WORDS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xh
 const MODELS_THAT_NEED_QUOTES: [&str; 5] = ["null", "~", "12", "yes", "opus[1m]"];
 
 /// A coding agent and a role, by their words.
-type RoleWords = (&'static str, &'static str);
+pub(crate) type RoleWords = (&'static str, &'static str);
 
 /// The model of a role by the word that the file has, which is `session` for
 /// the session's model, and the word of its effort.
-type RoleValue = (String, Option<&'static str>);
+pub(crate) type RoleValue = (String, Option<&'static str>);
 
 /// What a drawn file holds for one role.
 #[derive(Debug, Clone)]
-struct DrawnRole {
+pub(crate) struct DrawnRole {
     /// The name of a model, or `session`.
     model: String,
     model_quotes: Quotes,
@@ -173,13 +174,13 @@ struct DrawnRole {
 /// them and beside its hosts, and each comment names what it belongs to, so
 /// that a test can look for it after a change.
 #[derive(Debug, Clone)]
-struct DrawnFile {
+pub(crate) struct DrawnFile {
     /// The number of comment lines at the top of the file.
     top_comments: usize,
     /// The section `server`, or `None` for a file without it.
     server: Option<DrawnServer>,
     /// The file has no section `models` where this is empty.
-    roles: BTreeMap<RoleWords, DrawnRole>,
+    pub(crate) roles: BTreeMap<RoleWords, DrawnRole>,
     /// Whether the lines end in CRLF.
     crlf: bool,
 }
@@ -345,7 +346,7 @@ impl DrawnRole {
         format!("{role}: {{model: {}{effort}}}", self.spelled_model())
     }
 
-    fn value(&self) -> RoleValue {
+    pub(crate) fn value(&self) -> RoleValue {
         (self.model.clone(), self.effort.named())
     }
 
@@ -398,14 +399,14 @@ impl DrawnFile {
         join_lines(lines, if self.crlf { "\r\n" } else { "\n" })
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         self.join(&self.lines().lines)
     }
 
     /// Writes the same values with each section on one line in flow style,
     /// without comments. It names both agents, so that a read also meets an
     /// agent without a role, as `codex: {}`.
-    fn flow_text(&self) -> String {
+    pub(crate) fn flow_text(&self) -> String {
         let server = self.server.as_ref().map_or_default(DrawnServer::flow_line);
         let agents: Vec<String> = AGENT_WORDS
             .into_iter()
@@ -444,19 +445,19 @@ impl DrawnFile {
 /// A role in the types of a drawn file: the name of its model, which is
 /// `None` for the session's model, and the word of its effort. A read that
 /// took `session` for a name would give `Some`.
-type PlainRole = (Option<String>, Option<&'static str>);
-type PlainRoles = BTreeMap<RoleWords, PlainRole>;
+pub(crate) type PlainRole = (Option<String>, Option<&'static str>);
+pub(crate) type PlainRoles = BTreeMap<RoleWords, PlainRole>;
 
 /// Builds the plain role of the file's word `model` and of `effort`.
-fn plain_role(model: &str, effort: Option<&'static str>) -> PlainRole {
+pub(crate) fn plain_role(model: &str, effort: Option<&'static str>) -> PlainRole {
     ((model != "session").then(|| model.to_owned()), effort)
 }
 
 /// The values of settings in the types of a drawn file: an address, a URL's
 /// text, the host names and the roles.
-type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>, PlainRoles);
+pub(crate) type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>, PlainRoles);
 
-fn plain_settings_of(s: &OwnerSettings) -> PlainSettings {
+pub(crate) fn plain_settings_of(s: &OwnerSettings) -> PlainSettings {
     let role_models = s.role_models.iter().map(|((agent, role), m)| {
         let model = match &m.model {
             SubagentModel::Inherit => None,
@@ -529,7 +530,7 @@ pub(crate) fn drawn_key<T: Clone + std::fmt::Debug>(
 
 /// Draws the word of a role's model: a name, `session`, or a name that needs
 /// quotes. A name of the pattern ends in a digit, so it is no word of YAML.
-fn drawn_model() -> impl Strategy<Value = String> {
+pub(crate) fn drawn_model() -> impl Strategy<Value = String> {
     prop_oneof![
         3 => "[a-z][a-z.-]{0,10}[0-9]",
         1 => Just("session".to_owned()),
@@ -537,7 +538,7 @@ fn drawn_model() -> impl Strategy<Value = String> {
     ]
 }
 
-fn drawn_effort() -> impl Strategy<Value = Option<&'static str>> {
+pub(crate) fn drawn_effort() -> impl Strategy<Value = Option<&'static str>> {
     prop::option::of(prop::sample::select(&EFFORT_WORDS[..]))
 }
 
@@ -601,7 +602,7 @@ fn drawn_server() -> impl Strategy<Value = DrawnServer> {
         })
 }
 
-fn drawn_file() -> impl Strategy<Value = DrawnFile> {
+pub(crate) fn drawn_file() -> impl Strategy<Value = DrawnFile> {
     (
         0usize..3,
         // Most files have the section, because the tests of its keys and its
@@ -964,7 +965,7 @@ struct DrawnChange {
 
 /// Returns every pair of an agent and a role, in the order in which a
 /// conflict names them.
-fn every_role() -> impl Iterator<Item = RoleWords> {
+pub(crate) fn every_role() -> impl Iterator<Item = RoleWords> {
     AGENT_WORDS
         .into_iter()
         .flat_map(|agent| ROLE_WORDS.into_iter().map(move |role| (agent, role)))
@@ -1158,7 +1159,7 @@ fn patch_owner_text(
 
 /// Returns the comments of a drawn text in their order, without the `# `. No
 /// drawn value holds a `#`.
-fn comments_of(text: &str) -> Vec<&str> {
+pub(crate) fn comments_of(text: &str) -> Vec<&str> {
     text.lines()
         .filter_map(|l| l.split_once("# ").map(|(_, comment)| comment))
         .collect()

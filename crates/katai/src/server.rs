@@ -48,7 +48,7 @@ use crate::read_model::{
     WorkUnitLifecycleState, WorkUnitSummary, load_logs,
 };
 use crate::repository_state::{BranchName, RepositoryState};
-use crate::setting_sources::{SettingsFileChanges, change_settings_files};
+use crate::setting_sources::{SettingsChangeError, SettingsFileChanges, change_settings_files};
 use crate::settings::{
     OwnerSettings, OwnerSettingsKey, SettingsFileError, host_and_port_of_url, parse_owner_settings,
     read_settings_file,
@@ -57,7 +57,8 @@ use crate::slug::Slug;
 use crate::stage_calls::{StageCall, StageCallError, find_work_unit_by_number};
 use crate::stage_registry::{StageLookupError, find_stage};
 use crate::stage_settings::{
-    LayeredSettings, ScopedSettingAssignment, SettingAssignmentError, parse_setting_assignments,
+    LayeredSettings, ScopedSettingAssignment, SettingAssignmentError, SettingsUpdate,
+    parse_setting_assignments,
 };
 use crate::status_correction::{StatusCorrectionError, correct_status};
 use crate::url_host::{UrlHost, parse_url_host};
@@ -121,9 +122,9 @@ pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
 /// The route of the status below the prefix of its version.
 pub(crate) const STATUS_ROUTE: &str = "/agent/status";
 
-/// The route that sets settings, below the prefix of its version. It is asked by
-/// POST, as every route that changes something. A PUT would stand for a
-/// replacement of all settings.
+/// The route that sets settings of the owner and of a repository, below the
+/// prefix of its version. It is asked by POST, as every route that changes
+/// something. A PUT would stand for a replacement of all settings.
 pub(crate) const SETTINGS_ROUTE: &str = "/agent/settings";
 
 /// The route of a call of a step, below the prefix of its version.
@@ -197,6 +198,8 @@ enum ApiError {
     /// An assignment of the request names no setting of its scope, has a wrong
     /// value, or gives a setting its second value at that scope.
     InvalidSettingAssignment(SettingAssignmentError),
+    /// The request sets a setting of a repository and names no main checkout.
+    NoMainCheckout,
     /// The call of a stage got no step.
     StageCall(StageCallError),
     /// The unit that the request names cannot be read.
@@ -208,9 +211,8 @@ enum ApiError {
     WorkItemActivity(WorkItemActivityError),
     /// A status was not corrected.
     StatusCorrection(StatusCorrectionError),
-    /// The settings of a call were not written, because a settings file could not
-    /// be read or changed.
-    SettingsChange(SettingsFileError),
+    /// The settings of a call were not written.
+    SettingsChange(SettingsChangeError),
     /// The event store did not answer, as where one of its tasks panicked. The
     /// server then stops.
     Stopped,
@@ -242,6 +244,10 @@ impl fmt::Display for ApiError {
             Self::Stage(e) => write!(f, "{e}"),
             Self::FolderNotFound(e) => write!(f, "{e}"),
             Self::InvalidSettingAssignment(e) => write!(f, "{e}"),
+            Self::NoMainCheckout => write!(
+                f,
+                "the request sets a setting of a repository and names no main checkout"
+            ),
             Self::StageCall(e) => write!(f, "{e}"),
             Self::WorkUnit(e) => write!(f, "{e}"),
             Self::Plan(e) => write!(f, "{e}"),
@@ -284,13 +290,16 @@ impl IntoResponse for ApiError {
             | Self::Stage(_)
             | Self::FolderNotFound(_)
             | Self::InvalidSettingAssignment(_)
+            | Self::NoMainCheckout
             | Self::StageCall(StageCallError::Refused { .. })
             | Self::WorkItemActivity(WorkItemActivityError::UnknownWorkItem(_))
             | Self::StatusCorrection(StatusCorrectionError::UnknownWorkItem(_)) => {
                 StatusCode::BAD_REQUEST
             }
-            // The request is right, and the state of the unit refuses it.
-            Self::WorkItemActivity(WorkItemActivityError::NotTheHolder { .. })
+            // The request is right, and the state of the unit or of the settings
+            // file refuses it.
+            Self::SettingsChange(SettingsChangeError::EffortWithoutModel { .. })
+            | Self::WorkItemActivity(WorkItemActivityError::NotTheHolder { .. })
             | Self::StatusCorrection(
                 StatusCorrectionError::NoBrief { .. }
                 | StatusCorrectionError::WorkUnitFinished { .. },
@@ -304,8 +313,11 @@ impl IntoResponse for ApiError {
                 StatusCode::SERVICE_UNAVAILABLE
             }
             // Nothing is wrong with the request. A file on the disk has a mistake,
-            // or cannot be read or written.
-            Self::SettingsChange(_)
+            // cannot be read or written, or is the settings file of the owner and
+            // of the repository at once.
+            Self::SettingsChange(
+                SettingsChangeError::File(_) | SettingsChangeError::SameSettingsFile { .. },
+            )
             | Self::Plan(_)
             | Self::StageCall(StageCallError::UnreadableRun { .. } | StageCallError::Artifact(_)) => {
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -575,22 +587,26 @@ async fn list_work_units(
 /// can write the settings file into any folder that exists.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct SetSettingsRequest {
-    pub(crate) main_checkout: PathBuf,
+    /// The settings file that the command reads. The server may have started
+    /// with another one.
+    pub(crate) owner_settings_file: PathBuf,
+    /// `None` where the call names no setting of a repository.
+    pub(crate) main_checkout: Option<PathBuf>,
     /// Each setting's name and the text of its value, as they were typed.
     pub(crate) assignments: Vec<(String, String)>,
 }
 
 /// The answer to `SetSettingsRequest`: each settings file that the call has a
-/// value for, and what became of each setting in it.
+/// value for, the owner's first, and what became of each setting in it.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct SetSettingsResponse {
     pub(crate) settings_file_changes: Vec<SettingsFileChanges>,
 }
 
-/// Sets the settings of `r` in the file of their repository. Fails with
-/// `InvalidAgentHeader`, `InvalidSettingAssignment` or `FolderNotFound` before it
-/// writes anything. Fails with `SettingsChange` where `change_settings_files`
-/// fails.
+/// Sets the settings of `r`, each in its file. Fails with `InvalidAgentHeader`,
+/// `InvalidSettingAssignment`, `NoMainCheckout` or `FolderNotFound` before it
+/// reads a settings file, and with `SettingsChange` where
+/// `change_settings_files` fails.
 async fn set_settings(
     h: HeaderMap,
     Json(r): Json<SetSettingsRequest>,
@@ -599,17 +615,27 @@ async fn set_settings(
     // refuses it. The session itself is not used, because no event records who
     // changed a setting (ADR-19).
     parse_calling_session(&h)?;
-    let new =
-        parse_setting_assignments(&r.assignments).map_err(ApiError::InvalidSettingAssignment)?;
-    // The change waits for the lock of the settings file. That wait and the
-    // work on the file must not hold a worker of the runtime (ADR-17).
+    let SettingsUpdate {
+        repository_settings,
+        role_model_updates,
+    } = parse_setting_assignments(&r.assignments).map_err(ApiError::InvalidSettingAssignment)?;
+    // The change waits for the lock of each settings file. That wait and the
+    // work on the files must not hold a worker of the runtime (ADR-17).
     run_blocking(move || {
-        // The write makes each folder that is missing, so a checkout that is
-        // gone is refused first.
-        let resolved = resolve_folder(&r.main_checkout).map_err(ApiError::FolderNotFound)?;
-        let main_checkout = MainCheckoutPath::from_resolved(resolved);
+        let main_checkout = if repository_settings.is_empty() {
+            None
+        } else {
+            let given = r.main_checkout.ok_or(ApiError::NoMainCheckout)?;
+            // The write makes each folder that is missing, so a checkout that is
+            // gone is refused first.
+            let resolved = resolve_folder(&given).map_err(ApiError::FolderNotFound)?;
+            Some(MainCheckoutPath::from_resolved(resolved))
+        };
+        let owner = (!role_model_updates.is_empty())
+            .then_some((r.owner_settings_file.as_path(), &role_model_updates));
+        let repository = main_checkout.as_ref().map(|c| (c, &repository_settings));
         let settings_file_changes =
-            change_settings_files(&main_checkout, &new).map_err(ApiError::SettingsChange)?;
+            change_settings_files(owner, repository).map_err(ApiError::SettingsChange)?;
         Ok(Json(SetSettingsResponse {
             settings_file_changes,
         }))

@@ -88,6 +88,12 @@ file on code, and `tests.md` is their file on tests.
   - The name of the tool with which the session waits for a subagent, in a call
     of a step, is not checked, because only katai's own command sends it, from
     a constant of the adapter (owner, 2026-12-29).
+- **The route that sets settings takes the path of the owner's settings file as
+  text**, and does not check that it is absolute. This departs from rule 8 of
+  `code.md`, a value is checked where it enters the program, because only
+  katai's own command sends the path, and it makes the path absolute first. A
+  client that is not katai and sends a relative path gets a file below the
+  working folder of the server.
 - **Six routes take the main checkout as text**: the route of `katai status`,
   the one that lists units, the one that returns the branches of a unit, the one
   that takes a report on a work item, the one that says whether the calling
