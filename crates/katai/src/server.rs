@@ -778,13 +778,14 @@ async fn build_command_origin(
         at,
         agent: session,
         working_folder: Some(working_folder),
-        // Only an event that answers something has a cause.
+        // The cause is what an event answers, and a command in a terminal or a
+        // session answers nothing.
         cause: None,
     })
 }
 
 /// A correction of a status, as a command asks for it. It refuses a field that it
-/// does not know, as each other request with a body does.
+/// does not know, as `WorkItemActivityRequest` does.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StatusCorrectionRequest {
