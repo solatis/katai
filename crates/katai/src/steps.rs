@@ -1010,8 +1010,8 @@ pub fn parse_call_options<S: StageDefinition>(
     let mut state = RunState::default();
 
     // 1. parse each option
-    let keys: Vec<_> = params.iter().map(|p| p.key).collect();
-    for found in find_keys_by_name(&keys, options) {
+    let find_key = |name: &str| params.iter().map(|p| p.key).find(|k| k.name == name);
+    for found in find_keys_by_name(find_key, options) {
         let (key, text) = found.map_err(|e| match e {
             KeyLookupError::UnknownKey { name, value } => CallError::UnknownOption {
                 target: target_name(t),

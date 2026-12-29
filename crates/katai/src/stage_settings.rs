@@ -667,8 +667,8 @@ fn parse_assignments_at(
     // Each scope may give only some of the settings, and any other name is refused
     // as an unknown one. A repository, for example, may not give a model, which
     // only the owner sets.
-    let keys: Vec<_> = allowed_setting_keys(s).collect();
-    for found in find_keys_by_name(&keys, assignments) {
+    let find_key = |name: &str| allowed_setting_keys(s).find(|k| k.name == name);
+    for found in find_keys_by_name(find_key, assignments) {
         let (key, text) = found.map_err(|error| SettingAssignmentError::Key { scope: s, error })?;
         settings
             .parse_and_insert(s, key, text)

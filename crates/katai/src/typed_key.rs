@@ -166,29 +166,33 @@ pub enum KeyLookupError {
 }
 
 /// Looks up the key of each name in `named_values`, which are pairs of a name
-/// and the text of a value. Gives each key of `keys` that it finds with its
-/// text, in the order of the pairs. An item is an error where no key has the
-/// name, or where an earlier pair has the same name.
+/// and the text of a value. `find_key` returns the key of a name, or `None` for
+/// a name that no key has. Gives each key with its text, in the order of the
+/// pairs. An item is an error where no key has the name, or where an earlier
+/// pair has the same name.
 /// It parses no value. The caller stops at the first error that it meets, so a
 /// wrong value before a wrong name is reported first.
-pub fn find_keys_by_name<'a, A>(
-    keys: &'a [&'a UntypedKey<A>],
-    named_values: &'a [(String, String)],
-) -> impl Iterator<Item = Result<(&'a UntypedKey<A>, &'a str), KeyLookupError>> {
-    named_values.iter().enumerate().map(|(i, (name, value))| {
-        let Some(key) = keys.iter().find(|k| k.name == name) else {
-            return Err(KeyLookupError::UnknownKey {
-                name: name.clone(),
-                value: value.clone(),
-            });
-        };
-        // A second value would replace the first without a word.
-        if named_values[..i].iter().any(|(earlier, _)| earlier == name) {
-            return Err(KeyLookupError::DuplicateKey {
-                name: name.clone(),
-                value: value.clone(),
-            });
-        }
-        Ok((*key, value.as_str()))
-    })
+pub fn find_keys_by_name<K>(
+    find_key: impl Fn(&str) -> Option<K>,
+    named_values: &[(String, String)],
+) -> impl Iterator<Item = Result<(K, &str), KeyLookupError>> {
+    named_values
+        .iter()
+        .enumerate()
+        .map(move |(i, (name, value))| {
+            let Some(key) = find_key(name) else {
+                return Err(KeyLookupError::UnknownKey {
+                    name: name.clone(),
+                    value: value.clone(),
+                });
+            };
+            // A second value would replace the first without a word.
+            if named_values[..i].iter().any(|(earlier, _)| earlier == name) {
+                return Err(KeyLookupError::DuplicateKey {
+                    name: name.clone(),
+                    value: value.clone(),
+                });
+            }
+            Ok((key, value.as_str()))
+        })
 }
