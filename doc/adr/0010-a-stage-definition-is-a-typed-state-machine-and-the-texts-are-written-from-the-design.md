@@ -77,7 +77,8 @@ names in record
 - A stage's own refusal says that the stage cannot run for the unit. Below
   it, the program names the stage that the unit waits for, if there is one, and
   tells the session to tell the owner and not to start that stage itself. The
-  refusals of a finished unit, of the unit of `setup` typed alone and of a
+  introduction to a run forbids that too, but a refused `start` prints no
+  introduction. The refusals of a finished unit, of the unit of `setup` typed alone and of a
   `handover` without a next stage end with "Tell the owner" too. Without such a
   sentence the session knows why the call failed and not what to do next. A
   wrong call gets one of two kinds of text from `stages/shared/errors/`. A
@@ -220,10 +221,9 @@ names in record
   Any other call gets an error of the call, as the bullet on the texts of a
   wrong call says.
   Where the stage cannot run for the unit, `start` answers with a refusal of
-  the stage, whose text gives the reason. Where the unit waits for a stage, the
-  text also names that stage and says what the session does next. A `start` for
-  a unit that waits for another stage is refused. The `start` of the
-  retrospective is no exception (owner, 2026-12-20). A refusal is no step.
+  the stage, whose text gives the reason. A `start` for a unit that waits for
+  another stage is refused. The `start` of the retrospective is no exception
+  (owner, 2026-12-20). A refusal is no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
   run up and begins no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run
