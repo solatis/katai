@@ -1089,9 +1089,9 @@ fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static st
     })
 }
 
-/// Returns a correction of each status that can be corrected, each with the name
-/// of its kind and the object under `data`, both written out by hand. One of them
-/// finishes the unit, one reopens it, and one does neither.
+/// Returns three corrections: of the brief, of the lessons and of a work item. Each
+/// has the name of its kind and the object under `data` beside it, both written out
+/// by hand. One of them finishes the unit, one reopens it, and one does neither.
 fn lines_of_a_correction() -> [(Event, &'static str, &'static str); 3] {
     let approved = StatusCorrection::WorkItem {
         work_item: Slug::try_from("retry-backoff".to_owned()).unwrap(),
