@@ -28,8 +28,8 @@ to katai, and it prints the step.
    check, katai has read the other two values and takes only the checks from you. Write
    all three into the command all the same.
 
-3. If you cannot find a value, ask the owner. Never guess one, because katai lets a
-   merge go on by it.
+3. If you cannot find a value, ask the owner. Never guess one, because katai decides by
+   these values whether a merge can go on.
 4. Run the command under "Next", which prints the step. Replace each `<...>` with your
    values, and quote a value for the shell if it needs it. If a branch has no such pull
    request, write `{{ no_pull_request }}` after the `=` in place of the three values.
