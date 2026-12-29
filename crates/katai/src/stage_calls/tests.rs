@@ -56,8 +56,8 @@ pub(crate) fn owned_options(options: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// Returns settings that give the base branch and the model of the role `judge`
-/// where the parameters say so, and no order of the milestones. These two are
-/// the settings of the test stage that are settled at `setup`.
+/// where the parameters say so, and no order of the milestones. The base branch
+/// and the model are the settings of the test stage that are settled at `setup`.
 fn settings_with(base_branch: bool, judge_model: bool) -> LayeredSettings {
     let mut settings = LayeredSettings::default();
     for (is_given, scope, key, text) in [
