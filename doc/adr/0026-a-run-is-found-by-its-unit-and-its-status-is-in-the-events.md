@@ -313,6 +313,12 @@ builds where everything stands from them
   by the session: a crash between the two events would leave a state that only
   the same command repairs, and the program could not tell that repeat from a
   command that corrects nothing.
+- **A repeat that names again what the first call changed**, from a list that
+  the event of the step keeps. Rejected by the session that planned the report of
+  the changes: the log would hold each change twice.
+- **A failed call that names what it had changed by then.** Rejected by the same
+  session: the answer with an error would need a second form, for a case that
+  only a failed write or a defect brings about.
 - **A command that takes a status away**, such as a word `none`. Rejected by
   the session: no case is known that needs it, and a unit whose brief lost its
   status would be archived when its session starts another run.
