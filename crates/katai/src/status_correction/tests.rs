@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
+use tokio::task::JoinSet;
 
 fn slug_of(text: &str) -> Slug {
     Slug::try_from(text.to_owned()).unwrap()
@@ -463,6 +464,66 @@ fn check_cut_correction(s: &UnitState, status: WorkItemStatus, expected_kinds: &
         assert_eq!(correct(&store), whole, "{kept} lines kept");
         rt.block_on(join_all_tasks(store.close()));
     }
+}
+
+#[test]
+fn of_corrections_at_one_moment_one_changes_the_unit_on_disk() {
+    // This test is an example, because its case is calls that overlap, and no
+    // drawn value changes it.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (store, _panic_notices) = started(&rt, data);
+    let almost_done = UnitState {
+        work_items: BTreeMap::from([(slug_of("a"), Some(WorkItemStatus::Reviewed))]),
+        ..UnitState::with_work_done()
+    };
+    rt.block_on(make_unit(&store, &almost_done));
+    let before = files_below(data);
+    let correct = |status| {
+        let store = Arc::clone(&store);
+        async move {
+            let correction = StatusCorrection::WorkItem {
+                work_item: slug_of("a"),
+                status,
+            };
+            let (c, o) = (checkout_path_of("/src/feed"), origin_at_a_fixed_time());
+            correct_status(&store, c, 1, correction, true, o)
+                .await
+                .unwrap()
+        }
+    };
+
+    // Eight tasks make the correction that finishes the unit. The one served first
+    // changes the status, the run and the unit, and the others find it done.
+    let answers = rt.block_on(async {
+        let mut set = JoinSet::new();
+        for _ in 0..8 {
+            set.spawn(correct(WorkItemStatus::Merged));
+        }
+        set.join_all().await
+    });
+    let counts = answers.iter().map(|a| a.changes.len());
+    assert_eq!(counts.clone().max(), Some(3));
+    assert_eq!(counts.sum::<usize>(), 3);
+
+    // One more correction is polled once, so that it asks for its turn, and
+    // dropped. The same correction after it finds the status changed.
+    let repeated = rt.block_on(async {
+        tokio::select! {
+            biased;
+            _ = correct(WorkItemStatus::Approved) => {}
+            () = std::future::ready(()) => {}
+        }
+        correct(WorkItemStatus::Approved).await
+    });
+    assert_eq!(repeated.changes, []);
+    let log_path = work_unit_log_path(data, &key_of("feed", 1));
+    assert_eq!(
+        kinds_of(&lines_added(&log_path, &before)),
+        ["status_corrected", "run_ended", "status_corrected"]
+    );
+    rt.block_on(join_all_tasks(store.close()));
 }
 
 #[test]

@@ -669,6 +669,22 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
     assert!(no_stage.stdout.is_empty(), "{no_stage:?}");
 }
 
+/// Returns the folder and the session of each correction in the log of a unit at
+/// `log`, in their order.
+fn read_correction_origins(log: &Path) -> Vec<(PathBuf, Option<String>)> {
+    fs::read_to_string(log)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|e| e["kind"] == "status_corrected")
+        .map(|e| {
+            let folder = e["meta"]["working_folder"].as_str().unwrap();
+            let session = e["meta"]["agent"]["session"].as_str().map(str::to_owned);
+            (PathBuf::from(folder), session)
+        })
+        .collect()
+}
+
 #[test]
 fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_session() {
     // One unit, whose work lacks two statuses, goes through a correction in a
@@ -683,7 +699,6 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     let earned = serde_json::json!({
         "work_items": [{"slug": "upload-retries", "ticket": "#391", "status": "reviewed"}],
         "brief_status": "planned",
-        "lessons_status": "waiting",
     });
     let log = write_seed_run_at_breakdown(home.path(), &main, &earned);
     let (_server, _) = start_server(home.path());
@@ -727,13 +742,16 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     );
 
     // A session that does not hold the unit corrects the last status that the work
-    // lacks, so the unit is finished and its run ends.
+    // lacks, from a folder inside the checkout. So the unit is finished and its run
+    // ends.
     let set_work_unit = ["work-unit", "set-status", "--work-unit", "1"];
     let recorded = [&set_work_unit[..], &["--lessons", "recorded"]].concat();
+    let inside = main.join("inside");
+    fs::create_dir(&inside).unwrap();
     assert_eq!(
-        printed_lines(&run(&main, &[(CLAUDE_CODE_SESSION, "s2")], &recorded)),
+        printed_lines(&run(&inside, &[(CLAUDE_CODE_SESSION, "s2")], &recorded)),
         [
-            "unit 1 of main-000000: lessons are recorded (was waiting)",
+            "unit 1 of main-000000: lessons are recorded (had no status)",
             "unit 1 of main-000000: the run of seed ended",
             "unit 1 of main-000000: finished (was in flight)",
         ]
@@ -745,11 +763,26 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     );
 
     // The finished unit refuses a correction, and the line names the option with
-    // which the same command reopens the unit.
+    // which the same command reopens the unit. Each of the two commands takes it.
     let refused = set_work_item(&["upload-retries", "approved"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
     let reason = String::from_utf8_lossy(&refused.stderr);
     assert!(reason.contains("--reopen"), "{reason}");
+    let set_brief = |rest: &[&str]| in_terminal(&[&set_work_unit, &["--brief"][..], rest].concat());
+    assert_eq!(
+        printed_lines(&set_brief(&["seeded", "--reopen"])),
+        [
+            "unit 1 of main-000000: brief is seeded (was planned)",
+            "unit 1 of main-000000: in flight (was finished)",
+        ]
+    );
+    assert_eq!(
+        printed_lines(&set_brief(&["planned"])),
+        [
+            "unit 1 of main-000000: brief is planned (was seeded)",
+            "unit 1 of main-000000: finished (was in flight)",
+        ]
+    );
     assert_eq!(
         printed_lines(&set_work_item(&["upload-retries", "approved", "--reopen"])),
         [
@@ -758,26 +791,29 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
         ]
     );
 
-    // The event of each correction names the session that ran the command, and none
-    // for a command in a terminal.
-    let log = fs::read_to_string(log).unwrap();
-    let sessions: Vec<serde_json::Value> = log
-        .lines()
-        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
-        .filter(|e| e["kind"] == "status_corrected")
-        .map(|e| e["meta"]["agent"]["session"].clone())
-        .collect();
-    let none = serde_json::Value::Null;
-    assert_eq!(sessions, [none.clone(), "s2".into(), none]);
+    // The event of each correction names the folder that the command ran in and the
+    // session that ran it, which is none for a command in a terminal.
+    let mut expected = vec![(main.clone(), None); 5];
+    expected[1] = (inside, Some("s2".to_owned()));
+    assert_eq!(read_correction_origins(&log), expected);
+}
 
-    // The parser refuses a command that names no status, two of them or an unknown
-    // one. For an unknown one it lists the words.
+#[test]
+fn the_parser_refuses_a_correction_that_does_not_name_one_known_status() {
+    let home = a_home();
+    let set_status = |thing: &str, rest: &[&str]| {
+        let args = [thing, "set-status", "--work-unit", "1"];
+        katai_command(home.path(), &[&args, rest].concat())
+            .output()
+            .unwrap()
+    };
     let both = ["--brief", "planned", "--lessons", "recorded"];
     for rest in [&[][..], &both, &["--brief", "done"]] {
-        let refused = in_terminal(&[&set_work_unit, rest].concat());
+        let refused = set_status("work-unit", rest);
         assert!(failed_in_the_parser(&refused), "{rest:?}: {refused:?}");
     }
-    let unknown = set_work_item(&["upload-retries", "done"]);
+    // For an unknown status it lists the words.
+    let unknown = set_status("work-item", &["upload-retries", "done"]);
     assert!(failed_in_the_parser(&unknown), "{unknown:?}");
     let reason = String::from_utf8_lossy(&unknown.stderr);
     assert!(
