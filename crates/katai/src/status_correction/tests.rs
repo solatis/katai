@@ -276,14 +276,16 @@ fn expected_outcome(before: &UnitState, changes: bool, done: bool, reopens: bool
     }
 }
 
-/// Returns the state `before` with the status that `c` gives, and the change of
-/// that status, or `None` in its place where the status holds already. Returns
-/// `None` where the unit has no work item that `c` names.
+/// Returns the state in which the correction `c` leaves a unit in the state
+/// `before`, and the change that it makes. The change is `None` where the unit has
+/// the status already. The whole result is `None` where the unit has no work item
+/// that `c` names.
 fn with_status(
     before: &UnitState,
     c: &StatusCorrection,
 ) -> Option<(UnitState, Option<WorkUnitChange>)> {
     let mut after = before.clone();
+    // Each `replace` puts the new status into `after` and returns the old one.
     let change = match c {
         StatusCorrection::Brief(new_value) => WorkUnitChange::BriefStatus {
             old_value: after.brief.replace(*new_value),
