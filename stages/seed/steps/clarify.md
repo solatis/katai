@@ -32,7 +32,7 @@ plans come after this step and build on these choices.
    there was no choice at all, write no message.
 5. Keep each answer in your context, with its date and with who gave it: the owner or
    you. A later step writes them into the brief, so do not write them into a file now.
-   No command of katai takes them either.
+   No command of katai takes them either, so do not look for one.
    - If the owner leaves a choice to you, keep your recommendation, marked as your
      proposal.
    - If the owner says how a later step or stage is to run, such as which review to
