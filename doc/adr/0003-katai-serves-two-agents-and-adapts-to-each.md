@@ -32,8 +32,9 @@ katai serves Claude Code and Codex (owner, 2026-12-08).
 The program has one adapter per agent. An adapter is the code that knows
 one agent: how a session of it is told apart, how a reply reaches it, what
 the installer writes for it, which capabilities a session of it has, and how
-a session of it waits for its subagents. The rest of the program asks an
-adapter and names no agent.
+a session of it waits for its subagents. The delivery of a reply and the
+installer are not built yet, so the adapters have no code for these two. The
+rest of the program asks an adapter and names no agent.
 
 A capability is a thing that a session can do and that a step may use. A
 step's base text says what every session can follow. A template for a
@@ -49,8 +50,8 @@ without the capability there, and no text is chosen by an agent's name
 | background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                                      | no: the session reads the running command again until it ends  |
 | subagent model     | the session passes a model and an effort when it starts a subagent  | yes                                                                                                                      | yes, unless the owner turned the feature off: run with 0.178.0 |
 
-The program knows the first capability per session, from the module's
-calls. It knows the other three per install: that a plugin is installed
+Once the module is built, the program will know the first capability per
+session, from the module's calls. It knows the other three per install: that a plugin is installed
 or a feature is turned on does not say that this session has the tool. So
 a template for such a capability says in a sentence what the session does
 where it finds no such tool
@@ -100,8 +101,9 @@ component says:
   subagents.
 - A session that waits with a tool reads that the answer of a subagent is its
   end, whatever the answer says. Without that sentence, a session called
-  `wait_agent` again after an answer that lacked what it had asked for, and
-  the call blocks for up to an hour when no subagent runs.
+  `wait_agent` again after an answer that lacked what it had asked for. When no
+  subagent runs, that call blocks until its time limit, and the sessions that
+  were run set the limit to the longest one, an hour.
 
 katai says nothing of how many subagents run at once: "Keep only the waking"
 (owner, 2026-12-29). Codex tells its model the number, and both agents refuse a
@@ -169,9 +171,10 @@ with UNKNOWN:
 - In the permission mode `auto`, a subagent knew the word that the owner had
   typed. Its first message held what the owner had typed to the session, under
   the heading "What the user said to the coordinator session that started this
-  agent". It did not know a word that the session had made up. In the sessions of
-  this version on the same machine, only some had this heading, and none of those
-  in the modes `default` and `bypassPermissions`.
+  agent". It did not know a word that the session had made up. A search of the
+  transcripts of earlier sessions on the same machine found this heading in
+  sessions whose transcript names the mode `auto`, or names no mode, and in none
+  that names `default` or `bypassPermissions`.
 - Claude Code passed the effort in one of the two starts whose text named one.
   In the other, the session said that its tool has no setting for it.
 - A session of Codex on `gpt-6-luna` started a subagent on `gpt-6-sol` at the
