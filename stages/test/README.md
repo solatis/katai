@@ -21,8 +21,9 @@ is refused. The rules below hold for the texts of every stage.
   The `-` removes the line end before `endfor`, which would leave an empty
   line after each entry.
 - Write a condition with "if" and a time with "when". Keep "where" for a
-  place. A session takes "Where it has" for a place first and has to read the
-  sentence twice. The documents in `doc/` do not follow this rule.
+  place. In "Where the unit has a plan, read it", a session can take "where"
+  for the place of the plan, and has to read the sentence twice. The documents
+  in `doc/` do not follow this rule.
 - Number steps that have an order, and use a list for rules that have none. In
   a paragraph of several rules, a session misses the later ones more easily.
 - Put a text that the session passes on, and an example, between two tags on
@@ -34,7 +35,7 @@ is refused. The rules below hold for the texts of every stage.
 - Add an example where a rule is hard to state, such as what a good question
   is. Show the wrong form beside the right one. Every session reads the
   example, so add none that only repeats the rule.
-- End a refusal with what the session does next, such as "Tell the owner".
-  Otherwise the session knows why the call failed and not how to go on. A
-  stage's own refusal gives only the reason, and `stages/shared/README.md`
-  says what stands below it.
+- End a refusal that every stage shares with what the session does next, such
+  as "Tell the owner". Otherwise the session knows why the call failed and not
+  how to go on. In a stage's own refusal, give only the reason. The program
+  prints the rest below it, as `stages/shared/README.md` says.
