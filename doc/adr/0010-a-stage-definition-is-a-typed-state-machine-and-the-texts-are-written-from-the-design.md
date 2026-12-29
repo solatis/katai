@@ -548,8 +548,8 @@ names in record
 - The merge has to tell a small repair from a complicated one, and its
   session decides which one it is.
 - Where the base is red, CI has an outage or a rebase conflicts, no log of a check
-  says what to do, such as which side of a conflict is right. The merge decides it where it is confident, and asks the owner otherwise. The same
-  holds for another reviewer's request for changes, but only the owner refuses one
+  says what to do, such as which side of a conflict is right. The merge decides it
+  where it is confident, and asks the owner otherwise. The same holds for another reviewer's request for changes, but only the owner refuses one
   ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)). The
   first katai's merge did not ask about a failed check
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).

@@ -47,9 +47,9 @@ should always report to the user the answers it gave, though." (owner,
 - **An answer in a file of the unit says who gave it.** An answer of the agent is
   marked as the agent's decision and not as the owner's, because a later step may
   overrule the agent's choice and not the owner's. Where the owner has not
-  been told of the answer yet, the file says that too. Whoever writes the next message to the owner
-  reports it then, also in another session. A setting has no such mark, because
-  its file has no place for who gave the value.
+  been told of the answer yet, the file says that too. Whoever writes the next
+  message to the owner reports it then, also in another session. A setting has no
+  such mark, because its file has no place for who gave the value.
 - **Five answers are the owner's alone**, however confident the agent is. In
   each of them the owner has decided already or has decided to be asked, or a report
   would come too late:
