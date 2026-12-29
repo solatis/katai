@@ -24,8 +24,9 @@ report has to make sense on its own.
   say who writes it.
 - If the text of the step says which parts a message has, write exactly these parts,
   with nothing before or after them. What the owner asked and what you have to report
-  then go into a message of their own, before that one. Do not repeat them in
-  it, even if it is the last message of your turn.
+  then go into a message of their own, right before that one. Run no command between
+  the two, so that the owner sees both whole, and do not repeat the first one in the
+  second.
 
 <example type="incorrect">
 `resolve_limit` now falls back per #212, all 14 checks pass after two fixes.
