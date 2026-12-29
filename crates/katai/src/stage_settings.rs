@@ -611,11 +611,12 @@ impl LayeredSettings {
 /// What a call sets of one role.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RoleModelUpdate {
-    /// The call names a model. An effort that it does not name goes from the
-    /// file, also where the file has the same model, because a model and its
+    /// The call names a model. Where it names no effort, the effort in the file is
+    /// removed, also where the file has the same model, because a model and its
     /// effort are one choice.
     Replace(RoleModel),
-    /// The call names only an effort, which joins the model of the file.
+    /// The call names only an effort, which joins the model of the file. The call
+    /// is refused where the file has none.
     SetEffort(Effort),
 }
 
@@ -671,7 +672,7 @@ impl fmt::Display for SettingAssignmentError {
             } => write!(
                 f,
                 // An unknown name is refused first, so this one is the name of
-                // a setting and needs no escape.
+                // a setting or the path of a role's key, and needs no escape.
                 "the setting `{name}` is given twice, the second time as `{}`",
                 escape_control_characters(value)
             ),
@@ -808,8 +809,8 @@ fn parse_role_model_assignments(
 
 /// Parses `assignments`, each a key of `katai settings set` and the text of its
 /// value. Fails where one is wrong, so a caller never gets a part of them. The
-/// error is that of the first wrong one among the settings of a repository, and
-/// else of the first among the models.
+/// error is that of the first wrong one among the settings of a repository, which
+/// are parsed first, and else of the first among the models.
 pub fn parse_setting_assignments(
     assignments: &[(String, String)],
 ) -> Result<SettingsUpdate, SettingAssignmentError> {
