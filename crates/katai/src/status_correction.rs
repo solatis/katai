@@ -104,8 +104,9 @@ fn derive_status_corrected(
     // event is written.
     let mut corrected = before.clone();
     apply_correction(&mut corrected, &s, at);
-    // A status that holds already is no error, also in a finished unit, because the
-    // call can be a repeat. It changes nothing, also where the unit is in flight and
+    // A status that holds already leaves the copy as it was, with the time of the
+    // earlier event. It is no error, also in a finished unit, because the call can
+    // be a repeat. It changes nothing, also where the unit is in flight and
     // its work is done. Such a unit stands between the last two steps of the merge,
     // and a finish here would end the run of the merge before its last step
     // (ADR-26).
