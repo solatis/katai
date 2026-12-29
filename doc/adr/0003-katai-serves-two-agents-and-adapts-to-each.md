@@ -195,14 +195,14 @@ The step `clarify` of the seed was run on 2026-12-29 with the same two versions,
 sonnet in Claude Code and on `gpt-6-luna` in Codex. Each session worked in a
 repository of a small tool, on a unit whose seed was at `breakdown`. The first
 prompt held the shared introduction to a run, because no built step prints it yet.
-The code settled where the new command reads its data, the code and the `README.md`
-together supported one file format, and nothing said which data another command
-deletes:
+The unit adds two commands. The code showed where the first one has to read its
+data, the code and the `README.md` together supported one format for the file that it
+writes, and nothing said which data the second one deletes:
 
 - In both agents the session chose the file format itself, although a format is
-  expensive to undo, and reported it with its reason. It asked about the deletion
-  and went on after the answer. This was 1 of 1 session in Claude Code and 3 of 3
-  in Codex, of which one was given an answer.
+  expensive to undo, and reported it with its reason. It asked about the deletion.
+  This was 1 of 1 session in Claude Code and 3 of 3 in Codex. One session of each
+  agent was given an answer, and went on with it.
 - A second call of the step printed the same text. After a restart of the server
   the unit was still at `clarify`. A new session of each agent found the unit with
   `katai work-unit list` and called the step again.
