@@ -11,9 +11,9 @@ session that held it:
 - the step that it was at: `{{ step }}`
 - the folder in which it ran that step: `{{ working_folder }}`
 
-Subagents of that session may still be working on this unit. katai refuses the next
-command with which one of them reports what happened to a work item, such as a push,
-but it cannot see what they do before that.
+Subagents of that session may still be working on this unit. Your session holds the
+unit now, so katai refuses the next command with which one of them reports what
+happened to a work item, such as a push. It cannot see what they do before that.
 
 So before you change a branch of this unit, check whether it has commits or changes
 that do not follow from the files of the unit, such as the plan of the work item. If it
