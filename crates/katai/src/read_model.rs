@@ -413,8 +413,10 @@ pub trait Folds: Log + Clone + Send + Sync + 'static {
 #[derive(Debug)]
 pub enum RootQuery {
     /// The repository whose main checkout is at this path, in any case of
-    /// its letters.
+    /// its letters. The answer has one entry at most.
     RepositoryByMainCheckout(MainCheckoutPath),
+    /// Every repository that katai recorded.
+    AllRepositories,
 }
 
 /// What a request asks of a unit's log.
@@ -429,7 +431,7 @@ impl Folds for RootLog {
     /// lines. No answer depends on that order.
     type ReadModel = Vec<Repository>;
     type Query = RootQuery;
-    type Answer = Option<Repository>;
+    type Answer = Vec<Repository>;
 
     fn apply(mut s: Vec<Repository>, e: &RecordedEvent) -> Vec<Repository> {
         match &e.event {
@@ -461,9 +463,13 @@ impl Folds for RootLog {
         s
     }
 
-    fn answer(s: &Vec<Repository>, q: &RootQuery) -> Option<Repository> {
+    fn answer(s: &Vec<Repository>, q: &RootQuery) -> Vec<Repository> {
         match q {
-            RootQuery::RepositoryByMainCheckout(c) => repository_by_main_checkout(s, c).cloned(),
+            RootQuery::RepositoryByMainCheckout(c) => repository_by_main_checkout(s, c)
+                .cloned()
+                .into_iter()
+                .collect(),
+            RootQuery::AllRepositories => s.clone(),
         }
     }
 }

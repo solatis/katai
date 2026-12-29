@@ -67,14 +67,14 @@ file on code, and `tests.md` is their file on tests.
   route picks an adapter by that name yet. A route that delivers something
   to the session will need the adapter, and the first such route has to
   refuse a name that no adapter has (owner, 2026-12-24).
-- **Four routes take the main checkout as text**: the route of `katai status`,
-  the one that returns the branches of a unit, the one that takes a report on a
-  work item, and the one that says whether the calling session holds a unit.
-  They take it without a check that it is a resolved
+- **Five routes take the main checkout as text**: the route of `katai status`,
+  the one that lists units, the one that returns the branches of a unit, the one
+  that takes a report on a work item, and the one that says whether the calling
+  session holds a unit. They take it without a check that it is a resolved
   path. This departs from rule 8 of `code.md`, a value is checked where it
   enters the program, because a path that names no recorded repository ends
-  before anything is written. The status gives counts of zero for it, and the
-  other three say that the server has no such unit
+  before anything is written. The status gives counts of zero for it, the list
+  has no unit for it, and the other three say that the server has no such unit
   (owner, 2026-12-28 for these three). A route that writes to a checkout
   resolves its path first, as `set_repository_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a

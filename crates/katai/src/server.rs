@@ -128,6 +128,9 @@ pub(crate) const REPOSITORY_SETTINGS_ROUTE: &str = "/agent/repository/settings";
 /// The route of a call of a step, below the prefix of its version.
 pub(crate) const STEP_ROUTE: &str = "/agent/step";
 
+/// The route that lists units, below the prefix of its version.
+pub(crate) const WORK_UNIT_LIST_ROUTE: &str = "/agent/work-unit/list";
+
 /// The route that gives the branches of a unit, below the prefix of its version.
 pub(crate) const WORK_UNIT_BRANCHES_ROUTE: &str = "/agent/work-unit/branches";
 
@@ -347,6 +350,27 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
     )))
 }
 
+/// Returns the units of the repository whose main checkout is `c`, as
+/// `EventStore::list_work_units` lists them, and none for a repository that
+/// katai has not recorded. It does not record the repository. Fails with
+/// `Stopped`.
+async fn list_work_units_of_checkout(
+    store: &EventStore,
+    c: &MainCheckoutPath,
+) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, ApiError> {
+    let found = store
+        .find_repository(c)
+        .await
+        .map_err(|Stopped| ApiError::Stopped)?;
+    match found {
+        Some(r) => store
+            .list_work_units(&r.folder_name)
+            .await
+            .map_err(|Stopped| ApiError::Stopped),
+        None => Ok(BTreeMap::new()),
+    }
+}
+
 /// The query of the request of `katai status`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusQuery {
@@ -433,23 +457,81 @@ async fn status(
             repository: None,
         }));
     };
-    let found = store
-        .find_repository(&main_checkout)
-        .await
-        .map_err(|Stopped| ApiError::Stopped)?;
-    let listed = match found {
-        Some(r) => store
-            .list_work_units(&r.folder_name)
-            .await
-            .map_err(|Stopped| ApiError::Stopped)?,
-        // katai has not seen this repository, so it has no unit. The status
-        // does not record it.
-        None => BTreeMap::new(),
-    };
+    let listed = list_work_units_of_checkout(&store, &main_checkout).await?;
     Ok(Json(StatusResponse {
         agent,
         repository: Some(repository_status_of(listed)),
     }))
+}
+
+/// The query of the request of `katai work-unit list`.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct WorkUnitListQuery {
+    /// The main checkout of the repository, or `None` for every repository.
+    /// The command refuses to run outside a repository unless it is asked for
+    /// all of them, so `None` never stands for a checkout that was not found.
+    /// The server takes the path as it arrives, as `StatusQuery` says.
+    pub(crate) main_checkout: Option<MainCheckoutPath>,
+    /// Whether the finished and the archived units are in the answer.
+    pub(crate) includes_ended: bool,
+}
+
+/// The units of one repository in a list.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ListedRepository {
+    pub(crate) main_checkout: MainCheckoutPath,
+    /// Each unit by its number. A damaged unit has the text of the error that
+    /// its log gave, because the event store has no summary of it.
+    pub(crate) work_units: BTreeMap<u32, Result<WorkUnitSummary, String>>,
+}
+
+/// The answer to the request of `katai work-unit list`.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct WorkUnitListResponse {
+    /// The repositories in the order of the paths of their main checkouts.
+    pub(crate) repositories: Vec<ListedRepository>,
+}
+
+/// Answers with the units of one repository or of all. Changes nothing. Fails
+/// with `Stopped`.
+async fn list_work_units(
+    State(store): State<Arc<EventStore>>,
+    Query(q): Query<WorkUnitListQuery>,
+) -> Result<Json<WorkUnitListResponse>, ApiError> {
+    let mut main_checkouts = match q.main_checkout {
+        // A repository that katai has not recorded is in the answer too,
+        // without a unit, so that the command can say that it has none.
+        Some(c) => vec![c],
+        None => store
+            .list_repositories()
+            .await
+            .map_err(|Stopped| ApiError::Stopped)?
+            .into_iter()
+            .map(|r| r.main_checkout)
+            .collect(),
+    };
+    main_checkouts.sort_by(|a, b| a.as_path().cmp(b.as_path()));
+    let mut repositories = Vec::new();
+    for main_checkout in main_checkouts {
+        let work_units = list_work_units_of_checkout(&store, &main_checkout)
+            .await?
+            .into_iter()
+            .map(|(key, summary)| (key.number, summary.map_err(|e| e.to_string())))
+            // The error of a damaged unit does not say whether the unit ended, so
+            // the unit is always in the list.
+            .filter(|(_, summary)| {
+                q.includes_ended
+                    || summary.as_ref().map_or(true, |u| {
+                        u.lifecycle_state == WorkUnitLifecycleState::InFlight
+                    })
+            })
+            .collect();
+        repositories.push(ListedRepository {
+            main_checkout,
+            work_units,
+        });
+    }
+    Ok(Json(WorkUnitListResponse { repositories }))
 }
 
 /// The request of `katai settings set`. The command finds the main checkout,
@@ -717,6 +799,7 @@ fn v1_routes() -> Router<Arc<EventStore>> {
         .route(STATUS_ROUTE, get(status))
         .route(REPOSITORY_SETTINGS_ROUTE, post(set_repository_settings))
         .route(STEP_ROUTE, post(step))
+        .route(WORK_UNIT_LIST_ROUTE, get(list_work_units))
         .route(WORK_UNIT_BRANCHES_ROUTE, get(work_unit_branches))
         .route(WORK_ITEM_ACTIVITY_ROUTE, post(report_work_item_activity))
         .route(WORK_UNIT_HOLDER_CHECK_ROUTE, get(check_work_unit_holder))

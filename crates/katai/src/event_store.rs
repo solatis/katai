@@ -436,7 +436,17 @@ impl EventStore {
         // drop here, before the wait, so that the query does not keep the
         // writer's mailbox open at a close.
         let queries = self.root_log()?.queries;
-        query(&queries, RootQuery::RepositoryByMainCheckout(c.clone())).await
+        let answer = query(&queries, RootQuery::RepositoryByMainCheckout(c.clone())).await?;
+        Ok(answer.into_iter().next())
+    }
+
+    /// Returns every repository that katai recorded, in no order that a caller
+    /// may rely on. Fails with `Stopped` after the close.
+    pub async fn list_repositories(&self) -> Result<Vec<Repository>, Stopped> {
+        // The query needs the projection's mailbox alone, as in
+        // `find_repository`.
+        let queries = self.root_log()?.queries;
+        query(&queries, RootQuery::AllRepositories).await
     }
 
     /// Returns the repository whose main checkout is `c`, and records it

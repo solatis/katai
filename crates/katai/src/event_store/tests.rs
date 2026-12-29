@@ -105,7 +105,8 @@ fn check_root(
         // The log gets the events of a stream in their order, so it holds
         // none of them where it does not hold the first.
         let is_recorded = events.iter().any(|r| r.id == stream[0].id);
-        prop_assert_eq!(answer, is_recorded.then_some(named));
+        let expected: Vec<Repository> = is_recorded.then_some(named).into_iter().collect();
+        prop_assert_eq!(answer, expected);
     }
     Ok(())
 }
@@ -635,6 +636,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
             RootQuery::RepositoryByMainCheckout(path_of(name)),
         ))
         .unwrap()
+        .into_iter()
+        .next()
     };
 
     // The writer keeps its file open, so its writes still go through while
