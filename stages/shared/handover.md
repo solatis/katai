@@ -21,6 +21,6 @@ The work of this stage is done, and the unit goes on to the stage
    - What failed and why, but only if the unit goes back to an earlier stage for a
      repair.
 3. End the note with the command below, which starts the next stage. If the section
-   "Hand over to a fresh session" follows, do what it says. Otherwise run the command
-   in this session now:
+   "Hand over to a fresh session" follows, do what it says. Otherwise you go on with
+   the unit yourself: write the note into this conversation, and then run the command:
    `katai step {{ current_stage }} start --work-unit {{ work_unit_number }}`
