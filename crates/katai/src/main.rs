@@ -187,8 +187,8 @@ enum WorkUnitCommand {
     },
     /// Corrects a wrong status of the brief or of the lessons, and prints each
     /// state that it changed. A session runs it only where the owner said so in
-    /// words, and never by its own judgement. Where the work of the unit is then
-    /// done, the unit is finished and its runs end.
+    /// words, and never by its own judgement. A correction that completes the work
+    /// of a unit in flight finishes the unit and ends its runs.
     SetStatus {
         /// The number of the unit.
         #[arg(long)]
@@ -218,8 +218,8 @@ struct WorkUnitStatusOptions {
 enum WorkItemCommand {
     /// Corrects a wrong status of a work item, and prints each state that it
     /// changed. A session runs it only where the owner said so in words, and never
-    /// by its own judgement. Where the work of the unit is then done, the unit is
-    /// finished and its runs end.
+    /// by its own judgement. A correction that completes the work of a unit in
+    /// flight finishes the unit and ends its runs.
     SetStatus {
         /// The number of the unit that the work item is in.
         #[arg(long)]
