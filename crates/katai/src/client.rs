@@ -25,12 +25,14 @@ use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
 use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
-    REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_ROUTE, STEP_ROUTE, ServerRecord,
-    SetRepositorySettingsRequest, SetRepositorySettingsResponse, StatusQuery, StatusResponse,
-    StepRequest, StepResponse, WORK_UNIT_BRANCHES_ROUTE, WORK_UNIT_LIST_ROUTE,
-    WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
+    REPOSITORY_SETTINGS_ROUTE, SESSION_HEADER, STATUS_CORRECTION_ROUTE, STATUS_ROUTE, STEP_ROUTE,
+    ServerRecord, SetRepositorySettingsRequest, SetRepositorySettingsResponse,
+    StatusCorrectionRequest, StatusQuery, StatusResponse, StepRequest, StepResponse,
+    WORK_UNIT_BRANCHES_ROUTE, WORK_UNIT_LIST_ROUTE, WorkUnitBranchesResponse, WorkUnitListQuery,
+    WorkUnitListResponse, WorkUnitRequestQuery,
 };
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
+use crate::work_unit_change::WorkUnitChanges;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -578,6 +580,21 @@ pub fn request_work_unit_list(
 ) -> Result<WorkUnitListResponse, ClientError> {
     send_http_request(s, WORK_UNIT_LIST_ROUTE, None, t, |c, url| {
         c.get(url).query(q)
+    })
+}
+
+/// Asks the server `s` to correct the status that `r` names, for the calling
+/// session `caller` or for none, and returns what changed. Waits `t` and fails as
+/// `send_http_request` does. After a `RequestFailed` without an answer the server
+/// may have corrected the status, and the same request can be sent again (ADR-26).
+pub fn request_status_correction(
+    s: &DiscoveredServer,
+    r: &StatusCorrectionRequest,
+    caller: Option<&AgentSession>,
+    t: Duration,
+) -> Result<WorkUnitChanges, ClientError> {
+    send_http_request(s, STATUS_CORRECTION_ROUTE, caller, t, |c, url| {
+        c.post(url).json(r)
     })
 }
 

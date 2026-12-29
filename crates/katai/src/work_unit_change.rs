@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
 use crate::files::WorkUnitKey;
+use crate::programs::escape_control_characters;
 use crate::read_model::{WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::slug::Slug;
+use crate::word_enum::WordEnum;
 
 /// One state of a unit that a command changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,5 +96,52 @@ pub fn find_work_unit_changes(before: &WorkUnit, after: &WorkUnit) -> Vec<WorkUn
         .chain(work_items)
         .chain(ended_runs)
         .chain(lifecycle_state)
+        .collect()
+}
+
+/// Returns a line per change of `c`, each with the unit's name, as `unit 41 of
+/// feed-518cce: lessons are recorded (was waiting)`, or one line that says that
+/// nothing changed.
+pub fn format_work_unit_changes(c: &WorkUnitChanges) -> Vec<String> {
+    let format_old_status = |old: Option<&'static str>| {
+        old.map_or_else(|| "had no status".to_owned(), |w| format!("was {w}"))
+    };
+    let format_change = |change: &WorkUnitChange| match change {
+        WorkUnitChange::BriefStatus {
+            old_value,
+            new_value,
+        } => format!("brief is {} (was {})", new_value.word(), old_value.word()),
+        WorkUnitChange::LessonsStatus {
+            old_value,
+            new_value,
+        } => {
+            let old = format_old_status(old_value.map(WordEnum::word));
+            format!("lessons are {} ({old})", new_value.word())
+        }
+        WorkUnitChange::WorkItemStatus {
+            work_item,
+            old_value,
+            new_value,
+        } => {
+            let old = format_old_status(old_value.map(WordEnum::word));
+            format!("work item {work_item} is {} ({old})", new_value.word())
+        }
+        WorkUnitChange::RunEnded { stage } => format!("the run of {stage} ended"),
+        WorkUnitChange::LifecycleState {
+            old_value,
+            new_value,
+        } => format!("{} (was {})", new_value.as_str(), old_value.as_str()),
+    };
+    let texts = if c.changes.is_empty() {
+        vec!["nothing changed".to_owned()]
+    } else {
+        c.changes.iter().map(format_change).collect()
+    };
+    texts
+        .into_iter()
+        // The name of the unit has its repository, because one command can change
+        // units of two repositories. The name of a stage comes from a log and can
+        // hold a control character.
+        .map(|text| escape_control_characters(&format!("{}: {text}", c.work_unit)))
         .collect()
 }

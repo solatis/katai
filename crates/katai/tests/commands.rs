@@ -515,8 +515,10 @@ fn settings_set_writes_all_values_or_none_and_status_counts_the_units_of_a_repos
 
 /// Writes the logs of a data folder below `home` in which the repository at
 /// `main` has unit 1, with a run of the seed at `breakdown` that the session `s1`
-/// of Claude Code holds. No command brings a run of the seed there yet.
-fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
+/// of Claude Code holds. The fields of `earned`, an object, go into the event of
+/// that step, such as the work items and the statuses that it gives. No command
+/// brings a run of the seed there yet. Returns the path of the unit's log.
+fn write_seed_run_at_breakdown(home: &Path, main: &Path, earned: &serde_json::Value) -> PathBuf {
     // katai would end the name with a hash of the path. The server takes the name
     // that the log gives.
     let repository_folder_name = "main-000000";
@@ -547,7 +549,7 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
     });
     let holder = serde_json::json!({"holder": agent});
     let run = serde_json::json!({"stage": "seed", "checkout": main});
-    let step = serde_json::json!({
+    let mut step = serde_json::json!({
         "run": id(4),
         "stage": "seed",
         "step": "breakdown",
@@ -556,6 +558,8 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
         "step_values": {},
         "with_frame": false,
     });
+    let fields = step.as_object_mut().unwrap();
+    fields.extend(earned.as_object().unwrap().clone());
     let unit_log = [
         line(2, "work_unit_started", &unit_meta, serde_json::json!({})),
         line(3, "work_unit_acquired", &unit_meta, holder),
@@ -572,7 +576,9 @@ fn write_seed_run_at_breakdown(home: &Path, main: &Path) {
     fs::create_dir_all(&unit).unwrap();
     let root_line = line(1, "repository_seen", &root_meta, seen);
     fs::write(data.join("events.jsonl"), root_line).unwrap();
-    fs::write(unit.join("events.jsonl"), unit_log.concat()).unwrap();
+    let unit_log_path = unit.join("events.jsonl");
+    fs::write(&unit_log_path, unit_log.concat()).unwrap();
+    unit_log_path
 }
 
 #[test]
@@ -582,7 +588,7 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
     let main = dunce::canonicalize(tmp.path()).unwrap().join("main");
     fs::create_dir(&main).unwrap();
     git(&main, &["init", "--quiet"]);
-    write_seed_run_at_breakdown(home.path(), &main);
+    write_seed_run_at_breakdown(home.path(), &main, &serde_json::json!({}));
     let (_server, _) = start_server(home.path());
     let step = |args: &[&str]| {
         katai_command(home.path(), &[&["step"], args].concat())
@@ -661,4 +667,121 @@ fn katai_step_prints_a_step_a_refusal_or_one_line_and_exits_with_the_code_of_eac
     let no_stage = step(&["test", "start"]);
     assert!(failed_with_one_line(&no_stage), "{no_stage:?}");
     assert!(no_stage.stdout.is_empty(), "{no_stage:?}");
+}
+
+#[test]
+fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_session() {
+    // One unit, whose work lacks two statuses, goes through a correction in a
+    // terminal, one in a session that finishes the unit, and one that reopens it.
+    // The list is printed between them.
+
+    let home = a_home();
+    let tmp = TempDir::new().unwrap();
+    let main = dunce::canonicalize(tmp.path()).unwrap().join("main");
+    fs::create_dir(&main).unwrap();
+    git(&main, &["init", "--quiet"]);
+    let earned = serde_json::json!({
+        "work_items": [{"slug": "upload-retries", "ticket": "#391", "status": "reviewed"}],
+        "brief_status": "planned",
+        "lessons_status": "waiting",
+    });
+    let log = write_seed_run_at_breakdown(home.path(), &main, &earned);
+    let (_server, _) = start_server(home.path());
+    let run = |folder: &Path, vars: &[(&str, &str)], args: &[&str]| {
+        katai_command(home.path(), args)
+            .envs(vars.iter().copied())
+            .current_dir(folder)
+            .output()
+            .unwrap()
+    };
+    let in_terminal = |args: &[&str]| run(&main, &[], args);
+
+    let list = ["work-unit", "list"];
+    let unit = [
+        "unit 1: seed at breakdown",
+        "  upload-retries #391: reviewed",
+    ];
+    assert_eq!(printed_lines(&in_terminal(&list)), unit);
+    // The home lies in no repository, so the list needs `--all` there, and then
+    // names the repository.
+    let refused = run(home.path(), &[], &list);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    let of_all = printed_lines(&run(home.path(), &[], &["work-unit", "list", "--all"]));
+    assert_eq!(Path::new(&of_all[0]), main);
+    assert_eq!(of_all[1..], unit);
+
+    // The owner corrects a status in a terminal. The same command again changes
+    // nothing and says so.
+    let set_work_item = |rest: &[&str]| {
+        let args = ["work-item", "set-status", "--work-unit", "1"];
+        in_terminal(&[&args, rest].concat())
+    };
+    let merged = ["upload-retries", "merged"];
+    assert_eq!(
+        printed_lines(&set_work_item(&merged)),
+        ["unit 1 of main-000000: work item upload-retries is merged (was reviewed)"]
+    );
+    assert_eq!(
+        printed_lines(&set_work_item(&merged)),
+        ["unit 1 of main-000000: nothing changed"]
+    );
+
+    // A session that does not hold the unit corrects the last status that the work
+    // lacks, so the unit is finished and its run ends.
+    let set_work_unit = ["work-unit", "set-status", "--work-unit", "1"];
+    let recorded = [&set_work_unit[..], &["--lessons", "recorded"]].concat();
+    assert_eq!(
+        printed_lines(&run(&main, &[(CLAUDE_CODE_SESSION, "s2")], &recorded)),
+        [
+            "unit 1 of main-000000: lessons are recorded (was waiting)",
+            "unit 1 of main-000000: the run of seed ended",
+            "unit 1 of main-000000: finished (was in flight)",
+        ]
+    );
+    assert_eq!(printed_lines(&in_terminal(&list)), ["no unit in flight"]);
+    assert_eq!(
+        printed_lines(&in_terminal(&["work-unit", "list", "--ended"])),
+        ["unit 1 (finished): no run", "  upload-retries #391: merged"]
+    );
+
+    // The finished unit refuses a correction, and the line names the option with
+    // which the same command reopens the unit.
+    let refused = set_work_item(&["upload-retries", "approved"]);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    let reason = String::from_utf8_lossy(&refused.stderr);
+    assert!(reason.contains("--reopen"), "{reason}");
+    assert_eq!(
+        printed_lines(&set_work_item(&["upload-retries", "approved", "--reopen"])),
+        [
+            "unit 1 of main-000000: work item upload-retries is approved (was merged)",
+            "unit 1 of main-000000: in flight (was finished)",
+        ]
+    );
+
+    // The event of each correction names the session that ran the command, and none
+    // for a command in a terminal.
+    let log = fs::read_to_string(log).unwrap();
+    let sessions: Vec<serde_json::Value> = log
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|e| e["kind"] == "status_corrected")
+        .map(|e| e["meta"]["agent"]["session"].clone())
+        .collect();
+    let none = serde_json::Value::Null;
+    assert_eq!(sessions, [none.clone(), "s2".into(), none]);
+
+    // The parser refuses a command that names no status, two of them or an unknown
+    // one. For an unknown one it lists the words.
+    let both = ["--brief", "planned", "--lessons", "recorded"];
+    for rest in [&[][..], &both, &["--brief", "done"]] {
+        let refused = in_terminal(&[&set_work_unit, rest].concat());
+        assert!(failed_in_the_parser(&refused), "{rest:?}: {refused:?}");
+    }
+    let unknown = set_work_item(&["upload-retries", "done"]);
+    assert!(failed_in_the_parser(&unknown), "{unknown:?}");
+    let reason = String::from_utf8_lossy(&unknown.stderr);
+    assert!(
+        reason.contains("draft, approved, reviewed, merged"),
+        "{reason}"
+    );
 }

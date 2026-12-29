@@ -62,16 +62,21 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::builder::{PossibleValuesParser, TypedValueParser};
+use clap::{Args, Parser, Subcommand};
 use jiff::Timestamp;
 use tokio::runtime::Runtime;
 
 use crate::checkout::{find_checkout_around, read_checkout_around};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server,
-    request_repository_settings_change, request_status, request_work_unit_list,
+    request_repository_settings_change, request_status, request_status_correction,
+    request_work_unit_list,
 };
-use crate::event::{AgentSession, CheckRowCounts, WorkItemActivity};
+use crate::event::{
+    AgentSession, BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity,
+    WorkItemStatus,
+};
 use crate::files::{
     FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
@@ -81,13 +86,15 @@ use crate::pull_request_lookup::Call;
 use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
 use crate::server::{
     ErrorResponse, ServeError, SetRepositorySettingsRequest, SetRepositorySettingsResponse,
-    StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
+    StatusCorrectionRequest, StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
 };
 use crate::session::read_calling_session;
+use crate::slug::Slug;
 use crate::step_command::{
     CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
 };
 use crate::word_enum::WordEnum;
+use crate::work_unit_change::format_work_unit_changes;
 
 /// The command line of katai.
 #[derive(Parser)]
@@ -127,9 +134,12 @@ enum Command {
     /// Changes settings.
     #[command(subcommand)]
     Settings(SettingsCommand),
-    /// Reads units.
+    /// Reads units and corrects their statuses.
     #[command(subcommand)]
     WorkUnit(WorkUnitCommand),
+    /// Corrects the statuses of work items.
+    #[command(subcommand)]
+    WorkItem(WorkItemCommand),
     /// Calls a step of a stage and prints its text. A coding agent runs this
     /// command when a skill, or the text of the step before, tells it to.
     /// `--home` and `--config` stand before the options of the step.
@@ -175,6 +185,70 @@ enum WorkUnitCommand {
         #[arg(long)]
         all: bool,
     },
+    /// Corrects a wrong status of the brief or of the lessons, and prints each
+    /// state that it changed. A session runs it only where the owner said so in
+    /// words, and never by its own judgement. Where the work of the unit is then
+    /// done, the unit is finished and its runs end.
+    SetStatus {
+        /// The number of the unit.
+        #[arg(long)]
+        work_unit: u32,
+        #[command(flatten)]
+        status: WorkUnitStatusOptions,
+        /// Reopens the unit where it is finished and the status changes.
+        #[arg(long)]
+        reopen: bool,
+    },
+}
+
+/// Which status of a unit a correction sets. The command takes exactly one.
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct WorkUnitStatusOptions {
+    /// The right status of the brief.
+    #[arg(long, value_name = "STATUS", value_parser = build_word_parser::<BriefStatus>())]
+    brief: Option<BriefStatus>,
+    /// The right status of the lessons.
+    #[arg(long, value_name = "STATUS", value_parser = build_word_parser::<LessonsStatus>())]
+    lessons: Option<LessonsStatus>,
+}
+
+/// The commands on work items.
+#[derive(Subcommand)]
+enum WorkItemCommand {
+    /// Corrects a wrong status of a work item, and prints each state that it
+    /// changed. A session runs it only where the owner said so in words, and never
+    /// by its own judgement. Where the work of the unit is then done, the unit is
+    /// finished and its runs end.
+    SetStatus {
+        /// The number of the unit that the work item is in.
+        #[arg(long)]
+        work_unit: u32,
+        /// The slug of the work item, as `katai work-unit list` prints it.
+        #[arg(value_parser = parse_slug)]
+        work_item: Slug,
+        /// The right status of the work item.
+        #[arg(value_parser = build_word_parser::<WorkItemStatus>())]
+        status: WorkItemStatus,
+        /// Reopens the unit where it is finished and the status changes.
+        #[arg(long)]
+        reopen: bool,
+    },
+}
+
+/// Returns a parser of the command line that takes the words of `W`, which the
+/// help and the error of a wrong word then list.
+fn build_word_parser<W: WordEnum>() -> impl TypedValueParser<Value = W> {
+    // clap maps only a text that is one of the words, and refuses every other one
+    // before.
+    PossibleValuesParser::new(W::words())
+        .map(|text| W::from_word(&text).expect("clap takes only the words of the enum"))
+}
+
+/// Parses `text` as the slug of a work item. Fails where it is none, and clap then
+/// prints its own lines.
+fn parse_slug(text: &str) -> Result<Slug, String> {
+    Slug::try_from(text.to_owned()).map_err(|e| e.to_string())
 }
 
 /// Splits `text` at its first `=` into a setting's name and its value. A value
@@ -452,6 +526,44 @@ fn list_work_units(o: RawPathOverrides, ended: bool, all: bool) -> Result<(), Bo
     Ok(())
 }
 
+/// Returns the correction that `o` asks for.
+fn build_status_correction(o: &WorkUnitStatusOptions) -> StatusCorrection {
+    match (o.brief, o.lessons) {
+        (Some(s), None) => StatusCorrection::Brief(s),
+        (None, Some(s)) => StatusCorrection::Lessons(s),
+        // The group of the two options takes exactly one, so clap refuses both and
+        // neither.
+        (Some(_), Some(_)) | (None, None) => {
+            unreachable!("clap takes exactly one of the options")
+        }
+    }
+}
+
+/// Runs `katai work-unit set-status` and `katai work-item set-status` with the
+/// folders that `o` names: makes the correction `s` in the unit `number` of the
+/// repository around the current folder, and prints what changed. Fails where the
+/// request fails, and as `discover_session_server_and_main_checkout` does.
+fn set_status(
+    o: RawPathOverrides,
+    number: u32,
+    s: StatusCorrection,
+    reopens: bool,
+) -> Result<(), Box<dyn Error>> {
+    let (caller, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
+    let request = StatusCorrectionRequest {
+        main_checkout,
+        work_unit_number: number,
+        working_folder: env::current_dir()?,
+        correction: s,
+        reopens,
+    };
+    let changes = request_status_correction(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
+    for line in format_work_unit_changes(&changes) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
 /// Returns what `katai settings set` prints: the settings file, and a line per
 /// setting with its new value and what it was before, as
 /// `merge_style: "squash" (was "merge-commit")`, `(was not set)` or
@@ -603,6 +715,20 @@ fn main() -> ExitCode {
         }
         Command::WorkUnit(WorkUnitCommand::List { ended, all }) => {
             list_work_units(o, ended, all).map(succeeded)
+        }
+        Command::WorkUnit(WorkUnitCommand::SetStatus {
+            work_unit,
+            status,
+            reopen,
+        }) => set_status(o, work_unit, build_status_correction(&status), reopen).map(succeeded),
+        Command::WorkItem(WorkItemCommand::SetStatus {
+            work_unit,
+            work_item,
+            status,
+            reopen,
+        }) => {
+            let correction = StatusCorrection::WorkItem { work_item, status };
+            set_status(o, work_unit, correction, reopen).map(succeeded)
         }
         Command::Step {
             stage,

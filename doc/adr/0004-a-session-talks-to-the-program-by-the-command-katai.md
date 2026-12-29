@@ -202,6 +202,20 @@ The rest of what the command prints follows these rules:
   with the reason. What it printed is still true, and a success would say
   that the folder lies in no repository.
 
+A wrong status is corrected by one of two commands, which the owner runs in a
+terminal, or a session on the owner's word
+([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)):
+
+```
+katai work-unit set-status --work-unit <work-unit> (--brief <status> | --lessons <status>) [--reopen]
+katai work-item set-status --work-unit <work-unit> <work-item> <status> [--reopen]
+```
+
+A unit has two things with a status, so an option names which of them the
+status is for, and the command takes exactly one. A work item has one status, so
+its slug and the status stand alone. A word that is no status is refused by the
+parser of the command line, which lists the words that are.
+
 `katai work-unit list` prints a unit in flight in the same lines as
 `katai status`. It follows these rules:
 
@@ -466,6 +480,11 @@ The commands and the server work together as follows:
   the others" (2026-12-27) and gave no reason. The session that planned this
   had a reason against the first: the list grows with every unit that the
   repository ever had.
+- `--status brief=planned` for the correction of a unit's status, in place of an
+  option per status. Rejected by the session that planned this: it puts a second
+  syntax into one value.
+- `--restore` for the option that reopens a finished unit. Rejected by the same
+  session: katai uses that word for an archived unit that is taken back.
 - A `katai work-unit list` of only the units with an unfinished run, and
   `--ended` for the units whose runs ended. Rejected by the owner, who picked
   "Every unit in flight" (2026-12-29): a unit that a crash left without a run
