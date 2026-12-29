@@ -899,9 +899,9 @@ struct CurrentStageTemplate<'a> {
 }
 
 /// Returns the end of a refusal at `start`, which names the stage that the unit
-/// waits for and says what the session does next, or `None` where the unit waits
-/// for no stage. A stage puts it below its own reason, so no text of a stage
-/// names another stage (ADR-10).
+/// waits for and says what the session does next. Returns `None` where the run
+/// has no unit, and where its unit waits for no stage. A stage puts the text
+/// below its own reason, so no text of a stage names another stage (ADR-10).
 pub fn format_current_stage(cx: &Context) -> Option<String> {
     cx.work_unit.and_then(|u| u.current_stage).map(|s| {
         render_text(&CurrentStageTemplate {
