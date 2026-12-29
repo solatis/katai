@@ -6,7 +6,8 @@ use super::*;
 use crate::adapter::Capability;
 use crate::event::tests::{checkout_path_of, resolved_path_of};
 use crate::event::{
-    BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitFinished,
+    BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
+    WorkUnitFinished,
 };
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
@@ -1168,14 +1169,14 @@ async fn make_finished_unit_with_two_runs(store: &Arc<EventStore>) {
     start(DrawnStage::Later, Some(10), Sent::Least).await;
 }
 
-/// Makes unit 11 of `feed`, which is finished and whose run of the test stage
-/// ended at `handover`.
-async fn make_finished_unit_after_handover(store: &Arc<EventStore>) {
-    let start = async |s: DrawnStage, number| {
-        s.start(store, "feed", "s11", number).await.unwrap();
-    };
-    start(DrawnStage::Test, None).await;
-    let u = key_of("feed", 11);
+/// Makes the unit `number` of `feed`, which is the next one, by the session
+/// `session`. Its run of the test stage is at `handover`, and its work is done.
+async fn make_done_unit_at_handover(store: &Arc<EventStore>, number: u32, session: &str) {
+    DrawnStage::Test
+        .start(store, "feed", session, None)
+        .await
+        .unwrap();
+    let u = key_of("feed", number);
     append_changed_step(store, &u, |s| StepInvoked {
         step: "handover".to_owned(),
         call: RecordedCall {
@@ -1185,10 +1186,35 @@ async fn make_finished_unit_after_handover(store: &Arc<EventStore>) {
         ..s
     })
     .await;
+    give_statuses(store, &u, GivenStatuses::AllDone).await;
+}
+
+/// Makes unit 11 of `feed`, which is finished and whose run of the test stage
+/// ended at `handover`.
+async fn make_finished_unit_after_handover(store: &Arc<EventStore>) {
+    make_done_unit_at_handover(store, 11, "s11").await;
     // The start of another stage finishes the unit, because its step has no
     // command and the work is done.
-    give_statuses(store, &u, GivenStatuses::AllDone).await;
-    start(DrawnStage::Later, Some(11)).await;
+    DrawnStage::Later
+        .start(store, "feed", "s11", Some(11))
+        .await
+        .unwrap();
+}
+
+/// Makes unit 12 of `feed`, which is archived, although its work is done and its
+/// run of the test stage is at `handover`. A correction leaves such a unit where
+/// it completes the work of an archived one.
+async fn make_archived_unit_at_handover(store: &Arc<EventStore>) {
+    make_done_unit_at_handover(store, 12, "s12").await;
+    store
+        .append_to_work_unit_log(
+            &key_of("feed", 12),
+            WorkUnitArchived {},
+            origin_at_a_fixed_time(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
 }
 
 /// One call of the test stage that gets no step, with its name and the text
@@ -1198,8 +1224,8 @@ type RefusedCall = (&'static str, StageCall, String);
 /// Returns the calls of a step that are refused. One row is a `start` with a
 /// wrong option instead, in a unit with an unfinished run, because its refusal
 /// also lists the commands of that run. The units are those of
-/// `make_waiting_units`, `make_units_without_a_step` and
-/// `make_finished_unit_after_handover`.
+/// `make_waiting_units`, `make_units_without_a_step`,
+/// `make_finished_unit_after_handover` and `make_archived_unit_at_handover`.
 fn refused_step_calls() -> Vec<RefusedCall> {
     let no_unfinished_run = |number| {
         let text = render_text(&NoUnfinishedRunTemplate {
@@ -1278,6 +1304,13 @@ fn refused_step_calls() -> Vec<RefusedCall> {
             "the last call again, of a run that handed over a unit which is finished by now",
             a_step_call("s11", Some(11), "handover", &[]),
             refused_in_finished(11),
+        ),
+        (
+            "the last call again, of a run at handover in an archived unit whose work is done",
+            a_step_call("s12", Some(12), "handover", &[]),
+            render_text(&NoNextStageTemplate {
+                work_unit_number: 12,
+            }) + "\n",
         ),
     ]
 }
@@ -1466,6 +1499,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
     rt.block_on(make_units_without_a_step(&store));
     rt.block_on(make_finished_unit_with_two_runs(&store));
     rt.block_on(make_finished_unit_after_handover(&store));
+    rt.block_on(make_archived_unit_at_handover(&store));
 
     let before = files_below(data);
     for (name, c, expected) in refused_starts().into_iter().chain(refused_step_calls()) {

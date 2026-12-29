@@ -778,8 +778,9 @@ fn handover_texts<S: StageDefinition>(cx: &Context) -> Vec<String> {
             S::NAME
         )
     });
-    // A stage offers the way to the next stage only where one exists, so only a
-    // defect of its definition prints this step for a unit that waits for none.
+    // A stage offers the way to the next stage only where one exists, and
+    // `call_stage` refuses a repeat of this step once the work is done. So only a
+    // defect of the stage's definition prints it for a unit that waits for none.
     let current_stage = unit.current_stage.unwrap_or_else(|| {
         panic!(
             "the step `handover` of the stage `{}` is printed for a unit that waits for no stage",
@@ -860,6 +861,14 @@ pub struct StepNotBuiltTemplate<'a> {
 #[derive(Template)]
 #[template(path = "shared/refusals/work-unit-finished.md")]
 pub struct WorkUnitFinishedTemplate {
+    pub work_unit_number: u32,
+}
+
+/// The text of the refusal of a call at `handover` in a unit that is not finished
+/// and whose work is done, which every stage shares.
+#[derive(Template)]
+#[template(path = "shared/refusals/no-next-stage.md")]
+pub struct NoNextStageTemplate {
     pub work_unit_number: u32,
 }
 

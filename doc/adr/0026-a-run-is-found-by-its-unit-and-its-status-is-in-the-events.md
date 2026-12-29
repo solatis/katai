@@ -221,7 +221,8 @@ builds where everything stands from them
   the called stage's last run still gets that step, because its answer can be
   lost too. Every other call is refused there. A repeat of `handover` is
   refused too, because a finished unit waits for no stage, so its text has no
-  next stage to name.
+  next stage to name. For the same reason it is refused in an archived unit whose
+  work a correction completed.
 - **A call of a step is refused where the unit has no unfinished run of the
   stage**, or where a crash left that run before its first step. The refusal
   names the `start` of the stage. The call is not taken as a `start`, because a

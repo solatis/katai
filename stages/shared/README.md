@@ -18,8 +18,9 @@ back.
   whether it can run. Once the stage can run, the program looks for a missing
   setting that only the stage `setup` asks the owner for, and runs `setup`
   first where it finds one. For a step it prints `work-unit-finished.md` or
-  `no-unfinished-run.md`. A stage's own reason lies in `<stage>/refusals/`. Do not name another stage there. The
-  stage prints `refusals/current-stage.md` below its reason, and the program
+  `no-unfinished-run.md`, and for a run at `handover` also `no-next-stage.md`.
+  A stage's own reason lies in `<stage>/refusals/`. Do not name another stage
+  there. The stage prints `refusals/current-stage.md` below its reason, and the program
   fills in the stage that the unit waits for. Otherwise the text names a wrong
   stage once the workflow changes.
 - `errors/` holds the texts of a wrong call: each error, and the two refusals

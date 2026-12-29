@@ -48,10 +48,11 @@ use crate::steps::format::{
 };
 use crate::steps::{
     AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
-    NextCommand, NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
-    StageDefinition, StateScope, StepContent, WorkUnitFinishedTemplate, WorkUnitUpdate,
-    answer_call, build_recorded_call, commands_to_itself, lacks_setup_setting, parse_call_options,
-    parse_recorded_step, parse_target, render_text, run_state_for_call, step_content,
+    NextCommand, NoNextStageTemplate, NoUnfinishedRunTemplate, RecordedStepError, Refusal,
+    RunState, SetupAloneTemplate, StageDefinition, StateScope, StepContent,
+    WorkUnitFinishedTemplate, WorkUnitUpdate, answer_call, build_recorded_call, commands_to_itself,
+    lacks_setup_setting, parse_call_options, parse_recorded_step, parse_target, render_text,
+    run_state_for_call, step_content,
 };
 use crate::workflow::{
     current_stage, find_work_items_with_passing_checks, is_archived_when_left, is_setup_alone,
@@ -948,8 +949,8 @@ struct AcceptedStepCall<S: StageDefinition> {
 /// returns it with the event of the step that it is at. In a finished unit
 /// this is the last run of the stage, and in any other its unfinished run. Fails
 /// with `Refused` where there is none, where a crash left it before its first
-/// step, and where it ended at `handover` in a unit that is finished by now.
-/// `number` is the number of the unit.
+/// step, and where it is at `handover` in a unit that is finished or whose work is
+/// done by now. `number` is the number of the unit.
 fn find_run<S: StageDefinition>(
     unit: &WorkUnit,
     number: u32,
@@ -960,11 +961,8 @@ fn find_run<S: StageDefinition>(
     } else {
         unit.unfinished_run(S::NAME)
     };
-    let handover = S::HANDOVER_STEP.map(|s| S::step_definition(s).name);
-    run.and_then(|r| Some((r, r.current_step.as_ref()?)))
-        // A finished unit waits for no stage, so the text of `handover` has no
-        // next stage to name and cannot be printed again.
-        .filter(|(_, recorded)| !is_finished || handover != Some(recorded.step.as_str()))
+    let (run, recorded) = run
+        .and_then(|r| Some((r, r.current_step.as_ref()?)))
         .ok_or_else(|| {
             if is_finished {
                 refuse_finished::<S>(number)
@@ -974,7 +972,23 @@ fn find_run<S: StageDefinition>(
                     work_unit_number: number,
                 }))
             }
-        })
+        })?;
+    // A unit whose work is done waits for no stage, so the text of `handover` has no
+    // next stage to name and cannot be printed again. Such a unit is not finished
+    // where it was archived at that step and a correction then completed its work
+    // (ADR-26).
+    let handover = S::HANDOVER_STEP.map(|s| S::step_definition(s).name);
+    if handover == Some(recorded.step.as_str()) {
+        if is_finished {
+            return Err(refuse_finished::<S>(number));
+        }
+        if is_work_done(unit) {
+            return Err(refuse::<S>(render_text(&NoNextStageTemplate {
+                work_unit_number: number,
+            })));
+        }
+    }
+    Ok((run, recorded))
 }
 
 /// Returns the repository state for the step that the call `c` leads to in the run
@@ -1070,8 +1084,8 @@ async fn serve_step_call<S: StageDefinition>(
     //
     // 1. We find the run of the stage that has not ended. In a finished unit we
     //    take the last run of the stage, because the answer of its last step
-    //    can have been lost. We refuse the call there where that step is
-    //    `handover`.
+    //    can have been lost. We refuse the call where the run is at `handover`
+    //    and the work of the unit is done.
     // 2. We read the step that the run is at back and make its content, because
     //    the call is held against its commands. Then we ask the step engine for
     //    the answer. The content comes from the recorded repository state, and

@@ -609,10 +609,10 @@ names in record
   its value is read back.
 - A `handover` that is printed for a unit which waits for no stage is a
   defect and ends in a panic, because a stage offers the way to the next
-  stage only where one exists. A command that corrects a status of a unit
-  can bring that about from outside, between the last step of a stage and
-  its `handover`. The work item that builds such a command looks at this
-  panic again.
+  stage only where one exists. A correction of a status can complete the work of
+  an archived unit whose run is at `handover`, and that is no defect. So a
+  repeat of `handover` is refused where the work of the unit is done (owner,
+  2026-12-29, who picked "Fix it now").
 - A defect has no type, so a test of a defect compares the message of the
   panic with the sentence that the test holds, and a change of a sentence
   changes its test.
