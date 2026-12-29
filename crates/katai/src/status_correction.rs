@@ -1,6 +1,6 @@
-//! The correction of a wrong status by a command. It checks no holder, because
-//! the owner runs the command in a terminal too, where there is no session
-//! (ADR-26).
+//! The correction of a wrong status by a command. It does not check that the
+//! calling session holds the unit, because the owner runs the command in a
+//! terminal too, where there is no session (ADR-26).
 
 use std::fmt;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ pub enum StatusCorrectionError {
     /// A write failed. An event of the correction may be in the log, and the same
     /// command goes on from there.
     Append(AppendError),
-    /// The server stopped before the correction got its turn.
+    /// The server stopped before the correction began.
     Stopped,
 }
 
@@ -71,6 +71,8 @@ fn derive_lifecycle_change(before: &WorkUnit, corrected: &WorkUnit) -> Option<Li
         WorkUnitLifecycleState::InFlight => {
             is_work_done(corrected).then_some(LifecycleChange::Finished)
         }
+        // Finished work allows one value for each status, so a status that changed
+        // leaves open work (ADR-26).
         WorkUnitLifecycleState::Finished => Some(LifecycleChange::Reopened),
         // The owner gave the unit up, so it stays archived, also where its work is
         // then done.
@@ -102,9 +104,11 @@ fn derive_status_corrected(
     // event is written.
     let mut corrected = before.clone();
     apply_correction(&mut corrected, &s, at);
-    // The status that holds already is no error in a finished unit either,
-    // because the call can be a repeat. It also finishes no unit in flight whose
-    // work is done, because the merge then still has to report.
+    // A status that holds already is no error, also in a finished unit, because the
+    // call can be a repeat. It changes nothing, also where the unit is in flight and
+    // its work is done. Such a unit stands between the last two steps of the merge,
+    // and a finish here would end the run of the merge before its last step
+    // (ADR-26).
     if corrected == *before {
         return Ok(None);
     }
@@ -148,7 +152,8 @@ pub async fn correct_status(
     //    unit in the same event.
     // 4. We end the unfinished runs where the correction finished the unit. After a
     //    crash before this, a repeat ends them in step 2.
-    // 5. We read the unit again and compare it with the one of step 1.
+    // 5. The answer is what differs between the unit of step 1 and the unit now, so
+    //    it also names a run that step 2 ended.
     let corrected = store
         .spawn_in_turn(move |store| async move {
             // 1. Find the unit and work out the event.
