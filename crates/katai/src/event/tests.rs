@@ -7,8 +7,8 @@ pub(crate) use super::run::{
 };
 use super::work_item::{CheckRowCounts, CommitId, drawn_work_item};
 pub(crate) use super::work_item::{
-    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_activity_recorded,
-    drawn_work_item_status, drawn_work_items,
+    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_status_corrected,
+    drawn_work_item_activity_recorded, drawn_work_item_status, drawn_work_items,
 };
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::work_unit::{
@@ -213,13 +213,15 @@ pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
         drawn_work_unit_released().prop_map(Event::from),
         drawn_lifecycle_event(),
         drawn_run_started().prop_map(Event::from),
-        // The box puts this strategy on the heap. It is the largest one, because
-        // a step has the most parts, and `prop_oneof!` keeps each strategy inside
-        // its own value. Without the box, a test that draws an event overflows its
-        // stack.
+        // A box puts a strategy on the heap, and `prop_oneof!` keeps every other
+        // one inside its own value. The strategies with the most parts have a
+        // box, because a test that draws an event overflows its stack without it.
         drawn_step_invoked().prop_map(Event::from).boxed(),
         drawn_run_ended().prop_map(Event::from),
-        drawn_work_item_activity_recorded().prop_map(Event::from),
+        drawn_work_item_activity_recorded()
+            .prop_map(Event::from)
+            .boxed(),
+        drawn_status_corrected().prop_map(Event::from).boxed(),
     ]
 }
 
@@ -363,7 +365,7 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 18] = [
+const OPTIONAL_FIELDS: [&str; 19] = [
     "agent",
     "brief_status",
     "cause",
@@ -373,6 +375,7 @@ const OPTIONAL_FIELDS: [&str; 18] = [
     "effort",
     "files",
     "lessons_status",
+    "lifecycle_change",
     "model",
     "pull_requests",
     "repo_state",
@@ -461,7 +464,8 @@ fn wrong_texts_of(field: &str, text: &str, wrong: &WrongTexts) -> Vec<String> {
             wrong.uuid_version,
             &text[15..]
         )],
-        "effort" | "status" | "brief_status" | "lessons_status" => vec![wrong.unknown_word.clone()],
+        "effort" | "status" | "brief_status" | "lessons_status" | "brief" | "lessons"
+        | "lifecycle_change" => vec![wrong.unknown_word.clone()],
         "path" => vec![format!("../{text}")],
         "sha256" => vec![format!("A{}", &text[1..])],
         // One digit is no hex digit in lower case, one is missing, or there is
@@ -504,8 +508,10 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
         let is_keyed_by_slug = object.ends_with("/pull_requests");
         for (field, value) in line.pointer(&object).unwrap().as_object().unwrap() {
             // A push may leave its counts out, and the other activities that
-            // have counts may not.
-            let is_optional = OPTIONAL_FIELDS.contains(&field.as_str())
+            // have counts may not. A work item may leave its status out, and a
+            // correction may not.
+            let is_optional = (OPTIONAL_FIELDS.contains(&field.as_str())
+                && !object.starts_with("/data/correction"))
                 || (field == "rows" && object.ends_with("/pushed"));
             if !is_keyed_by_slug && !is_optional {
                 lines.push((
@@ -1083,6 +1089,43 @@ fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static st
     })
 }
 
+/// Returns a correction of each status that can be corrected, each with the name
+/// of its kind and the object under `data`, both written out by hand. One of them
+/// finishes the unit, one reopens it, and one does neither.
+fn lines_of_a_correction() -> [(Event, &'static str, &'static str); 3] {
+    let approved = StatusCorrection::WorkItem {
+        work_item: Slug::try_from("retry-backoff".to_owned()).unwrap(),
+        status: WorkItemStatus::Approved,
+    };
+    [
+        (
+            StatusCorrection::Brief(BriefStatus::Planned),
+            None,
+            r#"{"correction":{"brief":"planned"}}"#,
+        ),
+        (
+            StatusCorrection::Lessons(LessonsStatus::Recorded),
+            Some(LifecycleChange::Finished),
+            r#"{"correction":{"lessons":"recorded"},"lifecycle_change":"finished"}"#,
+        ),
+        (
+            approved,
+            Some(LifecycleChange::Reopened),
+            concat!(
+                r#"{"correction":{"work_item":{"work_item":"retry-backoff","status":"approved"}},"#,
+                r#""lifecycle_change":"reopened"}"#,
+            ),
+        ),
+    ]
+    .map(|(correction, lifecycle_change, data)| {
+        let corrected = StatusCorrected {
+            correction,
+            lifecycle_change,
+        };
+        (corrected.into(), "status_corrected", data)
+    })
+}
+
 /// Returns events of each kind of a unit's log but the start of the unit, each
 /// with the name of its kind and the object under `data`.
 fn lines_of_the_other_kinds() -> impl Iterator<Item = (Event, &'static str, &'static str)> {
@@ -1091,6 +1134,7 @@ fn lines_of_the_other_kinds() -> impl Iterator<Item = (Event, &'static str, &'st
         .chain([line_of_a_run_of_setup()])
         .chain(lines_of_a_unit())
         .chain(lines_of_what_happened_to_a_work_item())
+        .chain(lines_of_a_correction())
 }
 
 #[test]

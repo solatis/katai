@@ -27,8 +27,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::{
     AgentSession, AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId,
-    LessonsStatus, LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkItem,
-    WorkItemActivity, WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
+    LessonsStatus, LifecycleChange, LineError, Log, RecordedEvent, RootLog, RunId,
+    StatusCorrection, StepInvoked, WorkItem, WorkItemActivity, WorkItemStatus, WorkItems,
+    WorkUnitLog, artifact_manifest_of,
 };
 use crate::files::{
     FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
@@ -123,8 +124,8 @@ pub enum WorkUnitLifecycleState {
     InFlight,
     /// It was given up, and can be taken back.
     Archived,
-    /// Its work is done: the event `WorkUnitFinished` said that every work item
-    /// is merged and the lessons are recorded.
+    /// Its work is done: the event `WorkUnitFinished`, or a correction, said that
+    /// every work item is merged and the lessons are recorded.
     Finished,
 }
 
@@ -135,6 +136,16 @@ impl WorkUnitLifecycleState {
             Self::InFlight => "in flight",
             Self::Archived => "archived",
             Self::Finished => "finished",
+        }
+    }
+}
+
+impl From<LifecycleChange> for WorkUnitLifecycleState {
+    /// Returns the state in which the change `c` leaves the unit.
+    fn from(c: LifecycleChange) -> Self {
+        match c {
+            LifecycleChange::Finished => Self::Finished,
+            LifecycleChange::Reopened => Self::InFlight,
         }
     }
 }
@@ -357,6 +368,21 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
 }
 
+/// Applies the correction `c` to `u`, with `at`, the time of its event. Changes
+/// nothing where `u` has no work item that `c` names, because the command that
+/// writes the event checks that.
+fn apply_correction(u: &mut WorkUnit, c: &StatusCorrection, at: Timestamp) {
+    match c {
+        StatusCorrection::Brief(s) => add_status(&mut u.brief_statuses, *s, at),
+        StatusCorrection::Lessons(s) => add_status(&mut u.lessons_statuses, *s, at),
+        StatusCorrection::WorkItem { work_item, status } => {
+            if let Some(w) = u.work_items.iter_mut().find(|w| w.slug == *work_item) {
+                add_status(&mut w.statuses, *status, at);
+            }
+        }
+    }
+}
+
 /// Updates the last holder of `u` from the event `e`, where that session caused
 /// it: the time of its last event and, where `e` invokes a step, its last step.
 /// Changes nothing where `e` came from another session or from none.
@@ -469,7 +495,8 @@ impl Folds for RootLog {
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_)
-            | Event::WorkItemActivityRecorded(_) => {}
+            | Event::WorkItemActivityRecorded(_)
+            | Event::StatusCorrected(_) => {}
         }
         s
     }
@@ -537,9 +564,10 @@ impl Folds for WorkUnitLog {
                     h.is_released = true;
                 }
             }
-            // The latest of the three lifecycle events counts, whatever the
-            // unit was before it. The command that writes one checks whether
-            // the unit may change so, and the fold does not.
+            // The latest event that changes the lifecycle state counts, one of
+            // these three or a correction, whatever the unit was before it. The
+            // command that writes one checks whether the unit may change so, and
+            // the fold does not.
             Event::WorkUnitArchived(_) => {
                 set_lifecycle_state(&mut s, WorkUnitLifecycleState::Archived);
             }
@@ -603,6 +631,14 @@ impl Folds for WorkUnitLog {
                     && let Some(w) = u.work_items.iter_mut().find(|w| w.slug == a.work_item)
                 {
                     w.latest_activity = Some(a.activity.clone());
+                }
+            }
+            Event::StatusCorrected(c) => {
+                if let Some(u) = &mut s {
+                    apply_correction(u, &c.correction, e.at);
+                }
+                if let Some(change) = c.lifecycle_change {
+                    set_lifecycle_state(&mut s, change.into());
                 }
             }
             // An event of the root log's kind cannot come here, because the

@@ -178,14 +178,14 @@ how a file is written.
   | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; its work was done, so it is finished; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places                                                                                                                                                                                                                                                                                                           |
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                                                                                                                                                                                                                                                                    |
   | a unit, for a run      | a run was started, with its stage, its checkout and, for a run of `setup` that the `start` of another stage led to, that stage and the options of its `start`; a step was invoked, with the run and its stage, the step's name, the call that led to the step, the commands to itself that the step printed, the values that the run keeps after the step, the values that held for that call only, the repository state where the call has one, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
-  | a unit, for work items | the owner, or a session on the owner's word, set a status with `katai work-unit set-status` or `katai work-item set-status`, with the session where one ran it; a session reported what happened to a work item between two steps, such as a push, with the work item, the commit that it concerns, the check where there is one, and, where the work item has rows of checks, which are the findings of the readers, how many there are and how many are open                                                                                                                                                                                                                                                                                                     |
+  | a unit, for work items | the owner, or a session on the owner's word, corrected a status with `katai work-unit set-status` or `katai work-item set-status`, with the session where one ran it and with what the correction did to the unit, which is that it finished or reopened it, or neither; a session reported what happened to a work item between two steps, such as a push, with the work item, the commit that it concerns, the check where there is one, and, where the work item has rows of checks, which are the findings of the readers, how many there are and how many are open                                                                                                                                                                                            |
   | the root log           | a command started something in a repository for the first time; a session was seen, or the way to reach it or its working folder changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
   The kinds that the program has are `repository_seen`,
   `work_unit_started`, `work_unit_acquired`, `work_unit_released`,
   `work_unit_archived`, `work_unit_restored`, `work_unit_finished`,
-  `run_started`, `step_invoked`, `run_ended` and
-  `work_item_activity_recorded`
+  `run_started`, `step_invoked`, `run_ended`,
+  `work_item_activity_recorded` and `status_corrected`
   (owner, 2026-12-12, for the first two). A repository seen carries the
   name of the repository's folder and the path of its main checkout. A
   unit started carries nothing under `data`,
@@ -234,6 +234,12 @@ how a file is written.
   has the commit that it concerns. No part of the program decides anything from
   this event, so a lost line does no harm.
 
+  A status corrected carries the new status, with whether it is that of the
+  brief, of the lessons or of a work item, whose slug it then names. Where the
+  correction finished or reopened the unit, the same event says so. Record
+  [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)
+  says when it does.
+
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
   same pages before and after a restart.
@@ -267,6 +273,10 @@ how a file is written.
     a `start` whose unit is finished by then, which is refused
     ([0022](0022-a-unit-is-held-by-one-session.md),
     [0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
+  - A correction of a status writes the end of each unfinished run of a finished
+    unit as an event of its own. A crash before such an event leaves a run
+    unfinished in a finished unit, and the same command, run again, ends it
+    ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 - **The read model of a unit follows from its own log.** What happens to a
   unit is an event of that unit, also where another thing caused it, such as
   a session that takes another unit or that is cleared. Record

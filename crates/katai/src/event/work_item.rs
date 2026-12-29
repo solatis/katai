@@ -3,7 +3,8 @@
 //! the event of the step carries the status before the session does the work
 //! of that step. `doc/stages.md` says which step gives each status, and what
 //! the brief and the lessons of a unit are. The file also has the event that
-//! says what happened to a work item between two steps.
+//! says what happened to a work item between two steps, and the one that puts a
+//! wrong status right.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -69,7 +70,7 @@ impl From<WorkItemStatus> for String {
 
 /// How far the brief of a unit has come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum BriefStatus {
     /// The seed stage reached the step that writes the brief.
     Seeded,
@@ -77,15 +78,67 @@ pub enum BriefStatus {
     Planned,
 }
 
+impl WordEnum for BriefStatus {
+    /// The statuses in the order in which a brief passes them.
+    const ALL: &'static [Self] = &[Self::Seeded, Self::Planned];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Seeded => "seeded",
+            Self::Planned => "planned",
+        }
+    }
+}
+
+impl TryFrom<String> for BriefStatus {
+    type Error = UnknownWordError;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        parse_word(s, "status of a brief")
+    }
+}
+
+impl From<BriefStatus> for String {
+    fn from(s: BriefStatus) -> Self {
+        s.word().to_owned()
+    }
+}
+
 /// How far the lessons of a unit have come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum LessonsStatus {
     /// The build stage reached its report with every work item reviewed,
     /// and the lessons are not written yet.
     Waiting,
     /// The retrospective reached the step that records the lessons.
     Recorded,
+}
+
+impl WordEnum for LessonsStatus {
+    /// The statuses in the order in which the lessons pass them.
+    const ALL: &'static [Self] = &[Self::Waiting, Self::Recorded];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Recorded => "recorded",
+        }
+    }
+}
+
+impl TryFrom<String> for LessonsStatus {
+    type Error = UnknownWordError;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        parse_word(s, "status of the lessons")
+    }
+}
+
+impl From<LessonsStatus> for String {
+    fn from(s: LessonsStatus) -> Self {
+        s.word().to_owned()
+    }
 }
 
 /// A work item of a unit as an event lists it.
@@ -323,6 +376,65 @@ impl From<WorkItemActivityRecorded> for Event {
     }
 }
 
+/// The status that a correction gives, with what it is a status of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum StatusCorrection {
+    Brief(BriefStatus),
+    Lessons(LessonsStatus),
+    WorkItem {
+        work_item: Slug,
+        status: WorkItemStatus,
+    },
+}
+
+/// What a correction did to the unit beside the status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleChange {
+    /// The corrected status completed the work of a unit in flight.
+    Finished,
+    /// The corrected status left open work in a finished unit, which is in
+    /// flight again.
+    Reopened,
+}
+
+/// A wrong status was put right by a command, on the owner's word, and not by a
+/// step that earned it. `meta` names the session where one ran the command, and
+/// no session where the owner ran it in a terminal. The status and what it does
+/// to the unit are one event, so that no crash leaves one without the other
+/// (ADR-26).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusCorrected {
+    pub correction: StatusCorrection,
+    /// `None` where the unit stays in flight, or stays archived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_change: Option<LifecycleChange>,
+}
+
+impl KindVersion for StatusCorrected {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for StatusCorrected {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl EventKind for StatusCorrected {
+    const NAME: &'static str = "status_corrected";
+    type Log = WorkUnitLog;
+}
+
+impl From<StatusCorrected> for Event {
+    fn from(k: StatusCorrected) -> Self {
+        Self::StatusCorrected(k)
+    }
+}
+
 #[cfg(test)]
 pub fn drawn_work_item_status() -> impl Strategy<Value = WorkItemStatus> {
     prop::sample::select(WorkItemStatus::ALL)
@@ -330,12 +442,12 @@ pub fn drawn_work_item_status() -> impl Strategy<Value = WorkItemStatus> {
 
 #[cfg(test)]
 pub fn drawn_brief_status() -> impl Strategy<Value = BriefStatus> {
-    prop::sample::select(vec![BriefStatus::Seeded, BriefStatus::Planned])
+    prop::sample::select(BriefStatus::ALL)
 }
 
 #[cfg(test)]
 pub fn drawn_lessons_status() -> impl Strategy<Value = LessonsStatus> {
-    prop::sample::select(vec![LessonsStatus::Waiting, LessonsStatus::Recorded])
+    prop::sample::select(LessonsStatus::ALL)
 }
 
 /// Draws the slug of a work item. Half of the draws take one of three short
@@ -412,5 +524,23 @@ pub fn drawn_work_item_activity_recorded() -> impl Strategy<Value = WorkItemActi
     (drawn_work_item_slug(), activity).prop_map(|(work_item, activity)| WorkItemActivityRecorded {
         work_item,
         activity,
+    })
+}
+
+/// Draws a correction of any status, with any change of the unit or none.
+#[cfg(test)]
+pub fn drawn_status_corrected() -> impl Strategy<Value = StatusCorrected> {
+    let correction = prop_oneof![
+        drawn_brief_status().prop_map(StatusCorrection::Brief),
+        drawn_lessons_status().prop_map(StatusCorrection::Lessons),
+        (drawn_work_item_slug(), drawn_work_item_status())
+            .prop_map(|(work_item, status)| StatusCorrection::WorkItem { work_item, status }),
+    ];
+    let change = prop::sample::select(vec![LifecycleChange::Finished, LifecycleChange::Reopened]);
+    (correction, prop::option::of(change)).prop_map(|(correction, lifecycle_change)| {
+        StatusCorrected {
+            correction,
+            lifecycle_change,
+        }
     })
 }

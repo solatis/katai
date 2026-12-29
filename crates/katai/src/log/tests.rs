@@ -642,6 +642,7 @@ proptest! {
                 Event::WorkItemActivityRecorded(k) => {
                     append_and_check(work_unit, k, &u, i, origin, files)
                 }
+                Event::StatusCorrected(k) => append_and_check(work_unit, k, &u, i, origin, files),
             };
             let (log, r, brought) = appended?;
             work_unit = log;

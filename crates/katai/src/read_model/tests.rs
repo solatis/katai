@@ -76,7 +76,8 @@ fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
             | Event::RunStarted(_)
             | Event::StepInvoked(_)
             | Event::RunEnded(_)
-            | Event::WorkItemActivityRecorded(_) => {
+            | Event::WorkItemActivityRecorded(_)
+            | Event::StatusCorrected(_) => {
                 unreachable!("a root event is no event of a unit's log")
             }
         }
@@ -167,7 +168,8 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
         | Event::RunStarted(_)
         | Event::StepInvoked(_)
         | Event::RunEnded(_)
-        | Event::WorkItemActivityRecorded(_) => {
+        | Event::WorkItemActivityRecorded(_)
+        | Event::StatusCorrected(_) => {
             unreachable!("a stream of a checkout holds only repositories seen")
         }
     }

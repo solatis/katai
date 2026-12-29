@@ -127,7 +127,9 @@ impl From<WorkUnitArchived> for Event {
 }
 
 /// An archived unit was taken back, so work on it goes on or waits again. The
-/// documents call such a unit one in flight (ADR-11).
+/// documents call such a unit one in flight (ADR-11). A finished unit is not
+/// taken back by this event. The correction that reopens it says so itself, in
+/// `StatusCorrected`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitRestored {}
@@ -156,9 +158,9 @@ impl From<WorkUnitRestored> for Event {
 
 /// The last stage of the unit printed its last step, and at that moment every
 /// work item was merged and the lessons were recorded. The unit stays finished
-/// where a later event gives a work item or the lessons an earlier status
-/// again, such as `approved` after `merged`. A finished unit is no archived
-/// one, which was given up (ADR-11).
+/// until a correction of a status reopens it. A correction that completes the
+/// work of a unit finishes it by its own event, `StatusCorrected`, and not by
+/// this one. A finished unit is no archived one, which was given up (ADR-11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkUnitFinished {}
