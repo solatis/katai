@@ -178,8 +178,8 @@ enum SettingsCommand {
     /// owner's, and every other setting in `.katai/config.yaml` of the main
     /// checkout. A call that sets only models runs in any folder. A model that
     /// is set without an effort removes the old effort. The command checks the
-    /// call and the files first, and a mistake in one of them writes nothing. It
-    /// prints each value with the one that it replaced.
+    /// call and the files first, and writes nothing where one of them has a
+    /// mistake. It prints each value with the one that it replaced.
     Set {
         /// A setting and its value, as `merge_style=squash` or
         /// `models.claude-code.judge.model=opus`.
@@ -644,7 +644,8 @@ fn set_settings(
     o: RawPathOverrides,
     assignments: Vec<(String, String)>,
 ) -> Result<(), Box<dyn Error>> {
-    // The server parses the call again. Here the parse only says whether the call
+    // The server parses the call again. The parse here reports a mistake in the
+    // call before the command looks for a server. It also says whether the call
     // needs a repository, so that a call for models runs also where git fails.
     let update = parse_setting_assignments(&assignments)?;
     let (caller, server, paths) = discover_session_and_server(o)?;
