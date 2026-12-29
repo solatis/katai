@@ -129,9 +129,9 @@ log's read model (owner, 2026-12-16: "Yes, this design").
   answers the request with its sentence
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   A call whose request is gone still writes all of its events, unless the
-  server stops. A report on a work item and a correction of a status each run in
-  a task of their own for the same reason: the turn has to last until the last
-  write has returned.
+  server stops. The turn has to last until the last write has returned. For that
+  reason each report on a work item and each correction of a status also runs in
+  a task of its own.
 - **No task loads a log while the server runs.** An append reaches a unit
   that the server's start loaded or that the unit starter made, and is
   refused for any other.
