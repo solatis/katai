@@ -1098,7 +1098,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
         // Without the refusal, the request would wait for its own lock. The file is
         // empty, so it is right for an owner and for a repository, and no other
         // error can refuse the request. The status is that of a fault on the server's
-        // side, because no other value in the request would help.
+        // side, because no other value of a setting would help.
         RefusedSettingsRequest {
             owner_file: OwnerFile::OfRepository,
             repository_text: Some(""),
