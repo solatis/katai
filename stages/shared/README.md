@@ -1,9 +1,9 @@
 # The rules of the shared texts
 
-The types of these templates are in `crates/katai/src/steps.rs`,
-`crates/katai/src/steps/format.rs`, for those in `subagents/`
-`crates/katai/src/subagents.rs` and, for those on the state of a pull
-request, `crates/katai/src/pull_request_lookup.rs`. The frame is the introduction to a run,
+The types of most of these templates are in `crates/katai/src/steps.rs` and
+`crates/katai/src/steps/format.rs`. The types of those in `subagents/` are in
+`crates/katai/src/subagents.rs`, and the types of those on the state of a pull
+request are in `crates/katai/src/pull_request_lookup.rs`. The frame is the introduction to a run,
 above its first step. Below it stands `earlier-holder.md`, where a `start`
 takes the unit and another session held it last. A refusal is the answer that a call gets in place of a
 step, because the stage cannot run for the unit, the unit has no run for the
@@ -65,11 +65,13 @@ back.
 - Do not write into the text of a step how a session starts a subagent or waits
   for one. Take both from `crates/katai/src/subagents.rs`:
   `format_subagent_start` for each subagent, and `format_subagent_wait` once,
-  below the last start. The two agents wait in opposite ways, and a session that
-  the end of a subagent does not wake would end its turn on a wrong text and never
-  go on. A step may say in its own words why it needs the subagent and what
-  to do with the answer. A start that needs something else, such as a prompt that
-  the session adds to, is a new case in `subagents.rs` and no text of the step.
+  below the last start. One agent wakes its session at the end of a subagent, and
+  the other does not. A text that lets the session end its turn is right for the
+  first one, and leaves a session of the second one waiting for ever. A step may
+  say in its own words why it needs the subagent and what to do with the answer.
+  Where a step needs another kind of start, such as one whose prompt the session
+  adds to, write a function and a template for it in `subagents.rs`, and no text in
+  the step.
   Alternatives and costs:
   [0003](../../doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md).
 - List the setting of the subagent's role, such as `judge_model`, among the
