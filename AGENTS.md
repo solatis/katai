@@ -119,7 +119,8 @@ repository could use it unchanged.
   text. A coding agent is named in the adapter of that agent, in `doc/` and
   in the root `README.md`. A stage text speaks of what every agent has, and
   a template of a step is printed only for a session that has the
-  capability it needs
+  capability it needs. The one other choice by session is how it waits for a
+  subagent, which picks one of two texts
   (`doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md`).
 - No outside skill by name.
 - The owner's own words may be quoted in a record, as "owner, <date>".

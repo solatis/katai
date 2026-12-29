@@ -47,14 +47,17 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   [0020](0020-a-pull-request-gets-one-review.md). What the owner sees or
   answers in the first katai stays, by the rule of record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md).
-- **The stages share a short part of the frame, two sets of rules, one step
-  and three templates.** The frame of a stage has a part that every stage
+- **The stages share a short part of the frame, two sets of rules, one step,
+  three templates and the texts on subagents.** The frame of a stage has a part that every stage
   shares, written once, and a part that only that stage has. The step
   `handover` is defined once. The templates `missing-setting` and `delegate`
   are written once (owner, 2026-12-18 and 2026-12-23, for all of these). The
   third template is `missing-pull-request-state`, the request to the session of
   record
   [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md).
+  The texts on how a session starts a subagent and waits for it are those of
+  the component of record
+  [0003](0003-katai-serves-two-agents-and-adapts-to-each.md).
   A sentence that stood word for word in every
   frame of the first katai goes into the shared part of the frame where every
   step needs it, and into a set of rules where only some steps do.
@@ -114,8 +117,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   not exist, stop the build, where the first katai found both by a test. A
   test still prints every step of every stage in each context, as the first
   katai's tests did. A context is what a step is printed for: the
-  repository state, the run state and the capabilities of the calling
-  session. A change of a text then shows as a change of what a session
+  repository state, the run state, the capabilities of the calling session and
+  how it waits for its subagents. A change of a text then shows as a change of what a session
   reads. A test fails for a template that holds a block other than a loop,
   such as an `if`.
 - **A step differs per agent by its templates.** A template can ask for a
@@ -128,8 +131,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   session that it ends its turn and that the stage resumes
   from the owner's reply, and the template for a session that can be woken
   adds that its next prompt names the reply and the command that prints
-  it. No text names an agent, and no text
-  exists per agent.
+  it. The wait for a subagent has no base text. How the calling session waits
+  picks one of two texts, and every session gets one of them, because "end your
+  turn" and "do not end your turn" cannot stand in one text. No text names an
+  agent, and apart from these two no text exists per agent.
 
 The table says what a text of this branch holds, with the record that
 decides each row. The first, the third and the fifth row hold once the
@@ -199,7 +204,8 @@ says.
 - **A text per agent, or an agent named in a text.** Rejected by the
   owner's requirement 30 ([requirements.md](../requirements.md)), which the
   first katai held too: no stage text names a coding agent, and no text
-  exists per agent.
+  exists per agent. The two texts on the wait for a subagent are the one
+  exception, and neither names an agent.
 
 ## Consequences
 

@@ -31,8 +31,9 @@ katai serves Claude Code and Codex (owner, 2026-12-08).
 
 The program has one adapter per agent. An adapter is the code that knows
 one agent: how a session of it is told apart, how a reply reaches it, what
-the installer writes for it, and which capabilities a session of it has. The
-rest of the program asks an adapter and names no agent.
+the installer writes for it, which capabilities a session of it has, and how
+a session of it waits for its subagents. The rest of the program asks an
+adapter and names no agent.
 
 A capability is a thing that a session can do and that a step may use. A
 step's base text says what every session can follow. A template for a
@@ -41,12 +42,12 @@ the capability. A session without it gets the base text, so katai goes
 without the capability there, and no text is chosen by an agent's name
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 
-| Capability         | What a step uses it for                                             | Claude Code                                                                                                              | Codex                                                         |
-| ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| wake               | the session ends its turn, and the owner's reply starts the next    | where the plugin's module runs in the session ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149    |
-| handover           | the stage replaces the conversation before it starts the next stage | where the handover plugin is installed                                                                                   | no: the stage goes on in the same session                     |
-| background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                                      | no: the session reads the running command again until it ends |
-| subagent model     | the session passes a model when it starts a subagent                | yes                                                                                                                      | where the owner turned the feature on                         |
+| Capability         | What a step uses it for                                             | Claude Code                                                                                                              | Codex                                                          |
+| ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| wake on reply      | the session ends its turn, and the owner's reply starts the next    | where the plugin's module runs in the session ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149     |
+| handover           | the stage replaces the conversation before it starts the next stage | where the handover plugin is installed                                                                                   | no: the stage goes on in the same session                      |
+| background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                                      | no: the session reads the running command again until it ends  |
+| subagent model     | the session passes a model and an effort when it starts a subagent  | yes                                                                                                                      | yes, unless the owner turned the feature off: run with 0.178.0 |
 
 The program knows the first capability per session, from the module's
 calls. It knows the other three per install: that a plugin is installed
@@ -55,7 +56,44 @@ a template for such a capability says in a sentence what the session does
 where it finds no such tool
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 
-The table says what an agent can do. Wake and handover rest on a plugin in
+How a session waits for the subagents that it started is no capability,
+because every session has a way, and the two ways exclude each other. The
+adapter names the way:
+
+- The end of a subagent wakes a session of Claude Code, so such a session may
+  end its turn.
+- The end of a subagent does not wake a session of Codex with its default
+  settings. The session calls the tool `wait_agent` until every subagent has
+  ended (owner, 2026-12-29).
+
+Each way has a text of its own, because "end your turn" and "do not end your
+turn" cannot stand in one base text. Neither text names an agent. The name of
+the tool reaches the text as a value.
+
+One component of the program writes every instruction on how a session starts
+a subagent and waits for it. The owner asked for it: "make sure these types of
+instructions are not done ad-hoc everywhere, but the architecture is properly
+generalized. I.e. we have a component that "handles" subagent coordination"
+(owner, 2026-12-29). A step or a command says which subagent, for which role
+and with which prompt, and it words neither the start nor the wait. The
+component says:
+
+- The subagent gets a fresh context without the conversation, and the session
+  adds nothing to the prompt. A reader that knows what the session thinks
+  tends to confirm it.
+- Where the session can pass a model, the text names the model and the effort
+  that the owner chose for the role. It names the session's own where the owner
+  chose none, because an agent can start a subagent on another model where the
+  session names none. The session leaves out what its tool has no setting for
+  or does not take.
+- The wait stands once, below the starts, because a step can start several
+  subagents.
+
+katai says nothing of how many subagents run at once: "Keep only the waking"
+(owner, 2026-12-29). Codex tells its model the number, and both agents refuse a
+start above it with an error.
+
+The table says what an agent can do. Wake on reply and handover rest on a plugin in
 Claude Code, and nothing reports to katai yet whether a session has it. So for
 now katai gives a session of Claude Code only the background command and the
 subagent model. It gives a session of Codex none, because katai delivers no
@@ -90,6 +128,28 @@ A later run on 2026-12-15, with the installed Codex 0.173.0, found that a
 shell command of Codex has its main session's id in `CODEX_SESSION_ID`,
 also in a subagent.
 
+These were run on 2026-12-27, with Claude Code 2.1.358 and Codex 0.178.0:
+
+- In Claude Code the end of a subagent started a turn in an idle session within
+  a second, in an interactive session and in one of `claude -p`.
+- In Codex the end of a subagent started no turn in an idle interactive session
+  with default settings, in 3 of 3 runs. With the feature
+  `wake_on_agent_messages` it did, in 3 of 3 runs. That feature is off by
+  default, and Codex calls it "under development".
+- In Codex `wait_agent` returned within a second of the end of a subagent. It
+  waits 30 seconds by default and 3600 at most, and it also returns when the
+  user types (read).
+- In Claude Code a model and an effort that the session passed both reached the
+  subagent. Where the session passed no model and the variable
+  `CLAUDE_CODE_SUBAGENT_MODEL` was set to `opus`, a subagent of a session on
+  haiku ran on opus.
+- `claude -p` stops what still runs 10 minutes after its last turn (read).
+
+On 2026-12-29 a session of `codex exec` on `gpt-6-luna`, with the same version
+and no settings of the owner, started a subagent on `gpt-6-sol` at the effort
+`medium`, as its prompt asked. It called `wait_agent` and gave the answer back
+before its turn ended.
+
 Each run is one case. What was not run is named where a record rests on
 it: a reply that arrives while a turn runs in Codex, a session that was
 interrupted or closed, a reply into a session that was resumed or that
@@ -114,7 +174,18 @@ the state first, and never only into the handover.
   capability that an agent lacks. Both were rejected in the first katai and
   stay rejected. A session without a capability gets the step's base text,
   which may say in a sentence what the session does without it, as the
-  first katai's text on watching CI already says for both cases.
+  first katai's text on watching CI already says for both cases. The wait for
+  a subagent is the one exception: the adapter's way to wait picks one of two
+  texts.
+- The number of subagents that can run at once, per agent, in a text.
+  Rejected by the owner (owner, 2026-12-29). The number is a default that the
+  owner of a session can change, and katai cannot read it.
+- The start and the wait worded by each step. Rejected by the owner (owner,
+  2026-12-29): the same instruction would stand in several steps, each time in
+  other words.
+- A text that says "wait with your tool for that" and names no tool. Rejected
+  by the owner, who asked to name `wait_agent` (owner, 2026-12-29): the session
+  would have to find the tool.
 - Trusting a reading of an agent's source. Rejected by the owner after it
   misled twice.
 
@@ -126,6 +197,10 @@ the state first, and never only into the handover.
   can start and revert a conversation from outside. Whether that replaces
   the conversation that the owner looks at was not run, and Codex's own
   help marks its command experimental.
+- A release of Codex that wakes a session at the end of a subagent, or that
+  renames `wait_agent`, changes the adapter of Codex alone.
+- A step that needs another kind of start, such as a prompt that the session
+  adds to, needs a new case of the component.
 - A stage in Codex goes on in the same session after each stage, with the
   earlier stages in its context.
 - In Codex a subagent's text keeps it from writing, and so does a sandbox

@@ -298,8 +298,8 @@ completes the work of a unit in flight does the same.
    it takes
    ([0026](adr/0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 4. It makes the texts of the step: the templates that the repository state,
-   the run state and the session's capabilities call for, with the values
-   filled in, the shared rules that the step needs, and the command of each
+   the run state, the session's capabilities and its way to wait for a subagent
+   call for, with the values filled in, the shared rules that the step needs, and the command of each
    transition. The repository state is that of the call, or the latest one that
    the run recorded where the call has none. A repeat is printed from the
    recorded one, also where the call brings a newer one. The server makes the
@@ -512,8 +512,8 @@ parts, the form its fields, a comment its place and the reply its check.
 
 Everything that differs per agent is in that agent's adapter: how the
 command tells the agent and the session from its environment, how a reply
-reaches a session, which capabilities a session has, and what
-`katai install` writes
+reaches a session, which capabilities a session has, how a session waits for
+its subagents, and what `katai install` writes
 ([0012](adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
 
 A stage text names no agent. A step's base text holds for every session. A
@@ -522,10 +522,17 @@ for a session that has it:
 
 | Capability         | What its template adds to a step                                     |
 | ------------------ | -------------------------------------------------------------------- |
-| wake               | That the owner's reply starts the session's next turn by itself      |
+| wake on reply      | That the owner's reply starts the session's next turn by itself      |
 | handover           | The handing over of the session before the next stage                |
 | background command | That a watch runs beside the work and that its end wakes the session |
-| subagent model     | The line that names the model of a subagent's role                   |
+| subagent model     | The model and the effort of a subagent's role                        |
+
+One component writes how a session starts a subagent and waits for it, and
+no step words either. How the session waits is no capability, because every
+session has a way. Where the end of a subagent wakes the session, the
+component tells it that it may end its turn. Any other session gets the name of
+the tool to wait with
+([0003](adr/0003-katai-serves-two-agents-and-adapts-to-each.md)).
 
 ## How it is built and released
 
