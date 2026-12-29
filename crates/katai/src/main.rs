@@ -90,6 +90,7 @@ use crate::server::{
 };
 use crate::session::read_calling_session;
 use crate::slug::Slug;
+use crate::stage_calls::StepResponse;
 use crate::step_command::{
     CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
 };
@@ -140,8 +141,10 @@ enum Command {
     /// Corrects the statuses of work items.
     #[command(subcommand)]
     WorkItem(WorkItemCommand),
-    /// Calls a step of a stage and prints its text. A coding agent runs this
-    /// command when a skill, or the text of the step before, tells it to.
+    /// Calls a step of a stage and prints its text. Above the text it lists each
+    /// state of a unit that the call changed, such as a run that ended. A coding
+    /// agent runs this command when a skill, or the text of the step before,
+    /// tells it to.
     /// `--home` and `--config` stand before the options of the step.
     Step {
         /// The stage, such as `seed`.
@@ -658,6 +661,26 @@ const FAILED: u8 = 2;
 /// panicked with the same code.
 const DEFECT: u8 = 101;
 
+/// Returns what `katai step` prints for the answer `r`: a list of the states that
+/// the call changed, where it changed one, and below it the text of the step.
+fn format_step_response(r: &StepResponse) -> String {
+    let lines: Vec<_> = r
+        .work_unit_changes
+        .iter()
+        .flat_map(format_work_unit_changes)
+        .collect();
+    if lines.is_empty() {
+        return r.text.clone();
+    }
+    // The list stands above the step, because a session takes its next command from
+    // the end of the text. It is Markdown, as the step is.
+    format!(
+        "This call changed:\n\n- {}\n\n{}",
+        lines.join("\n- "),
+        r.text
+    )
+}
+
 /// Runs `katai step` with the folders that `o` names and prints what it gives.
 /// Returns 0 for a text on standard output, `FAILED` for a refusal and `DEFECT`
 /// for a defect. Fails with every other error, which `main` prints as one line.
@@ -678,8 +701,8 @@ fn step(
     // A refusal and a defect go to standard error without `katai: `, because each
     // is a finished text for the session (ADR-4).
     match run_step_command(&f, &env::current_dir()?, caller, c, Timestamp::now()) {
-        Ok(text) => {
-            print!("{text}");
+        Ok(response) => {
+            print!("{}", format_step_response(&response));
             Ok(ExitCode::SUCCESS)
         }
         Err(StepCommandError::InvalidPullRequestOption { text }) => {

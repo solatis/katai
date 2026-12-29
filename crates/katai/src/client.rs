@@ -615,7 +615,7 @@ pub fn request_repository_settings_change(
 }
 
 /// Asks the server `s` for the text of the step to which the call `r` of the
-/// session `caller` leads. Waits `t` and fails as `send_http_request` does. A
+/// session `caller` leads, and for what the call changed about each unit. Waits `t` and fails as `send_http_request` does. A
 /// refusal and a defect are in the `error_response` of the error. After a
 /// `RequestFailed` without an answer the server may have done the work, and the
 /// same call can be sent again (ADR-26).
@@ -624,9 +624,8 @@ pub fn request_step(
     r: &StepRequest,
     caller: &AgentSession,
     t: Duration,
-) -> Result<String, ClientError> {
+) -> Result<StepResponse, ClientError> {
     send_http_request(s, STEP_ROUTE, Some(caller), t, |c, url| c.post(url).json(r))
-        .map(|answer: StepResponse| answer.text)
 }
 
 /// Asks the server `s` for when the unit that `q` names started and for the

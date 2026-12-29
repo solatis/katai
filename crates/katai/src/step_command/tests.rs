@@ -126,7 +126,7 @@ impl Scene {
         target: &str,
         number: Option<u32>,
         options: &[(String, String)],
-    ) -> Result<String, StepCommandError> {
+    ) -> Result<StepResponse, StepCommandError> {
         // The session `s1` started unit 1.
         let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
         let c = Call {
@@ -149,7 +149,7 @@ impl Scene {
 
 /// Returns the text of the refusal that the server gave for a call.
 #[track_caller]
-fn refusal_of(answer: Result<String, StepCommandError>) -> String {
+fn refusal_of(answer: Result<StepResponse, StepCommandError>) -> String {
     match answer {
         Err(StepCommandError::Call(e)) => match e.error_response() {
             Some(ErrorResponse::Refusal(text)) => text.clone(),
@@ -236,7 +236,7 @@ proptest! {
                 prop_assert!(refusal.contains("`inspect`"), "{}", refusal);
                 prop_assert_eq!(scene.events_after(line_count).len(), 0);
             } else {
-                text = answer.unwrap();
+                text = answer.unwrap().text;
                 // The text of a start opens with the frame, which names the folders
                 // of the run.
                 if i == 0 {
@@ -302,7 +302,7 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     let work_items = ("work-items", "a");
 
     // A start prints the request to the session, and the server sees no call.
-    let request = call("start", &owned_options(&[work_items])).unwrap();
+    let request = call("start", &owned_options(&[work_items])).unwrap().text;
     // An older pull request does not count, so the request names the start of the
     // unit.
     assert!(request.contains(&a_time().to_string()), "{request}");
@@ -336,7 +336,7 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     );
     let (number, options) = parse_step_options(options.unwrap()).unwrap();
     assert_eq!(number, Some(1));
-    let text = call("start", &options).unwrap();
+    let text = call("start", &options).unwrap().text;
     let title = TestStage::step_definition(TestStep::List).title;
     assert!(text.contains(title), "{text}");
     // The introduction names the repository by its name on the host.
@@ -367,7 +367,8 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer() {
     let options = owned_options(&[work_items]);
     let text = scene
         .call(&scene.main, "test", "start", None, &options)
-        .unwrap();
+        .unwrap()
+        .text;
     let capabilities = "{BackgroundCommand, SubagentModelOverride}";
     assert!(text.contains(capabilities), "{text}");
     scene.serving.stop_cleanly();
@@ -379,7 +380,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     let data = scene.f.data_folder();
     let before = recorded_files(data);
     // Returns the error that ended a command before its call.
-    let before_call = |answer: Result<String, StepCommandError>| match answer {
+    let before_call = |answer: Result<StepResponse, StepCommandError>| match answer {
         Err(StepCommandError::BeforeCall(e)) => {
             assert_eq!(e.to_string().lines().count(), 1, "{e}");
             e

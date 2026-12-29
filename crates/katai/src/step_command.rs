@@ -24,6 +24,7 @@ use crate::pull_request_lookup::{
 use crate::repository_state::RepositoryProperty;
 use crate::server::{StepRequest, WorkUnitRequestQuery};
 use crate::setting_sources::{SettingSources, load_layered_settings};
+use crate::stage_calls::StepResponse;
 use crate::stage_registry::find_stage;
 use crate::stage_settings::{CI_PROVIDER, CI_SKILL, LayeredSettings};
 use crate::steps::format::WORK_UNIT_OPTION;
@@ -184,11 +185,11 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 }
 
 /// Runs the call `c` of a step for the session `caller` in `folder`, and returns
-/// the text for standard output. `f` gives the server and the owner's settings
-/// file, and `read_at` is the time that the call gives for its read of the
-/// repository.
-/// The text is that of the step. Where a pull request cannot be read, it asks the
-/// session for it, and the server never sees the call (ADR-31).
+/// what standard output has to say: the text of the step, and what the call changed
+/// about each unit. `f` gives the server and the owner's settings file, and
+/// `read_at` is the time that the call gives for its read of the repository.
+/// Where a pull request cannot be read, the text asks the session for it. The
+/// server never sees such a call, so it changes no unit (ADR-31).
 /// Fails with `BeforeCall` where the caller is no session, the stage, the
 /// repository or git is not there, a settings file cannot be read, no server
 /// answers, or the server cannot give the branches of the unit. Fails with
@@ -200,7 +201,7 @@ pub fn run_step_command(
     caller: Option<AgentSession>,
     c: Call,
     read_at: Timestamp,
-) -> Result<String, StepCommandError> {
+) -> Result<StepResponse, StepCommandError> {
     // We collect everything that the server needs for the call and cannot read
     // itself, and then send the call.
     //
@@ -280,7 +281,10 @@ pub fn run_step_command(
                 let u = work_unit.expect("only the pull requests of a unit are looked up");
                 let text =
                     format_missing_pull_request_state(&c, &checkout, u.started_at, &unreadable);
-                return Ok(text);
+                return Ok(StepResponse {
+                    text,
+                    work_unit_changes: Vec::new(),
+                });
             }
         };
 

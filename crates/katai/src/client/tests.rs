@@ -29,7 +29,7 @@ use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::{TestStage, TestStep};
 use crate::typed_key::TextSerializable as _;
-use crate::{format_work_unit_list, status_lines};
+use crate::{format_step_response, format_work_unit_list, status_lines};
 use jiff::Timestamp;
 use proptest::prelude::*;
 use serde_json::json;
@@ -836,8 +836,14 @@ pub(crate) fn recorded_files(data: &Path) -> (Vec<u8>, BTreeMap<PathBuf, Vec<u8>
     (root_log, files_below(&data.join("repos")))
 }
 
+/// Returns what `katai step` prints above the text of the step for the answer `r`.
+fn printed_above_the_step(r: &StepResponse) -> String {
+    let printed = format_step_response(r);
+    printed.strip_suffix(&r.text).unwrap().to_owned()
+}
+
 #[test]
-fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
+fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
     let server = discovered_at(bound);
@@ -845,13 +851,22 @@ fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
     let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
     let send = |r: &StepRequest| request_step(&server, r, &caller, REQUEST_TIMEOUT);
 
-    // The first start makes unit 1. It names the checkout by a longer path, and
-    // the last start below finds the unit by the plain one.
+    // The first start makes unit 1, and a list of what it changed stands above the
+    // step. It names the checkout by a longer path, and the start after the defect
+    // finds the unit by the plain one.
     let longer = checkout.path().join("sub").join("..");
     fs::create_dir(checkout.path().join("sub")).unwrap();
     let title = TestStage::step_definition(TestStep::List).title;
-    let text = send(&start_request(&longer, None)).unwrap();
-    assert!(text.contains(title), "{text}");
+    let answer = send(&start_request(&longer, None)).unwrap();
+    assert!(answer.text.contains(title), "{answer:?}");
+    let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
+    let unit = format!("unit 1 of {}", repository_folder_name(&main_checkout));
+    assert_eq!(
+        printed_above_the_step(&answer),
+        format!(
+            "This call changed:\n\n- {unit}: started\n- {unit}: the run of test started\n- {unit}: this session now works on it\n\n"
+        )
+    );
     let before = recorded_files(f.data_folder());
 
     // Without its settings the start leads to the stage `setup` of the tests,
@@ -870,10 +885,39 @@ fn a_defect_ends_its_call_alone_and_its_sentence_reaches_the_command() {
     );
     assert_eq!(recorded_files(f.data_folder()), before);
 
-    // The same server answers the next call.
-    let text = send(&start_request(checkout.path(), Some(1))).unwrap();
-    assert!(text.contains(title), "{text}");
+    // The same server answers the next call. It changes nothing but the step of the
+    // run, so the step stands alone.
+    let answer = send(&start_request(checkout.path(), Some(1))).unwrap();
+    assert!(answer.text.contains(title), "{answer:?}");
+    assert_eq!(printed_above_the_step(&answer), "");
+
+    // A start that makes unit 2 also names what it did to unit 1, which has no
+    // brief and so is archived.
+    let answer = send(&start_request(checkout.path(), None)).unwrap();
+    let above = printed_above_the_step(&answer);
+    for change in [
+        "archived (was in flight)",
+        "this session no longer works on it",
+    ] {
+        assert!(above.contains(&format!("- {unit}: {change}\n")), "{above}");
+    }
     serving.stop_cleanly();
+}
+
+#[test]
+fn an_answer_without_changes_is_read_as_the_step_alone() {
+    // A server from before `work_unit_changes` answers with the text alone.
+    let (address, answers) = answering_listener(raw_response("200 OK", r#"{"text":"a step\n"}"#));
+    let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+    let answer = request_step(
+        &discovered_at(address),
+        &start_request(Path::new("/src/feed"), None),
+        &caller,
+        REQUEST_TIMEOUT,
+    )
+    .unwrap();
+    assert_eq!(format_step_response(&answer), "a step\n");
+    answers.join().unwrap();
 }
 
 #[test]
