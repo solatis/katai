@@ -1222,14 +1222,16 @@ fn collect_work_unit_changes(
 /// the step that the call gets, with what the call changed about each unit. `S` is
 /// that stage. Fails with a `StageCallError` where the call gets no step or a write
 /// fails, and then does not say what it had changed by then.
+///
 /// A `start` begins a run or picks up the unfinished one, and its text has
 /// the frame above the first step. The session then holds the unit, and lets
 /// go of the one that it held before. Where a setting that is asked at `setup`
 /// is missing, the `start` also begins a run of `setup` and gets the first step
-/// of that run. A call of a step brings the run to that
-/// step, or prints the run's step again where its answer was lost, and moves
-/// no unit. A call that prints a step without a command finishes the unit
-/// and ends its runs where the work of the unit is done.
+/// of that run. A call of a step brings the run to that step, or prints the run's
+/// step again where its answer was lost, and moves no unit. A call that prints a
+/// step without a command finishes the unit and ends its runs where the work of
+/// the unit is done.
+///
 /// The calls are served in the order in which they are polled first. Each
 /// runs to its end also where this caller leaves, unless the server stops.
 ///
@@ -1249,7 +1251,8 @@ pub async fn call_stage<S: StageDefinition>(
     // command is never reported here.
     //
     // 1. We read the unit that the call names and, for a `start`, each unit that
-    //    the session holds, because a `start` makes the session let go of them.
+    //    the session holds, because a `start` makes the session let go of each one
+    //    that it does not name.
     // 2. We serve the call. Where it fails, the answer is the error alone, also
     //    where the call had written some of its events. The same call sent again
     //    then reports only what it changes itself (ADR-4).
@@ -1290,8 +1293,8 @@ pub async fn call_stage<S: StageDefinition>(
         })
         .map_err(|Stopped| StageCallError::Stopped)?;
     // The error above says that the server took no call any more. This one says that
-    // it stopped before the turn of the call came, or before the call was at its
-    // end.
+    // it stopped before the turn of the call came. A stop during the call is an
+    // error in the result that the task returns.
     await_task(served)
         .await
         .map_err(|Stopped| StageCallError::Stopped)?
