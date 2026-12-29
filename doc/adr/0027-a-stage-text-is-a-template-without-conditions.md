@@ -117,8 +117,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   not exist, stop the build, where the first katai found both by a test. A
   test still prints every step of every stage in each context, as the first
   katai's tests did. A context is what a step is printed for: the
-  repository state, the run state, the capabilities of the calling session and
-  how it waits for its subagents. A change of a text then shows as a change of what a session
+  repository state, the settings, the run state, the unit, the capabilities of
+  the calling session and how it waits for its subagents, and for a run of
+  `setup` also the `start` that led to it. A change of a text then shows as a change of what a session
   reads. A test fails for a template that holds a block other than a loop,
   such as an `if`.
 - **A step differs per agent by its templates.** A template can ask for a
