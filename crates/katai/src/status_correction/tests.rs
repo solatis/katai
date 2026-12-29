@@ -276,10 +276,11 @@ fn expected_outcome(before: &UnitState, changes: bool, done: bool, reopens: bool
     }
 }
 
-/// Returns the state in which the correction `c` leaves a unit in the state
-/// `before`, and the change that it makes. The change is `None` where the unit has
-/// the status already. The whole result is `None` where the unit has no work item
-/// that `c` names.
+/// Returns `before` with the status that the correction `c` gives, and the change of
+/// that status. The lifecycle state is still that of `before`, and `expected_outcome`
+/// says which one follows. The change is `None` where the unit has the status
+/// already. The whole result is `None` where the unit has no work item that `c`
+/// names.
 fn with_status(
     before: &UnitState,
     c: &StatusCorrection,
