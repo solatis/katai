@@ -224,6 +224,19 @@ The commands and the server work together as follows:
   route, refuses in plain text, because it also answers the browser
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
 
+- **A command names in its output each state of a unit that it changed**, such
+  as a status, the end of a run or the finish of the unit. A command that was
+  asked for a change and changed nothing says so. The owner's words are "all
+  these state changes should be notified, so that the agent is aware of what's
+  going on", and they picked "Every command, `katai step` now" (owner,
+  2026-12-29). Without it a session learns only from the next refusal that a
+  command also finished its unit.
+- **The server finds what a command changed by comparing the unit before the
+  command's writes with the unit after them.** It does so inside the turn of the
+  command, in which no other command writes
+  ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). The answer
+  carries the changes as data. One function covers every write that way, also one
+  that a later change adds.
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,
   so no request needs a field of its own for it. The request for the branches
@@ -421,6 +434,10 @@ The commands and the server work together as follows:
   a newer server cannot show an older command anything new. The rejection holds
   for every route but that of a step. There the text is a value in the data,
   because the step engine, which writes it, runs in the server.
+- A list of changes that each function that writes returns, in place of the
+  comparison of the unit before and after. Rejected by the session that planned
+  this: each such function would have to pass its changes up, and a forgotten one
+  would leave a change out of the output.
 - A refusal of a step as data, which the command turns into a text. Rejected by
   the session that planned `katai step`: the command would need the templates
   and the step engine.
@@ -493,6 +510,10 @@ The commands and the server work together as follows:
   older command passes over it. The type of a work item refuses a field that it
   does not know, so a field that a work item gains makes an older command
   refuse the whole answer.
+- A command that changes a unit reads the unit once more after its writes. A
+  state that it changed and changed back is not named. A command that fails after
+  its first write prints its error alone, and the same command run again names
+  only what that second run changed.
 - `katai status` exits 2 on a machine without git, also for an owner who only
   wants to know whether the server runs. The lines on the server are printed
   before that.
