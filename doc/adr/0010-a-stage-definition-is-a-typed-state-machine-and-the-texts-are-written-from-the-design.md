@@ -222,8 +222,8 @@ names in record
   Where the stage cannot run for the unit, `start` answers with a refusal of
   the stage, whose text gives the reason. Where the unit waits for a stage, the
   text also names that stage and says what the session does next. A `start` for
-  a unit that waits for another stage is refused, also the retrospective's
-  (owner, 2026-12-20). A refusal is no step.
+  a unit that waits for another stage is refused. The `start` of the
+  retrospective is no exception (owner, 2026-12-20). A refusal is no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
   run up and begins no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run
@@ -446,8 +446,8 @@ names in record
   copy.
 - A stage's own refusal that ends with the command to start the stage that the
   unit waits for, and not with "Tell the owner". Rejected by the session that
-  planned that ending: a session could then start a stage that the owner did not
-  ask for.
+  planned "Tell the owner": with the command, a session could start a stage that
+  the owner did not ask for.
 - A stage's definition as data, such as a TOML file per stage. Rejected by
   the session that wrote this record: the templates of a step are chosen by
   conditions, which are code, and the types of the run state and of the
