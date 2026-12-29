@@ -13,7 +13,9 @@
   stages adds the commands and leaves the server as it is. The
   routes need no mark either, because the router uses them. The fourth is
   `src/subagents.rs`, the texts by which a session starts a subagent and waits
-  for it. The first step or command that needs a subagent will print them. Until
+  for it. The first step or command that needs a subagent will print them. They
+  land before it because the first katai already shows what a start needs, and
+  the stages can then all build on one form. Until
   then only the test stage does, a stage that exists in the test build alone, so
   the module has a mark. Mark other waiting
   code too, or clippy fails the build:
