@@ -19,8 +19,8 @@
   then only the test stage does, a stage that exists in the test build alone, so
   the module has a mark. The fifth is the change of the server's settings in
   `src/settings.rs`, with `ChangeOutcome`, which says what the write of a change
-  did. The settings page will call the one and read the other. The module has a
-  mark too. Mark other waiting
+  did. The settings page will call the change and read its `ChangeOutcome`.
+  The module has a mark too. Mark other waiting
   code too, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
