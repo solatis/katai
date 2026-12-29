@@ -213,8 +213,8 @@ that repository's instruction file.
   line `katai: <reason>`, or for a call of a step the text of the error. A
   panic there gives the owner nothing that says what to mend. A setting that
   no repository may give, such as `judge_model`, shows the line between the
-  two. Where the text of a step asks the owner for it, only the stage's
-  code brought that about, so `format_missing_setting` in
+  two. Where the text of a step asks for it, only the stage's code brought
+  that about, so `format_missing_setting` in
   `crates/katai/src/steps.rs` panics with "a step asks for the setting
   `judge_model`, which no repository may give". Where an owner passes it to
   `katai settings set`, `parse_setting_assignments` in

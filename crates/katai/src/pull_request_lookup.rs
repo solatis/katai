@@ -216,7 +216,7 @@ pub fn extract_pull_request_answers(
 pub struct CiSettings {
     /// The value of `ci_provider`. It is `None` where the setting is not
     /// recorded yet, as in the first call of a stage, `start`, before the stage
-    /// `setup` has asked the owner for the settings.
+    /// `setup` has settled the settings.
     pub provider: Option<CiProvider>,
     /// The value of `ci_skill`, which is `None` where no skill is named.
     pub skill: Option<SkillName>,

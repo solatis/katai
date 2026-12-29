@@ -17,4 +17,5 @@ your session holds the unit now. It cannot see what they do before that.
 
 So before you change a branch of this unit, check whether it has commits or changes
 that do not follow from the files of the unit, such as the plan of the work item. If it
-has, ask the owner.
+has, find out what made them. Ask the owner if you cannot find out, or if a subagent
+of the earlier session made them and may still be running.

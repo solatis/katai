@@ -5,6 +5,8 @@ The work of this stage is done, and the unit goes on to the stage
    that stage reads it, such as `brief.md` or a plan. Write down what is missing.
    Among these facts are:
    - a decision of the owner
+   - an answer that you gave yourself, with its mark, as the introduction to the run
+     says
    - a view that turned out to be wrong, written beside the decision that replaced it
 
    Do not leave such a fact only in the note of point 2, because a session that is

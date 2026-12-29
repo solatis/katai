@@ -431,7 +431,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     // in a task of its own.
     type Step: Copy + Eq + fmt::Debug + Send + Sync + 'static;
 
-    /// The stage that asks the owner for the settings of this one. It is
+    /// The stage that settles the missing settings of this one. It is
     /// `setup` for every stage of the workflow, and `setup` names itself. It is
     /// a type of the definition, so that the tests can put a stage of their own
     /// in the place of `setup` (ADR-10).
@@ -614,16 +614,17 @@ pub struct StepTransition<S: StageDefinition> {
 /// own (ADR-27).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedRules {
-    /// The rules for asking the owner. A step that asks also lists
-    /// `OwnerMessage`, because a question is a message to the owner. The code
+    /// The rules on what the session answers itself and on how it asks the owner
+    /// (ADR-32). A step that lists them also lists `OwnerMessage`, because a
+    /// question and a report of an answer are messages to the owner. The code
     /// does not check that, so the review of the stage does (ADR-27).
     Asking,
     /// The rules for any message to the owner, such as a report.
     OwnerMessage,
 }
 
-/// The shared rules of a step that asks the owner, or that shows something
-/// and waits for the owner's answer.
+/// The shared rules of a step that can meet a question for the owner, or that
+/// shows something and waits for the owner's answer.
 pub const ASKING_RULES: &[SharedRules] = &[SharedRules::Asking, SharedRules::OwnerMessage];
 
 /// Holds the texts of a step, its own and those of the shared rules that it
@@ -696,7 +697,7 @@ pub fn render_text(t: &impl Template) -> String {
         .unwrap_or_else(|e| panic!("`{}` does not render: {e}", std::any::type_name_of_val(t)))
 }
 
-/// The rules for asking the owner.
+/// The rules on what the session answers itself and on how it asks the owner.
 #[derive(Template)]
 #[template(path = "shared/rules/asking.md")]
 pub struct AskingRulesTemplate;
@@ -724,10 +725,10 @@ struct MissingSettingTemplate<'a> {
     expected_value: &'a str,
 }
 
-/// Returns the text with which a step asks the owner for the setting `s`, which
-/// a repository may give, and keeps the answer for the repository (ADR-19). A
-/// step that prints it lists both sets of shared rules, because it asks the
-/// owner.
+/// Returns the text with which a step asks for the setting `s`, which a
+/// repository may give. The session finds the value or asks the owner for it
+/// (ADR-32), and keeps it for the repository (ADR-19). A step that prints the
+/// text lists both sets of shared rules, because the session may have to ask.
 ///
 /// # Panics
 ///

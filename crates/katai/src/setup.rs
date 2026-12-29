@@ -1,6 +1,7 @@
-//! The stage `setup`, which asks the owner for the settings that a stage needs.
-//! Its first step is declared and not built, so that a stage can already name
-//! `setup` as the stage that asks for its settings.
+//! The stage `setup`, which settles the settings that a stage needs. The session
+//! takes the values that it is confident of and asks the owner for the rest
+//! (ADR-32). Its first step is declared and not built, so that a stage can already
+//! name `setup` as the stage that settles its settings.
 
 use askama::Template;
 
