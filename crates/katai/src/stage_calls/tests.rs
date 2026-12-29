@@ -601,7 +601,8 @@ pub(crate) async fn make_posted_unit(
 /// What the drawn test did in a unit.
 struct UnitHistory {
     /// Whether the first start in the unit was of `setup`. The owner then typed
-    /// `setup` by itself, and every later start in this unit is refused (ADR-26).
+    /// `setup` by itself, and every later start in this unit is refused. An owner
+    /// who types `setup` again gets a new unit (ADR-26).
     is_of_setup: bool,
     has_run: bool,
     /// The statuses that the test gave the unit.
@@ -610,8 +611,7 @@ struct UnitHistory {
     /// and the step that it prints has no command. A start in another unit can
     /// archive it, and a start in this one takes it back.
     lifecycle_state: WorkUnitLifecycleState,
-    /// The session that took the unit last, with what the test did as that
-    /// session in the unit.
+    /// The session that took the unit last, and its last event and last step there.
     last_holder: Option<LastHolder>,
     /// The stage of each run that has not ended, in the order in which the runs
     /// started.
@@ -890,7 +890,8 @@ fn after_leaving(u: WorkUnit, h: &UnitHistory, session: &str) -> WorkUnit {
 /// Returns the changes that a start of the stage `stage` by `session` has to report
 /// about the unit that it makes or takes. `h` is the history of the unit from
 /// before the start, or `None` where the start makes it. `finishes` says whether
-/// the start finishes the unit.
+/// the start finishes the unit. The changes are in the order in which
+/// `find_work_unit_changes` gives them.
 fn changes_of_called_unit(
     h: Option<&UnitHistory>,
     stage: DrawnStage,
@@ -907,6 +908,8 @@ fn changes_of_called_unit(
     changes.extend(unfinished.iter().rev().filter(ends).map(|r| run_ended(r)));
     if !unfinished.iter().any(|r| r == stage.name()) {
         changes.push(run_started(stage.name()));
+        // A start finishes the unit where the work is done and the stage has one
+        // step. Its new run then ends at once.
         changes.extend(finishes.then(|| run_ended(stage.name())));
     }
     let old_value = h.map_or(WorkUnitLifecycleState::InFlight, |h| h.lifecycle_state);
@@ -1062,7 +1065,9 @@ proptest! {
             let is_done = history.is_some_and(|h| matches!(h.given, Some(GivenStatuses::AllDone)));
             let finishes = is_done && s.stage != DrawnStage::Test;
             // The answer names what changed about the called unit and about each
-            // other unit that the session held, in the order of their keys.
+            // other unit that the session held, in the order of their keys. A start
+            // by the session that holds the unit, with an unfinished run of the
+            // stage, can change nothing. The unit then has no entry.
             let session = start.session.key();
             let called_changes = changes_of_called_unit(history, s.stage, &session, finishes);
             let changes: BTreeMap<_, _> = histories
@@ -1771,9 +1776,9 @@ pub(crate) fn commands_in(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Returns the changes that a call reports which writes the last `event_count` of
-/// the two events that finish a unit. They are the finish of the unit and the end
-/// of its run of the test stage, in this order.
+/// Returns the changes that a call has to report where it writes the last
+/// `event_count` events of a finish. A finish writes two events: the unit is
+/// finished, and then its run of the test stage has ended.
 fn changes_of_finish(event_count: usize) -> Vec<WorkUnitChange> {
     let finished = WorkUnitChange::LifecycleState {
         old_value: WorkUnitLifecycleState::InFlight,
@@ -1862,6 +1867,8 @@ impl WalkedRun<'_> {
         } else {
             WorkItemStatus::Merged
         };
+        // The `start` recorded the work items in its run alone, and `Report` gives
+        // them to the unit.
         let work_items = self.work_items.iter().flat_map(|w| {
             let work_item = Slug::parse(w).unwrap();
             [
@@ -2498,7 +2505,9 @@ proptest! {
         let answer = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
         let mut text = answer.text;
         // The answer names each run that the start began. A run of the stage itself
-        // begins only where the unit has none.
+        // begins only where the unit has none. The other changes of a start do not
+        // depend on whether it leads to `setup`, and the drawn test of the starts
+        // compares them.
         let leads_to_setup = !(has_base_branch && has_judge_model);
         let own_run = (unit_before != UnitBefore::WorkDone).then(|| run_started("test"));
         let expected: Vec<_> =
