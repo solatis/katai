@@ -64,8 +64,8 @@ impl fmt::Display for StatusCorrectionError {
     }
 }
 
-/// Returns what the correction that made `corrected` out of `before` does to the
-/// unit.
+/// Decides whether a correction finishes or reopens the unit. `before` is the unit
+/// without the correction, and `corrected` is the unit with it.
 fn derive_lifecycle_change(before: &WorkUnit, corrected: &WorkUnit) -> Option<LifecycleChange> {
     match before.lifecycle_state {
         WorkUnitLifecycleState::InFlight => {
@@ -80,8 +80,9 @@ fn derive_lifecycle_change(before: &WorkUnit, corrected: &WorkUnit) -> Option<Li
     }
 }
 
-/// Returns the event that the correction `s` of `before`, the unit `u`, writes at
-/// the time `at`, or `None` where the status holds already. Fails with
+/// Checks whether the status `s` may be set in the unit `u`, whose read model is
+/// `before`, and returns the event to write. `at` is the time of that event.
+/// Returns `None` where the status holds already. Fails with
 /// `UnknownWorkItem`, `NoBrief` and, without `reopens`, `WorkUnitFinished`.
 fn derive_status_corrected(
     before: &WorkUnit,
@@ -186,7 +187,7 @@ pub async fn correct_status(
                 }
             }
 
-            // 5. Compare.
+            // 5. Find what differs.
             let after = store
                 .find_work_unit(&u)
                 .await
