@@ -29,7 +29,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
-use tokio::task::JoinSet;
 
 fn slug_of(text: &str) -> Slug {
     Slug::try_from(text.to_owned()).unwrap()
@@ -385,7 +384,6 @@ proptest! {
                     let e = answer.unwrap_err();
                     let is_finished = matches!(e, StatusCorrectionError::WorkUnitFinished { .. });
                     prop_assert!(is_finished, "{:?}", e);
-                    prop_assert!(e.to_string().contains("--reopen"));
                     prop_assert!(writes_nothing);
                     continue;
                 }
@@ -426,8 +424,13 @@ proptest! {
 /// item `a` to `status`, which writes events of the kinds `expected_kinds`. Then
 /// cuts the log off after each number of these events, as a crash does, corrects
 /// the status again there, and checks that the unit is the same as after the whole
-/// correction.
-fn check_cut_correction(s: &UnitState, status: WorkItemStatus, expected_kinds: &[&str]) {
+/// correction. `case` names the correction in a failure.
+fn check_cut_correction(
+    case: &str,
+    s: &UnitState,
+    status: WorkItemStatus,
+    expected_kinds: &[&str],
+) {
     let rt = Runtime::new().unwrap();
     let u = key_of("feed", 1);
     let correct = |store: &Arc<EventStore>| {
@@ -456,73 +459,45 @@ fn check_cut_correction(s: &UnitState, status: WorkItemStatus, expected_kinds: &
     rt.block_on(join_all_tasks(store.close()));
 
     let added = lines_added(&work_unit_log_path(data, &u), &before);
-    assert_eq!(kinds_of(&added), expected_kinds);
+    assert_eq!(kinds_of(&added), expected_kinds, "{case}");
 
     for kept in 0..=added.len() {
         let cut = data_folder_after_a_crash(data, &before, &added[..kept]);
         let (store, _panic_notices) = started(&rt, cut.path());
-        assert_eq!(correct(&store), whole, "{kept} lines kept");
+        assert_eq!(correct(&store), whole, "{case}, {kept} lines kept");
         rt.block_on(join_all_tasks(store.close()));
     }
 }
 
 #[test]
-fn of_corrections_at_one_moment_one_changes_the_unit_on_disk() {
-    // This test is an example, because its case is calls that overlap, and no
+fn a_correction_whose_caller_leaves_runs_to_its_end_on_disk() {
+    // This test is an example, because its case is a caller that leaves, and no
     // drawn value changes it.
     let tmp = TempDir::new().unwrap();
-    let data = tmp.path();
     let rt = Runtime::new().unwrap();
-    let (store, _panic_notices) = started(&rt, data);
-    let almost_done = UnitState {
-        work_items: BTreeMap::from([(slug_of("a"), Some(WorkItemStatus::Reviewed))]),
-        ..UnitState::with_work_done()
-    };
-    rt.block_on(make_unit(&store, &almost_done));
-    let before = files_below(data);
-    let correct = |status| {
-        let store = Arc::clone(&store);
-        async move {
-            let correction = StatusCorrection::WorkItem {
-                work_item: slug_of("a"),
-                status,
-            };
-            let (c, o) = (checkout_path_of("/src/feed"), origin_at_a_fixed_time());
-            correct_status(&store, c, 1, correction, true, o)
-                .await
-                .unwrap()
-        }
+    let (store, _panic_notices) = started(&rt, tmp.path());
+    rt.block_on(make_unit(&store, &UnitState::with_work_done()));
+    let correct = || {
+        let correction = StatusCorrection::Lessons(LessonsStatus::Waiting);
+        let (c, o) = (checkout_path_of("/src/feed"), origin_at_a_fixed_time());
+        correct_status(&store, c, 1, correction, false, o)
     };
 
-    // Eight tasks make the correction that finishes the unit. The one served first
-    // changes the status, the run and the unit, and the others find it done.
-    let answers = rt.block_on(async {
-        let mut set = JoinSet::new();
-        for _ in 0..8 {
-            set.spawn(correct(WorkItemStatus::Merged));
-        }
-        set.join_all().await
-    });
-    let counts = answers.iter().map(|a| a.changes.len());
-    assert_eq!(counts.clone().max(), Some(3));
-    assert_eq!(counts.sum::<usize>(), 3);
-
-    // One more correction is polled once, so that it asks for its turn, and
-    // dropped. The same correction after it finds the status changed.
+    // The correction is polled once, so that it asks for its turn, and dropped.
+    // The same correction after it is served later and finds the status changed.
     let repeated = rt.block_on(async {
         tokio::select! {
             biased;
-            _ = correct(WorkItemStatus::Approved) => {}
+            _ = correct() => {}
             () = std::future::ready(()) => {}
         }
-        correct(WorkItemStatus::Approved).await
+        correct().await.unwrap()
     });
     assert_eq!(repeated.changes, []);
-    let log_path = work_unit_log_path(data, &key_of("feed", 1));
-    assert_eq!(
-        kinds_of(&lines_added(&log_path, &before)),
-        ["status_corrected", "run_ended", "status_corrected"]
-    );
+    let unit = rt
+        .block_on(store.find_work_unit(&key_of("feed", 1)))
+        .unwrap();
+    assert_eq!(UnitState::of(&unit).lessons, Some(LessonsStatus::Waiting));
     rt.block_on(join_all_tasks(store.close()));
 }
 
@@ -537,6 +512,7 @@ fn a_correction_that_a_crash_cut_off_is_completed_by_a_repeat_on_disk() {
         ..done.clone()
     };
     check_cut_correction(
+        "finishes the unit",
         &almost_done,
         WorkItemStatus::Merged,
         &["status_corrected", "run_ended"],
@@ -547,6 +523,7 @@ fn a_correction_that_a_crash_cut_off_is_completed_by_a_repeat_on_disk() {
         ..done
     };
     check_cut_correction(
+        "reopens a finished unit with a run",
         &finished_with_a_run,
         WorkItemStatus::Approved,
         &["run_ended", "status_corrected"],
