@@ -88,9 +88,10 @@ pub fn format_subagent_start(
         prompt: s.prompt,
     })];
     if capabilities.contains(&Capability::SubagentModelOverride) {
-        // `setup` asks the owner for the model at the `start` of a stage, and for
-        // the agent of that session alone. Where a session of the other agent
-        // goes on with the run, its model can still be missing here.
+        // The owner chooses a model for each coding agent. A `start` has `setup`
+        // ask for the model of the agent that calls, and no later step asks. So
+        // where a session of the other agent goes on with the run, the model for
+        // that agent can be missing here.
         let model = settings.resolve(model_setting(s.role));
         texts.push(render_text(&SubagentModelTemplate {
             model_and_effort: &describe_model_and_effort(model),
