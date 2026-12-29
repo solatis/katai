@@ -1108,6 +1108,7 @@ pub(crate) async fn make_unit_at_step(
     // The test stage refuses a start without a work item, so the start has one,
     // `a`. A start without the number of a unit makes a new unit. The work items
     // of a unit are those of its latest step, which the append below records.
+    // `a_start` makes a main checkout out of `feed`, and `c` replaces it.
     let start = StageCall {
         main_checkout: c.clone(),
         at,
