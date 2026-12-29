@@ -621,8 +621,8 @@ async fn set_repository_settings(
     .await
 }
 
-/// A call of `katai step`. The fields are those of `StageCall` with these names,
-/// and the server adds the session and the time.
+/// A call of `katai step`. Each field but `stage` is the field of `StageCall`
+/// with the same name, and the server adds the session and the time.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StepRequest {
