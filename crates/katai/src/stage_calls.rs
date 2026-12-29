@@ -797,13 +797,13 @@ async fn record_first_step<T: StageDefinition>(
 }
 
 /// Serves the start `c` and returns the text of its step, or fails as `call_stage`
-/// does. `units_before` has each unit that the session holds, and can also have the
-/// one that `c` names. The caller holds the turn, so no other call of a stage
+/// does. `units_before` names each unit that the session holds, and can also name
+/// the one that `c` names. The caller holds the turn, so no other call of a stage
 /// writes meanwhile.
 async fn serve_stage_start<S: StageDefinition>(
     store: &EventStore,
     c: StageCall,
-    units_before: &BTreeMap<WorkUnitKey, WorkUnit>,
+    units_before: &[WorkUnitKey],
 ) -> Result<String, StageCallError> {
     // Everything that can refuse the start or fail on what is there comes
     // before the first write.
@@ -903,7 +903,7 @@ async fn serve_stage_start<S: StageDefinition>(
     // 5. leave the held units
     let o = origin_of(&c);
     let called = named.as_ref().map(|(u, _)| u);
-    for u in units_before.keys().filter(|u| Some(*u) != called) {
+    for u in units_before.iter().filter(|u| Some(*u) != called) {
         release_work_unit(store, u, &session, &o).await?;
     }
 
@@ -1250,8 +1250,9 @@ pub async fn call_stage<S: StageDefinition>(
     //
     // 1. We read the unit that the call names and, for a `start`, each unit that
     //    the session holds, because a `start` makes the session let go of them.
-    // 2. We serve the call. Where it fails, its changes are not reported, also
-    //    where it wrote some of its events (ADR-4).
+    // 2. We serve the call. Where it fails, the answer is the error alone, also
+    //    where the call had written some of its events. The same call sent again
+    //    then reports only what it changes itself (ADR-4).
     // 3. We read the same units again. For a `start` we also read what the session
     //    holds now, because that includes a unit that the call made. A call of a
     //    step changes only the unit that it names.
@@ -1262,24 +1263,23 @@ pub async fn call_stage<S: StageDefinition>(
             let is_start = matches!(target, Ok(CallTarget::Start));
 
             // 1. read the units before the call
-            // An error on the named unit is passed over, because the call reads the
-            // unit again and fails with the same error.
-            let named = find_work_unit_of_call(&store, &c).await.ok().flatten();
+            let named = find_work_unit_of_call(&store, &c).await?;
             let mut before: BTreeMap<_, _> = named.into_iter().collect();
             if is_start {
                 before.extend(read_held_work_units(&store, &session).await?);
             }
+            let keys: Vec<_> = before.keys().cloned().collect();
 
             // 2. serve the call
             let text = match target {
-                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c, &before).await?,
+                Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c, &keys).await?,
                 // The commands of the run belong below an error of the target,
                 // so the error goes to where the run is found.
                 t => serve_step_call(&store, c, t).await?,
             };
 
             // 3. read the units again and compare
-            let mut after = read_work_units(&store, before.keys().cloned()).await?;
+            let mut after = read_work_units(&store, keys).await?;
             if is_start {
                 after.extend(read_held_work_units(&store, &session).await?);
             }
@@ -1289,6 +1289,8 @@ pub async fn call_stage<S: StageDefinition>(
             })
         })
         .map_err(|Stopped| StageCallError::Stopped)?;
+    // The error above says that the server took no call any more, and this one that
+    // it stopped before the call was at its end.
     await_task(served)
         .await
         .map_err(|Stopped| StageCallError::Stopped)?
