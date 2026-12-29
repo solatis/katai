@@ -84,9 +84,8 @@ proptest! {
         let expected: Vec<_> = removed.chain(others).collect();
         prop_assert_eq!(find_work_unit_changes(Some(&before), &after), expected);
 
-        // Each line names the work item and says what happened to it. The lines are
-        // checked for each drawn slug and not for its drawn fate, because a line
-        // depends on its change alone.
+        // Whatever the slug of a work item is, the line of each change names it and
+        // says what happened to it.
         for (work_item, _) in &fates {
             let work_item = work_item.clone();
             let rows = [
