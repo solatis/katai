@@ -2,7 +2,7 @@ Put every open design choice of the unit to the owner now, before anything is wr
 The plans come after this step, and they carry the approach that the owner wants.
 
 1. Find the choices. Go through the work items of the unit, and look for the choices
-   that the code of each one rests on. Ask about a choice if one of these holds:
+   that the code of each one rests on. A choice needs a question if one of these holds:
    - You made the choice yourself, and neither the owner nor a document of the
      repository settles it.
    - Two sources disagree about it, or a source disagrees with the code.
@@ -15,15 +15,15 @@ The plans come after this step, and they carry the approach that the owner wants
    settles, that belongs to work after this unit, that is only about wording, or whose
    answer changes nothing that this unit builds.
 
-2. Ask these two as well, if they apply:
+2. Add these two questions, if they apply:
    - If the unit repairs a failure whose cause is still unknown, ask whether the unit
      first makes the failure visible, for example with a line in a log, or waits for
      more evidence. Never present a guess as the cause.
    - If the unit may belong on another branch than the base branch of the repository,
      ask which branch it is based on. The answer holds for this unit alone.
 
-3. Put one choice into each question. If well-known software of the same kind has solved
-   the same problem, make its way one of the options.
+3. Ask the questions, with one choice in each. If well-known software of the same kind
+   has solved the same problem, make its way one of the options.
 4. Keep each answer in your context, with its date and as the owner's decision. A later
    step writes them into the brief, so do not write them into a file now, and do not
    pass them to katai, because no command takes one.
