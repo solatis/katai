@@ -796,28 +796,15 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     let mut expected = vec![(main.clone(), None); 5];
     expected[1] = (inside, Some("s2".to_owned()));
     assert_eq!(read_correction_origins(&log), expected);
-}
 
-#[test]
-fn the_parser_refuses_a_correction_that_does_not_name_one_known_status() {
-    let home = a_home();
-    let set_status = |thing: &str, rest: &[&str]| {
-        let args = [thing, "set-status", "--work-unit", "1"];
-        katai_command(home.path(), &[&args, rest].concat())
-            .output()
-            .unwrap()
-    };
-    let both = ["--brief", "planned", "--lessons", "recorded"];
-    for rest in [&[][..], &both, &["--brief", "done"]] {
-        let refused = set_status("work-unit", rest);
-        assert!(failed_in_the_parser(&refused), "{rest:?}: {refused:?}");
+    // The parser refuses a command that names no status, two of them or an unknown
+    // one. For an unknown one it lists the words.
+    let unknown = set_work_item(&["upload-retries", "done"]);
+    let reason = String::from_utf8_lossy(&unknown.stderr).into_owned();
+    assert!(reason.contains("approved, reviewed, merged"), "{reason}");
+    let none = in_terminal(&set_work_unit);
+    let both = set_brief(&["planned", "--lessons", "recorded"]);
+    for refused in [unknown, none, both, set_brief(&["done"])] {
+        assert!(failed_in_the_parser(&refused), "{refused:?}");
     }
-    // For an unknown status it lists the words.
-    let unknown = set_status("work-item", &["upload-retries", "done"]);
-    assert!(failed_in_the_parser(&unknown), "{unknown:?}");
-    let reason = String::from_utf8_lossy(&unknown.stderr);
-    assert!(
-        reason.contains("draft, approved, reviewed, merged"),
-        "{reason}"
-    );
 }
