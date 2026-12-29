@@ -25,10 +25,10 @@
   its writes in `EventStore::spawn_in_turn`, as `call_stage` in
   `src/stage_calls.rs`, `record_work_item_activity` in
   `src/work_item_activity.rs` and `correct_status` in
-  `src/status_correction.rs` do. That function starts the work
-  once the turn comes, and the next turn comes only when the work has ended. This
-  holds also where the command no longer waits for the answer. A
-  command needs no turn where a second copy of its one event does no harm.
+  `src/status_correction.rs` do. That function gives one command at a time a turn. It
+  starts the work of the command in its turn, and the next turn comes only when
+  that work has ended. This holds also where the command no longer waits for the
+  answer. A command needs no turn where a second copy of its one event does no harm.
 
 The comments of `src/event_store.rs`, `writer.rs`, `messages.rs`,
 `turn_queue.rs`, `src/stage_calls.rs`, `src/work_item_activity.rs` and
