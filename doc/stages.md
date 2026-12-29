@@ -135,9 +135,9 @@ of the unit that `--work-unit` names, its files and its events:
 - It says above its step what it did to each unit, such as the run that it ended
   or the unit that it archived. So does every later call of a step.
 - Where the stage cannot run, it refuses with a template of its refusals,
-  which gives the reason and the stage that the unit waits for, and has the
-  session tell the owner. The session does not start that stage itself. Where
-  the unit waits for no stage, the refusal gives the reason alone. A
+  which gives the reason. Where the unit waits for a stage, the refusal also
+  names that stage and has the session tell the owner. The session does not
+  start that stage itself. A
   finished unit and the unit of `setup` typed alone take no stage, and a text
   that all stages share says so. It has the session tell the owner too. A
   refusal is not a step.
