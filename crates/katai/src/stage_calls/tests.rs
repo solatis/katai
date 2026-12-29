@@ -1784,7 +1784,8 @@ fn changes_of_finish(event_count: usize) -> Vec<WorkUnitChange> {
         old_value: WorkUnitLifecycleState::InFlight,
         new_value: WorkUnitLifecycleState::Finished,
     };
-    // The answer names the end of the run first.
+    // The answer names the end of the run first, although its event is written
+    // last. So a call that writes only the last event reports the first of the two.
     [run_ended(TestStage::NAME), finished]
         .into_iter()
         .take(event_count)
@@ -2505,9 +2506,9 @@ proptest! {
         let answer = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
         let mut text = answer.text;
         // The answer names each run that the start began. A run of the stage itself
-        // begins only where the unit has none. The other changes of a start do not
-        // depend on whether it leads to `setup`, and the drawn test of the starts
-        // compares them.
+        // begins only where the unit has none, and only the unit of `WorkDone` has
+        // one. The other changes of a start do not depend on whether it leads to
+        // `setup`, and the drawn test of the starts compares them.
         let leads_to_setup = !(has_base_branch && has_judge_model);
         let own_run = (unit_before != UnitBefore::WorkDone).then(|| run_started("test"));
         let expected: Vec<_> =
