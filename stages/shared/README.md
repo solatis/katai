@@ -18,8 +18,8 @@ back.
   checks the unit, and prints `work-unit-finished.md` or `setup-alone.md`
   where one of them applies. Only where neither applies does it ask the stage
   whether it can run. Once the stage can run, the program looks for a missing
-  setting that only the stage `setup` settles, and runs `setup` first where it
-  finds one. For a step it prints `work-unit-finished.md` or
+  setting among those that `doc/stages.md` gives as settled at `setup`, and runs
+  `setup` first where it finds one. For a step it prints `work-unit-finished.md` or
   `no-unfinished-run.md`, and for a run at `handover` also `no-next-stage.md`.
   A stage's own reason lies in `<stage>/refusals/`. Do not name another stage
   there. Otherwise the text names a wrong stage once the workflow changes. The
@@ -86,8 +86,8 @@ back.
 - The rule on when a session answers itself and when it asks the owner stands in
   full in `rules/asking.md` and in short in `frame.md`. Edit both files when you
   change it. Otherwise two steps of one run give a session two different rules. The
-  short form is there because some steps print the introduction to the run and no
-  rules on asking. This departs from rule 9 of `code.md` of the standards, one home
+  short form is there because some steps print no rules on asking, and a session at
+  such a step has only the introduction from the start of the run. This departs from rule 9 of `code.md` of the standards, one home
   per rule (owner, 2026-12-29).
   Alternatives and costs:
   [0032](../../doc/adr/0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md).
