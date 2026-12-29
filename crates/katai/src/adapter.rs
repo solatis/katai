@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub enum Capability {
     /// The owner's reply starts the session's next turn by itself.
-    Wake,
+    WakeOnReply,
     /// The session can be handed over to a fresh one before the next stage.
     Handover,
     /// A command runs beside the work, and its end wakes the session.
