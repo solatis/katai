@@ -88,7 +88,9 @@ component says:
 
 - The subagent gets a fresh context without the conversation, and the session
   adds nothing to the prompt. A reader that knows what the session thinks
-  tends to confirm it.
+  tends to confirm it. In its permission mode `auto`, Claude Code itself still
+  gives the subagent what the owner typed to the session. It does not give it
+  what the session wrote.
 - Where the session can pass a model, the text names the model and the effort
   that the owner chose for the role. It names the session's own where the owner
   chose none, because an agent can start a subagent on another model where the
@@ -96,6 +98,10 @@ component says:
   or does not take.
 - The wait stands once, below the starts, because a step can start several
   subagents.
+- A session that waits with a tool reads that the answer of a subagent is its
+  end, whatever the answer says. Without that sentence, a session called
+  `wait_agent` again after an answer that lacked what it had asked for, and
+  the call blocks for up to an hour when no subagent runs.
 
 katai says nothing of how many subagents run at once: "Keep only the waking"
 (owner, 2026-12-29). Codex tells its model the number, and both agents refuse a
@@ -150,6 +156,33 @@ On 2026-12-29 a session of `codex exec` on `gpt-6-luna`, with the same version
 and no settings of the owner, started a subagent on `gpt-6-sol` at the effort
 `medium`, as its prompt asked. It called `wait_agent` and gave the answer back
 before its turn ended.
+
+The texts that the component prints were run on 2026-12-29 in interactive
+sessions of the same two versions. The subagent slept for 40 seconds and
+answered with a number and with a word that only its session had been told, or
+with UNKNOWN:
+
+- A session of Claude Code on sonnet, in the permission mode `default`, started
+  one subagent on haiku, which the text named, and one on its own model. It
+  ended its turn, each end woke it, and both answers held the number and
+  UNKNOWN.
+- In the permission mode `auto`, a subagent knew the word that the owner had
+  typed. Its first message held what the owner had typed to the session, under
+  the heading "What the user said to the coordinator session that started this
+  agent". It did not know a word that the session had made up. In the sessions of
+  this version on the same machine, only some had this heading, and none of those
+  in the modes `default` and `bypassPermissions`.
+- Claude Code passed the effort in one of the two starts whose text named one.
+  In the other, the session said that its tool has no setting for it.
+- A session of Codex on `gpt-6-luna` started a subagent on `gpt-6-sol` at the
+  effort `medium`, which the text named, waited with `wait_agent` and gave back
+  the number and UNKNOWN. Another subagent ran on the session's own model and
+  effort.
+- With an earlier text that did not say when a subagent has ended, 2 of 4
+  sessions of Codex called `wait_agent` again after an answer without the number,
+  and did not go on. With the present text, 0 of 3 did. In 3 of 3 sessions with
+  two subagents, of which one answered at once, the session waited for the other
+  one too.
 
 Each run is one case. What was not run is named where a record rests on
 it: a reply that arrives while a turn runs in Codex, a session that was
