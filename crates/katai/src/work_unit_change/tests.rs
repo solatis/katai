@@ -8,7 +8,6 @@ use crate::slug::drawn_slug;
 use crate::stage_calls::tests::key_of;
 use crate::workflow::tests::{work_item, work_unit};
 use proptest::prelude::*;
-use std::collections::BTreeSet;
 
 /// What a drawn command did to one work item. A status that changes to another
 /// one is left out, because the tests of the commands reach it.
@@ -33,7 +32,11 @@ fn drawn_fate() -> impl Strategy<Value = WorkItemFate> {
 proptest! {
     #[test]
     fn a_work_item_that_leaves_or_joins_the_unit_is_a_change(
-        fates in prop::collection::btree_map(drawn_slug(), drawn_fate(), 0..=6),
+        // The work items of a unit stand in its landing order, which need not be the
+        // order of their slugs.
+        fates in prop::collection::btree_map(drawn_slug(), drawn_fate(), 0..=6)
+            .prop_map(|m| m.into_iter().collect::<Vec<_>>())
+            .prop_shuffle(),
     ) {
         let unit_with = |status_of: fn(WorkItemFate) -> Option<Option<WorkItemStatus>>| {
             let work_items = fates
@@ -80,25 +83,29 @@ proptest! {
         let expected: Vec<_> = removed.chain(others).collect();
         prop_assert_eq!(find_work_unit_changes(Some(&before), &after), expected);
 
-        // The lines name the work item and tell the kinds of its changes apart.
-        for work_item in fates.keys().cloned() {
-            let name = format!("work item {work_item} ");
-            let changes = vec![
-                WorkUnitChange::WorkItemRemoved { work_item: work_item.clone() },
-                WorkUnitChange::WorkItemAdded { work_item: work_item.clone() },
-                WorkUnitChange::WorkItemStatus {
-                    work_item,
-                    old_value: Some(WorkItemStatus::Draft),
-                    new_value: None,
-                },
+        // Each line names the work item and says what happened to it.
+        for (work_item, _) in &fates {
+            let work_item = work_item.clone();
+            let rows = [
+                (WorkUnitChange::WorkItemRemoved { work_item: work_item.clone() }, "removed"),
+                (WorkUnitChange::WorkItemAdded { work_item: work_item.clone() }, "added"),
+                (
+                    WorkUnitChange::WorkItemStatus {
+                        work_item: work_item.clone(),
+                        old_value: Some(WorkItemStatus::Draft),
+                        new_value: None,
+                    },
+                    "has no status",
+                ),
             ];
-            let lines = format_work_unit_changes(&WorkUnitChanges {
-                work_unit: key_of("feed", 1),
-                changes,
-            });
-            prop_assert!(lines.iter().all(|l| l.contains(&name)), "{:?}", lines);
-            let distinct: BTreeSet<_> = lines.iter().collect();
-            prop_assert_eq!(distinct.len(), 3, "{:?}", lines);
+            for (change, words) in rows {
+                let lines = format_work_unit_changes(&WorkUnitChanges {
+                    work_unit: key_of("feed", 1),
+                    changes: vec![change],
+                });
+                let expected = format!("work item {work_item} {words}");
+                prop_assert!(lines[0].contains(&expected), "{:?} in {:?}", expected, lines);
+            }
         }
     }
 }
