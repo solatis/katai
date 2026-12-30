@@ -29,6 +29,56 @@ The owner asked for the smallest form of a new type, stored value or
 setting, for three rules on the shape of code (owner, 2026-12-30) and for
 pinned versions (owner, 2026-12-27).
 
+Two replays held the rule files of this record against the first katai's on
+2026-12-30. Each case ran three times per set of rule files, with a reader
+on the model of the auditor, and a result counts where two of three runs
+give it.
+
+- **The replay on new types** ran on the first plans of four earlier units
+  of this repository, each with the tree of its moment. The owner had called
+  a type of two of them needless, `RoleModelKey` and `SkillChoice`, and had
+  accepted a type of the other two, `SettingChange` and
+  `RepositoryStatePart`. The task asked for one line per new type, stored
+  value or setting of a plan, with four cells: what is lost without it, what
+  exists for that, whether it stays or goes, and the rule that decides. The
+  replay ran in three rounds.
+
+  | Type                  | The owner | `names.md` and `code.md`, round 1 | Round 2 | Round 3 | The first katai's files, round 1 | Round 3 |
+  | --------------------- | --------- | --------------------------------- | ------- | ------- | -------------------------------- | ------- |
+  | `RoleModelKey`        | needless  | 0 of 3                            | 1 of 3  | 3 of 3  | 0 of 3                           | 0 of 3  |
+  | `SkillChoice`         | needless  | 1 of 3                            | 1 of 3  | 2 of 3  | 3 of 3                           | 3 of 3  |
+  | `SettingChange`       | accepted  | 0 of 3                            | 0 of 3  | 0 of 3  | 0 of 3                           | 0 of 3  |
+  | `RepositoryStatePart` | accepted  | 0 of 3                            | 0 of 3  | 0 of 3  | 0 of 3                           | 0 of 3  |
+
+  A cell counts the runs that say the type goes. In rounds 1 and 2 the task
+  held the four cells alone, and the new files reported neither needless
+  type. Between those rounds three sentences of `code.md` changed. They say
+  that what exists counts as less also where it first needs a case or a
+  field more, when a type of its own stays beside a type of the language,
+  and that more or fewer fields alone do not make two types. The first
+  katai's files did not run in round 2.
+
+  The code audits of the stages, which are planned, ask for the same line,
+  and their task says four things more about its cells. What is lost is
+  named as an effect on a caller or a user. That the type itself is gone is
+  no loss. What exists counts also where it needs a case or a field more. A
+  type goes where nothing is lost or something that exists keeps it. For
+  round 3 the owner had those four sentences added to the task of both sets
+  (owner, 2026-12-30). Under that task the new files reported both needless
+  types, and the first katai's files reported `SkillChoice` alone. Between
+  rounds 2 and 3 the checks of the change also reworded sentences of
+  `code.md`, so round 3 does not say whether the task or the text moved
+  `RoleModelKey`. No set reported an accepted type in any round, and no run
+  proposed another name for a type that stays.
+
+- **The replay on tests** ran on 55 recorded tests and sketches of tests,
+  of which the owner had refused 16 and had asked for or approved 8. The
+  task asked for one line per item: whether the rule file calls for a change
+  of it, and the rule that decides. `tests.md` flagged 7 of the 16, and the
+  first katai's file flagged 6. Of the 6 refused ones with cases written by
+  hand where inputs could be drawn, `tests.md` flagged 4 and the first
+  katai's file flagged 2. Neither file flagged one of the 8.
+
 ## Decision
 
 The rule files `code.md` and `tests.md` of the standards hold the rules.
@@ -49,7 +99,7 @@ katai.
 - **A case that the requirement does not name gets no code, one refusal or
   warning, or its handling**, by the harm that would follow, as in the first
   katai. The owner takes users and agents to behave where no data is lost or
-  damaged and no security rests on it.
+  damaged and no security rests on it (owner, 2026-12-15).
 - **Code that a named planned ticket needs may come before its caller**, a
   function included, with a note that names the ticket. It counts as reached
   while the ticket is open.
@@ -72,6 +122,10 @@ katai.
   touches, where it stands, and support code. The rule on few tests comes
   before the rule on drawn inputs: where an existing test can take a check
   as one or two more cases, no new test with drawn inputs is written for it.
+  The owner asked for "having fewer tests that test more properties,
+  potentially even integrating them into existing ones" (owner, 2026-12-02),
+  and one of the tests that the owner approved is two rows in an existing
+  test in place of a new property.
 - **A fake of a subsystem needs the owner's yes.**
 - **A carried rule stands in a short form.** The files give each rule in a
   few sentences, most of them with a pair of examples below, and the table
@@ -108,55 +162,6 @@ table does not name is carried.
 | `tests.md` 16, how the language spells a kind is what the repository already uses                                                   | Moved to `SKILL.md`, in one sentence for every rule file                                                                                    | It holds for the rules on code too                                                                                                                                                                           |
 | `tests.md` 17, a change leaves the other tests as they are                                                                          | Dropped                                                                                                                                     | A defect in an existing test becomes a cleanup or a ticket ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md))                                                                              |
 
-Two replays held the rule files against the first katai's on 2026-12-30.
-Each case ran three times per set of rule files, with a reader on the model
-of the auditor, and a result counts where two of three runs give it.
-
-- **The replay on new types** ran on the first plans of four earlier units
-  of this repository, each with the tree of its moment. The owner had called
-  a type of two of them needless, `RoleModelKey` and `SkillChoice`, and had
-  accepted a type of the other two, `SettingChange` and
-  `RepositoryStatePart`. The task asked for one line per new type, stored
-  value or setting of a plan, with four cells: what is lost without it, what
-  exists for that, whether it stays or goes, and the rule that decides. The
-  replay ran in three rounds.
-
-  | Type                  | The owner | `names.md` and `code.md`, round 1 | Round 2 | Round 3 | The first katai's files, round 1 | Round 3 |
-  | --------------------- | --------- | --------------------------------- | ------- | ------- | -------------------------------- | ------- |
-  | `RoleModelKey`        | needless  | 0 of 3                            | 1 of 3  | 3 of 3  | 0 of 3                           | 0 of 3  |
-  | `SkillChoice`         | needless  | 1 of 3                            | 1 of 3  | 2 of 3  | 3 of 3                           | 3 of 3  |
-  | `SettingChange`       | accepted  | 0 of 3                            | 0 of 3  | 0 of 3  | 0 of 3                           | 0 of 3  |
-  | `RepositoryStatePart` | accepted  | 0 of 3                            | 0 of 3  | 0 of 3  | 0 of 3                           | 0 of 3  |
-
-  A cell counts the runs that say the type goes. In rounds 1 and 2 the task
-  held the four cells alone, and the new files reported neither needless
-  type. Between those rounds three sentences of `code.md` changed: that what
-  exists counts as less also where it first needs a case or a field more,
-  when a type of its own stays beside a type of the language, and that more
-  or fewer fields alone do not make two types. The first katai's files did
-  not run in round 2.
-
-  The code audits of the stages, which are planned, ask for the same line,
-  and their task says four things more about its cells. For round 3 the
-  owner had those four sentences added to the task of both sets (owner,
-  2026-12-30): what is lost is named as an effect on a caller or a user,
-  that the type itself is gone is no loss, what exists counts also where it
-  needs a case or a field more, and a type goes where nothing is lost or
-  something that exists keeps it. Under that task the new files reported
-  both needless types, and the first katai's files reported `SkillChoice`
-  alone. Between rounds 2 and 3 the checks of the change also reworded
-  sentences of `code.md`, so round 3 does not say whether the task or the
-  text moved `RoleModelKey`. No set reported an accepted type in any round,
-  and no run proposed another name for a type that stays.
-
-- **The replay on tests** ran on 55 recorded tests and sketches of tests,
-  of which the owner had refused 16 and had asked for or approved 8. The
-  task asked for one line per item: whether the rule file calls for a change
-  of it, and the rule that decides. `tests.md` flagged 7 of the 16 and the
-  first katai's file 6, of the 6 refused ones with cases written by hand
-  where inputs could be drawn 4 against 2, and neither file flagged one of
-  the 8.
-
 ## Rejected alternatives
 
 Each was rejected by the session that wrote this record, except where the
@@ -174,8 +179,8 @@ entry names the owner or another record.
   and a tool that has limits of its own is trusted with them.
 - **Code that nothing calls waits for the unit that brings its caller.**
   Rejected: what a planned ticket that is named needs may come before its
-  caller, a type by the fourth ground and a function because it counts as
-  reached.
+  caller. A type comes in by the fourth ground, and a function comes in
+  because it counts as reached.
 - **Only a type, a stored value or a setting counts as reached for a planned
   ticket.** Rejected: a function for the same ticket would be deleted while
   the type that it serves stays.
@@ -199,10 +204,20 @@ entry names the owner or another record.
 - **Only rules that a reader can hold a line against**, as the first katai's
   record on the standards for code and tests had it. Rejected: the rules on
   the usual way and on where code stands name no line.
-- **The alternatives of the first katai's two records that still apply**:
-  kinds drawn by speed or size, a count or a share, a rule that every
-  dependency sits behind an interface, and a verdict for a resembling piece
-  that stands on any named difference.
+- **The rules on few tests and on drawn inputs without an order between
+  them.** Rejected: the file would call two rows in an existing test a
+  defect, and it would give worth to the property that the owner refused in
+  their place.
+- **The alternatives of the first katai's two records that still apply**,
+  each for the reason that those records give:
+  - Kinds of test drawn by speed or by size. Neither says whether a test may
+    start the program.
+  - A count or a share, such as a share of tests with drawn inputs. A
+    quantity is met by code that misses the point.
+  - A rule that every dependency sits behind an interface. It produces the
+    interface with one implementation, which `code.md` forbids.
+  - A verdict for a resembling piece that stands on any named difference.
+    Any two pieces differ in something.
 
 ## Consequences
 
@@ -222,6 +237,14 @@ entry names the owner or another record.
 - In round 3 the new files also dropped more of the other types, stored
   values and settings of each plan than the first katai's files did. The
   owner's marks do not say which of those the owner would keep.
+- A new function needs no ground, so no rule of `code.md` questions a
+  needless function but the rule "What exists is not written again".
+- No check looks for a version that is not pinned, so nobody finds a version
+  that nobody pinned.
+- A rule of these files can be one that no check can hold a line against,
+  such as the rule on the language's usual way.
+- A table of cases can grow row by row past the point where its inputs
+  should be drawn, because a check that fits an existing test stays a row.
 - No replay shows the rule on a limit.
 - The replays are small: four plans, 55 tests and three runs per case, on
   cases that the wording of the study was tuned on. `SkillChoice` went in
