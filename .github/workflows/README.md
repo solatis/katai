@@ -9,6 +9,7 @@
   a runner's label. A required check that no job reports blocks every pull
   request.
 - Both depart from the rule "One home for a rule or a value" of `code.md` of
-  the standards.
+  the standards. The root `AGENTS.md` says what the standards are and where
+  that file lies.
   The usual form of a workflow writes each step out, and GitHub cannot take
   a ruleset's branch or required checks from a workflow (owner, 2026-12-10).
