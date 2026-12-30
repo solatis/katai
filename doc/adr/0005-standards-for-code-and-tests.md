@@ -48,7 +48,10 @@ gets no unit test.
 `code.md` gives the shape of code in any language: a function computes from
 its arguments, input and output sit at the edges, a value is checked once
 where it enters, and an interface exists for implementations the tree has
-or that a published contract invites. The line between logic and input or
+or that a published contract invites. Implementations that only the tree
+adds, that hold no data and that differ only in the values they return are
+a closed set, and a closed set is one type with a case for each (owner,
+2026-12-30). The line between logic and input or
 output runs between functions, and one module may hold both. An edge
 function may branch on the outcome of its own input or output, a layer may
 wrap an error with context, and logging, metrics and tracing are reached
@@ -60,7 +63,11 @@ piece stays beside new code, as record 0013 decides.
 `names.md` holds what a name owes its reader: the field's term where the
 field has one and else what sets the thing apart, one name for a concept, a
 verb that says what the function does, and a short local name where the
-function's name gives the role. One name for a concept also means that a
+function's name gives the role. A name leaves out what each place that uses
+it already says, such as the value that a field is asked of, and it keeps
+the word for its kind. A name that seems to need one more word shows a thing
+that is moved or split (owner, 2026-12-30). One name for a concept also
+means that a
 change declares no type of its own for a value that may be absent or for the
 answer of a function that can fail, where the language has a type for it; a
 type that names a state, or that needs a layout of its own, stays, because
@@ -75,7 +82,12 @@ question settles a name only where the question put the name to the owner.
 
 `code.md` also asks that a call shows what
 its arguments mean, that states which exclude one another are one type, and
-that no error is dropped without a note. `tests.md` asks that a test's name
+that no error is dropped without a note. A value shows what its parts mean
+as a call does: where a comment has to say what the parts are, or which of
+them to read, the value gets a type that says it (owner, 2026-12-30). A
+branch that asserts that a case cannot come stays where its reason stands in
+the same function, and else the type becomes narrower, so that the case does
+not exist (owner, 2026-12-30). `tests.md` asks that a test's name
 says the behavior and that cases which differ only in their values are rows
 of one table.
 
@@ -176,6 +188,21 @@ with their sources.
 - A rule by which what exists always wins. Rejected by the owner on
   2026-12-30: it puts a text or a flag that code compares in the place of a
   type with a case for each.
+- An interface for each set of implementations that the tree has, also a
+  closed one, as rule 11 of `code.md` allowed. The owner asked for the rule
+  on closed sets on 2026-12-30: code under the old rule kept a kind as a
+  text, looked its implementation up in a list and asserted that it was
+  there.
+- A branch that asserts an invariant wherever a case cannot come, as rule 5
+  of `code.md` allowed. The owner asked for the narrower type on 2026-12-30:
+  such a branch stood in a caller, and its reason in the function called.
+- A rule that code explains itself by its names, with no say on what a name
+  leaves out. The owner called it "a slippery slope" on 2026-12-30, because
+  it "would potentially cause an LLM to write very verbose names". The rule
+  on the parts of a value is therefore about the shape of the value, and
+  rule 4 of `names.md` takes the repeated words out of a name.
+- A limit on the number of words of a name. Both files state kinds and no
+  quantities, and a name of a few words can still repeat its surroundings.
 - "Public name" or "exported name" for a name that crosses the system.
   "Public name" already means a name that code outside the repository
   reaches, in rule 14 of `code.md`, and "exported" leaves out an option of a

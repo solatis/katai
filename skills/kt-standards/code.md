@@ -43,8 +43,12 @@ wins.
 5. Each branch of a function is reached by an input the function can get. A
    branch for a case that only a defect in the code can bring exists where
    the language asks for it or where it asserts an invariant; it stops the
-   program, and a note says why the case cannot happen. Any other branch
-   that nothing reaches is deleted.
+   program, and a note says why the case cannot happen. Such a branch stays
+   where its reason stands in the same function. Where the reason stands in
+   another function, the type becomes narrower, so that the case does not
+   exist: a function that answers two questions becomes two, and each
+   returns only the cases of its question. Any other branch that nothing
+   reaches is deleted.
 6. An error says what failed and carries the value that caused it. A caller
    tells errors apart by their type or their code and not by their text. An
    error is handled where something can be done about it. Until then it is
@@ -55,7 +59,10 @@ wins.
 7. A call shows what each of its arguments means. A bare `true`, `false`
    or number whose meaning the reader finds only in the signature of the
    function gets a name, as a named argument, a constant or a function of
-   its own for each case.
+   its own for each case. A value shows what each of its parts means in the
+   same way. Where a comment has to say what the parts of a value are, or
+   which of them to read, the value gets a type whose fields or cases say
+   it.
 
 ## Modules and design
 
@@ -87,7 +94,14 @@ wins.
 11. An interface or a generic parameter exists for implementations that
     the tree has, or that a published contract invites from outside it.
     One that only a test implements is a fake, and rule 14 of
-    `tests.md` holds for it.
+    `tests.md` holds for it. Where only the tree adds an implementation,
+    and the implementations hold no data and differ only in the values that
+    their functions return, the set is closed. A closed set is one type
+    with a case for each, in the form that the language has for it, and
+    what differs between the cases is a function that branches on the case.
+    Code that keeps a kind as its name or its number, finds it again in a
+    list and asserts that it is there shows a closed set behind an
+    interface.
 12. A dependency between two modules points one way. A function that
     holds the logic of the problem calls no function that does input or
     output, wherever the two live. One module may hold the pure functions
@@ -199,7 +213,10 @@ Incorrect: a function reads the clock, decides whether an entry is stale
 and deletes it, so that no test reaches the decision without a store and a
 real clock. Or: a second module checks the same field again, with a second
 copy of the limit. Or: an interface with one implementation is added so
-that a test can implement the other.
+that a test can implement the other. Or: each payment provider is a class
+without a field behind an interface, an order keeps its provider's name as a
+text, and the code looks the class up by that name and stops the program
+where none has it.
 
 ## The pieces a change meets
 

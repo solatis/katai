@@ -94,7 +94,16 @@ helper that only its own file calls, is not held to rule 1.
    function that returns the port. Where the language, its libraries or the
    field have a verb for the operation, the name uses that verb, as `sort`
    and not `bring_into_order`, and `merge` and not `put_together`.
-4. A local name may be one letter where the function's name gives its role:
-   in `(store-user u)` the reader reads "the user". Two parameters of the
-   same type whose roles the function's name does not tell apart are spelled
-   out, as `transfer(source, target, amount)` and not `transfer(a, b, x)`.
+4. A name says what the places that use it do not already say. A field or a
+   method is read with the value that it is asked of, a parameter with its
+   type and a local name with its function, so a word that repeats one of
+   these goes: `record.address` on a `LockRecord`, and not
+   `record.lock_record_socket_address`. The word for the kind of thing
+   stays, as rule 1 gives it. Where a name seems to need one more word to
+   say where its thing belongs or what else it does, the thing stands in the
+   wrong place or does two jobs, and it is moved or split before it gets a
+   longer name. A local name may be one letter where the function's name
+   gives its role: in `(store-user u)` the reader reads "the user". Two
+   parameters of the same type whose roles the function's name does not tell
+   apart are spelled out, as `transfer(source, target, amount)` and not
+   `transfer(a, b, x)`.
