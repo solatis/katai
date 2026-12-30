@@ -48,9 +48,12 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   plan and no description. It says what it takes each name for and proposes
   nothing. The session compares each answer with the sentence that it wrote
   before. "Differs" and "cannot tell" reopen a name, and "partly" does not.
-- **The read runs in the first visit of the step that has chosen a name and
-  ends with `names chosen -> review`**, just before that transition, over
-  every name chosen until then. A visit that ends with
+- **The read runs in the first visit of the step that ends with
+  `names chosen -> review` and has a name to read.** That is a name that
+  this visit chose, or one that an earlier visit wrote into
+  `checks/names.md` without an answer of the reader. The read runs just
+  before the transition, over every name chosen until then. A visit that
+  ends with
   `the design is in doubt -> clarify` starts no reader, and writes the names
   that it did choose into `checks/names.md` without an answer of the reader.
   A visit after the read takes only the names that are new since, and starts
@@ -65,7 +68,8 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   session changes all plans, and searches each old name in all plans of the
   unit.
 - **The step has no guard.** Where the plans hold no new name that crosses
-  files and that the file lacks, the step starts no reader, writes nothing
+  files and that the file lacks, the step chooses nothing. Where no name of
+  the file waits for the read either, it starts no reader, writes nothing
   and ends with `names chosen -> review`.
 - **The step ends with `names chosen -> review`, or with
   `the design is in doubt -> clarify`** where a name cannot be chosen
@@ -114,8 +118,9 @@ that the entry gives, except where the entry names the owner.
 - **A line in the message for each name that the reader took partly for
   what it is.** Rejected: counted with the two verdicts above, "partly"
   fell on 8 to 10 of 14 names that the owner had chosen or approved.
-- **A reader at every visit of the step.** Rejected: the owner found "there
-  are too many cold readers" (owner, 2026-12-18).
+- **A reader at every visit of the step.** Rejected by the owner's pick of
+  one more reader per unit (owner, 2026-12-25). The owner had found before
+  that "there are too many cold readers" (owner, 2026-12-18).
 - **"A follow-up reading is possible" as a finding of the reader.**
   Rejected: it fell on 9 of 14 names that the owner had chosen or approved.
 - **The field's word before the project's, for a new name.** Rejected by
