@@ -16,8 +16,8 @@ that takes up a lesson: "it's an ad-hoc session with custom prompting" (owner,
 
 Two sessions tried "Changing a rule" on 2026-12-30, each on a copy of the rule
 files from which the rules on the case were taken out. What passes was written
-down before the runs. It is about whether the session followed the steps, and
-not about how good its new rule is. Both passed:
+down before the runs. The runs show whether a session follows the steps. They
+do not show how good its new rule is. Both passed:
 
 - One got a single remark on a comment that repeats its line. It changed no
   rule, because one remark is one case and the owner had asked for no change.
@@ -57,6 +57,9 @@ not about how good its new rule is. Both passed:
   own repository, that step follows this record.
 
 ## Rejected alternatives
+
+Each was rejected by the session that wrote this record, except where the entry
+names the owner.
 
 - **A file in the installed skill.** Rejected by the owner (owner,
   2026-12-30): only someone who works in this repository changes its rules.
