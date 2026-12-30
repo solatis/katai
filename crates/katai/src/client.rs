@@ -387,6 +387,16 @@ fn send_hello(c: &Client, address: SocketAddr, ours: &Path) -> AddressStatus {
     }
 }
 
+/// What the command learned at the address of the server's record.
+struct RecordGreeting {
+    /// The record's address in the form that the command asks.
+    address: SocketAddr,
+    /// The version that the record names.
+    server_katai_version: String,
+    /// What answered at the address.
+    status: AddressStatus,
+}
+
 /// What the command found of the data folder's lock. `NotHeld` covers a
 /// free lock, and a lock that the command did not test, because a server of
 /// this data folder answered at the settings' address or no lock file is
@@ -394,9 +404,7 @@ fn send_hello(c: &Client, address: SocketAddr, ours: &Path) -> AddressStatus {
 /// where there is a record.
 enum LockStatus {
     NotHeld,
-    /// The record's address in the form that the command asks, the version
-    /// that the record names, and what answered there.
-    Held(Option<(SocketAddr, String, AddressStatus)>),
+    Held(Option<RecordGreeting>),
 }
 
 /// Decides what a command reports. `at_settings` is what it learned at
@@ -413,16 +421,22 @@ fn discovery_result(
         // A server of this data folder answered at the settings' address or
         // at the record's address, and either one is the server.
         (AddressStatus::Ours(r), _)
-        | (_, LockStatus::Held(Some((_, _, AddressStatus::Ours(r))))) => Ok(r),
+        | (
+            _,
+            LockStatus::Held(Some(RecordGreeting {
+                status: AddressStatus::Ours(r),
+                ..
+            })),
+        ) => Ok(r),
         // A server answered at the record's address, most likely an older
         // katai, as after an update while the old server still runs.
         (
             _,
-            LockStatus::Held(Some((
-                at_record,
+            LockStatus::Held(Some(RecordGreeting {
+                address: at_record,
                 server_katai_version,
-                AddressStatus::UnsupportedApiVersion,
-            ))),
+                status: AddressStatus::UnsupportedApiVersion,
+            })),
         ) => Err(ClientError::UnsupportedApiVersion {
             address: at_record,
             server_katai_version: Some(server_katai_version),
@@ -436,7 +450,7 @@ fn discovery_result(
             // server's katai version from the record, also where the server
             // stopped before the command greeted the record's address.
             server_katai_version: match lock {
-                LockStatus::Held(Some((at_record, v, _))) if at_record == address => Some(v),
+                LockStatus::Held(Some(r)) if r.address == address => Some(r.server_katai_version),
                 _ => None,
             },
         }),
@@ -445,7 +459,7 @@ fn discovery_result(
         // address, or the settings' address where there is no record.
         (_, LockStatus::Held(record)) => Err(ClientError::LockHeldWithoutServer {
             data_folder: data_folder.to_path_buf(),
-            address: record.map_or(address, |(at_record, _, _)| at_record),
+            address: record.map_or(address, |r| r.address),
         }),
         // A katai server answers here, so the line says whose it is, where
         // the line of no server would send the owner to a `katai serve` that
@@ -508,8 +522,12 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
             LockStatus::Held(read_server_record(f.data_folder())?.map(|r| {
                 // The server may have bound every address of the machine,
                 // and its record then names `0.0.0.0` or `[::]`.
-                let at_record = connect_address(r.address);
-                (at_record, r.version, send_hello(&c, at_record, &ours))
+                let address = connect_address(r.address);
+                RecordGreeting {
+                    address,
+                    server_katai_version: r.version,
+                    status: send_hello(&c, address, &ours),
+                }
             }))
         }
         _ => LockStatus::NotHeld,
