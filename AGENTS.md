@@ -35,10 +35,11 @@ not exist yet.
 
 ## Where each kind of knowledge lives
 
-Temporary: `skills/katai-standards/knowledge.md` holds these rules for every
-repository. They stand here too until the sessions that work on katai load
-the standards, which starts with the switch
-([0014](doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md)).
+Temporary: `skills/katai-standards/knowledge.md` holds the rules of this
+section that apply to every repository. They stand here too until the
+sessions that work on katai load the standards, which starts with the switch
+([0014](doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md)). What
+holds for this repository alone stays here after that.
 
 - A decision that a later change could undo without knowing why is a
   record in `doc/adr/`. `doc/adr/AGENTS.md` says the form of a record. When
@@ -143,10 +144,10 @@ that repository's instruction file.
 
 - A change opens its design with the end state: what the owner types and
   sees, what a session runs and receives, and what lies on disk.
-- Before you change what a rule of the standards or an existing stage text
-  asks for, read "Changing a rule" in `skills/README.md`. Otherwise one remark
-  becomes a rule, and the next remark reverses it. A new text is no such
-  change
+- Before you change a rule of the standards or an existing stage text, also
+  only its words, read "Changing a rule" in `skills/README.md`. Otherwise one
+  remark becomes a rule, and the next remark reverses it. A new text is no
+  such change
   ([0038](doc/adr/0038-a-rule-of-katai-changes-on-two-cases-or-the-owners-request.md)).
 - No TypeScript anywhere in the repository. The pages' scripts, and the one
   module of the plugin for a coding agent, are plain JavaScript with no
