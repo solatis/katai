@@ -1,6 +1,6 @@
 ---
 name: katai-standards
-description: The defaults of katai for names, code, tests and comments, one rule file per subject. Load it before you give a thing a name, design or write code, list or write tests, or write or change a comment.
+description: The defaults of katai for names, code, tests, comments and documents, one rule file per subject. Load it before you give a thing a name, design or write code, list or write tests, or write or change a comment or a document.
 ---
 
 # The standards
@@ -8,12 +8,13 @@ description: The defaults of katai for names, code, tests and comments, one rule
 A standard is a rule file in this folder, and each file holds the rules of
 one subject. Open the file of a subject before you do work of that subject.
 
-| File          | Open it                                                                        |
-| ------------- | ------------------------------------------------------------------------------ |
-| `names.md`    | before you give a thing a name, in code or in a plan                           |
-| `code.md`     | before you design or write code                                                |
-| `tests.md`    | before you list or write tests                                                 |
-| `comments.md` | before you write or change a comment, also in a script or a configuration file |
+| File           | Open it                                                                        |
+| -------------- | ------------------------------------------------------------------------------ |
+| `names.md`     | before you give a thing a name, in code or in a plan                           |
+| `code.md`      | before you design or write code                                                |
+| `tests.md`     | before you list or write tests                                                 |
+| `comments.md`  | before you write or change a comment, also in a script or a configuration file |
+| `documents.md` | before you write or change a document of the repository                        |
 
 ## The rules are defaults
 

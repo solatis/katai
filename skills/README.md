@@ -33,6 +33,11 @@
   with katai. Where a pair takes too much room, one sentence sketches the two
   situations. Alternatives and costs:
   [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
+- How a sentence reads stands in full in `katai-standards/documents.md` and
+  in short in `katai-standards/comments.md`. Change both together. This
+  departs from the rule "One home for a rule or a value" of `code.md` of the
+  standards, because a session that writes only code does not open
+  `documents.md`.
 - Name in `katai-standards/SKILL.md` only the rule files that exist. A
   session opens what that file names, and a file that is only planned is not
   there to open. Alternatives and costs:

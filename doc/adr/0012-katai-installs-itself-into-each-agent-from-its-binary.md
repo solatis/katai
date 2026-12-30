@@ -74,8 +74,8 @@ posting a message because any session may post a message
 skill of the codebase analysis when the owner asks for an analysis. It loads
 the standards before it names a thing, before it designs or writes code,
 before it decides which tests a change gets or writes one, and before it
-writes or changes a comment, because a session outside the stages has no step
-that names the rule files
+writes or changes a comment or a document, because a session outside the
+stages has no step that names the rule files
 ([0034](0034-the-standards-are-defaults-and-each-rule-has-a-title.md)).
 
 What carries over from the first katai's installer, each as the owner

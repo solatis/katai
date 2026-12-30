@@ -134,6 +134,9 @@ names the owner.
   the file names, are the evidence that brings a check back.
 - Two functions of one repository may explain themselves in two forms.
 - A session has no number to hold a long comment against.
+- How the sentences of a comment read stands in two rule files: in short in
+  `comments.md` and in full in `documents.md`. Whoever changes one of the two
+  changes the other.
 - The note that names a ticket goes stale where the ticket closes and the code
   still has no caller. The rule of `code.md` then deletes the code with its
   note.
