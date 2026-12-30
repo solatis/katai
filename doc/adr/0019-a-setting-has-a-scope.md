@@ -180,7 +180,10 @@ which only the seed read, or it was asked again and kept nowhere:
   also binds the others who work there. The local note of a repository stands
   where the owner's own instructions stand, because it binds only the owner's
   sessions. It wins over a default and gives way to a rule of the repository.
-  The session that wrote this down chose that place too.
+  Where the note and those instructions differ, the note holds, because it
+  was written for the one repository, as the narrowest scope wins for a
+  setting. The session that wrote this down chose that place and that order
+  too.
 - The table of the settings, with the type, the scopes, where each is
   settled and who reads it, is in the stages document
   ([stages.md](../stages.md), "Settings").
