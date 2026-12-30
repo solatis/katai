@@ -71,7 +71,9 @@ title.
   `JobQueue`, and does not become `PendingBackgroundJobQueue`.
 
 - **A name keeps its noun.** The word for the kind of thing stays in the
-  name: `open_orders` and not `open`, `current_page` and not `current`.
+  name: `open_orders` and not `open`, `current_page` and not `current`. The
+  one exception is the local name of one letter, which the rule
+  "A name leaves out what its place says" allows.
 
 - **A name leaves out what its place says.** A field or a method is read with
   the value that it is asked of, a parameter with its type, and a local name
