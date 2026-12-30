@@ -153,7 +153,9 @@ that the entry gives, except where the entry names the owner.
   2026-12-30): in a replay such a row also dropped small helpers with one
   caller, about a third of what it dropped.
 - **Mismatches that the session repairs and does not show.** Rejected by
-  the owner (owner, 2026-12-25).
+  the owner (owner, 2026-12-25), who judges such a name themselves: "this
+  allows me to catch weird names and/or ask questions to better understand
+  the architecture" (owner, 2026-12-30).
 
 ## Consequences
 
