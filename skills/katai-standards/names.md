@@ -9,14 +9,16 @@ Each rule has a title in bold. `SKILL.md` beside this file says which rule
 holds where a repository states another one, and how a departure cites a
 title.
 
-- **How a name is chosen.** Choose a name in four steps. Say in one sentence
-  what the thing is, without its name. Search the project for the word that
-  it already uses for a thing of that kind. Ask what the language, its
-  libraries, the protocol or the field of the program calls such a thing.
-  Then pick: a word that the owner settled wins, then the project's word,
-  then the field's. Where none of the three has a word, the name says what
-  sets its thing apart from the things beside it, in the words of the
-  program's own domain.
+- **How a name is chosen.** Choose a name in four steps.
+  1. Say in one sentence what the thing is, without its name.
+  2. Search the project for the word that it already uses for a thing of
+     that kind.
+  3. Ask what the language, its libraries, the protocol or the field of the
+     program calls such a thing.
+  4. Pick the word. A word that the owner settled wins, then the project's
+     word, then the field's. Where none of the three has a word, the name
+     says what sets its thing apart from the things beside it, in the words
+     of the program's own domain.
 
   A name fails in two ways. A word that fits any thing, such as `Data`,
   `Info`, `Items`, `Manager` or `handle`, is no name on its own. A phrase
