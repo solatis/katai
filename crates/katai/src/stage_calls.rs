@@ -48,10 +48,10 @@ use crate::steps::format::{
     format_step, format_unreadable_run,
 };
 use crate::steps::{
-    AcceptedCall, CallError, CallKind, CallTarget, Context, ContextWorkUnit, CurrentStep,
-    NextCommand, NoNextStageTemplate, NoUnfinishedRunTemplate, RecordedStepError, Refusal,
-    RunState, SetupAloneTemplate, StageDefinition, StateScope, StepContent,
-    WorkUnitFinishedTemplate, WorkUnitUpdate, answer_call, build_recorded_call, commands_to_itself,
+    CallError, CallTarget, Context, ContextWorkUnit, CurrentStep, NextCommand, NoNextStageTemplate,
+    NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
+    StageDefinition, StateScope, StepCallKind, StepContent, WorkUnitFinishedTemplate,
+    WorkUnitUpdate, answer_start, answer_step, build_recorded_call, commands_to_itself,
     lacks_setup_setting, parse_call_options, parse_recorded_step, parse_target, render_text,
     run_state_for_call, step_content,
 };
@@ -679,15 +679,11 @@ fn ask_first_step<T: StageDefinition>(
         options.clone(),
     );
     let cx = context_of::<T>(c, repo_state, &state, unit, deferred_start);
-    // No current step is given, because the first step of a start does not depend
-    // on the step that a run is at.
-    let answer = answer_call::<T>(None, CallTarget::Start, options, &cx).map_err(|r| {
-        StageCallError::Refused {
-            text: format_refusal(&r, c.work_unit_number),
-        }
+    let step = answer_start::<T>(&cx).map_err(|r| StageCallError::Refused {
+        text: format_refusal(&r, c.work_unit_number),
     })?;
     Ok(FirstStep {
-        step: answer.step,
+        step,
         call: build_recorded_call::<T>(CallTarget::Start, options),
         state,
     })
@@ -946,7 +942,8 @@ async fn serve_stage_start<S: StageDefinition>(
 /// An accepted call of a step: where it leads and which way it took, the call
 /// as the event of the step keeps it, and the run state that it sees.
 struct AcceptedStepCall<S: StageDefinition> {
-    accepted_call: AcceptedCall<S>,
+    step: S::Step,
+    call_kind: StepCallKind,
     call: RecordedCall,
     state: RunState,
 }
@@ -1005,25 +1002,25 @@ fn select_repo_state<'a>(c: &'a StageCall, r: &'a Run) -> Option<&'a RepositoryS
     c.repo_state.as_ref().or(r.repo_state.as_ref())
 }
 
-/// Holds the call `c` of a step against `current`, the step that its run in the
-/// unit `unit` is at. `t` is the target that the call names, or why it names
-/// none. `repo_state` is what `select_repo_state` returns. Fails with `Refused`
-/// where the call is wrong or the run does not offer it, with the commands of the
-/// run in the text. Fails with `Refused` too where the step that it names is not
-/// built. The text then has the commands of the run only where the run is at that
-/// step, because from any other step they would lead to it again.
+/// Holds the call `c` of a step against `current`, the step that its run is at.
+/// `s` is the step that the call names, or why it names none. `repo_state` is
+/// what `select_repo_state` returns. Fails with `Refused` where the call is
+/// wrong or the run does not offer it, with the commands of the run in the text.
+/// Fails with `Refused` too where the step that it names is not built. The text
+/// then has the commands of the run only where the run is at that step, because
+/// from any other step they would lead to it again.
 fn answer_step_call<S: StageDefinition>(
     current: &RecordedStep<'_, S>,
     c: &StageCall,
-    t: Result<CallTarget<S>, CallError>,
+    s: Result<S::Step, CallError>,
     repo_state: Option<&RepositoryState>,
-    unit: &WorkUnit,
 ) -> Result<AcceptedStepCall<S>, StageCallError> {
     let next_commands = &current.content.next_commands;
     let refuse_wrong = |e: CallError| StageCallError::Refused {
         text: format_call_error(&e, next_commands, c.work_unit_number),
     };
-    let t = t.map_err(refuse_wrong)?;
+    let step = s.map_err(refuse_wrong)?;
+    let t = CallTarget::Step(step);
     let call = parse_call_options::<S>(t, &c.options).map_err(refuse_wrong)?;
     // The values that held for the last call alone, such as an approval, say
     // nothing about this call.
@@ -1035,13 +1032,13 @@ fn answer_step_call<S: StageDefinition>(
         last_call: &current.recorded.call,
         commands_to_itself: &current.recorded.commands_to_itself,
     };
-    let cx = context_of::<S>(c, repo_state, &state, Some(unit), None);
-    let answer =
-        answer_call(Some(current_step), t, &call, &cx).map_err(|r| StageCallError::Refused {
+    let call_kind =
+        answer_step(current_step, step, &call).map_err(|r| StageCallError::Refused {
             text: format_refusal(&r, c.work_unit_number),
         })?;
     Ok(AcceptedStepCall {
-        accepted_call: answer,
+        step,
+        call_kind,
         call: build_recorded_call(t, &call),
         state,
     })
@@ -1058,13 +1055,13 @@ fn build_transition<S: StageDefinition>(
     unit: &WorkUnit,
 ) -> (StepContent<S>, StepInvoked) {
     let cx = context_of::<S>(c, repo_state, &a.state, Some(unit), None);
-    let content = step_content(a.accepted_call.step, &cx);
-    let update = S::derive_work_unit_update(a.accepted_call.step, unit, &cx);
+    let content = step_content(a.step, &cx);
+    let update = S::derive_work_unit_update(a.step, unit, &cx);
     // The event keeps only what this call read. Where `repo_state` is the state
     // of an earlier step, the event of that step holds it already.
     let event = build_step_invoked::<S>(
         run,
-        a.accepted_call.step,
+        a.step,
         a.call,
         &content.next_commands,
         &a.state,
@@ -1075,12 +1072,12 @@ fn build_transition<S: StageDefinition>(
 }
 
 /// Serves the call `c` of a step and returns the text of the step, or fails as
-/// `call_stage` does. `t` is the target that the call names, or why it names none.
+/// `call_stage` does. `s` is the step that the call names, or why it names none.
 /// The caller holds the turn, so no other call of a stage writes meanwhile.
 async fn serve_step_call<S: StageDefinition>(
     store: &EventStore,
     c: StageCall,
-    t: Result<CallTarget<S>, CallError>,
+    s: Result<S::Step, CallError>,
 ) -> Result<String, StageCallError> {
     // We hold the call against the step that its run is at. Then we print that
     // step again, or record the step that the call leads to and print it.
@@ -1118,27 +1115,26 @@ async fn serve_step_call<S: StageDefinition>(
 
     // 2. read the step back and ask for the answer
     let repo = select_repo_state(&c, run);
-    let answered = read_current_step(recorded, run.repo_state.as_ref(), &c, &unit)
+    let answered = read_current_step::<S>(recorded, run.repo_state.as_ref(), &c, &unit)
         .map_err(|source| StageCallError::UnreadableRun {
             stage: S::NAME,
             work_unit_number: u.number,
             source,
         })
         .and_then(|current| {
-            let a = answer_step_call(&current, &c, t, repo, &unit)?;
+            let a = answer_step_call(&current, &c, s, repo)?;
             Ok((current, a))
         });
-    let is_repeat =
-        matches!(&answered, Ok((_, a)) if a.accepted_call.call_kind == CallKind::Repeat);
+    let is_repeat = matches!(&answered, Ok((_, a)) if a.call_kind == StepCallKind::Repeat);
     if unit.lifecycle_state == WorkUnitLifecycleState::Finished && !is_repeat {
         return Err(refuse_finished::<S>(u.number));
     }
     let (current, a) = answered?;
 
     // 3. repeat the step or record the new one
-    let (content, with_frame) = match a.accepted_call.call_kind {
-        CallKind::Repeat => (current.content, recorded.with_frame),
-        CallKind::Transition { .. } | CallKind::Resumption => {
+    let (content, with_frame) = match a.call_kind {
+        StepCallKind::Repeat => (current.content, recorded.with_frame),
+        StepCallKind::Transition { .. } | StepCallKind::Resumption => {
             let (content, event) = build_transition(run.id, &c, a, repo, &unit);
             let files = read_artifacts(store, &u, &unit, c.at).await?;
             store
@@ -1146,9 +1142,6 @@ async fn serve_step_call<S: StageDefinition>(
                 .await
                 .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
             (content, false)
-        }
-        CallKind::Start | CallKind::WithoutRun => {
-            unreachable!("the call names a step, and a run holds it")
         }
     };
 
@@ -1279,9 +1272,10 @@ pub async fn call_stage<S: StageDefinition>(
             // 2. serve the call
             let text = match target {
                 Ok(CallTarget::Start) => serve_stage_start::<S>(&store, c, &keys).await?,
+                Ok(CallTarget::Step(s)) => serve_step_call::<S>(&store, c, Ok(s)).await?,
                 // The commands of the run belong below an error of the target,
                 // so the error goes to where the run is found.
-                t => serve_step_call(&store, c, t).await?,
+                Err(e) => serve_step_call::<S>(&store, c, Err(e)).await?,
             };
 
             // 3. read the units again and compare

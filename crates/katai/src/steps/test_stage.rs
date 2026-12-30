@@ -638,7 +638,7 @@ fn unguarded_definition(
 /// Returns the definition of `List`, the step that a run starts at.
 /// No transition leads to this step, so within a run only `start` reaches
 /// it, and a run at another step refuses a call of `list`. Where there is no
-/// run, `answer_call` answers a call of `list` with it.
+/// run, `answer_step_without_run` accepts a call of `list`.
 fn list_definition() -> StepDefinition<TestStage> {
     unguarded_definition(
         "list",
