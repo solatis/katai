@@ -51,11 +51,11 @@ A change is held to the rule files in the lines that it adds or rewrites, in
 every repository. Some rules ask for more than those lines, and that is part
 of the change too: the code that the new lines replace is deleted, and a
 rename is made in every place that uses the name. A defect that was there
-before the change is repaired in a commit of its own, apart from the commits
-of the change. Where the repair is too large for one such commit, it becomes
-a ticket. Code or a test that works does not become a defect only because it
-is older than a rule, or because you would have built it in another way. It
-stays as it is until a change rewrites its lines.
+before the change, such as a false comment, a poor name or code that nothing
+reaches, is repaired in a commit of its own, apart from the commits of the
+change. Where the repair is too large for one such commit, it becomes a
+ticket. Code or a test that works does not become a defect only because it
+is older than a rule, or because you would have built it in another way.
 
 Some rules name a kind of tool or a form without choosing one, such as a
 library that draws the inputs of a test, or the place where a language keeps
