@@ -114,26 +114,36 @@ of the auditor, and a result counts where two of three runs give it.
   a type of two of them needless, `RoleModelKey` and `SkillChoice`, and had
   accepted a type of the other two, `SettingChange` and
   `RepositoryStatePart`. The task asked for one line per new type, stored
-  value or setting of a plan: what is lost without it, what exists for that,
-  whether it stays or goes, and the rule that decides. It held those two
-  cells of the line that the code audits get, and none of that line's other
-  sentences.
+  value or setting of a plan, with four cells: what is lost without it, what
+  exists for that, whether it stays or goes, and the rule that decides. The
+  replay ran in three rounds.
 
-  | Type                  | The owner | `names.md` and `code.md`, round 1 | Round 2 | The first katai's files |
-  | --------------------- | --------- | --------------------------------- | ------- | ----------------------- |
-  | `RoleModelKey`        | needless  | 0 of 3                            | 1 of 3  | 0 of 3                  |
-  | `SkillChoice`         | needless  | 1 of 3                            | 1 of 3  | 3 of 3                  |
-  | `SettingChange`       | accepted  | 0 of 3                            | 0 of 3  | 0 of 3                  |
-  | `RepositoryStatePart` | accepted  | 0 of 3                            | 0 of 3  | 0 of 3                  |
+  | Type                  | The owner | `names.md` and `code.md`, round 1 | Round 2 | Round 3 | The first katai's files, round 1 | Round 3 |
+  | --------------------- | --------- | --------------------------------- | ------- | ------- | -------------------------------- | ------- |
+  | `RoleModelKey`        | needless  | 0 of 3                            | 1 of 3  | 3 of 3  | 0 of 3                           | 0 of 3  |
+  | `SkillChoice`         | needless  | 1 of 3                            | 1 of 3  | 2 of 3  | 3 of 3                           | 3 of 3  |
+  | `SettingChange`       | accepted  | 0 of 3                            | 0 of 3  | 0 of 3  | 0 of 3                           | 0 of 3  |
+  | `RepositoryStatePart` | accepted  | 0 of 3                            | 0 of 3  | 0 of 3  | 0 of 3                           | 0 of 3  |
 
-  A cell counts the runs that say the type goes. The new files reported
-  neither needless type in either round, and the first katai's files
-  reported `SkillChoice`. Between the rounds three sentences of `code.md`
-  changed: that what exists counts as less also where it first needs a case
-  or a field more, when a type of its own stays beside a type of the
-  language, and that more or fewer fields alone do not make two types. The
-  first katai's files ran in round 1 only. No set reported an accepted type,
-  and no run proposed another name for a type that stays.
+  A cell counts the runs that say the type goes. In rounds 1 and 2 the task
+  held the four cells alone, and the new files reported neither needless
+  type. Between those rounds three sentences of `code.md` changed: that what
+  exists counts as less also where it first needs a case or a field more,
+  when a type of its own stays beside a type of the language, and that more
+  or fewer fields alone do not make two types. The first katai's files did
+  not run in round 2.
+
+  For round 3 the owner had the task of both sets carry the sentences that
+  stand with those cells in the line of a code audit (owner, 2026-12-30):
+  what is lost is named as an effect on a caller or a user, that the type
+  itself is gone is no loss, what exists counts also where it needs a case
+  or a field more, and a type goes where nothing is lost or something that
+  exists keeps it. Under that task the new files reported both needless
+  types, and the first katai's files reported `SkillChoice` alone. Between
+  rounds 2 and 3 the checks of the change also reworded sentences of
+  `code.md`, so round 3 does not say whether the task or the text moved
+  `RoleModelKey`. No set reported an accepted type in any round, and no run
+  proposed another name for a type that stays.
 
 - **The replay on tests** ran on 55 recorded tests and sketches of tests,
   of which the owner had refused 16 and had asked for or approved 8. The
@@ -150,7 +160,7 @@ entry names the owner or another record.
 
 - **"The fewest concepts" as the only measure** for a new type, stored value
   or setting. Rejected: it gives no way to count, and the question alone
-  moved nothing in 11 runs.
+  had no needless type dropped in 11 runs.
 - **The three answers to a case that the requirement does not name
   dropped**, with the first ground in their place. Rejected: a function
   needs no ground, so the first ground does not reach the handling of such a
@@ -196,16 +206,22 @@ entry names the owner or another record.
   the owner would keep: 1 to 9 further ones per plan in the study, among
   them some of a plan that the owner had approved. The plan review is where
   one is put back.
-- In a rule file alone the measure moved no needless type in 5 runs of the
-  study, and in the replay the new files reported neither needless type. The
-  measure worked in the study where the task of a check asks for a line per
-  new type, stored value or setting, so the code audits ask for that line.
+- In a rule file alone the measure had no needless type dropped in 5 runs
+  of the study. In the replay the new files reported both needless types
+  only in round 3, where the task also said what counts as a loss. A task
+  that asks for the line per new type, stored value or setting without
+  those sentences reported neither, so the code audits ask for the line
+  with them.
+- In round 3 the new files also dropped more of the other types, stored
+  values and settings of each plan than the first katai's files did. The
+  owner's marks do not say which of those the owner would keep.
 - No replay shows the rule on a limit.
 - The replays are small: four plans, 55 tests and three runs per case, on
-  cases that the wording of the study was tuned on. Under one and the same
-  sentence on a type of its own, `SkillChoice` stayed in two of three runs
-  of the new files and went in three of three of the first katai's. The one
-  test that the new `tests.md` flags more is as thin a margin.
+  cases that the wording of the study was tuned on. `SkillChoice` went in
+  one of three runs of the new files in rounds 1 and 2 and in two of three
+  in round 3. The first katai's file holds the same sentence on a type of
+  its own, and its readers dropped the type in every run. The one test that
+  the new `tests.md` flags more is as thin a margin.
 - The cases of the replays are the owner's and lie outside the repository. A
   later change of these files can repeat a replay only there.
 - A wait without a limit can hang where nobody saw a ground for one.
