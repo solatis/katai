@@ -16,22 +16,22 @@ which lives on `main` until the switch
 A path marked here exists on this branch, and a path marked planned does
 not exist yet.
 
-| Path                  | What it holds                                                                                                                                                                                              | State   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`                | The overview, the architecture, the stages document, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                       | here    |
-| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                        | here    |
-| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                | here    |
-| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                 | here    |
-| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                      | here    |
-| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` lists its files                                                                                                                                           | here    |
-| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` lists its files                                                                                                                                                       | here    |
-| `stages/`             | The texts of the stages, as templates in the binary. `stages/AGENTS.md` lists its folders and says which exist so far                                                                                      | here    |
-| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
-| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
-| `.github/workflows/`  | CI, and the release workflow, which is planned. The documents of that folder say what each workflow checks and why a workflow copies a pin or a runner's label                                             | here    |
-| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                              | here    |
-| `README.md`           | How an owner installs katai                                                                                                                                                                                | planned |
-| `LICENSE`             | The MIT licence                                                                                                                                                                                            | here    |
+| Path                  | What it holds                                                                                                                                                                                                                                                                      | State   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `doc/`                | The overview, the architecture, the stages document, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                               | here    |
+| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                | here    |
+| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                        | here    |
+| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                         | here    |
+| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                                                                                              | here    |
+| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` lists its files                                                                                                                                                                                                                   | here    |
+| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` lists its files                                                                                                                                                                                                                               | here    |
+| `stages/`             | The texts of the stages, as templates in the binary. `stages/AGENTS.md` lists its folders and says which exist so far                                                                                                                                                              | here    |
+| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session. `skills/AGENTS.md` lists its files and says which folders exist so far | here    |
+| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                                                                                             | planned |
+| `.github/workflows/`  | CI, and the release workflow, which is planned. The documents of that folder say what each workflow checks and why a workflow copies a pin or a runner's label                                                                                                                     | here    |
+| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                                                                                                      | here    |
+| `README.md`           | How an owner installs katai                                                                                                                                                                                                                                                        | planned |
+| `LICENSE`             | The MIT licence                                                                                                                                                                                                                                                                    | here    |
 
 ## Where each kind of knowledge lives
 
@@ -54,12 +54,14 @@ not exist yet.
 - What the code of a folder does not show is in the `README.md` beside the
   index: the instructions, the invariants, the reasons and the departures
   that concern the folder. A departure says where the folder's code does
-  not follow the standards, which are the stages' rule files on code,
-  comments, documents and tests, planned in `skills/`. The README exists
-  only where there is such knowledge, and the index has a row for it. The
-  standards let only an instruction file, such as this one, depart from
-  them. The README of a folder is an instruction file too, so a departure
-  in it holds, also one that concerns a single file.
+  not follow the standards, which are the rule files of
+  `skills/katai-standards/`. `skills/AGENTS.md` lists those that exist so
+  far, and those on comments and on documents are planned. A departure
+  cites a rule by its title in those files. The README exists only where
+  there is such knowledge, and the index has a row for it. In this
+  repository only an instruction file, such as this one, departs from the
+  standards. The README of a folder is an instruction file too, so a
+  departure in it holds, also one that concerns a single file.
 - An instruction in a README says what to do, what goes wrong otherwise and
   each exception that changes how to apply it. A reader who opens no other
   document can tell a change that it permits from a similar one that it

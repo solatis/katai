@@ -168,11 +168,19 @@ which only the seed read, or it was asked again and kept nowhere:
 - **No setting says which rule wins where a rule of the repository and one of
   katai's standards differ.** The repository's rule always does: "If a
   project's explicit rules conflict with katai's default rules, the project
-  rules win" (owner, 2026-12-27). The instructions that the owner gave their
-  agent for every repository stand between the two: they win over a default of
-  katai, and a rule of the repository wins over them. The owner did not decide
-  this place. The session that wrote it down chose it, because a rule of the
-  repository also binds the others who work there.
+  rules win" (owner, 2026-12-27). A rule of the repository is one that a
+  document of the repository states for those who change it, such as an
+  instruction file, the README of a folder or a contributing guide. The
+  session that wrote this down chose it. What the code of a repository merely
+  does is no rule, unless a default itself says that the project's convention
+  holds. The instructions that the owner gave their agent for every
+  repository stand between the two: they win over a default of katai, and a
+  rule of the repository wins over them. The owner did not decide this place.
+  The session that wrote it down chose it, because a rule of the repository
+  also binds the others who work there. The local note of a repository stands
+  where the owner's own instructions stand, because it binds only the owner's
+  sessions. It wins over a default and gives way to a rule of the repository.
+  The session that wrote this down chose that place too.
 - The table of the settings, with the type, the scopes, where each is
   settled and who reads it, is in the stages document
   ([stages.md](../stages.md), "Settings").
