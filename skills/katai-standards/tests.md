@@ -2,7 +2,8 @@
 
 Read this before you list or write tests. The rules first ask whether a test
 is worth having, and then how many tests there are and what form they take.
-Test code is code that someone maintains, so `code.md` holds for it.
+Test code is code that someone maintains, so `code.md` and `comments.md` hold
+for it.
 
 Each rule has a title in bold. `SKILL.md` beside this file says which rule
 holds where a repository states another one, and how a departure cites a

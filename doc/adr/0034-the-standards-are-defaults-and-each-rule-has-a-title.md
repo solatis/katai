@@ -21,8 +21,9 @@ instructions stand.
 ## Decision
 
 - **The standards are the skill `katai-standards`**: `SKILL.md`, and one
-  rule file per subject beside it. `SKILL.md` says which file to open before
-  which work, and names only the files that exist.
+  rule file per subject beside it: `names.md`, `code.md`, `tests.md` and
+  `comments.md`. `SKILL.md` says which file to open before which work, and
+  names only the files that exist.
 - **A rule file is a default.** `SKILL.md` says to a session what record
   [0019](0019-a-setting-has-a-scope.md) decides. The repository's rule
   holds, also where it does not mention the default, and the session does
@@ -90,5 +91,6 @@ entry names the owner.
   each agent is decided with the installer.
 - The readers that hold work against the rule files, and the half of the
   first katai's record on them, come with the subagents.
-- The rule files on comments, on documents, on where knowledge lives and on
-  changing a rule come later, and `SKILL.md` gets a line for each.
+- The rule files on documents and on where knowledge lives come later, and
+  `SKILL.md` gets a line for each. The instructions on changing a rule come
+  later too.

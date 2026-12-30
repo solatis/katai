@@ -3,13 +3,14 @@
 This folder holds what `katai install`, which is planned, writes into a
 coding agent, one folder per skill.
 
-| File                       | What                                                                                             | When to open                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `README.md`                | The rules for whoever writes a rule file: titles, examples, and which files `SKILL.md` names     | Adding a rule file, changing a rule, its title or its example            |
-| `katai-standards/SKILL.md` | Which rule file to open before which work, which rule wins where a repository states another one | Adding a rule file, changing which rule wins or what a change is held to |
-| `katai-standards/names.md` | The rules on names                                                                               | Changing a rule on names, or the title of one                            |
-| `katai-standards/code.md`  | The rules on code                                                                                | Changing a rule on code, or the title of one                             |
-| `katai-standards/tests.md` | The rules on tests                                                                               | Changing a rule on tests, or the title of one                            |
+| File                          | What                                                                                             | When to open                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `README.md`                   | The rules for whoever writes a rule file: titles, examples, and which files `SKILL.md` names     | Adding a rule file, changing a rule, its title or its example            |
+| `katai-standards/SKILL.md`    | Which rule file to open before which work, which rule wins where a repository states another one | Adding a rule file, changing which rule wins or what a change is held to |
+| `katai-standards/names.md`    | The rules on names                                                                               | Changing a rule on names, or the title of one                            |
+| `katai-standards/code.md`     | The rules on code                                                                                | Changing a rule on code, or the title of one                             |
+| `katai-standards/tests.md`    | The rules on tests                                                                               | Changing a rule on tests, or the title of one                            |
+| `katai-standards/comments.md` | The rules on comments                                                                            | Changing a rule on comments, or the title of one                         |
 
 The folders of the other things that the layout of the root `AGENTS.md`
 lists for `skills/` come with their work items.

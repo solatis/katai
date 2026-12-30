@@ -56,7 +56,7 @@ not exist yet.
   that concern the folder. A departure says where the folder's code does
   not follow the standards, which are the rule files of
   `skills/katai-standards/`. `skills/AGENTS.md` lists those that exist so
-  far, and those on comments and on documents are planned. A departure
+  far, and the one on documents is planned. A departure
   cites a rule by its title in those files, with the title on one line,
   because whoever changes a title searches for it. The README exists only
   where there is such knowledge, and the index has a row for it. In this

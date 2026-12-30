@@ -1,6 +1,6 @@
 ---
 name: katai-standards
-description: The defaults of katai for names, code and tests, one rule file per subject. Load it before you give a thing a name, design or write code, or list or write tests.
+description: The defaults of katai for names, code, tests and comments, one rule file per subject. Load it before you give a thing a name, design or write code, list or write tests, or write or change a comment.
 ---
 
 # The standards
@@ -8,11 +8,12 @@ description: The defaults of katai for names, code and tests, one rule file per 
 A standard is a rule file in this folder, and each file holds the rules of
 one subject. Open the file of a subject before you do work of that subject.
 
-| File       | Open it                                              |
-| ---------- | ---------------------------------------------------- |
-| `names.md` | before you give a thing a name, in code or in a plan |
-| `code.md`  | before you design or write code                      |
-| `tests.md` | before you list or write tests                       |
+| File          | Open it                                                                        |
+| ------------- | ------------------------------------------------------------------------------ |
+| `names.md`    | before you give a thing a name, in code or in a plan                           |
+| `code.md`     | before you design or write code                                                |
+| `tests.md`    | before you list or write tests                                                 |
+| `comments.md` | before you write or change a comment, also in a script or a configuration file |
 
 ## The rules are defaults
 
