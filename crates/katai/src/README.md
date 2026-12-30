@@ -47,7 +47,9 @@
 
 Each entry below departs from a rule of the standards, for the code that it
 names. The root `AGENTS.md` says what the standards are. `code.md` is their
-file on code, and `tests.md` is their file on tests.
+file on code, and `tests.md` is their file on tests. Where words follow the
+file's name before "because", they are the entry's own and say which
+sentence of the rule the code departs from.
 
 - **`StateKey` and `SettingKey` are type aliases of `TypedKey`.** Declare a
   value of the run state, which a run of a stage keeps, with the first and a
