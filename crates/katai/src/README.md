@@ -52,34 +52,35 @@ file on code, and `tests.md` is their file on tests.
 - **`StateKey` and `SettingKey` are type aliases of `TypedKey`.** Declare a
   value of the run state, which a run of a stage keeps, with the first and a
   setting with the second, and add no alias for another type. This departs
-  from rule 15 of `code.md`, no alias stays, because each alias says what
-  the key is for and fixes the type of its attributes, which are the scope
-  of a value of the run state or the definition of a setting (owner,
-  2026-12-24).
+  from the rule "What a change replaces ends" of `code.md`, no alias stays,
+  because each alias says what the key is for and fixes the type of its
+  attributes, which are the scope of a value of the run state or the
+  definition of a setting (owner, 2026-12-24).
 - **The ids take their random bits from the system**, through the `uuid`
   crate: the id of an event and the id of a kept copy of an artifact. This
-  departs from rule 3 of `code.md`, a function gets what it uses as a
-  parameter, because no result of the program depends on those bits (owner,
+  departs from the rule "A function gets what it uses as a parameter" of
+  `code.md`, because no result of the program depends on those bits (owner,
   2026-12-12 for the id of an event, 2026-12-22 for the id of a copy).
 - **A checkout's path, a session's working folder and the name of a
   repository's folder are read from a line of a log as text**, without a
   check of their form. The path of a file that an event names is checked.
-  This departs from rule 8 of `code.md`, a value is checked where it enters the
-  program, because a log is taken as the program wrote it (owner,
+  This departs from the rule "A value is checked once, where it enters" of
+  `code.md`, because a log is taken as the program wrote it (owner,
   2026-12-12).
 - **The new text of the settings is read back before it is written**,
   although no known input makes that fail. Keep the branch. It departs from
-  rule 5 of `code.md`, a branch that no input reaches is deleted, because
+  the rule "A branch that no input reaches is deleted" of `code.md`, because
   the YAML crate is young and a settings file that does not read would stop
   the server (owner, 2026-12-11). Alternatives and costs:
   [0002](../../../doc/adr/0002-the-program-is-written-in-rust.md).
 - **A refused `Host` or `Origin` whose bytes are no visible ASCII text
-  carries no value in its refusal.** This departs from rule 6 of `code.md`, an error carries the
-  value that caused it, because katai assumes clients that behave, and no
-  check of security depends on the value (owner, 2026-12-15).
+  carries no value in its refusal.** This departs from the rule "An error
+  says what failed" of `code.md`, an error carries the value that caused it,
+  because katai assumes clients that behave, and no check of security
+  depends on the value (owner, 2026-12-15).
 - **The server takes two names that a command sends of its agent as text**, and
-  checks neither against the adapters. This departs from rule 8 of `code.md`,
-  a value is checked where it enters the program.
+  checks neither against the adapters. This departs from the rule
+  "A value is checked once, where it enters" of `code.md`.
   - The agent's name in a request's header is not checked, because no route
     picks an adapter by that name yet. A route that delivers something to the
     session will need the adapter, and the first such route has to refuse a
@@ -88,8 +89,8 @@ file on code, and `tests.md` is their file on tests.
     of a step, is not checked, because only katai's own command sends it, from
     a constant of the adapter (owner, 2026-12-29).
 - **The route that sets settings takes the path of the owner's settings file as
-  text**, and does not check that it is absolute. This departs from rule 8 of
-  `code.md`, a value is checked where it enters the program, because only
+  text**, and does not check that it is absolute. This departs from the rule
+  "A value is checked once, where it enters" of `code.md`, because only
   katai's own command sends the path, and it makes the path absolute first
   (owner, 2026-12-29). A client that is not katai and sends a relative path gets a file below the
   working folder of the server.
@@ -97,9 +98,9 @@ file on code, and `tests.md` is their file on tests.
   the one that lists units, the one that returns the branches of a unit, the one
   that takes a report on a work item, the one that says whether the calling
   session holds a unit, and the one that corrects a status. They take it without
-  a check that it is a resolved path. This departs from rule 8 of `code.md`, a
-  value is checked where it enters the program, because a path that names no
-  recorded repository ends before anything is written. The status gives counts of
+  a check that it is a resolved path. This departs from the rule
+  "A value is checked once, where it enters" of `code.md`, because a path
+  that names no recorded repository ends before anything is written. The status gives counts of
   zero for it, the list has no unit for it, and the other four say that the
   server has no such unit (owner, 2026-12-28 for the branches, the report and the
   holder, 2026-12-29 for the list and the correction). A route that writes to a checkout
@@ -111,9 +112,9 @@ file on code, and `tests.md` is their file on tests.
   a second time.
 - **`checkout.rs` tells two failures of git apart by git's message**: a
   folder of no repository, and a folder inside a git folder. This departs
-  from rule 6 of `code.md`, a caller tells errors apart by their type or
-  their code, because git exits with 128 for each failure (owner,
-  2026-12-23).
+  from the rule "An error says what failed" of `code.md`, a caller tells
+  errors apart by their type or their code, because git exits with 128 for
+  each failure (owner, 2026-12-23).
 - **The behaviors below have no test, and none is added for them**, also
   where a check of a stage reports that one has none:
   - No two texts of the step engine are equal. No test compares the text of

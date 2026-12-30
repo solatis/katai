@@ -1,6 +1,6 @@
 ---
 name: katai-standards
-description: The defaults of katai for names, one rule file per subject. Open the file of a subject before you do work of that subject.
+description: The defaults of katai for names and code, one rule file per subject. Open the file of a subject before you do work of that subject.
 ---
 
 # The standards
@@ -11,6 +11,7 @@ one subject. Open the file of a subject before you do work of that subject.
 | File       | Open it                                              |
 | ---------- | ---------------------------------------------------- |
 | `names.md` | before you give a thing a name, in code or in a plan |
+| `code.md`  | before you design or write code                      |
 
 ## The rules are defaults
 

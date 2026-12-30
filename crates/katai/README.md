@@ -32,8 +32,8 @@
   command that lists each `expect` that is no longer needed and each item that
   still waits. Run it where a command starts to use waiting code, and remove
   each `expect` that it lists as unfulfilled, because the checks of CI do not
-  report a leftover on a module. This departs from rule 14
-  of `code.md` of the standards, code that nothing reaches is deleted (owner,
+  report a leftover on a module. This departs from the rule
+  "Code that nothing reaches is deleted" of `code.md` of the standards (owner,
   2026-12-15, 2026-12-24 for the header of a plan, 2026-12-28 for the two
   routes, and 2026-12-29 for the texts on subagents and for the change of the
   server's settings).

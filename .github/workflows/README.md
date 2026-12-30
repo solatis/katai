@@ -8,6 +8,7 @@
   the required checks by hand. Change it with a change of a job's name or of
   a runner's label. A required check that no job reports blocks every pull
   request.
-- Both depart from rule 9 of `code.md` of the standards, one home per value.
+- Both depart from the rule "One home for a rule or a value" of `code.md` of
+  the standards.
   The usual form of a workflow writes each step out, and GitHub cannot take
   a ruleset's branch or required checks from a workflow (owner, 2026-12-10).

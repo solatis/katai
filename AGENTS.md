@@ -67,8 +67,9 @@ not exist yet.
   document can tell a change that it permits from a similar one that it
   forbids. Where a record holds the decision, the README links it, with the
   record's number as the link's text, for the alternatives and the costs.
-  The instruction then stands in two places. This departs from rule 9 of
-  `code.md` of the standards, one home per rule, because a reader who opens
+  The instruction then stands in two places. This departs from the rule
+  "One home for a rule or a value" of `code.md` of the standards, because a
+  reader who opens
   no other document has to tell a permitted change from a forbidden one
   (owner, 2026-12-24).
 - Every folder is encouraged to have an `AGENTS.md`, also one with a single
@@ -161,11 +162,11 @@ that repository's instruction file.
   the version of `cargo deny` that CI uses. CI installs it through an
   action that checks the binary's hash. `.github/workflows/ci.yml` runs
   the same commands with the same version, and the notes there name this
-  file. These copies depart from rule 9 of `code.md` of the standards, one
-  home per value, because a reader should not have to parse a workflow to
-  learn them. A change of a command or of the version edits both files
-  (owner, 2026-12-10). CI runs clippy on Linux, macOS and Windows, so code
-  that only another system compiles is linted only in CI.
+  file. These copies depart from the rule "One home for a rule or a value"
+  of `code.md` of the standards, because a reader should not have to parse
+  a workflow to learn them. A change of a command or of the version edits
+  both files (owner, 2026-12-10). CI runs clippy on Linux, macOS and
+  Windows, so code that only another system compiles is linted only in CI.
 
   `cargo test` needs `gh` with a login for github.com and a network, because
   a test reads pull requests of katai's own repository (owner, 2026-12-28).

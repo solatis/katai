@@ -88,7 +88,8 @@ back.
   change it. Otherwise two steps of one run give a session two different rules. The
   short form is there because some steps print no rules on asking, and a session at
   such a step has only the introduction from the start of the run. This departs
-  from rule 9 of `code.md` of the standards, one home per rule (owner, 2026-12-29).
+  from the rule "One home for a rule or a value" of `code.md` of the standards
+  (owner, 2026-12-29).
   Alternatives and costs:
   [0032](../../doc/adr/0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md).
 - `doc/stages.md`, "The shared rules", says which step prints which file of
