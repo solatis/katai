@@ -284,8 +284,9 @@ struct RawCheckRowCounts {
 
 /// How many rows of checks a work item has, and how many of them are open. A
 /// row is one finding in the answer of a reader, the subagent that runs a check.
-/// It is open until the session closes it with a line below the answer (ADR-18).
-/// There are never more open rows than rows.
+/// It is open until a line below the answer closes it, and a row closed as
+/// `question` stays open until its second closing line (ADR-18). There are never
+/// more open rows than rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawCheckRowCounts")]
 pub struct CheckRowCounts {

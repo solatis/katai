@@ -58,11 +58,13 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   owner overrules the stop
   ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
 - **A restack takes no approval back.** A work item above a changed one
-  gets a new head, stays `reviewed`, and has its CI run again. The rules of
-  the host of the pull requests decide whether a new head needs a new
-  review: "If someone wants to re-require a review, it should be a rule in
-  such a system, not katai", because katai would otherwise check a thing
-  twice (owner, 2026-12-20).
+  gets a new head, stays `reviewed`, has its CI run again and gets the
+  follow-up read of record
+  [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md). The
+  rules of the host of the pull requests decide whether a new head needs a
+  new review: "If someone wants to re-require a review, it should be a rule
+  in such a system, not katai" (owner, 2026-12-20). The follow-up read is a
+  check by a reader and asks the owner for nothing.
 
 ## Rejected alternatives
 

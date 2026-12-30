@@ -105,7 +105,13 @@ lies in the same folder
   over, it would have no history, and nothing would say so.
 - **A text that was written over between two calls is not kept.** The text
   that a check reads is the exception, because the command that prepares the
-  check saves it (owner, 2026-12-22).
+  check saves it (owner, 2026-12-22). Where the check reads a change, the
+  event of that command names the commit that the readers read, so a later
+  check can tell which commits not every reader has seen
+  ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). A
+  saved text of a plan has no commit, and the follow-up read of a plan
+  compares the plan with the earliest text that was saved for an initial
+  reader.
 - **A copy that no event names, because the server ended in between, is left
   and counts for nothing.** The next call compares with what the last event
   named.
