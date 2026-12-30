@@ -13,7 +13,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::checkout::read_checkout;
 use crate::checkout::tests::{add_worktree, make_repository};
-use crate::files::{FileError, resolve_folder};
+use crate::files::{FileError, Operation, resolve_folder};
 use crate::programs::Git;
 use crate::read_model::tests::CASES_ON_DISK;
 use crate::settings::tests::{
@@ -882,7 +882,10 @@ fn a_file_that_cannot_be_read_is_named() {
     assert!(
         matches!(
             error,
-            SettingsLoadError::Plan(PlanReadError::Unreadable(FileError::Unreadable { .. }))
+            SettingsLoadError::Plan(PlanReadError::Unreadable(FileError::Io {
+                doing: Operation::Read,
+                ..
+            }))
         ),
         "{shown}"
     );

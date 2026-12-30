@@ -57,6 +57,10 @@ pub enum Operation {
     /// Opening or locking the lock file beside a file. The path is the lock
     /// file's.
     TakeLock,
+    /// Reading a file or a folder that is there.
+    Read,
+    /// Writing a file, by a temporary file beside it that is renamed onto it.
+    Write,
 }
 
 /// What failed while katai found a path, or read, wrote or locked a file or a
@@ -72,15 +76,6 @@ pub enum FileError {
     },
     PathNotUtf8 {
         path: PathBuf,
-    },
-    NotWritten {
-        path: PathBuf,
-        source: io::Error,
-    },
-    /// A file or a folder is there and could not be read.
-    Unreadable {
-        path: PathBuf,
-        source: io::Error,
     },
     /// The system refused what katai was `doing` with `path`.
     Io {
@@ -109,12 +104,6 @@ impl fmt::Display for FileError {
             Self::PathNotUtf8 { path } => {
                 write!(f, "the path {} is not UTF-8", path.display())
             }
-            Self::NotWritten { path, source } => {
-                write!(f, "cannot write {}: {source}", path.display())
-            }
-            Self::Unreadable { path, source } => {
-                write!(f, "cannot read {}: {source}", path.display())
-            }
             Self::Io {
                 doing,
                 path,
@@ -133,6 +122,8 @@ impl fmt::Display for FileError {
                         write!(f, "made the folder {p} and cannot sync its parent folder")
                     }
                     Operation::TakeLock => write!(f, "cannot take the lock {p}"),
+                    Operation::Read => write!(f, "cannot read {p}"),
+                    Operation::Write => write!(f, "cannot write {p}"),
                 }?;
                 write!(f, ": {source}")
             }
@@ -143,9 +134,7 @@ impl fmt::Display for FileError {
 impl Error for FileError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::NotWritten { source, .. }
-            | Self::Unreadable { source, .. }
-            | Self::Io { source, .. } => Some(source),
+            Self::Io { source, .. } => Some(source),
             Self::NoUserHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => {
                 None
             }
@@ -543,32 +532,25 @@ fn work_unit_number_of(name: &str) -> Option<u32> {
         .filter(|n| work_unit_folder_name(*n) == name)
 }
 
-/// Wraps a system error of the read of `path` as `FileError::Unreadable`.
-fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
-    move |source| FileError::Unreadable {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
 /// Returns the entries of `folder` in the order that the system gives, or
-/// `None` where `folder` is not there. Fails with `Unreadable` where
-/// `folder` is there and cannot be listed, such as when it is a file.
+/// `None` where `folder` is not there. Fails with `Io` whose `doing` is
+/// `Read` where `folder` is there and cannot be listed, such as when it is a
+/// file.
 fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FileError> {
     match fs::read_dir(folder) {
         Ok(entries) => entries
             .collect::<Result<_, _>>()
             .map(Some)
-            .map_err(unreadable(folder)),
+            .map_err(io_error(Operation::Read, folder)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(unreadable(folder)(source)),
+        Err(source) => Err(io_error(Operation::Read, folder)(source)),
     }
 }
 
 /// Lists the names of the folders that `folder` holds, or returns `None`
-/// where `folder` is not there. Fails with `Unreadable` where `folder` is
-/// there and cannot be listed, such as when it is a file, or where an entry
-/// cannot be looked at.
+/// where `folder` is not there. Fails with `Io` whose `doing` is `Read`
+/// where `folder` is there and cannot be listed, such as when it is a file,
+/// or where an entry cannot be looked at.
 fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
     let Some(entries) = folder_entries(folder)? else {
         return Ok(None);
@@ -586,7 +568,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             // The listing fails where the disk cannot say what an entry
             // is, so that no unit goes missing without a word.
-            Err(source) => return Err(unreadable(&path)(source)),
+            Err(source) => return Err(io_error(Operation::Read, &path)(source)),
         };
         // An entry whose name is not UTF-8 is passed over, because katai
         // writes no such name.
@@ -600,7 +582,8 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
 /// Lists every unit whose folder the data folder holds, in the order of
 /// the repositories' names and the units' numbers. A data folder
 /// without `repos/` and a repository without `work_units/` have none. Fails
-/// with `Unreadable` where a folder is there and cannot be listed.
+/// with `Io` whose `doing` is `Read` where a folder is there and cannot be
+/// listed.
 pub fn list_work_unit_folders(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FileError> {
     // Only a folder in `repos/` is a repository, so a file that a file
     // browser leaves there, such as `.DS_Store`, is passed over.
@@ -647,7 +630,8 @@ pub fn plan_path(work_unit_folder: &Path, work_item: &str) -> PathBuf {
 
 /// Adds the path of each file below `folder`, at every depth, to `found`.
 /// Each path is relative to `folder`, with `prefix` before it, which is
-/// empty or ends with a slash. Fails with `Unreadable` or `PathNotUtf8`.
+/// empty or ends with a slash. Fails with `Io` whose `doing` is `Read`, or
+/// with `PathNotUtf8`.
 fn collect_file_paths(
     folder: &Path,
     prefix: &str,
@@ -661,7 +645,9 @@ fn collect_file_paths(
         // This type does not follow a link, so a link is neither a file nor
         // a folder here. It is passed over without an error, because its
         // case is not worth the code of one (ADR-24).
-        let entry_type = entry.file_type().map_err(unreadable(&path))?;
+        let entry_type = entry
+            .file_type()
+            .map_err(io_error(Operation::Read, &path))?;
         if !entry_type.is_file() && !entry_type.is_dir() {
             continue;
         }
@@ -686,7 +672,8 @@ fn collect_file_paths(
 /// have forward slashes, as `checks/a.md`, and are sorted. They are the
 /// names as the disk has them, also one that an `ArtifactPath` refuses, such
 /// as one with a colon, so that the caller can name that file. Fails with
-/// `Unreadable`, and with `PathNotUtf8` for a name that is not UTF-8.
+/// `Io` whose `doing` is `Read`, and with `PathNotUtf8` for a name that is
+/// not UTF-8.
 pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FileError> {
     let mut paths = Vec::new();
     collect_file_paths(&artifacts_folder(work_unit_folder), "", &mut paths)?;
@@ -801,24 +788,16 @@ pub fn parent_folder(path: &Path) -> &Path {
     }
 }
 
-/// Wraps a system error of a write of `path` as `FileError::NotWritten`.
-fn not_written(path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
-    move |source| FileError::NotWritten {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
 /// Replaces the file at `path` with `bytes`, so that a reader sees the old
 /// file or the new one and never a part, also after a crash once it
 /// returns. A link at `path` is replaced by a file, and on Linux and macOS
 /// the new file can be read only by its owner, as the temporary file was.
 ///
-/// Fails with `NotWritten`, and leaves no temporary file, where the temporary
-/// file cannot be written or cannot be renamed onto `path`, as on Windows
-/// when another program holds the old file open. Also fails with `NotWritten`
-/// where the folder cannot be synced after the rename, and then the new
-/// bytes lie at `path` but may not survive a crash.
+/// Fails with `Io` whose `doing` is `Write`, and leaves no temporary file,
+/// where the temporary file cannot be written or cannot be renamed onto
+/// `path`, as on Windows when another program holds the old file open. Also
+/// fails with it where the folder cannot be synced after the rename, and then
+/// the new bytes lie at `path` but may not survive a crash.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
     // We write the bytes into a temporary file beside the target path and
     // rename it onto that path (ADR-25).
@@ -833,25 +812,30 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
     //    survives a crash before an event names the file.
 
     // 1. create beside the path
-    let mut t = NamedTempFile::new_in(parent_folder(path)).map_err(not_written(path))?;
+    let mut t =
+        NamedTempFile::new_in(parent_folder(path)).map_err(io_error(Operation::Write, path))?;
 
     // 2. write and flush
-    t.write_all(bytes).map_err(not_written(path))?;
-    t.as_file().sync_all().map_err(not_written(path))?;
+    t.write_all(bytes)
+        .map_err(io_error(Operation::Write, path))?;
+    t.as_file()
+        .sync_all()
+        .map_err(io_error(Operation::Write, path))?;
 
     // 3. rename onto the path
     // The error holds the temporary file, which is dropped here and so
     // removed.
-    t.persist(path).map_err(|e| not_written(path)(e.error))?;
+    t.persist(path)
+        .map_err(|e| io_error(Operation::Write, path)(e.error))?;
 
     // 4. sync the folder
     #[cfg(unix)]
-    sync_folder(parent_folder(path)).map_err(not_written(path))?;
+    sync_folder(parent_folder(path)).map_err(io_error(Operation::Write, path))?;
     Ok(())
 }
 
 /// Reads the file at `path` from the byte `offset` to its end, or returns
-/// `None` where no file is there. Fails with `Unreadable`.
+/// `None` where no file is there. Fails with `Io` whose `doing` is `Read`.
 pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FileError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader of a file that katai wrote sees the old file or the new one
@@ -859,16 +843,18 @@ pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, Fil
     let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(unreadable(path)(source)),
+        Err(source) => return Err(io_error(Operation::Read, path)(source)),
     };
-    f.seek(SeekFrom::Start(offset)).map_err(unreadable(path))?;
+    f.seek(SeekFrom::Start(offset))
+        .map_err(io_error(Operation::Read, path))?;
     let mut bytes = Vec::new();
-    f.read_to_end(&mut bytes).map_err(unreadable(path))?;
+    f.read_to_end(&mut bytes)
+        .map_err(io_error(Operation::Read, path))?;
     Ok(Some(bytes))
 }
 
 /// Reads the whole file at `path`, or returns `None` where no file is there.
-/// Fails with `Unreadable`.
+/// Fails with `Io` whose `doing` is `Read`.
 pub fn read_file(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
     read_from_offset(path, 0)
 }
@@ -949,8 +935,8 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
 /// caller decides on the returned bytes and then replaces the file or
 /// drops the value. `path` must hold no link, because the write would
 /// replace the link by a file. Fails with `Io` where the folder of `path`
-/// cannot be made or synced, or the lock file cannot be opened or locked,
-/// and with `Unreadable`.
+/// cannot be made or synced, the lock file cannot be opened or locked, or
+/// the file cannot be read.
 pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FileError> {
     // 1. We open the lock file and wait for its lock. A thread that still
     //    holds the lock of this path would wait for itself here.
@@ -979,7 +965,7 @@ impl LockedFile {
     }
 
     /// Replaces the file with `bytes` and gives the lock back. Fails with
-    /// `NotWritten`.
+    /// `Io` whose `doing` is `Write`.
     pub fn replace(self, bytes: &[u8]) -> Result<(), FileError> {
         let written = write_atomic(&self.path, bytes);
         // The lock is given back only after the rename, so the next holder

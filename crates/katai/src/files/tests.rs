@@ -449,7 +449,10 @@ fn write_atomic_fails_cleanly_when_the_path_is_held_on_disk() {
         .unwrap();
     assert!(matches!(
         write_atomic(&path, b"new"),
-        Err(FileError::NotWritten { .. })
+        Err(FileError::Io {
+            doing: Operation::Write,
+            ..
+        })
     ));
     drop(held);
     assert_eq!(fs::read(&path).unwrap(), b"old");
