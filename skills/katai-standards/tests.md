@@ -2,6 +2,7 @@
 
 Read this before you list or write tests. The rules first ask whether a test
 is worth having, and then how many tests there are and what form they take.
+Test code is code that someone maintains, so `code.md` holds for it.
 
 Each rule has a title in bold. `SKILL.md` beside this file says which rule
 holds where a repository states another one, and how a departure cites a
@@ -13,11 +14,14 @@ title.
   who meets the failure that it guards against, and what the failure costs
   them. A cost is a wrong answer that they act on, lost or unreadable data,
   an action that is wrongly refused or allowed, or work that stops. A
-  behavior gets no test where a mistake changes only the look or the wording
-  of an output, or where the same action, repeated, puts it right. It gets
-  none where the same mistake already fails another test, the compiler or a
-  run that every change goes through. Code that forwards, wires components
-  or maps fields one to one is glue, and the test of its path covers it.
+  behavior gets no test where one of these holds:
+  - A mistake changes only the look or the wording of an output.
+  - The same action, repeated, puts the mistake right.
+  - The same mistake already fails another test, the compiler or a run that
+    every change goes through.
+  - The code forwards, wires components or maps fields one to one. Such code
+    is glue, and the test of its path covers it.
+
   That nothing else tests the behavior is no reason for a test.
 
   A shop tests that a used voucher is refused, because a voucher that pays
@@ -57,9 +61,10 @@ title.
   check one. A check that an existing or new test could take as a row, a
   step or an assertion gets no test of its own. A test can take a check that
   is another input of the call that it makes, another result of that call,
-  or a later state of the thing that it follows. Worth is asked first. A
-  check that is not worth a test is dropped, and it is not moved into
-  another test. This rule comes before the rule
+  or a later state of the thing that it follows.
+
+  Worth is asked first. A check that is not worth a test is dropped, and it
+  is not moved into another test. This rule comes before the rule
   "Inputs are drawn where they can be". A check that an existing test takes
   as a row or two stays a row, and no new test with drawn inputs is written
   for it.
@@ -229,5 +234,3 @@ title.
   the test calls the decision. A flag `skip_signature_check` that only the
   tests set breaks the rule, and so does a private field that was made
   public for an assertion.
-
-Test code is code that someone maintains, so `code.md` holds for it.
