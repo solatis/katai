@@ -60,9 +60,10 @@ not exist yet.
   cites a rule by its title in those files, with the title on one line,
   because whoever changes a title searches for it. The README exists only
   where there is such knowledge, and the index has a row for it. In this
-  repository only an instruction file, such as this one, departs from the
-  standards. The README of a folder is an instruction file too, so a
-  departure in it holds, also one that concerns a single file.
+  repository the code may depart from the standards only where an
+  instruction file, such as this one, states the departure. The README of a
+  folder is an instruction file too, so the code may follow a departure that
+  it states, also one that concerns a single file.
 - An instruction in a README says what to do, what goes wrong otherwise and
   each exception that changes how to apply it. A reader who opens no other
   document can tell a change that it permits from a similar one that it
@@ -272,9 +273,10 @@ that repository's instruction file.
 - A test of code that reads or writes files, or that talks to a service,
   runs against the real files in a temporary folder, or the real service,
   through the functions that a caller uses. Only a drawn test, which runs
-  hundreds of cases, runs on values alone. This is stricter than the
-  standards, which also let logic such as a parser have its cases at its own
-  level, because the repository prefers tests with real files and real
-  services. Where a behavior holds for a set of inputs, its
-  test draws the inputs, and the cases that matter on their own are rows of
-  one table (owner, 2026-12-11).
+  hundreds of cases, runs on values alone. This is stricter than the rule
+  "A behavior is tested through what its caller uses" of `tests.md` of the
+  standards, which also lets logic such as a parser have its cases in a test
+  of its own that calls the parser alone, because the repository prefers
+  tests with real files and real services. Where a behavior holds for a set
+  of inputs, its test draws the inputs, and the cases that matter on their
+  own are rows of one table (owner, 2026-12-11).
