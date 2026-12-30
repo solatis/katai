@@ -21,7 +21,7 @@ its documents live, that holds in place of the places named below.
   | -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
   | one file that can hold no comment, such as a `.json`     | the `README.md` of its folder                                                        |
   | any other single file, or a part of it                   | a comment, at the place that `comments.md` gives                                     |
-  | several files of one folder                              | the `README.md` of that folder                                                       |
+  | several files of one folder other than the root          | the `README.md` of that folder                                                       |
   | several folders below one folder other than the root     | the `README.md` of the lowest folder that holds them all                             |
   | how parts of the project work together, as a description | the documentation folder, or the root instruction file where there is no such folder |
   | how to work in the project, as a rule                    | the root instruction file, which every session reads                                 |
@@ -43,7 +43,7 @@ its documents live, that holds in place of the places named below.
   it, the rule stands in the root instruction file. A rule about a single file
   stands where the table puts it. The exception is a departure from a default
   of the standards. It stands in the README also where it concerns a single
-  file, because a departure counts only in a document, as `SKILL.md` says.
+  file, because a comment states no rule, as `SKILL.md` says.
 
   Demand no more than the author of the rule said. Add the reason and the
   exceptions that you know, as the rule
