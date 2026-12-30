@@ -38,9 +38,7 @@ proptest! {
             let Some((is_session, effort)) = choice else { continue };
             let name = if is_session { "session".to_owned() } else { model_name(r) };
             let model = parse_subagent_model(&name).expect("the name is one word");
-            settings
-                .insert(SettingScope::Owner, model_setting(r), RoleModel { model, effort })
-                .expect("the owner may give the model of a role");
+            settings.insert(SettingScope::Owner, model_setting(r), RoleModel { model, effort });
             if r == role {
                 if !is_session {
                     expected_model = format!("the model `{name}`");

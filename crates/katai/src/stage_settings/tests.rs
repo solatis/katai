@@ -200,66 +200,22 @@ fn the_settings_are_those_of_the_stages_document() {
         }
         let words = if d.listed { d.texts } else { &[] };
         assert_eq!((s.allowed_words)(), words, "{}", d.name);
-        // The setting is taken at each scope that the document lists and
-        // refused at each other one, with a message that names both.
+        // The setting is taken at each scope that the document lists, and
+        // no other scope offers it to a caller.
         for scope in EVERY_SCOPE {
-            let mut values = LayeredSettings::default();
-            let done = values.parse_and_insert(scope, s, d.texts[0]);
-            if d.scopes.contains(&scope) {
+            let offered = allowed_setting_keys(scope).any(|k| k.name == d.name);
+            assert_eq!(
+                offered,
+                d.scopes.contains(&scope),
+                "{} at the {scope}",
+                d.name
+            );
+            if offered {
+                let done = LayeredSettings::default().parse_and_insert(scope, s, d.texts[0]);
                 assert_eq!(done, Ok(()), "{} at the {scope}", d.name);
-                continue;
             }
-            let setting = d.name;
-            let error = SettingValueError::DisallowedScope { setting, scope };
-            let message = error.to_string();
-            assert_eq!(done, Err(error), "{setting} at the {scope}");
-            assert!(message.contains(setting), "{message}");
-            assert!(message.contains(scope_word(scope)), "{message}");
-            assert!(values.0.is_empty(), "{setting} at the {scope}");
         }
     }
-
-    // The insert of a typed value refuses a scope that the document does not
-    // list too: one that is wider than those of its setting, and one that is
-    // narrower.
-    let (repository, owner) = (SettingScope::Repository, SettingScope::Owner);
-    let judge_model = JUDGE_MODEL.untyped_key();
-    let mut values = LayeredSettings::default();
-    values
-        .insert(repository, &MERGE_STYLE, MergeStyle::Squash)
-        .unwrap();
-    values
-        .parse_and_insert(owner, judge_model, "session")
-        .unwrap();
-    // The values have no `==`, because their types are not known. The debug
-    // text shows each value with its name and scope.
-    let before = format!("{values:?}");
-    let refused = [
-        (
-            values.insert(owner, &MERGE_STYLE, MergeStyle::Skill),
-            "merge_style",
-            owner,
-        ),
-        (
-            values.insert(SettingScope::WorkUnit, &MERGE_STYLE, MergeStyle::Skill),
-            "merge_style",
-            SettingScope::WorkUnit,
-        ),
-        (
-            values.parse_and_insert(repository, judge_model, "opus"),
-            "judge_model",
-            repository,
-        ),
-    ];
-    for (done, setting, scope) in refused {
-        let error = SettingValueError::DisallowedScope { setting, scope };
-        let message = error.to_string();
-        assert_eq!(done, Err(error), "{setting} at the {scope}");
-        assert!(message.contains(setting), "{message}");
-        assert!(message.contains(scope_word(scope)), "{message}");
-    }
-    // A refused value leaves the values as they were.
-    assert_eq!(format!("{values:?}"), before);
 }
 
 /// Draws, for each documented setting in its order, a scope that may give it
@@ -306,7 +262,7 @@ proptest! {
             }
             prop_assert_eq!(
                 e,
-                SettingValueError::InvalidValue {
+                InvalidSettingValue {
                     setting: d.name.to_owned(),
                     scope,
                     text: wrong,
@@ -449,21 +405,21 @@ proptest! {
         let mut second = LayeredSettings::default();
         for scope in EVERY_SCOPE {
             for s in [&BEFORE, &AFTER] {
-                first.insert(scope, s, FreeText("other".to_owned())).unwrap();
+                first.insert(scope, s, FreeText("other".to_owned()));
             }
         }
 
         // The drawn values go into their sets, in their order, and every
-        // insert succeeds.
+        // text is a value.
         for (i, g) in given.iter().enumerate() {
             let set = if g.in_second { &mut second } else { &mut first };
-            let done = if g.as_text {
+            if g.as_text {
                 let text = branch_at(i).to_string();
-                set.parse_and_insert(g.scope, TESTED.untyped_key(), &text)
+                let done = set.parse_and_insert(g.scope, TESTED.untyped_key(), &text);
+                prop_assert_eq!(done, Ok(()));
             } else {
-                set.insert(g.scope, &TESTED, branch_at(i))
-            };
-            prop_assert_eq!(done, Ok(()));
+                set.insert(g.scope, &TESTED, branch_at(i));
+            }
         }
 
         // `EVERY_SCOPE` lists the scopes from the narrowest to the widest, so
@@ -694,7 +650,7 @@ proptest! {
                 };
                 (
                     pair(name, text),
-                    SettingAssignmentError::Value(SettingValueError::InvalidValue {
+                    SettingAssignmentError::Value(InvalidSettingValue {
                         setting: name.clone(),
                         scope,
                         text: text.clone(),
@@ -803,7 +759,7 @@ proptest! {
                 scope,
                 error: KeyLookupError::UnknownKey { name: setting.clone(), value: text },
             },
-            WrongPart::Text => SettingAssignmentError::Value(SettingValueError::InvalidValue {
+            WrongPart::Text => SettingAssignmentError::Value(InvalidSettingValue {
                 setting: s.name.to_owned(),
                 scope,
                 text,

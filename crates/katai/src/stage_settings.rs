@@ -441,48 +441,33 @@ pub fn allowed_setting_keys(
 
 // The values and the lookup
 
-/// Why a value cannot be the value of a setting at a scope.
+/// A text that is no value of its setting's type. `expected` says what the
+/// setting takes.
 #[derive(Debug, PartialEq, Eq)]
-pub enum SettingValueError {
-    /// `scope` may not give the setting.
-    DisallowedScope {
-        setting: &'static str,
-        scope: SettingScope,
-    },
-    /// `text` is no value of the setting's type. `expected` says what the
-    /// setting takes.
-    InvalidValue {
-        /// The name of the setting, or the path of its key in the owner's file.
-        setting: String,
-        scope: SettingScope,
-        text: String,
-        expected: String,
-    },
+pub struct InvalidSettingValue {
+    /// The name of the setting, or the path of its key in the owner's file.
+    pub setting: String,
+    pub scope: SettingScope,
+    pub text: String,
+    pub expected: String,
 }
 
-impl fmt::Display for SettingValueError {
+impl fmt::Display for InvalidSettingValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::DisallowedScope { setting, scope } => {
-                write!(f, "the setting `{setting}` cannot be given for a {scope}")
-            }
-            Self::InvalidValue {
-                setting,
-                scope,
-                text,
-                expected,
-            } => write!(
-                f,
-                "the setting `{setting}` of the {scope} is `{}`, and it takes {expected}",
-                // A text of YAML may have several lines, and the message has
-                // to stay on one line.
-                escape_control_characters(text)
-            ),
-        }
+        write!(
+            f,
+            "the setting `{}` of the {} is `{}`, and it takes {}",
+            self.setting,
+            self.scope,
+            // A text of YAML may have several lines, and the message has
+            // to stay on one line.
+            escape_control_characters(&self.text),
+            self.expected
+        )
     }
 }
 
-impl Error for SettingValueError {}
+impl Error for InvalidSettingValue {}
 
 /// Says what a value of `s` is, with the listed words of its type where it
 /// has some.
@@ -496,19 +481,15 @@ pub fn describe_expected_value(s: &UntypedKey<SettingDefinition>) -> String {
     }
 }
 
-/// Fails with `DisallowedScope` where `scope` may not give `s`.
-fn check_scope(
-    scope: SettingScope,
-    s: &UntypedKey<SettingDefinition>,
-) -> Result<(), SettingValueError> {
-    if s.attributes.allowed_scopes.contains(&scope) {
-        Ok(())
-    } else {
-        Err(SettingValueError::DisallowedScope {
-            setting: s.name,
-            scope,
-        })
-    }
+/// Panics where `scope` may not give `s`. A caller takes `s` from
+/// `allowed_setting_keys(scope)`, or names a setting and a scope of its own,
+/// so only a mistake in the code brings another pair.
+fn assert_scope_allowed(scope: SettingScope, s: &UntypedKey<SettingDefinition>) {
+    assert!(
+        s.attributes.allowed_scopes.contains(&scope),
+        "the setting `{}` is set for a {scope}, which may not give it",
+        s.name
+    );
 }
 
 /// The values of settings, each at the scope that gives it. Each value has the
@@ -523,31 +504,25 @@ impl LayeredSettings {
         self.0.is_empty()
     }
 
-    /// Sets the value of `s` at `scope` to `v`. Fails with `DisallowedScope`.
-    pub fn insert<T: TextSerializable>(
-        &mut self,
-        scope: SettingScope,
-        s: &SettingKey<T>,
-        v: T,
-    ) -> Result<(), SettingValueError> {
+    /// Sets the value of `s` at `scope` to `v`. `scope` may give `s`.
+    pub fn insert<T: TextSerializable>(&mut self, scope: SettingScope, s: &SettingKey<T>, v: T) {
         let s = s.untyped_key();
-        check_scope(scope, s)?;
+        assert_scope_allowed(scope, s);
         self.0.insert((s.name, scope), Box::new(v));
-        Ok(())
     }
 
-    /// Parses `text` as the value of `s` and sets it at `scope`. Fails with
-    /// `DisallowedScope` or `InvalidValue`. The caller hands no values on
-    /// after an error, because a lookup would then find the value of a wider
-    /// scope, which the owner did not mean (ADR-19).
+    /// Parses `text` as the value of `s` and sets it at `scope`, which may
+    /// give `s`. Fails where `text` is no value of the setting. The caller
+    /// hands no values on after an error, because a lookup would then find
+    /// the value of a wider scope, which the owner did not mean (ADR-19).
     pub fn parse_and_insert(
         &mut self,
         scope: SettingScope,
         s: &UntypedKey<SettingDefinition>,
         text: &str,
-    ) -> Result<(), SettingValueError> {
-        check_scope(scope, s)?;
-        let v = (s.parse)(text).ok_or_else(|| SettingValueError::InvalidValue {
+    ) -> Result<(), InvalidSettingValue> {
+        assert_scope_allowed(scope, s);
+        let v = (s.parse)(text).ok_or_else(|| InvalidSettingValue {
             setting: s.name.to_owned(),
             scope,
             text: text.to_owned(),
@@ -644,7 +619,7 @@ pub enum SettingAssignmentError {
     /// such as `judge_model`, and not the keys of the file.
     UnknownModelKey { name: String },
     /// The value does not fit its setting.
-    Value(SettingValueError),
+    Value(InvalidSettingValue),
 }
 
 impl fmt::Display for SettingAssignmentError {
@@ -809,7 +784,7 @@ fn parse_role_model_assignments(
             },
         })?;
         let invalid_value = |expected| {
-            SettingAssignmentError::Value(SettingValueError::InvalidValue {
+            SettingAssignmentError::Value(InvalidSettingValue {
                 setting: name,
                 scope: SettingScope::Owner,
                 text: text.to_owned(),

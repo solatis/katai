@@ -58,10 +58,8 @@ fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSet
         let expected = describe_expected_value(s);
         // The key stands in no section, so its path is its name.
         parse_key(text, &root, s.name, s.name, &expected, |value| {
-            // Only `SettingValueError::InvalidValue` can be dropped here,
-            // because each of these settings may be given by a repository.
-            // `parse_key` turns it into a `ParseError::InvalidValue` with the
-            // line.
+            // The error is dropped here, because `parse_key` makes a
+            // `ParseError::InvalidValue` with the line in its place.
             settings
                 .parse_and_insert(SettingScope::Repository, s, value)
                 .ok()
@@ -404,9 +402,7 @@ fn owner_scope_settings(s: &OwnerSettings, coding_agent: CodingAgent) -> Layered
         // The models of the other agents are left out. A role that this agent
         // has no model for is missing, whatever another agent has.
         if let Some(model) = s.role_models.get(&(coding_agent, role)) {
-            settings
-                .insert(SettingScope::Owner, model_setting(role), model.clone())
-                .expect("the owner may give the model of a role");
+            settings.insert(SettingScope::Owner, model_setting(role), model.clone());
         }
     }
     settings
@@ -416,9 +412,7 @@ fn owner_scope_settings(s: &OwnerSettings, coding_agent: CodingAgent) -> Layered
 /// plan gives.
 fn work_item_scope_settings(h: PlanHeader) -> LayeredSettings {
     let mut settings = LayeredSettings::default();
-    settings
-        .insert(SettingScope::WorkItem, &BASE_BRANCH, h.base)
-        .expect("a work item may give the base branch");
+    settings.insert(SettingScope::WorkItem, &BASE_BRANCH, h.base);
     settings
 }
 
