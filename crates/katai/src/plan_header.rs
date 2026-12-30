@@ -189,10 +189,12 @@ pub fn parse_plan_header(text: &str) -> Result<PlanHeader, Vec<ParseError>> {
     }));
 
     // 4. build the header
-    match partial.complete() {
-        Some(header) if errors.is_empty() => Ok(header),
-        _ => Err(errors),
+    if !errors.is_empty() {
+        return Err(errors);
     }
+    Ok(partial
+        .complete()
+        .expect("a plan header without an error has a value for each field"))
 }
 
 /// What failed while katai read the header of the plan at `file`.
