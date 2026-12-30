@@ -33,7 +33,9 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
 - **The step `names` of the plan stage chooses the new names of all plans
   together**, after the checks and before the review
   ([stages.md](../stages.md), "The contract of each stage"). It takes each
-  new name that crosses files.
+  new name that crosses files. A name crosses files where something outside
+  its own file refers to it, such as another file, a command line, a stored
+  file or a document.
 - **For each name the session says in one plain sentence what the thing
   is, without the name.** It searches the tree and the other plans for a
   word that is used already, and writes candidates that differ in the main
@@ -47,7 +49,10 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   kind of thing that it names, such as a type, a file or a step. It gets no
   plan and no description. It says what it takes each name for and proposes
   nothing. The session compares each answer with the sentence that it wrote
-  before. "Differs" and "cannot tell" reopen a name, and "partly" does not.
+  before. Where the reader took the name for something else, the session's
+  verdict is "differs", and where the reader could not say what the name
+  stands for, it is "cannot tell". Both reopen the name. "Partly", where
+  the answer fits the sentence in part, does not.
 - **The read runs in the first visit of the step that ends with
   `names chosen -> review` and has a name to read.** That is a name that
   this visit chose, or one that an earlier visit wrote into
@@ -60,13 +65,14 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   no reader, also where the design was drafted again in between.
 - **The session writes what the reader took each name for, and the name
   chosen with its reason, into `checks/names.md`.** The file shows a later
-  visit which names are chosen and whether the read ran. The reader says
-  what it takes each name for in its last message. Its answer has no
-  findings and so no rows, and the read is one per unit, so it submits
-  nothing by the command of record
-  [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md). The
-  session changes all plans, and searches each old name in all plans of the
-  unit.
+  visit which names are chosen and whether the read ran. The reader of
+  another check submits its own answer, by a command that takes the answer
+  to a task of one work item
+  ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). The
+  reader of the names reads for the whole unit, and its answer has no
+  findings and so no rows. So it submits nothing, and says what it takes
+  each name for in its last message. The session changes all plans, and
+  searches each old name in all plans of the unit.
 - **The step has no guard.** Where the plans hold no new name that crosses
   files and that the file lacks, the step chooses nothing. Where no name of
   the file waits for the read either, it starts no reader, writes nothing
@@ -85,11 +91,12 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   code that are left alone.** A new piece appears once. Record
   [0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md) holds
   the cleanups and the tickets.
-- **A finding on the code that is left alone is a true finding whose row is
-  closed `declined: <reason>` because no user or caller takes the step that
-  its case needs** (owner, 2026-12-25: "Left alone unless the work is
-  planned"). The message shows each in one plain line, so that the owner can
-  overrule it. One on a test stays in `checks/`. Such a finding is no defect
+- **A finding on the code that is left alone is a true finding of a check
+  of the plan whose row is closed `declined: <reason>` because no user or
+  caller takes the step that its case needs** (owner, 2026-12-25: "Left
+  alone unless the work is planned"). The message shows each in one plain
+  line, so that the owner can overrule it. Such a finding on a test is not
+  shown, and stays in `checks/`. Such a finding is no defect
   that record 0030 has a unit clean up or turn into a ticket, because nobody
   meets its case.
 - **A plan holds a table of its new types, stored values and settings**
@@ -111,7 +118,7 @@ that the entry gives, except where the entry names the owner.
 - **More rule text on names.** Rejected: 15 to 17 of 28 against 14.
 - **A name chosen while the plan is drafted**, and judged by the audit that
   reads it beside its reason. Rejected: 1 of 17.
-- **The step without a reader.** Rejected: the reader's "differs" or
+- **The step without a reader.** Rejected: the verdicts "differs" or
   "cannot tell" fell on 11 or 12 of 28 rejected names and on 1 or 2 of 14
   accepted ones, and it caught two of the ten that no rule text caught in
   any run.
@@ -121,8 +128,9 @@ that the entry gives, except where the entry names the owner.
 - **A reader at every visit of the step.** Rejected by the owner's pick of
   one more reader per unit (owner, 2026-12-25). The owner had found before
   that "there are too many cold readers" (owner, 2026-12-18).
-- **"A follow-up reading is possible" as a finding of the reader.**
-  Rejected: it fell on 9 of 14 names that the owner had chosen or approved.
+- **A possible second reading as a finding**, where the reader took the
+  name for what it is and a second reading of it is possible. Rejected: it
+  fell on 9 of 14 names that the owner had chosen or approved.
 - **The field's word before the project's, for a new name.** Rejected by
   the owner (owner, 2026-12-25). What the owner gives up: a term that an
   engineer from outside knows at once.
@@ -130,9 +138,12 @@ that the entry gives, except where the entry names the owner.
   from the settings and the state of the run, and whether a plan holds a new
   name that crosses files is a judgement of the session.
 - **The question "what would the plan be without this piece" asked by a
-  check alone.** Rejected: it moved no needless type in 11 runs. The
-  measure in a rule alone moved none in 5. A row of the plan with the
-  measure removed one in 2 of 3 runs and another in 3 of 3.
+  check alone.** Rejected: it moved no needless type in 11 runs. A rule
+  that gave the measure for the answer, that what exists counts as less
+  than what is new, moved none in 5 runs where it stood in a rule file
+  alone. A row of the plan with a measure, that what the plan would not
+  miss is not planned, removed one needless type in 2 of 3 runs and another
+  in 3 of 3.
 - **A row for each new function too.** Rejected by the owner (owner,
   2026-12-30): in a replay such a row also dropped small helpers with one
   caller, about a third of what it dropped.
