@@ -74,10 +74,10 @@ file on code, and `tests.md` is their file on tests.
   the server (owner, 2026-12-11). Alternatives and costs:
   [0002](../../../doc/adr/0002-the-program-is-written-in-rust.md).
 - **A refused `Host` or `Origin` whose bytes are no visible ASCII text
-  carries no value in its refusal.** This departs from the rule "An error
-  says what failed" of `code.md`, an error carries the value that caused it,
-  because katai assumes clients that behave, and no check of security
-  depends on the value (owner, 2026-12-15).
+  carries no value in its refusal.** This departs from the rule
+  "An error says what failed" of `code.md`, an error carries the value that
+  caused it, because katai assumes clients that behave, and no check of
+  security depends on the value (owner, 2026-12-15).
 - **The server takes two names that a command sends of its agent as text**, and
   checks neither against the adapters. This departs from the rule
   "A value is checked once, where it enters" of `code.md`.
@@ -139,6 +139,8 @@ file on code, and `tests.md` is their file on tests.
     before 1970. That an id of a later time sorts later has a test.
 
   The entry holds for these alone. Another behavior of the same code is
-  tested as the standards say. This departs from the rule "A test is worth
-  what its failure costs" of `tests.md` of the standards, because the owner
-  judged a mistake in each of them not worth a test (owner, 2026-12-26).
+  tested as the standards say. This departs from the rule
+  "A test is worth what its failure costs" of `tests.md` of the standards,
+  which has the session weigh that cost for each behavior. Here the owner
+  weighed it, and judged a mistake in each of them not worth a test (owner,
+  2026-12-26).
