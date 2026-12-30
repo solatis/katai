@@ -27,14 +27,19 @@ file for coding agents, the README of a folder or a contributing guide. A
 comment in the code states no rule.
 
 An instruction that the owner gave their agent for every repository wins over
-a default too, and it gives way to a rule of the repository. The note that
-katai keeps for the repository stands in the same place. Where the note and
-such an instruction differ, the note holds, because it was written for this
-repository.
+a default too, and it gives way to a rule that the repository states in
+writing. The local note ranks as that instruction does: it wins over a
+default, and it gives way to such a rule of the repository. The local note is
+the file in which katai keeps the owner's answers on how they work in one
+repository, and the introduction to a run names its path. Where the note and
+an instruction for every repository differ, the note holds, because it was
+written for this repository.
 
 What the code of a repository merely does is no rule, however often the code
 does it. The one exception is a default that itself says that the project's
-convention holds.
+convention holds, or that names a tool without choosing one. The code then
+shows which convention or tool the project has, and the rule that asks for it
+is still the default.
 
 Each rule has a title, so that a repository can name the default that it
 departs from. A departure cites the title, as
@@ -43,12 +48,15 @@ departs from. A departure cites the title, as
 ## What a change is held to
 
 A change is held to the rule files in the lines that it adds or rewrites, in
-every repository. What a rule has follow from those lines elsewhere is part
-of the change, such as the end of a piece that they replace, or a rename in
-every place. A defect that was there before the change becomes a cleanup
-of its own, or a ticket where it is larger. Code or a test that works is no
-defect because it is older than a rule, or because you would have built it in
-another way.
+every repository. Some rules ask for more than those lines, and that is part
+of the change too: the code that the new lines replace is deleted, and a
+rename is made in every place that uses the name. A defect that was there
+before the change is repaired in a commit of its own, apart from the commits
+of the change. Where the repair is too large for one such commit, it becomes
+a ticket. Code or a test that works does not become a defect only because it
+is older than a rule, or because you would have built it in another way. It
+stays as it is until a change rewrites its lines.
 
-How a language or a project spells a rule, such as the library that draws the
-inputs of a test, is read from the tree.
+Some rules name a kind of tool or a form without choosing one, such as a
+library that draws the inputs of a test, or the place where a language keeps
+its tests. Take the one that the files of the repository already use.
