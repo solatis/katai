@@ -17,14 +17,14 @@ its documents live, that holds in place of the places named below.
   `tests.md` gives it a test. For the rest, go down this table and take the
   first row that covers everything the knowledge is about.
 
-  | It is about                                          | It stands in                                                                         |
-  | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
-  | one file that can hold no comment, such as a `.json` | the `README.md` of its folder                                                        |
-  | any other single file, or a part of it               | a comment, at the place that `comments.md` gives                                     |
-  | several files of one folder                          | the `README.md` of that folder                                                       |
-  | several folders below one folder other than the root | the `README.md` of the lowest folder that holds them all                             |
-  | how parts of the project work together               | the documentation folder, or the root instruction file where there is no such folder |
-  | how to work in the project                           | the root instruction file, which every session reads                                 |
+  | It is about                                              | It stands in                                                                         |
+  | -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+  | one file that can hold no comment, such as a `.json`     | the `README.md` of its folder                                                        |
+  | any other single file, or a part of it                   | a comment, at the place that `comments.md` gives                                     |
+  | several files of one folder                              | the `README.md` of that folder                                                       |
+  | several folders below one folder other than the root     | the `README.md` of the lowest folder that holds them all                             |
+  | how parts of the project work together, as a description | the documentation folder, or the root instruction file where there is no such folder |
+  | how to work in the project, as a rule                    | the root instruction file, which every session reads                                 |
 
   A choice between alternatives also gets a decision record where it reaches
   beyond one file and a later change could undo it without knowing why. The
@@ -32,18 +32,18 @@ its documents live, that holds in place of the places named below.
   keeps no records, write both beside the reason, at the place that the table
   gives.
 
-  How something was before, a plan, a review and a conversation get no place,
-  because git keeps the history. `documents.md` names the documents that keep
-  history all the same. A reason or a rule that came up in a plan, a review
+  How something was before gets no place, because git keeps the history. A
+  plan, a review and a conversation get none either. `documents.md` names the
+  documents that keep history all the same. A reason or a rule that came up in a plan, a review
   or a conversation does get its place.
 
 - **A rule of the project stands in the lowest folder that covers it.** A
   rule about more than one file stands in the `README.md` of the lowest folder
   that holds everything the rule concerns. Where only the root holds all of
   it, the rule stands in the root instruction file. A rule about a single file
-  is a comment in that file. The exception is a departure from a default of
-  the standards. It stands in the README also where it concerns a single file,
-  because a departure counts only in a document, as `SKILL.md` says.
+  stands where the table puts it. The exception is a departure from a default
+  of the standards. It stands in the README also where it concerns a single
+  file, because a departure counts only in a document, as `SKILL.md` says.
 
   Demand no more than the author of the rule said. Add the reason and the
   exceptions that you know, as the rule

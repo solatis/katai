@@ -73,10 +73,10 @@ Write comments in three steps:
 - **A comment describes the code as it is.** Where your change makes a
   comment false, write that comment anew from the new code. Leave out an
   earlier version, a plan, a review, a conversation, and who decided
-  something or when. Two notes of `code.md` are the exceptions: the note that
-  names the ticket for which code came in, of the rule
-  "Code that nothing reaches is deleted", and the note "Temporary:", of the
-  rule "What a change replaces ends".
+  something or when. There are two exceptions, and `code.md` asks
+  for both. One is the note that names the ticket for which code came in, by
+  the rule "Code that nothing reaches is deleted". The other is the note
+  "Temporary:", by the rule "What a change replaces ends".
 
   "Sorts by due date, so that the oldest invoice is paid first" keeps the
   rule. "Now sorts by due date instead of by amount, as agreed in the review"
@@ -110,7 +110,8 @@ Write comments in three steps:
 - **The comment above a function is for its caller.** A function whose name
   and types tell its caller everything gets none. For any other, say what the
   function does and what it is for, as far as the name leaves it open. Open
-  with a verb, unless the language has a form of its own. Name what comes out
+  with a verb, or as the convention of the language asks, such as with the
+  name of the function in Go. Name what comes out
   by what uses it: "Turns an order into the list that the warehouse packs
   from", and not "Normalizes an order for its warehouse". Then say, where the
   types do not show it:
@@ -176,8 +177,8 @@ Write comments in three steps:
   forwards or maps fields one to one. A note says what the line achieves in
   the terms of the problem, or why it is there.
 
-  `rows[i + 1..]` gets "Skips the header row, which the bank repeats on each
-  page." It does not get "Takes the slice from i + 1 to the end."
+  Where `i` is the header row, `rows[i + 1..]` gets "Skips the header row,
+  which the bank repeats on each page." It does not get "Takes the slice from i + 1 to the end."
 
 - **The top of a body says what no single line shows.** Where a reader who
   goes through the lines in order still does not see how the function works
@@ -187,7 +188,7 @@ Write comments in three steps:
   a few words at the line where the step starts. Those few words are the one
   repetition that a comment may hold. Begin with the list itself.
   A line above it is there only for something about the order as a whole.
-  This is a preference: plain prose that explains the approach serves as
+  The list is a preference: plain prose that explains the approach serves as
   well, and a function that has another form is not changed for it.
 
   ```
@@ -209,8 +210,8 @@ Write comments in three steps:
 
   A standard algorithm is named with its variant and with what always holds
   in it, as "binary search for the first match: every row before `low` is too
-  old". In a chain of independent cases, each case whose place matters has a
-  note that says why. Only steps carry numbers, so a list in any other
+  old". In a chain of cases, such as the branches of a match, each case whose
+  place matters has a note that says why. Only steps carry numbers, so a list in any other
   comment has dashes.
 
 - **A line that looks wrong says why it is right.** Name the alternative that

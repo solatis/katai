@@ -22,8 +22,9 @@ the facts that a reader needs.
   semicolon joins nothing. Where a sentence holds a second idea, end it and
   start another.
 
-- **A thing is described before its name is used.** In running text, a reader
-  learns what a thing is and does no later than its name from the code.
+- **A thing is described before its name is used.** In running text, say
+  what a thing is and does before you use its name from the code, or in the
+  same sentence.
 
   Right: "Each night a job, `DunningRun`, sends the reminders for unpaid
   invoices." Wrong: "`DunningRun` depends on `InvoiceStore`", as the first
@@ -64,7 +65,7 @@ the facts that a reader needs.
   as a changelog or an upgrade guide, says what was before.
 
   Right: a record's decision says "The server sends the page over the
-  stream", and its rejected alternatives say "A page that asks again every
-  second. It loads the server although nothing changed." Wrong: the decision
+  stream", and its rejected alternatives say "The page asks again every
+  second. That loads the server although nothing changed." Wrong: the decision
   says "The server now sends the page over the stream. It first had the page
   ask again every second."
