@@ -81,8 +81,8 @@ katai is one program, `katai`.
 5. **The plan stage writes a plan per work item**, has each plan attacked and
    audited, chooses the new names of all plans together, and posts the plans
    for review. The review leads with the new names, each with a why, and
-   with a line for each name that a reader who saw only the names took for
-   something else. It then says what the owner settled and what the plans
+   with a line for each name that a reader took for something else. That
+   reader saw only the names and the kind of thing that each names. It then says what the owner settled and what the plans
    propose. It lists the small defects that katai found near the work and
    wants to repair with it, such as a false comment or a misleading name,
    and each larger one for which it would create a ticket. The tests follow,
