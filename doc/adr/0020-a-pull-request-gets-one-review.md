@@ -64,7 +64,7 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   rules of the host of the pull requests decide whether a new head needs a
   new review: "If someone wants to re-require a review, it should be a rule
   in such a system, not katai" (owner, 2026-12-20). The follow-up read is a
-  check by a reader and asks the owner for nothing.
+  check by a reader and no second review by the owner.
 
 ## Rejected alternatives
 
