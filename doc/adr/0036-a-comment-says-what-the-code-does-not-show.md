@@ -109,8 +109,8 @@ names the owner.
 - **The list of steps as a requirement.** Rejected: the owner calls it a
   preference, and code that the owner accepts explains itself in prose.
 - **A size for each kind of comment.** Rejected: a comment of nine lines
-  was written although the size was three sentences, and a cap cuts the comment that
-  a caller needs.
+  was written although the size was three sentences, and a cap cuts the comment
+  that a caller needs.
 - **The three levels.** Rejected for the reason in the table.
 - **A numbered list above a test whose steps depend on each other.** Rejected
   by the owner (owner, 2026-12-26). A later step says at its line what it relies
