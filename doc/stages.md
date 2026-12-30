@@ -49,7 +49,8 @@ document adds these words:
   plan's sections or the numbering of the steps in a comment. For an index:
   - It reports a row without a file, and a file without a row. The rows are
     those of the first table with the columns `File`, `What` and
-    `When to open`.
+    `When to open`. A file of instructions without such a table is no index.
+  - Only a file that git tracks counts, and the index itself needs no row.
   - A file of a subfolder without an index counts as a file of the nearest
     index above it.
   - A subfolder that holds only the tests of a listed file and has an index of
