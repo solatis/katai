@@ -229,10 +229,12 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
             find_gh,
             &elsewhere,
             repository.as_ref(),
-            &NO_CI,
-            since,
-            &branches,
-            answers,
+            PullRequestLookupInput {
+                ci: &NO_CI,
+                opened_since: since,
+                branches: &branches,
+                answers,
+            },
         )
     };
 
@@ -297,10 +299,12 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
             Gh::find,
             &at_github,
             repository.as_ref(),
-            &NO_CI,
-            since,
-            &BTreeMap::from([(slug("checks"), branch("released-checks"))]),
-            BTreeMap::from([(slug("checks"), Some(closed.clone()))]),
+            PullRequestLookupInput {
+                ci: &NO_CI,
+                opened_since: since,
+                branches: &BTreeMap::from([(slug("checks"), branch("released-checks"))]),
+                answers: BTreeMap::from([(slug("checks"), Some(closed.clone()))]),
+            },
         )
         .unwrap();
         let result = &known[&slug("checks")];
@@ -474,10 +478,12 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
             Gh::find,
             &folder,
             repository,
-            &NO_CI,
-            since,
-            &branches,
-            answers,
+            PullRequestLookupInput {
+                ci: &NO_CI,
+                opened_since: since,
+                branches: &branches,
+                answers,
+            },
         )
         .map(|_| of_the_step)
         .map_err(|unreadable| {
@@ -585,10 +591,12 @@ fn a_request_names_a_repository_without_a_remote_by_its_folder() {
         Gh::find,
         &local,
         None,
-        &NO_CI,
-        since,
-        &branches,
-        BTreeMap::new(),
+        PullRequestLookupInput {
+            ci: &NO_CI,
+            opened_since: since,
+            branches: &branches,
+            answers: BTreeMap::new(),
+        },
     )
     .unwrap_err();
     let request = format_missing_pull_request_state(&call_with(&[]), &checkout, since, &unreadable);

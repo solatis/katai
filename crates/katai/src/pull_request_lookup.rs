@@ -301,31 +301,41 @@ pub struct UnreadablePullRequest {
     pub read_error: PullRequestReadError,
 }
 
-/// Returns what is known of the pull request of each work item in `branches`,
-/// which gives the branch of each. Fails with each `UnreadablePullRequest` where
-/// there is at least one.
+/// What the lookup of a unit's pull requests rests on.
+pub struct PullRequestLookupInput<'a> {
+    /// Where it names a service or a skill that checks the pull requests, an
+    /// open pull request without a check needs an answer of the session.
+    /// Otherwise it is returned as it was read.
+    pub ci: &'a CiSettings,
+    /// The time at which the unit started.
+    pub opened_since: Timestamp,
+    /// The branch of each work item.
+    pub branches: &'a BTreeMap<Slug, BranchName>,
+    /// The answers that `extract_pull_request_answers` returns. One counts only
+    /// where katai could not read the pull request or its checks.
+    pub answers: BTreeMap<Slug, Option<PullRequest>>,
+}
+
+/// Returns what is known of the pull request of each work item in the branches
+/// of `l`. Fails with each `UnreadablePullRequest` where there is at least one.
 ///
 /// `find_gh` searches for `gh`, as `Gh::find` does. `folder` is the checkout,
 /// and `repository` its remote repository, which is `None` where the origin
-/// leads to no code host. `opened_since` is the time at which the unit started.
-///
-/// Where `ci` names a service or a skill that checks the pull requests, an open
-/// pull request without a check needs an answer of the session. Otherwise it is
-/// returned as it was read.
-///
-/// `answers` are those that `extract_pull_request_answers` returns. One counts
-/// only where katai could not read the pull request or its checks.
+/// leads to no code host.
 ///
 /// Asks the network at most once per work item.
 pub fn resolve_pull_requests(
     find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
     folder: &Path,
     repository: Option<&RemoteRepository>,
-    ci: &CiSettings,
-    opened_since: Timestamp,
-    branches: &BTreeMap<Slug, BranchName>,
-    mut answers: BTreeMap<Slug, Option<PullRequest>>,
+    l: PullRequestLookupInput<'_>,
 ) -> Result<BTreeMap<Slug, PullRequestLookupResult>, Vec<UnreadablePullRequest>> {
+    let PullRequestLookupInput {
+        ci,
+        opened_since,
+        branches,
+        mut answers,
+    } = l;
     let mut known = BTreeMap::new();
     let mut unreadable = Vec::new();
     for (work_item, branch) in branches {
@@ -356,15 +366,6 @@ pub fn resolve_pull_requests(
     }
 }
 
-/// What the lookup of a unit's pull requests rests on. The fields are the
-/// parameters of `resolve_pull_requests` with these names.
-pub struct PullRequestLookupInput<'a> {
-    pub ci: &'a CiSettings,
-    pub opened_since: Timestamp,
-    pub branches: &'a BTreeMap<Slug, BranchName>,
-    pub answers: BTreeMap<Slug, Option<PullRequest>>,
-}
-
 /// Reads `properties` of the repository around `checkout`. Returns `None` where
 /// `properties` is empty.
 /// `lookup` is `None` where the call names no unit, because there is no pull
@@ -393,17 +394,7 @@ pub fn read_repository_state(
         .then(|| {
             lookup.map_or_else(
                 || Ok(BTreeMap::new()),
-                |l| {
-                    resolve_pull_requests(
-                        find_gh,
-                        folder,
-                        checkout.remote_repository.as_ref(),
-                        l.ci,
-                        l.opened_since,
-                        l.branches,
-                        l.answers,
-                    )
-                },
+                |l| resolve_pull_requests(find_gh, folder, checkout.remote_repository.as_ref(), l),
             )
         })
         .transpose()?;
