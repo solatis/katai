@@ -34,9 +34,10 @@ instructions stand.
   rewrites**, in every repository. A defect that was there before becomes a
   cleanup or a ticket
   ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)).
-- **The example of a rule in a rule file is a pair from a general domain**,
-  such as orders or invoices: one situation that keeps the rule and one that
-  breaks it. It names nothing of katai.
+- **The examples of a rule file come from a general domain**, such as orders
+  or invoices, and name nothing of katai. Most are a pair below the rule:
+  one situation that keeps the rule and one that breaks it. A rule whose
+  sentences already name such situations has no pair below it.
 - **The standards are a skill that a model may load by itself**, because a
   session outside the stages has no step that names the rule files.
 - **The rule file on names holds for every name, also a local one** (owner,
