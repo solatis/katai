@@ -171,7 +171,9 @@ which only the seed read, or it was asked again and kept nowhere:
   rules win" (owner, 2026-12-27). A rule of the repository is one that a
   document of the repository states for those who change it, such as an
   instruction file, the README of a folder or a contributing guide. The
-  session that wrote this down chose it. What the code of a repository merely
+  session that wrote this down chose it, because the owner's words are "a
+  project's explicit rules", and a repository may keep its rules in a
+  contributing guide. What the code of a repository merely
   does is no rule, unless a default itself says that the project's convention
   holds. The instructions that the owner gave their agent for every
   repository stand between the two: they win over a default of katai, and a
@@ -287,6 +289,12 @@ which only the seed read, or it was asked again and kept nowhere:
   this record: an invalid value would show only for the settings that a stage
   happens to read, and the place that hands the value in still knows the file
   and the line.
+- **Only an instruction file states a rule of the repository.** Rejected by
+  the session that wrote this record: the rules of a repository that has no
+  such file would lose against a default.
+- **Any text of the repository states a rule, a comment in the code
+  included.** Rejected by the session that wrote this record: a session
+  would have to search every file for rules.
 
 ## Consequences
 
@@ -350,3 +358,6 @@ which only the seed read, or it was asked again and kept nowhere:
   the middle of a stage.
 - Release lines may come back as a feature of their own: "This could be
   considered in the future" (owner, 2026-12-24).
+- Where a default says that the project's convention holds, a session has to
+  tell a convention, which the project follows throughout, from a few cases
+  that happen to agree.
