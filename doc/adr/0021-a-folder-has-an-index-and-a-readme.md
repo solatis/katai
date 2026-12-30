@@ -30,7 +30,8 @@ Date: 2026-12-24
   says where its documents live, that holds, whichever document it is
   ([0019](0019-a-setting-has-a-scope.md)). Where none does, the first plan of
   a unit proposes such a strategy, with this rule. A repository that wants
-  none says so in its own documents or in its local note.
+  none says so in its own documents or in its local note, the file in which
+  katai keeps the owner's answers on how they work there.
 - **`AGENTS.md` is an index.** It holds one sentence on what the folder
   is, a table with the columns `File`, `What` and `When to open`, and the
   commands that are run for this folder alone (owner, 2026-12-24). Where the

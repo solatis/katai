@@ -37,12 +37,12 @@ not about how good its new rule is. Both passed:
   opposite complaint, the new sentence, its examples, a replay, the copies and
   the record. `skills/README.md`, "Changing a rule", says what each asks for.
 - **It holds for what an existing rule or stage text asks for.** A new text is
-  no such change. A false sentence is corrected at first sight, where the rule
-  asks for the same afterwards. A rule that is only put in other words needs no
+  no such change. A sentence that is false is corrected as soon as a session
+  sees it, as long as the rule asks for the same afterwards. A rule that is only put in other words needs no
   two cases, and is replayed all the same.
-- **A rule that was clear and was not applied keeps its text.** What
-  changes is the step that should have applied it, or the question that a step
-  gives to a reading subagent.
+- **A rule that was clear and was not applied keeps its text.** What changes is
+  the step that should have applied it, or the question that a step gives to a
+  reading subagent.
 - **A replay runs fresh readers or writers** on saved cases that the owner
   refused and accepted, once with the old text and once with the new one.
 - **Any session that the owner starts may take up a lesson**, in a stage of a
