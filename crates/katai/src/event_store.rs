@@ -83,6 +83,17 @@ struct LogHandle<L: Folds> {
     projection_status: watch::Receiver<ProjectionStatus>,
 }
 
+/// What the server runs for a unit that the start loaded or the unit starter
+/// made.
+enum WorkUnitTasks {
+    /// The handles of the unit's log. The log may hold no event that starts the
+    /// unit, as after a start of a unit whose first event failed.
+    Running(LogHandle<WorkUnitLog>),
+    /// The start found the unit damaged, so no task runs for it and it takes no
+    /// command (ADR-5). The index holds the error.
+    Damaged,
+}
+
 /// The handles of the root log and of every unit, the mailboxes of the unit
 /// starter, of the index of the units and of the turn queue, and their tasks,
 /// which `close` takes out together. The task of a caller that holds a turn is
@@ -90,12 +101,7 @@ struct LogHandle<L: Folds> {
 /// wait for these tasks waits for that caller's writes too.
 struct TaskHandles {
     root_log: LogHandle<RootLog>,
-    /// Each unit that the start loaded or the unit starter made, with the
-    /// handles of its log, or with the error of a damaged unit, which takes no
-    /// command (ADR-5). The index holds the same error. The log of a unit with
-    /// handles may hold no event that starts it, as after a start of a unit
-    /// whose first event failed.
-    work_units: BTreeMap<WorkUnitKey, Result<LogHandle<WorkUnitLog>, Arc<LogError>>>,
+    work_units: BTreeMap<WorkUnitKey, WorkUnitTasks>,
     work_unit_starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     work_unit_index: mpsc::UnboundedSender<WorkUnitIndexMessage>,
     /// Takes the sender on which a caller gets its turn.
@@ -235,16 +241,18 @@ pub fn start_event_store(
     );
     let mut work_units = BTreeMap::new();
     for (u, loaded) in l.work_units {
-        let handle = loaded.map(|log| {
-            start_log_tasks(
+        let unit_tasks = match loaded {
+            Ok(log) => WorkUnitTasks::Running(start_log_tasks(
                 WorkUnitLog(u.clone()),
                 log,
                 index_updater(work_unit_index.clone(), u.clone()),
                 &mut tasks,
                 &panic_notices,
-            )
-        });
-        work_units.insert(u, handle);
+            )),
+            // The index got the error in step 1.
+            Err(_) => WorkUnitTasks::Damaged,
+        };
+        work_units.insert(u, unit_tasks);
     }
 
     // 3. start the turn queue and the unit starter
@@ -406,8 +414,8 @@ impl EventStore {
             None => Err(FindWorkUnitError::UnknownWorkUnit {
                 work_unit: u.clone(),
             }),
-            Some(Ok(l)) => Ok(l.clone()),
-            Some(Err(_)) => Err(FindWorkUnitError::WorkUnitDamaged {
+            Some(WorkUnitTasks::Running(l)) => Ok(l.clone()),
+            Some(WorkUnitTasks::Damaged) => Err(FindWorkUnitError::WorkUnitDamaged {
                 work_unit: u.clone(),
             }),
         }
@@ -584,7 +592,8 @@ impl EventStore {
                 &mut l.tasks,
                 &self.panic_notices,
             );
-            l.work_units.insert(u.clone(), Ok(handle));
+            l.work_units
+                .insert(u.clone(), WorkUnitTasks::Running(handle));
         }
 
         // 4. append the first event

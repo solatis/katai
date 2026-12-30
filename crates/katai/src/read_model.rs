@@ -846,8 +846,8 @@ pub struct LoadedLogs {
     /// Each unit that was started, with its log, and each damaged unit, with
     /// the error that damaged it. The error names the file, and for a line
     /// that cannot be read, the line and why. A damaged unit takes no command
-    /// (ADR-5). The error is in an `Arc`, because the server's handles and
-    /// the index of the units both hold it. A unit's folder whose log holds
+    /// (ADR-5). The error is in an `Arc`, because the index of the units
+    /// holds it and gives it to each list. A unit's folder whose log holds
     /// no `work_unit_started` is no unit here.
     pub work_units: BTreeMap<WorkUnitKey, Result<LoadedLog<WorkUnitLog>, Arc<LogError>>>,
 }
