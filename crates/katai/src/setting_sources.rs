@@ -18,10 +18,11 @@ use crate::adapter::CodingAgent;
 use crate::files::{MainCheckoutPath, paths_eq_ignore_case, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
-    EFFORT_KEY, MODEL_KEY, OwnerSettings, OwnerSettingsKey, ParseError, PreparedSettingsChange,
-    RoleModel, SettingsFileError, SubagentRole, apply_role_change, canonicalize_existing_prefix,
+    EFFORT_KEY, MODEL_KEY, OwnerSettings, ParseError, PreparedSettingsChange, RoleModel,
+    SettingsFileError, SubagentRole, apply_role_change, canonicalize_existing_prefix,
     format_name_list, join_key_path, parse_key, parse_owner_settings, parse_owner_settings_yaml,
     parse_root_mapping, parse_strict_yaml, prepare_settings_change, read_settings_file,
+    role_section,
 };
 use crate::stage_settings::{
     BASE_BRANCH, LayeredSettings, RoleModelUpdate, SettingScope, allowed_setting_keys,
@@ -139,8 +140,8 @@ impl fmt::Display for SettingsChangeError {
             Self::EffortWithoutModel { file, roles } => {
                 let missing: Vec<String> = roles
                     .iter()
-                    .map(|&(coding_agent, role)| OwnerSettingsKey::RoleModel { coding_agent, role })
-                    .map(|k| join_key_path(&k.key_path(), MODEL_KEY))
+                    .map(|&(coding_agent, role)| role_section(coding_agent, role))
+                    .map(|section| join_key_path(&section, MODEL_KEY))
                     .collect();
                 write!(
                     f,
@@ -240,7 +241,7 @@ fn apply_role_models_to_yaml(
         let old = in_file.role_models.get(&(coding_agent, role));
         apply_role_change(f, coding_agent, role, &new, old);
 
-        let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
+        let section = role_section(coding_agent, role);
         // A call that names only an effort leaves the model alone, so the answer
         // does not list it.
         if let RoleModelUpdate::Replace(_) = updates[&(coding_agent, role)] {

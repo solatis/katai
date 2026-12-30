@@ -16,9 +16,9 @@ use crate::event::Effort;
 use crate::programs::escape_control_characters;
 use crate::repository_state::BranchName;
 use crate::settings::{
-    EFFORT_KEY, MODEL_KEY, MODELS_SECTION, OwnerSettingsKey, RoleModel, SubagentModel,
-    SubagentRole, describe_expected_effort, describe_expected_model, format_name_list,
-    join_key_path, parse_subagent_model,
+    EFFORT_KEY, MODEL_KEY, MODELS_SECTION, RoleModel, SubagentModel, SubagentRole,
+    describe_expected_effort, describe_expected_model, format_name_list, join_key_path,
+    parse_subagent_model, role_section,
 };
 use crate::typed_key::{
     DynValue, KeyLookupError, TextSerializable, TypedKey, UntypedKey, find_keys_by_name,
@@ -654,15 +654,14 @@ impl fmt::Display for SettingAssignmentError {
                 escape_control_characters(value)
             ),
             Self::UnknownModelKey { name } => {
-                let role_section =
-                    join_key_path(&join_key_path(MODELS_SECTION, "<agent>"), "<role>");
+                let section = join_key_path(&join_key_path(MODELS_SECTION, "<agent>"), "<role>");
                 let agents = CodingAgent::all().map(CodingAgent::as_str);
                 write!(
                     f,
                     "no model has the key `{}`. The keys of a model are `{}` and `{}`, with {} for the agent and {} for the role",
                     escape_control_characters(name),
-                    join_key_path(&role_section, MODEL_KEY),
-                    join_key_path(&role_section, EFFORT_KEY),
+                    join_key_path(&section, MODEL_KEY),
+                    join_key_path(&section, EFFORT_KEY),
                     format_name_list(&agents),
                     format_name_list(&SubagentRole::words())
                 )
@@ -744,8 +743,7 @@ impl RoleModelProperty {
 /// role has the key.
 fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), RoleModelProperty)> {
     // The two paths of every role are built and compared with the text, so that
-    // only `OwnerSettingsKey::key_path` and `join_key_path` know how a path is
-    // spelled.
+    // only `role_section` and `join_key_path` know how a path is spelled.
     CodingAgent::all()
         .into_iter()
         .flat_map(|coding_agent| {
@@ -757,7 +755,7 @@ fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), RoleMode
             [RoleModelProperty::Model, RoleModelProperty::Effort].map(|property| (role, property))
         })
         .find(|&((coding_agent, role), property)| {
-            let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
+            let section = role_section(coding_agent, role);
             join_key_path(&section, property.key_name()) == path
         })
 }

@@ -135,18 +135,18 @@ fn agent_section(coding_agent: CodingAgent) -> String {
     join_key_path(MODELS_SECTION, coding_agent.as_str())
 }
 
-/// A key of the owner's settings file that the program knows.
+/// Returns the path of the section of the role `role` of `coding_agent`, as
+/// `models.claude-code.judge`. The keys `model` and `effort` stand in it.
+pub(crate) fn role_section(coding_agent: CodingAgent, role: SubagentRole) -> String {
+    join_key_path(&agent_section(coding_agent), role.word())
+}
+
+/// A key of the server in the owner's settings file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerSettingsKey {
     Bind,
     PublicUrl,
     Hosts,
-    /// A role, as `models.claude-code.judge`. The keys `model` and `effort`
-    /// below it count as one key here, because they are one choice.
-    RoleModel {
-        coding_agent: CodingAgent,
-        role: SubagentRole,
-    },
 }
 
 impl OwnerSettingsKey {
@@ -155,29 +155,18 @@ impl OwnerSettingsKey {
     // order.
     const SERVER_KEYS: [OwnerSettingsKey; 3] = [Self::Bind, Self::PublicUrl, Self::Hosts];
 
-    /// Returns the key's name inside its section, as `bind` or `judge`.
+    /// Returns the key's name inside its section, as `bind`.
     fn name(self) -> &'static str {
         match self {
             Self::Bind => "bind",
             Self::PublicUrl => "public_url",
             Self::Hosts => "hosts",
-            Self::RoleModel { role, .. } => role.word(),
         }
     }
 
-    /// Returns the path of the key's section, as `server` or
-    /// `models.claude-code`.
-    fn section(self) -> String {
-        match self {
-            Self::Bind | Self::PublicUrl | Self::Hosts => SERVER_SECTION.to_owned(),
-            Self::RoleModel { coding_agent, .. } => agent_section(coding_agent),
-        }
-    }
-
-    /// Returns the key's name with its section in front, as `server.bind` or
-    /// `models.claude-code.judge`.
+    /// Returns the key's name with its section in front, as `server.bind`.
     pub(crate) fn key_path(self) -> String {
-        join_key_path(&self.section(), self.name())
+        join_key_path(SERVER_SECTION, self.name())
     }
 }
 
@@ -813,9 +802,8 @@ fn parse_role_models(
             continue;
         };
         for &role in SubagentRole::ALL {
-            let key = OwnerSettingsKey::RoleModel { coding_agent, role };
-            let path = key.key_path();
-            let keys = parse_section(text, &roles, key.name(), &path, &[MODEL_KEY, EFFORT_KEY])?;
+            let path = role_section(coding_agent, role);
+            let keys = parse_section(text, &roles, role.word(), &path, &[MODEL_KEY, EFFORT_KEY])?;
             let role_model = keys
                 .map(|m| parse_role_model(text, &m, &path))
                 .transpose()?;
