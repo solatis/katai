@@ -57,10 +57,10 @@ title.
   check one. A check that an existing or new test could take as a row, a
   step or an assertion gets no test of its own. A test can take a check that
   is another input of the call that it makes, another result of that call,
-  or a later state of the thing that it follows. Worth is asked first: a
+  or a later state of the thing that it follows. Worth is asked first. A
   check that is not worth a test is dropped, and it is not moved into
   another test. This rule comes before the rule
-  "Inputs are drawn where they can be": a check that an existing test takes
+  "Inputs are drawn where they can be". A check that an existing test takes
   as a row or two stays a row, and no new test with drawn inputs is written
   for it.
 
@@ -117,8 +117,8 @@ title.
 
   A test expects the error `InsufficientFunds`. A test that compares the
   error's text with a sentence fails when the message is reworded, although
-  no caller is worse off. A test that a list which the code just sorted is
-  sorted checks the library.
+  no caller is worse off. A test that sorts a list with the library's
+  function and asserts that the list is sorted checks the library.
 
 - **A test's name says the behavior.** The name of a test, and of each row
   of a table, says the behavior that it checks, so that a failing run names
