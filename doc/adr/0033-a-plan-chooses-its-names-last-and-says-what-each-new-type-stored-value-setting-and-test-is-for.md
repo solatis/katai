@@ -66,18 +66,16 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   no reader, also where the design was drafted again in between.
 - **The session writes what the reader took each name for, and the name
   chosen with its reason, into `checks/names.md`.** The file shows a later
-  visit which names are chosen and whether the read ran. A reader that
-  checks one work item submits its own answer, by a command that takes the
-  answer to a task of that work item
-  ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). The
-  reader of the names reads for the whole unit, and its answer has no
-  findings and so no rows. So it submits nothing, and says what it takes
-  each name for in its last message. The session changes all plans, and
-  searches each old name in all plans of the unit.
+  visit which names are chosen and whether the read ran. The reader of the
+  names submits nothing and answers in its last message, as record
+  [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) has it
+  for a reader of a whole unit. The session writes each chosen name into
+  the plans, and searches all plans of the unit for the name that it
+  replaces.
 - **The step has no guard.** Where the plans hold no new name that crosses
-  files and that the file lacks, the step chooses nothing. Where no name of
-  the file waits for the read either, it starts no reader, writes nothing
-  and ends with `names chosen -> review`.
+  files and that `checks/names.md` lacks, the step chooses nothing. Where no
+  name of `checks/names.md` waits for the read either, it starts no reader,
+  writes nothing and ends with `names chosen -> review`.
 - **The step ends with `names chosen -> review`, or with
   `the design is in doubt -> clarify`** where a name cannot be chosen
   because the thing does two jobs or stands in the wrong place.
@@ -107,22 +105,28 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   not planned.
 - **A plan holds a table of its tests.** A row says the failure that the
   test finds and who meets that failure.
-- **Where another piece of code, new or existing, has a similar name or
-  task, the row says how the two differ** and why the other one does not
-  serve.
+- **Where a row of either table names something for which another piece of
+  code, new or existing, has a similar name or task, the row says how the
+  two differ** and why the other one does not serve.
 
 ## Rejected alternatives
 
 Each was rejected by the session that wrote this record, on the measurement
 that the entry gives, except where the entry names the owner.
 
-- **More rule text on names.** Rejected: 15 to 17 of 28 against 14.
+- **More rule text on names.** Rejected: four changed texts flagged 15 to
+  17 of the 28 rejected names, against 14 with the text as it was.
 - **A name chosen while the plan is drafted**, and judged by the audit that
-  reads it beside its reason. Rejected: 1 of 17.
+  reads it beside its reason. Rejected: that audit flagged 1 of the 17 names
+  that the owner later rejected.
 - **The step without a reader.** Rejected: the verdicts "differs" or
   "cannot tell" fell on 11 or 12 of 28 rejected names and on 1 or 2 of 14
-  accepted ones, and it caught two of the ten that no rule text caught in
-  any run.
+  accepted ones, and the reader caught two of the ten that no rule text
+  caught in any run.
+- **The name alone, without the kind of thing that it names.** Rejected: a
+  bare word such as `names` can be a step, a file or a field, and the reader
+  would answer "cannot tell" for the wrong reason. The measured reader saw
+  the kind too.
 - **A line in the message for each name that the reader took partly for
   what it is.** Rejected: counted with the two verdicts above, "partly"
   fell on 8 to 10 of 14 names that the owner had chosen or approved.
@@ -133,8 +137,9 @@ that the entry gives, except where the entry names the owner.
   name for what it is and a second reading of it is possible. Rejected: it
   fell on 9 of 14 names that the owner had chosen or approved.
 - **The field's word before the project's, for a new name.** Rejected by
-  the owner (owner, 2026-12-25). What the owner gives up: a term that an
-  engineer from outside knows at once.
+  the owner (owner, 2026-12-25), who had held the project's own terms
+  against the field's word in one case on that day. What the owner gives
+  up: a term that an engineer from outside knows at once.
 - **A guard on the step.** Rejected: a guard is computed by the program
   from the settings and the state of the run, and whether a plan holds a new
   name that crosses files is a judgement of the session.
@@ -163,14 +168,15 @@ that the entry gives, except where the entry names the owner.
   replay the step left a rejected word alone because the brief used it.
   Such a name has to be caught where the brief is written.
 - Twelve of the 28 rejected names were caught neither by the rule text as
-  it was nor by the reader: the text caught 14 in at least two of three
-  runs, and the reader two more. They need the project's own words or the
-  owner's taste.
+  it was nor by the reader. The text caught 14 in at least two of three
+  runs, and the reader caught two more. The twelve need the project's own
+  words or the owner's taste.
 - The order of the three sources of a word was not tested.
 - The row also drops types, stored values and settings that the owner would
   keep: 1 to 9 further ones per plan in the replay, and which one goes
   differs between two runs. The plan review is where the owner puts one
-  back. The tested row was that of a new type.
+  back. The tested row was that of a new type. It also said that the cost
+  of such a row is never "none", which the table of a plan does not say.
 - No replay ran on the table of tests.
 - A name that a later visit adds is read by no reader, and neither are the
   names of a design that was drafted again after the read.
