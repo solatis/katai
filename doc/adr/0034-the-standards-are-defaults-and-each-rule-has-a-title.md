@@ -88,7 +88,7 @@ entry names the owner.
   each repository that cites it, and katai can search only its own.
 - A rule of a repository that is older than a default wins all the same.
 - The files are longer than the first katai's, and a session that writes a
-  test opens two of them.
+  test opens three of them.
 - The description of one more skill stands in the context of every session
   of an agent that has katai installed. How the install marks the skill for
   each agent is decided with the installer.

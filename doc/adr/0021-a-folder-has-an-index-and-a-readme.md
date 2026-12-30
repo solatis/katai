@@ -44,7 +44,9 @@ Date: 2026-12-24
   the record by its number (owner, 2026-12-24).
 - **Every folder is encouraged to have an `AGENTS.md`, and none is required
   to.** This holds for a folder with a single file too: "that keeps the
-  logic simple" (owner, 2026-12-24).
+  logic simple" (owner, 2026-12-24). A change adds one where it creates the
+  folder, where it gives the folder a README with rules, and where it works in
+  a folder while other folders of the repository have an index.
 - **Where a subfolder has no index, the nearest index above it lists its
   files.**
 - **A subfolder that holds only the tests of a listed file gets no row
