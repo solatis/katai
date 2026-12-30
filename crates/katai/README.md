@@ -36,4 +36,5 @@
   "Code that nothing reaches is deleted" of `code.md` of the standards (owner,
   2026-12-15, 2026-12-24 for the header of a plan, 2026-12-28 for the two
   routes, and 2026-12-29 for the texts on subagents and for the change of the
-  server's settings).
+  server's settings). The root `AGENTS.md` says what the standards are and
+  where that file lies.
