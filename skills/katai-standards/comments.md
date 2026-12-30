@@ -225,9 +225,8 @@ Write comments in three steps:
   changes or checks a state and the line does not show what that state is
   for. Above the test stands what it checks and why, where its name does not
   say it. A test has no numbered list, because its story stands at the lines.
-  A check whose expected value is not obvious
-  says why the value is right: "30, because the voucher takes 10 off before
-  the tax is added."
+  A check whose expected value is not obvious says why the value is right:
+  "30, because the voucher takes 10 off before the tax is added."
 
   "The second payment arrives while the first is still open" above
   `pay(order)` keeps the rule. "Creates an order" above `create_order()`
