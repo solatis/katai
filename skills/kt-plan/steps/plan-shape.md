@@ -76,9 +76,22 @@ it is never dropped.
    that kind, or that the field has no term for it, and then what sets the
    named thing apart, as rule 1 of `names.md` of the standards asks. Its
    "rejected" cell names the field's next term for the thing, where the
-   field has one. "Rejected, and why" names the alternative that lost and
-   what sank it, so that a later change that reopens it knows what it must
-   answer.
+   field has one. The row of a new type, stored value or setting says in
+   its "rejected" cell first what the plan would be without the piece: what
+   the tree, the language or a library already has that would do its work,
+   or that its work would be left out, and what the plan would then lose.
+   Another name for the piece is no such alternative. Where the plan would
+   lose nothing, the piece is not planned. Where it would lose something,
+   the piece is planned in the smallest form that keeps that: visible only
+   to the code that needs it, with nothing on it that the loss does not ask
+   for, in place of no code that works without it, and not beside a piece
+   of the tree that stands for the same thing. A set of cases that code
+   branches on is a type with a case for each, in the form that the
+   language has for it, and a text or a flag that code compares in its
+   place is no smaller form. The "cost" of such a row names the piece and
+   what exists only for it, and is never "none". "Rejected, and why" names
+   the alternative that lost and what sank it, so that a later change that
+   reopens it knows what it must answer.
    "Cost" is what the end state lacks or must now keep, such as a
    limitation, a slower path, a rule the code must keep or the types and
    functions that exist only for this decision, and a risk of the path that

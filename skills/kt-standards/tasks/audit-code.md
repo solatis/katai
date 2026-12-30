@@ -33,6 +33,42 @@ it, and then hold the name against rule 1. Where a plan is the scope, or is
 named after `plan:`, read its Rationale and mark a listed name `no row`
 where no row of the Rationale names it.
 
+Before you judge the name of a listed type, stored value or setting, take
+the piece out of the plan or the change and say what is then lost: what a
+caller or a user can no longer do, or which mistake then passes. That the
+piece itself is gone is no loss. Then look for what the tree, the language
+or a library already has that keeps that, as it is or with a case or a
+field more, and give its `path:line`. The line of the piece under
+`New names` holds both before its last cell, as
+`| lost without it: <what> | what exists for that: <what, or nothing> |`.
+Where nothing is lost, or something that exists keeps it, the piece is a
+finding under rule 13 of `code.md`, and its row says what stands in its
+place. What exists is less than what is new, because each reader of the
+code has to learn a new piece. So a piece is a finding also where using
+what exists takes as many lines, or more parts. Where something is lost
+and nothing that exists keeps it, the piece stays, in the smallest form
+that keeps it: visible only to the code that needs it, with nothing on it
+that the loss does not ask for, and in place of no code that works without
+it. A piece that is more than that is a finding under the same rule, and
+its row says the smaller form. A set of cases that code branches on is a
+type with a case for each, in the form that the language has for it, and a
+text or a flag that code compares in its place is no smaller form. That row
+comes before any row on the name of the piece.
+
+Correct: "`SeatHoldKey` | the key of a seat that is held | key | lost without
+it: a caller cannot name the seat of one hold | what exists for that:
+`BookingKey` (booking/keys:14), with a field for the seat | finding", with
+the row "`code.md` rule 13: `SeatHoldKey` repeats `BookingKey` with one field
+more. Give `BookingKey` the field and drop the type." And for a piece that
+stays: "`SeatState` | the states of a seat | state | lost without it: the
+code that prices a seat would compare a text, and a new state would pass
+unhandled | what exists for that: nothing | ok".
+
+Incorrect: "lost without it: a typed key for a seat that is held | what
+exists for that: nothing, `BookingKey` stops at the booking". The first cell
+says the piece again, so nothing can keep it, and the second passes over a
+piece of the tree that lacks one field.
+
 When the list is complete, read its names once more without their
 descriptions, and ask which are poorly chosen: a name that does not tell a
 reader who knows the field and the program what kind of thing it is, or a

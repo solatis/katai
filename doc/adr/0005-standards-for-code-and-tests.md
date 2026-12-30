@@ -101,6 +101,16 @@ The message that shows a plan for review lists the plan's new names before its
 decisions, each with what it stands for and why the word was chosen (owner,
 2026-12-17).
 
+A new type, stored value or setting is weighed before it is named (owner,
+2026-12-30). Its row in a plan's Rationale says what the plan would be
+without it and what the plan would then lose. Where the plan would lose
+nothing, the piece is not planned, and else it is planned in the smallest
+form that keeps what would be lost. The code audit writes the same two
+things on the line of the piece before it judges the name, and it counts
+what the tree, the language or a library already has as less than a new
+piece. The message that shows a plan for review ends the line of such a
+piece with what the plan would use without it.
+
 How a language spells a rule, such as the library that draws inputs, is read
 from the tree. The facts of one repository, such as how a live system
 reaches a test, stay in its instruction files, and the seed gathers them
@@ -150,6 +160,22 @@ with their sources.
 - The audit of names with no list in its answer. Rejected by the owner on
   2026-12-17: its task already asked for each new name, and nothing showed
   the names that it passed over.
+- The question alone, to the attack or to the audit, what a plan would be
+  without a new piece. In replays of saved plans on 2026-12-30 a check wrote
+  the smaller design down and kept the piece, because a design of the same
+  size was no finding.
+- The measure in rule 13 of `code.md` alone, that what exists is less than
+  what is new. In the same replays no check applied it without a line per
+  piece in its task.
+- The loss in the audit's own words, with no say on what counts as one. In
+  the same replays a check then named the piece itself as the loss, so
+  nothing that exists could keep it, and it passed over a piece of the tree
+  that lacked one field.
+- The same weighing for each new function. Rejected by the owner on
+  2026-12-30: in the replays it dropped small functions with one caller.
+- A rule by which what exists always wins. Rejected by the owner on
+  2026-12-30: it puts a text or a flag that code compares in the place of a
+  type with a case for each.
 - "Public name" or "exported name" for a name that crosses the system.
   "Public name" already means a name that code outside the repository
   reaches, in rule 14 of `code.md`, and "exported" leaves out an option of a
@@ -185,6 +211,13 @@ A build runs two more audits, and a plan stage two. Each reads one or two
 rule files and the lines of one change. The answer of each code audit is
 longer by one line per new name that crosses the system. Each plan review is
 longer by one line per new name, and a type with its cases takes one line.
+The line of a new type, stored value or setting is longer by two cells in
+the audit's answer and by a clause in the plan review, and the audit may
+ask that such a piece goes or becomes smaller. The sentences on the smallest
+form stand both in the shape of a plan and in the task of the code audit.
+This departs from rule 9 of `code.md`, one home per rule, because in the
+replays a check applied the measure only where its own task held it (owner,
+2026-12-30).
 No script checks that the audit wrote its list, and a missing list shows
 only to a reader of the saved answer. A build that adds no code runs no code
 audit, so it writes no list, also where it adds a key of a stored file or a

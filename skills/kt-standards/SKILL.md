@@ -248,9 +248,12 @@ changes. A session that repairs code writes each section as changes made.
   system, as the opening of `names.md` draws it:
   `<name> | <the kind of thing it names> | <the field's term for that kind, or "no term"> | ok`.
   The last cell reads `finding` where a row of `Code` holds the name against
-  a rule of `names.md`, and `no row` where a plan is the scope or is named
-  and its Rationale has no row for the name. It reads `finding, no row`
-  where both hold.
+  a rule of `names.md` or the piece against rule 13 of `code.md`, and
+  `no row` where a plan is the scope or is named and its Rationale has no
+  row for the name. It reads `finding, no row` where both hold. The line of
+  a type, a stored value or a setting has two more cells before the last
+  one, as the task says:
+  `| lost without it: <what> | what exists for that: <what, or nothing> |`.
 - Code, Tests: with `focus: code` or `focus: tests`, one row per line that
   breaks a rule, as `<path>:<line> | <rule file> rule <n> | <what is
 there> | <the change, or the question>`. A line that breaks no rule the

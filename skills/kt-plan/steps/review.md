@@ -29,7 +29,9 @@ delivers, then five labeled lists, in this order.
   an amount to two decimals". A name that replaces another adds
   "was `<old name>`". Where another piece, new or existing, has a similar
   name or task, the line says how the two differ. A type with its cases is
-  one line, and an example that shows only some of the cases says so. A name
+  one line, and an example that shows only some of the cases says so. The line
+  of a new type, stored value or setting ends with what the plan would use
+  without it and what that loses, from the "rejected" cell of its row. A name
   that the owner picked says so, with the date. A name with a rival that a
   reader could expect in its place, such as a second term of the field or a
   word of the tree that fits this thing too, ends with "instead of `<rival>`,
