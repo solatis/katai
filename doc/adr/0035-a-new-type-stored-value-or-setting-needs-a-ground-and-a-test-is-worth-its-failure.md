@@ -71,13 +71,48 @@ give it.
   `RoleModelKey`. No set reported an accepted type in any round, and no run
   proposed another name for a type that stays.
 
+  After the review of the change the owner had the wording of the rule
+  files worked over (owner, 2026-12-30). Ten places changed: an order or a
+  set of conditions that stood in running prose became a list, and one
+  sentence moved. The replay then ran again with the task of round 3, on
+  three texts of the new files: the text that the owner had reviewed, that
+  text with the ten changes, and the text that landed, which holds nine of
+  them. The first katai's files did not run again.
+
+  | Type                  | The owner | The reviewed text | With the ten changes | The text that landed |
+  | --------------------- | --------- | ----------------- | -------------------- | -------------------- |
+  | `RoleModelKey`        | needless  | not run           | 3 of 3               | not run              |
+  | `SkillChoice`         | needless  | 0 of 3            | 0 of 3               | not run              |
+  | `SettingChange`       | accepted  | not run           | 0 of 3               | not run              |
+  | `RepositoryStatePart` | accepted  | 0 of 3            | 2 of 3               | 0 of 3               |
+
+  One of the ten changes put the sentence on when a ground holds before the
+  sentences on what counts as less. With the ten changes two of three
+  readers dropped `RepositoryStatePart`, because one case of it is left once
+  another stored value of the same plan goes. That change was taken back,
+  and the paragraph stands as the owner reviewed it. The text that landed
+  differs from the text with the ten changes in that paragraph alone, and
+  only the plan with `RepositoryStatePart` ran on it.
+
+  `SkillChoice` went in no run after the review. The readers kept it by the
+  sentence of "What exists is not written again" on a type of its own that
+  names the state that a thing is in. That sentence had the same words in
+  round 3, where two of three readers dropped the type. Other sentences of
+  `code.md` changed between round 3 and the review, in the checks of the
+  change. Over the five sets of runs of the new files the type went in 4 of
+  15 runs. So the new files reported both needless types and no accepted
+  one in round 3 alone, and the owner had the change land with that result
+  (owner, 2026-12-30).
+
 - **The replay on tests** ran on 55 recorded tests and sketches of tests,
   of which the owner had refused 16 and had asked for or approved 8. The
   task asked for one line per item: whether the rule file calls for a change
   of it, and the rule that decides. `tests.md` flagged 7 of the 16, and the
   first katai's file flagged 6. Of the 6 refused ones with cases written by
   hand where inputs could be drawn, `tests.md` flagged 4 and the first
-  katai's file flagged 2. Neither file flagged one of the 8.
+  katai's file flagged 2. Neither file flagged one of the 8. After the
+  changes to the wording `tests.md` ran three more times. It flagged 8 of
+  the 16, 5 of the 6 and none of the 8.
 
 ## Decision
 
@@ -233,7 +268,14 @@ entry names the owner or another record.
   files reported both needless types only in round 3, where the task also
   said what counts as a loss. A task that asks for the line per new type,
   stored value or setting without those sentences reported neither, so the
-  code audits ask for the line with them.
+  code audits ask for the line with them. With those sentences the readers
+  still kept `SkillChoice` in each of the six runs after the review, so an
+  audit can keep a needless type that has a type of the language in its
+  place.
+- A change of wording that adds no rule can change what a reader decides.
+  One of the ten changes after the review made two of three readers drop a
+  type that the owner had accepted. A later change to the words of a
+  measured rule repeats the replay.
 - In round 3 the new files also dropped more of the other types, stored
   values and settings of each plan than the first katai's files did. The
   owner's marks do not say which of those the owner would keep.
@@ -248,10 +290,12 @@ entry names the owner or another record.
 - No replay shows the rule on a limit.
 - The replays are small: four plans, 55 tests and three runs per case, on
   cases that the wording of the study was tuned on. `SkillChoice` went in
-  one of three runs of the new files in rounds 1 and 2 and in two of three
-  in round 3. The first katai's file holds the same sentence on a type of
-  its own, and its readers dropped the type in every run. The one test that
-  the new `tests.md` flags more is as thin a margin.
+  one of three runs of the new files in rounds 1 and 2, in two of three in
+  round 3 and in none of the six after the review. The first katai's file
+  holds the same sentence on a type of its own, and its readers dropped the
+  type in every run. The one test that the new `tests.md` flagged more at
+  first, and the two after the changes to its wording, are as thin a
+  margin.
 - The cases of the replays are the owner's and lie outside the repository. A
   later change of these files can repeat a replay only there.
 - A wait without a limit can hang where nobody saw a ground for one.
