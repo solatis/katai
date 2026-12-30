@@ -388,10 +388,12 @@ something has the rules for writing, and any other step has none.
   at once. A word that the owner settled wins, then the project's word, then
   the field's. The reader gets each name with the kind of thing that it
   names, and no plan and no description. It runs once in a unit: in the
-  first visit that has chosen a name and ends with `names chosen -> review`.
-  A later visit takes only the names that are new since and starts no
-  reader, also after a review that changes the design. Where the plans hold
-  no such name, the step starts no reader, writes nothing and ends with
+  first visit that ends with `names chosen -> review` and has a name to
+  read, which that visit or an earlier one chose. A later visit takes only
+  the names that are new since and starts no reader, also after a review
+  that changes the design. Where the plans hold no such name that
+  `checks/names.md` lacks, and no name of that file waits for the read, the
+  step starts no reader, writes nothing and ends with
   `names chosen -> review`
   ([0033](adr/0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)).
 - A plan holds two tables. For each new type, stored value or setting, a
@@ -743,15 +745,15 @@ step already and the step printed that call.
 
 ### Questions about a work item or a pull request
 
-| Question                                                                                       | Step                                    | Asked                                                                                                                                                                      |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| what to do with changes in the worktree that no commit holds                                   | build `queue`                           | once per run; only the owner answers it                                                                                                                                    |
-| a deviation that changes the design of the plan, a missing reason, or a fake that no row names | build `implement`                       | per case, before the commit; only the owner answers it                                                                                                                     |
-| the rows of the checks that only the owner can close                                           | build `verify`                          | one message per work item; only the owner answers it                                                                                                                       |
-| a red base, an outage, a rebase that conflicts                                                 | build `ci`, merge `fix-failed-checks`   | per case                                                                                                                                                                   |
-| what to do with another reviewer's comment                                                     | build `review`, merge `queue`           | per comment before the review is shown, and in the merge per request for changes; only the owner refuses a request for changes                                             |
-| the review of the pull request                                                                 | build `review`                          | once per pull request, again after changes that the owner asked for, and again after a repair for which the merge withdrew the owner's approval; only the owner answers it |
-| whether to close a met milestone, where the setting says to ask                                | seed `backlog`, merge `close-milestone` | per milestone, at the step that meets it; only the owner answers it                                                                                                        |
+| Question                                                                                       | Step                                                                                                         | Asked                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| what to do with changes in the worktree that no commit holds                                   | build `queue`                                                                                                | once per run; only the owner answers it                                                                                                                                    |
+| a deviation that changes the design of the plan, a missing reason, or a fake that no row names | build `implement`                                                                                            | per case, before the commit; only the owner answers it                                                                                                                     |
+| the rows of the checks that only the owner can close                                           | build `verify`, and for the follow-up read after a rebase the build or the merge, where the work item stands | one message per work item; only the owner answers it                                                                                                                       |
+| a red base, an outage, a rebase that conflicts                                                 | build `ci`, merge `fix-failed-checks`                                                                        | per case                                                                                                                                                                   |
+| what to do with another reviewer's comment                                                     | build `review`, merge `queue`                                                                                | per comment before the review is shown, and in the merge per request for changes; only the owner refuses a request for changes                                             |
+| the review of the pull request                                                                 | build `review`                                                                                               | once per pull request, again after changes that the owner asked for, and again after a repair for which the merge withdrew the owner's approval; only the owner answers it |
+| whether to close a met milestone, where the setting says to ask                                | seed `backlog`, merge `close-milestone`                                                                      | per milestone, at the step that meets it; only the owner answers it                                                                                                        |
 
 The owner is never asked whether to merge. They may overrule a pull request
 that is stopped or that waits for a reviewer, in their own words, at `queue`,
