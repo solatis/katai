@@ -10,11 +10,18 @@ use std::ffi::OsString;
 use std::fmt;
 
 use crate::adapter::CodingAgent;
-use crate::event::AgentSession;
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
+
+/// The session that calls a command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallingSession {
+    pub agent: CodingAgent,
+    /// The id that the agent gave its main session.
+    pub id: String,
+}
 
 /// Why katai cannot say which session calls a command.
 #[derive(Debug)]
@@ -45,7 +52,7 @@ impl Error for SessionError {}
 /// one that is set. Fails with `AmbiguousSession` where more than one is set.
 fn calling_session(
     variables: Vec<(CodingAgent, Option<OsString>)>,
-) -> Result<Option<AgentSession>, SessionError> {
+) -> Result<Option<CallingSession>, SessionError> {
     let mut set: Vec<(CodingAgent, String)> = variables
         .into_iter()
         .filter_map(|(a, v)| {
@@ -65,15 +72,13 @@ fn calling_session(
         });
     }
     // The guard above leaves at most one entry, which `pop` takes.
-    Ok(set
-        .pop()
-        .map(|(a, id)| AgentSession::new(a.word().to_owned(), id)))
+    Ok(set.pop().map(|(agent, id)| CallingSession { agent, id }))
 }
 
 /// Reads which session calls this command from the environment: the agent
 /// and its main session's id, or none in a plain terminal. Fails where the
 /// variables of more than one agent are set.
-pub fn read_calling_session() -> Result<Option<AgentSession>, SessionError> {
+pub fn read_calling_session() -> Result<Option<CallingSession>, SessionError> {
     calling_session(
         CodingAgent::ALL
             .iter()

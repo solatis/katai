@@ -9,12 +9,10 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
-use crate::adapter::CodingAgent;
 use crate::checkout::find_checkout_around;
 use crate::client::{
     ClientError, REQUEST_TIMEOUT, discover_server, request_step, request_work_unit_branches,
 };
-use crate::event::AgentSession;
 use crate::files::KataiPaths;
 use crate::programs::{Gh, Git, escape_control_characters};
 use crate::pull_request_lookup::{
@@ -23,12 +21,12 @@ use crate::pull_request_lookup::{
 };
 use crate::repository_state::RepositoryProperty;
 use crate::server::{StepRequest, WorkUnitRequestQuery};
+use crate::session::CallingSession;
 use crate::setting_sources::{SettingSources, load_layered_settings};
 use crate::stage_calls::StepResponse;
 use crate::stage_registry::find_stage;
 use crate::stage_settings::{CI_PROVIDER, CI_SKILL, LayeredSettings};
 use crate::steps::format::WORK_UNIT_OPTION;
-use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
@@ -200,7 +198,7 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 pub fn run_step_command(
     f: &KataiPaths,
     folder: &Path,
-    caller: Option<AgentSession>,
+    caller: Option<CallingSession>,
     c: Call,
     read_at: Timestamp,
 ) -> Result<StepResponse, StepCommandError> {
@@ -224,8 +222,6 @@ pub fn run_step_command(
 
     // 1. check the call
     let caller = caller.ok_or_else(|| wrap_error_before_call(NoCallingSession))?;
-    let coding_agent = CodingAgent::from_word(&caller.name)
-        .expect("the name of a calling session is the name of a coding agent");
     let stage = find_stage(&c.stage).map_err(wrap_error_before_call)?;
     let (answers, options) = extract_pull_request_answers(c.options.clone()).map_err(|e| {
         StepCommandError::InvalidPullRequestOption {
@@ -239,7 +235,7 @@ pub fn run_step_command(
 
     // 3. load the settings
     let settings = load_layered_settings(SettingSources {
-        coding_agent,
+        coding_agent: caller.agent,
         owner_settings_file: f.owner_settings_file(),
         main_checkout: &checkout.main_checkout,
         work_unit_settings: LayeredSettings::default(),
@@ -298,8 +294,8 @@ pub fn run_step_command(
         options,
         repo_state,
         settings: settings.to_assignments(),
-        capabilities: coding_agent.capabilities(),
-        subagent_wait_method: coding_agent.subagent_wait_method(),
+        capabilities: caller.agent.capabilities(),
+        subagent_wait_method: caller.agent.subagent_wait_method(),
         main_checkout: checkout.main_checkout.as_path().to_path_buf(),
         working_folder: folder.to_path_buf(),
         checkout: PathBuf::from(checkout.path.as_str()),

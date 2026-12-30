@@ -5,11 +5,15 @@
 use super::*;
 use proptest::prelude::*;
 
-/// Each agent's session variable and its name in an event, written out
-/// here, so that a test fails where `CodingAgent` returns another value.
-const AGENTS: [(&str, &str); 2] = [
-    ("CLAUDE_CODE_SESSION_ID", "claude-code"),
-    ("CODEX_SESSION_ID", "codex"),
+/// Each agent with its session variable and its name in an event, written
+/// out here, so that a test fails where `CodingAgent` returns another value.
+const AGENTS: [(&str, CodingAgent, &str); 2] = [
+    (
+        "CLAUDE_CODE_SESSION_ID",
+        CodingAgent::ClaudeCode,
+        "claude-code",
+    ),
+    ("CODEX_SESSION_ID", CodingAgent::Codex, "codex"),
 ];
 
 /// What a drawn variable holds.
@@ -55,17 +59,11 @@ fn agents_with_values(values: &[(&str, Option<OsString>)]) -> Vec<(CodingAgent, 
         .collect()
 }
 
-/// Builds the expected session of the agent named `name` with the id `id`,
-/// with no version, model or effort. The test writes it out, so that the
-/// expected value does not come from `AgentSession::new`, which the test
-/// checks.
-fn expected_session(name: &str, id: &str) -> AgentSession {
-    AgentSession {
-        name: name.to_owned(),
-        session: id.to_owned(),
-        version: None,
-        model: None,
-        effort: None,
+/// Builds the expected session of `agent` with the id `id`.
+fn expected_session(agent: CodingAgent, id: &str) -> CallingSession {
+    CallingSession {
+        agent,
+        id: id.to_owned(),
     }
 }
 
@@ -78,16 +76,16 @@ proptest! {
         let values: Vec<(&str, Option<OsString>)> = AGENTS
             .iter()
             .zip(&drawn)
-            .map(|((variable, _), d)| (*variable, env_value_of(d)))
+            .map(|((variable, _, _), d)| (*variable, env_value_of(d)))
             .collect();
         // The rows whose drawn kind is an id expect a session. The test reads
         // that from the kind, and does not check the environment value for an
         // empty text as `calling_session` does.
-        let ids: Vec<(&str, &str)> = AGENTS
+        let ids: Vec<(CodingAgent, &str, &str)> = AGENTS
             .iter()
             .zip(&drawn)
-            .filter_map(|((_, name), d)| match d {
-                DrawnValue::Id(id) => Some((*name, id.as_str())),
+            .filter_map(|((_, agent, name), d)| match d {
+                DrawnValue::Id(id) => Some((*agent, *name, id.as_str())),
                 DrawnValue::Unset | DrawnValue::Empty => None,
             })
             .collect();
@@ -95,7 +93,10 @@ proptest! {
         // gives its session, and two are refused.
         match (ids.as_slice(), calling_session(agents_with_values(&values))) {
             ([], Ok(None)) => {}
-            ([(name, id)], Ok(Some(got))) => prop_assert_eq!(got, expected_session(name, id)),
+            ([(agent, name, id)], Ok(Some(got))) => {
+                prop_assert_eq!(got.agent.word(), *name);
+                prop_assert_eq!(got, expected_session(*agent, id));
+            }
             // Both rows hold an id, and the refusal names the agents in the
             // order of `CodingAgent::ALL`.
             ([_, _], Err(SessionError::AmbiguousSession { agents })) => {
@@ -131,5 +132,8 @@ fn a_value_that_is_not_utf8_names_no_session() {
         ("CLAUDE_CODE_SESSION_ID", Some(not_utf8())),
         ("CODEX_SESSION_ID", Some(OsString::from("01a278fa"))),
     ]));
-    assert_eq!(beside.unwrap(), Some(expected_session("codex", "01a278fa")));
+    assert_eq!(
+        beside.unwrap(),
+        Some(expected_session(CodingAgent::Codex, "01a278fa"))
+    );
 }

@@ -16,7 +16,6 @@ use reqwest::blocking::{Client, RequestBuilder, Response};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::de::DeserializeOwned;
 
-use crate::event::AgentSession;
 use crate::files::{
     FileError, KataiPaths, MainCheckoutPath, canonical_or_given, lock_file_path,
     paths_eq_ignore_case, read_file, server_record_path, try_lock,
@@ -30,8 +29,10 @@ use crate::server::{
     StatusResponse, StepRequest, WORK_UNIT_BRANCHES_ROUTE, WORK_UNIT_LIST_ROUTE,
     WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
 };
+use crate::session::CallingSession;
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
 use crate::stage_calls::StepResponse;
+use crate::word_enum::WordEnum;
 use crate::work_unit_change::WorkUnitChanges;
 
 #[cfg(test)]
@@ -105,7 +106,7 @@ pub enum ClientError {
     },
     /// The id of the calling session holds a character that no header can
     /// carry, so the request after the greeting was not sent.
-    InvalidSessionId(AgentSession),
+    InvalidSessionId(CallingSession),
     /// The server at `address` answered the greeting, and the request after it
     /// failed.
     RequestFailed {
@@ -177,8 +178,8 @@ impl fmt::Display for ClientError {
                 f,
                 "the id of the calling {} session holds a control character, which no request \
                  can carry: {}",
-                a.name,
-                escape_control_characters(&a.session)
+                a.agent.word(),
+                escape_control_characters(&a.id)
             ),
             // An error answer of katai already says what went wrong, so its text
             // is printed alone. For each other failure the message names the
@@ -522,14 +523,11 @@ pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, 
 /// with `InvalidSessionId` where the id cannot be a header. HTTP drops a
 /// space or a tab at either end of an id, and the agents write theirs
 /// without one.
-fn session_headers(c: &AgentSession) -> Result<HeaderMap, ClientError> {
-    // A command gets `c` from `read_calling_session`, which takes the name
-    // from an adapter. Each adapter's name is a literal of visible ASCII, so
-    // it is always a header's value.
-    let name = HeaderValue::from_str(&c.name).expect("an adapter's name is visible ASCII");
+fn session_headers(c: &CallingSession) -> Result<HeaderMap, ClientError> {
+    let name = HeaderValue::from_static(c.agent.word());
     // The id goes by its bytes, because the conversion from a text refuses
     // every letter beyond ASCII. The server reads the value as UTF-8.
-    let session = HeaderValue::from_bytes(c.session.as_bytes())
+    let session = HeaderValue::from_bytes(c.id.as_bytes())
         .map_err(|_| ClientError::InvalidSessionId(c.clone()))?;
     Ok(HeaderMap::from_iter([
         (HeaderName::from_static(AGENT_HEADER), name),
@@ -544,7 +542,7 @@ fn session_headers(c: &AgentSession) -> Result<HeaderMap, ClientError> {
 fn send_http_request<T: DeserializeOwned>(
     s: &DiscoveredServer,
     route: &str,
-    caller: Option<&AgentSession>,
+    caller: Option<&CallingSession>,
     build: impl FnOnce(&Client, &str) -> RequestBuilder,
 ) -> Result<T, ClientError> {
     let headers = caller.map(session_headers).transpose()?.unwrap_or_default();
@@ -564,7 +562,7 @@ fn send_http_request<T: DeserializeOwned>(
 pub fn request_status(
     s: &DiscoveredServer,
     main_checkout: Option<&MainCheckoutPath>,
-    caller: Option<&AgentSession>,
+    caller: Option<&CallingSession>,
 ) -> Result<StatusResponse, ClientError> {
     // A query without a main checkout adds no parameter to the URL.
     let q = StatusQuery {
@@ -591,7 +589,7 @@ pub fn request_work_unit_list(
 pub fn request_status_correction(
     s: &DiscoveredServer,
     r: &StatusCorrectionRequest,
-    caller: Option<&AgentSession>,
+    caller: Option<&CallingSession>,
 ) -> Result<WorkUnitChanges, ClientError> {
     send_http_request(s, STATUS_CORRECTION_ROUTE, caller, |c, url| {
         c.post(url).json(r)
@@ -605,7 +603,7 @@ pub fn request_status_correction(
 pub fn request_settings_change(
     s: &DiscoveredServer,
     r: &SetSettingsRequest,
-    caller: Option<&AgentSession>,
+    caller: Option<&CallingSession>,
 ) -> Result<SetSettingsResponse, ClientError> {
     send_http_request(s, SETTINGS_ROUTE, caller, |c, url| c.post(url).json(r))
 }
@@ -618,7 +616,7 @@ pub fn request_settings_change(
 pub fn request_step(
     s: &DiscoveredServer,
     r: &StepRequest,
-    caller: &AgentSession,
+    caller: &CallingSession,
 ) -> Result<StepResponse, ClientError> {
     send_http_request(s, STEP_ROUTE, Some(caller), |c, url| c.post(url).json(r))
 }

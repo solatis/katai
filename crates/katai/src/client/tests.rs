@@ -2,11 +2,12 @@
 //! servers, real sockets on the loopback address and real files.
 
 use super::*;
+use crate::adapter::CodingAgent;
 use crate::event::tests::{drawn_work_item_activity_recorded, resolved_path_of};
 use crate::event::{
-    Event, EventKind, RecordedEvent, RunStarted, StepInvoked, WorkItem, WorkItemActivity,
-    WorkItemActivityRecorded, WorkItemStatus, WorkItems, WorkUnitArchived, WorkUnitFinished,
-    WorkUnitLog,
+    AgentSession, Event, EventKind, RecordedEvent, RunStarted, StepInvoked, WorkItem,
+    WorkItemActivity, WorkItemActivityRecorded, WorkItemStatus, WorkItems, WorkUnitArchived,
+    WorkUnitFinished, WorkUnitLog,
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::join_all_tasks;
@@ -650,11 +651,25 @@ fn discovered_at(address: SocketAddr, t: Duration) -> DiscoveredServer {
 /// Draws no session, or one of a drawn agent whose id is a text without a
 /// control character and without a space at either end. HTTP drops a space
 /// at an end of a header's value.
-fn drawn_calling_session() -> impl Strategy<Value = Option<AgentSession>> {
+fn drawn_calling_session() -> impl Strategy<Value = Option<CallingSession>> {
     let id = r"[^\p{Cc} ]([^\p{Cc}]{0,20}[^\p{Cc} ])?";
     prop::option::of(
-        ("[a-z-]{1,12}", id).prop_map(|(name, session)| AgentSession::new(name, session)),
+        (prop::sample::select(CodingAgent::ALL), id)
+            .prop_map(|(agent, id)| CallingSession { agent, id }),
     )
+}
+
+/// Returns the session that the server reads from the headers of `c`.
+fn agent_session_of(c: &CallingSession) -> AgentSession {
+    AgentSession::new(c.agent.word().to_owned(), c.id.clone())
+}
+
+/// Returns the session `id` of Claude Code.
+fn claude_code_session(id: &str) -> CallingSession {
+    CallingSession {
+        agent: CodingAgent::ClaudeCode,
+        id: id.to_owned(),
+    }
 }
 
 /// How many sessions the step of the status draws. It is lower than the
@@ -672,7 +687,10 @@ proptest! {
     fn an_id_that_no_header_takes_is_refused_in_one_line(
         id in drawn_id_with_a_control_character(),
     ) {
-        let caller = AgentSession::new("codex".to_owned(), id);
+        let caller = CallingSession {
+            agent: CodingAgent::Codex,
+            id,
+        };
         let e = session_headers(&caller).unwrap_err();
         prop_assert!(matches!(&e, ClientError::InvalidSessionId(a) if *a == caller), "{:?}", e);
         let line = e.to_string();
@@ -686,7 +704,7 @@ proptest! {
 struct FailingRow {
     name: &'static str,
     address: SocketAddr,
-    caller: Option<AgentSession>,
+    caller: Option<CallingSession>,
     is_expected: fn(&RequestError) -> bool,
     named: Vec<String>,
 }
@@ -704,7 +722,7 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
     proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
         let s = request_status(&discovered_at(bound, REQUEST_TIMEOUT), None, caller.as_ref())
             .unwrap();
-        prop_assert_eq!(s.agent, caller);
+        prop_assert_eq!(s.agent, caller.as_ref().map(agent_session_of));
     });
 
     // Each row asks an address where the request fails, and gets the row's
@@ -760,7 +778,10 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
         FailingRow {
             name: "a real server that refuses an empty id",
             address: bound,
-            caller: Some(AgentSession::new("codex".to_owned(), String::new())),
+            caller: Some(CallingSession {
+                agent: CodingAgent::Codex,
+                id: String::new(),
+            }),
             is_expected: |e| {
                 matches!(
                     e,
@@ -851,7 +872,7 @@ fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
     let (serving, bound) = serve_on(&f);
     let server = discovered_at(bound, REQUEST_TIMEOUT);
     let checkout = TempDir::new().unwrap();
-    let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+    let caller = claude_code_session("s1");
     let send = |r: &StepRequest| request_step(&server, r, &caller);
 
     // The first start makes unit 1, and a list of what it changed stands above the
@@ -923,7 +944,7 @@ fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
 fn an_answer_without_changes_is_read_as_the_step_alone() {
     // A server from before `work_unit_changes` answers with the text alone.
     let (address, answers) = answering_listener(raw_response("200 OK", r#"{"text":"a step\n"}"#));
-    let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+    let caller = claude_code_session("s1");
     let answer = request_step(
         &discovered_at(address, REQUEST_TIMEOUT),
         &start_request(Path::new("/src/feed"), None),
@@ -941,7 +962,7 @@ fn a_wrong_request_for_a_step_writes_nothing() {
     let server = discovered_at(bound, REQUEST_TIMEOUT);
     let checkout = TempDir::new().unwrap();
     let c = checkout.path();
-    let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
+    let caller = claude_code_session("s1");
     request_step(&server, &start_request(c, None), &caller).unwrap();
     let before = recorded_files(f.data_folder());
 
@@ -1583,7 +1604,7 @@ proptest! {
         let (serving, bound) = serve_on(&f);
         let server = discovered_at(bound, REQUEST_TIMEOUT);
         // `make_unit_at_step` made the unit in a session of `claude-code` too.
-        let session = |id: &str| AgentSession::new("claude-code".to_owned(), id.to_owned());
+        let session = claude_code_session;
         // Checks that `answer` is the error `status`, whose reason has one line.
         let check_refusal = |answer: Result<(), ClientError>, status: StatusCode| {
             let e = answer.unwrap_err();
@@ -1642,7 +1663,7 @@ proptest! {
                         let recorded =
                             RecordedEvent::from_line(line, &WorkUnitLog(u.clone())).unwrap();
                         prop_assert_eq!(recorded.event, Event::from(event));
-                        prop_assert_eq!(recorded.meta.agent, Some(caller));
+                        prop_assert_eq!(recorded.meta.agent, Some(agent_session_of(&caller)));
                         prop_assert_eq!(recorded.meta.working_folder.as_ref(), Some(&folder));
                     } else {
                         // A session that does not hold the unit is told so, also

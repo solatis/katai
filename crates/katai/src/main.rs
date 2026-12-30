@@ -85,8 +85,7 @@ use crate::client::{
     request_status, request_status_correction, request_work_unit_list,
 };
 use crate::event::{
-    AgentSession, BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity,
-    WorkItemStatus,
+    BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity, WorkItemStatus,
 };
 use crate::files::{
     FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
@@ -99,7 +98,7 @@ use crate::server::{
     ErrorResponse, ServeError, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest,
     StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
 };
-use crate::session::read_calling_session;
+use crate::session::{CallingSession, read_calling_session};
 use crate::setting_sources::AppliedSettingChange;
 use crate::slug::Slug;
 use crate::stage_calls::StepResponse;
@@ -413,7 +412,7 @@ fn status_lines(r: &DiscoveredServer, s: &StatusResponse) -> String {
 /// Fails with the error of the first of the two that fails.
 fn read_session_and_paths(
     o: RawPathOverrides,
-) -> Result<(Option<AgentSession>, KataiPaths), Box<dyn Error>> {
+) -> Result<(Option<CallingSession>, KataiPaths), Box<dyn Error>> {
     // The environment can name the sessions of two coding agents. Nothing then
     // tells which one calls, so the command fails before it asks a server.
     let caller = read_calling_session()?;
@@ -424,7 +423,7 @@ fn read_session_and_paths(
 /// those folders. Fails as `read_session_and_paths` and `discover_server` do.
 fn discover_session_and_server(
     o: RawPathOverrides,
-) -> Result<(Option<AgentSession>, DiscoveredServer, KataiPaths), Box<dyn Error>> {
+) -> Result<(Option<CallingSession>, DiscoveredServer, KataiPaths), Box<dyn Error>> {
     let (caller, f) = read_session_and_paths(o)?;
     let server = discover_server(&f, REQUEST_TIMEOUT)?;
     Ok((caller, server, f))
@@ -484,7 +483,7 @@ fn find_current_main_checkout() -> Result<MainCheckoutPath, Box<dyn Error>> {
 /// `find_current_main_checkout` do.
 fn discover_session_server_and_main_checkout(
     o: RawPathOverrides,
-) -> Result<(Option<AgentSession>, DiscoveredServer, MainCheckoutPath), Box<dyn Error>> {
+) -> Result<(Option<CallingSession>, DiscoveredServer, MainCheckoutPath), Box<dyn Error>> {
     let (caller, server, _) = discover_session_and_server(o)?;
     Ok((caller, server, find_current_main_checkout()?))
 }

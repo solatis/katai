@@ -3,6 +3,7 @@
 //! files, against a real server.
 
 use super::*;
+use crate::adapter::CodingAgent;
 use crate::checkout::NotARepository;
 use crate::checkout::tests::{add_worktree, make_repository, run_git};
 use crate::client::tests::{make_unit_at_step, recorded_files, serve_on, write_plan};
@@ -121,14 +122,17 @@ impl Scene {
     /// `s1` of `coding_agent`. The one of `claude-code` started unit 1.
     fn call(
         &self,
-        coding_agent: &str,
+        coding_agent: CodingAgent,
         folder: &Path,
         stage: &str,
         target: &str,
         number: Option<u32>,
         options: &[(String, String)],
     ) -> Result<StepResponse, StepCommandError> {
-        let caller = AgentSession::new(coding_agent.to_owned(), "s1".to_owned());
+        let caller = CallingSession {
+            agent: coding_agent,
+            id: "s1".to_owned(),
+        };
         let c = Call {
             stage: stage.to_owned(),
             target: target.to_owned(),
@@ -228,7 +232,7 @@ proptest! {
             }
             let line_count = scene.events_after(0).len();
             let answer =
-                scene.call("claude-code", folder, "test", &target, Some(1), &options);
+                scene.call(CodingAgent::ClaudeCode, folder, "test", &target, Some(1), &options);
 
             // `Inspect` is not built, so the session stays at the text that it has.
             if target == "inspect" {
@@ -298,7 +302,14 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_w
     let before = recorded_files(data);
     let line_count = scene.events_after(0).len();
     let call = |target, options: &[(String, String)]| {
-        scene.call("claude-code", &scene.main, "test", target, Some(1), options)
+        scene.call(
+            CodingAgent::ClaudeCode,
+            &scene.main,
+            "test",
+            target,
+            Some(1),
+            options,
+        )
     };
     let work_items = ("work-items", "a");
 
@@ -369,11 +380,11 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_w
     let options = owned_options(&[work_items]);
     for (coding_agent, sent) in [
         (
-            "claude-code",
+            CodingAgent::ClaudeCode,
             "{BackgroundCommand, SubagentModelOverride} and waits by WakeOnEnd.",
         ),
         (
-            "codex",
+            CodingAgent::Codex,
             "{SubagentModelOverride} and waits by Tool(\"wait_agent\").",
         ),
     ] {
@@ -381,7 +392,7 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_w
             .call(coding_agent, &scene.main, "test", "start", None, &options)
             .unwrap()
             .text;
-        assert!(text.contains(sent), "{coding_agent}: {text}");
+        assert!(text.contains(sent), "{coding_agent:?}: {text}");
     }
     scene.serving.stop_cleanly();
 }
@@ -401,7 +412,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     };
     let start_in = |folder: &Path, stage: &str, number| {
         scene.call(
-            "claude-code",
+            CodingAgent::ClaudeCode,
             folder,
             stage,
             "start",
