@@ -57,9 +57,10 @@ document adds these words:
     its own needs no row.
   - It finds the index under the name that the repository's instruction files
     have.
-  - It leaves out the index of the root and that of the documentation folder,
-    which are outside the rule, and a file that has no other index above it.
-    A folder without an index is no finding.
+  - It does not check the `AGENTS.md` of the root or of the documentation
+    folder, because the rule on an index does not hold for these two. A file
+    that has only one of these two above it needs no row.
+  - A folder without an index is no finding.
 
 The decision records hold the reasons:
 [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
