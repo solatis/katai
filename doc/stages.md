@@ -399,9 +399,10 @@ something has the rules for writing, and any other step has none.
 - A plan holds two tables. For each new type, stored value or setting, a
   row says what the plan would be without it, what it would then lose, and
   the smaller form that would do. For each test, a row says the failure that
-  it finds and who meets that failure. Where another piece of code, new or
-  existing, has a similar name or task, the row says how the two differ and
-  why the other one does not serve
+  it finds and who meets that failure. Where a row of either table names
+  something for which another piece of code, new or existing, has a similar
+  name or task, the row says how the two differ and why the other one does
+  not serve
   ([0033](adr/0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)).
 - A plan is checked when no check of it is due, none still runs, and each
   row is closed, a `question` row with its second closing line. `verify`
@@ -460,9 +461,10 @@ request, in the same order.
 - After `revise`, `ci` leads back to `review` where the owner asked for
   changes. Where they had approved with remarks it leads on: to the next
   review, or to `report`. After a review only the linter runs again, and no
-  check of `verify` does. Two cases are the exception. A repair is new code
-  that no review has seen. A work item that was rebased onto a changed one
-  gets the follow-up read, which reads its commits again. No step runs that
+  check of `verify` does. Two cases are the exception. A repair gets the
+  checks of `verify`, because it is new code that no review has seen. A work
+  item that was rebased onto a changed one gets the follow-up read, which
+  reads its commits again. No step runs that
   read: the session asks the program for the check by its name, at whatever
   step the work item stands
   ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
