@@ -29,7 +29,7 @@ title.
   | prices kept so that no price is looked up twice | `Values`       | `Looked`                | `PriceCache`    |
   | where the next page of a listing starts         | `Info`         | `WhereToGoOn`           | `PageCursor`    |
   | turns the text of a date into a date            | `process()`    | `make_date_from()`      | `parse_date()`  |
-  | the lines of an invoice                         | `Items`        | `BilledThings`          | `InvoiceLines`  |
+  | the things that an invoice bills, one per line  | `Items`        | `BilledThings`          | `InvoiceLines`  |
   | what retries failed uploads                     | `Manager`      | `UploadAgain`           | `UploadRetrier` |
 
   The last two things have no term of a wider field, so their names are made
