@@ -33,7 +33,9 @@ title.
   | what retries failed uploads                     | `Manager`      | `UploadAgain`           | `UploadRetrier` |
 
   The last two things have no term of a wider field, so their names are made
-  from the words of the program's own domain. A word for a kind of thing that
+  from the words of the program's own domain: `InvoiceLines` takes "invoice"
+  and "line", which that domain uses, and `BilledThings` describes the same
+  lines in words that it does not use. A word for a kind of thing that
   every engineer knows, such as `Queue`, `Cache`, `Cursor` or `Error`, is not
   a word that fits any thing. It ends a name whose other word says which one.
 
@@ -47,7 +49,10 @@ title.
   tree does not carry it for the thing. It may come from a ticket, from a
   decision record, from the words in which the owner answered a question, or
   from code that the change ports. Such a name is chosen as every new name
-  is, and the word of its source is only a candidate.
+  is, and the word of its source is only a candidate. The owner, who is the
+  person that the repository belongs to, has settled a word only where a
+  question put that name to them and they chose it. A word that the owner
+  merely used in an answer to another question is such a candidate.
 
   A new thing gets its right name also where a name of the tree stands in its
   way. The change then renames what the tree has, so that the names read as
