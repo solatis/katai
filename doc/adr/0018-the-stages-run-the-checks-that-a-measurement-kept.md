@@ -19,23 +19,12 @@ that reads and changes no file of the repository:
 - The follow-up read reads what not every initial reader has seen. It looks
   for faults in the repairs, and that includes a comment that is false.
 
-A pass over a plan is one run of the attack and the audits on it, and a
-plan gets a further pass where its design changes. The initial readers of
-a work item, or of a pass over a plan, are the readers of the checks that
-are due once: the attack, the audits and the cold reads per part of a
-change. A cold read of a message, such as that of the explanation, is not
-among them. For a change, the follow-up read reads the commits made after
-the earliest commit that an initial reader of the work item read. For a
-plan, it reads the lines that changed since the earliest text that an
-initial reader of the pass read.
-
-A reader answers with rows, one per finding. It submits its own answer, by
-a command that its task names, which writes the answer into the unit's
-folder. The command takes the answer to a task of one work item. Two
-readers read for a whole unit and are the exception: the cold reader of the
-message that shows the plans, and the reader of the names. Each answers in
-its last message, and the session saves the answer. The reader of the
-names reports no finding, so its answer has no rows.
+A reader answers with rows, one per finding. A pass over a plan is one run
+of the attack and the audits on it, and a plan gets a further pass where
+its design changes. The initial readers of a work item, or of a pass over a
+plan, are the readers of the checks that are due once: the attack, the
+audits and the cold reads per part of a change. A cold read of a message,
+such as that of the explanation, is not among them.
 
 Two checks are no reader. The linter is the command `katai lint`. The
 readiness of a pull request says whether the pull request may land, from
@@ -76,6 +65,13 @@ leaves out the findings on a name and on the form of a plan.
   defect that the row shows. `applied in the plan` is the form of both for
   a plan, which has no commit. `ticket` says that the defect is listed for
   the owner as a ticket to create.
+- **A reader submits its own answer**, by a command that its task names,
+  which writes the answer into the unit's folder. The command takes the
+  answer to a task of one work item. Two readers read for a whole unit and
+  are the exception: the cold reader of the message that shows the plans,
+  and the reader of the names. Each answers in its last message, and the
+  session saves the answer. The reader of the names reports no finding, so
+  its answer has no rows.
 - **A reader whose command is refused gives its rows in its last message.**
   Where the reader may not write, the session submits them. Where its
   session no longer holds the unit, the server refuses the session's own
@@ -85,8 +81,9 @@ leaves out the findings on a name and on the form of a plan.
   other readers still read.** That is safe because a reader reads a saved
   text, or a checkout at one commit. The command that prepares the checks
   makes that checkout for the readers, and nobody works in it.
-- **A row closed as `question` stays open for the review until it has a
-  second closing line**, in any form but `question`. That line is
+- **A row closed as `question` counts as open, and holds the review back,
+  until it has a second closing line**, in any form but `question`. That
+  line is
   `applied <sha>`, `fixed <sha>` or `applied in the plan` once the owner's
   answer is applied, `ticket` where the answer is to make one, and
   `declined: <reason>` where the answer leaves things as they are. An
@@ -96,9 +93,9 @@ leaves out the findings on a name and on the form of a plan.
 - **A row on whether a piece is needed closes before the other rows on that
   piece**, among the answers that are there. Nobody waits for a reader
   because of it. Where such a row comes later and the piece goes, its
-  closed rows go with it. Some repairs were then wasted, and nothing is
-  wrong: in the test on four plans, 3 of 50 early findings lost their text
-  in this way.
+  closed rows go with it. Their repairs are then wasted, and nothing is
+  wrong. In the test on four plans, the closing of the attack took out the
+  text of 3 of the 50 findings of the early audits.
 - **No row closes without a trace**, because 11 of the cold reader's 13
   real findings came from rows that read as minor.
 - **"Outside the change" is no reason to decline a row.** A defect on a line
@@ -190,13 +187,12 @@ leaves out the findings on a name and on the form of a plan.
   changed since. The stages document has only the linter run again after
   such a review ([stages.md](../stages.md), "build"). A repair after a
   withdrawn approval counts as not shown. A plan review that changes
-  the design is no such review: the session asks for the attack and the
+  the design is no such review. The session asks for the attack and the
   audits of that plan again, and their follow-up read is due after them.
 - **The plan checks run again in full after a review that changes the
   design.** Such a second pass found as much as a first one: 9.0 against
   10.5 real findings per run of the attack. The session asks for them again
-  by name. The read of the names is the exception: it runs once in a unit,
-  and its reader answers without rows, in its last message
+  by name. The read of the names is the exception. It runs once in a unit
   ([0033](0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)).
 - **The attack on a built change takes each comment as a claim, and the
   cold reads stay beside it.** The attack found 58 false sentences of its
@@ -257,7 +253,7 @@ Six options were tried and failed:
 The 73 false statements of the first row are the 81 that the cold reads
 corrected, without the 8 that the closing of the first round wrote.
 
-Three alternatives were rejected after the design of the stages:
+Four alternatives were rejected after the design of the stages:
 
 - **A fixed order of the build checks**, which this record held: the attack
   on the change once, before every other check, then the two audits, the
@@ -272,6 +268,10 @@ Three alternatives were rejected after the design of the stages:
   the session has time for it, and is lost where the session ends first. It
   stays the way of a reader that may not write, and of the two readers of a
   whole unit.
+- **Every row closed before `open-pr`**, which this record held, with the
+  sentence that the merge reads no saved answer. Rejected by the session
+  that wrote this entry: a rebase makes the follow-up read due after
+  `open-pr`, in the build and in the merge, so rows are closed there too.
 - **Early audits of a plan with no follow-up read.** Rejected by the
   session that wrote this entry, on the measurement of 2026-12-27: 17 of 29
   findings of substance, and none of the 11 on what the closing of the
@@ -294,12 +294,11 @@ Three alternatives were rejected after the design of the stages:
   of both stages and give it one. Until they land, the session asks the
   program for that check by its name, and no document says what a fault
   that it finds on a `reviewed` work item means for its approval. No
-  transition waits for that read either, so until then only this record
-  keeps a review back while the read is due.
+  transition waits for that read either.
 - A commit that follows the follow-up read before the review, such as a
   repair of a red head, makes a further one due by the table where no
   closing line of a follow-up read names it. That read has no step either.
-- Two of the three rebases onto a changed work item have no step yet: no
+- Two of the three rebases onto a changed work item have no step yet. No
   step changes the landing order, and none cuts a work item from the unit's
   base and rebases it later. They come with the work item that lets the
   build arrange its work items.
@@ -310,6 +309,11 @@ Three alternatives were rejected after the design of the stages:
   closing line is no event, and the event of the command that prepares the
   checks names no check. The work item that builds the report of what is
   due decides how the program learns both.
+- A saved text of a plan has no commit
+  ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)),
+  and the event of the command that prepares the checks always names one.
+  Which commit that event carries for the checks of a plan is decided with
+  the command.
 - No follow-up read has run on a change, neither for repairs nor after a
   rebase. A work item whose follow-up read finds nothing in several units
   is the evidence to drop it there.
