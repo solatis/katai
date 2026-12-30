@@ -51,8 +51,9 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   nothing. The session compares each answer with the sentence that it wrote
   before. Where the reader took the name for something else, the session's
   verdict is "differs", and where the reader could not say what the name
-  stands for, it is "cannot tell". Both reopen the name. "Partly", where
-  the answer fits the sentence in part, does not.
+  stands for, it is "cannot tell". Both reopen the name: the session chooses
+  again, and may keep the first name. No reader reads what it chooses then.
+  "Partly", where the answer fits the sentence in part, reopens nothing.
 - **The read runs in the first visit of the step that ends with
   `names chosen -> review` and has a name to read.** That is a name that
   this visit chose, or one that an earlier visit wrote into
@@ -65,9 +66,9 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   no reader, also where the design was drafted again in between.
 - **The session writes what the reader took each name for, and the name
   chosen with its reason, into `checks/names.md`.** The file shows a later
-  visit which names are chosen and whether the read ran. The reader of
-  another check submits its own answer, by a command that takes the answer
-  to a task of one work item
+  visit which names are chosen and whether the read ran. A reader that
+  checks one work item submits its own answer, by a command that takes the
+  answer to a task of that work item
   ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). The
   reader of the names reads for the whole unit, and its answer has no
   findings and so no rows. So it submits nothing, and says what it takes
@@ -138,12 +139,11 @@ that the entry gives, except where the entry names the owner.
   from the settings and the state of the run, and whether a plan holds a new
   name that crosses files is a judgement of the session.
 - **The question "what would the plan be without this piece" asked by a
-  check alone.** Rejected: it moved no needless type in 11 runs. A rule
-  that gave the measure for the answer, that what exists counts as less
-  than what is new, moved none in 5 runs where it stood in a rule file
-  alone. A row of the plan with a measure, that what the plan would not
-  miss is not planned, removed one needless type in 2 of 3 runs and another
-  in 3 of 3.
+  check alone.** Rejected: it moved no needless type in 11 runs. Two
+  sentences in a rule file, which said that what exists already counts as
+  less than a new piece, moved none in 5 runs. A row of the plan removed
+  one needless type in 2 of 3 runs and another in 3 of 3. That row said
+  that a piece which the plan would not miss is not planned.
 - **A row for each new function too.** Rejected by the owner (owner,
   2026-12-30): in a replay such a row also dropped small helpers with one
   caller, about a third of what it dropped.
