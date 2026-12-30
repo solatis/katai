@@ -24,10 +24,11 @@
 use askama::Template;
 
 use super::{
-    ASKING_RULES, CallTarget, CommaFree, Context, Destination, FilledBy, Need, OptionDeclaration,
-    Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug, StageDefinition, StateKey,
-    StateScope, StepDefinition, StepTexts, StepTransition, WorkUnitUpdate, format_current_stage,
-    format_missing_setting, handover_definition, not_built_definition, render_text, step_named,
+    ASKING_RULES, CallTarget, CommaFree, Context, DeferredStartTransition, Destination, FilledBy,
+    Need, OptionDeclaration, Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug,
+    StageDefinition, StateKey, StateScope, StepDefinition, StepTexts, StepTransition,
+    WorkUnitUpdate, format_current_stage, format_missing_setting, handover_definition,
+    not_built_definition, render_text, step_named,
 };
 use crate::event::{BriefStatus, LessonsStatus, WorkItem, WorkItemStatus, WorkItems};
 use crate::read_model::WorkUnit;
@@ -40,10 +41,11 @@ use crate::word_enum::WordEnum;
 
 // The plain stage
 
-/// A stage with one step that is built. Its one transition leads back to a
-/// deferred start, which is the `start` of another stage that found a setting
-/// missing and so ran `setup` first. The text of the step names what the stage was
-/// given of the session: its capabilities, and how it waits for its subagents.
+/// A stage with one step that is built. The step has no transition, and its one
+/// way on leads back to a deferred start, which is the `start` of another stage
+/// that found a setting missing and so ran `setup` first. The text of the step
+/// names what the stage was given of the session: its capabilities, and how it
+/// waits for its subagents.
 /// The stage named `setup` makes a unit. The stage named `later` makes none, as
 /// the later stages of the workflow do. No `start` of another stage leads to
 /// `later`, so its step prints no command.
@@ -97,12 +99,11 @@ fn plain_definition<const IS_SETUP: bool>(
             },
             shared_rules: &[],
         },
-        transitions: vec![StepTransition {
+        transitions: Vec::new(),
+        deferred_start: Some(DeferredStartTransition {
             label: "the settings are recorded",
-            to: Destination::DeferredStart,
-            options: &[],
-            values: |_| Some(RunState::default()),
-        }],
+            is_offered: |_| true,
+        }),
         guard: None,
     }
 }
@@ -609,6 +610,7 @@ fn ask_definition() -> StepDefinition<TestStage> {
                 values: |cx| work_item_values(cx).filter(|_| !lacks_milestone_order(cx)),
             },
         ],
+        deferred_start: None,
         guard: Some(lacks_choice),
     }
 }
@@ -631,6 +633,7 @@ fn unguarded_definition(
         params,
         texts: StepTexts::Built { own, shared_rules },
         transitions,
+        deferred_start: None,
         guard: None,
     }
 }

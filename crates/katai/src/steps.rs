@@ -573,7 +573,7 @@ pub struct Context<'a> {
     pub deferred_start: Option<&'a DeferredStart>,
 }
 
-/// Where a transition leads.
+/// Where a transition leads within the run of its stage.
 pub enum Destination<S: StageDefinition> {
     /// Always to this step.
     Fixed(S::Step),
@@ -584,13 +584,6 @@ pub enum Destination<S: StageDefinition> {
     /// the workflow names next. The table of a stage in `doc/stages.md` names
     /// the next stage as the destination too, and not the step `handover`.
     NextStage,
-    /// Back to the `start` that led to `setup` (ADR-10). It is for the last
-    /// step of `setup`. A run of `setup` that the owner started by its name does
-    /// not offer it, because no `start` of another stage led there. The command shows the
-    /// options of that `start` alone. Options that the transition lists are
-    /// ignored, so it lists none. Its `values` only say whether the run offers
-    /// it.
-    DeferredStart,
     /// To what the next call, a call of `start`, answers: the initial step
     /// of a new run, or the stage's refusal.
     Start,
@@ -607,6 +600,19 @@ pub struct StepTransition<S: StageDefinition> {
     pub to: Destination<S>,
     pub options: &'static [OptionDeclaration],
     pub values: fn(&Context) -> Option<RunState>,
+}
+
+/// The way from a step back to the `start` that led to `setup` (ADR-10). It is
+/// for the last step of `setup`, and the table of `setup` in `doc/stages.md`
+/// names the stage that was started as its destination. Its command is a call
+/// of that stage and no call of this run, so it is no `StepTransition`. The
+/// command has the label `label` and shows the options of that `start` alone.
+/// A run of `setup` that the owner started by its name does not offer it,
+/// because no `start` of another stage led there. For a run that such a
+/// `start` led to, `is_offered` says whether the run offers it.
+pub struct DeferredStartTransition {
+    pub label: &'static str,
+    pub is_offered: fn(&Context) -> bool,
 }
 
 /// A set of rules that stages share. A step lists the sets that it needs in
@@ -648,7 +654,8 @@ pub enum StepTexts {
 
 /// One step of a stage: its name as a command line and the log carry it,
 /// its title, the options that a call of it accepts, its texts, its
-/// transitions, and its guard, which is `None` for a step that a run never
+/// transitions, its way back to a deferred start, which is `None` for a step
+/// that has none, and its guard, which is `None` for a step that a run never
 /// skips (ADR-10).
 pub struct StepDefinition<S: StageDefinition> {
     pub name: &'static str,
@@ -656,6 +663,7 @@ pub struct StepDefinition<S: StageDefinition> {
     pub params: &'static [Parameter],
     pub texts: StepTexts,
     pub transitions: Vec<StepTransition<S>>,
+    pub deferred_start: Option<DeferredStartTransition>,
     pub guard: Option<fn(&Context) -> bool>,
 }
 
@@ -673,6 +681,7 @@ pub fn not_built_definition<S: StageDefinition>(
         params,
         texts: StepTexts::NotBuilt,
         transitions,
+        deferred_start: None,
         guard: None,
     }
 }
@@ -818,6 +827,7 @@ pub fn handover_definition<S: StageDefinition>() -> StepDefinition<S> {
         // stage. That command belongs to a run of another stage, so this run
         // offers none.
         transitions: Vec::new(),
+        deferred_start: None,
         guard: None,
     }
 }
@@ -1611,8 +1621,7 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 /// `handover`, where the stage's list of steps lacks the destination's step or
 /// no step from it on has a guard that passes, where the step that the command
 /// leads to is named `start`, and where the command shows an option that the
-/// target does not accept. Panics also where `t` leads to a deferred start,
-/// because `step_content` makes that command itself.
+/// target does not accept.
 fn next_command<S: StageDefinition>(t: &StepTransition<S>, cx: &Context) -> Option<NextCommand<S>> {
     // We get the values of the transition first, because the target and the
     // options of the command both depend on them.
@@ -1651,9 +1660,6 @@ fn next_command<S: StageDefinition>(t: &StepTransition<S>, cx: &Context) -> Opti
         // `handover` has no guard, but `first_step_passing_guard` also panics
         // where the stage's list of steps lacks it.
         Destination::NextStage => enabled_from(handover_step::<S>()),
-        Destination::DeferredStart => {
-            unreachable!("`step_content` makes the command back to a deferred start itself")
-        }
     };
     if let CallTarget::Step(s) = target {
         check_step_name::<S>(s);
@@ -1707,8 +1713,7 @@ impl<S: StageDefinition> StepContent<S> {
 ///
 /// Panics as `next_command` does for a transition that the run offers, and
 /// where two of the step's commands lead to one target and one call can
-/// match both. A transition that the run does not offer is not checked. Two
-/// transitions of the step to a deferred start panic in every run.
+/// match both. A transition that the run does not offer is not checked.
 ///
 /// A text can also panic where the run state lacks a value that the text
 /// names. The caller passes a state that has each value which the step
@@ -1716,27 +1721,17 @@ impl<S: StageDefinition> StepContent<S> {
 /// the recorded run state where the run is at `s`.
 pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context) -> StepContent<S> {
     let definition = S::step_definition(s);
-    // `next_commands` holds only what a call of this run can match, so the
-    // transition back to a deferred start is taken out first.
-    let (to_deferred_start, within_run): (Vec<_>, Vec<_>) = definition
+    // A transition whose values leave it out gives no command.
+    let next_commands: Vec<_> = definition
         .transitions
         .iter()
-        .partition(|t| matches!(t.to, Destination::DeferredStart));
-    assert!(
-        to_deferred_start.len() <= 1,
-        "the step `{}` of the stage `{}` has two transitions to the stage that was started",
-        definition.name,
-        S::NAME
-    );
-    // A transition whose values leave it out gives no command.
-    let next_commands: Vec<_> = within_run
-        .into_iter()
         .filter_map(|t| next_command(t, cx))
         .collect();
     check_commands_unambiguous(s, &next_commands);
-    let deferred_start_command = to_deferred_start
-        .first()
-        .filter(|t| (t.values)(cx).is_some())
+    let deferred_start_command = definition
+        .deferred_start
+        .as_ref()
+        .filter(|t| (t.is_offered)(cx))
         .zip(cx.deferred_start)
         .map(|(t, start)| DeferredStartCommand {
             label: t.label,

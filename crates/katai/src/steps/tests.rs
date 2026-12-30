@@ -1585,7 +1585,6 @@ enum BrokenStep {
     ToMixedConflicting,
     ToToldApart,
     ToNextStage,
-    ToTwoDeferredStarts,
     AsksForModel,
     Handover,
     Accepting,
@@ -1748,6 +1747,7 @@ fn broken_definition(
             })
             .into_iter()
             .collect(),
+        deferred_start: None,
         guard,
     }
 }
@@ -1803,7 +1803,6 @@ impl StageDefinition for BrokenStage {
         BrokenStep::ToMixedConflicting,
         BrokenStep::ToToldApart,
         BrokenStep::ToNextStage,
-        BrokenStep::ToTwoDeferredStarts,
         BrokenStep::AsksForModel,
         BrokenStep::Handover,
         BrokenStep::Accepting,
@@ -1853,12 +1852,6 @@ impl StageDefinition for BrokenStage {
             BrokenStep::ToNextStage => definition_with(
                 "to-next-stage",
                 vec![broken_transition("go", Destination::NextStage, &[])],
-            ),
-            BrokenStep::ToTwoDeferredStarts => definition_with(
-                "to-two-deferred-starts",
-                ["one", "two"]
-                    .map(|label| broken_transition(label, Destination::DeferredStart, &[]))
-                    .into(),
             ),
             BrokenStep::AsksForModel => StepDefinition {
                 texts: StepTexts::Built {
@@ -2056,8 +2049,6 @@ fn stage_defects_panic() {
     let no_handover_step =
         "the stage `broken` has a transition to the next stage and names no step `handover`"
             .to_owned();
-    let two_deferred_starts = "the step `to-two-deferred-starts` of the stage `broken` has two transitions to the stage that was started"
-        .to_owned();
     let handover_without_unit =
         "the step `handover` of the stage `broken` is printed for a run without a unit".to_owned();
     let handover_without_stage =
@@ -2167,12 +2158,6 @@ fn stage_defects_panic() {
             BrokenStep::ToGated,
             Some(BrokenStep::ToNextStage),
             Some(&no_handover_step),
-        ),
-        (
-            "two transitions of one step to the stage that was started",
-            BrokenStep::ToGated,
-            Some(BrokenStep::ToTwoDeferredStarts),
-            Some(&two_deferred_starts),
         ),
         // The transition that fills `word` stands first. `Reply` of the test
         // stage has two such transitions in the other order, so a check that

@@ -81,6 +81,7 @@ fn clarify_definition() -> StepDefinition<SeedStage> {
             transition_to("a new direction", SeedStep::Breakdown),
             transition_to("settled", SeedStep::Brief),
         ],
+        deferred_start: None,
         guard: None,
     }
 }
