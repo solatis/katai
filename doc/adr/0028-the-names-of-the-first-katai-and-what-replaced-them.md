@@ -13,7 +13,11 @@ katai also carried words of their own for what now is the step engine.
 ## Decision
 
 - **A name is the field's term for its thing, or it says what the step
-  does** (owner, 2026-12-18).
+  does** (owner, 2026-12-18). This rule chose the names of the tables below,
+  which the owner settled. For a new name for which the owner settled no
+  word, record
+  [0033](0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)
+  puts the project's word before the field's (owner, 2026-12-25).
 - **The stages are named for what they do, and the skills for what the
   owner types** (owner, 2026-12-18). The stages are `setup`, `seed`,
   `plan`, `build`, `retrospective` and `merge`. For the stages, the owner
