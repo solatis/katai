@@ -38,7 +38,7 @@ title.
   `ImportOptions` with one field that every caller sets alike, and a setting
   for the size of a batch that nobody asked for. The rule is taken too far
   where the importer passes the account number on as a text to save the
-  type: a caller then hands in the name of the account's holder where the
+  type. A caller then hands in the name of the account's holder where the
   number belongs, and nothing refuses it.
 
   A download gets a timeout where the owner asked that the nightly job ends
@@ -51,19 +51,20 @@ title.
   counts as named, unless another part already answers it in words that the
   user can act on. For any other case, the first of these three answers that
   fits decides. Where both the second and the third fit, the third decides:
-  - No code. The system, a library or another part of the program already
-    answers the case. Or only odd use reaches it, which two calls at once
-    are not, and it loses or damages no data and no security rests on it. Or
-    the work can still be done and no harm follows: no data is lost, no
-    wrong result passes for a right one, nobody reaches what is not theirs,
-    and nothing waits or grows without end. A clumsy message is no such
-    harm, and neither is the bare statement that the case can happen.
-  - One error that refuses the case, or one warning where the rest of the
-    work can go on. Such a harm would follow, or the work cannot be done in
-    that case.
-  - Code that handles the case. The requirement cannot be met while the case
-    is refused, or handling the case takes little more code than refusing
-    it.
+  - The case gets no code where the system, a library or another part of
+    the program already answers it. It gets none where only odd use reaches
+    it, it loses or damages no data and no security rests on it. Two calls
+    at once are no odd use. It gets none where the work can still be done
+    and no harm follows. A harm is lost data, a wrong result that passes for
+    a right one, a reach into what is not one's own, or something that waits
+    or grows without end. A clumsy message is no such harm, and neither is
+    the bare statement that the case can happen.
+  - The case gets one error that refuses it, or one warning where the rest
+    of the work can go on, where such a harm would follow or the work cannot
+    be done in that case.
+  - The case gets code that handles it where the requirement cannot be met
+    while the case is refused, or where handling the case takes little more
+    code than refusing it.
 
   A command that prints a report gets no code for a user who passes the same
   option twice, because the last value wins and nothing is lost. An export
@@ -74,7 +75,8 @@ title.
 - **A new type, stored value or setting has its smallest form.** It is
   visible only to the code that needs it, and it carries nothing that its
   ground does not ask for. It replaces no code that works without it, and it
-  does not stand beside one of the tree that stands for the same thing.
+  does not stand beside a type, stored value or setting that the tree
+  already has for the same thing.
 
   `Iban` keeps the rule as a type of the import module with one function
   that checks a text and returns it. It breaks the rule as a public type
@@ -180,9 +182,10 @@ title.
 
 - **What a linter can check lives in the lint.** A rule that a linter of the
   language can check, such as formatting, the order of imports or a banned
-  function, lives in the repository's lint configuration and in no sentence.
-  Where the language cannot follow a rule of this file, such as an order of
-  definitions that its compiler fixes, the language wins.
+  function, lives in the repository's lint configuration, and no instruction
+  file of the repository repeats it as a sentence. Where the language cannot
+  follow a rule of this file, such as an order of definitions that its
+  compiler fixes, the language wins.
 
 ## Versions
 
