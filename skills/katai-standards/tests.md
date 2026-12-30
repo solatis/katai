@@ -23,12 +23,14 @@ title.
   A shop tests that a used voucher is refused, because a voucher that pays
   twice costs the shop money. It does not test that the links at the foot of
   a page keep their order, because a moved link costs nobody anything. The
-  rule is overdone where a refund that reaches the wrong customer gets no
-  test because the code that sends it is short.
+  rule is taken too far where the code that sends a refund counts as glue
+  because it only forwards the refund, and no test of its path checks which
+  customer the refund reaches.
 
 - **A cheap property needs no named failure.** A cheap property over drawn
-  inputs has worth without a failure that someone names. It gives way where
-  an existing test takes the check as a row.
+  inputs has worth without a failure that someone names. It gets no test of
+  its own where an existing test can take its check as one more case, as the
+  rule "Few tests that each check several aspects" says.
 
   A round trip is such a property: what the encoder writes for a drawn
   record, the decoder reads back as the same record. A property that starts
@@ -38,9 +40,11 @@ title.
 - **What only a staged failure shows stays untested.** A behavior stays
   untested where only a real system that fails on demand, a race that is
   won, or an environment built for this one test can provoke the mistake.
-  The plan says that it stays untested. Where you still want a test for it,
-  the same line of the plan says why, by what the mistake would cost, and
-  what the test would take.
+  The plan of the change, which is the document that says what the change
+  will do before it is made, says that the behavior stays untested. Where
+  you still want a test for it, the same line of the plan says why, by what
+  the mistake would cost, and what the test would take. The test is then
+  written only where the plan is approved with that line.
 
   What an upload does when the disk fills during a write stays untested,
   because the test would need a disk that fills on demand. A test that fills
@@ -128,7 +132,7 @@ title.
 - **A value by hand is one that a real user would have.** A value that is
   written by hand, in a test or an example, is one that a real user would
   have. An odd value stands there only where the test is about it, and no
-  feature is shaped by an odd value.
+  feature of the program is designed around an odd value.
 
   A test of an address book uses a name such as "Maria Okafor". The name
   `"a"` or a name of ten thousand letters stands only in the test of the
@@ -174,8 +178,8 @@ title.
 
 - **A test stands with its subject.** A test stands in the files and folders
   where a good project in that language keeps its tests. It does not go into
-  a test of another subject because that is convenient. A test of a piece
-  that a change ends goes with the piece.
+  a test of another subject because that is convenient. Where a change
+  deletes a piece of the program, it deletes the tests of that piece too.
 
   The test of the price rules stands with the price rules. An assertion on a
   price in the test of the login page, added because that test already had a
@@ -203,7 +207,8 @@ title.
 ## Support code
 
 - **Support code is smaller than what it checks.** The helpers, fixtures and
-  stand-ins of a test are smaller than the check that needs them.
+  stand-ins of a test are smaller than the code of the program that the test
+  checks, and simple enough to need no test of their own.
 
   A helper of five lines that builds an order keeps the rule. A parser of
   the program's output that only one test uses, and that would need a test
