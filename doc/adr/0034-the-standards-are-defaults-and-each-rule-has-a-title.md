@@ -48,8 +48,11 @@ instructions stand.
   longer name. Both rules are the owner's (owner, 2026-12-30). Record
   [0033](0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)
   holds which word wins and how a plan chooses its names.
+- **The instructions on changing a rule are no standard.** They stand in
+  `skills/README.md`, "Changing a rule", and are not installed
+  ([0038](0038-a-rule-of-katai-changes-on-two-cases-or-the-owners-request.md)).
 - **No test checks that a cited title exists.** Whoever changes a title
-  searches the rule files and the instruction files for it. A citation keeps
+  searches the places that "Changing a rule" names. A citation keeps
   its title on one line, because a search by lines finds no title that
   breaks at a line end.
 
@@ -91,4 +94,3 @@ entry names the owner.
   each agent is decided with the installer.
 - The readers that hold work against the rule files, and the half of the
   first katai's record on them, come with the subagents.
-- The instructions on changing a rule come later.
