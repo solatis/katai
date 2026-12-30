@@ -229,7 +229,10 @@ impl CiSettings {
         // A named skill takes the step whatever `ci_provider` says, as
         // `step_skill_key` in `stage_settings.rs` has it.
         self.skill.is_some()
-            || matches!(self.provider, Some(CiProvider::GitHub | CiProvider::Skill))
+            || match self.provider {
+                Some(CiProvider::GitHub | CiProvider::Skill) => true,
+                Some(CiProvider::LocalCommands | CiProvider::None) | None => false,
+            }
     }
 }
 
