@@ -252,11 +252,13 @@ impl ClientError {
     }
 }
 
-/// A server that responded to the greeting: the address where it responded
-/// and its response.
+/// A server that responded to the greeting: the address where it responded,
+/// its response, and the HTTP client that greeted it, which sends each request
+/// after the greeting with the timeout that `discover_server` got.
 pub struct DiscoveredServer {
     pub address: SocketAddr,
     pub response: HelloResponse,
+    client: Client,
 }
 
 /// Returns the address that a command connects to for the address `a`: the
@@ -361,7 +363,12 @@ fn send_hello(c: &Client, address: SocketAddr, ours: &Path) -> AddressStatus {
             // katai counts two paths that differ only in case as one folder,
             // on every system.
             if paths_eq_ignore_case(&theirs, ours) {
-                AddressStatus::Ours(DiscoveredServer { address, response })
+                AddressStatus::Ours(DiscoveredServer {
+                    address,
+                    response,
+                    // A clone is a second handle of the same client.
+                    client: c.clone(),
+                })
             } else {
                 AddressStatus::WrongDataFolder(response.data_folder)
             }
@@ -454,7 +461,7 @@ fn discovery_result(
 
 /// Finds the server of the data folder of `f`, greets it and returns where
 /// it responded and its response. Waits `t` for each response as
-/// `http_client` says.
+/// `http_client` says, and so does each request to the returned server.
 ///
 /// Fails with `SettingsFile`, `File` or `HttpClientNotBuilt` where a step
 /// cannot run.
@@ -532,20 +539,17 @@ fn session_headers(c: &AgentSession) -> Result<HeaderMap, ClientError> {
 
 /// Sends the request that `build` makes for the URL of `route` on the server
 /// `s`, with the headers of the calling session `caller`, and returns its
-/// answer. Waits `t` as `http_client` says. Fails with
-/// `HttpClientNotBuilt`, `InvalidSessionId` or `RequestFailed`.
+/// answer. Waits as the HTTP client of `s` does. Fails with `InvalidSessionId`
+/// or `RequestFailed`.
 fn send_http_request<T: DeserializeOwned>(
     s: &DiscoveredServer,
     route: &str,
     caller: Option<&AgentSession>,
-    t: Duration,
     build: impl FnOnce(&Client, &str) -> RequestBuilder,
 ) -> Result<T, ClientError> {
     let headers = caller.map(session_headers).transpose()?.unwrap_or_default();
     let url = format!("http://{}{API_PREFIX}{route}", s.address);
-    // `DiscoveredServer` carries no HTTP client, so each request builds its
-    // own.
-    let sent = build(&http_client(t)?, &url).headers(headers).send();
+    let sent = build(&s.client, &url).headers(headers).send();
     read_response(sent).map_err(|error| ClientError::RequestFailed {
         address: s.address,
         error,
@@ -556,35 +560,31 @@ fn send_http_request<T: DeserializeOwned>(
 /// `caller` and the main checkout `main_checkout` of the repository whose units
 /// the answer holds. `main_checkout` is `None` for a command that runs outside a
 /// repository or could not find the main checkout, and the answer then holds no
-/// units. Waits `t` and fails as `send_http_request` does.
+/// units. Waits and fails as `send_http_request` does.
 pub fn request_status(
     s: &DiscoveredServer,
     main_checkout: Option<&MainCheckoutPath>,
     caller: Option<&AgentSession>,
-    t: Duration,
 ) -> Result<StatusResponse, ClientError> {
     // A query without a main checkout adds no parameter to the URL.
     let q = StatusQuery {
         main_checkout: main_checkout.cloned(),
     };
-    send_http_request(s, STATUS_ROUTE, caller, t, |c, url| c.get(url).query(&q))
+    send_http_request(s, STATUS_ROUTE, caller, |c, url| c.get(url).query(&q))
 }
 
-/// Asks the server `s` for the units that `q` selects. Waits `t` and fails as
+/// Asks the server `s` for the units that `q` selects. Waits and fails as
 /// `send_http_request` does. The request names no session, because every session
 /// gets the same answer.
 pub fn request_work_unit_list(
     s: &DiscoveredServer,
     q: &WorkUnitListQuery,
-    t: Duration,
 ) -> Result<WorkUnitListResponse, ClientError> {
-    send_http_request(s, WORK_UNIT_LIST_ROUTE, None, t, |c, url| {
-        c.get(url).query(q)
-    })
+    send_http_request(s, WORK_UNIT_LIST_ROUTE, None, |c, url| c.get(url).query(q))
 }
 
 /// Asks the server `s` to correct the status that `r` names, for the calling
-/// session `caller` or for none, and returns what changed. Waits `t` and fails as
+/// session `caller` or for none, and returns what changed. Waits and fails as
 /// `send_http_request` does. After a `RequestFailed` without an answer the server
 /// may have corrected the status. The same request can be sent again, because a
 /// status that already holds is not corrected and not refused (ADR-26).
@@ -592,49 +592,45 @@ pub fn request_status_correction(
     s: &DiscoveredServer,
     r: &StatusCorrectionRequest,
     caller: Option<&AgentSession>,
-    t: Duration,
 ) -> Result<WorkUnitChanges, ClientError> {
-    send_http_request(s, STATUS_CORRECTION_ROUTE, caller, t, |c, url| {
+    send_http_request(s, STATUS_CORRECTION_ROUTE, caller, |c, url| {
         c.post(url).json(r)
     })
 }
 
 /// Asks the server `s` to set the settings of `r`, for the calling session
-/// `caller`, of which the server only checks that the headers are right. Waits `t`
+/// `caller`, of which the server only checks that the headers are right. Waits
 /// and fails as `send_http_request` does. After a `RequestFailed` without an
 /// answer the server may still write the settings.
 pub fn request_settings_change(
     s: &DiscoveredServer,
     r: &SetSettingsRequest,
     caller: Option<&AgentSession>,
-    t: Duration,
 ) -> Result<SetSettingsResponse, ClientError> {
-    send_http_request(s, SETTINGS_ROUTE, caller, t, |c, url| c.post(url).json(r))
+    send_http_request(s, SETTINGS_ROUTE, caller, |c, url| c.post(url).json(r))
 }
 
 /// Sends the call `r` of the session `caller` to the server `s`. Returns the text
 /// of the step that the call gets, and what the call changed about each unit. Waits
-/// `t` and fails as `send_http_request` does. A refusal and a defect are in the
+/// and fails as `send_http_request` does. A refusal and a defect are in the
 /// `error_response` of the error. After a `RequestFailed` without an answer the
 /// server may have done the work, and the same call can be sent again (ADR-26).
 pub fn request_step(
     s: &DiscoveredServer,
     r: &StepRequest,
     caller: &AgentSession,
-    t: Duration,
 ) -> Result<StepResponse, ClientError> {
-    send_http_request(s, STEP_ROUTE, Some(caller), t, |c, url| c.post(url).json(r))
+    send_http_request(s, STEP_ROUTE, Some(caller), |c, url| c.post(url).json(r))
 }
 
 /// Asks the server `s` for when the unit that `q` names started and for the
-/// branches of its work items. Waits `t` and fails as `send_http_request` does.
+/// branches of its work items. Waits and fails as `send_http_request` does.
 /// The request names no session, because every session gets the same answer.
 pub fn request_work_unit_branches(
     s: &DiscoveredServer,
     q: &WorkUnitRequestQuery,
-    t: Duration,
 ) -> Result<WorkUnitBranchesResponse, ClientError> {
-    send_http_request(s, WORK_UNIT_BRANCHES_ROUTE, None, t, |c, url| {
+    send_http_request(s, WORK_UNIT_BRANCHES_ROUTE, None, |c, url| {
         c.get(url).query(q)
     })
 }

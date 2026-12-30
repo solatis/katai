@@ -633,15 +633,17 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
 }
 
 /// Returns a server at `address` as `discover_server` returns it after the
-/// greeting. Its data folder is made up, because `request_status` uses the
-/// address alone.
-fn discovered_at(address: SocketAddr) -> DiscoveredServer {
+/// greeting, with an HTTP client that waits `t` for each response. Its data
+/// folder is made up, because a request uses the address and the client
+/// alone.
+fn discovered_at(address: SocketAddr, t: Duration) -> DiscoveredServer {
     DiscoveredServer {
         address,
         response: HelloResponse {
             data_folder: "/data".to_owned(),
             version: KATAI_VERSION.to_owned(),
         },
+        client: http_client(t).unwrap(),
     }
 }
 
@@ -696,11 +698,11 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
 
     // The status gives back each drawn session, and none where no session
     // calls. One server serves every case, because a status changes nothing.
-    // Each case passes `REQUEST_TIMEOUT`, the command's own time limit. This
+    // Each case waits `REQUEST_TIMEOUT`, the command's own time limit. This
     // server always answers, so no case waits all of it. The short
     // `TEST_TIMEOUT` is for the rows below whose listener never answers.
     proptest!(ProptestConfig::with_cases(STATUS_CASES), |(caller in drawn_calling_session())| {
-        let s = request_status(&discovered_at(bound), None, caller.as_ref(), REQUEST_TIMEOUT)
+        let s = request_status(&discovered_at(bound, REQUEST_TIMEOUT), None, caller.as_ref())
             .unwrap();
         prop_assert_eq!(s.agent, caller);
     });
@@ -774,10 +776,9 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
     for r in rows {
         let name = r.name;
         let e = request_status(
-            &discovered_at(r.address),
+            &discovered_at(r.address, TEST_TIMEOUT),
             None,
             r.caller.as_ref(),
-            TEST_TIMEOUT,
         )
         .unwrap_err();
         assert!(
@@ -848,10 +849,10 @@ fn printed_above_the_step(r: &StepResponse) -> String {
 fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
-    let server = discovered_at(bound);
+    let server = discovered_at(bound, REQUEST_TIMEOUT);
     let checkout = TempDir::new().unwrap();
     let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
-    let send = |r: &StepRequest| request_step(&server, r, &caller, REQUEST_TIMEOUT);
+    let send = |r: &StepRequest| request_step(&server, r, &caller);
 
     // The first start makes unit 1, and a list of what it changed stands above the
     // step. It names the checkout by a longer path, and the start after the defect
@@ -924,10 +925,9 @@ fn an_answer_without_changes_is_read_as_the_step_alone() {
     let (address, answers) = answering_listener(raw_response("200 OK", r#"{"text":"a step\n"}"#));
     let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
     let answer = request_step(
-        &discovered_at(address),
+        &discovered_at(address, REQUEST_TIMEOUT),
         &start_request(Path::new("/src/feed"), None),
         &caller,
-        REQUEST_TIMEOUT,
     )
     .unwrap();
     assert_eq!(format_step_response(&answer), "a step\n");
@@ -938,11 +938,11 @@ fn an_answer_without_changes_is_read_as_the_step_alone() {
 fn a_wrong_request_for_a_step_writes_nothing() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
-    let server = discovered_at(bound);
+    let server = discovered_at(bound, REQUEST_TIMEOUT);
     let checkout = TempDir::new().unwrap();
     let c = checkout.path();
     let caller = AgentSession::new("claude-code".to_owned(), "s1".to_owned());
-    request_step(&server, &start_request(c, None), &caller, REQUEST_TIMEOUT).unwrap();
+    request_step(&server, &start_request(c, None), &caller).unwrap();
     let before = recorded_files(f.data_folder());
 
     // Each row is a request with one mistake, the session that sends it, and a
@@ -1004,13 +1004,9 @@ fn a_wrong_request_for_a_step_writes_nothing() {
     for (name, r, caller, word) in rows {
         // `request_step` always names a session, so the rows go through the
         // function below it.
-        let e = send_http_request::<StepResponse>(
-            &server,
-            STEP_ROUTE,
-            caller,
-            REQUEST_TIMEOUT,
-            |c, url| c.post(url).json(&r),
-        )
+        let e = send_http_request::<StepResponse>(&server, STEP_ROUTE, caller, |c, url| {
+            c.post(url).json(&r)
+        })
         .unwrap_err();
         let Some(ErrorResponse::Reason(reason)) = e.error_response() else {
             panic!("{name}: {e:?}")
@@ -1364,7 +1360,7 @@ proptest! {
             make_drawn_units(f.data_folder(), &other_c, other);
         }
         let (serving, bound) = serve_on(&f);
-        let server = discovered_at(bound);
+        let server = discovered_at(bound, REQUEST_TIMEOUT);
 
         // katai records a repository with its first unit, so a repository without
         // a unit is not in the list of all repositories.
@@ -1381,7 +1377,7 @@ proptest! {
         for ended in [false, true] {
             let list_of = |c: Option<&MainCheckoutPath>| {
                 let q = WorkUnitListQuery { main_checkout: c.cloned(), includes_ended: ended };
-                let r = request_work_unit_list(&server, &q, REQUEST_TIMEOUT).unwrap();
+                let r = request_work_unit_list(&server, &q).unwrap();
                 check_and_strip_errors(&format_work_unit_list(&r, ended, c.is_none()))
             };
             prop_assert_eq!(list_of(Some(&c))?, expected_list_lines(&drawn, ended));
@@ -1402,7 +1398,7 @@ proptest! {
         // A request without a main checkout gives the lines on the server and the
         // session alone, and the lines of the units follow them.
         let status_of = |c: Option<&MainCheckoutPath>| {
-            let s = request_status(&server, c, None, REQUEST_TIMEOUT).unwrap();
+            let s = request_status(&server, c, None).unwrap();
             status_lines(&server, &s)
         };
         prop_assert_eq!(status_of(Some(&c)), status_of(None) + &expected_status_lines(&drawn));
@@ -1478,7 +1474,7 @@ proptest! {
         let (serving, bound) = serve_on(&f);
         let branches_of = |work_unit_number| {
             let q = WorkUnitRequestQuery { main_checkout: c.clone(), work_unit_number };
-            request_work_unit_branches(&discovered_at(bound), &q, REQUEST_TIMEOUT)
+            request_work_unit_branches(&discovered_at(bound, REQUEST_TIMEOUT), &q)
         };
         // Returns the reason of a failed request, which has one line.
         let reason_of = |e: ClientError| match e.error_response() {
@@ -1585,7 +1581,7 @@ proptest! {
             rt.block_on(join_all_tasks(store.close()));
         }
         let (serving, bound) = serve_on(&f);
-        let server = discovered_at(bound);
+        let server = discovered_at(bound, REQUEST_TIMEOUT);
         // `make_unit_at_step` made the unit in a session of `claude-code` too.
         let session = |id: &str| AgentSession::new("claude-code".to_owned(), id.to_owned());
         // Checks that `answer` is the error `status`, whose reason has one line.
@@ -1612,12 +1608,12 @@ proptest! {
                     // The start names the work item `a` for its run alone. The
                     // unit keeps both, because `list` changes no work item.
                     let r = start_request(checkout.path(), Some(1));
-                    request_step(&server, &r, &caller, REQUEST_TIMEOUT).unwrap();
+                    request_step(&server, &r, &caller).unwrap();
                     holder = Some(id);
                 }
                 SessionAction::StartElsewhere => {
                     let r = start_request(checkout.path(), None);
-                    request_step(&server, &r, &caller, REQUEST_TIMEOUT).unwrap();
+                    request_step(&server, &r, &caller).unwrap();
                     holder = holder.filter(|h| *h != id);
                 }
                 SessionAction::Report(event) => {
@@ -1634,7 +1630,6 @@ proptest! {
                         &server,
                         WORK_ITEM_ACTIVITY_ROUTE,
                         Some(&caller),
-                        REQUEST_TIMEOUT,
                         |c, url| c.post(url).json(&r),
                     );
                     let is_known = event.work_item.as_str() != "unknown";
@@ -1671,7 +1666,6 @@ proptest! {
                     &server,
                     WORK_UNIT_HOLDER_CHECK_ROUTE,
                     Some(&session(asking)),
-                    REQUEST_TIMEOUT,
                     |c, url| c.get(url).query(&q),
                 );
                 if holder == Some(asking) {

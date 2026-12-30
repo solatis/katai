@@ -463,7 +463,7 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
 
     // 3. ask the server and print
     let known = main_checkout.as_ref().ok().and_then(Option::as_ref);
-    let s = request_status(&server, known, caller.as_ref(), REQUEST_TIMEOUT)?;
+    let s = request_status(&server, known, caller.as_ref())?;
     print!("{}", status_lines(&server, &s));
 
     // 4. fail where the main checkout was not found
@@ -552,7 +552,7 @@ fn list_work_units(o: RawPathOverrides, ended: bool, all: bool) -> Result<(), Bo
         main_checkout,
         includes_ended: ended,
     };
-    let r = request_work_unit_list(&server, &q, REQUEST_TIMEOUT)?;
+    let r = request_work_unit_list(&server, &q)?;
     print!("{}", format_work_unit_list(&r, ended, all));
     Ok(())
 }
@@ -590,7 +590,7 @@ fn set_status(
         correction: s,
         reopens,
     };
-    let changes = request_status_correction(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
+    let changes = request_status_correction(&server, &request, caller.as_ref())?;
     for line in format_work_unit_changes(&changes) {
         println!("{line}");
     }
@@ -662,7 +662,7 @@ fn set_settings(
         main_checkout,
         assignments,
     };
-    let r = request_settings_change(&server, &request, caller.as_ref(), REQUEST_TIMEOUT)?;
+    let r = request_settings_change(&server, &request, caller.as_ref())?;
     print!("{}", format_setting_changes(&r));
     Ok(())
 }

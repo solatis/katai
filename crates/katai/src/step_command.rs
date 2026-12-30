@@ -256,7 +256,7 @@ pub fn run_step_command(
                 main_checkout: checkout.main_checkout.clone(),
                 work_unit_number,
             };
-            request_work_unit_branches(&server, &q, REQUEST_TIMEOUT)
+            request_work_unit_branches(&server, &q)
         })
         .transpose()
         .map_err(wrap_error_before_call)?;
@@ -304,5 +304,5 @@ pub fn run_step_command(
         checkout: PathBuf::from(checkout.path.as_str()),
         repository_display_name: checkout.repository_display_name().to_owned(),
     };
-    request_step(&server, &request, &caller, REQUEST_TIMEOUT).map_err(StepCommandError::Call)
+    request_step(&server, &request, &caller).map_err(StepCommandError::Call)
 }
