@@ -178,7 +178,8 @@ Write comments in three steps:
   the terms of the problem, or why it is there.
 
   Where `i` is the header row, `rows[i + 1..]` gets "Skips the header row,
-  which the bank repeats on each page." It does not get "Takes the slice from i + 1 to the end."
+  which the bank repeats on each page." It does not get "Takes the slice from
+  i + 1 to the end."
 
 - **The top of a body says what no single line shows.** Where a reader who
   goes through the lines in order still does not see how the function works
