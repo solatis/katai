@@ -28,7 +28,9 @@ comment in the code states no rule.
 
 An instruction that the owner gave their agent for every repository wins over
 a default too, and it gives way to a rule of the repository. The note that
-katai keeps for the repository stands in the same place.
+katai keeps for the repository stands in the same place. Where the note and
+such an instruction differ, the note holds, because it was written for this
+repository.
 
 What the code of a repository merely does is no rule, however often the code
 does it. The one exception is a default that itself says that the project's
@@ -41,7 +43,9 @@ departs from. A departure cites the title, as
 ## What a change is held to
 
 A change is held to the rule files in the lines that it adds or rewrites, in
-every repository. A defect that was there before the change becomes a cleanup
+every repository. What a rule has follow from those lines elsewhere is part
+of the change, such as the end of a piece that they replace, or a rename in
+every place. A defect that was there before the change becomes a cleanup
 of its own, or a ticket where it is larger. Code or a test that works is no
 defect because it is older than a rule, or because you would have built it in
 another way.
