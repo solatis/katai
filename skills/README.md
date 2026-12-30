@@ -29,7 +29,8 @@
 ## Changing a rule
 
 Read this before you change a rule of the standards or an existing stage text
-of katai. It holds for a session of a unit and for one that the owner starts
+of katai. Otherwise one remark of the owner becomes a rule, and the next remark
+reverses it. This part holds for a session of a unit and for one that the owner starts
 with words of their own. It holds also where the owner asks for the change,
 because it shows them what the change costs.
 
