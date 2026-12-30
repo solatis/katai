@@ -1,7 +1,7 @@
 # skills/
 
-What `katai install`, which is planned, writes into a coding agent, one
-folder per skill.
+This folder holds what `katai install`, which is planned, writes into a
+coding agent, one folder per skill.
 
 | File                       | What                                                                                             | When to open                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
