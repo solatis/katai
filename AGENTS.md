@@ -273,10 +273,9 @@ that repository's instruction file.
 - A test of code that reads or writes files, or that talks to a service,
   runs against the real files in a temporary folder, or the real service,
   through the functions that a caller uses. Only a drawn test, which runs
-  hundreds of cases, runs on values alone. This is stricter than the rule
-  "A behavior is tested through what its caller uses" of `tests.md` of the
-  standards, which also lets logic such as a parser have its cases in a test
-  of its own that calls the parser alone, because the repository prefers
-  tests with real files and real services. Where a behavior holds for a set
-  of inputs, its test draws the inputs, and the cases that matter on their
-  own are rows of one table (owner, 2026-12-11).
+  hundreds of cases, runs on values alone. This is stricter than the
+  standards, which also let logic such as a parser have its cases at its own
+  level, because the repository prefers tests with real files and real
+  services. Where a behavior holds for a set of inputs, its test draws the
+  inputs, and the cases that matter on their own are rows of one table
+  (owner, 2026-12-11).
