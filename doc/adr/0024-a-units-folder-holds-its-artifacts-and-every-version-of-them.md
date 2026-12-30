@@ -111,7 +111,7 @@ lies in the same folder
   ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). A
   saved text of a plan has no commit, and the follow-up read of a plan
   compares the plan with the earliest text that was saved for an initial
-  reader.
+  reader of the pass.
 - **A copy that no event names, because the server ended in between, is left
   and counts for nothing.** The next call compares with what the last event
   named.
