@@ -8,14 +8,14 @@
   the same commit. Otherwise a departure cites a rule that no file holds.
   Keep a cited title on one line, because a search by lines finds no title
   that breaks at a line end. Nobody can search the repositories of others,
-  so change a title only where it is false. Two sentences restate a rule
-  without its title, so read each when you change its rule. The root
-  `AGENTS.md` does so in its sentence on tests with real files, for the rule
-  "A behavior is tested through what its caller uses" of
-  `katai-standards/tests.md`. `doc/stages.md` does so at the read `names` of
-  the plan's checks, for the order of the three sources in the rule
-  "How a name is chosen" of `katai-standards/names.md`. Alternatives and
-  costs:
+  so change a title only where it is false. `doc/stages.md` restates a rule
+  without its title where a step applies it, so search that document for the
+  words of a rule that you change. Two such places are the step `names` of
+  the stage `plan`, which gives the order of the three sources of the rule
+  "How a name is chosen" of `katai-standards/names.md`, and the step
+  `implement` of the stage `build`, which asks the owner about a fake as the
+  rule "A test uses the real files and services" of
+  `katai-standards/tests.md` does. Alternatives and costs:
   [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
 - Write an example as a pair from a general domain, such as orders, invoices
   or uploads. One half keeps the rule and the other breaks it. Where a rule
