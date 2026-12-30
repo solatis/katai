@@ -6,7 +6,10 @@
   the instruction files of this repository for it, and change each citation
   in the same commit. Otherwise a departure cites a rule that no file holds.
   Nobody can search the repositories of others, so change a title only where
-  it is false. Alternatives and costs:
+  it is false. The root `AGENTS.md` restates one rule without its title, in
+  its sentence on tests with real files. Read that sentence when you change
+  the rule "A behavior is tested through what its caller uses" of
+  `katai-standards/tests.md`. Alternatives and costs:
   [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
 - Write an example as a pair from a general domain, such as orders, invoices
   or uploads. One half keeps the rule and the other breaks it. Where a rule

@@ -170,10 +170,12 @@ that repository's instruction file.
 
   `cargo test` needs `gh` with a login for github.com and a network, because
   a test reads pull requests of katai's own repository (owner, 2026-12-28).
-  That test departs from rule 15 of `tests.md` of the standards, by which a
-  test creates the data that it reads. It would otherwise have to open and
-  merge a pull request in a real repository in each run, so it reads closed
-  and merged ones that exist. A test of anything else creates its data
+  That test departs from the rules "Each test has data of its own" and "A
+  test works in a folder and on services of its own" of `tests.md` of the
+  standards: it reads data that it did not create, on a service that was not
+  started for it. It would otherwise have to open and merge a pull request
+  in a real repository in each run, so it reads closed and merged ones that
+  exist. A test of anything else creates its data
   ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)).
 
 - `cargo build --workspace --locked` builds every crate, and
@@ -269,9 +271,9 @@ that repository's instruction file.
 - A test of code that reads or writes files, or that talks to a service,
   runs against the real files in a temporary folder, or the real service,
   through the functions that a caller uses. Only a drawn test, which runs
-  hundreds of cases, runs on values alone. This is stricter than rule 2 of
-  `tests.md` of the standards, which also allows a unit test for a piece of
-  logic such as a parser, because the repository prefers tests with real
-  files and real services. Where a behavior holds for a set of inputs, its
+  hundreds of cases, runs on values alone. This is stricter than the
+  standards, which also let logic such as a parser have its cases at its own
+  level, because the repository prefers tests with real files and real
+  services. Where a behavior holds for a set of inputs, its
   test draws the inputs, and the cases that matter on their own are rows of
   one table (owner, 2026-12-11).

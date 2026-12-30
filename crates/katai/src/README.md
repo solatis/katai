@@ -139,7 +139,6 @@ file on code, and `tests.md` is their file on tests.
     before 1970. That an id of a later time sorts later has a test.
 
   The entry holds for these alone. Another behavior of the same code is
-  tested as the standards say. This departs from rule 7 of `tests.md`, a
-  behavior gets a test where a mistake in it costs someone, because the
-  owner judged a mistake in each of them not worth a test (owner,
-  2026-12-26).
+  tested as the standards say. This departs from the rule "A test is worth
+  what its failure costs" of `tests.md` of the standards, because the owner
+  judged a mistake in each of them not worth a test (owner, 2026-12-26).
