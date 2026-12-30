@@ -15,7 +15,11 @@
   "How a name is chosen" of `katai-standards/names.md`, and the step
   `implement` of the stage `build`, which asks the owner about a fake as the
   rule "A test uses the real files and services" of
-  `katai-standards/tests.md` does. Alternatives and costs:
+  `katai-standards/tests.md` does. The root `AGENTS.md` restates one rule
+  without its title too, in its sentence on tests with real files. Read that
+  sentence when you change the rule
+  "A behavior is tested through what its caller uses" of
+  `katai-standards/tests.md`. Alternatives and costs:
   [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
 - Write an example as a pair from a general domain, such as orders, invoices
   or uploads. One half keeps the rule and the other breaks it. Where a rule
@@ -23,7 +27,9 @@
   example, no coding agent and no outside skill. A session that reads an
   example from katai's own code copies it into work that has nothing to do
   with katai. Where a pair takes too much room, one sentence sketches the two
-  situations.
+  situations. Alternatives and costs:
+  [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
 - Name in `katai-standards/SKILL.md` only the rule files that exist. A
   session opens what that file names, and a file that is only planned is not
-  there to open.
+  there to open. Alternatives and costs:
+  [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
