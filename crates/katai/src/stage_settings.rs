@@ -746,10 +746,28 @@ fn join_role_model_updates(
     updates
 }
 
+/// A property of the model of a role that a key of the owner's file sets.
+/// `RoleModel` has a field for each.
+#[derive(Clone, Copy)]
+enum RoleModelProperty {
+    Model,
+    Effort,
+}
+
+impl RoleModelProperty {
+    /// Returns the last word of the property's key.
+    fn key_name(self) -> &'static str {
+        match self {
+            Self::Model => MODEL_KEY,
+            Self::Effort => EFFORT_KEY,
+        }
+    }
+}
+
 /// Finds the role that the key `path` of the owner's file belongs to, and
-/// returns it with the last word of the key, `MODEL_KEY` or `EFFORT_KEY`.
-/// Returns `None` where no role has the key.
-fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), &'static str)> {
+/// returns it with the property that the key sets. Returns `None` where no
+/// role has the key.
+fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), RoleModelProperty)> {
     // The two paths of every role are built and compared with the text, so that
     // only `OwnerSettingsKey::key_path` and `join_key_path` know how a path is
     // spelled.
@@ -760,10 +778,12 @@ fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), &'static
                 .iter()
                 .map(move |&role| (coding_agent, role))
         })
-        .flat_map(|role| [MODEL_KEY, EFFORT_KEY].map(|key| (role, key)))
-        .find(|&((coding_agent, role), key)| {
+        .flat_map(|role| {
+            [RoleModelProperty::Model, RoleModelProperty::Effort].map(|property| (role, property))
+        })
+        .find(|&((coding_agent, role), property)| {
             let section = OwnerSettingsKey::RoleModel { coding_agent, role }.key_path();
-            join_key_path(&section, key) == path
+            join_key_path(&section, property.key_name()) == path
         })
 }
 
@@ -779,7 +799,7 @@ fn parse_role_model_assignments(
     // The name comes along for the error of a wrong value.
     let find_key = |name: &str| find_role_of_key(name).map(|found| (name.to_owned(), found));
     for found in find_keys_by_name(find_key, assignments) {
-        let ((name, (role, key)), text) = found.map_err(|error| match error {
+        let ((name, (role, property)), text) = found.map_err(|error| match error {
             KeyLookupError::UnknownKey { name, .. } => {
                 SettingAssignmentError::UnknownModelKey { name }
             }
@@ -796,14 +816,17 @@ fn parse_role_model_assignments(
                 expected,
             })
         };
-        if key == MODEL_KEY {
-            let model = parse_subagent_model(text)
-                .ok_or_else(|| invalid_value(describe_expected_model()))?;
-            models.insert(role, model);
-        } else {
-            let effort =
-                Effort::from_word(text).ok_or_else(|| invalid_value(describe_expected_effort()))?;
-            efforts.insert(role, effort);
+        match property {
+            RoleModelProperty::Model => {
+                let model = parse_subagent_model(text)
+                    .ok_or_else(|| invalid_value(describe_expected_model()))?;
+                models.insert(role, model);
+            }
+            RoleModelProperty::Effort => {
+                let effort = Effort::from_word(text)
+                    .ok_or_else(|| invalid_value(describe_expected_effort()))?;
+                efforts.insert(role, effort);
+            }
         }
     }
     Ok(join_role_model_updates(models, &efforts))
