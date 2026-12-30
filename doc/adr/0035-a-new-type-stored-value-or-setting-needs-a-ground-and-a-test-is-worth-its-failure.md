@@ -11,16 +11,17 @@ have standards" and "A change ends what its requirement supersedes"
 ([0016](0016-the-records-of-the-first-katai.md)).
 
 A study of the owner's remarks on 38 units found 79 pieces that the work
-added and would not have missed. A new type counted as free, a tie kept the
-piece, and "the fewest concepts" gave no way to count. A check that only
-asked what the plan would be without a piece moved no needless type in 11
-runs.
+added and would not have missed. A new type counted as free. Where a design
+without a piece was no smaller than the design with it, the piece stayed.
+"The fewest concepts" gave no way to count. A check that only asked what the
+plan would be without a piece had no needless type dropped in 11 runs.
 
 No text said that a test is not worth having. A true finding of a check
-could be closed only by a fix with its test, a question or a refutation. Of
-16 such findings whose fix or test the owner later refused, the rules of
-that day left none alone in a replay. How a finding is closed is no part of
-the rule files. They say when a test has worth.
+could be closed only by a fix with its test, a question or a refutation. The
+owner later refused the fix or the test of 16 such findings, and in a replay
+of the study the rules of that day let none of the 16 findings rest: each
+still had to be closed in one of those three ways. How a finding is closed
+is no part of the rule files. They say when a test has worth.
 
 The owner asked for the smallest form of a new type, stored value or
 setting, for three rules on the shape of code (owner, 2026-12-30) and for
@@ -66,8 +67,9 @@ katai.
 - **A test is asked for its worth first**: who meets the failure, and what
   it costs them. A cheap property over drawn inputs needs no named failure.
 - **Then come number and form**, values written by hand, what a test
-  touches, where it stands, and support code. Few tests rank before drawn
-  inputs: a check that an existing test takes as a row or two stays a row.
+  touches, where it stands, and support code. The rule on few tests comes
+  before the rule on drawn inputs: where an existing test can take a check
+  as one or two more cases, no new test with drawn inputs is written for it.
 - **A fake of a subsystem needs the owner's yes.**
 - **A carried rule stands in a short form.** The files give each rule in a
   few sentences with a pair of examples, and the table below names only the
