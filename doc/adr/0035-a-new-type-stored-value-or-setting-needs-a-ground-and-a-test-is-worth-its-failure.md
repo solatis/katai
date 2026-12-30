@@ -18,10 +18,12 @@ plan would be without a piece had no needless type dropped in 11 runs.
 
 No text said that a test is not worth having. A true finding of a check
 could be closed only by a fix with its test, a question or a refutation. The
-owner later refused the fix or the test of 16 such findings, and in a replay
-of the study the rules of that day let none of the 16 findings rest: each
-still had to be closed in one of those three ways. How a finding is closed
-is no part of the rule files. They say when a test has worth.
+owner later refused the fix or the test of 16 such findings. The study ran a
+replay of its own, which is neither of the two replays below, and in it the
+first katai's rules as they stood during the study let none of the 16
+findings rest: each still had to be closed in one of those three ways. How a
+finding is closed is no part of the rule files. They say when a test has
+worth.
 
 The owner asked for the smallest form of a new type, stored value or
 setting, for three rules on the shape of code (owner, 2026-12-30) and for
@@ -72,8 +74,9 @@ katai.
   as one or two more cases, no new test with drawn inputs is written for it.
 - **A fake of a subsystem needs the owner's yes.**
 - **A carried rule stands in a short form.** The files give each rule in a
-  few sentences with a pair of examples, and the table below names only the
-  rules that changed in what they ask, and the ones that were dropped.
+  few sentences, most of them with a pair of examples below, and the table
+  below names only the rules that changed in what they ask, and the ones
+  that were dropped.
 
 What became of the rules of the first katai's three files. A rule that the
 table does not name is carried.
@@ -133,17 +136,18 @@ of the auditor, and a result counts where two of three runs give it.
   or fewer fields alone do not make two types. The first katai's files did
   not run in round 2.
 
-  For round 3 the owner had the task of both sets carry the sentences that
-  stand with those cells in the line of a code audit (owner, 2026-12-30):
-  what is lost is named as an effect on a caller or a user, that the type
-  itself is gone is no loss, what exists counts also where it needs a case
-  or a field more, and a type goes where nothing is lost or something that
-  exists keeps it. Under that task the new files reported both needless
-  types, and the first katai's files reported `SkillChoice` alone. Between
-  rounds 2 and 3 the checks of the change also reworded sentences of
-  `code.md`, so round 3 does not say whether the task or the text moved
-  `RoleModelKey`. No set reported an accepted type in any round, and no run
-  proposed another name for a type that stays.
+  The code audits of the stages, which are planned, ask for the same line,
+  and their task says four things more about its cells. For round 3 the
+  owner had those four sentences added to the task of both sets (owner,
+  2026-12-30): what is lost is named as an effect on a caller or a user,
+  that the type itself is gone is no loss, what exists counts also where it
+  needs a case or a field more, and a type goes where nothing is lost or
+  something that exists keeps it. Under that task the new files reported
+  both needless types, and the first katai's files reported `SkillChoice`
+  alone. Between rounds 2 and 3 the checks of the change also reworded
+  sentences of `code.md`, so round 3 does not say whether the task or the
+  text moved `RoleModelKey`. No set reported an accepted type in any round,
+  and no run proposed another name for a type that stays.
 
 - **The replay on tests** ran on 55 recorded tests and sketches of tests,
   of which the owner had refused 16 and had asked for or approved 8. The
@@ -206,12 +210,15 @@ entry names the owner or another record.
   the owner would keep: 1 to 9 further ones per plan in the study, among
   them some of a plan that the owner had approved. The plan review is where
   one is put back.
-- In a rule file alone the measure had no needless type dropped in 5 runs
-  of the study. In the replay the new files reported both needless types
-  only in round 3, where the task also said what counts as a loss. A task
-  that asks for the line per new type, stored value or setting without
-  those sentences reported neither, so the code audits ask for the line
-  with them.
+- The measure of the rule on a ground is that what exists already counts as
+  less than a new type, stored value or setting. The 11 runs of the Context
+  had a check that asked its question without that measure. In 5 runs of
+  the study the measure stood in a rule file, the task asked for no line
+  per type, and no needless type was dropped either. In the replay the new
+  files reported both needless types only in round 3, where the task also
+  said what counts as a loss. A task that asks for the line per new type,
+  stored value or setting without those sentences reported neither, so the
+  code audits ask for the line with them.
 - In round 3 the new files also dropped more of the other types, stored
   values and settings of each plan than the first katai's files did. The
   owner's marks do not say which of those the owner would keep.
