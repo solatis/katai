@@ -517,14 +517,10 @@ pub(crate) async fn start_work_unit_in_repository(
         .find_or_record_repository(c, o.clone())
         .await
         .map_err(StageCallError::Append)?;
-    let started = store
+    let (u, _first_event) = store
         .start_work_unit(&repository.folder_name, o.clone())
         .await
         .map_err(StageCallError::Append)?;
-    let u = started
-        .meta
-        .work_unit
-        .expect("the log adds the unit to each event of a unit");
     let unit = store
         .find_work_unit(&u)
         .await

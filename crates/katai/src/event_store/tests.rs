@@ -415,10 +415,10 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     // The moved checkout gives a new repository, whose first unit has the
     // number 1. The unit of the old one is still on the disk.
     let start_unit = |r: &Repository| {
-        let started = rt
+        let (u, _first_event) = rt
             .block_on(store.start_work_unit(&r.folder_name, origin_at_a_fixed_time()))
             .unwrap();
-        started.meta.work_unit.unwrap()
+        u
     };
     let old_unit = start_unit(&first);
     fs::create_dir(at("third")).unwrap();
@@ -798,7 +798,7 @@ proptest! {
         // futures of a list only as the tasks of a `JoinSet`, and katai does
         // not depend on the `futures` crate. So each start is a task that
         // holds a clone of the event store.
-        let events: Vec<RecordedEvent> = rt
+        let started_units: Vec<(WorkUnitKey, RecordedEvent)> = rt
             .block_on(async {
                 let mut set = JoinSet::new();
                 for s in &starts {
@@ -812,14 +812,17 @@ proptest! {
             .into_iter()
             .collect::<Result<_, _>>()
             .unwrap();
-        // Each event names its unit, and the numbers of a repository are the
-        // expected ones. The damaged unit counts too, so the numbers follow
-        // it.
+        // Each event names the unit that its start returned, and the numbers
+        // of a repository are the expected ones. The damaged unit counts too,
+        // so the numbers follow it.
+        for (u, first_event) in &started_units {
+            prop_assert_eq!(first_event.meta.work_unit.as_ref(), Some(u));
+        }
         let highest = |s: &DrawnStarts| s.on_disk.map_or(0, |(number, _)| number);
         for s in &starts {
-            let numbers: BTreeSet<u32> = events
+            let numbers: BTreeSet<u32> = started_units
                 .iter()
-                .filter_map(|r| r.meta.work_unit.as_ref())
+                .map(|(u, _)| u)
                 .filter(|u| u.repository_folder_name == s.repository)
                 .map(|u| u.number)
                 .collect();
@@ -830,9 +833,9 @@ proptest! {
         }
         // The projection of each started unit answers the id of the event
         // that its start returned.
-        let mut streams: Vec<(WorkUnitKey, Vec<RecordedEvent>)> = events
+        let mut streams: Vec<(WorkUnitKey, Vec<RecordedEvent>)> = started_units
             .into_iter()
-            .map(|r| (r.meta.work_unit.clone().unwrap(), vec![r]))
+            .map(|(u, first_event)| (u, vec![first_event]))
             .collect();
         check_work_units(&rt, &store, &streams)?;
         // The list of each repository holds its units, with the damaged one
@@ -846,7 +849,7 @@ proptest! {
         // awaited. The start's first poll sends its message and then waits
         // for the reply, so the ready branch wins and drops the start.
         let first = &starts[0];
-        let after_dropped = rt
+        let (after_dropped_unit, after_dropped) = rt
             .block_on(async {
                 tokio::select! {
                     biased;
@@ -861,7 +864,7 @@ proptest! {
         // the dropped one's.
         let dropped = key(&first.repository, highest(first) + first.count + 1);
         let awaited = key(&first.repository, dropped.number + 1);
-        prop_assert_eq!(after_dropped.meta.work_unit.as_ref(), Some(&awaited));
+        prop_assert_eq!(&after_dropped_unit, &awaited);
         usable_by_key.extend([(dropped.clone(), true), (awaited.clone(), true)]);
         streams.push((awaited, vec![after_dropped]));
 
@@ -956,14 +959,15 @@ proptest! {
         check_lists(&rt, &store, &usable_by_key, |summary| summary.is_ok())?;
         // One more unit in each repository gets the next number.
         for (i, s) in starts.iter().enumerate() {
-            let next = rt
+            let (next_unit, next) = rt
                 .block_on(store.start_work_unit(&s.repository, origin_of(&described)))
                 .unwrap();
             // The first repository got two more units, of the dropped start
             // and of the awaited one.
             let since = if i == 0 { 2 } else { 0 };
             let number = highest(s) + s.count + since + 1;
-            prop_assert_eq!(&next.meta.work_unit, &Some(key(&s.repository, number)));
+            prop_assert_eq!(&next_unit, &key(&s.repository, number));
+            prop_assert_eq!(next.meta.work_unit.as_ref(), Some(&next_unit));
             // The event holds what the caller of the start knew of it.
             prop_assert_eq!(next.at, described.at);
             prop_assert_eq!(
@@ -1099,8 +1103,8 @@ proptest! {
         let mut run_ids = Vec::new();
         let drawn = steps_by_unit.into_iter().zip(unit_changes);
         for (name, (steps, changes)) in LISTED_REPOSITORIES.into_iter().zip(drawn) {
-            let first = rt.block_on(store.start_work_unit(name, origin_at_a_fixed_time())).unwrap();
-            let u = first.meta.work_unit.unwrap();
+            let (u, _first_event) =
+                rt.block_on(store.start_work_unit(name, origin_at_a_fixed_time())).unwrap();
             let mut summary = WorkUnitSummary {
                 holder: None,
                 lifecycle_state: WorkUnitLifecycleState::InFlight,
@@ -1474,10 +1478,9 @@ proptest! {
         let (mut store, mut _panic_notices) = started(&rt, data);
 
         // A new unit gets the drawn runs, of which some end, and holds them.
-        let first = rt
+        let (u, first) = rt
             .block_on(store.start_work_unit("feed-518cce", origin_at_a_fixed_time()))
             .unwrap();
-        let u = first.meta.work_unit.clone().unwrap();
         let folder = work_unit_folder(data, &u);
         let unit = |store: &EventStore| {
             rt.block_on(query(&work_unit_queries(store, &u), WorkUnitQuery::WholeWorkUnit))

@@ -180,7 +180,8 @@ pub struct AppendMessage<L: Folds> {
 pub struct StartWorkUnitMessage {
     pub repository_folder_name: String,
     pub origin: EventOrigin,
-    pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
+    /// The unit's key with its first event.
+    pub reply: oneshot::Sender<Result<(WorkUnitKey, RecordedEvent), AppendError>>,
 }
 
 /// A message to the index of the units. Updates and lists share one mailbox,

@@ -523,7 +523,7 @@ impl EventStore {
 
     /// Serves one start of a unit of the repository whose folder is named
     /// `repository_folder_name`, for the unit starter, and returns the unit's
-    /// first event, recorded as `o` describes it.
+    /// key with its first event, recorded as `o` describes it.
     ///
     /// Fails with `Claim` where the unit's number cannot be taken, with
     /// `Write` where its log cannot be made or opened, with `Stopped` where
@@ -535,7 +535,7 @@ impl EventStore {
         &self,
         repository_folder_name: String,
         o: EventOrigin,
-    ) -> Result<RecordedEvent, AppendError> {
+    ) -> Result<(WorkUnitKey, RecordedEvent), AppendError> {
         // 1. We copy the keys of the units that the server knows, under the
         //    lock. The lock is given back before the claim, because no caller
         //    touches the disk under it. The unit starter serves one start at
@@ -586,13 +586,15 @@ impl EventStore {
         // 4. append the first event
         // The append looks the unit up again, as every later append does,
         // and so gives `Stopped` where the server closed since step 3.
-        self.append_to_work_unit_log(&u, WorkUnitStarted {}, o, Vec::new())
-            .await
+        let first = self
+            .append_to_work_unit_log(&u, WorkUnitStarted {}, o, Vec::new())
+            .await?;
+        Ok((u, first))
     }
 
     /// Starts a new unit of the repository whose folder is named
     /// `repository_folder_name`, with a first event as `o` describes it, and
-    /// returns that event, whose `meta` names the unit. The unit starter
+    /// returns the unit's key with that event. The unit starter
     /// serves the starts one at a time, also where this caller leaves. A start
     /// ends with `Stopped` where the server closes before its first event is
     /// sent to the unit's writer.
@@ -607,7 +609,7 @@ impl EventStore {
         &self,
         repository_folder_name: &str,
         o: EventOrigin,
-    ) -> Result<RecordedEvent, AppendError> {
+    ) -> Result<(WorkUnitKey, RecordedEvent), AppendError> {
         // The message is sent under the lock, where the unit starter's
         // mailbox lies, and a closed server has none.
         let replied = request_reply(
