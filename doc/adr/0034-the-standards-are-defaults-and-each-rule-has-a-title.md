@@ -27,20 +27,23 @@ instructions stand.
   [0019](0019-a-setting-has-a-scope.md) decides: the repository's rule
   holds, also where it does not mention the default, and the session does
   not ask.
-- **Each rule has a short title and no number**, and a departure cites the
-  title.
+- **Each rule has a short title and no number.** A sentence of a repository
+  that names the default it departs from cites it by the title. A rule of
+  the repository that names no default holds all the same.
 - **A change is held to the rule files in the lines that it adds or
   rewrites**, in every repository. A defect that was there before becomes a
   cleanup or a ticket
   ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)).
-- **An example is a pair from a general domain**, and names nothing of
-  katai.
+- **The example of a rule in a rule file is a pair from a general domain**,
+  such as orders or invoices: one situation that keeps the rule and one that
+  breaks it. It names nothing of katai.
 - **The standards are a skill that a model may load by itself**, because a
   session outside the stages has no step that names the rule files.
 - **The rule file on names holds for every name, also a local one** (owner,
   2026-12-30). A name says what the places that use it do not already say,
-  and a name that seems to need one more word shows a thing that is moved or
-  split (owner, 2026-12-30). Record
+  and where a name seems to need one more word, its thing stands in the
+  wrong place or does two jobs, so the thing is moved or split before it
+  gets a longer name (owner, 2026-12-30). Record
   [0033](0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)
   holds which word wins and how a plan chooses its names.
 - **No test checks that a cited title exists.** Whoever changes a title
