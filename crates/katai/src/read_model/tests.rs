@@ -278,7 +278,14 @@ impl DrawnRun {
             stage: self.started.stage.clone(),
             checkout: self.started.checkout.clone(),
             deferred_start: self.started.deferred_start.clone(),
-            current_step: last.map(|s| self.step_of(id, s)),
+            current_step: last.map(|s| RunStep {
+                step: s.step.clone(),
+                call: s.call.clone(),
+                commands_to_itself: s.commands_to_itself.clone(),
+                run_values: s.run_values.clone(),
+                step_values: s.step_values.clone(),
+                with_frame: s.with_frame,
+            }),
             repo_state: latest_first.find_map(|s| s.repo_state.clone()),
             ended: self.ended,
         }

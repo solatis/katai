@@ -39,7 +39,7 @@ use crate::files::{
     repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};
-use crate::read_model::{LastHolder, Run, WorkUnit, WorkUnitLifecycleState};
+use crate::read_model::{LastHolder, Run, RunStep, WorkUnit, WorkUnitLifecycleState};
 use crate::repository_state::RepositoryState;
 use crate::slug::Slug;
 use crate::stage_settings::LayeredSettings;
@@ -590,24 +590,25 @@ fn context_of<'a, T: StageDefinition>(
     }
 }
 
-/// The step that a run is at, read back from its event `recorded`.
+/// The step that a run is at, read back from `recorded`, what the run keeps of
+/// it.
 struct RecordedStep<'a, S: StageDefinition> {
-    recorded: &'a StepInvoked,
+    recorded: &'a RunStep,
     step: S::Step,
     /// The run state that the step was printed with.
     state: RunState,
     content: StepContent<S>,
 }
 
-/// Reads back `recorded`, the event of the step that a run in the unit `unit` is
-/// at, and makes the content of that step for the call `c`. `repo_state` is the
+/// Reads back `recorded`, the step that a run in the unit `unit` is at, and
+/// makes the content of that step for the call `c`. `repo_state` is the
 /// latest state that the run recorded, which the step was printed from. The text
 /// is made from it also where `c` brings a newer one. With the newer one, the
 /// commands of the run could change under a session that only lost an answer
 /// (ADR-10). Fails as `parse_recorded_step` does, and panics as it and
 /// `step_content` do.
 fn read_current_step<'a, S: StageDefinition>(
-    recorded: &'a StepInvoked,
+    recorded: &'a RunStep,
     repo_state: Option<&RepositoryState>,
     c: &StageCall,
     unit: &WorkUnit,
@@ -949,7 +950,7 @@ struct AcceptedStepCall<S: StageDefinition> {
 }
 
 /// Finds the run of the stage `S` for a call of a step in the unit `unit`, and
-/// returns it with the event of the step that it is at. In a finished unit
+/// returns it with the step that it is at. In a finished unit
 /// this is the last run of the stage, and in any other its unfinished run. Fails
 /// with `Refused` where there is none, where a crash left it before its first
 /// step, and where it is at `handover` in a unit that is finished or whose work is
@@ -957,7 +958,7 @@ struct AcceptedStepCall<S: StageDefinition> {
 fn find_run<S: StageDefinition>(
     unit: &WorkUnit,
     number: u32,
-) -> Result<(&Run, &StepInvoked), StageCallError> {
+) -> Result<(&Run, &RunStep), StageCallError> {
     let is_finished = unit.lifecycle_state == WorkUnitLifecycleState::Finished;
     let run = if is_finished {
         unit.runs.iter().rev().find(|r| r.stage == S::NAME)

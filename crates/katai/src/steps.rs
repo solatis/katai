@@ -36,10 +36,8 @@ use std::fmt;
 use askama::Template;
 
 use crate::adapter::{Capability, SubagentWaitMethod};
-use crate::event::{
-    BriefStatus, DeferredStart, LessonsStatus, RecordedCall, StepInvoked, WorkItems,
-};
-use crate::read_model::WorkUnit;
+use crate::event::{BriefStatus, DeferredStart, LessonsStatus, RecordedCall, WorkItems};
+use crate::read_model::{RunStep, WorkUnit};
 use crate::repository_state::{RepositoryProperty, RepositoryState};
 use crate::slug::Slug;
 use crate::stage_settings::{
@@ -1120,9 +1118,9 @@ pub fn parse_run_state<S: StageDefinition>(
     Ok(state)
 }
 
-/// Reads the step of stage `S` that the event `e` recorded back, and returns it
-/// with the run state that it was printed with. That state has the values of
-/// both scopes. Fails with `UnknownStep` for a step that `S` lacks, with
+/// Reads the step of stage `S` that `s` recorded back, and returns it with the
+/// run state that it was printed with. That state has the values of both
+/// scopes. Fails with `UnknownStep` for a step that `S` lacks, with
 /// `MissingOption` where the recorded call of the step lacks an option that the
 /// step requires, and with `RecordedValue` as `parse_run_state` fails.
 ///
@@ -1130,25 +1128,25 @@ pub fn parse_run_state<S: StageDefinition>(
 ///
 /// Panics as `parse_run_state` does.
 pub fn parse_recorded_step<S: StageDefinition>(
-    e: &StepInvoked,
+    s: &RunStep,
 ) -> Result<(S::Step, RunState), RecordedStepError> {
-    let step = step_named::<S>(&e.step).ok_or_else(|| RecordedStepError::UnknownStep {
+    let step = step_named::<S>(&s.step).ok_or_else(|| RecordedStepError::UnknownStep {
         stage: S::NAME,
-        name: e.step.clone(),
+        name: s.step.clone(),
     })?;
     // The text of a step can rely on each option that the step requires, and
     // would panic without it. A `start` carries none of these options, so
     // nothing is required of it.
     let params = S::step_definition(step).params;
-    let missing = find_missing_option(params, |name| e.call.options.contains_key(name));
-    if let Some(option) = missing.filter(|_| e.call.target != START) {
+    let missing = find_missing_option(params, |name| s.call.options.contains_key(name));
+    if let Some(option) = missing.filter(|_| s.call.target != START) {
         return Err(RecordedStepError::MissingOption {
             stage: S::NAME,
-            step: e.step.clone(),
+            step: s.step.clone(),
             option,
         });
     }
-    let state = parse_run_state::<S>(&e.run_values, &e.step_values)
+    let state = parse_run_state::<S>(&s.run_values, &s.step_values)
         .map_err(RecordedStepError::RecordedValue)?;
     Ok((step, state))
 }

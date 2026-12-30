@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::{
     AgentSession, AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId,
-    LessonsStatus, LifecycleChange, LineError, Log, RecordedEvent, RootLog, RunId,
+    LessonsStatus, LifecycleChange, LineError, Log, RecordedCall, RecordedEvent, RootLog, RunId,
     StatusCorrection, StepInvoked, WorkItem, WorkItemActivity, WorkItemStatus, WorkItems,
     WorkUnitLog, artifact_manifest_of,
 };
@@ -56,6 +56,30 @@ pub struct Repository {
     pub main_checkout: MainCheckoutPath,
 }
 
+/// The step that a run is at: what the latest event of a step of the run says
+/// of the step itself. The work items and the statuses of that event are in
+/// the `WorkUnit`, because a later step of another run may have changed them.
+/// The repository state that the step was printed from is in the `Run`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunStep {
+    /// The step's name, as a command line carries it.
+    pub step: String,
+    /// The call that led to the step.
+    pub call: RecordedCall,
+    /// Each command from the step to itself that the step printed for that
+    /// call.
+    pub commands_to_itself: Vec<RecordedCall>,
+    /// The text of each value that the run keeps after the step, by the name
+    /// of its key. The values of the step are recorded texts, because the fold
+    /// knows no stage, and `steps::parse_run_state` reads them for a stage.
+    pub run_values: BTreeMap<String, String>,
+    /// The text of each value that held for that call only, by the name of its
+    /// key.
+    pub step_values: BTreeMap<String, String>,
+    /// Whether the text of that call had the frame, the introduction to a run.
+    pub with_frame: bool,
+}
+
 /// A run of a stage in a unit, as the events of the run built it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
@@ -70,13 +94,9 @@ pub struct Run {
     /// The `start` of another stage that led to the run, where it is a run of
     /// `setup` that such a `start` began.
     pub deferred_start: Option<DeferredStart>,
-    /// The latest event of a step of the run, which says the step that the
-    /// run is at and the values of that step, or `None` before the run's
-    /// first step. The values are recorded texts, because the fold knows
-    /// no stage, and `steps::parse_run_state` reads them for a stage. The
-    /// event may also hold work items and statuses, which a later step of
-    /// another run may have changed, so those are read from the `WorkUnit`.
-    pub current_step: Option<StepInvoked>,
+    /// The step that the run is at with the values of that step, or `None`
+    /// before the run's first step.
+    pub current_step: Option<RunStep>,
     /// What katai last read from git and the code host for a step of the run, or
     /// `None` where it read nothing for any. The text of `current_step` was made
     /// from it, because a text can name what was read, such as the stage that the
@@ -361,6 +381,19 @@ fn work_item_states(
         .collect()
 }
 
+/// Returns what the event `i` says of the step that its run is at from then
+/// on.
+fn run_step_of(i: &StepInvoked) -> RunStep {
+    RunStep {
+        step: i.step.clone(),
+        call: i.call.clone(),
+        commands_to_itself: i.commands_to_itself.clone(),
+        run_values: i.run_values.clone(),
+        step_values: i.step_values.clone(),
+        with_frame: i.with_frame,
+    }
+}
+
 /// Applies to `u` what the step `i` changed about the unit: its work items
 /// and the statuses of its brief and its lessons. `at` is the time of the
 /// step's event.
@@ -617,7 +650,7 @@ impl Folds for WorkUnitLog {
                     // The run is at this step from now on. The fold does
                     // not check whether the run has ended, because that
                     // check belongs to the command too.
-                    r.current_step = Some(i.clone());
+                    r.current_step = Some(run_step_of(i));
                     // An event without a state leaves the earlier one, because
                     // its step was printed from that one.
                     if let Some(repo) = &i.repo_state {

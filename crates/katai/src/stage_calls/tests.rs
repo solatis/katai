@@ -6,12 +6,13 @@ use super::*;
 use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::event::tests::{checkout_path_of, resolved_path_of};
 use crate::event::{
-    BriefStatus, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems, WorkUnitArchived,
-    WorkUnitFinished,
+    BriefStatus, Event, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems,
+    WorkUnitArchived, WorkUnitFinished, WorkUnitLog,
 };
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
+use crate::log::read_events_after;
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::LastHolderStep;
 use crate::read_model::tests::CASES_ON_DISK;
@@ -410,6 +411,21 @@ enum GivenStatuses {
     AllDone,
 }
 
+/// Returns the event of the step that the last run of the unit `u` is at, as
+/// the log of the unit holds it.
+async fn last_step_event(store: &EventStore, u: &WorkUnitKey) -> StepInvoked {
+    let unit = store.find_work_unit(u).await.unwrap();
+    let run = unit.runs.last().unwrap().id;
+    let path = work_unit_log_path(store.data_folder(), u);
+    let read = read_events_after(&path, &WorkUnitLog(u.clone()), 0, 0).unwrap();
+    let mut latest_first = read.events.into_iter().rev();
+    let step_of_run = latest_first.find_map(|e| match e.event {
+        Event::StepInvoked(i) if i.run == run => Some(i),
+        _ => None,
+    });
+    step_of_run.unwrap()
+}
+
 /// Records once more the step that the last run of the unit `u` is at, as
 /// `change` returns it.
 pub(crate) async fn append_changed_step(
@@ -417,8 +433,7 @@ pub(crate) async fn append_changed_step(
     u: &WorkUnitKey,
     change: impl FnOnce(StepInvoked) -> StepInvoked,
 ) {
-    let unit = store.find_work_unit(u).await.unwrap();
-    let step = unit.runs.last().unwrap().current_step.clone().unwrap();
+    let step = last_step_event(store, u).await;
     store
         .append_to_work_unit_log(u, change(step), origin_at_a_fixed_time(), Vec::new())
         .await
@@ -1846,8 +1861,7 @@ impl WalkedRun<'_> {
     /// Returns the step that the run is at, as its event holds it.
     fn recorded_step(&self) -> StepInvoked {
         let u = key_of("feed", 1);
-        let unit = self.rt.block_on(self.store.find_work_unit(&u)).unwrap();
-        unit.runs.last().unwrap().current_step.clone().unwrap()
+        self.rt.block_on(last_step_event(&self.store, &u))
     }
 
     fn restart(&mut self) {
@@ -2292,10 +2306,7 @@ proptest! {
             };
             rt.block_on(call_stage::<TestStage>(store, c)).unwrap().text
         };
-        let recorded_step = |store: &Arc<EventStore>| {
-            let unit = rt.block_on(store.find_work_unit(&u)).unwrap();
-            unit.runs.last().unwrap().current_step.clone().unwrap()
-        };
+        let recorded_step = |store: &Arc<EventStore>| rt.block_on(last_step_event(store, &u));
 
         // A command reads the properties of the stage `setup` for a `start` too,
         // because the `start` can lead there. So this one also brings the default
