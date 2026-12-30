@@ -117,6 +117,7 @@ Go through these steps in order.
    answer the reason that sank it. The owner's words stand in a record as
    "owner, <date>". Name the code and the repository of a case in no commit.
 
-Show the owner the result of steps 1 to 6, under those titles, before you
-commit. Alternatives and costs:
+Show the owner the results of the steps from 1 to 6 that you did, under
+those titles. A session of a unit shows them with the review of its change,
+and any other session shows them before it commits. Alternatives and costs:
 [0038](../doc/adr/0038-a-rule-of-katai-changes-on-two-cases-or-the-owners-request.md).
