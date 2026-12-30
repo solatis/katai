@@ -57,8 +57,9 @@ not exist yet.
   not follow the standards, which are the rule files of
   `skills/katai-standards/`. `skills/AGENTS.md` lists those that exist so
   far, and those on comments and on documents are planned. A departure
-  cites a rule by its title in those files. The README exists only where
-  there is such knowledge, and the index has a row for it. In this
+  cites a rule by its title in those files, with the title on one line,
+  because whoever changes a title searches for it. The README exists only
+  where there is such knowledge, and the index has a row for it. In this
   repository only an instruction file, such as this one, departs from the
   standards. The README of a folder is an instruction file too, so a
   departure in it holds, also one that concerns a single file.
@@ -170,8 +171,8 @@ that repository's instruction file.
 
   `cargo test` needs `gh` with a login for github.com and a network, because
   a test reads pull requests of katai's own repository (owner, 2026-12-28).
-  That test departs from the rules "Each test has data of its own" and "A
-  test works in a folder and on services of its own" of `tests.md` of the
+  That test departs from the rules "Each test has data of its own" and
+  "A test works in a folder and on services of its own" of `tests.md` of the
   standards: it reads data that it did not create, on a service that was not
   started for it. It would otherwise have to open and merge a pull request
   in a real repository in each run, so it reads closed and merged ones that
