@@ -1,8 +1,9 @@
 # Documents
 
 Read this before you write or change a document of the repository, such as a
-README, an instruction file, a decision record or a guide. `comments.md`
-holds the short form of these rules for a comment.
+README, an instruction file, a decision record or a guide. `knowledge.md`
+says which document a piece of knowledge belongs in, and `comments.md` holds
+the short form of these rules for a comment.
 
 Each rule has a title in bold. `SKILL.md` beside this file says which rule
 holds where a repository states another one, and how a departure cites a

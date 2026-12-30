@@ -1,6 +1,6 @@
 ---
 name: katai-standards
-description: The defaults of katai for names, code, tests, comments and documents, one rule file per subject. Load it before you give a thing a name, design or write code, list or write tests, or write or change a comment or a document.
+description: The defaults of katai for names, code, tests, comments, documents and where knowledge is written down, one rule file per subject. Load it before you give a thing a name, design or write code, list or write tests, write or change a comment or a document, write down a rule, a reason or a decision, or add, rename or remove a file in a folder that has an index.
 ---
 
 # The standards
@@ -8,13 +8,14 @@ description: The defaults of katai for names, code, tests, comments and document
 A standard is a rule file in this folder, and each file holds the rules of
 one subject. Open the file of a subject before you do work of that subject.
 
-| File           | Open it                                                                        |
-| -------------- | ------------------------------------------------------------------------------ |
-| `names.md`     | before you give a thing a name, in code or in a plan                           |
-| `code.md`      | before you design or write code                                                |
-| `tests.md`     | before you list or write tests                                                 |
-| `comments.md`  | before you write or change a comment, also in a script or a configuration file |
-| `documents.md` | before you write or change a document of the repository                        |
+| File           | Open it                                                                                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `names.md`     | before you give a thing a name, in code or in a plan                                                                                                                                      |
+| `code.md`      | before you design or write code                                                                                                                                                           |
+| `tests.md`     | before you list or write tests                                                                                                                                                            |
+| `comments.md`  | before you write or change a comment, also in a script or a configuration file                                                                                                            |
+| `documents.md` | before you write or change a document of the repository                                                                                                                                   |
+| `knowledge.md` | before you write down a rule, a reason, a decision or the meaning of a word, before you add or move a document, and before you add, rename or remove a file in a folder that has an index |
 
 ## The rules are defaults
 

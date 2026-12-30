@@ -9,6 +9,12 @@ earlier form of the record. An earlier form stands once, under Rejected
 alternatives, with who rejected it and why. How a record changed over
 time is in the commits.
 
+Temporary: `documents.md` and `knowledge.md` of `skills/katai-standards/`
+hold the rules on rewriting a record in place and on who chose what it holds,
+for every repository. They stand here too until the sessions that work on
+katai load the standards, which starts with the switch
+([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
+
 When the decision of a record changes, search the repository for the
 record's number, and hold each instruction that you find against the
 record and the code. A search for `0017` finds the links and the paths of

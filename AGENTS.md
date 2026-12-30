@@ -35,6 +35,11 @@ not exist yet.
 
 ## Where each kind of knowledge lives
 
+Temporary: `skills/katai-standards/knowledge.md` holds these rules for every
+repository. They stand here too until the sessions that work on katai load
+the standards, which starts with the switch
+([0014](doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md)).
+
 - A decision that a later change could undo without knowing why is a
   record in `doc/adr/`. `doc/adr/AGENTS.md` says the form of a record. When
   a decision changes, its record is rewritten in place.
