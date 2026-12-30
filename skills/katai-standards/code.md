@@ -20,10 +20,12 @@ title.
   - A planned ticket that is named needs it.
 
   What the tree, the language, the system or a library of the project
-  already has counts as less than a new one, because each reader has to
-  learn a new one. It counts as less also where using it takes as many lines
-  or more parts, and where it first needs a case or a field more. So a
-  ground holds only where nothing that exists keeps what the ground names. A
+  already has counts as less than a new type, stored value or setting: it
+  costs a reader less, because each reader has to learn a new one. It counts
+  as less also where the code that uses it is as long as the code with the
+  new one would be, or has more parts, and where what exists has to get a
+  case or a field more before it serves. So a ground holds only where
+  nothing that exists keeps what the ground names. A
   limit, such as a timeout on a wait, needs one of the four grounds too, and
   a tool that has limits of its own is trusted with them. What the
   requirement excludes is not built, also not in a smaller form. A new
@@ -33,9 +35,10 @@ title.
   that holds only a checked account number, because a text would let an
   unchecked number reach a payment. It breaks the rule where it also adds
   `ImportOptions` with one field that every caller sets alike, and a setting
-  for the size of a batch that nobody asked for. It overdoes the rule where
-  it passes the account number on as a text to save the type, and a caller
-  hands in the name of the account's holder.
+  for the size of a batch that nobody asked for. The rule is taken too far
+  where the importer passes the account number on as a text to save the
+  type: a caller then hands in the name of the account's holder where the
+  number belongs, and nothing refuses it.
 
   A download gets a timeout where the owner asked that the nightly job ends
   within the hour. A wait on a child process gets none "to be safe" where
@@ -46,7 +49,7 @@ title.
   A case that a user meets in an everyday action, such as a typing mistake,
   counts as named, unless another part already answers it in words that the
   user can act on. For any other case, the first of these three answers that
-  fits decides:
+  fits decides. Where both the second and the third fit, the third decides:
   - No code. The system, a library or another part of the program already
     answers the case. Or only odd use reaches it, which two calls at once
     are not, and it loses or damages no data and no security rests on it. Or
@@ -56,7 +59,7 @@ title.
     harm, and neither is the bare statement that the case can happen.
   - One error that refuses the case, or one warning where the rest of the
     work can go on. Such a harm would follow, or the work cannot be done in
-    that case, and neither condition of the next answer holds.
+    that case.
   - Code that handles the case. The requirement cannot be met while the case
     is refused, or handling the case takes little more code than refusing
     it.
@@ -88,8 +91,9 @@ title.
   and the three branches go. The change that breaks it adds a fourth branch.
 
 - **What a change replaces ends.** A piece that a change replaces ends in
-  that change, or in a work item stacked on it. So does a piece whose steps,
-  rule or list of cases the change's code would hold again. Its callers move
+  that change, or in a work item stacked on it. A piece also ends where the
+  new code would repeat it, by holding the same steps, the same rule or the
+  same list of cases a second time. Its callers move
   to what replaces it, and no alias, wrapper or forwarder stays. Pieces that
   differ only in a value become one piece that takes the value.
 
@@ -106,9 +110,9 @@ title.
   ends. The owner is asked only where a sentence of the instruction files
   describes the piece, or where ending it carries a risk that no test pins.
 
-  A piece that only fails under the requirement is repaired as far as the
-  failure needs. Such a piece no longer builds, fails a test or gives a
-  wrong answer.
+  A piece that the change does not replace, but that no longer builds, fails
+  a test or gives a wrong answer once the requirement holds, is repaired as
+  far as that failure needs.
 
   A change gives the jobs of a queue a priority. It keeps the rule where
   `next_job` ends, its three callers move to `next_by_priority`, and its
@@ -164,8 +168,9 @@ title.
 
 - **An interface for people has the form of its kind.** A command line, the
   key of a setting or an HTTP path has the form that well-known tools of its
-  kind use today, also for a nested case. The plan names the tools or the
-  convention that it follows.
+  kind use today, also for a nested case. The plan of the change, which is
+  the document that says what the change will do before it is made, names
+  the tools or the convention that it follows.
 
   A command keeps the rule with `--output <file>` and with a subcommand
   `remote add`, as well-known command lines have them. It breaks the rule
@@ -182,9 +187,10 @@ title.
 
 - **Versions are pinned.** The version of a dependency, of a tool that the
   build or CI installs, and of an action of a workflow is pinned. A session
-  that adds one pins it. No check looks for a version that is not pinned.
-  Where a rule or a convention of the project says otherwise, the project's
-  way holds.
+  that adds one pins it. The rule holds for the one who adds a version, and
+  nothing searches a repository for a version that is not pinned. Where a
+  rule or a convention of the project says otherwise, the project's way
+  holds.
 
   A change keeps the rule where it adds a dependency through the project's
   lock file, and a build tool by its exact version. It breaks the rule with
@@ -208,7 +214,9 @@ title.
   `64` in the store, of which a later change raises one.
 
 - **What can be computed is not stored.** A value that the code can compute
-  from what it has is computed, unless somebody reads the stored copy.
+  from what it has stored is computed, and not stored a second time. A copy
+  is stored only where a reader has to read the value without computing it,
+  as the report of the example does.
 
   The total of an invoice is the sum of its lines and is no field of its
   own. It becomes a column where a report reads the totals of a million
@@ -307,13 +315,14 @@ title.
   is reached by an input that the function can get. The one exception is the
   branch of the rule "A defect stops the program".
 
-  A function that gets a checked `Quantity` has no branch for a negative
-  number, because no caller can pass one.
+  A function that gets a checked `Quantity` has no branch that handles a
+  negative number, because no caller can pass one.
 
 - **A defect stops the program.** A branch for a case that only a defect in
   the code can bring stops the program, and a note at it says why the case
   cannot happen. Such a branch exists where the language asks for it, or
-  where it asserts an invariant.
+  where it asserts an invariant. The rule
+  "An asserted case becomes a narrower type" says where an assertion stays.
 
   A lookup of a key that the same function has just put into the map stops
   the program where the key is missing, with a note that says so. It does
@@ -344,8 +353,9 @@ title.
   named argument, a constant or a function of its own for each case.
 
   `resize(image, 800, 600, true)` breaks the rule. A call with named
-  arguments keeps it, as `resize(image, width=800, height=600, keep_ratio)`
-  does, and so do two functions `resize_keeping_ratio` and `resize_exact`.
+  arguments keeps it, as
+  `resize(image, width=800, height=600, keep_ratio=true)` does, and so do
+  two functions `resize_keeping_ratio` and `resize_exact`.
 
 - **A value shows what its parts mean.** Where a comment has to say what the
   parts of a value are, or which of them to read, the value gets a type
@@ -360,22 +370,25 @@ title.
   where it enters the program, and becomes a type that holds only valid
   values. Code past that point trusts the type and does not check again.
   This holds also for what a library that the code calls has checked. An
-  assertion that states an invariant is no second check. A second check
-  stays only where it has an effect of its own, and a note at it says which.
+  assertion that states an invariant is no second check, and the rule
+  "An asserted case becomes a narrower type" says where it stays. A second
+  check stays only where it has an effect of its own, and a note at it says
+  which.
 
   A handler turns the text of a request into an `EmailAddress`, and every
   function behind it takes that type. The rule breaks where the handler, the
   service and the store each test the text for an `@`.
 
 - **A closed set is one type.** A set of cases that code branches on is a
-  type with a case for each, in the form that the language has for it. A
-  text or a flag that code compares in its place is no smaller form, and
-  neither are several flags that can also hold a combination that no state
-  has. Implementations that only the tree adds, that hold no data and that
-  differ only in the values that their functions return are such a set, and
-  what differs between them is a function that branches on the case. Code
-  that keeps a kind as its name or its number, finds it again in a list and
-  asserts that it is there shows a closed set behind an interface.
+  type with a case for each, in the form that the language has for it. The
+  set does not get smaller as a text or a flag that code compares, or as
+  several flags that can also hold a combination that no state has: each is
+  the same set without its type. Implementations that only the tree adds,
+  that hold no data and that differ only in the values that their functions
+  return are such a set, and what differs between them is a function that
+  branches on the case. One sign of a closed set behind an interface is code
+  that stores which implementation it has as a name or a number, looks that
+  up in a list of the implementations, and asserts that it is there.
 
   The state of an order keeps the rule as one type with the cases open, paid
   and shipped. It breaks the rule as two flags `paid` and `shipped`, or as
@@ -385,8 +398,11 @@ title.
 
 - **An interface is for implementations that exist.** An interface or a
   generic parameter exists for implementations that the tree has, or that a
-  published contract invites from outside it. They hold data, or they bring
-  types of their own. An interface that only a test implements is a fake.
+  published contract invites from outside it. The implementations of an
+  interface that stays hold data, or they bring types of their own, and
+  those that do neither are a closed set, as the rule
+  "A closed set is one type" says. An interface that only a test implements
+  is a fake.
 
   A `Store` with one implementation for a database and one for files keeps
   the rule. An interface with one implementation, added so that a test can
