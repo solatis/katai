@@ -131,20 +131,20 @@ pub struct OpenLog<L> {
     end: u64,
 }
 
-/// What an open truncated off the end of a log: the offset that the log
-/// now ends at, in bytes from the start, and how many bytes followed it.
-/// At a load it is an end without a line feed. After a failed write it may
-/// hold a whole line.
+/// What an open truncated off the end of the log at `log_path`: how many
+/// bytes followed the offset that the log now ends at. At a load it is an
+/// end without a line feed. After a failed write it may hold a whole line.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Truncation {
-    pub offset: u64,
+    pub log_path: PathBuf,
     pub removed_bytes: u64,
 }
 
-/// A file that an event names and that is not in the folder of the log.
+/// A file that an event of the log at `log_path` names and that is not in
+/// the folder of the log. `path` is relative to that folder.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MissingFile {
-    pub event_id: EventId,
+    pub log_path: PathBuf,
     pub path: EventFilePath,
 }
 
@@ -215,21 +215,22 @@ fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<RecordedEvent>, (usiz
 }
 
 /// Lists each file that an event of `events` names and that is not below
-/// `folder`, the folder of the events' log. Call it at a start alone, once,
-/// with every event of the log, and never for a read after an append: the
-/// event of a step names every artifact of its unit, so each step would
-/// look for all of them, and only a start reports a file that is gone
-/// (ADR-24).
-pub fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
+/// the folder of the events' log, which lies at `log_path`. A file has one
+/// entry for each event that names it. Call it at a start alone, once, with
+/// every event of the log, and never for a read after an append: the event
+/// of a step names every artifact of its unit, so each step would look for
+/// all of them, and only a start reports a file that is gone (ADR-24).
+pub fn missing_files(log_path: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
+    let folder = parent_folder(log_path);
     events
         .iter()
-        .flat_map(|r| r.files.iter().map(move |f| (r.id, &f.path)))
+        .flat_map(|r| r.files.iter().map(|f| &f.path))
         // A file that the disk refuses to look at counts as not there,
         // because whoever needs it cannot read it either, and the event
         // still stands.
-        .filter(|(_, path)| !path.resolve_against(folder).is_file())
-        .map(|(event_id, path)| MissingFile {
-            event_id,
+        .filter(|path| !path.resolve_against(folder).is_file())
+        .map(|path| MissingFile {
+            log_path: log_path.to_path_buf(),
             path: path.clone(),
         })
         .collect()
@@ -351,7 +352,7 @@ fn truncate_after(path: &Path, offset: u64) -> Result<Option<Truncation>, LogErr
     }
     truncate_file(path, offset)?;
     Ok(Some(Truncation {
-        offset,
+        log_path: path.to_path_buf(),
         removed_bytes: length - offset,
     }))
 }

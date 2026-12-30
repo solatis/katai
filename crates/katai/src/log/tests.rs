@@ -130,7 +130,7 @@ proptest! {
         prop_assert_eq!(&read.events[..], &recorded[..whole_lines]);
         prop_assert_eq!((read.line_count, read.offset), (whole_lines, whole_bytes as u64));
         let expected_truncation = (unfinished > 0).then_some(Truncation {
-            offset: whole_bytes as u64,
+            log_path: path.clone(),
             removed_bytes: unfinished as u64,
         });
         prop_assert_eq!(truncation, expected_truncation);
@@ -207,9 +207,9 @@ fn missing_files_names_a_file_that_is_gone_on_disk() {
     let r = read_events_after(&path, &WorkUnitLog(u), 0, 0).unwrap();
     assert_eq!(r.events.len(), 1);
     assert_eq!(
-        missing_files(parent_folder(&path), &r.events),
+        missing_files(&path, &r.events),
         [MissingFile {
-            event_id: r.events[0].id,
+            log_path: path.clone(),
             path: EventFilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         }]
     );
@@ -287,7 +287,7 @@ fn a_read_and_open_truncates_an_unfinished_end_and_refuses_a_line_that_cannot_be
                 assert!(after.last().is_none_or(|b| *b == b'\n'), "{name}");
                 // The truncation names the rest of what the file held.
                 let rest = Truncation {
-                    offset: after.len() as u64,
+                    log_path: path.clone(),
                     removed_bytes: (before.len() - after.len()) as u64,
                 };
                 assert_eq!(truncation.is_some(), truncated, "{name}");
@@ -662,7 +662,10 @@ proptest! {
         // An event of the root log names no file, and the append wrote each
         // file that an event of the unit's log names, so none is missing.
         prop_assert_eq!(
-            (missing_files(&data, &root.events), missing_files(&folder, &work_unit.events)),
+            (
+                missing_files(&root_log_path(&data), &root.events),
+                missing_files(&work_unit_log_path(&data, &u), &work_unit.events),
+            ),
             (Vec::new(), Vec::new())
         );
         // Both logs hold what each `append` returned. The log of the unit

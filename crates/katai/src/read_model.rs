@@ -33,8 +33,8 @@ use crate::event::{
 };
 use crate::files::{
     FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
-    list_work_unit_folders, make_folder, parent_folder, paths_eq_ignore_case, root_log_path,
-    work_unit_log_path, work_units_folder,
+    list_work_unit_folders, make_folder, paths_eq_ignore_case, root_log_path, work_unit_log_path,
+    work_units_folder,
 };
 use crate::log::{
     EventBatch, LogError, MissingFile, OpenLog, Truncation, missing_files, open_log,
@@ -826,41 +826,6 @@ pub(crate) fn open_log_at_cursor<L: Folds>(
     ))
 }
 
-/// An end without a line feed that the open of a log truncated at a start,
-/// with the log it was truncated off.
-#[derive(Debug)]
-pub struct LogTruncation {
-    pub path: PathBuf,
-    pub truncation: Truncation,
-}
-
-/// A file that an event of a log names and that a start found gone.
-#[derive(Debug)]
-pub struct MissingFileInLog {
-    pub log_path: PathBuf,
-    pub file: MissingFile,
-}
-
-/// Pairs the truncation `t` that the open of the log at `path` made with
-/// that path, where there is one.
-fn attach_log_path(path: &Path, t: Option<Truncation>) -> Option<LogTruncation> {
-    t.map(|truncation| LogTruncation {
-        path: path.to_path_buf(),
-        truncation,
-    })
-}
-
-/// Returns each file of `missing` as a file of the log at `path`.
-fn missing_files_in_log(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
-    missing
-        .into_iter()
-        .map(|file| MissingFileInLog {
-            log_path: path.to_path_buf(),
-            file,
-        })
-        .collect()
-}
-
 /// Reads the lines of the log of `c` after its offset, as `catch_up` does,
 /// and looks whether each file that an event of the lines names is there.
 /// `c` has applied no line, so the one read holds every event of the log.
@@ -868,12 +833,9 @@ fn missing_files_in_log(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFi
 /// does.
 fn read_events_and_find_missing_files<L: Log>(
     c: &LogCursor<L>,
-) -> Result<(EventBatch, Vec<MissingFileInLog>), LogError> {
+) -> Result<(EventBatch, Vec<MissingFile>), LogError> {
     let lines = read_events_after(&c.path, &c.log, c.offset, c.line_count)?;
-    let missing = missing_files_in_log(
-        &c.path,
-        missing_files(parent_folder(&c.path), &lines.events),
-    );
+    let missing = missing_files(&c.path, &lines.events);
     Ok((lines, missing))
 }
 
@@ -895,8 +857,10 @@ pub struct LoadedLogs {
 /// so it stays apart from the logs that the server runs on.
 #[derive(Debug, Default)]
 pub struct StartReport {
-    pub truncations: Vec<LogTruncation>,
-    pub missing_files: Vec<MissingFileInLog>,
+    /// Each end without a line feed that the open of a log truncated.
+    pub truncations: Vec<Truncation>,
+    /// Each file that an event of a log names and that is gone.
+    pub missing_files: Vec<MissingFile>,
     /// Each unit's folder that has no log, or a log whose events start no
     /// unit, as after a crash at its first event.
     pub folders_without_work_unit: Vec<WorkUnitKey>,
@@ -979,7 +943,7 @@ fn load_work_unit(
     }
 
     // 2. read the log and find its missing files
-    let unread = LogCursor::new(path.clone(), WorkUnitLog(u.clone()));
+    let unread = LogCursor::new(path, WorkUnitLog(u.clone()));
     let (lines, missing) = match read_events_and_find_missing_files(&unread) {
         Ok(found) => found,
         // This program would show the unit of a newer katai wrong.
@@ -1027,7 +991,7 @@ fn load_work_unit(
     };
 
     // 4. report the truncation and the missing files
-    r.truncations.extend(attach_log_path(&path, truncation));
+    r.truncations.extend(truncation);
     r.missing_files.extend(missing);
     Ok((l, r))
 }
@@ -1063,15 +1027,15 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), ReadMo
 
     // 1. the root log's cursor
     let root_log_error = |source| ReadModelError::RootLog { source };
-    let path = root_log_path(data_folder);
-    let (read_model, caught_up) = catch_up(Vec::new(), &LogCursor::new(path.clone(), RootLog));
+    let unread = LogCursor::new(root_log_path(data_folder), RootLog);
+    let (read_model, caught_up) = catch_up(Vec::new(), &unread);
     let cursor = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::File(e)))?;
     let (root_log, truncation) = open_log_at_cursor(cursor, read_model).map_err(root_log_error)?;
     let report = StartReport {
-        truncations: attach_log_path(&path, truncation).into_iter().collect(),
+        truncations: truncation.into_iter().collect(),
         // A line of the root log names no file (`LineError::FilesInRootLog`),
         // so only the logs of the units have files to look for.
         missing_files: Vec::new(),

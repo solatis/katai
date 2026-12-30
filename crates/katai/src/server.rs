@@ -40,12 +40,11 @@ use crate::files::{
     FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder, plan_path,
     resolve_folder, server_record_path, try_lock, work_unit_folder, write_atomic,
 };
-use crate::log::{EventOrigin, KATAI_VERSION, LogError};
+use crate::log::{EventOrigin, KATAI_VERSION, LogError, MissingFile, Truncation};
 use crate::plan_header::{PlanReadError, read_plan_header};
 use crate::programs::escape_control_characters;
 use crate::read_model::{
-    LoadedLogs, LogTruncation, MissingFileInLog, ReadModelError, StartReport,
-    WorkUnitLifecycleState, WorkUnitSummary, load_logs,
+    LoadedLogs, ReadModelError, StartReport, WorkUnitLifecycleState, WorkUnitSummary, load_logs,
 };
 use crate::repository_state::{BranchName, RepositoryState};
 use crate::setting_sources::{SettingsChangeError, SettingsFileChanges, change_settings_files};
@@ -1188,24 +1187,21 @@ impl Error for StartError {
 }
 
 /// Formats the warning of the truncation `t`.
-fn format_truncation_warning(t: &LogTruncation) -> String {
+fn format_truncation_warning(t: &Truncation) -> String {
     format!(
         "truncated {} bytes without a line feed from the end of {}",
-        t.truncation.removed_bytes,
-        t.path.display()
+        t.removed_bytes,
+        t.log_path.display()
     )
 }
 
 /// Formats the warning of the missing file `m`.
-fn format_missing_file_warning(m: &MissingFileInLog) -> String {
+fn format_missing_file_warning(m: &MissingFile) -> String {
     // The path of a file is relative to the folder of the log that names
     // it.
     format!(
         "the file {}, which an event of {} names, is gone",
-        m.file
-            .path
-            .resolve_against(parent_folder(&m.log_path))
-            .display(),
+        m.path.resolve_against(parent_folder(&m.log_path)).display(),
         m.log_path.display()
     )
 }

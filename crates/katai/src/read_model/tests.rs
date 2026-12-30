@@ -790,7 +790,7 @@ fn snapshot(folder: &Path) -> BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)> {
 /// Returns the paths of the logs that a start truncated, from its report
 /// `r`.
 fn truncated_paths(r: &StartReport) -> BTreeSet<PathBuf> {
-    r.truncations.iter().map(|t| t.path.clone()).collect()
+    r.truncations.iter().map(|t| t.log_path.clone()).collect()
 }
 
 proptest! {
@@ -1140,7 +1140,7 @@ fn classify_work_unit(l: &LoadedLogs, u: &WorkUnitKey) -> WorkUnitOutcome {
 /// lies at `path`.
 fn reports(r: &StartReport, u: &WorkUnitKey, path: &Path) -> Reports {
     Reports {
-        truncated: r.truncations.iter().any(|c| c.path == path),
+        truncated: r.truncations.iter().any(|c| c.log_path == path),
         missing: r.missing_files.iter().any(|m| m.log_path == path),
         without_work_unit: r.folders_without_work_unit.contains(u),
     }
@@ -1198,7 +1198,7 @@ fn two_starts_give_each_work_unit_folder_its_read_model_and_one_that_cannot_list
     // unfinished end but that of a damaged unit's log, which stays: a start
     // leaves such a log as it found it, or the disk refuses the change.
     let (second, second_report) = load_logs(data).unwrap();
-    assert!(second_report.truncations.is_empty());
+    assert_eq!(second_report.truncations, Vec::new());
     for (name, u, holds, expected, reported) in &rows {
         let path = work_unit_log_path(data, u);
         // Each unit is found as the first start found it.
