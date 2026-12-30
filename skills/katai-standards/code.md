@@ -56,7 +56,7 @@ title.
     harm, and neither is the bare statement that the case can happen.
   - One error that refuses the case, or one warning where the rest of the
     work can go on. Such a harm would follow, or the work cannot be done in
-    that case.
+    that case, and neither condition of the next answer holds.
   - Code that handles the case. The requirement cannot be met while the case
     is refused, or handling the case takes little more code than refusing
     it.
@@ -116,11 +116,11 @@ title.
   that passes priority 0, so that its two tests need no change.
 
 - **Code that nothing reaches is deleted.** So is code that is commented
-  out. A public name counts as reached only where a consumer outside the
-  repository uses it. A piece that a change replaces is not reached where
-  only tests call it. Code that came in for a named planned ticket, a
-  function included, counts as reached while that ticket is open, and a note
-  at the code names the ticket.
+  out. A public name that nothing inside the repository uses counts as
+  reached only where a consumer outside the repository uses it. A piece that
+  a change replaces is not reached where only tests call it. Code that came
+  in for a named planned ticket, a function included, counts as reached
+  while that ticket is open, and a note at the code names the ticket.
 
 ## What exists already is used
 
@@ -145,17 +145,19 @@ title.
   that pad a number with zeros are no reason for a dependency.
 
 - **The language's usual way comes before the project's own.** Take the way
-  that is usual for the language and the system before a way that only the
-  project has.
+  that is usual for the language and the system, and build no way that only
+  the project has. Where the tree already has a way of its own, the rule
+  "One way per concern" decides: the change uses that way, or ends it for
+  the usual one.
 
   Where the language closes a file at the end of a block, a change opens the
-  file in such a block. It does not pass a function to the project's own
-  `with_open_file`, which a new reader has to look up.
+  file in such a block. It does not write a `with_open_file` of the
+  project's own, which a new reader has to look up.
 
 - **One way per concern.** A repository has one way to do a thing, such as
   to report an error or to read configuration. A change that needs a second
-  way uses the existing way, or ends it as the rule "What a change replaces
-  ends" says.
+  way uses the existing way, or ends it as the rule
+  "What a change replaces ends" says.
 
   Where every module returns its errors as values, a new module returns them
   as values too, and does not raise them because its author prefers that.
@@ -302,7 +304,8 @@ title.
   changes the total.
 
 - **A branch that no input reaches is deleted.** Each branch of a function
-  is reached by an input that the function can get.
+  is reached by an input that the function can get. The one exception is the
+  branch of the rule "A defect stops the program".
 
   A function that gets a checked `Quantity` has no branch for a negative
   number, because no caller can pass one.
