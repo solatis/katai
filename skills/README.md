@@ -3,18 +3,22 @@
 - Give each rule of a rule file a short title and no number. A repository
   cites the title where it departs from the rule, and a number changes its
   meaning when a rule is added before it. A rule file cites another rule by
-  its title too. Before you change a title, search the rule files and the
-  instruction files of this repository for it, and change each citation in
-  the same commit. Otherwise a departure cites a rule that no file holds.
-  Keep a cited title on one line, because a search by lines finds no title
-  that breaks at a line end. Nobody can search the repositories of others,
-  so change a title only where it is false. `doc/stages.md` restates a rule
-  without its title where a step applies it, so search that document for the
-  words of a rule that you change. Two such places are the step `names` of
-  the stage `plan`, which gives the order of the three sources of the rule
-  "How a name is chosen" of `katai-standards/names.md`, and the step
-  `implement` of the stage `build`, which asks the owner about a fake as the
-  rule "A test uses the real files and services" of
+  its title too. Keep a cited title on one line, because a search by lines
+  finds no title that breaks at a line end. Alternatives and costs:
+  [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
+- Before you change a title, search the rule files and the instruction files
+  of this repository for it, and change each citation in the same commit.
+  Otherwise a departure cites a rule that no file holds. Nobody can search
+  the repositories of others, so change a title only where it is false.
+  Alternatives and costs:
+  [0034](../doc/adr/0034-the-standards-are-defaults-and-each-rule-has-a-title.md).
+- Before you change the words of a rule, search `doc/stages.md` for them.
+  That document restates a rule without its title where a step applies it,
+  and it otherwise says something else than the rule. Two such places are
+  the step `names` of the stage `plan`, which gives the order of the three
+  sources of the rule "How a name is chosen" of `katai-standards/names.md`,
+  and the step `implement` of the stage `build`, which asks the owner about
+  a fake as the rule "A test uses the real files and services" of
   `katai-standards/tests.md` does. The root `AGENTS.md` restates one rule
   without its title too, in its sentence on tests with real files. Read that
   sentence when you change the rule
