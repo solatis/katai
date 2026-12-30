@@ -55,9 +55,10 @@ title.
   is another input of the call that it makes, another result of that call,
   or a later state of the thing that it follows. Worth is asked first: a
   check that is not worth a test is dropped, and it is not moved into
-  another test. This rule comes before the next one: a check that an
-  existing test takes as a row or two stays a row, and no new test with
-  drawn inputs is written for it.
+  another test. This rule comes before the rule
+  "Inputs are drawn where they can be": a check that an existing test takes
+  as a row or two stays a row, and no new test with drawn inputs is written
+  for it.
 
   A test creates a record, reads it, deletes it and reads it again, and it
   checks each step. Four tests that each set up the same store and check one
@@ -97,11 +98,13 @@ title.
 - **A test knows its expected value by construction.** A test builds its
   input from a value that it holds, and compares what comes back with that
   value. It does not compute the expected value with a second copy of the
-  logic.
+  logic. A simpler model that a drawn test compares the code with is no such
+  copy, because it reaches the answer in another way.
 
   A test of a tax builds an order whose total it chose, and expects the
   amount that it wrote down. A test that computes the expected amount with
-  the same formula as the code breaks the rule.
+  the same formula as the code breaks the rule. A drawn test of an index
+  that compares each lookup with a search through every entry keeps it.
 
 - **A test checks what a caller relies on.** A test checks a result, a state
   or the kind of an error. It checks the wording of a message only where the
