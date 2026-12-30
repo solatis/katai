@@ -12,10 +12,10 @@ its documents live, that holds in place of the places named below.
 
 ## The place
 
-- **Knowledge stands once, close to what it concerns.** What a type or an
-  assertion can state is stated there, and so is what a test can state where
-  `tests.md` gives it a test. For the rest, go down this table and take the
-  first row that covers everything the knowledge is about.
+- **Knowledge stands once, close to what it concerns.** Where a type or an
+  assertion can state it, write it there. Where `tests.md` asks for a test of
+  it, write that test. For the rest, go down this table and take the first
+  row that covers everything the knowledge is about.
 
   | It is about                                              | It stands in                                                                         |
   | -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -34,8 +34,8 @@ its documents live, that holds in place of the places named below.
 
   How something was before gets no place, because git keeps the history. A
   plan, a review and a conversation get none either. `documents.md` names the
-  documents that keep history all the same. A reason or a rule that came up in a plan, a review
-  or a conversation does get its place.
+  documents that keep history all the same. A reason or a rule that came up in
+  a plan, a review or a conversation does get its place.
 
 - **A rule of the project stands in the lowest folder that covers it.** A
   rule about more than one file stands in the `README.md` of the lowest folder
@@ -100,8 +100,8 @@ its documents live, that holds in place of the places named below.
     it has an index of its own.
 
   The `README.md` beside it holds the rules, the reasons and the departures
-  that the code does not show. It exists only where there are any, and it
-  counts as an instruction file.
+  that the code does not show. It exists only where there are any. It counts
+  as an instruction file, so a departure that it states holds.
 
   An index is encouraged, also for a folder with a single file, where your
   change does one of these:
@@ -178,8 +178,9 @@ its documents live, that holds in place of the places named below.
   code that came in for a planned ticket is a comment, and `comments.md`
   allows it.
 
-- **No text speaks of the work with katai.** No text of the project names a
-  stage, a step or a command of katai as the way in which something came
-  about or has to be done. A reader of the project does not have to know
+- **No text speaks of the work with katai.** katai is the program whose stages
+  lead a session through its work. No text of the project names a stage, a
+  step or a command of katai as the way in which something came about or has
+  to be done. A reader of the project does not have to know
   katai. "Approved in the plan review" breaks the rule. The rule does not
   hold for `.katai/config.yaml`, which is katai's own file.

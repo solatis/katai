@@ -223,7 +223,8 @@ Write comments in three steps:
 - **A test tells its story at its lines.** Put a note where the test sets up,
   changes or checks a state and the line does not show what that state is
   for. Above the test stands what it checks and why, where its name does not
-  say it, and no numbered list. A check whose expected value is not obvious
+  say it. A test has no numbered list, because its story stands at the lines.
+  A check whose expected value is not obvious
   says why the value is right: "30, because the voucher takes 10 off before
   the tax is added."
 
