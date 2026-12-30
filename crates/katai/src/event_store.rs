@@ -266,9 +266,13 @@ pub fn start_event_store(
         })),
         panic_notices,
     });
-    // No caller holds the `Arc` yet, so the logs cannot be closed here, and
-    // the case of closed logs has nothing to do.
-    if let Some(l) = store.lock().as_mut() {
+    // The block gives the lock back before the event store is returned.
+    {
+        let mut locked = store.lock();
+        // No caller holds the `Arc` yet, so nothing has closed the logs.
+        let l = locked
+            .as_mut()
+            .expect("no caller closes the event store before its start returns");
         spawn_guarded(
             &mut l.tasks,
             &store.panic_notices,
