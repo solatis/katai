@@ -44,7 +44,9 @@ instructions stand.
   [0033](0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)
   holds which word wins and how a plan chooses its names.
 - **No test checks that a cited title exists.** Whoever changes a title
-  searches the instruction files for it.
+  searches the rule files and the instruction files for it. A citation keeps
+  its title on one line, because a search by lines finds no title that
+  breaks at a line end.
 
 ## Rejected alternatives
 
