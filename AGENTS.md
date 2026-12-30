@@ -146,7 +146,7 @@ that repository's instruction file.
   sees, what a session runs and receives, and what lies on disk.
 - Before you change a rule of the standards or an existing stage text, also
   only its words, read "Changing a rule" in `skills/README.md`. Otherwise one
-  remark becomes a rule, and the next remark reverses it. A new text is no
+  remark of the owner becomes a rule, and the next remark reverses it. A new text is no
   such change
   ([0038](doc/adr/0038-a-rule-of-katai-changes-on-two-cases-or-the-owners-request.md)).
 - No TypeScript anywhere in the repository. The pages' scripts, and the one
