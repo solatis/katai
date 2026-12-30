@@ -16,7 +16,8 @@ that takes up a lesson: "it's an ad-hoc session with custom prompting" (owner,
 
 Two sessions tried "Changing a rule" on 2026-12-30, each on a copy of the rule
 files from which the rules on the case were taken out. What passes was written
-down before the runs, and both passed:
+down before the runs. It is about whether the session followed the steps, and
+not about how good its new rule is. Both passed:
 
 - One got a single remark on a comment that repeats its line. It changed no
   rule, because one remark is one case and the owner had asked for no change.
@@ -39,8 +40,9 @@ down before the runs, and both passed:
   no such change. A false sentence is corrected at first sight, where the rule
   asks for the same afterwards. A rule that is only put in other words needs no
   two cases, and is replayed all the same.
-- **A rule that was clear and was not applied keeps its text.** The step or the
-  reader's question that should have applied it changes.
+- **A rule that was clear and was not applied keeps its text.** What
+  changes is the step that should have applied it, or the question that a step
+  gives to a reading subagent.
 - **A replay runs fresh readers or writers** on saved cases that the owner
   refused and accepted, once with the old text and once with the new one.
 - **Any session that the owner starts may take up a lesson**, in a stage of a
@@ -51,7 +53,8 @@ down before the runs, and both passed:
   2026-12-30). The root `AGENTS.md` sends a session there, because one that
   changes a stage text does not open the index of `skills/`.
 - **The rules of another project are not the subject.** The step `rule-change`
-  of the build changes those ([the stages document](../stages.md)).
+  of the build changes those ([the stages document](../stages.md)). In katai's
+  own repository, that step follows this record.
 
 ## Rejected alternatives
 
