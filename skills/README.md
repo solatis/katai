@@ -63,7 +63,8 @@ Go through these steps in order.
    - No rule covers the case, a rule is unclear, or a rule asks for the wrong
      thing. The next steps change that rule.
    - A clear rule was not applied. Its text stays, and the next steps change
-     the step or the reader's question that should have applied it.
+     the step that should have applied it, or the question that a step gives
+     to a reading subagent.
 3. **The opposite complaint.** Before you write a sentence, search for a
    remark that asks for the opposite, such as "this step should have asked me"
    where the cases say "do not ask me this". Use two or three wordings, and
@@ -80,7 +81,7 @@ Go through these steps in order.
    that you searched only the records.
 
 4. **The new sentence.** Show each sentence before and after, with its file.
-   Name a kind of thing and where it goes, and a number only with its reason.
+   Say which kind of thing goes where. Give a number only with its reason.
    Take out each sentence that the new one contradicts or makes needless, and
    change no other.
 5. **Its examples.** Write them as pairs, in both directions where the rule
@@ -88,8 +89,8 @@ Go through these steps in order.
    stage text follows `stages/test/README.md`. Use none of the cases as an
    example, because a session then applies the rule only to what looks like
    that case.
-6. **A replay.** Take saved cases that the owner refused and cases that the
-   owner accepted. Write down what passes before the first run. Give the
+6. **A replay.** Take saved cases, which are pieces from earlier reviews with
+   the owner's verdict, some refused and some accepted. Write down what passes before the first run. Give the
    cases to fresh readers or writers that do not know the verdicts, once with
    the old text and once with the new one. Where no saved case exists, say
    so.
