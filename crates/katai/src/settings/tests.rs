@@ -468,7 +468,7 @@ pub(crate) fn plain_settings_of(s: &OwnerSettings) -> PlainSettings {
             SubagentModel::Inherit => None,
             SubagentModel::Named(ModelName(name)) => Some(name.clone()),
         };
-        let words = (agent.as_str(), role.word());
+        let words = (agent.word(), role.word());
         (words, (model, m.effort.map(Effort::word)))
     });
     (
@@ -986,7 +986,7 @@ pub(crate) fn role_key_path(words: RoleWords, key: &str) -> String {
 fn agent_and_role(words: RoleWords) -> (CodingAgent, SubagentRole) {
     let (agent, role) = words;
     (
-        CodingAgent::from_name(agent).unwrap(),
+        CodingAgent::from_word(agent).unwrap(),
         SubagentRole::from_word(role).unwrap(),
     )
 }

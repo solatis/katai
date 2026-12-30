@@ -655,7 +655,7 @@ impl fmt::Display for SettingAssignmentError {
             ),
             Self::UnknownModelKey { name } => {
                 let section = join_key_path(&join_key_path(MODELS_SECTION, "<agent>"), "<role>");
-                let agents = CodingAgent::all().map(CodingAgent::as_str);
+                let agents = CodingAgent::words();
                 write!(
                     f,
                     "no model has the key `{}`. The keys of a model are `{}` and `{}`, with {} for the agent and {} for the role",
@@ -744,9 +744,9 @@ impl RoleModelProperty {
 fn find_role_of_key(path: &str) -> Option<((CodingAgent, SubagentRole), RoleModelProperty)> {
     // The two paths of every role are built and compared with the text, so that
     // only `role_section` and `join_key_path` know how a path is spelled.
-    CodingAgent::all()
-        .into_iter()
-        .flat_map(|coding_agent| {
+    CodingAgent::ALL
+        .iter()
+        .flat_map(|&coding_agent| {
             SubagentRole::ALL
                 .iter()
                 .map(move |&role| (coding_agent, role))

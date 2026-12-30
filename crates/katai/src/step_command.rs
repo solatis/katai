@@ -28,6 +28,7 @@ use crate::stage_calls::StepResponse;
 use crate::stage_registry::find_stage;
 use crate::stage_settings::{CI_PROVIDER, CI_SKILL, LayeredSettings};
 use crate::steps::format::WORK_UNIT_OPTION;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
@@ -223,8 +224,8 @@ pub fn run_step_command(
 
     // 1. check the call
     let caller = caller.ok_or_else(|| wrap_error_before_call(NoCallingSession))?;
-    let coding_agent = CodingAgent::from_name(&caller.name)
-        .expect("the name of a calling session comes from an adapter");
+    let coding_agent = CodingAgent::from_word(&caller.name)
+        .expect("the name of a calling session is the name of a coding agent");
     let stage = find_stage(&c.stage).map_err(wrap_error_before_call)?;
     let (answers, options) = extract_pull_request_answers(c.options.clone()).map_err(|e| {
         StepCommandError::InvalidPullRequestOption {

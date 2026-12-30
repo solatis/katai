@@ -132,7 +132,7 @@ pub struct RoleModel {
 /// Returns the path of the section that holds the roles of `coding_agent`, as
 /// `models.claude-code`.
 fn agent_section(coding_agent: CodingAgent) -> String {
-    join_key_path(MODELS_SECTION, coding_agent.as_str())
+    join_key_path(MODELS_SECTION, coding_agent.word())
 }
 
 /// Returns the path of the section of the role `role` of `coding_agent`, as
@@ -784,17 +784,17 @@ fn parse_role_models(
     root: &Mapping,
 ) -> Result<BTreeMap<(CodingAgent, SubagentRole), RoleModel>, ParseError> {
     let mut role_models = BTreeMap::new();
-    let agent_names = CodingAgent::all().map(CodingAgent::as_str);
+    let agent_names = CodingAgent::words();
     let Some(models) = parse_section(text, root, MODELS_SECTION, MODELS_SECTION, &agent_names)?
     else {
         return Ok(role_models);
     };
     let role_names = SubagentRole::words();
-    for coding_agent in CodingAgent::all() {
+    for &coding_agent in CodingAgent::ALL {
         let Some(roles) = parse_section(
             text,
             &models,
-            coding_agent.as_str(),
+            coding_agent.word(),
             &agent_section(coding_agent),
             &role_names,
         )?
@@ -1240,7 +1240,7 @@ pub(crate) fn apply_role_change(
 ) {
     let root = ensure_root_mapping(f, MODELS_SECTION);
     let models = ensure_section(&root, MODELS_SECTION);
-    let roles = ensure_section(&models, coding_agent.as_str());
+    let roles = ensure_section(&models, coding_agent.word());
     let keys = ensure_section(&roles, role.word());
     // Each key is set in place, so the comment beside it stays. An effort
     // that goes takes its line and the comment beside it along.

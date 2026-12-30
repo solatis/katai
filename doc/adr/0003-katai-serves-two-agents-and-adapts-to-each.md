@@ -29,12 +29,14 @@ corrected each within minutes. The owner picked "Verify by a run first"
 
 katai serves Claude Code and Codex (owner, 2026-12-08).
 
-The program has one adapter per agent. An adapter is the code that knows
-one agent: how a session of it is told apart, how a reply reaches it, what
-the installer writes for it, which capabilities a session of it has, and how
-a session of it waits for its subagents. The delivery of a reply and the
-installer are not built yet, so the adapters have no code for these two. The
-rest of the program asks an adapter and names no agent.
+An agent is a case of the enum `CodingAgent`. What the program knows of the
+agents stands in the methods of `crates/katai/src/adapter.rs`, and each
+method has an arm per agent. The arms of one agent are its adapter, the code
+that knows that agent: how a session of it is told apart, how a reply reaches
+it, what the installer writes for it, which capabilities a session of it has,
+and how a session of it waits for its subagents. The delivery of a reply and
+the installer are not built yet, so no method answers these two. The rest of
+the program asks these methods and names no agent outside that file.
 
 A capability is a thing that a session can do and that a step may use. A
 step's base text says what every session can follow. A template for a
@@ -259,12 +261,19 @@ the state first, and never only into the handover.
 - A text that says "wait with your tool for that" and names no tool. Rejected
   by the owner, who asked to name `wait_agent` (owner, 2026-12-29): the session
   would have to find the tool.
+- A trait with an implementation per agent, each in a file of its own, and a
+  list of the implementations. Rejected by the owner (owner, 2026-12-30). The
+  agents are a closed set, which an enum states. With the trait, an agent was
+  a name in a text, and the program found its implementation again by a search
+  for that name. The enum gives up that the code of one agent stands in one
+  file.
 - Trusting a reading of an agent's source. Rejected by the owner after it
   misled twice.
 
 ## Consequences
 
-- A third agent needs an adapter, and no stage text changes for it.
+- A third agent needs a third case of `CodingAgent` and its arm in each
+  method, and no stage text changes for it.
 - The table of capabilities is a part of the program that changes when an
   agent gains a capability, such as a handover in Codex. Codex's app server
   can start and revert a conversation from outside. Whether that replaces

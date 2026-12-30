@@ -9,8 +9,9 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fmt;
 
-use crate::adapter::{ADAPTERS, Adapter};
+use crate::adapter::CodingAgent;
 use crate::event::AgentSession;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
@@ -38,14 +39,14 @@ impl fmt::Display for SessionError {
 
 impl Error for SessionError {}
 
-/// Decides which session calls a command from `variables`, each adapter with
+/// Decides which session calls a command from `variables`, each agent with
 /// the raw value of its variable. A value that is empty or not UTF-8 counts
 /// as not set. Returns no session where none is set and the session of the
 /// one that is set. Fails with `AmbiguousSession` where more than one is set.
 fn calling_session(
-    variables: Vec<(&'static dyn Adapter, Option<OsString>)>,
+    variables: Vec<(CodingAgent, Option<OsString>)>,
 ) -> Result<Option<AgentSession>, SessionError> {
-    let mut set: Vec<(&dyn Adapter, String)> = variables
+    let mut set: Vec<(CodingAgent, String)> = variables
         .into_iter()
         .filter_map(|(a, v)| {
             // Only a variable set by hand holds a value that is not UTF-8,
@@ -60,13 +61,13 @@ fn calling_session(
         .collect();
     if set.len() > 1 {
         return Err(SessionError::AmbiguousSession {
-            agents: set.iter().map(|(a, _)| a.name()).collect(),
+            agents: set.iter().map(|(a, _)| a.word()).collect(),
         });
     }
     // The guard above leaves at most one entry, which `pop` takes.
     Ok(set
         .pop()
-        .map(|(a, id)| AgentSession::new(a.name().to_owned(), id)))
+        .map(|(a, id)| AgentSession::new(a.word().to_owned(), id)))
 }
 
 /// Reads which session calls this command from the environment: the agent
@@ -74,9 +75,9 @@ fn calling_session(
 /// variables of more than one agent are set.
 pub fn read_calling_session() -> Result<Option<AgentSession>, SessionError> {
     calling_session(
-        ADAPTERS
-            .into_iter()
-            .map(|a| (a, env::var_os(a.session_variable())))
+        CodingAgent::ALL
+            .iter()
+            .map(|&a| (a, env::var_os(a.session_variable())))
             .collect(),
     )
 }

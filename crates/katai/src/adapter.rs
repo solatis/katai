@@ -1,15 +1,14 @@
-//! The adapters, one per coding agent that katai serves. An adapter knows
-//! what differs for its agent, and the rest of the program asks an adapter
-//! and names no agent (ADR-3). This module also names the capabilities that
-//! a session may have and the ways in which it may wait for its subagents,
-//! because both differ per agent.
-
-mod claude_code;
-mod codex;
+//! The coding agents that katai serves. `CodingAgent` has a case per agent,
+//! and its methods hold what differs for each agent. The rest of the program
+//! asks them and names no agent (ADR-3). This module also names the
+//! capabilities that a session may have and the ways in which it may wait for
+//! its subagents, because both differ per agent.
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+
+use crate::word_enum::WordEnum;
 
 /// What a coding-agent session can do beyond running a command. katai
 /// prints a stage's step as a text made of templates. A template may ask for
@@ -40,18 +39,44 @@ pub enum SubagentWaitMethod {
     Tool(String),
 }
 
-/// What katai knows of one coding agent.
-pub trait Adapter {
+/// A coding agent that katai serves. The cases stand in the order of their
+/// names, so a map with an agent in its key lists the agents by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CodingAgent {
+    ClaudeCode,
+    Codex,
+}
+
+impl WordEnum for CodingAgent {
+    /// Every agent. A command that finds the variables of several agents
+    /// names them in this order.
+    const ALL: &'static [Self] = &[Self::ClaudeCode, Self::Codex];
+
     /// Returns the agent's name in an event, as `claude-code`. It is also the
     /// agent's key below `models` in the owner's settings file, so another
     /// name would make a file that has the key fail to read.
-    fn name(&self) -> &'static str;
+    fn word(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude-code",
+            Self::Codex => "codex",
+        }
+    }
+}
 
+impl CodingAgent {
     /// Returns the variable that holds the session's id in each shell
     /// command of the agent. In a subagent's command it holds the id of the
     /// main session, the one that the owner started and that started the
     /// subagent.
-    fn session_variable(&self) -> &'static str;
+    pub fn session_variable(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "CLAUDE_CODE_SESSION_ID",
+            // A subagent of Codex has a thread of its own in `CODEX_THREAD_ID`.
+            // This variable keeps the main session's id, and katai sends the
+            // owner's replies to the main session.
+            Self::Codex => "CODEX_SESSION_ID",
+        }
+    }
 
     /// Returns what each session of the agent can do with katai as it is
     /// installed now. A capability that rests on a plugin, such as the one that
@@ -60,55 +85,26 @@ pub trait Adapter {
     /// of the agent, as `SubagentModelOverride` does in Codex, is listed where
     /// the setting is on by default. The owner may have turned it off, so a text
     /// for such a capability says what the session does without it.
-    fn capabilities(&self) -> &'static [Capability];
+    pub fn capabilities(self) -> BTreeSet<Capability> {
+        match self {
+            Self::ClaudeCode => BTreeSet::from([
+                Capability::BackgroundCommand,
+                Capability::SubagentModelOverride,
+            ]),
+            // The end of a background command does not wake a session of Codex, which
+            // reads the running command again until it ends (ADR-3).
+            Self::Codex => BTreeSet::from([Capability::SubagentModelOverride]),
+        }
+    }
 
     /// Returns how a session of the agent waits for its subagents, with the
     /// agent's default settings.
-    fn subagent_wait_method(&self) -> SubagentWaitMethod;
-}
-
-/// Every adapter. A command that finds the variables of several agents
-/// names them in this order.
-pub const ADAPTERS: [&dyn Adapter; 2] = [&claude_code::ClaudeCode, &codex::Codex];
-
-/// A coding agent that has an adapter, by its name, as `claude-code`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct CodingAgent(&'static str);
-
-impl CodingAgent {
-    /// Returns every agent that has an adapter, in the order of `ADAPTERS`.
-    pub fn all() -> [CodingAgent; ADAPTERS.len()] {
-        ADAPTERS.map(|a| Self(a.name()))
-    }
-
-    /// Returns the agent named `name`, or `None` where no adapter has the name.
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::all().into_iter().find(|a| a.0 == name)
-    }
-
-    pub fn as_str(self) -> &'static str {
-        self.0
-    }
-
-    /// Returns the adapter of this agent.
-    fn adapter(self) -> &'static dyn Adapter {
-        ADAPTERS
-            .into_iter()
-            .find(|a| a.name() == self.0)
-            // Only `all` makes a `CodingAgent`, and it takes each name from an
-            // adapter.
-            .expect("a `CodingAgent` has the name of an adapter")
-    }
-
-    /// Returns what a session of this agent can do, as `Adapter::capabilities`
-    /// says.
-    pub fn capabilities(self) -> BTreeSet<Capability> {
-        self.adapter().capabilities().iter().copied().collect()
-    }
-
-    /// Returns how a session of this agent waits for its subagents, as
-    /// `Adapter::subagent_wait_method` says.
     pub fn subagent_wait_method(self) -> SubagentWaitMethod {
-        self.adapter().subagent_wait_method()
+        match self {
+            Self::ClaudeCode => SubagentWaitMethod::WakeOnEnd,
+            // The feature `wake_on_agent_messages` of Codex would wake the session at
+            // the end of a subagent. It is off by default (ADR-3).
+            Self::Codex => SubagentWaitMethod::Tool("wait_agent".to_owned()),
+        }
     }
 }

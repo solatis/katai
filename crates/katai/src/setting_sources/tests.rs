@@ -537,7 +537,7 @@ impl Scratch {
     /// value at the scope of the work unit and no plan.
     fn sources(&self) -> SettingSources<'_> {
         SettingSources {
-            coding_agent: CodingAgent::from_name("claude-code").unwrap(),
+            coding_agent: CodingAgent::ClaudeCode,
             owner_settings_file: &self.owner_file,
             main_checkout: &self.main_checkout,
             work_unit_settings: LayeredSettings::default(),
@@ -664,7 +664,7 @@ models:
     let models = [Some("a"), Some("b low"), Some("c"), Some("d")];
     assert_found(with_unit_and_plan(), Some("next"), style, models);
     let of_codex = SettingSources {
-        coding_agent: CodingAgent::from_name("codex").unwrap(),
+        coding_agent: CodingAgent::Codex,
         ..with_unit_and_plan()
     };
     assert_found(of_codex, Some("next"), style, [None, None, Some("e"), None]);
@@ -694,7 +694,7 @@ models:
     fs::remove_file(&scratch.repository_file).unwrap();
     assert_found(scratch.sources(), None, None, models);
     let of_codex = SettingSources {
-        coding_agent: CodingAgent::from_name("codex").unwrap(),
+        coding_agent: CodingAgent::Codex,
         ..scratch.sources()
     };
     assert_found(of_codex, None, None, [None, None, Some("e"), None]);

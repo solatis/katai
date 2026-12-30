@@ -6,7 +6,7 @@ use super::*;
 use proptest::prelude::*;
 
 /// Each agent's session variable and its name in an event, written out
-/// here, so that a test fails where an adapter returns another value.
+/// here, so that a test fails where `CodingAgent` returns another value.
 const AGENTS: [(&str, &str); 2] = [
     ("CLAUDE_CODE_SESSION_ID", "claude-code"),
     ("CODEX_SESSION_ID", "codex"),
@@ -39,19 +39,17 @@ fn env_value_of(d: &DrawnValue) -> Option<OsString> {
     }
 }
 
-/// Pairs each adapter with the value in `values` whose variable name equals
-/// the adapter's session variable. Panics where no name in `values` equals
-/// it, so an adapter that returns another variable fails the test.
-fn adapters_with_values(
-    values: &[(&str, Option<OsString>)],
-) -> Vec<(&'static dyn Adapter, Option<OsString>)> {
-    ADAPTERS
-        .into_iter()
-        .map(|a| {
+/// Pairs each agent with the value in `values` whose variable name equals
+/// the agent's session variable. Panics where no name in `values` equals
+/// it, so an agent that returns another variable fails the test.
+fn agents_with_values(values: &[(&str, Option<OsString>)]) -> Vec<(CodingAgent, Option<OsString>)> {
+    CodingAgent::ALL
+        .iter()
+        .map(|&a| {
             let (_, v) = values
                 .iter()
                 .find(|(variable, _)| *variable == a.session_variable())
-                .expect("each adapter's variable has a value");
+                .expect("each agent's variable has a value");
             (a, v.clone())
         })
         .collect()
@@ -95,11 +93,11 @@ proptest! {
             .collect();
         // The number of ids decides the result: none gives no session, one
         // gives its session, and two are refused.
-        match (ids.as_slice(), calling_session(adapters_with_values(&values))) {
+        match (ids.as_slice(), calling_session(agents_with_values(&values))) {
             ([], Ok(None)) => {}
             ([(name, id)], Ok(Some(got))) => prop_assert_eq!(got, expected_session(name, id)),
             // Both rows hold an id, and the refusal names the agents in the
-            // order of `ADAPTERS`.
+            // order of `CodingAgent::ALL`.
             ([_, _], Err(SessionError::AmbiguousSession { agents })) => {
                 prop_assert_eq!(agents, vec!["claude-code", "codex"]);
             }
@@ -124,12 +122,12 @@ fn not_utf8() -> OsString {
 
 #[test]
 fn a_value_that_is_not_utf8_names_no_session() {
-    let alone = calling_session(adapters_with_values(&[
+    let alone = calling_session(agents_with_values(&[
         ("CLAUDE_CODE_SESSION_ID", Some(not_utf8())),
         ("CODEX_SESSION_ID", None),
     ]));
     assert!(matches!(alone, Ok(None)), "{alone:?}");
-    let beside = calling_session(adapters_with_values(&[
+    let beside = calling_session(agents_with_values(&[
         ("CLAUDE_CODE_SESSION_ID", Some(not_utf8())),
         ("CODEX_SESSION_ID", Some(OsString::from("01a278fa"))),
     ]));
