@@ -1127,13 +1127,11 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
         // A list in block style holds one name per line, as an owner writes
         // it.
         server.set(key, Sequence::new_pending_block());
-        server.get_sequence(key)
+        server
+            .get_sequence(key)
+            .expect("the key `hosts` holds the list that was set on it")
     };
-    // The key always holds a list here, because `made` set one where the file
-    // had none, so the edits are never dropped.
-    let Some(list) = existing.or_else(made) else {
-        return;
-    };
+    let list = existing.unwrap_or_else(made);
     // The list of the file is edited and never replaced, because a new list
     // would lose the comments inside the old one.
     for e in edits {
@@ -1159,16 +1157,17 @@ fn root_mapping(f: &YamlFile) -> Option<Mapping> {
 /// Returns the mapping at the top of the file's tree. Makes it where the file
 /// holds none, with the empty section `first`, which is the one that the
 /// caller changes next.
-fn ensure_root_mapping(f: &YamlFile, first: &str) -> Option<Mapping> {
+fn ensure_root_mapping(f: &YamlFile, first: &str) -> Mapping {
     let d = f.ensure_document();
     // A file that is only `---` has a document with no mapping in it, and
     // setting a key on the document makes the mapping.
     if d.as_mapping().is_none() {
         d.set(first, Mapping::new());
     }
-    // The document holds a mapping here, because the read of the file
-    // refused every other content, so no caller gets `None`.
+    // The read of the file refused every content that is no mapping, and a
+    // document without content got its mapping above.
     d.as_mapping()
+        .expect("the document of a settings file holds a mapping once a key is set on it")
 }
 
 /// Returns the section `name` of `parent`, and makes it where the key is
@@ -1211,7 +1210,8 @@ fn apply_new_value<T: PartialEq>(
 fn apply_server_change(f: &YamlFile, p: &OwnerSettingsPatch, in_file: &OwnerSettings) {
     // A change that sets nothing adds no empty `server` to the file.
     let server = if sets_a_server_key(p) {
-        ensure_root_mapping(f, SERVER_SECTION).map(|root| ensure_section(&root, SERVER_SECTION))
+        let root = ensure_root_mapping(f, SERVER_SECTION);
+        Some(ensure_section(&root, SERVER_SECTION))
     } else {
         root_mapping(f).and_then(|root| root.get_mapping(SERVER_SECTION))
     };
@@ -1250,10 +1250,7 @@ pub(crate) fn apply_role_change(
     new: &RoleModel,
     in_file: Option<&RoleModel>,
 ) {
-    // The root is always there, as `ensure_root_mapping` says.
-    let Some(root) = ensure_root_mapping(f, MODELS_SECTION) else {
-        return;
-    };
+    let root = ensure_root_mapping(f, MODELS_SECTION);
     let models = ensure_section(&root, MODELS_SECTION);
     let roles = ensure_section(&models, coding_agent.as_str());
     let keys = ensure_section(&roles, role.word());
