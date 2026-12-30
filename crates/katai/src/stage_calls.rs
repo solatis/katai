@@ -32,7 +32,7 @@ use crate::event::{
 };
 use crate::event_store::EventStore;
 use crate::event_store::messages::{
-    AppendError, FindWorkUnitError, Stopped, await_task, run_blocking,
+    AppendError, FindWorkUnitError, Stopped, TurnError, await_task, run_blocking,
 };
 use crate::files::{
     MainCheckoutPath, ResolvedPath, WorkUnitKey, artifacts_folder, local_note_path,
@@ -104,8 +104,8 @@ pub struct StageCall {
 }
 
 /// Why a call of a stage got no step. The text of `Refused` and `UnreadableRun`
-/// is finished and may have several lines. That of `Stopped` is one line, and that
-/// of each other case is the message of the error in it.
+/// is finished and may have several lines. That of each other case is the message
+/// of the error in it.
 #[derive(Debug)]
 pub enum StageCallError {
     /// The call is wrong, or the stage or the unit refuses it. `text` is what
@@ -123,21 +123,25 @@ pub enum StageCallError {
     },
     /// An artifact of the unit cannot be read or named. Nothing was written.
     Artifact(ArtifactError),
-    /// A write failed, or the server stopped before a write was done. Events
-    /// of the call may then be in the logs. The same call goes on from them
-    /// where it names its unit, and makes another unit where it names none.
-    /// Where the last event reached the disk and the read after it failed, the
-    /// same call writes that event again.
-    Append(AppendError),
-    /// A unit could not be read. An unknown or a damaged unit is the one that
-    /// the call names, which is read before the first write, so nothing was
-    /// written. Where the server stopped, events of the call may be in the
-    /// logs, as with `Append`.
-    FindWorkUnit(FindWorkUnitError),
-    /// The server stopped before the call got its turn, or before an answer on
-    /// the units that the session holds. The last such answer comes after the
-    /// writes, so events of the call may be in the logs, as with `Append`.
-    Stopped,
+    /// The event store refused a write or a read of a unit, or the server
+    /// stopped.
+    ///
+    /// With `Append`, a write failed, or the server stopped before a write was
+    /// done. Events of the call may then be in the logs. The same call goes on
+    /// from them where it names its unit, and makes another unit where it names
+    /// none. Where the last event reached the disk and the read after it failed,
+    /// the same call writes that event again.
+    ///
+    /// With `FindWorkUnit`, a unit could not be read. An unknown or a damaged
+    /// unit is the one that the call names, which is read before the first
+    /// write, so nothing was written. Where the server stopped, events of the
+    /// call may be in the logs, as with `Append`.
+    ///
+    /// With `Stopped`, the server stopped before the call got its turn, or
+    /// before an answer on the units that the session holds. The last such
+    /// answer comes after the writes, so events of the call may be in the logs,
+    /// as with `Append`.
+    Turn(TurnError),
 }
 
 impl fmt::Display for StageCallError {
@@ -154,9 +158,7 @@ impl fmt::Display for StageCallError {
                 format_unreadable_run(stage, *work_unit_number, source)
             ),
             Self::Artifact(e) => write!(f, "{e}"),
-            Self::Append(e) => write!(f, "{e}"),
-            Self::FindWorkUnit(e) => write!(f, "{e}"),
-            Self::Stopped => write!(f, "{Stopped}"),
+            Self::Turn(e) => write!(f, "{e}"),
         }
     }
 }
@@ -239,8 +241,8 @@ pub(crate) async fn end_unfinished_runs(
 
 /// Releases the unit `u` from the session `session`, which holds it. Where
 /// `is_archived_when_left` holds for the unit, its unfinished runs end and it
-/// is archived first (ADR-26). `o` describes each event. Fails with
-/// `FindWorkUnit` as `find_work_unit` does, and with `Append` as
+/// is archived first (ADR-26). `o` describes each event. Fails with `Turn`:
+/// with `FindWorkUnit` as `find_work_unit` does, and with `Append` as
 /// `append_to_work_unit_log` does.
 async fn release_work_unit(
     store: &EventStore,
@@ -251,15 +253,15 @@ async fn release_work_unit(
     let unit = store
         .find_work_unit(u)
         .await
-        .map_err(StageCallError::FindWorkUnit)?;
+        .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))?;
     if is_archived_when_left(&unit) {
         end_unfinished_runs(store, u, &unit, o)
             .await
-            .map_err(StageCallError::Append)?;
+            .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
         store
             .append_to_work_unit_log(u, WorkUnitArchived {}, o.clone(), Vec::new())
             .await
-            .map_err(StageCallError::Append)?;
+            .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     }
     // The release comes last. Until then the session holds the unit, so a start
     // that is run again after a crash finds the unit and writes the rest.
@@ -269,7 +271,7 @@ async fn release_work_unit(
     store
         .append_to_work_unit_log(u, released, o.clone(), Vec::new())
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     Ok(())
 }
 
@@ -328,8 +330,8 @@ async fn finish_work_unit(
 
 /// Finishes the unit `u` after a call that prints `content`, where that step has
 /// no command and the work of the unit is done. `o` describes each event. Fails
-/// with `FindWorkUnit` as `find_work_unit` does, and with `Append` as
-/// `append_to_work_unit_log` does.
+/// with `Turn`: with `FindWorkUnit` as `find_work_unit` does, and with `Append`
+/// as `append_to_work_unit_log` does.
 async fn finish_work_unit_if_work_done<S: StageDefinition>(
     store: &EventStore,
     u: &WorkUnitKey,
@@ -344,11 +346,11 @@ async fn finish_work_unit_if_work_done<S: StageDefinition>(
     let unit = store
         .find_work_unit(u)
         .await
-        .map_err(StageCallError::FindWorkUnit)?;
+        .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))?;
     if is_work_done(&unit) {
         finish_work_unit(store, u, &unit, o)
             .await
-            .map_err(StageCallError::Append)?;
+            .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     }
     Ok(())
 }
@@ -489,8 +491,8 @@ pub(crate) fn check_work_item_exists(
 }
 
 /// Finds the unit that the call `c` names, and returns its key and its read
-/// model, or `None` where the call names none. Fails with `FindWorkUnit` as
-/// `find_work_unit_by_number` does.
+/// model, or `None` where the call names none. Fails with the `FindWorkUnit` of
+/// `Turn` as `find_work_unit_by_number` does.
 async fn find_work_unit_of_call(
     store: &EventStore,
     c: &StageCall,
@@ -501,13 +503,14 @@ async fn find_work_unit_of_call(
     find_work_unit_by_number(store, &c.main_checkout, number)
         .await
         .map(Some)
-        .map_err(StageCallError::FindWorkUnit)
+        .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))
 }
 
 /// Starts a unit in the repository whose main checkout is `c`, which it records
 /// where katai has not seen it, and returns the unit's key and its read model.
-/// `o` describes each event. Fails with `Append` as `find_or_record_repository`
-/// and `start_work_unit` do, and with `FindWorkUnit` as `find_work_unit` does.
+/// `o` describes each event. Fails with `Turn`: with `Append` as
+/// `find_or_record_repository` and `start_work_unit` do, and with `FindWorkUnit`
+/// as `find_work_unit` does.
 pub(crate) async fn start_work_unit_in_repository(
     store: &EventStore,
     c: &MainCheckoutPath,
@@ -516,15 +519,15 @@ pub(crate) async fn start_work_unit_in_repository(
     let repository = store
         .find_or_record_repository(c, o.clone())
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     let (u, _first_event) = store
         .start_work_unit(&repository.folder_name, o.clone())
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     let unit = store
         .find_work_unit(&u)
         .await
-        .map_err(StageCallError::FindWorkUnit)?;
+        .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))?;
     Ok((u, unit))
 }
 
@@ -705,7 +708,7 @@ fn first_step_content<T: StageDefinition>(
 
 /// Begins a run of the stage named `stage` in the unit `u`, for the start `c`,
 /// and returns its id. `deferred_start` goes into the event. `o` describes the
-/// event. Fails with `Append`.
+/// event. Fails with the `Append` of `Turn`.
 async fn begin_run(
     store: &EventStore,
     c: &StageCall,
@@ -722,7 +725,7 @@ async fn begin_run(
     let recorded = store
         .append_to_work_unit_log(u, started, o.clone(), Vec::new())
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     Ok(RunId::started_by(&recorded).expect("the event starts a run"))
 }
 
@@ -772,7 +775,8 @@ fn find_earlier_holder<'a>(
 /// the unit where the first step is also the last one and the work is done.
 /// `unit` is the unit as it was before the start took it, from which the text
 /// names the session that held it. `files` are the versions of the artifacts.
-/// Fails with `Append`, and with `FindWorkUnit` as `find_work_unit` does.
+/// Fails with `Turn`: with `Append`, and with `FindWorkUnit` as `find_work_unit`
+/// does.
 async fn record_first_step<T: StageDefinition>(
     store: &EventStore,
     c: &StageCall,
@@ -786,7 +790,7 @@ async fn record_first_step<T: StageDefinition>(
     store
         .append_to_work_unit_log(u, step, o.clone(), files)
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     finish_work_unit_if_work_done(store, u, content, &o).await?;
     let preamble = StepPreamble {
         frame: frame_values(store.data_folder(), c, u),
@@ -913,7 +917,7 @@ async fn serve_stage_start<S: StageDefinition>(
     };
     prepare_work_unit::<S>(store, &u, &unit, &session, &o)
         .await
-        .map_err(StageCallError::Append)?;
+        .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
 
     // 7. take or begin the stage's run
     let own_run = match unit.unfinished_run(S::NAME) {
@@ -1140,7 +1144,7 @@ async fn serve_step_call<S: StageDefinition>(
             store
                 .append_to_work_unit_log(&u, event, origin_of(&c), files)
                 .await
-                .map_err(StageCallError::Append)?;
+                .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
             (content, false)
         }
         CallKind::Start | CallKind::WithoutRun => {
@@ -1171,7 +1175,7 @@ pub struct StepResponse {
 }
 
 /// Returns each unit that the session `s` holds, with its read model. Fails with
-/// `Stopped`, and with `FindWorkUnit` as `find_work_unit` does.
+/// `Turn`: with `Stopped`, and with `FindWorkUnit` as `find_work_unit` does.
 async fn read_held_work_units(
     store: &EventStore,
     s: &AgentSessionKey,
@@ -1179,12 +1183,12 @@ async fn read_held_work_units(
     let held = store
         .find_held_work_units(s)
         .await
-        .map_err(|Stopped| StageCallError::Stopped)?;
+        .map_err(|Stopped| StageCallError::Turn(TurnError::Stopped))?;
     read_work_units(store, held).await
 }
 
-/// Returns the read model of each unit of `keys`. Fails with `FindWorkUnit` as
-/// `find_work_unit` does.
+/// Returns the read model of each unit of `keys`. Fails with the `FindWorkUnit`
+/// of `Turn` as `find_work_unit` does.
 async fn read_work_units(
     store: &EventStore,
     keys: impl IntoIterator<Item = WorkUnitKey>,
@@ -1194,7 +1198,7 @@ async fn read_work_units(
         let unit = store
             .find_work_unit(&u)
             .await
-            .map_err(StageCallError::FindWorkUnit)?;
+            .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))?;
         units.insert(u, unit);
     }
     Ok(units)
@@ -1290,11 +1294,11 @@ pub async fn call_stage<S: StageDefinition>(
                 work_unit_changes: collect_work_unit_changes(&before, &after),
             })
         })
-        .map_err(|Stopped| StageCallError::Stopped)?;
+        .map_err(|Stopped| StageCallError::Turn(TurnError::Stopped))?;
     // The error above says that the server took no call any more. This one says that
     // it stopped before the turn of the call came. A stop during the call is an
     // error in the result that the task returns.
     await_task(served)
         .await
-        .map_err(|Stopped| StageCallError::Stopped)?
+        .map_err(|Stopped| StageCallError::Turn(TurnError::Stopped))?
 }

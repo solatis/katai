@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crate::event::{AgentSessionKey, WorkItemActivityRecorded};
 use crate::event_store::EventStore;
-use crate::event_store::messages::{AppendError, FindWorkUnitError, Stopped, await_task};
+use crate::event_store::messages::{Stopped, TurnError, await_task};
 use crate::files::MainCheckoutPath;
 use crate::log::EventOrigin;
 use crate::read_model::WorkUnit;
@@ -17,7 +17,7 @@ use crate::stage_calls::{UnknownWorkItem, check_work_item_exists, find_work_unit
 
 /// Why a report on a work item was not recorded, or why the question whether a
 /// session holds a unit got no yes. The text of each case is one line. Nothing
-/// was written, except where `Append` says otherwise.
+/// was written, except where the `Append` of `Turn` says otherwise.
 #[derive(Debug)]
 pub enum WorkItemActivityError {
     /// `session` does not hold the unit. `holder` is the session that does, or
@@ -28,13 +28,12 @@ pub enum WorkItemActivityError {
         holder: Option<AgentSessionKey>,
     },
     UnknownWorkItem(UnknownWorkItem),
-    FindWorkUnit(FindWorkUnitError),
-    /// The append of the event failed. The event may be in the log all the same,
-    /// as where the server could not read the log after the write.
-    Append(AppendError),
-    /// The server stopped before the report got its turn, the time in which no
-    /// other call checks and writes.
-    Stopped,
+    /// The event store refused the read of the unit or the write, or the server
+    /// stopped. After `Append`, the append of the event failed. The event may be
+    /// in the log all the same, as where the server could not read the log after
+    /// the write. With `Stopped`, the server stopped before the report got its
+    /// turn, the time in which no other call checks and writes.
+    Turn(TurnError),
 }
 
 impl fmt::Display for WorkItemActivityError {
@@ -56,9 +55,7 @@ impl fmt::Display for WorkItemActivityError {
                 )
             }
             Self::UnknownWorkItem(e) => write!(f, "{e}"),
-            Self::FindWorkUnit(e) => write!(f, "{e}"),
-            Self::Append(e) => write!(f, "{e}"),
-            Self::Stopped => write!(f, "{Stopped}"),
+            Self::Turn(e) => write!(f, "{e}"),
         }
     }
 }
@@ -82,9 +79,9 @@ fn check_holder(
 }
 
 /// Checks that `session` holds the unit `number` of the repository whose main
-/// checkout is `c`. Fails with `NotTheHolder` where it does not, and with
-/// `FindWorkUnit` where the unit is unknown or damaged or the server stopped. The
-/// answer can be old as soon as it is there, because another
+/// checkout is `c`. Fails with `NotTheHolder` where it does not, and with the
+/// `FindWorkUnit` of `Turn` where the unit is unknown or damaged or the server
+/// stopped. The answer can be old as soon as it is there, because another
 /// session can take the unit at any moment.
 pub async fn check_session_holds_work_unit(
     store: &EventStore,
@@ -94,7 +91,7 @@ pub async fn check_session_holds_work_unit(
 ) -> Result<(), WorkItemActivityError> {
     let (_, unit) = find_work_unit_by_number(store, c, number)
         .await
-        .map_err(WorkItemActivityError::FindWorkUnit)?;
+        .map_err(|e| WorkItemActivityError::Turn(TurnError::FindWorkUnit(e)))?;
     check_holder(&unit, number, session)
 }
 
@@ -104,8 +101,8 @@ pub async fn check_session_holds_work_unit(
 /// moves no holder, no run and no status. It runs to its end also where this
 /// caller leaves, unless the server stops.
 ///
-/// Fails with each case of `WorkItemActivityError`. After `Append` the event may be
-/// in the log all the same. After each other case it is not.
+/// Fails with each case of `WorkItemActivityError`. After the `Append` of `Turn`
+/// the event may be in the log all the same. After each other case it is not.
 pub async fn record_work_item_activity(
     store: &Arc<EventStore>,
     c: MainCheckoutPath,
@@ -120,7 +117,7 @@ pub async fn record_work_item_activity(
         .spawn_in_turn(move |store| async move {
             let (u, unit) = find_work_unit_by_number(&store, &c, number)
                 .await
-                .map_err(WorkItemActivityError::FindWorkUnit)?;
+                .map_err(|e| WorkItemActivityError::Turn(TurnError::FindWorkUnit(e)))?;
             check_holder(&unit, number, &session)?;
             check_work_item_exists(&unit, number, &e.work_item)
                 .map_err(WorkItemActivityError::UnknownWorkItem)?;
@@ -129,13 +126,13 @@ pub async fn record_work_item_activity(
             store
                 .append_to_work_unit_log(&u, e, o, Vec::new())
                 .await
-                .map_err(WorkItemActivityError::Append)?;
+                .map_err(|e| WorkItemActivityError::Turn(TurnError::Append(e)))?;
             Ok(())
         })
-        .map_err(|Stopped| WorkItemActivityError::Stopped)?;
+        .map_err(|Stopped| WorkItemActivityError::Turn(TurnError::Stopped))?;
     // The first `Stopped` says that the server had closed before the turn was
     // asked for. This one says that it stopped while the report waited.
     await_task(recorded)
         .await
-        .map_err(|Stopped| WorkItemActivityError::Stopped)?
+        .map_err(|Stopped| WorkItemActivityError::Turn(TurnError::Stopped))?
 }

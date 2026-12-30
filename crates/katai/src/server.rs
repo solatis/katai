@@ -32,8 +32,8 @@ use url::{Host, Url};
 use crate::adapter::{Capability, SubagentWaitMethod};
 use crate::event::{AgentSession, StatusCorrection, WorkItemActivityRecorded};
 use crate::event_store::messages::{
-    AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, catch_task_panic,
-    join_all_tasks, run_blocking,
+    AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, TurnError,
+    catch_task_panic, join_all_tasks, run_blocking,
 };
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
@@ -282,6 +282,15 @@ fn map_append_error(e: &AppendError) -> StatusCode {
     }
 }
 
+/// Returns the status code of the answer to a request that failed with `e`.
+fn map_turn_error(e: &TurnError) -> StatusCode {
+    match e {
+        TurnError::FindWorkUnit(e) => map_find_work_unit_error(e),
+        TurnError::Append(e) => map_append_error(e),
+        TurnError::Stopped => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match &self {
@@ -306,12 +315,7 @@ impl IntoResponse for ApiError {
             ) => StatusCode::CONFLICT,
             // Nothing is wrong with the request. The server is stopping and serves
             // no request any more.
-            Self::Stopped
-            | Self::StageCall(StageCallError::Stopped)
-            | Self::WorkItemActivity(WorkItemActivityError::Stopped)
-            | Self::StatusCorrection(StatusCorrectionError::Stopped) => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::Stopped => StatusCode::SERVICE_UNAVAILABLE,
             // Nothing is wrong with the request. A file on the disk has a mistake,
             // cannot be read or written, or is the settings file of the owner and
             // of the repository at once. No call that names settings of both can
@@ -323,15 +327,10 @@ impl IntoResponse for ApiError {
             | Self::StageCall(StageCallError::UnreadableRun { .. } | StageCallError::Artifact(_)) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
-            Self::WorkUnit(e)
-            | Self::StageCall(StageCallError::FindWorkUnit(e))
-            | Self::WorkItemActivity(WorkItemActivityError::FindWorkUnit(e))
-            | Self::StatusCorrection(StatusCorrectionError::FindWorkUnit(e)) => {
-                map_find_work_unit_error(e)
-            }
-            Self::StageCall(StageCallError::Append(e))
-            | Self::WorkItemActivity(WorkItemActivityError::Append(e))
-            | Self::StatusCorrection(StatusCorrectionError::Append(e)) => map_append_error(e),
+            Self::WorkUnit(e) => map_find_work_unit_error(e),
+            Self::StageCall(StageCallError::Turn(e))
+            | Self::WorkItemActivity(WorkItemActivityError::Turn(e))
+            | Self::StatusCorrection(StatusCorrectionError::Turn(e)) => map_turn_error(e),
         };
         let text = self.to_string();
         let body = match self {

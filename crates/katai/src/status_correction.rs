@@ -9,7 +9,7 @@ use jiff::Timestamp;
 
 use crate::event::{LifecycleChange, StatusCorrected, StatusCorrection};
 use crate::event_store::EventStore;
-use crate::event_store::messages::{AppendError, FindWorkUnitError, Stopped, await_task};
+use crate::event_store::messages::{Stopped, TurnError, await_task};
 use crate::files::{MainCheckoutPath, WorkUnitKey};
 use crate::log::EventOrigin;
 use crate::read_model::{WorkUnit, WorkUnitLifecycleState, apply_correction};
@@ -23,7 +23,8 @@ use crate::workflow::is_work_done;
 mod tests;
 
 /// Why a status was not corrected. The text of each case is one line. Nothing
-/// was written, except where `Append` or `FindWorkUnit` came after a write.
+/// was written, except where the `Append` or the `FindWorkUnit` of `Turn` came
+/// after a write.
 #[derive(Debug)]
 pub enum StatusCorrectionError {
     UnknownWorkItem(UnknownWorkItem),
@@ -37,12 +38,11 @@ pub enum StatusCorrectionError {
     WorkUnitFinished {
         work_unit: WorkUnitKey,
     },
-    FindWorkUnit(FindWorkUnitError),
-    /// A write failed. An event of the correction may be in the log, and the same
-    /// command goes on from there.
-    Append(AppendError),
-    /// The server stopped before the correction began.
-    Stopped,
+    /// The event store refused a read of the unit or a write, or the server
+    /// stopped. After `Append`, a write failed. An event of the correction may be
+    /// in the log, and the same command goes on from there. With `Stopped`, the
+    /// server stopped before the correction began.
+    Turn(TurnError),
 }
 
 impl fmt::Display for StatusCorrectionError {
@@ -57,9 +57,7 @@ impl fmt::Display for StatusCorrectionError {
                 f,
                 "{work_unit} is finished, so its statuses stay as they are; the same command with --reopen reopens the unit and corrects the status"
             ),
-            Self::FindWorkUnit(e) => write!(f, "{e}"),
-            Self::Append(e) => write!(f, "{e}"),
-            Self::Stopped => write!(f, "{Stopped}"),
+            Self::Turn(e) => write!(f, "{e}"),
         }
     }
 }
@@ -161,14 +159,14 @@ pub async fn correct_status(
             // 1. Find the unit and work out the event.
             let (u, before) = find_work_unit_by_number(&store, &c, number)
                 .await
-                .map_err(StatusCorrectionError::FindWorkUnit)?;
+                .map_err(|e| StatusCorrectionError::Turn(TurnError::FindWorkUnit(e)))?;
             let event = derive_status_corrected(&before, &u, s, reopens, o.at)?;
 
             // 2. End what a crash left.
             if before.lifecycle_state == WorkUnitLifecycleState::Finished {
                 end_unfinished_runs(&store, &u, &before, &o)
                     .await
-                    .map_err(StatusCorrectionError::Append)?;
+                    .map_err(|e| StatusCorrectionError::Turn(TurnError::Append(e)))?;
             }
 
             if let Some(e) = event {
@@ -177,13 +175,13 @@ pub async fn correct_status(
                 store
                     .append_to_work_unit_log(&u, e, o.clone(), Vec::new())
                     .await
-                    .map_err(StatusCorrectionError::Append)?;
+                    .map_err(|e| StatusCorrectionError::Turn(TurnError::Append(e)))?;
 
                 // 4. End the runs of the unit that is now finished.
                 if is_finishing {
                     end_unfinished_runs(&store, &u, &before, &o)
                         .await
-                        .map_err(StatusCorrectionError::Append)?;
+                        .map_err(|e| StatusCorrectionError::Turn(TurnError::Append(e)))?;
                 }
             }
 
@@ -191,16 +189,16 @@ pub async fn correct_status(
             let after = store
                 .find_work_unit(&u)
                 .await
-                .map_err(StatusCorrectionError::FindWorkUnit)?;
+                .map_err(|e| StatusCorrectionError::Turn(TurnError::FindWorkUnit(e)))?;
             Ok(WorkUnitChanges {
                 changes: find_work_unit_changes(Some(&before), &after),
                 work_unit: u,
             })
         })
-        .map_err(|Stopped| StatusCorrectionError::Stopped)?;
+        .map_err(|Stopped| StatusCorrectionError::Turn(TurnError::Stopped))?;
     // The first `Stopped` says that the server had closed before the turn was
     // asked for. This one says that it stopped while the correction waited.
     await_task(corrected)
         .await
-        .map_err(|Stopped| StatusCorrectionError::Stopped)?
+        .map_err(|Stopped| StatusCorrectionError::Turn(TurnError::Stopped))?
 }

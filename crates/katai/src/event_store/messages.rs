@@ -129,6 +129,28 @@ impl fmt::Display for FindWorkUnitError {
 
 impl Error for FindWorkUnitError {}
 
+/// What the event store refuses a command that checks and writes in a turn: a
+/// read of a unit, a write, or the turn itself. The error of each such command
+/// has one case that holds it, and says there what was written by then.
+#[derive(Debug)]
+pub enum TurnError {
+    FindWorkUnit(FindWorkUnitError),
+    Append(AppendError),
+    /// The server stopped before the command got its turn, or before an answer
+    /// that is neither the read of a unit nor a write.
+    Stopped,
+}
+
+impl fmt::Display for TurnError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FindWorkUnit(e) => write!(f, "{e}"),
+            Self::Append(e) => write!(f, "{e}"),
+            Self::Stopped => fmt::Display::fmt(&Stopped, f),
+        }
+    }
+}
+
 /// What a projection publishes after each read: the offset that it folded
 /// the log to, and the error of its last read, where it failed. It holds no
 /// part of the log's read model. Each publish replaces the one before, so a

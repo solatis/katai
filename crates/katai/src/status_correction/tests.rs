@@ -9,7 +9,7 @@ use crate::event::{
     BriefStatus, LessonsStatus, RunEnded, StepInvoked, WorkItem, WorkItemStatus, WorkItems,
     WorkUnitArchived, WorkUnitFinished,
 };
-use crate::event_store::messages::join_all_tasks;
+use crate::event_store::messages::{FindWorkUnitError, join_all_tasks};
 use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
 use crate::log::tests::origin_at_a_fixed_time;
@@ -372,9 +372,9 @@ proptest! {
                 _ if c.is_elsewhere => {
                     let is_unknown = matches!(
                         answer,
-                        Err(StatusCorrectionError::FindWorkUnit(
+                        Err(StatusCorrectionError::Turn(TurnError::FindWorkUnit(
                             FindWorkUnitError::UnknownWorkUnit { .. }
-                        ))
+                        )))
                     );
                     prop_assert!(is_unknown, "{:?}", answer);
                     prop_assert!(writes_nothing);
