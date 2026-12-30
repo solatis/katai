@@ -56,7 +56,7 @@ the facts that a reader needs.
 - **A document reads as if it had always been so.** When what a text
   describes changes, rewrite each passage that the change touches from the
   new state. Search your text for "previously", "no longer", "used to", "now"
-  and "was changed to": each of them often marks a passage that tells the
+  and "was changed to". Each of them often marks a passage that tells the
   history.
 
   Two kinds of document keep history. A decision record says in its context

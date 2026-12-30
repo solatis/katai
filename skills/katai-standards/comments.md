@@ -72,7 +72,7 @@ Write comments in three steps:
 
 - **A comment describes the code as it is.** Where your change makes a
   comment false, write that comment anew from the new code. Leave out an
-  earlier version, a plan, a review, a conversation, and who decided
+  earlier version, a plan, a ticket, a review, a conversation, and who decided
   something or when. There are two exceptions, and `code.md` asks
   for both. One is the note that names the ticket for which code came in, by
   the rule "Code that nothing reaches is deleted". The other is the note
@@ -212,8 +212,8 @@ Write comments in three steps:
   A standard algorithm is named with its variant and with what always holds
   in it, as "binary search for the first match: every row before `low` is too
   old". In a chain of cases, such as the branches of a match, each case whose
-  place matters has a note that says why. Only steps carry numbers, so a list in any other
-  comment has dashes.
+  place matters has a note that says why. Only steps carry numbers, so a list
+  in any other comment has dashes.
 
 - **A line that looks wrong says why it is right.** Name the alternative that
   was dropped, where a reader of that line would propose it: "Compares the
