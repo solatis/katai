@@ -22,10 +22,12 @@ that reads and changes no file of the repository:
 A pass over a plan is one run of the attack and the audits on it, and a
 plan gets a further pass where its design changes. The initial readers of
 a work item, or of a pass over a plan, are the readers of the checks that
-are due once: the attack, the audits and the cold reads. For a change, the
-follow-up read reads the commits made after the earliest commit that an
-initial reader of the work item read. For a plan, it reads the lines that
-changed since the earliest text that an initial reader of the pass read.
+are due once: the attack, the audits and the cold reads per part of a
+change. A cold read of a message, such as that of the explanation, is not
+among them. For a change, the follow-up read reads the commits made after
+the earliest commit that an initial reader of the work item read. For a
+plan, it reads the lines that changed since the earliest text that an
+initial reader of the pass read.
 
 A reader answers with rows, one per finding. It submits its own answer, by
 a command that its task names, which writes the answer into the unit's
@@ -141,11 +143,11 @@ leaves out the findings on a name and on the form of a plan.
   given 29 findings of substance. Early audits gave 17 of these, early
   audits with the follow-up read gave 23, and a second run of the late
   audits gave 20. So early audits with the follow-up read miss 6 of the 29,
-  and a second run of the same late audits misses 9. Of the 11 findings on
-  what the closing of
-  the attack brought in, the early audits gave none, the follow-up read 6
-  and a late audit 8. This was measured on plans only, and not yet on a
-  change.
+  and a second run of the same late audits misses 9. The late audits and
+  their second run together gave 11 findings on what the closing of the
+  attack brought in, and each of the two runs gave 8 of them. The follow-up
+  read gave 6 of the 11, and the early audits gave none. This was measured
+  on plans only, and not yet on a change.
 - **A check is due as this table says.** The program reports what is due as
   a fact, and the session may ask for any other check by name.
 
