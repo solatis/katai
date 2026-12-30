@@ -1,6 +1,7 @@
 # skills/
 
-What `katai install` writes into a coding agent, one folder per skill.
+What `katai install`, which is planned, writes into a coding agent, one
+folder per skill.
 
 | File                       | What                                                                                             | When to open                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -10,5 +11,5 @@ What `katai install` writes into a coding agent, one folder per skill.
 | `katai-standards/code.md`  | The rules on code                                                                                | Changing a rule on code, or the title of one                             |
 | `katai-standards/tests.md` | The rules on tests                                                                               | Changing a rule on tests, or the title of one                            |
 
-The other folders that the layout of the root `AGENTS.md` names come with
-their work items.
+The folders of the other things that the layout of the root `AGENTS.md`
+lists for `skills/` come with their work items.
