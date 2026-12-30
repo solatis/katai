@@ -24,7 +24,7 @@ instructions stand.
   rule file per subject beside it. `SKILL.md` says which file to open before
   which work, and names only the files that exist.
 - **A rule file is a default.** `SKILL.md` says to a session what record
-  [0019](0019-a-setting-has-a-scope.md) decides: the repository's rule
+  [0019](0019-a-setting-has-a-scope.md) decides. The repository's rule
   holds, also where it does not mention the default, and the session does
   not ask.
 - **Each rule has a short title and no number.** A sentence of a repository
@@ -36,15 +36,15 @@ instructions stand.
   ([0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md)).
 - **The examples of a rule file come from a general domain**, such as orders
   or invoices, and name nothing of katai. Most are a pair below the rule:
-  one situation that keeps the rule and one that breaks it. A rule whose
-  sentences already name such situations has no pair below it.
+  one situation that keeps the rule and one that breaks it. Where a pair
+  takes too much room, a sentence of the rule sketches the situations.
 - **The standards are a skill that a model may load by itself**, because a
   session outside the stages has no step that names the rule files.
 - **The rule file on names holds for every name, also a local one** (owner,
-  2026-12-30). A name says what the places that use it do not already say,
-  and where a name seems to need one more word, its thing stands in the
-  wrong place or does two jobs, so the thing is moved or split before it
-  gets a longer name (owner, 2026-12-30). Record
+  2026-12-30). A name says what the places that use it do not already say.
+  Where a name seems to need one more word, its thing stands in the wrong
+  place or does two jobs. The thing is then moved or split before it gets a
+  longer name. Both rules are the owner's (owner, 2026-12-30). Record
   [0033](0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)
   holds which word wins and how a plan chooses its names.
 - **No test checks that a cited title exists.** Whoever changes a title
