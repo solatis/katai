@@ -25,11 +25,12 @@ title.
   as less also where the code that uses it is as long as the code with the
   new one would be, or has more parts, and where what exists has to get a
   case or a field more before it serves. So a ground holds only where
-  nothing that exists keeps what the ground names. A
-  limit, such as a timeout on a wait, needs one of the four grounds too, and
-  a tool that has limits of its own is trusted with them. What the
-  requirement excludes is not built, also not in a smaller form. A new
-  function needs no ground of its own.
+  nothing that exists already does what the ground names: prevents the
+  failure, makes the mistake impossible, gives the owner what they asked
+  for, or serves the ticket. A limit, such as a timeout on a wait, needs one
+  of the four grounds too, and a tool that has limits of its own is trusted
+  with them. What the requirement excludes is not built, also not in a
+  smaller form. A new function needs no ground of its own.
 
   An importer of bank statements keeps the rule where it adds `Iban`, a type
   that holds only a checked account number, because a text would let an
@@ -380,15 +381,16 @@ title.
   service and the store each test the text for an `@`.
 
 - **A closed set is one type.** A set of cases that code branches on is a
-  type with a case for each, in the form that the language has for it. The
-  set does not get smaller as a text or a flag that code compares, or as
-  several flags that can also hold a combination that no state has: each is
-  the same set without its type. Implementations that only the tree adds,
-  that hold no data and that differ only in the values that their functions
-  return are such a set, and what differs between them is a function that
-  branches on the case. One sign of a closed set behind an interface is code
-  that stores which implementation it has as a name or a number, looks that
-  up in a list of the implementations, and asserts that it is there.
+  type with a case for each, in the form that the language has for it. A
+  text or a flag that code compares holds the same set of cases, and so do
+  several flags, which can also hold a combination that no state has. Each
+  is the set without its type, and it becomes that type. Implementations
+  that only the tree adds, that hold no data and that differ only in the
+  values that their functions return are such a set, and what differs
+  between them is a function that branches on the case. One sign of a closed
+  set behind an interface is code that stores which implementation it has as
+  a name or a number, looks that up in a list of the implementations, and
+  asserts that it is there.
 
   The state of an order keeps the rule as one type with the cases open, paid
   and shipped. It breaks the rule as two flags `paid` and `shipped`, or as
@@ -399,8 +401,9 @@ title.
 - **An interface is for implementations that exist.** An interface or a
   generic parameter exists for implementations that the tree has, or that a
   published contract invites from outside it. The implementations of an
-  interface that stays hold data, or they bring types of their own, and
-  those that do neither are a closed set, as the rule
+  interface that stays hold data, or they differ in the types that their
+  functions take or return, and those that do neither are a closed set, as
+  the rule
   "A closed set is one type" says. An interface that only a test implements
   is a fake.
 
