@@ -49,28 +49,28 @@ title.
 - **A case that the requirement does not name gets what its harm asks for.**
   A case that a user meets in an everyday action, such as a typing mistake,
   counts as named, unless another part already answers it in words that the
-  user can act on. For any other case, the first of these three answers that
-  fits decides. Where both the second and the third fit, the third decides:
-  - The case gets no code where the system, a library or another part of
-    the program already answers it. It gets none where only odd use reaches
-    it, it loses or damages no data and no security rests on it. Two calls
-    at once are no odd use. It gets none where the work can still be done
-    and no harm follows. A harm is lost data, a wrong result that passes for
-    a right one, a reach into what is not one's own, or something that waits
-    or grows without end. A clumsy message is no such harm, and neither is
-    the bare statement that the case can happen.
-  - The case gets one error that refuses it, or one warning where the rest
-    of the work can go on, where such a harm would follow or the work cannot
-    be done in that case.
-  - The case gets code that handles it where the requirement cannot be met
-    while the case is refused, or where handling the case takes little more
-    code than refusing it.
+  user can act on. For any other case, the first of the three answers below
+  that fits decides. They turn on the harm that would follow. A harm is lost
+  data, a wrong result that passes for a right one, a reach into what is not
+  one's own, or something that waits or grows without end. A clumsy message
+  is no harm, and neither is the bare statement that the case can happen.
+  1. The case gets no code where the system, a library or another part of
+     the program already answers it. It gets none where only odd use reaches
+     it, it loses or damages no data and no security rests on it. Two calls
+     at once are no odd use. It gets none where the work can still be done
+     and no harm follows.
+  2. The case gets code that handles it where the requirement cannot be met
+     while the case is refused, or where handling the case takes little more
+     code than refusing it.
+  3. The case gets one error that refuses it, or one warning where the rest
+     of the work can go on, where a harm would follow or the work cannot be
+     done in that case.
 
   A command that prints a report gets no code for a user who passes the same
-  option twice, because the last value wins and nothing is lost. An export
-  refuses with one error where its target file exists, because it would
-  overwrite the user's data. An upload of large files resumes after a broken
-  connection, because the requirement is that such files arrive.
+  option twice, because the last value wins and nothing is lost. An upload of
+  large files resumes after a broken connection, because the requirement is
+  that such files arrive. An export refuses with one error where its target
+  file exists, because it would overwrite the user's data.
 
 - **A new type, stored value or setting has its smallest form.** It is
   visible only to the code that needs it, and it carries nothing that its
@@ -96,16 +96,18 @@ title.
 - **What a change replaces ends.** A piece that a change replaces ends in
   that change, or in a work item stacked on it. A piece also ends where the
   new code would repeat it, by holding the same steps, the same rule or the
-  same list of cases a second time. Its callers move
-  to what replaces it, and no alias, wrapper or forwarder stays. Pieces that
-  differ only in a value become one piece that takes the value.
+  same list of cases a second time. Its callers move to what replaces it,
+  and no alias, wrapper or forwarder stays. Pieces that differ only in a
+  value become one piece that takes the value.
 
-  A piece stays beside the new code on three grounds only. A consumer
-  outside the repository uses it, and the piece then keeps only the surface
-  that the consumer reaches, built on the new code. Or the owner says that
-  it stays. Or a written rule of the repository requires it. A piece that
-  stays for a time has a note at it that opens with "Temporary:" and names
-  what ends the wait.
+  A piece stays beside the new code on three grounds only:
+  - A consumer outside the repository uses it. The piece then keeps only the
+    surface that the consumer reaches, built on the new code.
+  - The owner says that it stays.
+  - A written rule of the repository requires it.
+
+  A piece that stays for a time has a note at it that opens with
+  "Temporary:" and names what ends the wait.
 
   A caller inside the repository, a test, a caller that does not exist yet,
   a public name that was never released, the size of the change and the
@@ -387,13 +389,14 @@ title.
   type with a case for each, in the form that the language has for it. A
   text or a flag that code compares holds the same set of cases, and so do
   several flags, which can also hold a combination that no state has. Each
-  is the set without its type, and it becomes that type. Implementations
-  that only the tree adds, that hold no data and that differ only in the
-  values that their functions return are such a set, and what differs
-  between them is a function that branches on the case. One sign of a closed
-  set behind an interface is code that stores which implementation it has as
-  a name or a number, looks that up in a list of the implementations, and
-  asserts that it is there.
+  is the set without its type, and it becomes that type.
+
+  Implementations that only the tree adds, that hold no data and that differ
+  only in the values that their functions return are such a set, and what
+  differs between them is a function that branches on the case. One sign of
+  a closed set behind an interface is code that stores which implementation
+  it has as a name or a number, looks that up in a list of the
+  implementations, and asserts that it is there.
 
   The state of an order keeps the rule as one type with the cases open, paid
   and shipped. It breaks the rule as two flags `paid` and `shipped`, or as
