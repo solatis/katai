@@ -354,7 +354,7 @@ something has the rules for writing, and any other step has none.
 | `rules`   | Reads the rule files of the standards and the repository's own rules, and notes where two rules of the repository disagree.                                                                                                                                                                             | the rule files, the instruction files of the repository and of the owner, the local note                               | run state: the conflicts                                                                                                                                                             | nothing                                                                                         | `read -> clarify`                                                                                                                                                          |
 | `clarify` | Settles what the planner is unsure of, and asks the owner what it is not confident of. It is reached before the plans are written, and again after each pass of the checks.                                                                                                                             | `brief.md`; the plans; `checks/`; the code; tickets and pull requests, which the agent reads; run state: the conflicts | the answers in `brief.md` or in a plan, each with who gave it; the list of defects in `brief.md`                                                                                     | open questions of the brief, rules of the repository that disagree, choices that differ in cost | `a work item was added -> tickets`; `a work item has no plan -> draft`; `the shape changes -> draft`; `a plan is not checked -> verify`; `every plan is checked -> review` |
 | `draft`   | Writes one plan per work item, with each of its cleanups as a commit of its own. Where the brief asks for a change to the repository's own documents, such as the orientation in its root instruction file, the first plan carries it as a commit of its own.                                           | `brief.md`; the code; the rule files; tickets and pull requests, which the agent reads                                 | `<work-item>-plan.md`, status `draft`; the list of defects in `brief.md`; a setting of the work item in the plan's header                                                            | nothing                                                                                         | `written -> verify`                                                                                                                                                        |
-| `verify`  | Runs the checks of a plan and closes their rows ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).                                                                                                                                                                                | the plans, the list of defects in `brief.md`                                                                           | `checks/`; the plans; the list of defects in `brief.md`                                                                                                                              | nothing here: what a check leaves open goes to `clarify`                                        | `rows closed -> clarify`                                                                                                                                                   |
+| `verify`  | Runs the checks of a plan, among them the follow-up read of what their repairs changed, and closes their rows ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).                                                                                                                  | the plans, the list of defects in `brief.md`                                                                           | `checks/`; the plans; the list of defects in `brief.md`                                                                                                                              | nothing here: what a check leaves open goes to `clarify`                                        | `rows closed -> clarify`                                                                                                                                                   |
 | `review`  | Shows all plans of the unit in one message, after one cold read of that message. When the owner has replied, it takes the reply.                                                                                                                                                                        | the plans, the list of defects in `brief.md`, `checks/`, the owner's reply                                             | the review message; `checks/plan-review-read.md`; status `approved` for each plan, on an approval with no remark or where the owner left the review out                              | the plan review                                                                                 | `approved -> report`; `approved with remarks -> revise`; `changes requested -> revise`; `a question is open -> clarify`                                                    |
 | `revise`  | Applies the owner's remarks to the plans, and marks each defect that the owner took out of the list.                                                                                                                                                                                                    | the reply; the plans; `brief.md`; the code; tickets and pull requests, which the agent reads                           | the plans; the list of defects with its marks and the work items in `brief.md`; a setting, where a remark corrects one; status `approved`, where the owner had approved with remarks | nothing                                                                                         | `applied, the owner had approved -> report`; `a work item was added -> tickets`; `the design changed -> verify`; `no design change -> review`                              |
 | `report`  | Tells the owner what was approved. It first creates each ticket of the approved list that has no number yet, and corrects each ticket and milestone that the list names as no longer true. It leaves out what the owner took out. Where no ticket can be created, its message names the defect instead. | the plans, the list of defects in `brief.md`, the settings                                                             | tickets, with the number of each new one in `brief.md`; a message; the brief becomes `planned`                                                                                       | nothing                                                                                         | `reported -> next stage`                                                                                                                                                   |
@@ -377,6 +377,13 @@ something has the rules for writing, and any other step has none.
   owner settled, then what the plan proposes with its tradeoff, then the
   cleanups and the tickets for larger defects. It carries no open question:
   `clarify` asks those first.
+- A plan is checked when no check of it is due, none still runs, and each
+  row is closed, a `question` row with its second closing line. The
+  follow-up read of a plan may still run while the session is at `clarify`.
+  Until it has answered and its rows are closed, `clarify` offers
+  `a plan is not checked -> verify` and not
+  `every plan is checked -> review`
+  ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 - The session picks the transition of `review` from what the reply says.
   An approval whose remark reopens the design is `changes requested`. So
   `approved with remarks` never changes the design, and needs no second
@@ -425,8 +432,11 @@ request, in the same order.
 - After `revise`, `ci` leads back to `review` where the owner asked for
   changes. Where they had approved with remarks it leads on: to the next
   review, or to `report`. After a review only the linter runs again, and no
-  check of `verify` does. A repair is the exception, because it is new code
-  that no review has seen.
+  check of `verify` does. Two cases are the exception. A repair is new code
+  that no review has seen. A work item that was rebased onto a changed one
+  gets the follow-up read, which the session asks for by name where the
+  work item stands
+  ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 - A reviewer is asked only after the owner's approval, so that nobody reads
   code that a remark of the owner still changes (owner, 2026-12-27). Where the
   owner left the review out, the reviewer is asked at the same step. `report`
@@ -459,9 +469,11 @@ request, in the same order.
   `report` gives it the status `reviewed`, because the unit would else wait
   for the build without end.
 - A restack gives each work item above a new head and takes no approval
-  back: a `reviewed` work item stays `reviewed`, and only its CI runs
-  again. Whether a new head needs a new review is a rule of the host of
-  the pull requests, and katai checks none a second time
+  back: a `reviewed` work item stays `reviewed`. Its CI runs again, and the
+  follow-up read reads its commits, also those that only got a new hash
+  ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
+  Whether a new head needs a new review is a rule of the host of the pull
+  requests, and katai asks for no review a second time
   ([0020](adr/0020-a-pull-request-gets-one-review.md)).
 - A reply that asks for a rule change leads to `rule-change` once. Back at
   `review`, the program no longer offers that transition for the same
@@ -547,7 +559,9 @@ that is ready.
   request again, so `complete` never writes `merged` for a pull request
   that is still open.
 - The merge asks no question about a row of a check. Those are settled in
-  the build
+  the build. A row of the follow-up read after a rebase in the merge is the
+  exception. The merge rebases where a repair puts the branches above it
+  back on top
   ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 
 ### The handover
