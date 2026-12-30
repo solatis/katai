@@ -20,8 +20,8 @@ use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
     EFFORT_KEY, MODEL_KEY, OwnerSettings, ParseError, PreparedSettingsChange, RoleModel,
     SettingsFileError, SubagentRole, apply_role_change, canonicalize_existing_prefix,
-    format_name_list, join_key_path, parse_key, parse_owner_settings, parse_owner_settings_yaml,
-    parse_root_mapping, parse_strict_yaml, prepare_settings_change, read_settings_file,
+    format_name_list, join_key_path, parse_owner_settings, parse_owner_settings_yaml,
+    parse_root_section, parse_strict_yaml, prepare_settings_change, read_settings_file,
     role_section,
 };
 use crate::stage_settings::{
@@ -50,15 +50,14 @@ fn parse_repository_settings_yaml(text: &str, f: &YamlFile) -> Result<LayeredSet
         .map(|s| s.name)
         .collect();
     let mut settings = LayeredSettings::default();
-    let Some(root) = parse_root_mapping(text, f, &known_keys)? else {
+    let Some(root) = parse_root_section(text, f, &known_keys)? else {
         return Ok(settings);
     };
 
     // 2. parse each value
     for s in allowed_setting_keys(SettingScope::Repository) {
         let expected = describe_expected_value(s);
-        // The key stands in no section, so its path is its name.
-        parse_key(text, &root, s.name, s.name, &expected, |value| {
+        root.parse_key(s.name, &expected, |value| {
             // The error is dropped here, because `parse_key` makes a
             // `ParseError::InvalidValue` with the line in its place.
             settings

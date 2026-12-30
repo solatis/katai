@@ -544,41 +544,131 @@ fn key_paths_in(section: Option<&str>, names: &[&str]) -> Vec<String> {
     names.iter().map(|n| key_path_in(section, n)).collect()
 }
 
-/// Fails with `UnknownKey` for the first key of `m` that is not in
-/// `known_keys`. `section` is the path of `m` where `m` is a section.
-fn refuse_unknown_keys(
-    text: &str,
-    m: &Mapping,
-    section: Option<&str>,
-    known_keys: &[&str],
-) -> Result<(), ParseError> {
-    for k in m.keys() {
-        // A key that is no scalar, such as a list, is named by its text.
-        let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
-        if !known_keys.contains(&name.as_str()) {
-            return Err(ParseError::UnknownKey {
-                key: key_path_in(section, &name),
-                line: line_number_of(text, k.byte_range()),
-                known_keys: key_paths_in(section, known_keys),
-            });
-        }
-    }
-    Ok(())
+/// Returns the value of the key `name` of `m`, or `None` where the key is
+/// absent or has no value, as `bind:` with nothing after it.
+fn value_of(m: &Mapping, name: &str) -> Option<YamlNode> {
+    m.get(name)
+        .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
 }
 
-/// Returns the keys at the top of the file, or `None` for a file that holds
-/// none. Fails with `ExpectedMapping`, or with `UnknownKey` for a key that is
+/// The keys at the top of a settings file, or those of one of its sections,
+/// with what an error needs to name one of them.
+pub(crate) struct Section<'a> {
+    /// The text of the whole file, in which an error counts its line.
+    text: &'a str,
+    /// The section's name with the sections above it, as `models.claude-code`,
+    /// or `None` for the top of the file.
+    path: Option<String>,
+    keys: Mapping,
+}
+
+impl<'a> Section<'a> {
+    /// Spells the key `name` of the section for an error, as `key_path_in`
+    /// does.
+    fn key_path(&self, name: &str) -> String {
+        key_path_in(self.path.as_deref(), name)
+    }
+
+    /// Fails with `UnknownKey` for the first key of the section that is not in
+    /// `known_keys`.
+    fn refuse_unknown_keys(&self, known_keys: &[&str]) -> Result<(), ParseError> {
+        for k in self.keys.keys() {
+            // A key that is no scalar, such as a list, is named by its text.
+            let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
+            if !known_keys.contains(&name.as_str()) {
+                return Err(ParseError::UnknownKey {
+                    key: self.key_path(&name),
+                    line: line_number_of(self.text, k.byte_range()),
+                    known_keys: key_paths_in(self.path.as_deref(), known_keys),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns the section `name` of this one, or `None` where it is absent or
+    /// has no value. Fails with `ExpectedMapping`, or with `UnknownKey` for a
+    /// key that is not in `known_keys`.
+    fn parse_section(
+        &self,
+        name: &str,
+        known_keys: &[&str],
+    ) -> Result<Option<Section<'a>>, ParseError> {
+        // A section with every line under it commented out has no value, which
+        // is how an owner's template starts.
+        let Some(n) = value_of(&self.keys, name) else {
+            return Ok(None);
+        };
+        let path = self.key_path(name);
+        let Some(keys) = n.as_mapping() else {
+            return Err(ParseError::ExpectedMapping {
+                line: line_number_of(self.text, n.byte_range()),
+                known_keys: key_paths_in(Some(&path), known_keys),
+                section: Some(path),
+            });
+        };
+        let section = Section {
+            text: self.text,
+            path: Some(path),
+            keys: keys.clone(),
+        };
+        section.refuse_unknown_keys(known_keys)?;
+        Ok(Some(section))
+    }
+
+    /// Builds the parse error of value `n` of the key `name`. `expected` says
+    /// what the key takes.
+    fn invalid_value(&self, name: &str, n: &YamlNode, expected: &str) -> ParseError {
+        ParseError::InvalidValue {
+            key: self.key_path(name),
+            line: line_number_of(self.text, n.byte_range()),
+            found: n.to_string().trim().to_owned(),
+            expected: expected.to_owned(),
+        }
+    }
+
+    /// Parses value `n` of the key `name` with `parse`. Fails with
+    /// `InvalidValue`, which says `expected`, where `n` is no scalar or `parse`
+    /// refuses its text.
+    fn parse_scalar<T>(
+        &self,
+        name: &str,
+        n: &YamlNode,
+        expected: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<T, ParseError> {
+        scalar_text(n)
+            .and_then(|t| parse(&t))
+            .ok_or_else(|| self.invalid_value(name, n, expected))
+    }
+
+    /// Parses the value of the key `name` as `parse_scalar` does. Returns
+    /// `None` where the key is absent or has no value.
+    pub(crate) fn parse_key<T>(
+        &self,
+        name: &str,
+        expected: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, ParseError> {
+        value_of(&self.keys, name)
+            .map(|n| self.parse_scalar(name, &n, expected, parse))
+            .transpose()
+    }
+}
+
+/// Returns the top of the file as a section, or `None` for a file that holds
+/// no key. Fails with `ExpectedMapping`, or with `UnknownKey` for a key that is
 /// not in `known_keys`.
-pub(crate) fn parse_root_mapping(
-    text: &str,
+pub(crate) fn parse_root_section<'a>(
+    text: &'a str,
     f: &YamlFile,
     known_keys: &[&str],
-) -> Result<Option<Mapping>, ParseError> {
+) -> Result<Option<Section<'a>>, ParseError> {
     // A file that is empty or holds only comments has no document.
     let Some(d) = f.document() else {
         return Ok(None);
     };
-    let Some(root) = d.as_mapping() else {
+    let Some(keys) = d.as_mapping() else {
         // The library gives a value with a tag, such as `!!str katai`, as
         // the list or the scalar inside it.
         let content = d
@@ -596,93 +686,18 @@ pub(crate) fn parse_root_mapping(
             })
         });
     };
-    refuse_unknown_keys(text, &root, None, known_keys)?;
+    let root = Section {
+        text,
+        path: None,
+        keys,
+    };
+    root.refuse_unknown_keys(known_keys)?;
     Ok(Some(root))
 }
 
-/// Returns the value of the key `name` of `m`, or `None` where the key is
-/// absent or has no value, as `bind:` with nothing after it.
-fn value_of(m: &Mapping, name: &str) -> Option<YamlNode> {
-    m.get(name)
-        .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
-}
-
-/// Returns the section `name` of `parent`, or `None` where it is absent or
-/// has no value. An error names the section by `path`, which is its name with
-/// the sections above it. Fails with `ExpectedMapping`, or with `UnknownKey`
-/// for a key that is not in `known_keys`.
-fn parse_section(
-    text: &str,
-    parent: &Mapping,
-    name: &str,
-    path: &str,
-    known_keys: &[&str],
-) -> Result<Option<Mapping>, ParseError> {
-    // A section with every line under it commented out has no value, which
-    // is how an owner's template starts.
-    let Some(n) = value_of(parent, name) else {
-        return Ok(None);
-    };
-    let Some(section) = n.as_mapping() else {
-        return Err(ParseError::ExpectedMapping {
-            section: Some(path.to_owned()),
-            line: line_number_of(text, n.byte_range()),
-            known_keys: key_paths_in(Some(path), known_keys),
-        });
-    };
-    refuse_unknown_keys(text, section, Some(path), known_keys)?;
-    Ok(Some(section.clone()))
-}
-
-/// Builds the parse error of value `n` of the key whose path is `path`.
-/// `expected` says what the key takes.
-fn invalid_value(text: &str, path: &str, n: &YamlNode, expected: &str) -> ParseError {
-    ParseError::InvalidValue {
-        key: path.to_owned(),
-        line: line_number_of(text, n.byte_range()),
-        found: n.to_string().trim().to_owned(),
-        expected: expected.to_owned(),
-    }
-}
-
-/// Parses value `n` of the key whose path is `path` with `parse`. Fails with
-/// `InvalidValue`, which says `expected`, where `n` is no scalar or `parse`
-/// refuses its text.
-fn parse_scalar<T>(
-    text: &str,
-    path: &str,
-    n: &YamlNode,
-    expected: &str,
-    parse: impl FnOnce(&str) -> Option<T>,
-) -> Result<T, ParseError> {
-    scalar_text(n)
-        .and_then(|t| parse(&t))
-        .ok_or_else(|| invalid_value(text, path, n, expected))
-}
-
-/// Parses the value of the key `name` of `m`, whose path is `path`, as
-/// `parse_scalar` does. Returns `None` where the key is absent or has no
-/// value.
-pub(crate) fn parse_key<T>(
-    text: &str,
-    m: &Mapping,
-    name: &str,
-    path: &str,
-    expected: &str,
-    parse: impl FnOnce(&str) -> Option<T>,
-) -> Result<Option<T>, ParseError> {
-    value_of(m, name)
-        .map(|n| parse_scalar(text, path, &n, expected, parse))
-        .transpose()
-}
-
-fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<SocketAddr>, ParseError> {
-    let key = OwnerSettingsKey::Bind;
-    parse_key(
-        text,
-        server,
-        key.name(),
-        &key.key_path(),
+fn parse_bind_key(server: &Section<'_>) -> Result<Option<SocketAddr>, ParseError> {
+    server.parse_key(
+        OwnerSettingsKey::Bind.name(),
         &format!("a socket address such as `{DEFAULT_BIND}`"),
         // A name such as `localhost:5282` is refused (ADR-7), because this
         // parse resolves no name.
@@ -690,14 +705,10 @@ fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<SocketAddr>, Pa
     )
 }
 
-fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, ParseError> {
-    let key = OwnerSettingsKey::PublicUrl;
+fn parse_public_url_key(server: &Section<'_>) -> Result<Option<PublicUrl>, ParseError> {
     let [first, second] = PUBLIC_URL_SCHEMES;
-    parse_key(
-        text,
-        server,
-        key.name(),
-        &key.key_path(),
+    server.parse_key(
+        OwnerSettingsKey::PublicUrl.name(),
         &format!("an address that starts with `{first}://` or `{second}://`"),
         parse_public_url,
     )
@@ -706,24 +717,23 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
 /// Parses the key `hosts`. Returns no names where the key is absent or has no
 /// value. Fails with `InvalidValue` where the value is no list, an entry is no
 /// host name, or an entry names the host of an earlier entry.
-fn parse_hosts_key(text: &str, server: &Mapping) -> Result<UrlHosts, ParseError> {
-    let key = OwnerSettingsKey::Hosts;
-    let path = key.key_path();
+fn parse_hosts_key(server: &Section<'_>) -> Result<UrlHosts, ParseError> {
+    let key = OwnerSettingsKey::Hosts.name();
     let expected = "a list of host names, each without a scheme, a port or a path";
-    let Some(n) = value_of(server, key.name()) else {
+    let Some(n) = value_of(&server.keys, key) else {
         return Ok(UrlHosts::default());
     };
     let list = n
         .as_sequence()
-        .ok_or_else(|| invalid_value(text, &path, &n, expected))?;
+        .ok_or_else(|| server.invalid_value(key, &n, expected))?;
     let mut names = Vec::new();
     for entry in list.values() {
-        let name = parse_scalar(text, &path, &entry, expected, parse_url_host)?;
+        let name = server.parse_scalar(key, &entry, expected, parse_url_host)?;
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
             let listed_once = "a host name that no earlier entry lists";
-            return Err(invalid_value(text, &path, &entry, listed_once));
+            return Err(server.invalid_value(key, &entry, listed_once));
         }
         names.push(name);
     }
@@ -742,35 +752,20 @@ pub(crate) fn describe_expected_effort() -> String {
     format!("one of {}", Effort::words().join(", "))
 }
 
-/// Parses one role, whose keys are `m` and whose path is `path`. Returns
-/// `None` where it names neither a model nor an effort. Fails with
-/// `InvalidValue`, or with `MissingKey` for an effort without a model.
-fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleModel>, ParseError> {
-    let model_path = join_key_path(path, MODEL_KEY);
-    let model = parse_key(
-        text,
-        m,
-        MODEL_KEY,
-        &model_path,
-        &describe_expected_model(),
-        parse_subagent_model,
-    )?;
-    let effort = parse_key(
-        text,
-        m,
-        EFFORT_KEY,
-        &join_key_path(path, EFFORT_KEY),
-        &describe_expected_effort(),
-        Effort::from_word,
-    )?;
+/// Parses one role from `role`, its section. Returns `None` where it names
+/// neither a model nor an effort. Fails with `InvalidValue`, or with
+/// `MissingKey` for an effort without a model.
+fn parse_role_model(role: &Section<'_>) -> Result<Option<RoleModel>, ParseError> {
+    let model = role.parse_key(MODEL_KEY, &describe_expected_model(), parse_subagent_model)?;
+    let effort = role.parse_key(EFFORT_KEY, &describe_expected_effort(), Effort::from_word)?;
     match (model, effort) {
         (Some(model), effort) => Ok(Some(RoleModel { model, effort })),
         (None, None) => Ok(None),
         // The file has an effort and does not say for which model. An owner who
         // means the session's model writes `model: session`.
         (None, Some(_)) => Err(ParseError::MissingKey {
-            key: model_path,
-            line: line_number_of(text, m.byte_range()),
+            key: role.key_path(MODEL_KEY),
+            line: line_number_of(role.text, role.keys.byte_range()),
         }),
     }
 }
@@ -780,33 +775,21 @@ fn parse_role_model(text: &str, m: &Mapping, path: &str) -> Result<Option<RoleMo
 /// any role, and for an unknown role or an unknown key of a role. It also
 /// fails with `ExpectedMapping`, `InvalidValue` or `MissingKey`.
 fn parse_role_models(
-    text: &str,
-    root: &Mapping,
+    root: &Section<'_>,
 ) -> Result<BTreeMap<(CodingAgent, SubagentRole), RoleModel>, ParseError> {
     let mut role_models = BTreeMap::new();
     let agent_names = CodingAgent::words();
-    let Some(models) = parse_section(text, root, MODELS_SECTION, MODELS_SECTION, &agent_names)?
-    else {
+    let Some(models) = root.parse_section(MODELS_SECTION, &agent_names)? else {
         return Ok(role_models);
     };
     let role_names = SubagentRole::words();
     for &coding_agent in CodingAgent::ALL {
-        let Some(roles) = parse_section(
-            text,
-            &models,
-            coding_agent.word(),
-            &agent_section(coding_agent),
-            &role_names,
-        )?
-        else {
+        let Some(roles) = models.parse_section(coding_agent.word(), &role_names)? else {
             continue;
         };
         for &role in SubagentRole::ALL {
-            let path = role_section(coding_agent, role);
-            let keys = parse_section(text, &roles, role.word(), &path, &[MODEL_KEY, EFFORT_KEY])?;
-            let role_model = keys
-                .map(|m| parse_role_model(text, &m, &path))
-                .transpose()?;
+            let keys = roles.parse_section(role.word(), &[MODEL_KEY, EFFORT_KEY])?;
+            let role_model = keys.as_ref().map(parse_role_model).transpose()?;
             // A role is absent where its section has no value, and also where
             // the section names neither a model nor an effort.
             if let Some(role_model) = role_model.flatten() {
@@ -825,22 +808,22 @@ pub(crate) fn parse_owner_settings_yaml(
 ) -> Result<OwnerSettings, ParseError> {
     // Only the sections may stand at the top of the file. A `bind` there is
     // refused as an unknown key, because it would have no effect.
-    let Some(root) = parse_root_mapping(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
+    let Some(root) = parse_root_section(text, f, &[SERVER_SECTION, MODELS_SECTION])? else {
         return Ok(OwnerSettings::default());
     };
     let server_keys = OwnerSettingsKey::SERVER_KEYS.map(OwnerSettingsKey::name);
-    let section = parse_section(text, &root, SERVER_SECTION, SERVER_SECTION, &server_keys)?;
+    let section = root.parse_section(SERVER_SECTION, &server_keys)?;
     let server_settings = match section {
         Some(server) => OwnerSettings {
-            bind: parse_bind_key(text, &server)?,
-            public_url: parse_public_url_key(text, &server)?,
-            hosts: parse_hosts_key(text, &server)?,
+            bind: parse_bind_key(&server)?,
+            public_url: parse_public_url_key(&server)?,
+            hosts: parse_hosts_key(&server)?,
             ..OwnerSettings::default()
         },
         None => OwnerSettings::default(),
     };
     Ok(OwnerSettings {
-        role_models: parse_role_models(text, &root)?,
+        role_models: parse_role_models(&root)?,
         ..server_settings
     })
 }
