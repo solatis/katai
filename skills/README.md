@@ -81,20 +81,20 @@ Go through these steps in order.
    that you searched only the records.
 
 4. **The new sentence.** Show each sentence before and after, with its file.
-   Say which kind of thing goes where. Give a number only with its reason.
-   Take out each sentence that the new one contradicts or makes needless, and
-   change no other.
+   Write the new one about a kind of thing and its place, such as "a fact
+   that a caller needs stands above the function". Give a number only with its
+   reason. Take out each sentence that the new one contradicts or makes
+   needless, and change no other.
 5. **Its examples.** Write them as pairs, in both directions where the rule
    can be overdone. A rule file follows the first part of this README, and a
    stage text follows `stages/test/README.md`, which says how the text of any
-   stage is written. Use none of the cases as an
-   example, because a session then applies the rule only to what looks like
-   that case.
+   stage is written. Use none of the cases as an example, because a session
+   then applies the rule only to what looks like that case.
 6. **A replay.** Take saved cases, which are pieces from earlier reviews with
-   the owner's verdict, some refused and some accepted. Write down what passes before the first run. Give the
-   cases to fresh readers or writers that do not know the verdicts, once with
-   the old text and once with the new one. Where no saved case exists, say
-   so.
+   the owner's verdict, some refused and some accepted. Write down what passes
+   before the first run. Give the cases to fresh readers or writers that do
+   not know the verdicts, once with the old text and once with the new one.
+   Where no saved case exists, say so.
 7. **The copies.** Search the rule files, the stage texts, the instruction
    files and `doc/` for the old words and for the old title, and change each
    place in the same commit. Change a title only where it is false, because
