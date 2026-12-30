@@ -553,7 +553,9 @@ request, in the same order.
   review it.
 - Handover: to `merge`.
 - The stage changes no rule. A chosen lesson waits in `lessons.md` in the
-  folder `artifacts/` for a later session that improves the rules.
+  folder `artifacts/`. Any session that the owner starts may take it up, in a
+  stage of a unit or outside the stages
+  ([0038](adr/0038-a-rule-of-katai-changes-on-two-cases-or-the-owners-request.md)).
 - Until the stages ask on the web, the unit holds no remark, and
   the session gives the reader of `collect` the owner's remarks from where
   it showed the reviews.
