@@ -17,8 +17,10 @@ again.
 
 ## Your answer
 
-One row for each fact: the fact, its place, and how you found it out, which is
-"read" or "run" with the command.
+One row for each fact: the fact, its place, and how you found it out. That is
+"read" if you read the code that does it, "run" with the command, or "stated"
+if you could not read that code and only a name, a comment or a document says
+it. A command that you run to find out a fact writes nothing either.
 
 <example type="incorrect">
 The orders module handles retries.
@@ -29,8 +31,9 @@ A failed payment is tried three times, one second apart, and then the order is
 marked as failed. `orders/pay.go:61-84`. Read.
 </example>
 
-Then say what you looked for and did not find, and where you looked. Without
-that, the lead takes a gap in your answer for a gap in the code.
+Then say what you looked for and did not find, where you looked and for which
+words, and which part of your area you did not read. Without that, the lead
+takes a gap in your answer for a gap in the code.
 
-If the command that takes your answer is refused, give the rows in your last
-message.
+If you cannot run the command that takes your answer, or it still refuses the
+answer after you mended what it names, give the rows in your last message.
