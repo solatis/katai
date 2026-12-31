@@ -275,8 +275,8 @@ Four alternatives were rejected after the design of the stages:
   whole unit.
 - **Every row closed before the push**, which this record held, with the
   sentence that the merge reads no saved answer. Rejected by the session
-  that wrote this entry: a rebase makes the follow-up read due after the
-  push, in the build and in the merge, so rows are closed there too.
+  that wrote this entry, because a rebase makes the follow-up read due after
+  the push, in the build and in the merge. Rows are therefore closed there too.
 - **Early audits of a plan with no follow-up read.** Rejected by the
   session that wrote this entry, on the measurement of 2026-12-27: 17 of 29
   findings of substance, and none of the 11 on what the closing of the
