@@ -263,6 +263,11 @@ names in record
   It writes the answer into the plan and then changes the code.
   The amended plan gets no review of its own (owner, 2026-12-25). The
   lessons stay as they are recorded.
+- **One step of the build, `implement`, holds all work items of the unit.** The run
+  has one position, and several work items are in progress at once
+  ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)), so no step that
+  covers only a part of the work would be true for all of them. The program derives
+  where each work item stands.
 - **The build goes on to the review only once the checks passed**, wherever
   they run.
 - **The owner's word wins over what a stage does by default**, for the work
@@ -511,9 +516,7 @@ names in record
 - A block of steps that runs once per work item. Tried in the design and
   failed: a revise goes back to CI, a restack sends the work items above
   back to CI, and the merge lands what is ready in
-  another order than the planned one. With several work items in progress, one
-  step, the build's `implement`, holds them all, and the program derives where
-  each one stands.
+  another order than the planned one.
 - A position of the run per work item, so that each work item would have a current
   step of its own. Rejected by the session that wrote this entry, because a call is
   accepted only from the current step of the run.
@@ -594,6 +597,9 @@ names in record
 - A transition has no guard of its own, so a reader who knows a step's
   guard finds the condition of a transition only in what its `values`
   returns.
+- The text of the build's `implement` is long, because it holds all work items. The
+  steps in the trail of a unit do not show which work item was at its checks or at
+  CI.
 - The first katai's record that says that no stage shares anything with
   another does not hold on this branch, for the code or for the texts.
 - A session can call a step that is not built while its run is at another step.
