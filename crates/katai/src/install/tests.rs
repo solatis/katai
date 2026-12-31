@@ -212,7 +212,8 @@ fn install(home: &Path, force: bool) -> InstallReport {
 }
 
 /// Installs katai into the agent `a` alone and asserts that nothing was in its
-/// way.
+/// way. Only the cases with a link, which are left out on Windows, need it.
+#[cfg(unix)]
 #[track_caller]
 fn install_one(home: &Path, a: CodingAgent) {
     let r = run(home, &[a], InstallOperation::Install, false);
