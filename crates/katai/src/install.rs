@@ -58,7 +58,6 @@ struct InstallManifest {
     files: BTreeMap<String, InstalledFile>,
     /// What katai wrote into the settings file of each agent. A setting that is not
     /// here is the owner's.
-    #[serde(default)]
     settings: BTreeMap<CodingAgent, Vec<WrittenAgentSetting>>,
 }
 
