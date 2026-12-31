@@ -1,0 +1,126 @@
+# 0040. The work items of a unit form one stack
+
+Date: 2026-12-31
+
+## Context
+
+Two work items of one unit did not need each other's code. Both were cut from
+the base branch, and both edited the same places. The second one had conflicts
+after its review, and it needed a rebase, new checks and one more review. The
+owner decided then: "when multiple work items are part of the same work unit,
+they are always stacked to rule out any issues" (owner, 2026-12-23).
+
+Later the owner asked for work in parallel. Asked whether a higher pull request
+that does not need a lower one may land first, they answered "Yes" (owner,
+2026-12-27).
+
+Work items that do not need each other still conflict often. In the units of the
+first katai, 17 of 25 pairs of such work items did.
+
+## Decision
+
+### The stack
+
+- **The pull requests of a unit form one stack in landing order**, also where no
+  work item needs another's code (owner, 2026-12-23). The first one has the base
+  branch of the unit as its base, or that of the repository where the unit has
+  none. Each later one has the branch of the work item below it as its base.
+- **The stack is the order in which the pull requests lie and land, and no order
+  of building.** A work item that needs none of those below it may be cut from the
+  unit's base and built at the same time as they are. It is rebased onto the one
+  below it before its review.
+- **A work item that has landed is no longer part of the stack.** The one that lay
+  on it then has the unit's base as its base, and is the first. Where the landing
+  gave the commits new hashes, as a squash does, the branch of that next one still
+  holds the old commits. It is then rebased onto the fetched base and pushed
+  before it lands. CI tests it, and no follow-up read is due, because only the
+  base moved
+  ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
+
+### Where the order and the needs are kept
+
+- **The lines `Base:` of the plans hold the present order, and the program decides
+  from them.** The brief has the first order. The list of the work items in the
+  events
+  ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md))
+  is in the order that held at the step that wrote it, and nothing is decided from
+  its order.
+- **A plan has a line `Needs:`**, with the work items of the unit whose code it
+  uses, or `none`. The step `draft` of the plan stage writes it. The seed cannot
+  tell the need: of 38 pairs that a seed called independent, 9 were not. Of 29
+  pairs that the plans called independent, all were.
+
+### What lands, and when
+
+- **A pull request is ready to land when all of these hold:**
+  - It is reviewed and green.
+  - No follow-up read after a rebase is due for it, and none has an open row.
+  - Every work item that it needs has landed.
+  - It is the first of the stack, so that it lands on the unit's base and not on
+    the branch of another work item.
+- **A pull request that is not ready holds back only those that need it**, directly
+  or through another one (owner, 2026-12-27).
+- **A work item may go ahead of one that it does not need**, until one of the two
+  has landed. The session decides whether a short wait, such as one for CI, is
+  worth the rebase. After `withdraw-approval` of the merge the whole unit waits for
+  the build. So before that step, each work item that lacks only its place in the
+  order goes ahead.
+- **A work item goes ahead in these steps:**
+  1. The session writes the lines `Base:` of the plans in the new order, and says
+     so in its next message to the owner.
+  2. The work item that goes first is rebased with `git rebase --onto` onto what is
+     now below it, and so is each one that needs it.
+  3. Each of them is pushed only after its rebase, and its pull request gets the
+     new base with that push. With the new base alone, the pull request would show
+     the commits of the work item that was passed as its own, and land them.
+  4. Each of them gets a new run of CI and the follow-up read after a rebase
+     ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). Its
+     approval stands, as after every restack
+     ([0020](0020-a-pull-request-gets-one-review.md)).
+  5. The work item that was passed is rebased before it is shown or lands. So is
+     each one above it, also one that needs neither of the two and is already
+     reviewed.
+
+### The order of the reviews
+
+- **A review is shown only after the one below it is reviewed**, one at a time, and
+  on the present head of the one below (owner, 2026-12-31, who picked "Only after
+  the one below is reviewed").
+
+## Rejected alternatives
+
+- **Two pull requests of a unit beside each other on the base branch.** Rejected by
+  the owner (2026-12-23), for the case that the context tells.
+- **A stack that lands only from the bottom.** Rejected by the owner (2026-12-27):
+  one pull request that is not ready would hold back finished work that does not
+  need it.
+- **A review as soon as a pull request is finished.** Rejected by the owner
+  (2026-12-31): the pull request can still change after its approval, when it is
+  rebased onto the one below. What they give up: they would see it earlier, and
+  without the wait for the rebase.
+- **The order in the events as the one that decides.** Rejected by the session that
+  wrote this record. It can disagree with the plans, from which each pull request
+  takes its base, and a command of its own would have to change it.
+- **The line `Needs:` written by the seed.** Rejected by the same session, because
+  the count above shows that a seed is wrong too often.
+
+## Consequences
+
+- A change to a lower work item rebases those above it, and each of them then gets
+  a run of CI and a follow-up read.
+- A conflict between two work items is met before the review of the upper one,
+  except where the order changes after that review.
+- A session that ends between two edits of the lines `Base:` leaves plans that form
+  no single stack. `katai work-item list` says so, and the next session finishes
+  the edit.
+- `katai status` prints the work items in the older order until the next step that
+  writes their list.
+- Where the pull requests go from a fork to another repository, the branch of a
+  lower work item is not in the repository that takes them, so it cannot be a
+  target there. Each pull request then targets the unit's base. An upper one shows
+  the commits of those below it until they have landed. The lines `Base:` still
+  hold the order, and the conditions for landing stay the same.
+- The program does not know the line `Needs:` yet, and it refuses a plan that has
+  it. The work item that builds `katai work-item list` adds the line to the reader
+  of a plan's header. The text of the step `draft` asks for the line only from
+  then on.
