@@ -90,8 +90,10 @@ katai is one program, `katai`.
    and each true finding on the code that katai leaves alone. The owner
    approves on the web, or remarks on single passages and proposals and asks
    for changes.
-6. **The build writes the code** of each work item on its branch, opens a
-   pull request, and shows one review of it as one message. The review
+6. **The build writes the code** of several work items at the same time, each on
+   its branch, and opens a pull request for each. It shows one review of a pull
+   request as one message, as soon as that one is ready and the one below it is
+   reviewed, while others are still built. One review waits at a time. The review
    first says how the change works by following one input through the new
    code. It then lists each small repair and each ticket that the plans did
    not show, and ends with the diff. The owner approves it once, with
