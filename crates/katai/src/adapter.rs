@@ -235,16 +235,30 @@ impl CodingAgent {
     pub fn required_settings(self, data_folder: &ResolvedPath) -> Vec<RequiredAgentSetting> {
         let data_folder = data_folder.as_str().to_owned();
         match self {
-            Self::ClaudeCode => vec![RequiredAgentSetting {
-                reason: "Lets Claude Code read and write katai's files of each unit, which lie \
-                         outside your repositories."
-                    .to_owned(),
-                setting: AgentSetting::JsonListEntry {
-                    section: "permissions".to_owned(),
-                    list: "additionalDirectories".to_owned(),
-                    entry: data_folder,
+            Self::ClaudeCode => vec![
+                RequiredAgentSetting {
+                    reason: "Lets Claude Code run the commands of katai without a question."
+                        .to_owned(),
+                    setting: AgentSetting::JsonListEntry {
+                        section: "permissions".to_owned(),
+                        list: "allow".to_owned(),
+                        entry: "Bash(katai:*)".to_owned(),
+                    },
+                    needs_consent: false,
                 },
-            }],
+                RequiredAgentSetting {
+                    reason:
+                        "Lets Claude Code read and write katai's files of each unit, which lie \
+                             outside your repositories."
+                            .to_owned(),
+                    setting: AgentSetting::JsonListEntry {
+                        section: "permissions".to_owned(),
+                        list: "additionalDirectories".to_owned(),
+                        entry: data_folder,
+                    },
+                    needs_consent: true,
+                },
+            ],
             Self::Codex => vec![
                 // The sandbox writes only below the folder of the session and the
                 // roots listed here. The data folder holds the worktrees and the
@@ -258,6 +272,7 @@ impl CodingAgent {
                         list: "writable_roots".to_owned(),
                         entry: data_folder,
                     },
+                    needs_consent: true,
                 },
                 RequiredAgentSetting {
                     reason: "Lets the commands of katai reach its server and GitHub from the \
@@ -268,6 +283,7 @@ impl CodingAgent {
                         key: "network_access".to_owned(),
                         default: false,
                     },
+                    needs_consent: true,
                 },
                 // Without the feature the start of a subagent takes no model. It is on
                 // by default, so only an owner who turned it off misses it.
@@ -279,6 +295,7 @@ impl CodingAgent {
                         key: "multi_agent_v2".to_owned(),
                         default: true,
                     },
+                    needs_consent: true,
                 },
             ],
         }

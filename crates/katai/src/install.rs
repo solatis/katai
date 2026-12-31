@@ -465,6 +465,14 @@ pub enum Consent {
     NotAsked,
 }
 
+impl Consent {
+    /// Returns whether a run writes or takes back a setting after this answer, where
+    /// `needs_consent` says whether it asks before it does.
+    fn allows(self, needs_consent: bool) -> bool {
+        self == Self::Given || !needs_consent
+    }
+}
+
 /// Makes the changes `p` of the agent `a`, and updates `m` after each one. Adds
 /// each file that it wrote or removed to `applied`. Fails with the error of the
 /// first change that fails.
@@ -523,8 +531,8 @@ struct ChangedSettingsText {
 }
 
 /// Makes the change `change` to the text of a settings file, of which katai has
-/// written `recorded` so far. Without `Consent::Given` the text stays as it is and
-/// only the record changes. Fails as `add_setting` and `revert_setting` do.
+/// written `recorded` so far. Without `Consent::Given` only the settings that need
+/// no consent change in the text. Fails as `add_setting` and `revert_setting` do.
 fn change_agent_settings_text(
     text: &str,
     change: &SettingsChange,
@@ -539,22 +547,21 @@ fn change_agent_settings_text(
     // A setting stays recorded while the text holds it, also where an install does
     // not need it, so that a later uninstall can take it back (ADR-12). One that
     // the owner took out leaves the record. Where the owner writes it again later,
-    // it is theirs. After an uninstall a setting stays recorded only where nobody
-    // was asked, so that an uninstall in a terminal asks. After a no it is the
-    // owner's.
-    if matches!(change, SettingsChange::Add(_)) || consent == Consent::NotAsked {
-        for w in recorded {
-            if revert_setting(text, w)?.is_some() {
-                c.recorded.push(w.clone());
-            }
+    // it is theirs. After an uninstall a setting stays recorded only where it needs
+    // a question that nobody was asked, so that an uninstall in a terminal asks.
+    // After a no it is the owner's.
+    for w in recorded {
+        let stays_recorded = match change {
+            SettingsChange::Add(_) => true,
+            SettingsChange::TakeBack(_) => w.needs_consent && consent == Consent::NotAsked,
+        };
+        if stays_recorded && revert_setting(text, w)?.is_some() {
+            c.recorded.push(w.clone());
         }
-    }
-    if consent != Consent::Given {
-        return Ok(c);
     }
     match change {
         SettingsChange::Add(missing) => {
-            for r in missing {
+            for r in missing.iter().filter(|r| consent.allows(r.needs_consent)) {
                 // The text can have the setting since the owner was asked.
                 if let Some((new_text, w)) = add_setting(&c.text, r)? {
                     c.text = new_text;
@@ -564,7 +571,7 @@ fn change_agent_settings_text(
             }
         }
         SettingsChange::TakeBack(written) => {
-            for w in written {
+            for w in written.iter().filter(|w| consent.allows(w.needs_consent)) {
                 // The owner can have changed the setting since they were asked.
                 if let Some(new_text) = revert_setting(&c.text, w)? {
                     c.text = new_text;
@@ -588,12 +595,14 @@ fn edit_settings_file(
 ) -> Result<(), InstallError> {
     let recorded = m.settings.get(&a).map_or(&[][..], Vec::as_slice);
     let has_change = match &s.change {
-        SettingsChange::Add(missing) => !missing.is_empty(),
-        SettingsChange::TakeBack(written) => !written.is_empty(),
+        SettingsChange::Add(missing) => missing.iter().any(|r| consent.allows(r.needs_consent)),
+        SettingsChange::TakeBack(written) => {
+            written.iter().any(|w| consent.allows(w.needs_consent))
+        }
     };
     // Without this, a run that changes no setting would leave a lock file beside
     // the settings file.
-    if recorded.is_empty() && !(has_change && consent == Consent::Given) {
+    if recorded.is_empty() && !has_change {
         return Ok(());
     }
     // The file is read again under its lock, because the owner or the agent may
@@ -719,18 +728,24 @@ pub fn prepare_install(
 impl PreparedInstall {
     /// Returns the lines that the owner decides on, each with the settings file: for
     /// an install each setting that an agent misses, and for an uninstall each that
-    /// katai wrote and that is still there. It is empty where there is nothing to
-    /// ask.
+    /// katai wrote and that is still there. A setting that needs no consent has no
+    /// line. The list is empty where there is nothing to ask.
     pub fn consent_lines(&self) -> Vec<String> {
         self.agents
             .values()
             .flatten()
             .flat_map(|(_, s)| {
                 let reasons: Vec<_> = match &s.change {
-                    SettingsChange::Add(missing) => missing.iter().map(|r| &r.reason).collect(),
-                    SettingsChange::TakeBack(written) => {
-                        written.iter().map(|w| &w.reason).collect()
-                    }
+                    SettingsChange::Add(missing) => missing
+                        .iter()
+                        .filter(|r| r.needs_consent)
+                        .map(|r| &r.reason)
+                        .collect(),
+                    SettingsChange::TakeBack(written) => written
+                        .iter()
+                        .filter(|w| w.needs_consent)
+                        .map(|w| &w.reason)
+                        .collect(),
                 };
                 reasons
                     .into_iter()

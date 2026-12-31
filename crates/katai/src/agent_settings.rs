@@ -48,6 +48,9 @@ pub struct RequiredAgentSetting {
     /// What it lets katai do, in words for the owner.
     pub reason: String,
     pub setting: AgentSetting,
+    /// Whether an install asks before it writes the setting. The approval of
+    /// katai's own commands is written without a question (ADR-12).
+    pub needs_consent: bool,
 }
 
 /// What katai did to the text of a settings file, for an uninstall to undo.
@@ -76,9 +79,10 @@ pub enum AgentSettingEdit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WrittenAgentSetting {
-    /// The reason of what was needed when it was written. A later katai may need
-    /// it no longer, and an uninstall still names it to the owner.
+    /// The two fields of what was needed when it was written. A later katai may
+    /// need it no longer, and an uninstall still names it to the owner.
     pub reason: String,
+    pub needs_consent: bool,
     pub edit: AgentSettingEdit,
 }
 
@@ -434,6 +438,7 @@ pub fn add_setting(
     };
     let written = WrittenAgentSetting {
         reason: r.reason.clone(),
+        needs_consent: r.needs_consent,
         edit,
     };
     Ok(Some((new_text, written)))

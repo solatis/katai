@@ -336,13 +336,17 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
         )
     };
 
-    // The folder for Claude Code, and the network and the feature for Codex.
+    // Without a yes an install writes only the approval of katai's commands, about
+    // which it does not ask. It asks about the folder for Claude Code, and about the
+    // network and the feature for Codex.
     let missing = 3;
+    let approval = ", \"Bash(katai:*)\"";
+    let approved_claude = owners_claude.replace("\"Bash(ls)\"", "\"Bash(ls)\", \"Bash(katai:*)\"");
     for consent in [Consent::Refused, Consent::NotAsked] {
         assert_eq!(run_with_consent(&home, Install, consent), missing);
         assert_eq!(
             read_settings(),
-            (owners_claude.to_owned(), owners_codex.clone())
+            (approved_claude.clone(), owners_codex.clone())
         );
     }
 
@@ -356,7 +360,10 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     let (claude, codex) = read_settings();
     let claude: serde_json::Value = serde_json::from_str(&claude).unwrap();
     let expected = serde_json::json!({
-        "permissions": { "allow": ["Bash(ls)"], "additionalDirectories": [data_folder] }
+        "permissions": {
+            "allow": ["Bash(ls)", "Bash(katai:*)"],
+            "additionalDirectories": [data_folder],
+        }
     });
     assert_eq!(claude, expected);
     let expected = owners_codex.replace("multi_agent_v2 = false", "multi_agent_v2 = true")
@@ -369,14 +376,15 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(run_with_consent(&home, Install, Consent::Given), 0);
     assert_eq!(read_settings(), written);
 
-    // An uninstall that nobody was asked about leaves the settings, and the next one
-    // asks about them.
+    // An uninstall that nobody was asked about takes back only the approval, and the
+    // next one asks about the other settings.
     let owners_settings = (owners_claude.to_owned(), owners_codex.clone());
+    let without_approval = (written.0.replace(approval, ""), written.1.clone());
     assert_eq!(
         run_with_consent(&home, Uninstall, Consent::NotAsked),
         missing
     );
-    assert_eq!(read_settings(), written);
+    assert_eq!(read_settings(), without_approval);
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), missing);
     assert_eq!(read_settings(), owners_settings);
 
@@ -391,16 +399,17 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 1);
     assert_eq!(read_settings(), (owners_claude.to_owned(), changed_codex));
 
-    // After a no the settings are the owner's, and no later uninstall asks.
+    // After a no the settings but the approval are the owner's, and no later uninstall
+    // asks.
     fs::write(&codex_settings, &owners_codex).unwrap();
     run_with_consent(&home, Install, Consent::Given);
     assert_eq!(
         run_with_consent(&home, Uninstall, Consent::Refused),
         missing
     );
-    assert_eq!(read_settings(), written);
+    assert_eq!(read_settings(), without_approval);
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
-    assert_eq!(read_settings(), written);
+    assert_eq!(read_settings(), without_approval);
 
     // A file that only katai filled goes with its settings. A link stays, and its
     // file is empty.

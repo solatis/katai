@@ -930,16 +930,19 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     for skills in [&claude_skills, &codex_skills] {
         assert!(skills.join("katai-standards").join("SKILL.md").is_file());
     }
-    // The test gives the command no terminal, so it lists the settings that katai
-    // needs and writes none.
-    for settings_file in [
-        home.path().join(".claude").join("settings.json"),
-        home.path().join(".codex").join("config.toml"),
-    ] {
+    // The test gives the command no terminal, so it lists the settings that need a
+    // yes and writes only the approval of katai's commands.
+    let claude_settings = home.path().join(".claude").join("settings.json");
+    let codex_settings = home.path().join(".codex").join("config.toml");
+    for settings_file in [&claude_settings, &codex_settings] {
         let name = settings_file.display().to_string();
         assert!(lines.iter().any(|l| l.contains(&name)), "{lines:?}");
-        assert!(!settings_file.exists());
     }
+    let written: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&claude_settings).unwrap()).unwrap();
+    let approval = serde_json::json!({ "permissions": { "allow": ["Bash(katai:*)"] } });
+    assert_eq!(written, approval);
+    assert!(!codex_settings.exists());
 
     // Each skill that the owner types holds a command that katai has. The stages of
     // the two have no step yet, so the command names the first one as missing.
@@ -1021,10 +1024,11 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     assert_eq!(changes.len(), 1, "{stdout}");
     assert!(changes[0].starts_with("codex: "), "{stdout}");
     // With force an uninstall removes the edited file too. The folder of Claude Code
-    // held only files of katai, so it is empty then and goes with them.
+    // held only what katai wrote, so its folders and its settings file go.
     let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
     printed_lines(&forced);
-    assert!(!home.path().join(".claude").exists());
+    assert!(!claude_skills.exists());
+    assert!(!claude_settings.exists());
 }
 
 // On Windows no variable moves the account's home folder, so the install would
@@ -1055,7 +1059,7 @@ fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
     printed_lines(&install_with_folder(""));
     let start_at_home = user_home.join(".claude").join(&start);
     assert!(start_at_home.is_file());
-    assert!(!moved_folder.exists());
+    assert!(!moved_folder.join("skills").exists());
 
     // No server runs. The install says so also where an agent has a conflict.
     fs::write(&start_at_home, "edited").unwrap();

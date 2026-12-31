@@ -182,8 +182,10 @@ enum Command {
     /// standards and the subagents. It writes what is missing or out of date and
     /// removes what this katai no longer has. If an agent lacks settings that katai
     /// needs, it lists them and asks once whether to write them all. If standard
-    /// input is no terminal, it lists them and writes none. The files of an agent
-    /// are in one folder at a time. If the agent's variable, such as
+    /// input is no terminal, it lists them and writes none of them. It writes one
+    /// setting without the question: the approval of katai's own commands in an
+    /// agent that would otherwise ask before each of them. The files of an agent are
+    /// in one folder at a time. If the agent's variable, such as
     /// `CLAUDE_CONFIG_DIR`, names another folder than at the last install, the files
     /// move there. Where a file was changed or is not katai's, it leaves that agent
     /// as it is, names the file and exits 2. If `katai serve` has to be started, it
@@ -199,8 +201,9 @@ enum Command {
     /// Removes from coding agents what `katai install` wrote. It lists the settings
     /// that katai wrote and asks once whether to take them all back. A setting that
     /// was changed since stays. If standard input is no terminal, it lists them and
-    /// takes none back. Where a file was changed, it leaves that agent as it is,
-    /// names the file and exits 2.
+    /// takes none of them back. The approval of katai's own commands goes without
+    /// the question. Where a file was changed, it leaves that agent as it is, names
+    /// the file and exits 2.
     Uninstall {
         /// The coding agents.
         #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]

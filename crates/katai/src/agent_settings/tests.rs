@@ -404,6 +404,7 @@ fn an_owners_comment_beside_what_katai_wrote_outlives_the_revert() {
     for (place, edit, text, expected) in rows {
         let written = WrittenAgentSetting {
             reason: String::new(),
+            needs_consent: true,
             edit: edit.clone(),
         };
         assert_eq!(
