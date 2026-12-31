@@ -945,9 +945,8 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
     // yes and writes only the approval of katai's commands.
     let claude_settings = home.path().join(".claude").join("settings.json");
     let codex_settings = home.path().join(".codex").join("config.toml");
-    for settings_file in [&claude_settings, &codex_settings] {
-        let name = settings_file.display().to_string();
-        assert!(lines.iter().any(|l| l.contains(&name)), "{lines:?}");
+    for settings_file in ["home/.claude/settings.json", "home/.codex/config.toml"] {
+        assert!(lines.iter().any(|l| l.contains(settings_file)), "{lines:?}");
     }
     // The install ran in a repository, whose git folder Codex keeps read-only.
     let git_folder = "home/main/.git";
@@ -1107,17 +1106,17 @@ fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
     assert!(codex_folder.join("agents/katai-attacker.toml").is_file());
     // Without a terminal the install writes no setting for Codex. It lists each one
     // that is missing, with the path of the settings file.
-    let codex_settings = codex_folder.join("config.toml").display().to_string();
-    let names_it = |l: &String| l.contains(&codex_settings);
-    assert!(lines.iter().any(names_it), "{lines:?}");
+    let names_the_settings = |l: &String| l.contains("user/moved-codex/config.toml");
+    assert!(lines.iter().any(names_the_settings), "{lines:?}");
     assert!(!user_home.join(".codex").exists());
 
     // An empty variable counts as unset, so the files move back. The settings file
-    // stays in the folder that they leave (ADR-12).
+    // stays in the folder that they leave until an uninstall (ADR-12).
     printed_lines(&install_with_folder(""));
     let start_at_home = user_home.join(".claude").join(&start);
     assert!(start_at_home.is_file());
     assert!(!moved_folder.join("skills").exists());
+    assert!(moved_folder.join("settings.json").is_file());
 
     // No server runs. The install says so also where an agent has a conflict.
     fs::write(&start_at_home, "edited").unwrap();

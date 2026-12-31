@@ -197,6 +197,12 @@ What a run does with the settings of an agent:
   takes back only the approval rule. What an uninstall could not ask about stays
   recorded, so that an uninstall in a terminal asks later.
 - The settings of an agent in conflict are neither listed nor changed.
+- The manifest records the settings by the path of their settings file, and an
+  uninstall takes them back from each file that it names (owner, 2026-12-31: "Clean
+  up every file"). The owner can move an agent's folder with its variable between
+  an install and the uninstall, and the approval rule would otherwise stay in the
+  old file without a word. An install changes only the file that the agent reads
+  now.
 - An uninstall lists every recorded setting that is still there, but for the
   approval rule. The list has also the git folder of a repository in which the
   uninstall does not run. After a no the settings stay
@@ -298,6 +304,9 @@ installed.
   repositories.
 - An install that leaves out the git folder, so that Codex cannot commit.
   Rejected by the owner (2026-12-31).
+- An uninstall that changes only the settings file that the agent reads now.
+  Rejected by the owner (2026-12-31): it would leave the approval rule in a folder
+  that the agent had before.
 
 The session rejected the alternatives below when it planned the install, and the
 owner approved the plan (2026-12-31):
@@ -429,9 +438,12 @@ owner approved the plan (2026-12-31):
 - An empty `settings.json.lock` and `config.toml.lock` stay beside the settings
   files, also after an uninstall
   ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)).
-- The manifest records no path of a settings file. Where the agent's variable
-  names another folder than at the last install, the files of katai move, and
-  the settings stay in the old folder. No uninstall takes these back.
+- Where the agent's variable names another folder than at the last install, the
+  files of katai move, and the settings stay in the settings file of the old
+  folder until an uninstall. No install says so.
+- A settings file that is missing leaves the manifest at the next run. Where it
+  was only out of reach, as on a disk that was not mounted, no uninstall takes its
+  settings back.
 - A run that is killed after it changed a settings file, and before it wrote the
   manifest, leaves settings that no uninstall takes back.
 - An install of the new katai finds a setting of Codex in place that the

@@ -552,6 +552,70 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
 }
 
 #[test]
+fn an_uninstall_takes_the_settings_back_from_each_folder_that_the_agent_had() {
+    // The owner names another folder for the agent before each install, as with
+    // `CLAUDE_CONFIG_DIR`, and names none before the uninstall. Before the uninstall
+    // something can also have happened to the first folder.
+    use InstallOperation::{Install, Uninstall};
+
+    type ChangeFolder = fn(&Path);
+    let rows: [(&str, ChangeFolder, usize); 2] = [
+        ("the first folder is still there", |_| {}, 2),
+        // An uninstall must not make the folder again for its lock file.
+        (
+            "the owner deleted the first folder",
+            |f| fs::remove_dir_all(f).unwrap(),
+            1,
+        ),
+    ];
+    #[cfg(unix)]
+    let rows = {
+        // Both paths then lead to one file, and its setting is listed once.
+        let link: ChangeFolder = |f| {
+            fs::remove_dir_all(f).unwrap();
+            std::os::unix::fs::symlink(f.with_file_name("second"), f).unwrap();
+        };
+        let [there, deleted] = rows;
+        [
+            there,
+            deleted,
+            ("the first folder is a link to the second", link, 1),
+        ]
+    };
+    for (name, change_first_folder, expected) in rows {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = dunce::canonicalize(tmp.path()).unwrap();
+        let paths = katai_paths(&overrides_with_home(&home), None).unwrap();
+        let prepare_with_folder = |folder: &Path, operation| {
+            let f = AgentFolders {
+                home_folder: home.clone(),
+                config_folder: folder.to_path_buf(),
+            };
+            let folders = BTreeMap::from([(CodingAgent::ClaudeCode, f)]);
+            prepare_install(&paths, &folders, None, operation, false).unwrap()
+        };
+        let first = home.join("first");
+        let second = home.join("second");
+        for folder in [&first, &second] {
+            let r = prepare_with_folder(folder, Install).apply(Consent::Given);
+            assert!(r.result.is_ok(), "{name}: {r:?}");
+            assert!(folder.join("settings.json").is_file(), "{name}");
+        }
+        change_first_folder(&first);
+        let first_was_there = first.exists();
+
+        let prepared = prepare_with_folder(&home.join(".claude"), Uninstall);
+        // Of the two settings of Claude Code, only the data folder has a line.
+        assert_eq!(prepared.consent_lines().len(), expected, "{name}");
+        let r = prepared.apply(Consent::Given);
+        assert!(r.result.is_ok(), "{name}: {r:?}");
+        assert!(!first.join("settings.json").exists(), "{name}");
+        assert!(!second.join("settings.json").exists(), "{name}");
+        assert_eq!(first.exists(), first_was_there, "{name}");
+    }
+}
+
+#[test]
 #[expect(
     clippy::too_many_lines,
     reason = "each run starts from the files that the last one left"

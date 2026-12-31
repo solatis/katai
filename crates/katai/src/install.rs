@@ -48,6 +48,14 @@ struct InstalledFile {
     agents: BTreeSet<CodingAgent>,
 }
 
+/// What katai wrote into one settings file.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InstalledSettings {
+    agent: CodingAgent,
+    written: Vec<WrittenAgentSetting>,
+}
+
 /// What katai wrote into the agents, as `install.json` keeps it. A later install
 /// or uninstall reads it to change only what katai wrote.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -56,9 +64,11 @@ struct InstallManifest {
     /// Each file that katai wrote, by its absolute path without links. A file
     /// that is not here is the owner's.
     files: BTreeMap<String, InstalledFile>,
-    /// What katai wrote into the settings file of each agent. A setting that is not
-    /// here is the owner's.
-    settings: BTreeMap<CodingAgent, Vec<WrittenAgentSetting>>,
+    /// What katai wrote into each settings file, by the file's absolute path, in
+    /// which only the last name can be a link. An agent has several files here
+    /// where the owner moved its folder with a variable. A setting that is not here
+    /// is the owner's.
+    settings: BTreeMap<String, InstalledSettings>,
 }
 
 /// Returns each file of `installed` that the agent `a` reads, by its path.
@@ -95,10 +105,44 @@ fn merge_by_resolved_path(
     merged
 }
 
+/// Returns the settings files of `settings` by their resolved paths, without
+/// those that are gone. Two files with one resolved path become one, with the
+/// settings of both.
+fn resolve_settings_paths(
+    settings: BTreeMap<String, InstalledSettings>,
+) -> BTreeMap<String, InstalledSettings> {
+    let mut resolved: BTreeMap<String, InstalledSettings> = BTreeMap::new();
+    for (path, s) in settings {
+        // A file that is gone has no setting of katai any more. An uninstall that
+        // took its lock would make a folder again that the owner deleted. After an
+        // error the file stays here, and its read then fails with that error.
+        if !Path::new(&path).try_exists().unwrap_or(true) {
+            continue;
+        }
+        let path = canonicalize_parent(Path::new(&path)).unwrap_or(path);
+        match resolved.entry(path) {
+            Entry::Vacant(e) => {
+                e.insert(s);
+            }
+            // A setting that both have is one setting of the file, so the owner is
+            // asked about it once.
+            Entry::Occupied(mut e) => {
+                let written = &mut e.get_mut().written;
+                for w in s.written {
+                    if !written.contains(&w) {
+                        written.push(w);
+                    }
+                }
+            }
+        }
+    }
+    resolved
+}
+
 impl InstallManifest {
-    /// Returns the manifest with the path of each file as it resolves now. A
-    /// file that the manifest had by two paths has one entry afterwards, with the
-    /// agents of both.
+    /// Returns the manifest with the path of each file as it resolves now, and
+    /// without the settings files that are gone. A file that the manifest had by
+    /// two paths has one entry afterwards, with what both had.
     fn with_resolved_paths(self) -> Self {
         // The owner can move or link a folder after an install, and the path in the
         // manifest then leads to its file through a link. The files that the agent
@@ -120,7 +164,7 @@ impl InstallManifest {
             .collect();
         Self {
             files: merge_by_resolved_path(resolved),
-            settings: self.settings,
+            settings: resolve_settings_paths(self.settings),
         }
     }
 
@@ -341,9 +385,9 @@ pub enum InstallOperation {
     Uninstall,
 }
 
-/// What a run changes in one agent.
+/// What a run changes in the files of one agent.
 #[derive(Debug)]
-struct PreparedAgent {
+struct PreparedFiles {
     /// The hash of each file that the agent gets, by the file's path, also of a
     /// file that needs no change.
     wanted_hashes: BTreeMap<String, Sha256Hex>,
@@ -353,12 +397,12 @@ struct PreparedAgent {
 /// Reads the files on the disk that the agent `a` has or gets, and passes them to
 /// `decide_file_changes`. The inner error has the paths in conflict. Fails where a
 /// file cannot be read.
-fn prepare_agent(
+fn prepare_files(
     a: CodingAgent,
     wanted: BTreeMap<String, Vec<u8>>,
     installed: &BTreeMap<String, InstalledFile>,
     force: bool,
-) -> Result<Result<PreparedAgent, Vec<String>>, FileError> {
+) -> Result<Result<PreparedFiles, Vec<String>>, FileError> {
     let wanted_hashes = wanted
         .iter()
         .map(|(path, bytes)| (path.clone(), Sha256Hex::of(bytes)))
@@ -369,13 +413,13 @@ fn prepare_agent(
         .map(|path| Ok((path.clone(), read_disk_entry(Path::new(path))?)))
         .collect::<Result<_, FileError>>()?;
     let changes = decide_file_changes(a, wanted, installed, &on_disk, force);
-    Ok(changes.map(|changes| PreparedAgent {
+    Ok(changes.map(|changes| PreparedFiles {
         wanted_hashes,
         changes,
     }))
 }
 
-/// What a run does to the settings of one agent.
+/// What a run does to one settings file of an agent.
 #[derive(Debug)]
 enum SettingsChange {
     /// katai needs these settings, and the file does not have them.
@@ -384,10 +428,11 @@ enum SettingsChange {
     TakeBack(Vec<WrittenAgentSetting>),
 }
 
-/// The settings file of one agent, and what a run does to it.
+/// A settings file of an agent, and what a run does to it.
 #[derive(Debug)]
 struct PreparedSettings {
-    file: PathBuf,
+    /// The path of the file in the form that the manifest has.
+    file: String,
     change: SettingsChange,
 }
 
@@ -418,6 +463,44 @@ fn select_settings<T>(
         }
     }
     Ok(selected)
+}
+
+/// Decides what an install adds to the settings file `file` of an agent, which
+/// needs the settings `required`. Fails with `File` where the folder of the file
+/// cannot be resolved, and as `select_settings` does.
+fn prepare_added_settings(
+    file: &Path,
+    required: Vec<RequiredAgentSetting>,
+) -> Result<PreparedSettings, InstallError> {
+    let missing = select_settings(file, required, |text, r| {
+        Ok(!has_setting(text, &r.setting)?)
+    })?;
+    Ok(PreparedSettings {
+        file: canonicalize_parent(file).map_err(InstallError::File)?,
+        change: SettingsChange::Add(missing),
+    })
+}
+
+/// Decides what an uninstall takes back from each settings file of `settings` that
+/// is one of the agent `a`. Fails as `select_settings` does.
+fn prepare_reverted_settings(
+    a: CodingAgent,
+    settings: &BTreeMap<String, InstalledSettings>,
+) -> Result<Vec<PreparedSettings>, InstallError> {
+    settings
+        .iter()
+        .filter(|(_, s)| s.agent == a)
+        .map(|(file, s)| {
+            // What can be reverted is still there as katai wrote it.
+            let written = select_settings(Path::new(file), s.written.clone(), |text, w| {
+                Ok(revert_setting(text, w)?.is_some())
+            })?;
+            Ok(PreparedSettings {
+                file: file.clone(),
+                change: SettingsChange::TakeBack(written),
+            })
+        })
+        .collect()
 }
 
 /// What a run did with a file on the disk.
@@ -515,7 +598,7 @@ fn apply_file_changes(
     m: &mut InstallManifest,
     applied: &mut Vec<AppliedFileChange>,
     a: CodingAgent,
-    p: PreparedAgent,
+    p: PreparedFiles,
 ) -> Result<(), FileError> {
     for (path, change) in p.changes {
         let target = Path::new(&path);
@@ -623,7 +706,7 @@ fn change_agent_settings_text(
     Ok(c)
 }
 
-/// Changes the settings file of the agent `a` and its record in `m`, as far as the
+/// Changes one settings file of the agent `a` and its record in `m`, as far as the
 /// answer `consent` allows it, and adds each setting that it wrote or took back to
 /// `applied`. Fails with `SettingsFile`, with `File` or with `InvalidAgentSettings`,
 /// and the record then stays as it was.
@@ -634,7 +717,11 @@ fn edit_settings_file(
     s: PreparedSettings,
     consent: Consent,
 ) -> Result<(), InstallError> {
-    let recorded = m.settings.get(&a).map_or(&[][..], Vec::as_slice);
+    let recorded = m
+        .settings
+        .get(&s.file)
+        .map_or(&[][..], |i| i.written.as_slice());
+    let file = Path::new(&s.file);
     let change = s.change.allowed_by(consent);
     // Without this, a run that changes no setting would leave a lock file beside
     // the settings file. Where a setting is recorded, the run goes on also without a
@@ -644,18 +731,18 @@ fn edit_settings_file(
     }
     // The file is read again under its lock, because the owner or the agent may
     // have changed it while the question waited (ADR-25).
-    let (locked, text) = lock_settings_file(&s.file).map_err(InstallError::SettingsFile)?;
+    let (locked, text) = lock_settings_file(file).map_err(InstallError::SettingsFile)?;
     let changed =
         change_agent_settings_text(&text, &change, recorded, consent).map_err(|source| {
             InstallError::InvalidAgentSettings {
-                path: s.file.clone(),
+                path: file.to_path_buf(),
                 source,
             }
         })?;
     if changed.text != text {
         // A file that only katai filled goes with its settings. A link stays with an
         // empty file, because it would otherwise lead to nothing.
-        let done = if changed.text.is_empty() && !s.file.is_symlink() {
+        let done = if changed.text.is_empty() && !file.is_symlink() {
             locked.remove()
         } else {
             locked.replace(changed.text.as_bytes())
@@ -663,9 +750,11 @@ fn edit_settings_file(
         done.map_err(InstallError::File)?;
     }
     if changed.recorded.is_empty() {
-        m.settings.remove(&a);
+        m.settings.remove(&s.file);
     } else {
-        m.settings.insert(a, changed.recorded);
+        let written = changed.recorded;
+        m.settings
+            .insert(s.file, InstalledSettings { agent: a, written });
     }
     let outcome = match change {
         SettingsChange::Add(_) => AgentSettingOutcome::Written,
@@ -684,6 +773,13 @@ fn edit_settings_file(
     Ok(())
 }
 
+/// What a run changes in one agent.
+#[derive(Debug)]
+struct PreparedAgent {
+    files: PreparedFiles,
+    settings: Vec<PreparedSettings>,
+}
+
 /// An install or an uninstall that is decided and changed nothing yet. Every
 /// agent is read and decided before the first write, so a file that cannot be
 /// read stops the run before it changes an agent. It holds the lock of the
@@ -692,9 +788,8 @@ fn edit_settings_file(
 pub struct PreparedInstall {
     manifest_file: LockedFile,
     manifest: InstallManifest,
-    /// The changes of each agent and of its settings file, or its files in
-    /// conflict.
-    agents: BTreeMap<CodingAgent, Result<(PreparedAgent, PreparedSettings), Vec<String>>>,
+    /// The changes of each agent, or its files in conflict.
+    agents: BTreeMap<CodingAgent, Result<PreparedAgent, Vec<String>>>,
 }
 
 /// Decides what an install or an uninstall changes in each agent of `folders`,
@@ -734,27 +829,24 @@ pub fn prepare_install(
             InstallOperation::Uninstall => BTreeMap::new(),
         };
         let prepared =
-            prepare_agent(a, wanted, &manifest.files, force).map_err(InstallError::File)?;
-        let file = a.settings_file(agent_folders);
+            prepare_files(a, wanted, &manifest.files, force).map_err(InstallError::File)?;
         let prepared = match prepared {
             // The settings of an agent in conflict stay as they are too, because its
             // run writes nothing (ADR-12).
             Err(paths) => Err(paths),
-            Ok(p) => {
-                let change = match operation {
-                    InstallOperation::Install => SettingsChange::Add(select_settings(
-                        &file,
+            Ok(files) => {
+                let settings = match operation {
+                    // A settings file in a folder that the agent used before keeps
+                    // its settings until an uninstall (ADR-12).
+                    InstallOperation::Install => vec![prepare_added_settings(
+                        &a.settings_file(agent_folders),
                         a.required_settings(&data_folder, common_git_folder),
-                        |text, r| Ok(!has_setting(text, &r.setting)?),
-                    )?),
-                    InstallOperation::Uninstall => SettingsChange::TakeBack(select_settings(
-                        &file,
-                        manifest.settings.get(&a).cloned().unwrap_or_default(),
-                        // What can be reverted is still there as katai wrote it.
-                        |text, w| Ok(revert_setting(text, w)?.is_some()),
-                    )?),
+                    )?],
+                    InstallOperation::Uninstall => {
+                        prepare_reverted_settings(a, &manifest.settings)?
+                    }
                 };
-                Ok((p, PreparedSettings { file, change }))
+                Ok(PreparedAgent { files, settings })
             }
         };
         agents.insert(a, prepared);
@@ -776,7 +868,8 @@ impl PreparedInstall {
             .values()
             // An agent in conflict has no line, because the run leaves it as it is.
             .flatten()
-            .flat_map(|(_, s)| {
+            .flat_map(|p| &p.settings)
+            .flat_map(|s| {
                 let reasons: Vec<_> = match &s.change {
                     SettingsChange::Add(missing) => missing
                         .iter()
@@ -789,9 +882,7 @@ impl PreparedInstall {
                         .map(|w| &w.reason)
                         .collect(),
                 };
-                reasons
-                    .into_iter()
-                    .map(|r| format!("{}: {r}", s.file.display()))
+                reasons.into_iter().map(|r| format!("{}: {r}", s.file))
             })
             // The name of a folder can hold a line feed, and a setting is one line.
             .map(|l| escape_control_characters(&l))
@@ -821,7 +912,7 @@ impl PreparedInstall {
         let mut prepared_agents = Vec::new();
         for (a, prepared) in self.agents {
             match prepared {
-                Ok((p, s)) => prepared_agents.push((a, p, s)),
+                Ok(p) => prepared_agents.push((a, p)),
                 Err(paths) => {
                     conflicts.insert(a, paths);
                 }
@@ -830,9 +921,11 @@ impl PreparedInstall {
         let mut changes = Vec::new();
         let mut setting_changes = Vec::new();
         let m = &mut self.manifest;
-        let result = prepared_agents.into_iter().try_for_each(|(a, p, s)| {
-            apply_file_changes(m, &mut changes, a, p).map_err(InstallError::File)?;
-            edit_settings_file(m, &mut setting_changes, a, s, consent)
+        let result = prepared_agents.into_iter().try_for_each(|(a, p)| {
+            apply_file_changes(m, &mut changes, a, p.files).map_err(InstallError::File)?;
+            p.settings
+                .into_iter()
+                .try_for_each(|s| edit_settings_file(m, &mut setting_changes, a, s, consent))
         });
 
         // 2. write the manifest
