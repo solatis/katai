@@ -68,7 +68,9 @@ checkout.
       messages/m-<id>-figure-1.png       a figure of it, as it was posted
       messages/r-<id>.md                 each reply to it, as text
       versions/brief.md/<id>.md          every version of one artifact, in the order of their ids
-    worktrees/unit-0041/                 where the build works
+    worktrees/unit-0041/                 the worktrees of the unit's work items
+      page-cursor/                       the worktree of one work item, where it is built
+      page-cursor@9e01d4a/               what its readers read: a checkout at one commit, on no branch
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
 <settings file>                          the settings of the owner: the address the server binds, the public address that links are printed with, the host names that the server accepts, and what the stages read at the owner's scope
 <main checkout>/.katai/config.yaml       the settings of the repository, which a person may edit and check in

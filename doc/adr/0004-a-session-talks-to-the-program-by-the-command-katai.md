@@ -216,6 +216,34 @@ status is for, and the command takes exactly one. A work item has one status, so
 its slug and the status stand alone. A word that is no status is refused by the
 parser of the command line, which lists the words that are.
 
+Five commands serve whoever plans or builds the work items of a unit, at any step.
+Record [0041](0041-each-work-item-has-a-worktree-of-its-own.md) has their design:
+
+```
+katai work-item list --work-unit <work-unit>     where each work item of the unit stands, with its
+                                                 branch, in landing order; it changes nothing
+katai work-item begin --work-unit <work-unit> <work-item> [--from-branch <branch>]
+                                                 make its worktree and its branch where they are
+                                                 missing, and print the task of building it;
+                                                 --from-branch names the branch from which the new
+                                                 one is made: the unit's base, or the branch of
+                                                 another work item of the unit
+katai work-item push --work-unit <work-unit> <work-item> [--body-file <path>]
+                                                 push its branch and open its draft pull request, or
+                                                 give an open one its new base; --body-file names the
+                                                 file with the text of the pull request
+katai check prepare --work-unit <work-unit> <work-item> [--plan] [--check <check>]...
+                                                 write the task of each reader whose check is due and
+                                                 the text that it reads, and print how to start each;
+                                                 --plan takes the checks of the plan and not those of
+                                                 the code; --check names a check to prepare, also one
+                                                 that is not due
+katai check submit-answer --work-unit <work-unit> <task>
+                                                 check the form of a reader's findings, which it reads
+                                                 from standard input, and save them beside the task;
+                                                 the task has this command in full
+```
+
 `katai work-unit list` prints a unit in flight in the same lines as
 `katai status`. It follows these rules:
 
