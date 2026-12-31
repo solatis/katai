@@ -78,11 +78,11 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 ## Rejected alternatives
 
 - **The text of a review written by the session when it shows the review.** Rejected
-  by the session that wrote this entry: where a developer built the work item, the
-  session has not read the code.
+  by the session that wrote this entry, because the session has not read the code
+  where a developer built the work item.
 - **A complicated repair in the build with the approval left in place.** Rejected by
-  the same session: the work item would stay `reviewed`, and nothing would say that
-  the owner still has to see the repair.
+  the same session, because the work item would stay `reviewed`. Nothing would then
+  say that the owner still has to see the repair.
 - **Two messages with two approvals**, the explanation first and the diff
   after its approval, as the first katai had it. Rejected by the owner
   with the design of the stages (owner, 2026-12-18): 20 review messages
