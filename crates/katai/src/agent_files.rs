@@ -141,9 +141,9 @@ pub fn hash_agent_files(a: CodingAgent) -> Vec<Sha256Hex> {
 
 /// Returns the bytes of each file that katai puts into the agent `a`, by the
 /// file's absolute path. Fails with `PathNotUtf8`, because the manifest, in which
-/// an install records what it wrote, keeps the paths as text. Fails with `Io` whose `doing` is
-/// `ResolveFolder` where the skills folder, or the folder of a skill in it, is a
-/// link to nothing.
+/// an install records what it wrote, keeps the paths as text. Fails with `Io`
+/// whose `doing` is `ResolveFolder` where the skills folder, or the folder of a
+/// skill in it, is a link to nothing.
 pub fn build_agent_files(
     a: CodingAgent,
     f: &AgentFolders,
@@ -152,8 +152,8 @@ pub fn build_agent_files(
     select_skill_files(a)
         .map(|file| {
             // The manifest has one path for a file, however its folder was
-            // spelled. A second spelling would look like a new file, and the
-            // install would remove the old one, which is the same file. A link at the
+            // spelled. By a second spelling, a file that katai wrote would look like
+            // one of the owner's, and the install would stop at it. A link at the
             // file itself stays in the path, because the install refuses to write
             // over one.
             let path = resolve_file_path_no_follow(&skills_folder.join(file.path))?;

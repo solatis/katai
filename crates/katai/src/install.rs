@@ -90,9 +90,10 @@ impl InstallManifest {
     fn with_resolved_paths(self) -> Self {
         // The owner can move or link a folder after an install, and the recorded
         // path then leads to its file through a link. The files that the agent gets
-        // have resolved paths. Without this step the recorded path would be none of
-        // them, and the run would remove the file there as one that the agent gets
-        // no more, although it is the file at the resolved path.
+        // have resolved paths. Without this step one file would have two paths. The
+        // file at the resolved path would look like one of the owner's and stop the
+        // run, and a run with `force` could write it and then remove it by its
+        // recorded path.
         let resolved = self
             .files
             .into_iter()
@@ -240,8 +241,9 @@ enum FileChange {
 
 /// Decides which files to write and which to release, so that the agent `a` has
 /// the files `wanted` and no other file that `recorded` names for it. `on_disk`
-/// has an entry for each path of the two. Returns the change of each path that
-/// needs one, or every path that is in conflict. With `force` only a path that holds no plain file is in conflict.
+/// has an entry for each of these paths. Returns the change of each path that
+/// needs one, or every path that is in conflict. With `force` only a path whose
+/// entry is `Other` is in conflict.
 fn decide_file_changes(
     a: CodingAgent,
     wanted: BTreeMap<String, Vec<u8>>,
@@ -423,8 +425,9 @@ pub struct PreparedInstall {
 }
 
 /// Decides what an install or an uninstall changes in each agent of `folders`,
-/// and changes nothing in them. With `force` it also overwrites or removes a file
-/// that katai did not write or that the owner changed. Fails with
+/// and changes nothing in them. With `force` the changes include files that katai
+/// did not write or that the owner changed. Without it such a file is a conflict,
+/// and its agent gets no change. Fails with
 /// `InvalidManifest` where the manifest in the data folder of `f` does not read.
 /// Fails with `File` where the manifest cannot be locked, or a file or the folder
 /// of one cannot be read.

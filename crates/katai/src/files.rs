@@ -964,8 +964,8 @@ pub enum DiskEntry {
     /// A plain file with these bytes.
     File(Vec<u8>),
     /// A folder, a link, or anything else that is no plain file. On Linux and
-    /// macOS also nothing, where a file stands in the place of a folder above the
-    /// path.
+    /// macOS it also stands for a path that cannot exist, because one of the
+    /// folders above it is a file.
     Other,
 }
 

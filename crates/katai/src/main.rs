@@ -179,9 +179,9 @@ enum Command {
     /// standards. It writes what is missing or out of date and removes what this
     /// katai no longer has. The files of an agent are in one folder at a time. If
     /// the agent's variable, such as `CLAUDE_CONFIG_DIR`, names another folder than
-    /// at the last install, the files move there. Where a file was changed or is not katai's, it leaves
-    /// that agent as it is, names the file and exits 2. At its end it says when
-    /// `katai serve` has to be started.
+    /// at the last install, the files move there. Where a file was changed or is not
+    /// katai's, it leaves that agent as it is, names the file and exits 2. If
+    /// `katai serve` has to be started, it says so at the end.
     Install {
         /// The coding agents.
         #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]
@@ -827,8 +827,9 @@ fn format_file_change(c: &AppliedFileChange) -> String {
 
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
 /// `o` names, and prints each change. At its end an install says when the server
-/// has to be started. Fails as `prepare_install` does. After it printed the
-/// changes, it fails with `InstallError::File` where a change or the write of the
+/// has to be started. Fails where the options, the variables and the account do
+/// not give the folders of katai or of an agent, and as `prepare_install` does.
+/// After it printed the changes, it fails with `InstallError::File` where a change or the write of the
 /// manifest failed, and with `InstallError::Conflicts` where an agent has a
 /// conflict.
 fn run_install(
