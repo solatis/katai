@@ -20,8 +20,8 @@ use crate::agent_settings::{
 use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
-    DiskEntry, FileError, KataiPaths, LockedFile, canonicalize_parent, install_manifest_path,
-    lock_for_edit, make_folder, parent_folder, read_disk_entry, read_file,
+    DiskEntry, FileError, KataiPaths, LockedFile, ResolvedPath, canonicalize_parent,
+    install_manifest_path, lock_for_edit, make_folder, parent_folder, read_disk_entry, read_file,
     remove_file_and_empty_folders, resolve_folder, write_atomic,
 };
 use crate::log::KATAI_VERSION;
@@ -661,9 +661,10 @@ pub struct PreparedInstall {
 }
 
 /// Decides what an install or an uninstall changes in each agent of `folders`,
-/// and changes nothing in them. With `force` the changes include files that katai
-/// did not write or that the owner changed. Without it such a file is a conflict,
-/// and its agent gets no change. Fails with
+/// and changes nothing in them. An install also gives an agent what it needs for
+/// the repository with the git folder `common_git_folder`. With `force` the changes
+/// include files that katai did not write or that the owner changed. Without it such
+/// a file is a conflict, and its agent gets no change. Fails with
 /// `InvalidManifest` where the manifest in the data folder of `f` does not read.
 /// Fails with `File` where the manifest cannot be locked, or a file or the folder
 /// of one cannot be read. Fails with `SettingsFile` or `InvalidAgentSettings` where
@@ -671,6 +672,7 @@ pub struct PreparedInstall {
 pub fn prepare_install(
     f: &KataiPaths,
     folders: &BTreeMap<CodingAgent, AgentFolders>,
+    common_git_folder: Option<&ResolvedPath>,
     operation: InstallOperation,
     force: bool,
 ) -> Result<PreparedInstall, InstallError> {
@@ -704,7 +706,7 @@ pub fn prepare_install(
                 let change = match operation {
                     InstallOperation::Install => SettingsChange::Add(select_settings(
                         &file,
-                        a.required_settings(&data_folder),
+                        a.required_settings(&data_folder, common_git_folder),
                         |text, r| Ok(!has_setting(text, &r.setting)?),
                     )?),
                     InstallOperation::Uninstall => SettingsChange::TakeBack(select_settings(

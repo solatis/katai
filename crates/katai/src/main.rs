@@ -94,8 +94,8 @@ use crate::event::{
     BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity, WorkItemStatus,
 };
 use crate::files::{
-    FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
-    path_overrides_from_options_and_variables,
+    FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, ResolvedPath,
+    find_user_base_folders, katai_paths, path_overrides_from_options_and_variables,
 };
 use crate::install::{
     AgentSettingOutcome, AppliedFileChange, Consent, FileOutcome, InstallError, InstallOperation,
@@ -184,8 +184,10 @@ enum Command {
     /// needs, it lists them and asks once whether to write them all. If standard
     /// input is no terminal, it lists them and writes none of them. It writes one
     /// setting without the question: the approval of katai's own commands in an
-    /// agent that would otherwise ask before each of them. The files of an agent are
-    /// in one folder at a time. If the agent's variable, such as
+    /// agent that would otherwise ask before each of them. The sandbox of an agent can
+    /// keep the git folder of a repository read-only, as that of Codex does. Run the
+    /// install in each repository in which such an agent has to commit. The files of
+    /// an agent are in one folder at a time. If the agent's variable, such as
     /// `CLAUDE_CONFIG_DIR`, names another folder than at the last install, the files
     /// move there. Where a file was changed or is not katai's, it leaves that agent
     /// as it is, names the file and exits 2. If `katai serve` has to be started, it
@@ -869,6 +871,25 @@ fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<
     })
 }
 
+/// Returns the git folder of the repository around the current folder, or `None`
+/// where there is none. Where git does not name the repository's checkout, as in a
+/// worktree of a bare clone, it prints a warning and returns `None`, because no
+/// other setting depends on the folder.
+fn find_git_folder_for_install() -> Option<ResolvedPath> {
+    let checkout = env::current_dir()
+        .map_err(Into::into)
+        .and_then(|f| read_checkout_around(&f));
+    match checkout {
+        Ok(c) => c.map(|c| c.common_git_folder),
+        Err(e) => {
+            print_warnings(&[format!(
+                "the install gives no access to the git folder of a repository: {e}"
+            )]);
+            None
+        }
+    }
+}
+
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
 /// `o` names, asks the owner about the settings and prints each change. At its end
 /// an install says when the server has to be started. Fails where the options, the
@@ -890,7 +911,18 @@ fn run_install(
         .iter()
         .map(|&a| Ok((a, read_agent_folders(a, &o, base_folders.as_ref())?)))
         .collect::<Result<_, FileError>>()?;
-    let prepared = prepare_install(&f, &agent_folders, operation, force)?;
+    // An install into other agents asks git nothing, so it meets none of git's
+    // errors.
+    let needs_git_folder = operation == InstallOperation::Install
+        && agents.iter().any(|a| a.keeps_git_folder_read_only());
+    let common_git_folder = needs_git_folder.then(find_git_folder_for_install).flatten();
+    let prepared = prepare_install(
+        &f,
+        &agent_folders,
+        common_git_folder.as_ref(),
+        operation,
+        force,
+    )?;
     let consent = ask_for_consent(operation, &prepared.consent_lines())
         .map_err(|e| format!("the answer cannot be read, so nothing was changed: {e}"))?;
     let report = prepared.apply(consent);

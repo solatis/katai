@@ -908,6 +908,10 @@ fn read_skill_command(skill_file: &Path) -> Vec<String> {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one install serves every part, and each part needs its files"
+)]
 fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_files() {
     // One install is used for the whole test: the commands of its skills run, then
     // commands in a session read its manifest, and at the end a file of it is
@@ -920,9 +924,15 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     // `--home` leaves it alone.
     let real_folder = user_home_beside(home.path()).join("claude");
     fs::create_dir(&real_folder).unwrap();
-    let real = real_folder.to_str().unwrap();
+    let main = home.path().join("main");
+    fs::create_dir(&main).unwrap();
+    git(&main, &["init", "--quiet"]);
     let both = ["install", "claude-code", "codex"];
-    let installed = katai(home.path(), &[(CLAUDE_CODE_FOLDER, real)], &both);
+    let installed = katai_command(home.path(), &both)
+        .env(CLAUDE_CODE_FOLDER, &real_folder)
+        .current_dir(&main)
+        .output()
+        .unwrap();
     let lines = printed_lines(&installed);
     // No server runs yet, so the last line names the command that starts one.
     assert!(lines.last().unwrap().contains("`katai serve`"), "{lines:?}");
@@ -938,17 +948,32 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
         let name = settings_file.display().to_string();
         assert!(lines.iter().any(|l| l.contains(&name)), "{lines:?}");
     }
+    // The install ran in a repository, whose git folder Codex keeps read-only.
+    let git_folder = "home/main/.git";
+    assert!(lines.iter().any(|l| l.contains(git_folder)), "{lines:?}");
     let written: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&claude_settings).unwrap()).unwrap();
     let approval = serde_json::json!({ "permissions": { "allow": ["Bash(katai:*)"] } });
     assert_eq!(written, approval);
     assert!(!codex_settings.exists());
 
+    // git names no checkout for a bare repository. An install there warns and still
+    // writes what does not depend on it.
+    git(home.path(), &["init", "--quiet", "--bare", "bare"]);
+    let codex_standards = codex_skills.join("katai-standards").join("SKILL.md");
+    fs::remove_file(&codex_standards).unwrap();
+    let in_bare = katai_command(home.path(), &["install", "codex"])
+        .current_dir(home.path().join("bare"))
+        .output()
+        .unwrap();
+    printed_lines(&in_bare);
+    let warning = String::from_utf8_lossy(&in_bare.stderr);
+    assert_eq!(warning.lines().count(), 1, "{warning}");
+    assert!(warning.starts_with("warning: "), "{warning}");
+    assert!(codex_standards.is_file());
+
     // Each skill that the owner types holds a command that katai has. The stages of
     // the two have no step yet, so the command names the first one as missing.
-    let main = home.path().join("main");
-    fs::create_dir(&main).unwrap();
-    git(&main, &["init", "--quiet"]);
     let (_server, _) = start_server(home.path());
     // The server has the version of the install, so the owner has nothing to start.
     let again = katai(home.path(), &[], &both);

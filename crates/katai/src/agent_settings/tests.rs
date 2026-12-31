@@ -91,9 +91,10 @@ fn a_drawn_file() -> impl Strategy<Value = DrawnFile> {
 /// A setting that katai needs in one of the agents and that a file can miss.
 fn a_required_setting() -> impl Strategy<Value = RequiredAgentSetting> {
     let data_folder = resolved_path_of("/data/katai");
+    let git_folder = resolved_path_of("/store/feed/.git");
     let settings: Vec<_> = CodingAgent::ALL
         .iter()
-        .flat_map(|a| a.required_settings(&data_folder))
+        .flat_map(|a| a.required_settings(&data_folder, Some(&git_folder)))
         .collect();
     select(settings)
 }

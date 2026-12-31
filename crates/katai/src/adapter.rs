@@ -231,8 +231,23 @@ impl CodingAgent {
         }
     }
 
-    /// Returns what katai needs in the settings of the agent.
-    pub fn required_settings(self, data_folder: &ResolvedPath) -> Vec<RequiredAgentSetting> {
+    /// Says whether the agent's sandbox keeps the git folder of a repository
+    /// read-only by default.
+    pub fn keeps_git_folder_read_only(self) -> bool {
+        match self {
+            Self::ClaudeCode => false,
+            Self::Codex => true,
+        }
+    }
+
+    /// Returns what katai needs in the settings of the agent. `common_git_folder` is
+    /// that of the repository around the current folder, where there is one. An agent
+    /// that does not keep it read-only needs no setting for it.
+    pub fn required_settings(
+        self,
+        data_folder: &ResolvedPath,
+        common_git_folder: Option<&ResolvedPath>,
+    ) -> Vec<RequiredAgentSetting> {
         let data_folder = data_folder.as_str().to_owned();
         match self {
             Self::ClaudeCode => vec![
@@ -259,45 +274,61 @@ impl CodingAgent {
                     needs_consent: true,
                 },
             ],
-            Self::Codex => vec![
-                // The sandbox writes only below the folder of the session and the
-                // roots listed here. The data folder holds the worktrees and the
-                // units' folders.
-                RequiredAgentSetting {
-                    reason: "Lets Codex write katai's files of each unit and its worktrees, which \
-                             lie outside your repositories."
-                        .to_owned(),
-                    setting: AgentSetting::TomlListEntry {
-                        section: "sandbox_workspace_write".to_owned(),
-                        list: "writable_roots".to_owned(),
-                        entry: data_folder,
+            Self::Codex => {
+                let writable_root = |entry| AgentSetting::TomlListEntry {
+                    section: "sandbox_workspace_write".to_owned(),
+                    list: "writable_roots".to_owned(),
+                    entry,
+                };
+                let mut settings = vec![
+                    // The sandbox writes only below the folder of the session and the
+                    // roots listed here. The data folder holds the worktrees and the
+                    // units' folders.
+                    RequiredAgentSetting {
+                        reason: "Lets Codex write katai's files of each unit and its worktrees, \
+                                 which lie outside your repositories."
+                            .to_owned(),
+                        setting: writable_root(data_folder),
+                        needs_consent: true,
                     },
-                    needs_consent: true,
-                },
-                RequiredAgentSetting {
-                    reason: "Lets the commands of katai reach its server and GitHub from the \
-                             sandbox of Codex. Every other command there gets the network too."
-                        .to_owned(),
-                    setting: AgentSetting::TomlSwitch {
-                        section: "sandbox_workspace_write".to_owned(),
-                        key: "network_access".to_owned(),
-                        default: false,
+                    RequiredAgentSetting {
+                        reason: "Lets the commands of katai reach its server and GitHub from the \
+                                 sandbox of Codex. Every other command there gets the network too."
+                            .to_owned(),
+                        setting: AgentSetting::TomlSwitch {
+                            section: "sandbox_workspace_write".to_owned(),
+                            key: "network_access".to_owned(),
+                            default: false,
+                        },
+                        needs_consent: true,
                     },
-                    needs_consent: true,
-                },
-                // Without the feature the start of a subagent takes no model. It is on
-                // by default, so only an owner who turned it off misses it.
-                RequiredAgentSetting {
-                    reason: "Lets katai choose the model of each subagent that Codex starts."
-                        .to_owned(),
-                    setting: AgentSetting::TomlSwitch {
-                        section: "features".to_owned(),
-                        key: "multi_agent_v2".to_owned(),
-                        default: true,
+                    // Without the feature the start of a subagent takes no model. It is
+                    // on by default, so only an owner who turned it off misses it.
+                    RequiredAgentSetting {
+                        reason: "Lets katai choose the model of each subagent that Codex starts."
+                            .to_owned(),
+                        setting: AgentSetting::TomlSwitch {
+                            section: "features".to_owned(),
+                            key: "multi_agent_v2".to_owned(),
+                            default: true,
+                        },
+                        needs_consent: true,
                     },
+                ];
+                // The sandbox keeps the git folder read-only also in the repository
+                // that a session starts in, so a commit fails without this root.
+                settings.extend(common_git_folder.map(|g| RequiredAgentSetting {
+                    reason: format!(
+                        "Lets Codex commit in the repository whose git folder is {}. Every \
+                         session of Codex can then change that folder, also its hooks, which run \
+                         outside the sandbox when you use git yourself.",
+                        g.as_str()
+                    ),
+                    setting: writable_root(g.as_str().to_owned()),
                     needs_consent: true,
-                },
-            ],
+                }));
+                settings
+            }
         }
     }
 }

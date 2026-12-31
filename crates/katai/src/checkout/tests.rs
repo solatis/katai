@@ -156,13 +156,14 @@ fn make_unreadable_entries(git: &Git, root: &Path) {
     fs::write(&record, [path, b"\xff/.git\n"].concat()).unwrap();
 }
 
-/// What the read of a layout gives. The two paths start at the folder that
-/// holds the layouts.
+/// What the read of a layout gives. The paths start at the folder that holds
+/// the layouts.
 enum Expected {
     NoRepository,
     Checkout {
         path: &'static str,
         main_checkout: &'static str,
+        common_git_folder: &'static str,
         /// The host of the remote repository, and its full name.
         remote_repository: Option<(&'static str, &'static str)>,
     },
@@ -197,13 +198,21 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     make_layouts(&git, tmp.path());
     make_unreadable_folders(&git, tmp.path());
 
-    let checkout = |path, main_checkout, remote_repository| Expected::Checkout {
+    let checkout = |path, main_checkout, common_git_folder, remote_repository| Expected::Checkout {
         path,
         main_checkout,
+        common_git_folder,
         remote_repository,
     };
-    let of_main = |path| checkout(path, "main", Some(("other.invalid", "feed")));
-    let of_module = |path| checkout(path, "parent/module", Some(("host.invalid", "feed")));
+    let of_main = |path| checkout(path, "main", "main/.git", Some(("other.invalid", "feed")));
+    let of_module = |path| {
+        checkout(
+            path,
+            "parent/module",
+            "parent/.git/modules/module",
+            Some(("host.invalid", "feed")),
+        )
+    };
     #[cfg_attr(windows, expect(unused_mut))]
     let mut rows = vec![
         // Each checkout of a repository has the remote repository of that
@@ -226,7 +235,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         (
             "a main checkout whose git folder was split off",
             at("split"),
-            checkout("split", "split", None),
+            checkout("split", "split", "split-git", None),
         ),
         // The main checkout of a linked worktree is read from the first entry
         // of git's list. Here its path has a space and an accent, and a later
@@ -234,7 +243,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         (
             "a linked worktree whose main checkout has a space and an accent in its name, beside a prunable worktree",
             at("spaced-linked"),
-            checkout("spaced-linked", SPACED, None),
+            checkout("spaced-linked", SPACED, "caf\u{e9} feed/.git", None),
         ),
         // git names no main checkout for a git folder that was split off, and
         // a bare clone has none.
@@ -275,7 +284,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         rows.push((
             "a linked worktree beside one named with an empty line and one whose path is not UTF-8",
             at("entries-linked"),
-            checkout("entries-linked", "entries", None),
+            checkout("entries-linked", "entries", "entries/.git", None),
         ));
     }
     // macOS and Windows allow only a name that is Unicode.
@@ -310,6 +319,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
                 Expected::Checkout {
                     path,
                     main_checkout,
+                    common_git_folder,
                     remote_repository,
                 },
             ) => {
@@ -317,6 +327,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
                 assert_eq!(c.path, resolve(path), "{name}");
                 let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
                 assert_eq!(c.main_checkout, main_checkout, "{name}");
+                assert_eq!(c.common_git_folder, resolve(common_git_folder), "{name}");
                 let got = c.remote_repository.as_ref();
                 let got = got.map(|r| (r.host().as_str(), r.full_name()));
                 assert_eq!(got, remote_repository, "{name}");

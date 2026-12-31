@@ -1,6 +1,7 @@
 //! Reads through git which checkout a folder lies in: the checkout itself,
-//! the main checkout, by which katai knows the repository (ADR-23), and the
-//! remote repository. It also reads the default branch that the clone recorded.
+//! the main checkout, by which katai knows the repository (ADR-23), the git
+//! folder that all checkouts share, and the remote repository. It also reads the
+//! default branch that the clone recorded.
 
 use std::error::Error;
 use std::fmt;
@@ -111,6 +112,10 @@ pub struct Checkout {
     /// `/store` for the main checkout when it is asked from a linked worktree,
     /// and so does this field (ADR-23).
     pub main_checkout: MainCheckoutPath,
+    /// The git folder that all checkouts of the repository share. A commit from any
+    /// of them writes there. A submodule and `git init --separate-git-dir` have it
+    /// elsewhere than at `.git` in the main checkout.
+    pub common_git_folder: ResolvedPath,
     /// The repository on its code host, from the URL of the remote `origin`
     /// after git applied its `insteadOf` rules, which rewrite the start of a
     /// URL. It is `None` where there is no such remote, where its URL leads to
@@ -216,15 +221,18 @@ fn read_git(git: &Git, folder: &Path, arguments: &[&str]) -> Result<String, Chec
 }
 
 /// Where a folder of a repository lies, as git sees it. `top` is the top
-/// folder of the checkout, in git's own spelling.
+/// folder of the checkout, and `common_git_folder` the git folder that all
+/// checkouts of the repository share, both in git's own spelling.
 enum Location {
     /// Inside a bare clone or inside `.git`, where no files are checked out.
     GitFolder,
     MainCheckout {
         top: String,
+        common_git_folder: String,
     },
     LinkedWorktree {
         top: String,
+        common_git_folder: String,
     },
 }
 
@@ -279,12 +287,19 @@ fn parse_location(
     let [top, git_folder, common_git_folder] = lines[..] else {
         return Err(unexpected_output(folder, LOCATION_ARGUMENTS, &output));
     };
-    let top = top.to_owned();
     // A linked worktree has a git folder of its own inside the common one.
-    Ok(Some(if git_folder == common_git_folder {
-        Location::MainCheckout { top }
+    let is_main_checkout = git_folder == common_git_folder;
+    let (top, common_git_folder) = (top.to_owned(), common_git_folder.to_owned());
+    Ok(Some(if is_main_checkout {
+        Location::MainCheckout {
+            top,
+            common_git_folder,
+        }
     } else {
-        Location::LinkedWorktree { top }
+        Location::LinkedWorktree {
+            top,
+            common_git_folder,
+        }
     }))
 }
 
@@ -327,7 +342,7 @@ fn read_main_checkout(git: &Git, first: &str) -> Result<Option<String>, Checkout
     // UTF-8. It ends with an error, because the path has a replacement
     // character here and names no folder.
     match read_location(git, Path::new(first))? {
-        Some(Location::MainCheckout { top }) => Ok(Some(top)),
+        Some(Location::MainCheckout { top, .. }) => Ok(Some(top)),
         // `GitFolder` means that git names no main checkout, and `None` that
         // the `HEAD` at the first entry is damaged. `LinkedWorktree` does
         // not happen: the first entry is or holds the common git folder.
@@ -427,11 +442,17 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     let no_main_checkout = || CheckoutError::NoMainCheckout {
         folder: folder.to_path_buf(),
     };
-    let (top, main_top) = match location {
-        Location::MainCheckout { top } => (top.clone(), top),
-        Location::LinkedWorktree { top } => {
+    let (top, main_top, common_git_folder) = match location {
+        Location::MainCheckout {
+            top,
+            common_git_folder,
+        } => (top.clone(), top, common_git_folder),
+        Location::LinkedWorktree {
+            top,
+            common_git_folder,
+        } => {
             let main_top = read_main_checkout(git, &first)?.ok_or_else(no_main_checkout)?;
-            (top, main_top)
+            (top, main_top, common_git_folder)
         }
         // Where git names a main checkout, the folder lies in its `.git`.
         // Where git names none, it lies in a bare clone or in a git folder
@@ -449,6 +470,7 @@ pub fn read_checkout(git: &Git, folder: &Path) -> Result<Option<Checkout>, Check
     Ok(Some(Checkout {
         path: resolve(&top)?,
         main_checkout: MainCheckoutPath::from_resolved(resolve(&main_top)?),
+        common_git_folder: resolve(&common_git_folder)?,
         remote_repository: read_remote_repository(git, folder)?,
     }))
 }

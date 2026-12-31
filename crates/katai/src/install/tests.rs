@@ -4,6 +4,7 @@ use proptest::sample::select;
 use std::fs;
 
 use crate::agent_files::read_agent_folders;
+use crate::event::tests::resolved_path_of;
 use crate::files::{
     PathOverrides, RawPathOverrides, katai_paths, path_overrides_from_options_and_variables,
     to_slash,
@@ -183,9 +184,10 @@ fn overrides_with_home(home: &Path) -> PathOverrides {
 }
 
 /// Prepares an install or an uninstall of `agents` below `home`, as the command
-/// does with `--home`.
+/// does with `--home` in the repository with the git folder `common_git_folder`.
 fn prepare(
     home: &Path,
+    common_git_folder: Option<&ResolvedPath>,
     agents: &[CodingAgent],
     operation: InstallOperation,
     force: bool,
@@ -197,7 +199,8 @@ fn prepare(
         .iter()
         .map(|&a| (a, read_agent_folders(a, &o, None).unwrap()))
         .collect();
-    prepare_install(&katai_paths(&o, None).unwrap(), &folders, operation, force)
+    let paths = katai_paths(&o, None).unwrap();
+    prepare_install(&paths, &folders, common_git_folder, operation, force)
 }
 
 /// Runs an install or an uninstall in which the owner says yes to every setting.
@@ -207,7 +210,7 @@ fn run(
     operation: InstallOperation,
     force: bool,
 ) -> InstallReport {
-    let prepared = prepare(home, agents, operation, force).unwrap();
+    let prepared = prepare(home, None, agents, operation, force).unwrap();
     prepared.apply(Consent::Given)
 }
 
@@ -290,7 +293,7 @@ fn assert_report(
 /// the number of settings that it asked about.
 #[track_caller]
 fn run_with_consent(home: &Path, operation: InstallOperation, consent: Consent) -> usize {
-    let prepared = prepare(home, &BOTH_AGENTS, operation, false).unwrap();
+    let prepared = prepare(home, None, &BOTH_AGENTS, operation, false).unwrap();
     let asked = prepared.consent_lines().len();
     let r = prepared.apply(consent);
     assert!(r.result.is_ok() && r.conflicts.is_empty(), "{r:?}");
@@ -351,7 +354,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     }
 
     // While the question waits, the owner adds a key of their own.
-    let prepared = prepare(&home, &BOTH_AGENTS, Install, false).unwrap();
+    let prepared = prepare(&home, None, &BOTH_AGENTS, Install, false).unwrap();
     let owners_codex = owners_codex.replace("model = \"x\"\n", "model = \"x\"\neffort = \"y\"\n");
     fs::write(&codex_settings, &owners_codex).unwrap();
     let r = prepared.apply(Consent::Given);
@@ -411,6 +414,32 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
     assert_eq!(read_settings(), without_approval);
 
+    // An install in a repository asks about its git folder too. Where a file of the
+    // agent is in conflict, its settings stay as they are.
+    let git_folder = resolved_path_of(&to_slash(&home.join("feed").join(".git")).unwrap());
+    let prepare_in_repository =
+        || prepare(&home, Some(&git_folder), &BOTH_AGENTS, Install, false).unwrap();
+    run_with_consent(&home, Install, Consent::Refused);
+    let codex_attacker = home.join(".codex/agents/katai-attacker.toml");
+    let attacker_text = fs::read(&codex_attacker).unwrap();
+    fs::write(&codex_attacker, "edited").unwrap();
+    let r = prepare_in_repository().apply(Consent::Given);
+    assert_eq!(r.conflicts.len(), 1, "{r:?}");
+    assert_eq!(read_settings().1, written.1);
+    fs::write(&codex_attacker, attacker_text).unwrap();
+    let prepared = prepare_in_repository();
+    let lines = prepared.consent_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains(git_folder.as_str()), "{lines:?}");
+    prepared.apply(Consent::Given);
+    let with_git_folder = read_settings();
+    assert!(with_git_folder.1.contains(git_folder.as_str()));
+    // A run outside the repository keeps the setting, and an uninstall there lists it.
+    assert_eq!(run_with_consent(&home, Install, Consent::Given), 0);
+    assert_eq!(read_settings(), with_git_folder);
+    assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 1);
+    assert_eq!(read_settings().1, written.1);
+
     // A file that only katai filled goes with its settings. A link stays, and its
     // file is empty.
     fs::write(&claude_settings, "").unwrap();
@@ -433,7 +462,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
         .join("katai-attacker.md");
     fs::remove_file(&attacker).unwrap();
     fs::write(&codex_settings, "[features\n").unwrap();
-    let refused = prepare(&home, &BOTH_AGENTS, Install, false);
+    let refused = prepare(&home, None, &BOTH_AGENTS, Install, false);
     assert!(
         matches!(&refused, Err(InstallError::InvalidAgentSettings { path, .. }) if *path == codex_settings),
         "{refused:?}"
