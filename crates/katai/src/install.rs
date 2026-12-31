@@ -553,7 +553,7 @@ pub struct InstallReport {
 /// consent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Consent {
-    /// A yes, or no setting that needs one.
+    /// The owner said yes, or katai had nothing to ask.
     Given,
     Refused,
     /// Nobody could answer, because standard input is no terminal.
@@ -569,8 +569,8 @@ impl Consent {
 }
 
 impl SettingsChange {
-    /// Returns the change without the settings that katai asked about and got no yes
-    /// for in the answer `c`.
+    /// Returns the change with only the settings that a run may change after the
+    /// answer `c`.
     fn allowed_by(self, c: Consent) -> Self {
         match self {
             Self::Add(mut missing) => {
@@ -679,6 +679,7 @@ fn change_agent_settings_text(
             SettingsChange::Add(_) => true,
             SettingsChange::TakeBack(_) => w.needs_consent && consent == Consent::NotAsked,
         };
+        // Only a text that still holds what katai wrote can be reverted.
         if stays_in_manifest && revert_setting(text, w)?.is_some() {
             c.written.push(w.clone());
         }

@@ -29,12 +29,12 @@ session saved each answer for them.
   task in the prompt.
 - **There are four stances**, each a file in `skills/subagents/`:
 
-  | Subagent      | What it does                                                                                             | What it leaves out                                  |
-  | ------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-  | `attacker`    | takes each claim for false and looks for the case that breaks it                                         | style, names and the repair                         |
-  | `auditor`     | holds a change or a plan against rules, a change against its plan, or repairs against what they repaired | what it would write differently and breaks nothing  |
-  | `cold-reader` | reads without context and says what it takes each thing for, and where it had to stop                    | every rule and plan, a judgement, and a new wording |
-  | `explorer`    | reports the facts of one area of a codebase, each with its place and how it was found out                | the areas of the others, and what a name promises   |
+  | Subagent      | What it does                                                                                             | What it leaves out                                                  |
+  | ------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+  | `attacker`    | takes each claim for false and looks for the case that breaks it                                         | style, names and the repair                                         |
+  | `auditor`     | holds a change or a plan against rules, a change against its plan, or repairs against what they repaired | a line that breaks nothing and that it would only write differently |
+  | `cold-reader` | reads without context and says what it takes each thing for, and where it had to stop                    | every rule and plan, a judgement, and a new wording                 |
+  | `explorer`    | reports the facts of one area of a codebase, each with its place and how it was found out                | the areas of the others, and what a name promises                   |
 
 - **A reader has a shell in every agent** (owner, 2026-12-31: "Yes, with a
   shell"). It reads with it, and it hands in its answer by the command that its

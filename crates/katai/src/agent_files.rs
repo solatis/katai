@@ -152,8 +152,9 @@ fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedF
     })
 }
 
-/// Reads the YAML file `f` of a subagent. The subagent has the name of the file, and
-/// the file has a key for each other field of the `SubagentDefinition`.
+/// Reads the YAML file `f` of a subagent. The name of the subagent is `katai-` and
+/// the name of the file, and the file has a key for each other field of the
+/// `SubagentDefinition`.
 fn parse_subagent_definition(f: &EmbeddedFile) -> SubagentDefinition {
     // The binary holds the file, so a file of another form is a defect. A test
     // reads each of them.

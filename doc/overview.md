@@ -186,8 +186,10 @@ the unit back in flight.
    package for Linux of a release, or on Windows by the installer for
    PowerShell.
 2. Run `katai install claude-code codex`, with the agents in use. It lists
-   the settings that each agent still needs and asks once whether to write all
-   of them. After a no it writes none of them. For Codex, run it
+   the settings that each agent still needs and that you have to agree to, and
+   asks once whether to write all of them. After a no it writes none of them. It
+   does not ask about the one setting that lets Claude Code run the commands of
+   katai without a question. For Codex, run it
    once in each repository, because Codex cannot commit in a repository until
    its settings name the git folder of that repository.
 3. Run `katai serve` in a terminal, or under whatever runs your programs,

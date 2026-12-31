@@ -1,9 +1,10 @@
 //! The read and the edits of the text of a coding agent's settings file, which
 //! is `settings.json` for Claude Code and `config.toml` for Codex. An edit keeps
-//! the owner's keys and comments. It keeps the layout too, with these exceptions
-//! (ADR-12). `toml_edit` writes Unix line ends, ends the last line and moves the
-//! dotted keys of one table together. A JSON object on one line gets a line for
-//! each of its keys once katai adds one.
+//! the owner's keys, comments and layout, with these exceptions (ADR-12). An undone
+//! edit also removes the list and the section that it leaves empty, even where the
+//! owner had them empty before. `toml_edit` writes Unix line ends, ends the last line
+//! and moves the dotted keys of one table together. A JSON object on one line gets a
+//! line for each of its keys once katai adds one.
 
 use std::error::Error;
 use std::fmt;
@@ -198,8 +199,8 @@ fn find_json_entry(list: &CstArray, entry: &str) -> Option<CstNode> {
     })
 }
 
-/// Removes the key `key` of `object`, which holds an object or a list, where that is
-/// empty.
+/// Removes the key `key` of `object` where its value is an empty object or an empty
+/// list.
 fn remove_empty_json_key(object: &CstObject, key: &str) {
     let is_empty = |n: &CstNode| n.children_exclude_trivia_and_tokens().is_empty();
     if let Some(p) = object.get(key)

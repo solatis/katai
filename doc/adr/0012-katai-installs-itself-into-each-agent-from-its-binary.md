@@ -123,8 +123,8 @@ decided it:
   one yes or no for the whole run. The manifest records each setting that
   the install wrote, and an uninstall asks once whether to take them back.
   A setting that the owner changed afterwards is theirs.
-- A settings file keeps its comments and the order of its keys. The consequences
-  below name the few changes of its layout.
+- A settings file keeps its comments, the order of its keys and its layout,
+  except for the few changes that the consequences below name.
 - The approval rule is written without a question, and it goes at an
   uninstall whatever the answer.
 - `--home <folder>` installs below a scratch folder and touches no real

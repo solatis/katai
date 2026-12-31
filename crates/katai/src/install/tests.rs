@@ -461,7 +461,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     // The owner's comment beside a setting that katai wrote outlives the uninstall.
     // So does the list, the switch or the section that the comment belongs to. In
     // each row the install records its settings, and the owner then writes the file
-    // anew with the same settings and a comment.
+    // anew with one of them and a comment beside it.
     let section = "[sandbox_workspace_write]\n";
     for (place, changed, expected) in [
         (

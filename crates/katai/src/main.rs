@@ -891,9 +891,10 @@ fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<
 }
 
 /// Returns the git folder of the repository around the current folder, or `None`
-/// where there is none. After every error of that read, such as that of a worktree
-/// of a bare clone, whose checkout git does not name, it prints a warning with the
-/// error and returns `None`, because no other setting depends on the folder.
+/// where there is none. Where the read of the repository fails, it prints a warning
+/// with the error and returns `None`, because no other setting depends on the folder.
+/// The read fails in a worktree of a bare clone, for example, because git names no
+/// main checkout there.
 fn find_git_folder_for_install() -> Option<ResolvedPath> {
     match read_current_checkout() {
         Ok(c) => c.map(|c| c.common_git_folder),

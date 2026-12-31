@@ -34,8 +34,9 @@ can imagine this to be come our standard way to apply edits to files"
   [0019](0019-a-setting-has-a-scope.md) says why one call may change both files.
 - **An install or an uninstall takes its locks one after the other.** It takes the
   lock of the manifest first and holds it for the whole run. It then changes the
-  settings file of one agent after the other, each under a lock of its own. No two
-  of these runs wait for each other, because each has to get the manifest first.
+  settings file of one agent after the other, each under a lock of its own. Two
+  such runs cannot each hold one lock and wait for the other, because a run takes
+  the lock of a settings file only while it holds the lock of the manifest.
 - **One utility of the module `files` does this**, and it is the way to
   change such a file (owner, 2026-12-11).
 - **A read that no write follows takes no lock and looks at none**, because
