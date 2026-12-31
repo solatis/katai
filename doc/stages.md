@@ -21,7 +21,9 @@ document adds these words:
   where no work item needs another's code
   ([0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md)).
   - The brief lists the first order. Once the plans are there, their lines
-    `Base:` hold the present one, and the session can change it there.
+    `Base:` hold the present one, and the session can change it there. The
+    line names the branch that the pull request lies on, which is that of the
+    work item below it or the unit's base.
   - A work item that needs the code of another one comes after it. The line
     `Needs:` of its plan names that other one.
   - The merge passes over a pull request that is not ready. That one holds
