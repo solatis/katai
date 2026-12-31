@@ -3,23 +3,28 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use toml_edit::DocumentMut;
+
 use crate::files::collect_file_paths;
 
 #[test]
-fn the_binary_holds_every_file_of_the_skills_and_both_gates_agree() {
+fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree() {
     let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
     let mut on_disk = Vec::new();
     collect_file_paths(&skills, "", &mut on_disk).unwrap();
-    // A file directly in `skills/`, such as its README, is for whoever changes a
-    // skill and is not installed. `subagents/` is the one folder there that is no
-    // skill.
-    let of_skills: BTreeSet<&str> = on_disk
+    // A file directly in `skills/`, such as its README, and the index of the
+    // subagents are for whoever changes a text and are not installed.
+    let installed: BTreeSet<&str> = on_disk
         .iter()
         .map(String::as_str)
-        .filter(|p| p.contains('/') && !p.starts_with("subagents/"))
+        .filter(|p| p.contains('/') && *p != "subagents/AGENTS.md")
         .collect();
-    let embedded: BTreeMap<&str, &str> = SKILL_FILES.iter().map(|f| (f.path, f.text)).collect();
-    assert_eq!(embedded.keys().copied().collect::<BTreeSet<_>>(), of_skills);
+    let embedded: BTreeMap<&str, &str> = SKILL_FILES
+        .iter()
+        .chain(SUBAGENT_FILES)
+        .map(|f| (f.path, f.text))
+        .collect();
+    assert_eq!(embedded.keys().copied().collect::<BTreeSet<_>>(), installed);
     for (path, text) in &embedded {
         assert_eq!(
             fs::read_to_string(skills.join(path)).unwrap(),
@@ -54,4 +59,24 @@ fn the_binary_holds_every_file_of_the_skills_and_both_gates_agree() {
     let typed_skills = BTreeSet::from(["katai-setup", "katai-start"]);
     assert_eq!(closed_in_skill_file, typed_skills);
     assert_eq!(closed_in_codex_file, typed_skills);
+
+    // The file of a subagent has a format of its own in each agent. In both, the
+    // whole text below the front matter reaches the subagent.
+    for f in SUBAGENT_FILES {
+        let s = parse_subagent_definition(f);
+        // A second key in the front matter would end up in the description.
+        assert_eq!(s.description.lines().count(), 1, "{}", f.path);
+        assert!(f.text.ends_with(&s.instructions), "{}", f.path);
+        let (_, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
+        assert!(
+            in_claude_code.ends_with(&format!("\n---\n\n{}", s.instructions)),
+            "{in_claude_code}"
+        );
+        let (_, in_codex) = CodingAgent::Codex.render_subagent(&s);
+        let d: DocumentMut = in_codex.parse().unwrap();
+        assert_eq!(
+            d["developer_instructions"].as_str(),
+            Some(s.instructions.as_str())
+        );
+    }
 }

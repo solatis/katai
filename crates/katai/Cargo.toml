@@ -40,6 +40,8 @@ tempfile = "3"
 # through tokio's channels (`sync`), and the projection and `server::serve`
 # wait for the first of two events with `select!` (`macros`).
 tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "sync", "macros"] }
+# Codex reads a subagent from a file in TOML.
+toml_edit = "0.25"
 url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }
 yaml-edit = "0.3"

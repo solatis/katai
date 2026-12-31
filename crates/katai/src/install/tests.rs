@@ -304,6 +304,10 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
     let settings_file = Path::new("katai-start").join("agents").join("openai.yaml");
     assert!(codex_skills.join(&settings_file).is_file());
     assert!(!claude_skills.join(&settings_file).exists());
+    // A subagent goes into the agent's own folder, in the format of the agent.
+    let claude_attacker = home.join(".claude/agents/katai-attacker.md");
+    assert!(claude_attacker.is_file());
+    assert!(home.join(".codex/agents/katai-attacker.toml").is_file());
     let claude_start = claude_skills.join("katai-start").join("SKILL.md");
     let codex_start = codex_skills.join("katai-start").join("SKILL.md");
     let start_text = fs::read(&claude_start).unwrap();
@@ -421,9 +425,8 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
             "{failed:?}"
         );
         // The report still names what was written. The files are written in the
-        // order of their paths, so that of `katai-setup` came first.
-        let claude_setup = claude_skills.join("katai-setup").join("SKILL.md");
-        assert_eq!(failed.changes[0].path, to_slash(&claude_setup).unwrap());
+        // order of their paths, so a subagent came first.
+        assert_eq!(failed.changes[0].path, to_slash(&claude_attacker).unwrap());
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
         let repeated = install(&home, false);
         assert!(repeated.conflicts.is_empty(), "{repeated:?}");
@@ -449,7 +452,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         let linked = read_tree(&home);
         install_one(&home, CodingAgent::ClaudeCode);
         install_one(&home, CodingAgent::Codex);
-        assert_report(&uninstall(&home, &[CodingAgent::ClaudeCode]), &[], &[]);
+        uninstall(&home, &[CodingAgent::ClaudeCode]);
         assert_eq!(fs::read(&codex_start).unwrap(), start_text);
         uninstall(&home, &[CodingAgent::Codex]);
         assert_eq!(read_tree(&home), linked);

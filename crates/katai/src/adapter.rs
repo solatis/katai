@@ -1,14 +1,15 @@
 //! The coding agents that katai serves. `CodingAgent` has a case per agent,
 //! and its methods hold what differs for each agent. The rest of the program
-//! asks them and names no agent (ADR-3). This module also names the
-//! capabilities that a session may have, the ways in which it may wait for
-//! its subagents and the folders that the files of an agent lie below, because
-//! all three differ per agent.
+//! asks them and names no agent (ADR-3). This module also has the types of
+//! what differs per agent: the capabilities that a session may have, the ways
+//! in which it may wait for its subagents, the folders that the files of an
+//! agent lie below, and a subagent before it has the format of an agent.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use toml_edit::{DocumentMut, value};
 
 use crate::word_enum::{UnknownWordError, WordEnum, parse_word};
 
@@ -49,6 +50,16 @@ pub struct AgentFolders {
     pub home_folder: PathBuf,
     /// The agent's own folder, as `~/.claude`.
     pub config_folder: PathBuf,
+}
+
+/// A subagent of katai, from which its file is written in the form of each agent.
+#[derive(Debug)]
+pub struct SubagentDefinition {
+    /// The name by which a session starts it, as `katai-attacker`.
+    pub name: String,
+    /// What it does, for the model that chooses a subagent.
+    pub description: String,
+    pub instructions: String,
 }
 
 /// A coding agent that katai serves. The cases stand in the order of their
@@ -171,6 +182,42 @@ impl CodingAgent {
             // for Claude Code in `SKILL.md`.
             Self::ClaudeCode => path != "agents/openai.yaml",
             Self::Codex => true,
+        }
+    }
+
+    /// Returns the folder that the agent reads the owner's subagents from.
+    pub fn subagents_folder(self, f: &AgentFolders) -> PathBuf {
+        match self {
+            Self::ClaudeCode | Self::Codex => f.config_folder.join("agents"),
+        }
+    }
+
+    /// Writes the subagent `s` in the form of the agent. Returns the name of its
+    /// file and the text.
+    pub fn render_subagent(self, s: &SubagentDefinition) -> (String, String) {
+        match self {
+            Self::ClaudeCode => {
+                // The front matter is YAML, which reads a string of JSON as it is, so
+                // a colon in the description does no harm.
+                let quote = |t: &str| serde_json::Value::from(t).to_string();
+                // The shell is there because a reader hands in its answer by a
+                // command. Only its text keeps it from changing a file (ADR-39).
+                let text = format!(
+                    "---\nname: {}\ndescription: {}\ntools: Read, Grep, Glob, Bash\n---\n\n{}",
+                    quote(&s.name),
+                    quote(&s.description),
+                    s.instructions
+                );
+                (format!("{}.md", s.name), text)
+            }
+            // A subagent of Codex has the tools of the session that starts it.
+            Self::Codex => {
+                let mut d = DocumentMut::new();
+                d["name"] = value(&s.name);
+                d["description"] = value(&s.description);
+                d["developer_instructions"] = value(&s.instructions);
+                (format!("{}.toml", s.name), d.to_string())
+            }
         }
     }
 }

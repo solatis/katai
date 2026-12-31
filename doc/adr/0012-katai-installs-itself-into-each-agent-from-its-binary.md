@@ -52,9 +52,11 @@ What an install writes:
 | The handover                     | the check of the handover plugin, and the offer to install it                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                           |
 
 The skills in the first row are the seven commands that
-[`doc/stages.md`](../stages.md) lists. The binary holds three skills of this
-table so far: the standards, and of the seven commands `katai-start` and
-`katai-setup` (owner, 2026-12-31: "katai-start and katai-setup"). The stages
+[`doc/stages.md`](../stages.md) lists. The binary holds this much of the table so
+far: the standards, the subagents that read
+([0039](0039-a-reader-is-a-subagent-with-one-stance.md)), and of the seven
+commands `katai-start` and `katai-setup` (owner, 2026-12-31: "katai-start and
+katai-setup"). The stages
 behind these two have no first step yet, so the command of either skill ends in
 a refusal. Everything else in the table comes with the work item that builds it.
 

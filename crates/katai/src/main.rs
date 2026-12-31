@@ -176,8 +176,8 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         options: Vec<String>,
     },
-    /// Installs katai into coding agents: the skills that you type and the
-    /// standards. It writes what is missing or out of date and removes what this
+    /// Installs katai into coding agents: the skills that you type, the
+    /// standards and the subagents. It writes what is missing or out of date and removes what this
     /// katai no longer has. The files of an agent are in one folder at a time. If
     /// the agent's variable, such as `CLAUDE_CONFIG_DIR`, names another folder than
     /// at the last install, the files move there. Where a file was changed or is not

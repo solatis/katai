@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::env;
 use std::path::PathBuf;
 
-use crate::adapter::{AgentFolders, CodingAgent};
+use crate::adapter::{AgentFolders, CodingAgent, SubagentDefinition};
 use crate::event::Sha256Hex;
 use crate::files::{
     FileError, PathOverrides, UserBaseFolders, canonicalize_parent, filter_non_empty, make_absolute,
@@ -70,6 +70,27 @@ const SKILL_FILES: &[EmbeddedFile] = &[
     },
 ];
 
+/// The text of every subagent that an install writes. A test compares the list
+/// with the folder `skills/subagents/`.
+const SUBAGENT_FILES: &[EmbeddedFile] = &[
+    EmbeddedFile {
+        path: "subagents/attacker.md",
+        text: include_str!("../../../skills/subagents/attacker.md"),
+    },
+    EmbeddedFile {
+        path: "subagents/auditor.md",
+        text: include_str!("../../../skills/subagents/auditor.md"),
+    },
+    EmbeddedFile {
+        path: "subagents/cold-reader.md",
+        text: include_str!("../../../skills/subagents/cold-reader.md"),
+    },
+    EmbeddedFile {
+        path: "subagents/explorer.md",
+        text: include_str!("../../../skills/subagents/explorer.md"),
+    },
+];
+
 /// Decides which folders the files of the agent `a` lie below. Where `o` names a
 /// home, they are in that home. Otherwise they are in the account's home folder,
 /// and `variable`, the value of the agent's own variable, can move the agent's own
@@ -127,12 +148,43 @@ fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedF
     })
 }
 
+/// Reads the file `f` of a subagent: the description in its front matter and the
+/// instructions below it.
+fn parse_subagent_definition(f: &EmbeddedFile) -> SubagentDefinition {
+    // The binary holds the file, so a file of another form is a defect. A test
+    // reads each of them.
+    let (name, (description, instructions)) = f
+        .path
+        .strip_prefix("subagents/")
+        .and_then(|p| p.strip_suffix(".md"))
+        .zip(
+            f.text
+                .strip_prefix("---\ndescription: ")
+                .and_then(|t| t.split_once("\n---\n\n")),
+        )
+        .expect("the file of a subagent has a front matter with its description");
+    SubagentDefinition {
+        name: format!("katai-{name}"),
+        description: description.to_owned(),
+        instructions: instructions.to_owned(),
+    }
+}
+
+/// Returns the name and the text of the file of each subagent, in the form of the
+/// agent `a`.
+fn render_subagent_files(a: CodingAgent) -> impl Iterator<Item = (String, String)> {
+    SUBAGENT_FILES
+        .iter()
+        .map(move |f| a.render_subagent(&parse_subagent_definition(f)))
+}
+
 /// Returns the hash of each file that katai puts into the agent `a`. The caller
 /// compares the list with the hashes of the files that an earlier install wrote,
 /// so it is sorted, and two files with the same bytes give their hash twice.
 pub fn hash_agent_files(a: CodingAgent) -> Vec<Sha256Hex> {
     let mut hashes: Vec<_> = select_skill_files(a)
         .map(|f| Sha256Hex::of(f.text.as_bytes()))
+        .chain(render_subagent_files(a).map(|(_, text)| Sha256Hex::of(text.as_bytes())))
         .collect();
     hashes.sort();
     hashes
@@ -141,22 +193,28 @@ pub fn hash_agent_files(a: CodingAgent) -> Vec<Sha256Hex> {
 /// Returns the bytes of each file that katai puts into the agent `a`, by the
 /// file's absolute path. Fails with `PathNotUtf8`, because the manifest, in which
 /// an install records what it wrote, keeps the paths as text. Fails with `Io`
-/// whose `doing` is `ResolveFolder` where the skills folder, or the folder of a
-/// skill in it, is a link to nothing.
+/// whose `doing` is `ResolveFolder` where a folder that a file goes into, such as
+/// the skills folder or that of the subagents, is a link to nothing.
 pub fn build_agent_files(
     a: CodingAgent,
     f: &AgentFolders,
 ) -> Result<BTreeMap<String, Vec<u8>>, FileError> {
     let skills_folder = a.skills_folder(f);
-    select_skill_files(a)
-        .map(|file| {
+    let subagents_folder = a.subagents_folder(f);
+    let skill_files =
+        select_skill_files(a).map(|file| (skills_folder.join(file.path), file.text.to_owned()));
+    let subagent_files =
+        render_subagent_files(a).map(|(name, text)| (subagents_folder.join(name), text));
+    skill_files
+        .chain(subagent_files)
+        .map(|(path, text)| {
             // The manifest has one path for a file, however its folder was
             // spelled. By a second spelling, a file that katai wrote would look like
             // one of the owner's, and the install would stop at it. A link at the
             // file itself stays in the path, because the install refuses to write
             // over one.
-            let path = canonicalize_parent(&skills_folder.join(file.path))?;
-            Ok((path, file.text.as_bytes().to_vec()))
+            let path = canonicalize_parent(&path)?;
+            Ok((path, text.into_bytes()))
         })
         .collect()
 }
