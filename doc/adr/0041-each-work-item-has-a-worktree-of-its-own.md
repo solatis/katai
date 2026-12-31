@@ -49,16 +49,17 @@ They are no promise for another repository:
 ### Who works there
 
 - **One agent works in a worktree at a time**, which is the session or a developer.
-  Two that commit there break each other's commits, as the context shows.
-- **katai does not check this**, because it sees a session and none of its
-  subagents. `katai work-item list` and `katai work-item begin` name the
-  uncommitted files and the time of the last change, and the caller judges.
+  Two that commit there break each other's commits, as the context shows. These
+  subagents work on a work item:
 
   | Agent     | Started by                      | Model                     | Works in                      | Who takes its result                         |
   | --------- | ------------------------------- | ------------------------- | ----------------------------- | -------------------------------------------- |
   | developer | the session, where it wants one | `developer_model`         | the worktree of the work item | the session, from the developer's report     |
   | reader    | whoever builds the work item    | that of the reader's role | the checkout for readers      | whoever builds the work item, from `checks/` |
 
+- **katai does not check that one agent works there**, because it sees a session and
+  none of its subagents. `katai work-item list` and `katai work-item begin` name the
+  uncommitted files and the time of the last change, and the caller judges.
 - **The developer is the subagent `katai-developer`.** It starts fresh (owner,
   2026-12-27) and owns one work item, from its commits to a pull request that can be
   reviewed. It pushes the branch and opens the draft itself, by
@@ -70,8 +71,8 @@ They are no promise for another repository:
   `katai work-item list` shows.** It runs no check of the same head again, and it
   decides no closed row anew: "if the subagent says the checks pass it believes it
   and doesn't rerun the checks" (owner, 2026-12-28).
-- **A unit still has one session, and a session one unit.** The owner is asked in one
-  place.
+- **One session holds a unit, and a session holds one unit at a time.** The owner is
+  asked in one place.
 
 ### The commands and the limits
 
