@@ -5,11 +5,14 @@ use std::collections::BTreeMap;
 use std::env;
 use std::path::PathBuf;
 
+use yaml_edit::Scalar;
+
 use crate::adapter::{AgentFolders, CodingAgent, SubagentDefinition};
 use crate::event::Sha256Hex;
 use crate::files::{
     FileError, PathOverrides, UserBaseFolders, canonicalize_parent, filter_non_empty, make_absolute,
 };
+use crate::settings::parse_strict_yaml;
 
 #[cfg(test)]
 mod tests;
@@ -70,24 +73,25 @@ const SKILL_FILES: &[EmbeddedFile] = &[
     },
 ];
 
-/// The text of every subagent that an install writes. A test compares the list
-/// with the folder `skills/subagents/`.
+/// The definition of every subagent, from which an install writes a file in the
+/// form of each agent. A test compares the list with the folder
+/// `skills/subagents/`.
 const SUBAGENT_FILES: &[EmbeddedFile] = &[
     EmbeddedFile {
-        path: "subagents/attacker.md",
-        text: include_str!("../../../skills/subagents/attacker.md"),
+        path: "subagents/attacker.yaml",
+        text: include_str!("../../../skills/subagents/attacker.yaml"),
     },
     EmbeddedFile {
-        path: "subagents/auditor.md",
-        text: include_str!("../../../skills/subagents/auditor.md"),
+        path: "subagents/auditor.yaml",
+        text: include_str!("../../../skills/subagents/auditor.yaml"),
     },
     EmbeddedFile {
-        path: "subagents/cold-reader.md",
-        text: include_str!("../../../skills/subagents/cold-reader.md"),
+        path: "subagents/cold-reader.yaml",
+        text: include_str!("../../../skills/subagents/cold-reader.yaml"),
     },
     EmbeddedFile {
-        path: "subagents/explorer.md",
-        text: include_str!("../../../skills/subagents/explorer.md"),
+        path: "subagents/explorer.yaml",
+        text: include_str!("../../../skills/subagents/explorer.yaml"),
     },
 ];
 
@@ -148,27 +152,32 @@ fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedF
     })
 }
 
-/// Reads the file `f` of a subagent: the description in its front matter and the
-/// instructions below it.
+/// Reads the YAML file `f` of a subagent. The subagent has the name of the file, and
+/// the file has a key for each other field of the `SubagentDefinition`.
 fn parse_subagent_definition(f: &EmbeddedFile) -> SubagentDefinition {
     // The binary holds the file, so a file of another form is a defect. A test
     // reads each of them.
-    let (name, (description, instructions)) = f
+    let name = f
         .path
         .strip_prefix("subagents/")
-        .and_then(|p| p.strip_suffix(".md"))
-        .zip(
-            f.text
-                .strip_prefix("---\ndescription: ")
-                .and_then(|t| t.split_once("\n---\n\n")),
-        )
-        .expect("the file of a subagent has a front matter with its description");
+        .and_then(|p| p.strip_suffix(".yaml"))
+        .expect("the file of a subagent is a YAML file in its folder");
+    let y = parse_strict_yaml(f.text).expect("the file of a subagent is valid YAML");
+    let keys = y
+        .document()
+        .and_then(|d| d.as_mapping())
+        .expect("the file of a subagent has keys");
+    let text_of = |key: &str| {
+        keys.get(key)
+            .and_then(|v| v.as_scalar().map(Scalar::as_string))
+            .unwrap_or_else(|| panic!("the file of the subagent {name} has no text for `{key}`"))
+    };
     SubagentDefinition {
         // In the agent the subagent stands beside the owner's own, and the prefix
         // says whose it is.
         name: format!("katai-{name}"),
-        description: description.to_owned(),
-        instructions: instructions.to_owned(),
+        description: text_of("description"),
+        instructions: text_of("instructions"),
     }
 }
 

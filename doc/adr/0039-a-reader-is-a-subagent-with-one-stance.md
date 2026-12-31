@@ -43,6 +43,11 @@ session saved each answer for them.
 - **A text names no stage, no step and no coding agent.** The same text goes into
   each agent, in the form that the agent reads
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
+- **A subagent is defined in a YAML file of katai's own form** (owner,
+  2026-12-31). The file holds the description and the instructions, and an install
+  writes the file of each agent from it. One agent takes Markdown with a front
+  matter and the other TOML, so no single file serves both. The settings of katai
+  are YAML too, and the same parser reads both.
 
 A subagent that writes code is no reader. It comes with the work item that needs
 it.
@@ -78,6 +83,10 @@ both and named its role (run on the same day).
   reader may name no rule, and one that serves the auditor has to.
 - The task in the subagent's text. Rejected by the session: an install writes the
   text once for every repository, and what a reader reads differs in each run.
+
+- A subagent as a Markdown file with a front matter. Rejected by the owner
+  (2026-12-31): the file looks as if an install copied it as it stands, and katai
+  has to take it apart for both agents.
 
 ## Consequences
 

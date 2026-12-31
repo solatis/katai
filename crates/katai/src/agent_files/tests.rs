@@ -6,7 +6,6 @@ use std::path::Path;
 use toml_edit::DocumentMut;
 
 use crate::files::collect_file_paths;
-use crate::settings::parse_strict_yaml;
 
 #[test]
 fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_and_a_subagent_arrives_whole_in_each_agent()
@@ -68,9 +67,6 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
     // read and to hand in its answer. In Codex it has the tools of the session.
     for f in SUBAGENT_FILES {
         let s = parse_subagent_definition(f);
-        // The parse takes all lines of the front matter for the description, so a
-        // second key there would end up in it.
-        assert_eq!(s.description.lines().count(), 1, "{}", f.path);
         let (_file_name, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
         let (front_matter, below) = in_claude_code
             .strip_prefix("---\n")
