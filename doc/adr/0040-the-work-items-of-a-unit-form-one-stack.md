@@ -55,9 +55,10 @@ first katai, 17 of 25 pairs of such work items did.
 - **A pull request is ready to land when all of these hold:**
   - It is reviewed and green.
   - No follow-up read after a rebase is due for it, and each finding of an earlier
-    one is closed. A finding is a row in the answer of the subagent that read, and
-    a row that the session has not closed yet is called open
-    ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
+    one is closed. Record
+    [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) says how a
+    finding, which is a row of a reader's answer, is closed and when it counts as
+    open.
   - Every work item that it needs has landed.
   - It is the first of the stack, so that it lands on the unit's base and not on
     the branch of another work item.
@@ -107,6 +108,10 @@ first katai, 17 of 25 pairs of such work items did.
   takes its base, and a command of its own would have to change it.
 - **The line `Needs:` written by the seed.** Rejected by the same session, because
   the count above shows that a seed is wrong too often.
+- **The needs derived from the code by katai.** Rejected by the same session: no rule
+  is known that finds them there.
+- **A single work item for a unit whose pull requests come from a fork.** Rejected by
+  the same session: the owner could not cut the work small.
 
 ## Consequences
 
