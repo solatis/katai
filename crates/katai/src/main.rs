@@ -99,7 +99,7 @@ use crate::files::{
 };
 use crate::install::{
     AgentSettingOutcome, AppliedFileChange, Consent, FileOutcome, InstallError, InstallOperation,
-    find_outdated_files_warning, find_serve_hint, prepare_install,
+    find_git_folder_warning, find_outdated_files_warning, find_serve_hint, prepare_install,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
@@ -964,13 +964,17 @@ fn run_install(
 }
 
 /// Prints a warning where the agent whose session runs this command holds files
-/// of another katai, or where `install.json` does not read. Prints nothing
-/// outside a session.
+/// of another katai, or where `install.json` does not read, and one where the
+/// session cannot commit in the repository around the current folder. Prints
+/// nothing outside a session.
 fn print_session_warnings(o: RawPathOverrides) {
     // An error is dropped here. The command reads the session and the folders
     // itself and fails with the same error, if it does not fail before that.
     if let Ok((Some(caller), f)) = read_session_and_paths(o) {
         print_warnings(find_outdated_files_warning(&f, caller.agent).as_slice());
+        if let Ok(folder) = env::current_dir() {
+            print_warnings(find_git_folder_warning(caller.agent, &folder).as_slice());
+        }
     }
 }
 

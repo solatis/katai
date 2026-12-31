@@ -912,7 +912,8 @@ fn read_skill_command(skill_file: &Path) -> Vec<String> {
     clippy::too_many_lines,
     reason = "one install serves every part, and each part needs its files"
 )]
-fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_files() {
+fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_rule_and_a_command_in_a_session_names_old_files_and_a_read_only_git_folder()
+ {
     // One install is used for the whole test: the commands of its skills run, then
     // commands in a session read its manifest, and at the end a file of it is
     // edited. The manifest is put back before the last part, which needs it.
@@ -1034,6 +1035,18 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     let warning = warnings_of(&in_codex);
     assert!(warning.contains("install.json"), "{warning}");
     fs::write(&manifest_path, manifest).unwrap();
+    // A `HEAD` without write permission stands for the sandbox of Codex, which keeps
+    // the git folder read-only.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let head = main.join(".git").join("HEAD");
+        fs::set_permissions(&head, fs::Permissions::from_mode(0o444)).unwrap();
+        let warning = warnings_of(&in_codex);
+        assert_eq!(warning.lines().count(), 1, "{warning}");
+        assert!(warning.contains(git_folder), "{warning}");
+        assert_eq!(warnings_of(&in_claude_code), "");
+    }
 
     // An edited file fails the install with its one line, and the change of the
     // other agent is on standard output.
@@ -1063,22 +1076,30 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
 fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
     let home = a_home();
     let user_home = user_home_beside(home.path());
+    let codex_folder = user_home.join("moved-codex");
     let install_with_folder = |folder: &str| {
         katai_of_user(&user_home)
             .args(["install", "claude-code", "codex"])
             .env(CLAUDE_CODE_FOLDER, folder)
+            .env(CODEX_FOLDER, &codex_folder)
             .output()
             .unwrap()
     };
     let start = Path::new("skills").join("katai-start").join("SKILL.md");
 
-    // The variable of Claude Code moves its files, and the skills of Codex go below
-    // the account's home folder.
+    // The variable of Claude Code moves its files. That of Codex moves its subagents
+    // and its settings, and its skills stay below the account's home folder.
     let moved_folder = user_home.join("moved");
-    printed_lines(&install_with_folder(moved_folder.to_str().unwrap()));
+    let installed = install_with_folder(moved_folder.to_str().unwrap());
+    let lines = printed_lines(&installed);
     assert!(moved_folder.join(&start).is_file());
     assert!(!user_home.join(".claude").exists());
     assert!(user_home.join(".agents").join(&start).is_file());
+    assert!(codex_folder.join("agents/katai-attacker.toml").is_file());
+    let codex_settings = codex_folder.join("config.toml").display().to_string();
+    let names_it = |l: &String| l.contains(&codex_settings);
+    assert!(lines.iter().any(names_it), "{lines:?}");
+    assert!(!user_home.join(".codex").exists());
 
     // An empty variable counts as unset, so the files move back.
     printed_lines(&install_with_folder(""));

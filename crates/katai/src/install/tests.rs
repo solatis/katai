@@ -4,11 +4,15 @@ use proptest::sample::select;
 use std::fs;
 
 use crate::agent_files::read_agent_folders;
+#[cfg(unix)]
+use crate::checkout::tests::make_repository;
 use crate::event::tests::resolved_path_of;
 use crate::files::{
     PathOverrides, RawPathOverrides, katai_paths, path_overrides_from_options_and_variables,
     to_slash,
 };
+#[cfg(unix)]
+use crate::programs::Git;
 
 /// The agent that the property installs, and its counterpart, which may read the
 /// same files.
@@ -705,5 +709,39 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         install(&home, false);
         uninstall(&home, &[CodingAgent::ClaudeCode]);
         assert_eq!(fs::read(&codex_start).unwrap(), start_text);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_git_folder_that_cannot_be_written_gives_a_warning_in_codex_alone() {
+    // A `HEAD` without write permission stands for the sandbox, which refuses the same
+    // open. The account that runs the tests must not be root, for which the permission
+    // does not count.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let git = Git::find().unwrap();
+    let repository = |name: &str, mode: u32| {
+        let folder = tmp.path().join(name);
+        make_repository(&git, &folder);
+        let head = folder.join(".git").join("HEAD");
+        fs::set_permissions(head, fs::Permissions::from_mode(mode)).unwrap();
+        folder
+    };
+    let writable = repository("writable", 0o644);
+    let read_only = repository("read-only", 0o444);
+
+    let warning = find_git_folder_warning(CodingAgent::Codex, &read_only).unwrap();
+    assert!(warning.contains("`katai install codex`"), "{warning}");
+    assert_eq!(warning.lines().count(), 1, "{warning}");
+    let rows = [
+        (CodingAgent::ClaudeCode, read_only.as_path()),
+        (CodingAgent::Codex, writable.as_path()),
+        // The temporary folder lies in no repository.
+        (CodingAgent::Codex, tmp.path()),
+    ];
+    for (a, folder) in rows {
+        assert_eq!(find_git_folder_warning(a, folder), None, "{a:?} {folder:?}");
     }
 }

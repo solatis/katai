@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use std::collections::btree_map::{BTreeMap, Entry};
 use std::error::Error;
 use std::fmt;
+use std::fs::OpenOptions;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use semver::Version;
@@ -17,6 +19,7 @@ use crate::agent_settings::{
     AgentSettingsParseError, RequiredAgentSetting, WrittenAgentSetting, add_setting, has_setting,
     revert_setting,
 };
+use crate::checkout::read_checkout_around;
 use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
@@ -870,4 +873,33 @@ pub fn find_outdated_files_warning(f: &KataiPaths, a: CodingAgent) -> Option<Str
             )
         }),
     }
+}
+
+/// Returns a warning where the agent `a` keeps git folders read-only and the
+/// command cannot write that of the repository around `folder`.
+pub fn find_git_folder_warning(a: CodingAgent, folder: &Path) -> Option<String> {
+    if !a.keeps_git_folder_read_only() {
+        return None;
+    }
+    // A folder of no repository gives no warning, and neither does an error of git.
+    // The command meets that error itself where it reads the repository.
+    let git_folder = read_checkout_around(folder).ok()??.common_git_folder;
+    // The settings of the agent do not say whether this session runs in the sandbox,
+    // so we try a file that every repository has. The open changes nothing, and the
+    // sandbox refuses it as it refuses a commit.
+    let head = Path::new(git_folder.as_str()).join("HEAD");
+    let error = OpenOptions::new().write(true).open(head).err()?;
+    // A sandbox on macOS denies the permission, and one on Linux mounts the folder
+    // read-only. Another error says nothing about a sandbox.
+    matches!(
+        error.kind(),
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+    )
+    .then(|| {
+        format!(
+            "this session cannot commit, because its sandbox keeps {} read-only: ask the owner to run `katai install {}` in this repository, which does not help in a sandbox that allows no writes at all",
+            escape_control_characters(git_folder.as_str()),
+            a.word()
+        )
+    })
 }
