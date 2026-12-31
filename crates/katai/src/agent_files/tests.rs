@@ -27,9 +27,9 @@ fn the_binary_holds_every_file_of_the_skills_and_both_gates_agree() {
         );
     }
 
-    // A skill that only the owner may open says so once for each agent, in a file
-    // that the agent reads. With one of the two alone, the model of the other
-    // agent could open the skill.
+    // A skill that only the owner opens, by typing its name, has a gate for each
+    // agent: a line that keeps the model from opening the skill, in a file that the
+    // agent reads. With one gate alone, the model of the other agent could open it.
     let has_line = |path: &str, line: &str| {
         embedded
             .get(path)

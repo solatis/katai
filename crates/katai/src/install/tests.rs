@@ -26,6 +26,8 @@ const EDITED: &[u8] = b"edited";
 enum Outcome {
     NoChange,
     Write,
+    /// The manifest no longer names the agent for the file, which is removed if no
+    /// other agent reads it.
     Release,
     Conflict,
 }
@@ -39,8 +41,7 @@ struct PathState {
     on_disk: DiskEntry,
 }
 
-/// Returns every state of a path that leads to `outcome` with or without
-/// `force`.
+/// Returns states of a path that each lead to `outcome` with the given `force`.
 fn states_with_outcome(outcome: Outcome, force: bool) -> Vec<PathState> {
     let file = |bytes: &[u8]| DiskEntry::File(bytes.to_vec());
     let state = |is_wanted, recorded, on_disk| PathState {
@@ -62,6 +63,8 @@ fn states_with_outcome(outcome: Outcome, force: bool) -> Vec<PathState> {
     let owners_unwanted = with_agent().map(|a| state(false, Some((OLD, a)), file(EDITED)));
 
     match outcome {
+        // The hash of `OLD` stands for a run that wrote the file and could not write
+        // the manifest.
         Outcome::NoChange => any_agents()
             .into_iter()
             .flat_map(|a| {
@@ -85,6 +88,8 @@ fn states_with_outcome(outcome: Outcome, force: bool) -> Vec<PathState> {
             })
             .chain(owners_unwanted.into_iter().filter(|_| force))
             .collect(),
+        // `Other` is a folder or a link. A write cannot replace the one and would
+        // cut the other off from its target, so it is a conflict also with `force`.
         Outcome::Conflict => [state(true, None, DiskEntry::Other)]
             .into_iter()
             .chain(any_agents().map(|a| state(true, Some((OLD, a)), DiskEntry::Other)))
@@ -186,6 +191,8 @@ fn run(
     force: bool,
 ) -> InstallReport {
     let o = overrides_with_home(home);
+    // The `None` stands for the account's own folders, which nothing reads where a
+    // home is given.
     let folders = agents
         .iter()
         .map(|&a| (a, read_agent_folders(a, &o, None).unwrap()))
@@ -195,6 +202,8 @@ fn run(
         .apply()
 }
 
+/// Installs katai into both agents. A conflict is no failure and stands in the
+/// report, for the caller to check.
 #[track_caller]
 fn install(home: &Path, force: bool) -> InstallReport {
     let r = run(home, &BOTH_AGENTS, InstallOperation::Install, force);
@@ -218,7 +227,8 @@ fn uninstall(home: &Path, agents: &[CodingAgent]) -> InstallReport {
 }
 
 /// Returns each file, folder and link below `folder` with the bytes of a file.
-/// katai's own folder `data` is left out.
+/// katai's own folder `data` is left out, because the manifest in it changes with
+/// each run and stays after an uninstall.
 fn read_tree(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut tree = BTreeMap::new();
     for entry in fs::read_dir(folder).unwrap() {
@@ -239,7 +249,8 @@ fn read_tree(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 /// Asserts that a run changed the files `changes` and found the files
-/// `conflicts` in conflict, and no others.
+/// `conflicts` in conflict, and no others. `conflicts` has at most one file of
+/// each agent.
 #[track_caller]
 fn assert_report(
     r: &InstallReport,
@@ -270,7 +281,10 @@ fn assert_report(
 )]
 fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_were() {
     // One home goes through a sequence of installs, and each run starts from the
-    // files that the last one left.
+    // files that the last one left. The sequence follows an owner: a first install,
+    // files that they change or that an older katai left, things that stand in the
+    // way of a file, and the uninstall of one agent after the other. On Linux and
+    // macOS it goes on with folders that cannot be written and with links.
 
     let tmp = tempfile::tempdir().unwrap();
     // The manifest and the report name resolved paths, and a link leads to the
@@ -335,8 +349,9 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
     );
     assert_eq!(read_tree(&home), installed);
 
-    // An install that failed at one of two files with the same bytes recorded only
-    // the other one.
+    // The settings of `katai-setup` and of `katai-start` have the same bytes. An
+    // install that failed at the second recorded only the first, and the warning
+    // must not take the one hash for both.
     let paths = katai_paths(&overrides_with_home(&home), None).unwrap();
     assert_eq!(
         find_outdated_files_warning(&paths, CodingAgent::Codex),
@@ -360,8 +375,8 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         &[(CodingAgent::ClaudeCode, &claude_start)],
     );
     fs::remove_dir(&claude_start).unwrap();
-    // So is a file in the place of the skill's folder. Windows says for it that
-    // nothing is at the path below it.
+    // A file in the place of the skill's folder is a conflict too. On Windows the
+    // system does not tell it from a missing file, so the case is left out there.
     if cfg!(unix) {
         fs::remove_dir(claude_start.parent().unwrap()).unwrap();
         fs::write(claude_start.parent().unwrap(), "mine").unwrap();
@@ -405,7 +420,8 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
             matches!(&failed.result, Err(FileError::Io { path, .. }) if *path == claude_start),
             "{failed:?}"
         );
-        // The report still names what was written.
+        // The report still names what was written. The files are written in the
+        // order of their paths, so that of `katai-setup` came first.
         let claude_setup = claude_skills.join("katai-setup").join("SKILL.md");
         assert_eq!(failed.changes[0].path, to_slash(&claude_setup).unwrap());
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
@@ -460,10 +476,10 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         // old place. The files are still katai's.
         fs::remove_file(&codex_skills).unwrap();
         install(&home, false);
-        let moved_claude = home.join("a-moved-claude");
+        let moved_claude = home.join("moved-claude");
         fs::rename(home.join(".claude"), &moved_claude).unwrap();
         symlink(&moved_claude, home.join(".claude")).unwrap();
-        assert_report(&install(&home, true), &[], &[]);
+        assert_report(&install(&home, false), &[], &[]);
         assert_eq!(fs::read(&claude_start).unwrap(), start_text);
         fs::remove_file(home.join(".claude")).unwrap();
         fs::rename(&moved_claude, home.join(".claude")).unwrap();
@@ -480,7 +496,9 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         fs::remove_file(&claude_start).unwrap();
         install(&home, false);
 
-        // The link is at the folder of one skill.
+        // The owner links the folder of one skill of Codex to that of Claude Code,
+        // and not the whole skills folder. The two agents then share only the files
+        // of this skill.
         let codex_start_folder = codex_start.parent().unwrap();
         fs::remove_dir_all(codex_start_folder).unwrap();
         symlink(claude_start.parent().unwrap(), codex_start_folder).unwrap();

@@ -77,10 +77,10 @@ const XDG_FOLDER_VARIABLES: [&str; 6] = [
 const CLAUDE_CODE_FOLDER: &str = "CLAUDE_CONFIG_DIR";
 const CODEX_FOLDER: &str = "CODEX_HOME";
 
-/// Returns the command that runs the built `katai` as an account whose home
-/// folder is `user_home`, outside any session of an agent, and with no home,
-/// no settings file and no folder of an agent that a variable names. On Windows
-/// the account stays the one that runs the tests.
+/// Returns a command that runs the built `katai` for an account with the home
+/// folder `user_home`. It runs outside any session of an agent, and no variable
+/// names a home of katai, a settings file or the folder of an agent. On Windows the
+/// account stays the one that runs the tests.
 fn katai_of_user(user_home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_katai"));
     // The tests may themselves run in a session of an agent, whose variable
@@ -909,6 +909,9 @@ fn read_skill_command(skill_file: &Path) -> Vec<String> {
 
 #[test]
 fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_files() {
+    // One install is used for the whole test: the commands of its skills run, then
+    // commands in a session read its manifest, and at the end a file of it is
+    // edited. The manifest is put back before the last part, which needs it.
     let home = a_home();
     let claude_skills = home.path().join(".claude").join("skills");
     let codex_skills = home.path().join(".agents").join("skills");
@@ -954,15 +957,16 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
         assert!(text.contains(first_step), "{skill}: {text}");
     }
 
-    // A command in a session warns where the manifest has another hash for a file
-    // of the session's agent than that of the file which this katai would write,
-    // as after an update of the binary.
+    // After an update of the binary, the manifest has the hashes of the old files. A
+    // command in a session then warns where a file of the session's agent is an old
+    // one. The test changes a hash in the manifest for this.
     let warnings_of = |vars: &[(&str, &str)]| {
         let set = katai_command(home.path(), &["settings", "set", "merge_style=squash"])
             .envs(vars.iter().copied())
             .current_dir(&main)
             .output()
             .unwrap();
+        // A warning does not stop the command, and this call asserts its success.
         printed_lines(&set);
         String::from_utf8(set.stderr).unwrap()
     };
@@ -1005,6 +1009,8 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     let stdout = String::from_utf8_lossy(&refused.stdout);
     assert_eq!(stdout.lines().count(), 1, "{stdout}");
     assert!(stdout.starts_with("codex: wrote "), "{stdout}");
+    // With force an uninstall removes the edited file too. The folder of Claude Code
+    // held only files of katai, so it is empty then and goes with them.
     let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
     printed_lines(&forced);
     assert!(!home.path().join(".claude").exists());
