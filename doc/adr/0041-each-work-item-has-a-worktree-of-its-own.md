@@ -19,8 +19,8 @@ They are no promise for another repository:
 
 - Two full checks at once took 1.3 to 1.65 times as long as one alone, and four
   took up to 2.8 times as long.
-- An agent took 1.4 to 1.55 times as long as the session to settle the findings of
-  a check, which are the rows of a reader's answer.
+- An agent took 1.4 to 1.55 times as long as the session to settle what a reader,
+  a subagent that checks a plan or a change, had found.
 - A rebase onto a changed work item took 1 to 3 minutes, and 7 to 32 minutes where
   both had changed the same code.
 - Two committers ran 200 git commands in one worktree, and 124 of them failed.
