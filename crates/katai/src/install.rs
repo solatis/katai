@@ -16,9 +16,9 @@ use crate::agent_files::{build_agent_files, hash_agent_files};
 use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
-    DiskEntry, FileError, KataiPaths, LockedFile, install_manifest_path, lock_for_edit,
-    make_folder, parent_folder, read_disk_entry, read_file, remove_file_and_empty_folders,
-    resolve_file_path_no_follow, write_atomic,
+    DiskEntry, FileError, KataiPaths, LockedFile, canonicalize_parent, install_manifest_path,
+    lock_for_edit, make_folder, parent_folder, read_disk_entry, read_file,
+    remove_file_and_empty_folders, write_atomic,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
@@ -103,7 +103,7 @@ impl InstallManifest {
                 // a link to nothing, its file counts as missing, and an uninstall
                 // still takes it out of the manifest.
                 let resolved_path =
-                    resolve_file_path_no_follow(Path::new(&path)).unwrap_or_else(|_| path.clone());
+                    canonicalize_parent(Path::new(&path)).unwrap_or_else(|_| path.clone());
                 (path, resolved_path, f)
             })
             .collect();

@@ -8,8 +8,7 @@ use std::path::PathBuf;
 use crate::adapter::{AgentFolders, CodingAgent};
 use crate::event::Sha256Hex;
 use crate::files::{
-    FileError, PathOverrides, UserBaseFolders, filter_non_empty, make_absolute,
-    resolve_file_path_no_follow,
+    FileError, PathOverrides, UserBaseFolders, canonicalize_parent, filter_non_empty, make_absolute,
 };
 
 #[cfg(test)]
@@ -156,7 +155,7 @@ pub fn build_agent_files(
             // one of the owner's, and the install would stop at it. A link at the
             // file itself stays in the path, because the install refuses to write
             // over one.
-            let path = resolve_file_path_no_follow(&skills_folder.join(file.path))?;
+            let path = canonicalize_parent(&skills_folder.join(file.path))?;
             Ok((path, file.text.as_bytes().to_vec()))
         })
         .collect()

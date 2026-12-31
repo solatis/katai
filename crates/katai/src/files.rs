@@ -444,7 +444,7 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
 /// followed. A link at `p` itself is not followed, so that the caller can find
 /// it there. Fails with `PathNotUtf8`, and as `canonicalize_existing_prefix` does
 /// for the folder.
-pub fn resolve_file_path_no_follow(p: &Path) -> Result<String, FileError> {
+pub fn canonicalize_parent(p: &Path) -> Result<String, FileError> {
     // A path such as `/` has no last name, so it cannot be the path of a file. It
     // can stand in an `install.json` that somebody edited. The install then finds a folder there
     // and names it as a conflict.
