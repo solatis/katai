@@ -85,7 +85,8 @@ Every command that a session runs returns at once, with two exceptions, which
 wait for the network. One is a read of a pull request
 ([0002](0002-the-program-is-written-in-rust.md)). The other is a command that
 fetches, pushes, or opens or changes a pull request, and it says so first
-([0042](0042-katai-runs-the-routine-git-actions.md)). Nothing waits in a call
+([0042](0042-katai-runs-the-routine-git-actions.md)). A command that makes a
+checkout can wait too, where git downloads files for it. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request to the server that waits is
 the adapter's own, with which it asks for a session's next message, and no
 session runs it
@@ -94,7 +95,7 @@ session runs it
 A command names a thing first and what is done to it second, as `gh`
 does (owner, 2026-12-08, who picked "Thing first"). The commands on katai
 itself, such as `katai status` and `katai serve`, name no thing. The commands
-of a session are three groups, and `katai settings set` beside them
+of a session form three groups, and `katai settings set` belongs to none of them
 ([0019](0019-a-setting-has-a-scope.md)). The groups are the commands on messages
 and units, the steps with the status, and the five commands on a work item and
 its checks.
