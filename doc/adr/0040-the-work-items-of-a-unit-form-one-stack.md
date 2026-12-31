@@ -54,7 +54,9 @@ first katai, 17 of 25 pairs of such work items did.
 
 - **A pull request is ready to land when all of these hold:**
   - It is reviewed and green.
-  - No follow-up read after a rebase is due for it, and none has an open row.
+  - No follow-up read after a rebase is due for it, and each finding of an earlier
+    one is closed. A finding is a row of the reader's answer, and a row that is not
+    closed is called open.
   - Every work item that it needs has landed.
   - It is the first of the stack, so that it lands on the unit's base and not on
     the branch of another work item.
@@ -62,9 +64,10 @@ first katai, 17 of 25 pairs of such work items did.
   or through another one (owner, 2026-12-27).
 - **A work item may go ahead of one that it does not need**, until one of the two
   has landed. The session decides whether a short wait, such as one for CI, is
-  worth the rebase. After `withdraw-approval` of the merge the whole unit waits for
-  the build. So before that step, each work item that lacks only its place in the
-  order goes ahead.
+  worth the rebase. The merge's step `withdraw-approval` hands the unit back to the
+  build for a complicated repair, and nothing of the unit lands until the next merge.
+  So before that step, each work item that lacks only its place in the order goes
+  ahead.
 - **A work item goes ahead in these steps:**
   1. The session writes the lines `Base:` of the plans in the new order, and says
      so in its next message to the owner.
@@ -75,11 +78,11 @@ first katai, 17 of 25 pairs of such work items did.
      the commits of the work item that was passed as its own, and land them.
   4. Each of them gets a new run of CI and the follow-up read after a rebase
      ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). Its
-     approval stands, as after every restack
-     ([0020](0020-a-pull-request-gets-one-review.md)).
-  5. The work item that was passed is rebased before it is shown or lands. So is
-     each one above it, also one that needs neither of the two and is already
-     reviewed.
+     approval stands, as it does whenever a work item is rebased because one below it
+     changed ([0020](0020-a-pull-request-gets-one-review.md)).
+  5. The work item that was passed is rebased before it is shown or lands. Each work
+     item above it is rebased too, because the commits below it are new. This holds
+     even for a reviewed one that needs neither of the two that changed places.
 
 ### The order of the reviews
 
