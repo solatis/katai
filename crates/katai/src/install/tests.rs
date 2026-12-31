@@ -277,7 +277,7 @@ fn assert_report(
     conflicts: &[(CodingAgent, &Path)],
 ) {
     let got: Vec<_> = r
-        .changes
+        .file_changes
         .iter()
         .map(|c| (c.agent, c.path.clone(), &c.outcome))
         .collect();
@@ -768,7 +768,10 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         );
         // The report still names what was written. The files are written in the
         // order of their paths, so a subagent came first.
-        assert_eq!(failed.changes[0].path, to_slash(&claude_attacker).unwrap());
+        assert_eq!(
+            failed.file_changes[0].path,
+            to_slash(&claude_attacker).unwrap()
+        );
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
         let repeated = install(&home, false);
         assert!(repeated.conflicts.is_empty(), "{repeated:?}");

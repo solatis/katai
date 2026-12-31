@@ -539,7 +539,7 @@ pub struct AppliedAgentSettingChange {
 #[derive(Debug)]
 pub struct InstallReport {
     /// The files that were changed, also where the run then failed.
-    pub changes: Vec<AppliedFileChange>,
+    pub file_changes: Vec<AppliedFileChange>,
     /// The settings that were changed, also where the run then failed.
     pub setting_changes: Vec<AppliedAgentSettingChange>,
     /// The agents that the run left as they were, each with its files in conflict.
@@ -643,43 +643,43 @@ fn apply_file_changes(
 struct ChangedSettingsText {
     text: String,
     /// What katai wrote into the text, in this run and before.
-    recorded: Vec<WrittenAgentSetting>,
+    written: Vec<WrittenAgentSetting>,
     /// What each setting that this run wrote or took back is for, in words for the
     /// owner.
     reasons: Vec<String>,
 }
 
 /// Makes the change `change`, which the answer `consent` allows, to the text of a
-/// settings file. katai has written `recorded` into it so far. The answer also
-/// decides what stays recorded after an uninstall. Fails as `add_setting` and
-/// `revert_setting` do.
+/// settings file, into which katai wrote `written_before` in earlier runs. The answer
+/// also decides what stays in the manifest after an uninstall. Fails as
+/// `add_setting` and `revert_setting` do.
 fn change_agent_settings_text(
     text: &str,
     change: &SettingsChange,
-    recorded: &[WrittenAgentSetting],
+    written_before: &[WrittenAgentSetting],
     consent: Consent,
 ) -> Result<ChangedSettingsText, AgentSettingsParseError> {
     let mut c = ChangedSettingsText {
         text: text.to_owned(),
-        recorded: Vec::new(),
+        written: Vec::new(),
         reasons: Vec::new(),
     };
-    // After an install a setting stays recorded while the text holds it, also where
-    // this install does not need it, so that a later uninstall can take it back
-    // (ADR-12). One that the owner took out leaves the record. Where the owner
+    // After an install a setting stays in the manifest while the text holds it, also
+    // where this install does not need it, so that a later uninstall can take it back
+    // (ADR-12). One that the owner took out leaves the manifest. Where the owner
     // writes it again later, it is theirs.
     //
-    // An uninstall keeps a record only where nobody could answer. The text then
-    // still holds the settings that need a yes, and the next uninstall in a terminal
-    // asks about them. After a yes they are gone, and after a no they are the
-    // owner's.
-    for w in recorded {
-        let stays_recorded = match change {
+    // After an uninstall a setting stays there only where nobody could answer. The
+    // text then still holds the settings that need a yes, and the next uninstall in a
+    // terminal asks about them. After a yes they are gone, and after a no they are
+    // the owner's.
+    for w in written_before {
+        let stays_in_manifest = match change {
             SettingsChange::Add(_) => true,
             SettingsChange::TakeBack(_) => w.needs_consent && consent == Consent::NotAsked,
         };
-        if stays_recorded && revert_setting(text, w)?.is_some() {
-            c.recorded.push(w.clone());
+        if stays_in_manifest && revert_setting(text, w)?.is_some() {
+            c.written.push(w.clone());
         }
     }
     match change {
@@ -689,7 +689,7 @@ fn change_agent_settings_text(
                 if let Some((new_text, w)) = add_setting(&c.text, r)? {
                     c.text = new_text;
                     c.reasons.push(w.reason.clone());
-                    c.recorded.push(w);
+                    c.written.push(w);
                 }
             }
         }
@@ -706,10 +706,10 @@ fn change_agent_settings_text(
     Ok(c)
 }
 
-/// Changes one settings file of the agent `a` and its record in `m`, as far as the
+/// Changes one settings file of the agent `a` and its entry in `m`, as far as the
 /// answer `consent` allows it, and adds each setting that it wrote or took back to
 /// `applied`. Fails with `SettingsFile`, with `File` or with `InvalidAgentSettings`,
-/// and the record then stays as it was.
+/// and the entry then stays as it was.
 fn edit_settings_file(
     m: &mut InstallManifest,
     applied: &mut Vec<AppliedAgentSettingChange>,
@@ -717,23 +717,24 @@ fn edit_settings_file(
     s: PreparedSettings,
     consent: Consent,
 ) -> Result<(), InstallError> {
-    let recorded = m
+    let written_before = m
         .settings
         .get(&s.file)
         .map_or(&[][..], |i| i.written.as_slice());
     let file = Path::new(&s.file);
     let change = s.change.allowed_by(consent);
     // Without this, a run that changes no setting would leave a lock file beside
-    // the settings file. Where a setting is recorded, the run goes on also without a
-    // change, because the owner may have taken the setting out and its record goes.
-    if recorded.is_empty() && change.is_empty() {
+    // the settings file. Where the manifest has a setting of the file, the run goes on
+    // also without a change, because the owner may have taken the setting out, and it
+    // then leaves the manifest.
+    if written_before.is_empty() && change.is_empty() {
         return Ok(());
     }
     // The file is read again under its lock, because the owner or the agent may
     // have changed it while the question waited (ADR-25).
     let (locked, text) = lock_settings_file(file).map_err(InstallError::SettingsFile)?;
     let changed =
-        change_agent_settings_text(&text, &change, recorded, consent).map_err(|source| {
+        change_agent_settings_text(&text, &change, written_before, consent).map_err(|source| {
             InstallError::InvalidAgentSettings {
                 path: file.to_path_buf(),
                 source,
@@ -749,10 +750,10 @@ fn edit_settings_file(
         };
         done.map_err(InstallError::File)?;
     }
-    if changed.recorded.is_empty() {
+    if changed.written.is_empty() {
         m.settings.remove(&s.file);
     } else {
-        let written = changed.recorded;
+        let written = changed.written;
         m.settings
             .insert(s.file, InstalledSettings { agent: a, written });
     }
@@ -889,11 +890,11 @@ impl PreparedInstall {
             .collect()
     }
 
-    /// Makes the changes and writes the manifest. `consent` is the owner's answer on the
-    /// lines of `consent_lines`. The report names the files of each agent in
-    /// conflict, which stays as it was. Where a file or a setting cannot be
-    /// changed, the report has the error beside the changes that were made before
-    /// it, and the manifest has these too.
+    /// Makes the changes and writes the manifest. `consent` is the owner's answer on
+    /// the lines of `consent_lines`. The report names the files of each agent in
+    /// conflict, which stays as it was. Where a file or a setting cannot be changed,
+    /// the report has the error beside the changes that were made before it, and the
+    /// manifest has these too.
     pub fn apply(mut self, consent: Consent) -> InstallReport {
         // We make one change after the other and write the manifest once, because
         // its write gives back the lock that the run holds (ADR-25).
@@ -902,10 +903,10 @@ impl PreparedInstall {
         //    first change that fails. In an install the files of an agent come before
         //    its settings, because a setting alone is of no use. An uninstall has the
         //    same order, and where it stops between the two, the settings stay
-        //    recorded for the next one.
+        //    in the manifest for the next one.
         // 2. We write the manifest also after a failure. A file that is written
         //    and not in the manifest would be a conflict for the next install, and no
-        //    uninstall would take back a setting that is not recorded.
+        //    uninstall would take back a setting that is not there.
 
         // 1. change each agent
         let mut conflicts = BTreeMap::new();
@@ -918,11 +919,11 @@ impl PreparedInstall {
                 }
             }
         }
-        let mut changes = Vec::new();
+        let mut file_changes = Vec::new();
         let mut setting_changes = Vec::new();
         let m = &mut self.manifest;
         let result = prepared_agents.into_iter().try_for_each(|(a, p)| {
-            apply_file_changes(m, &mut changes, a, p.files).map_err(InstallError::File)?;
+            apply_file_changes(m, &mut file_changes, a, p.files).map_err(InstallError::File)?;
             p.settings
                 .into_iter()
                 .try_for_each(|s| edit_settings_file(m, &mut setting_changes, a, s, consent))
@@ -939,7 +940,7 @@ impl PreparedInstall {
         // and the write of the manifest can fail for the same cause, as on a full
         // disk.
         InstallReport {
-            changes,
+            file_changes,
             setting_changes,
             conflicts,
             result: result.and(manifest_written),

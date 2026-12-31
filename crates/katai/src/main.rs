@@ -942,7 +942,7 @@ fn run_install(
     let consent = ask_for_consent(operation, &prepared.consent_lines())
         .map_err(InstallError::UnreadableAnswer)?;
     let report = prepared.apply(consent);
-    for c in &report.changes {
+    for c in &report.file_changes {
         println!("{}", format_file_change(c));
     }
     for c in &report.setting_changes {
@@ -958,7 +958,9 @@ fn run_install(
     }
     // A run that changed nothing says so, because an empty output looks like a
     // failed command.
-    if report.changes.is_empty() && report.setting_changes.is_empty() && report.conflicts.is_empty()
+    if report.file_changes.is_empty()
+        && report.setting_changes.is_empty()
+        && report.conflicts.is_empty()
     {
         println!("nothing changed");
     }
