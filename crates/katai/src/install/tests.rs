@@ -200,7 +200,7 @@ fn prepare(
     prepare_install(&katai_paths(&o, None).unwrap(), &folders, operation, force)
 }
 
-/// Runs an install or an uninstall that writes no settings.
+/// Runs an install or an uninstall in which the owner says yes to every setting.
 fn run(
     home: &Path,
     agents: &[CodingAgent],
@@ -208,7 +208,7 @@ fn run(
     force: bool,
 ) -> InstallReport {
     let prepared = prepare(home, agents, operation, force).unwrap();
-    prepared.apply(Consent::Refused)
+    prepared.apply(Consent::Given)
 }
 
 /// Installs katai into both agents. A conflict is no failure and stands in the
@@ -237,14 +237,16 @@ fn uninstall(home: &Path, agents: &[CodingAgent]) -> InstallReport {
 }
 
 /// Returns each file, folder and link below `folder` with the bytes of a file.
-/// katai's own folder `data` is left out, because the manifest in it changes with
-/// each run and stays after an uninstall.
+/// Two kinds are left out, because they stay after an uninstall: katai's own
+/// folder `data`, whose manifest changes with each run, and the lock files beside
+/// the settings files.
 fn read_tree(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut tree = BTreeMap::new();
     for entry in fs::read_dir(folder).unwrap() {
         let entry = entry.unwrap();
         let entry_type = entry.file_type().unwrap();
-        if entry.file_name() == "data" {
+        let is_lock_file = entry.path().extension().is_some_and(|e| e == "lock");
+        if entry.file_name() == "data" || is_lock_file {
             continue;
         }
         let mut bytes = Vec::new();
@@ -284,11 +286,11 @@ fn assert_report(
     assert_eq!(r.conflicts, expected);
 }
 
-/// Runs an install of both agents with the owner's answer `consent`, and returns
+/// Runs `operation` on both agents with the owner's answer `consent`, and returns
 /// the number of settings that it asked about.
 #[track_caller]
-fn install_with_consent(home: &Path, consent: Consent) -> usize {
-    let prepared = prepare(home, &BOTH_AGENTS, InstallOperation::Install, false).unwrap();
+fn run_with_consent(home: &Path, operation: InstallOperation, consent: Consent) -> usize {
+    let prepared = prepare(home, &BOTH_AGENTS, operation, false).unwrap();
     let asked = prepared.consent_lines().len();
     let r = prepared.apply(consent);
     assert!(r.result.is_ok() && r.conflicts.is_empty(), "{r:?}");
@@ -296,9 +298,14 @@ fn install_with_consent(home: &Path, consent: Consent) -> usize {
 }
 
 #[test]
-fn settings_follow_the_owners_answer() {
-    // One home goes through a sequence of installs, and each run starts from the
-    // settings files that the last one left.
+#[expect(
+    clippy::too_many_lines,
+    reason = "each run starts from the settings that the last one left"
+)]
+fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
+    // One home goes through a sequence of installs and uninstalls, and each run
+    // starts from the settings files that the last one left.
+    use InstallOperation::{Install, Uninstall};
 
     let tmp = tempfile::tempdir().unwrap();
     let home = dunce::canonicalize(tmp.path()).unwrap();
@@ -332,7 +339,7 @@ fn settings_follow_the_owners_answer() {
     // The folder for Claude Code, and the network and the feature for Codex.
     let missing = 3;
     for consent in [Consent::Refused, Consent::NotAsked] {
-        assert_eq!(install_with_consent(&home, consent), missing);
+        assert_eq!(run_with_consent(&home, Install, consent), missing);
         assert_eq!(
             read_settings(),
             (owners_claude.to_owned(), owners_codex.clone())
@@ -340,7 +347,7 @@ fn settings_follow_the_owners_answer() {
     }
 
     // While the question waits, the owner adds a key of their own.
-    let prepared = prepare(&home, &BOTH_AGENTS, InstallOperation::Install, false).unwrap();
+    let prepared = prepare(&home, &BOTH_AGENTS, Install, false).unwrap();
     let owners_codex = owners_codex.replace("model = \"x\"\n", "model = \"x\"\neffort = \"y\"\n");
     fs::write(&codex_settings, &owners_codex).unwrap();
     let r = prepared.apply(Consent::Given);
@@ -359,17 +366,65 @@ fn settings_follow_the_owners_answer() {
         assert!(claude_settings.is_symlink());
     }
     let written = read_settings();
-    assert_eq!(install_with_consent(&home, Consent::Given), 0);
+    assert_eq!(run_with_consent(&home, Install, Consent::Given), 0);
     assert_eq!(read_settings(), written);
 
+    // An uninstall that nobody was asked about leaves the settings, and the next one
+    // asks about them.
+    let owners_settings = (owners_claude.to_owned(), owners_codex.clone());
+    assert_eq!(
+        run_with_consent(&home, Uninstall, Consent::NotAsked),
+        missing
+    );
+    assert_eq!(read_settings(), written);
+    assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), missing);
+    assert_eq!(read_settings(), owners_settings);
+
+    // What the owner changed after the install is theirs. They turn one switch off
+    // and remove the key of the other.
+    run_with_consent(&home, Install, Consent::Given);
+    let changed_codex = written
+        .1
+        .replace("multi_agent_v2 = true # slow\n", "other = true\n")
+        .replace("network_access = true", "network_access = false");
+    fs::write(&codex_settings, &changed_codex).unwrap();
+    assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 1);
+    assert_eq!(read_settings(), (owners_claude.to_owned(), changed_codex));
+
+    // After a no the settings are the owner's, and no later uninstall asks.
+    fs::write(&codex_settings, &owners_codex).unwrap();
+    run_with_consent(&home, Install, Consent::Given);
+    assert_eq!(
+        run_with_consent(&home, Uninstall, Consent::Refused),
+        missing
+    );
+    assert_eq!(read_settings(), written);
+    assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
+    assert_eq!(read_settings(), written);
+
+    // A file that only katai filled goes with its settings. A link stays, and its
+    // file is empty.
+    fs::write(&claude_settings, "").unwrap();
+    fs::remove_file(&codex_settings).unwrap();
+    run_with_consent(&home, Install, Consent::Given);
+    assert!(codex_settings.is_file());
+    run_with_consent(&home, Uninstall, Consent::Given);
+    assert!(!codex_settings.exists());
+    assert_eq!(claude_settings.exists(), cfg!(unix));
+    if cfg!(unix) {
+        assert!(claude_settings.is_symlink());
+        assert_eq!(fs::read_to_string(&claude_settings).unwrap(), "");
+    }
+
     // A settings file that does not read stops the run before it changes a file.
+    run_with_consent(&home, Install, Consent::Given);
     let attacker = home
         .join(".claude")
         .join("agents")
         .join("katai-attacker.md");
     fs::remove_file(&attacker).unwrap();
     fs::write(&codex_settings, "[features\n").unwrap();
-    let refused = prepare(&home, &BOTH_AGENTS, InstallOperation::Install, false);
+    let refused = prepare(&home, &BOTH_AGENTS, Install, false);
     assert!(
         matches!(&refused, Err(InstallError::InvalidAgentSettings { path, .. }) if *path == codex_settings),
         "{refused:?}"
@@ -397,6 +452,8 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
     let owners_file = claude_skills.join("mine").join("SKILL.md");
     fs::create_dir_all(owners_file.parent().unwrap()).unwrap();
     fs::write(&owners_file, "mine").unwrap();
+    // The lock file of its settings keeps the folder of Codex after an uninstall.
+    fs::create_dir(home.join(".codex")).unwrap();
     let before = read_tree(&home);
 
     // The first install writes the skills into both agents, and the settings that

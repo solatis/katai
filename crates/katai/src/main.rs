@@ -98,7 +98,7 @@ use crate::files::{
     path_overrides_from_options_and_variables,
 };
 use crate::install::{
-    AppliedFileChange, Consent, FileOutcome, InstallError, InstallOperation,
+    AgentSettingOutcome, AppliedFileChange, Consent, FileOutcome, InstallError, InstallOperation,
     find_outdated_files_warning, find_serve_hint, prepare_install,
 };
 use crate::programs::escape_control_characters;
@@ -196,8 +196,11 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Removes from coding agents what `katai install` wrote. Where a file was
-    /// changed, it leaves that agent as it is, names the file and exits 2.
+    /// Removes from coding agents what `katai install` wrote. It lists the settings
+    /// that katai wrote and asks once whether to take them all back. A setting that
+    /// was changed since stays. If standard input is no terminal, it lists them and
+    /// takes none back. Where a file was changed, it leaves that agent as it is,
+    /// names the file and exits 2.
     Uninstall {
         /// The coding agents.
         #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]
@@ -831,25 +834,30 @@ fn format_file_change(c: &AppliedFileChange) -> String {
     )
 }
 
-/// Asks the owner on the terminal whether to write the settings that `lines` name.
-/// Returns `NotAsked` where standard input is no terminal, and prints the lines
-/// and how to decide on them. Returns `Refused` for every answer but `y` and
-/// `yes`. Fails where the answer cannot be read.
-fn ask_for_consent(lines: &[String]) -> io::Result<Consent> {
-    // Without a line nothing is left to decide.
+/// Asks the owner on the terminal whether an install writes, or an uninstall takes
+/// back, the settings that `lines` name. Returns `NotAsked` where standard input is
+/// no terminal, and prints the lines and how to decide on them. Returns `Refused`
+/// for every answer but `y` and `yes`. Fails where the answer cannot be read.
+fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<Consent> {
+    // Without a line nothing is left to decide. An uninstall then forgets the
+    // settings that the owner took out themselves.
     if lines.is_empty() {
         return Ok(Consent::Given);
     }
     let list = lines.join("\n  ");
+    let (state, question) = match operation {
+        InstallOperation::Install => ("katai needs these settings", "Write all of them?"),
+        InstallOperation::Uninstall => ("katai wrote these settings", "Take all of them back?"),
+    };
     if !io::stdin().is_terminal() {
         println!(
-            "these settings are missing, and nobody can answer here. The same command in a terminal asks whether to write them:\n  {list}"
+            "{state}, and leaves them as they are, because standard input is no terminal. Run the same command in a terminal to decide on them:\n  {list}"
         );
         return Ok(Consent::NotAsked);
     }
     // The question goes to standard error, so the owner sees it also where standard
     // output goes into a file.
-    eprint!("katai needs these settings:\n  {list}\nWrite all of them? [y/N] ");
+    eprint!("{state}:\n  {list}\n{question} [y/N] ");
     let mut answer = String::new();
     io::stdin().read_line(&mut answer)?;
     Ok(match answer.trim().to_lowercase().as_str() {
@@ -880,14 +888,18 @@ fn run_install(
         .map(|&a| Ok((a, read_agent_folders(a, &o, base_folders.as_ref())?)))
         .collect::<Result<_, FileError>>()?;
     let prepared = prepare_install(&f, &agent_folders, operation, force)?;
-    let consent = ask_for_consent(&prepared.consent_lines())
+    let consent = ask_for_consent(operation, &prepared.consent_lines())
         .map_err(|e| format!("the answer cannot be read, so nothing was changed: {e}"))?;
     let report = prepared.apply(consent);
     for c in &report.changes {
         println!("{}", format_file_change(c));
     }
     for c in &report.setting_changes {
-        println!("{}: wrote a setting: {}", c.agent.word(), c.reason);
+        let done = match c.outcome {
+            AgentSettingOutcome::Written => "wrote",
+            AgentSettingOutcome::TakenBack => "took back",
+        };
+        println!("{}: {done} a setting: {}", c.agent.word(), c.reason);
     }
     if let Err(e) = report.result {
         // The command ends with the failure as its one error, so the agents in
