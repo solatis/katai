@@ -85,7 +85,7 @@ use tokio::runtime::Runtime;
 
 use crate::adapter::CodingAgent;
 use crate::agent_files::read_agent_folders;
-use crate::checkout::{find_checkout_around, read_checkout_around};
+use crate::checkout::{Checkout, find_checkout_around, read_checkout_around};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
     request_status, request_status_correction, request_work_unit_list,
@@ -476,6 +476,13 @@ fn discover_session_and_server(
     Ok((caller, server, f))
 }
 
+/// Reads the checkout around the current folder, or none where it lies in no
+/// repository. Fails where the current folder is gone, and as
+/// `read_checkout_around` does.
+fn read_current_checkout() -> Result<Option<Checkout>, Box<dyn Error>> {
+    read_checkout_around(&env::current_dir()?)
+}
+
 /// Runs `katai status` with the folders that `o` names. Fails as
 /// `discover_session_and_server` does, and where the request fails. Where the
 /// main checkout around the current folder cannot be found, it prints the lines
@@ -502,10 +509,7 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
 
     // 2. look for the main checkout
     // A linked worktree has the units of its main checkout (ADR-23).
-    let main_checkout = env::current_dir()
-        .map_err(Into::into)
-        .and_then(|f| read_checkout_around(&f))
-        .map(|c| c.map(|c| c.main_checkout));
+    let main_checkout = read_current_checkout().map(|c| c.map(|c| c.main_checkout));
 
     // 3. ask the server and print
     let known = main_checkout.as_ref().ok().and_then(Option::as_ref);
@@ -876,10 +880,7 @@ fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<
 /// worktree of a bare clone, it prints a warning and returns `None`, because no
 /// other setting depends on the folder.
 fn find_git_folder_for_install() -> Option<ResolvedPath> {
-    let checkout = env::current_dir()
-        .map_err(Into::into)
-        .and_then(|f| read_checkout_around(&f));
-    match checkout {
+    match read_current_checkout() {
         Ok(c) => c.map(|c| c.common_git_folder),
         Err(e) => {
             print_warnings(&[format!(
