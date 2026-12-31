@@ -68,7 +68,8 @@ wait of a git command on the network to the first command that has one.
   somebody else once any worktree had fetched. With both, git refused that push (run
   with git 2.98.0 on 2026-12-27).
 - **Where the setting `pull_request_skill` names a skill, `katai work-item push` pushes
-  nothing**, because that skill takes the steps on pull requests. The command prints what the skill needs: the branch, the branch below it and the title.
+  nothing**, because that skill takes the steps on pull requests. The command prints
+  what the skill needs: the branch, the branch below it and the title.
 - **Where katai cannot open the pull request, it pushes the branch and asks the
   session to open the draft**, with the title, the base and the text. This is so where
   `gh` is missing or has no login for the host, and where `origin` is a fork of the
@@ -93,8 +94,14 @@ wait of a git command on the network to the first command that has one.
   returning at once.** Rejected by the owner (2026-12-31). It needs a process and a
   place for its result, and the session learns of a failed push only when it looks.
   What the owner gives up: a push that never holds the session.
-- **Going on with the local base where the fetch fails.** Rejected by the session that
-  wrote this record: the caller would not notice that the base is old.
+- **A push by the session for each developer.** Rejected by the owner (2026-12-28), who
+  picked that the developer pushes: a finished work item would wait for the session.
+- **No fetch before a branch is made.** Rejected by the session that wrote this record:
+  the local base can be days old, and a branch cut from it meets its conflicts later.
+- **Going on with the local base where the fetch fails.** Rejected by the same session:
+  the caller would not notice that the base is old.
+- **A `push` that refuses where katai cannot open the pull request.** Rejected by the
+  same session: a repository on another host would get no pull request from katai.
 - **The removal of the worktrees before the call of the step.** Rejected by the same
   session: a call that the server refuses would already have removed them.
 
