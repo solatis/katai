@@ -27,8 +27,8 @@ document adds these words:
   - A work item that needs the code of another one comes after it. The line
     `Needs:` of its plan names that other one.
   - The merge passes over a pull request that is not ready. That one holds
-    back only those that need it, and another one above it can go ahead of it
-    in the order.
+    back only those that need it, directly or through another one. Any other
+    one above it can go ahead of it in the order.
 - **The head** of a pull request is the last commit of its branch. A head
   is green where all its checks passed, and red where one failed. A check counts
   wherever it runs, as far as the host shows it or the session reports it. In
@@ -603,8 +603,7 @@ that is ready.
 - Handover: to `build` after `withdraw-approval`, and else none, because
   the merge is the last stage.
 - Record [0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md) says when
-  a pull request is ready to land. One that is not ready holds back only those
-  that need it, directly or through another one.
+  a pull request is ready to land, and how one goes ahead of another.
 - A small repair needs no new review, and the work item stays `reviewed`.
   For a complicated one the work item goes back to `approved`, because the
   approval of its plan still stands, and the owner reviews the pull request
@@ -754,8 +753,8 @@ step already and the step printed that call.
 - The base branch of a work item is the branch that its pull request
   targets. For a work item that is stacked on another it is the branch of
   that one, until that one lands, also where it does not need that one's code
-  ([0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md)). The branch that a unit ends in is the base
-  branch of the unit, else of the repository.
+  ([0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md)). The branch
+  that a unit ends in is the base branch of the unit, else of the repository.
 - The merge style is a setting of the repository. No step asks for it per
   work item.
 - A value of the wrong type, or at a scope that the setting may not have, is
