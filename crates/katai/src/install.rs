@@ -476,6 +476,30 @@ impl Consent {
     }
 }
 
+impl SettingsChange {
+    /// Returns the change with only the settings that a run writes or takes back
+    /// after the answer `c`.
+    fn allowed_by(self, c: Consent) -> Self {
+        match self {
+            Self::Add(mut missing) => {
+                missing.retain(|r| c.allows(r.needs_consent));
+                Self::Add(missing)
+            }
+            Self::TakeBack(mut written) => {
+                written.retain(|w| c.allows(w.needs_consent));
+                Self::TakeBack(written)
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Add(missing) => missing.is_empty(),
+            Self::TakeBack(written) => written.is_empty(),
+        }
+    }
+}
+
 /// Makes the changes `p` of the agent `a`, and updates `m` after each one. Adds
 /// each file that it wrote or removed to `applied`. Fails with the error of the
 /// first change that fails.
@@ -533,9 +557,10 @@ struct ChangedSettingsText {
     reasons: Vec<String>,
 }
 
-/// Makes the change `change` to the text of a settings file, of which katai has
-/// written `recorded` so far. Without `Consent::Given` only the settings that need
-/// no consent change in the text. Fails as `add_setting` and `revert_setting` do.
+/// Makes the change `change`, which the answer `consent` allows, to the text of a
+/// settings file. katai has written `recorded` into it so far. The answer also
+/// decides what stays recorded after an uninstall. Fails as `add_setting` and
+/// `revert_setting` do.
 fn change_agent_settings_text(
     text: &str,
     change: &SettingsChange,
@@ -564,7 +589,7 @@ fn change_agent_settings_text(
     }
     match change {
         SettingsChange::Add(missing) => {
-            for r in missing.iter().filter(|r| consent.allows(r.needs_consent)) {
+            for r in missing {
                 // The text can have the setting since the owner was asked.
                 if let Some((new_text, w)) = add_setting(&c.text, r)? {
                     c.text = new_text;
@@ -574,7 +599,7 @@ fn change_agent_settings_text(
             }
         }
         SettingsChange::TakeBack(written) => {
-            for w in written.iter().filter(|w| consent.allows(w.needs_consent)) {
+            for w in written {
                 // The owner can have changed the setting since they were asked.
                 if let Some(new_text) = revert_setting(&c.text, w)? {
                     c.text = new_text;
@@ -586,33 +611,29 @@ fn change_agent_settings_text(
     Ok(c)
 }
 
-/// Changes the settings file of the agent `a` and its record in `m`, and adds each
-/// setting that it wrote or took back to `applied`. Fails with `SettingsFile`, with
-/// `File` or with `InvalidAgentSettings`, and the record then stays as it was.
+/// Changes the settings file of the agent `a` and its record in `m`, as far as the
+/// answer `consent` allows it, and adds each setting that it wrote or took back to
+/// `applied`. Fails with `SettingsFile`, with `File` or with `InvalidAgentSettings`,
+/// and the record then stays as it was.
 fn edit_settings_file(
     m: &mut InstallManifest,
     applied: &mut Vec<AppliedAgentSettingChange>,
     a: CodingAgent,
-    s: &PreparedSettings,
+    s: PreparedSettings,
     consent: Consent,
 ) -> Result<(), InstallError> {
     let recorded = m.settings.get(&a).map_or(&[][..], Vec::as_slice);
-    let has_change = match &s.change {
-        SettingsChange::Add(missing) => missing.iter().any(|r| consent.allows(r.needs_consent)),
-        SettingsChange::TakeBack(written) => {
-            written.iter().any(|w| consent.allows(w.needs_consent))
-        }
-    };
+    let change = s.change.allowed_by(consent);
     // Without this, a run that changes no setting would leave a lock file beside
     // the settings file.
-    if recorded.is_empty() && !has_change {
+    if recorded.is_empty() && change.is_empty() {
         return Ok(());
     }
     // The file is read again under its lock, because the owner or the agent may
     // have changed it while the question waited (ADR-25).
     let (locked, text) = lock_settings_file(&s.file).map_err(InstallError::SettingsFile)?;
     let changed =
-        change_agent_settings_text(&text, &s.change, recorded, consent).map_err(|source| {
+        change_agent_settings_text(&text, &change, recorded, consent).map_err(|source| {
             InstallError::InvalidAgentSettings {
                 path: s.file.clone(),
                 source,
@@ -633,7 +654,7 @@ fn edit_settings_file(
     } else {
         m.settings.insert(a, changed.recorded);
     }
-    let outcome = match s.change {
+    let outcome = match change {
         SettingsChange::Add(_) => AgentSettingOutcome::Written,
         SettingsChange::TakeBack(_) => AgentSettingOutcome::TakenBack,
     };
@@ -793,7 +814,7 @@ impl PreparedInstall {
         let m = &mut self.manifest;
         let result = prepared_agents.into_iter().try_for_each(|(a, p, s)| {
             apply_file_changes(m, &mut changes, a, p).map_err(InstallError::File)?;
-            edit_settings_file(m, &mut setting_changes, a, &s, consent)
+            edit_settings_file(m, &mut setting_changes, a, s, consent)
         });
 
         // 2. write the manifest
