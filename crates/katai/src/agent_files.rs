@@ -119,9 +119,11 @@ pub fn read_agent_folders(
 /// Returns the files of the skills that the agent `a` gets.
 fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedFile> {
     SKILL_FILES.iter().filter(move |f| {
-        f.path
+        let (_, path_in_skill) = f
+            .path
             .split_once('/')
-            .is_some_and(|(_, path_in_skill)| a.reads_skill_file(path_in_skill))
+            .expect("each embedded file lies in the folder of a skill");
+        a.reads_skill_file(path_in_skill)
     })
 }
 

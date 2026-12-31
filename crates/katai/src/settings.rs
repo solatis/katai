@@ -856,7 +856,7 @@ pub(crate) fn resolve_settings_file(file: &Path) -> Result<PathBuf, SettingsFile
             unresolved_prefix: path,
             source,
         },
-        e => SettingsFileError::File(e),
+        e => unreachable!("the resolution of a path fails only with `Io`, and not with: {e}"),
     })
 }
 

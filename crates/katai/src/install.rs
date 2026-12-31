@@ -506,10 +506,10 @@ fn format_serve_hint(running: Option<&str>, own: &str) -> Option<String> {
     let Some(running) = running else {
         return Some("start the server with `katai serve`, which no other command does".to_owned());
     };
-    // A version that does not parse is `None` here, which is lower than every
-    // version. A restart does no harm, and a server that is too old gives wrong
-    // answers (ADR-7).
-    let is_older = Version::parse(running).ok() < Version::parse(own).ok();
+    let own = Version::parse(own).expect("katai's own version is a semantic version");
+    // A server whose version does not parse counts as older. A restart does no
+    // harm, and a server that is too old gives wrong answers (ADR-7).
+    let is_older = Version::parse(running).ok().is_none_or(|r| r < own);
     is_older.then(|| {
         format!(
             "the running server has the older version {}: stop it and start `katai serve` again",
