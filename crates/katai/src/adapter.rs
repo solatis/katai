@@ -44,7 +44,8 @@ pub enum SubagentWaitMethod {
 /// The folders that the files of an agent lie below.
 #[derive(Debug)]
 pub struct AgentFolders {
-    /// The home folder of the account, or the home that `--home` names.
+    /// The home folder of the account, or the folder that katai's option `--home`
+    /// or the variable `KATAI_HOME` names.
     pub home_folder: PathBuf,
     /// The agent's own folder, as `~/.claude`.
     pub config_folder: PathBuf,

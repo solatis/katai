@@ -397,8 +397,8 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
     // We resolve the part of the path that exists, and keep the rest as it is.
     //
     // 1. We walk from the end of the path up to the first part that has an
-    //    entry on the disk. A whole folder of an owner's can be a link into
-    //    dotfiles that are not there yet, and a file below it then has no entry.
+    //    entry on the disk. The owner can have linked a whole folder to one that
+    //    does not have the file yet, and the path of the file then has no entry.
     // 2. We resolve that part, which fails for a link that points at
     //    nothing.
     // 3. We join the names below that part to the resolved path.
@@ -439,11 +439,13 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
 }
 
 /// Returns the path `p` of a file as text, with the links in its folder
-/// followed. A link at `p` itself is not followed. Fails with `PathNotUtf8`, and
-/// as `canonicalize_existing_prefix` does for the folder.
+/// followed. A link at `p` itself is not followed, so that the caller can find
+/// it there. Fails with `PathNotUtf8`, and as `canonicalize_existing_prefix` does
+/// for the folder.
 pub fn resolve_file_path_no_follow(p: &Path) -> Result<String, FileError> {
-    // A path such as `/` ends in no name and is no file's. It can stand in a
-    // manifest that somebody edited.
+    // A path such as `/` ends in no name and is no file's. It can stand in an
+    // `install.json` that somebody edited. The install then finds a folder there
+    // and names it as a conflict.
     let Some(name) = p.file_name() else {
         return to_slash(p);
     };
@@ -581,7 +583,8 @@ pub fn server_record_path(data_folder: &Path) -> PathBuf {
     data_folder.join(SERVER_RECORD_FILE)
 }
 
-/// The name of the manifest of `katai install` in the data folder (ADR-12).
+/// The name of the manifest in the data folder, in which `katai install` records
+/// the files that it wrote into the agents (ADR-12).
 const INSTALL_MANIFEST_FILE: &str = "install.json";
 
 /// Returns the path of the manifest of `katai install`, `install.json` in the
@@ -960,7 +963,9 @@ pub enum DiskEntry {
     Missing,
     /// A plain file with these bytes.
     File(Vec<u8>),
-    /// A folder, a link, or anything else that is no plain file.
+    /// A folder, a link, or anything else that is no plain file. On Linux and
+    /// macOS also nothing, where a file stands in the place of a folder above the
+    /// path.
     Other,
 }
 
@@ -969,6 +974,7 @@ pub fn read_disk_entry(path: &Path) -> Result<DiskEntry, FileError> {
     // A link counts as `Other`, also one that leads to a file, because
     // `write_atomic` would replace the link and leave its target.
     match fs::symlink_metadata(path) {
+        // The file can be removed between the two calls, and it is then missing.
         Ok(m) if m.is_file() => Ok(read_file(path)?.map_or(DiskEntry::Missing, DiskEntry::File)),
         Ok(_) => Ok(DiskEntry::Other),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(DiskEntry::Missing),
@@ -981,8 +987,9 @@ pub fn read_disk_entry(path: &Path) -> Result<DiskEntry, FileError> {
 }
 
 /// Removes the file at `path`, and then each folder above it that is empty, up
-/// to the first that is not. A missing file is no error. Fails with `Io` whose
-/// `doing` is `Remove`.
+/// to the first that is not. A folder that the owner made goes too where it is
+/// empty (ADR-12). A missing file is no error. Fails with `Io` whose `doing` is
+/// `Remove`.
 pub fn remove_file_and_empty_folders(path: &Path) -> Result<(), FileError> {
     match fs::remove_file(path) {
         Ok(()) => {}

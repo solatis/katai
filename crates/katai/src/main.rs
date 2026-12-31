@@ -177,9 +177,9 @@ enum Command {
     },
     /// Installs katai into coding agents: the skills that you type and the
     /// standards. It writes what is missing or out of date and removes what this
-    /// katai no longer has. An agent has one folder with katai: where its variable,
-    /// such as `CLAUDE_CONFIG_DIR`, names another one than at the last install, the
-    /// files move there. Where a file was changed or is not katai's, it leaves
+    /// katai no longer has. The files of an agent are in one folder at a time. If
+    /// the agent's variable, such as `CLAUDE_CONFIG_DIR`, names another folder than
+    /// at the last install, the files move there. Where a file was changed or is not katai's, it leaves
     /// that agent as it is, names the file and exits 2. At its end it says when
     /// `katai serve` has to be started.
     Install {
@@ -827,9 +827,10 @@ fn format_file_change(c: &AppliedFileChange) -> String {
 
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
 /// `o` names, and prints each change. At its end an install says when the server
-/// has to be started. Fails as `prepare_install` does. It also fails with `File`
-/// where a change failed, and with `Conflicts`, both after it printed the changes
-/// that were made.
+/// has to be started. Fails as `prepare_install` does. After it printed the
+/// changes, it fails with `InstallError::File` where a change or the write of the
+/// manifest failed, and with `InstallError::Conflicts` where an agent has a
+/// conflict.
 fn run_install(
     o: RawPathOverrides,
     agents: &[CodingAgent],
@@ -876,8 +877,8 @@ fn run_install(
 /// Prints a warning where the agent whose session runs this command holds files
 /// of another katai. Prints nothing outside a session.
 fn print_session_warnings(o: RawPathOverrides) {
-    // An error is dropped here, because the command itself meets the same one
-    // next and prints it as its one line.
+    // An error is dropped here. The command reads the session and the folders
+    // itself and fails with the same error, if it does not fail before that.
     if let Ok((Some(caller), f)) = read_session_and_paths(o) {
         print_warnings(find_outdated_files_warning(&f, caller.agent).as_slice());
     }

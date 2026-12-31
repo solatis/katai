@@ -65,7 +65,9 @@ fn merge_by_resolved_path(
     files: Vec<(String, String, InstalledFile)>,
 ) -> BTreeMap<String, InstalledFile> {
     // A file whose recorded path is still right comes first, because its hash is
-    // that of the file that is there.
+    // that of the file that is there. Two moved files can also have one resolved
+    // path, and the hash of the first then counts. Where it is not that of the file
+    // that is there, the install finds a conflict and does not overwrite the file.
     let (unchanged, moved): (Vec<_>, Vec<_>) = files
         .into_iter()
         .partition(|(recorded_path, resolved_path, _)| recorded_path == resolved_path);
@@ -87,9 +89,10 @@ impl InstallManifest {
     /// agents of both.
     fn with_resolved_paths(self) -> Self {
         // The owner can move or link a folder after an install, and the recorded
-        // path then leads to its file through a link. Compared as it is, it would
-        // look like an old file of the agent, and the run would remove the file
-        // that it had just found at the resolved path.
+        // path then leads to its file through a link. The files that the agent gets
+        // have resolved paths. Without this step the recorded path would be none of
+        // them, and the run would remove the file there as one that the agent gets
+        // no more, although it is the file at the resolved path.
         let resolved = self
             .files
             .into_iter()
@@ -111,9 +114,9 @@ impl InstallManifest {
     /// the hashes `current`, which are sorted. An agent without a recorded file has
     /// none that differ.
     fn has_outdated_files(&self, a: CodingAgent, current: &[Sha256Hex]) -> bool {
-        // The paths are not compared. A command in a session may not have the
-        // variable that moved the agent's folder, and the paths would then differ
-        // although the files are the same.
+        // The paths are not compared. A variable such as `CLAUDE_CONFIG_DIR` moves
+        // the agent's folder, and a command in a session may not see the variable.
+        // The paths would then differ although the files are the same.
         let mut recorded: Vec<_> = select_recorded_files(&self.files, a)
             .map(|(_, f)| f.sha256.clone())
             .collect();
@@ -165,8 +168,10 @@ pub enum InstallError {
         path: PathBuf,
         source: serde_json::Error,
     },
-    /// Files that katai did not write, or that changed since, by the agent that
-    /// the run left as it was.
+    /// The files that stood in the way of an install or an uninstall, because
+    /// katai did not write them or the owner changed them. They are listed for each
+    /// agent. The command ends with this error where an `InstallReport` has
+    /// conflicts.
     Conflicts(BTreeMap<CodingAgent, Vec<String>>),
 }
 
@@ -233,10 +238,10 @@ enum FileChange {
     Release,
 }
 
-/// Decides what gives the agent `a` the files `wanted` in place of those that
-/// `recorded` has for it. `on_disk` has an entry for each path of the two.
-/// Returns the change of each path that needs one, or every path that is in
-/// conflict. With `force` only a path that holds no plain file is in conflict.
+/// Decides which files to write and which to release, so that the agent `a` has
+/// the files `wanted` and no other file that `recorded` names for it. `on_disk`
+/// has an entry for each path of the two. Returns the change of each path that
+/// needs one, or every path that is in conflict. With `force` only a path that holds no plain file is in conflict.
 fn decide_file_changes(
     a: CodingAgent,
     wanted: BTreeMap<String, Vec<u8>>,
@@ -268,8 +273,9 @@ fn decide_file_changes(
         let recorded_hash = recorded.get(&path).map(|f| &f.sha256);
         match &on_disk[&path] {
             DiskEntry::Other => conflicts.push(path),
-            // A recorded file that already has the wanted bytes needs no write,
-            // whatever its recorded hash is.
+            // A recorded file that already has the wanted bytes needs no write. Its
+            // recorded hash can be another one, as after a run that wrote the file
+            // and could not write the manifest.
             DiskEntry::File(bytes) if recorded_hash.is_some() && target.as_ref() == Some(bytes) => {
             }
             DiskEntry::File(bytes) if !force && recorded_hash != Some(&Sha256Hex::of(bytes)) => {
@@ -289,7 +295,7 @@ fn decide_file_changes(
     }
 }
 
-/// Which of its two commands a run of the installer is.
+/// Whether a run installs or uninstalls.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum InstallOperation {
     Install,
@@ -305,9 +311,9 @@ struct PreparedAgent {
     changes: BTreeMap<String, FileChange>,
 }
 
-/// Reads what is at each path that the agent `a` gets or has, and decides what
-/// gives it the files `wanted`, as `decide_file_changes` does. Returns the paths
-/// in conflict in the inner error. Fails where a file cannot be read.
+/// Reads the files on the disk that the agent `a` has or gets, and passes them to
+/// `decide_file_changes`. The inner error has the paths in conflict. Fails where a
+/// file cannot be read.
 fn prepare_agent(
     a: CodingAgent,
     wanted: BTreeMap<String, Vec<u8>>,
@@ -358,8 +364,9 @@ pub struct InstallReport {
     pub result: Result<(), FileError>,
 }
 
-/// Makes the changes `p` of the agent `a`, and puts each into `m` and `applied`
-/// as soon as it is made. Fails with the error of the first change that fails.
+/// Makes the changes `p` of the agent `a`, and records each in `m` as soon as it
+/// is made. Adds each file that it wrote or removed to `applied`. Fails with the
+/// error of the first change that fails.
 fn apply_file_changes(
     m: &mut InstallManifest,
     applied: &mut Vec<AppliedFileChange>,
@@ -416,8 +423,11 @@ pub struct PreparedInstall {
 }
 
 /// Decides what an install or an uninstall changes in each agent of `folders`,
-/// and changes nothing in them. Fails with `InstallError` where the manifest in
-/// the data folder of `f` does not read, or a file cannot be read.
+/// and changes nothing in them. With `force` it also overwrites or removes a file
+/// that katai did not write or that the owner changed. Fails with
+/// `InvalidManifest` where the manifest in the data folder of `f` does not read.
+/// Fails with `File` where the manifest cannot be locked, or a file or the folder
+/// of one cannot be read.
 pub fn prepare_install(
     f: &KataiPaths,
     folders: &BTreeMap<CodingAgent, AgentFolders>,
@@ -460,7 +470,8 @@ impl PreparedInstall {
         // We make one change after the other and write the manifest once, because
         // its write gives back the lock that the run holds (ADR-25).
         //
-        // 1. We make the changes of each agent and stop at the first that fails.
+        // 1. We put the agents in conflict aside, make the changes of the others and
+        //    stop at the first change that fails.
         // 2. We write the manifest also after a failure. A file that is written
         //    and not recorded would be a conflict for the next install.
 
@@ -485,8 +496,8 @@ impl PreparedInstall {
             .expect("the manifest of an install encodes as JSON");
         let recorded = self.manifest_file.replace(&bytes);
         // Where both failed, the owner gets the error of the change. It came first,
-        // and the write of the manifest most often fails for the same cause, as on
-        // a full disk.
+        // and the write of the manifest can fail for the same cause, as on a full
+        // disk.
         InstallReport {
             changes,
             conflicts,
@@ -539,6 +550,8 @@ pub fn find_serve_hint(f: &KataiPaths) -> Option<String> {
 /// an agent that katai is not installed in.
 pub fn find_outdated_files_warning(f: &KataiPaths, a: CodingAgent) -> Option<String> {
     let path = install_manifest_path(f.data_folder());
+    // This read takes no lock. An install replaces the manifest as a whole
+    // (ADR-25), and nothing is written here from what was read.
     let manifest = read_file(&path)
         .map_err(InstallError::File)
         .and_then(|bytes| parse_install_manifest(&path, bytes.as_deref()));

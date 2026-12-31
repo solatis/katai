@@ -71,9 +71,10 @@ const SKILL_FILES: &[EmbeddedFile] = &[
     },
 ];
 
-/// Decides the folders of the agent `a`: below the home of `o` where it names
-/// one, and else where `variable`, the value of the agent's own variable, or the
-/// account's home folder puts them. Fails with `NoUserHomeFolder` where the
+/// Decides which folders the files of the agent `a` lie below. Where `o` names a
+/// home, they are in that home. Otherwise they are in the account's home folder,
+/// and `variable`, the value of the agent's own variable, can move the agent's own
+/// folder. Fails with `NoUserHomeFolder` where the
 /// system names no home folder, and with `Io` where a relative path cannot be
 /// made absolute.
 fn choose_agent_folders(
@@ -127,8 +128,9 @@ fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedF
     })
 }
 
-/// Returns the hash of each file that katai puts into the agent `a`, sorted. Two
-/// files with the same bytes give their hash twice.
+/// Returns the hash of each file that katai puts into the agent `a`. The caller
+/// compares the list with the hashes of the files that an earlier install wrote,
+/// so it is sorted, and two files with the same bytes give their hash twice.
 pub fn hash_agent_files(a: CodingAgent) -> Vec<Sha256Hex> {
     let mut hashes: Vec<_> = select_skill_files(a)
         .map(|f| Sha256Hex::of(f.text.as_bytes()))
@@ -138,8 +140,8 @@ pub fn hash_agent_files(a: CodingAgent) -> Vec<Sha256Hex> {
 }
 
 /// Returns the bytes of each file that katai puts into the agent `a`, by the
-/// file's absolute path. Fails with `PathNotUtf8`, because the manifest of the
-/// install keeps the paths as text, and with `Io` whose `doing` is
+/// file's absolute path. Fails with `PathNotUtf8`, because the manifest, in which
+/// an install records what it wrote, keeps the paths as text. Fails with `Io` whose `doing` is
 /// `ResolveFolder` where the skills folder, or the folder of a skill in it, is a
 /// link to nothing.
 pub fn build_agent_files(
@@ -151,7 +153,9 @@ pub fn build_agent_files(
         .map(|file| {
             // The manifest has one path for a file, however its folder was
             // spelled. A second spelling would look like a new file, and the
-            // install would remove the old one, which is the same file.
+            // install would remove the old one, which is the same file. A link at the
+            // file itself stays in the path, because the install refuses to write
+            // over one.
             let path = resolve_file_path_no_follow(&skills_folder.join(file.path))?;
             Ok((path, file.text.as_bytes().to_vec()))
         })
