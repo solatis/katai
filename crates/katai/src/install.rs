@@ -31,8 +31,8 @@ mod tests;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct InstalledFile {
-    /// The hash of what katai wrote. A file with another hash was changed by the
-    /// owner.
+    /// The hash of what katai wrote. A file with another hash counts as changed by
+    /// the owner, unless it already has the bytes that an install would write.
     sha256: Sha256Hex,
     /// The agents that read the file, for an uninstall of one agent. Two agents
     /// read one file where an owner linked their skills folders, and the file
@@ -65,9 +65,7 @@ fn merge_by_resolved_path(
     files: Vec<(String, String, InstalledFile)>,
 ) -> BTreeMap<String, InstalledFile> {
     // A file whose recorded path is still right comes first, because its hash is
-    // that of the file that is there. Two moved files can also have one resolved
-    // path, and the hash of the first then counts. Where it is not that of the file
-    // that is there, the install finds a conflict and does not overwrite the file.
+    // that of the file that is there.
     let (unchanged, moved): (Vec<_>, Vec<_>) = files
         .into_iter()
         .partition(|(recorded_path, resolved_path, _)| recorded_path == resolved_path);
@@ -77,6 +75,9 @@ fn merge_by_resolved_path(
             Entry::Vacant(e) => {
                 e.insert(f);
             }
+            // The first hash counts, also of two moved files. Where it is not that of
+            // the file that is there, the install finds a conflict and does not
+            // overwrite the file.
             Entry::Occupied(mut e) => e.get_mut().agents.extend(f.agents),
         }
     }
@@ -172,7 +173,8 @@ pub enum InstallError {
     /// The files that stood in the way of an install or an uninstall, because
     /// katai did not write them or the owner changed them. They are listed for each
     /// agent. The command ends with this error where an `InstallReport` has
-    /// conflicts.
+    /// conflicts and the run did not fail. After a failure it prints the conflicts
+    /// as a warning.
     Conflicts(BTreeMap<CodingAgent, Vec<String>>),
 }
 
@@ -254,10 +256,10 @@ fn decide_file_changes(
     // We ask the same questions of each path that the agent gets or has, and the
     // first case that applies decides.
     //
-    // The case of no plain file comes before the one that looks at `force`,
-    // because a write cannot replace a folder, and it would replace a link and
-    // leave its target. A file is the owner's where nobody recorded it or where
-    // it differs from its recorded hash, and only `force` changes it (ADR-12).
+    // A file that already has the wanted bytes comes before the case that looks at
+    // `force`. It would otherwise be a conflict where its recorded hash is another
+    // one. A file is the owner's where nobody recorded it or where it differs from
+    // its recorded hash, and only `force` changes it (ADR-12).
 
     // Each path has the bytes that the agent gets there, or `None` where the
     // agent has the file and gets it no more.
@@ -274,9 +276,10 @@ fn decide_file_changes(
     for (path, target) in targets {
         let recorded_hash = recorded.get(&path).map(|f| &f.sha256);
         match &on_disk[&path] {
+            // `force` changes nothing here. A write cannot replace a folder, and it
+            // would replace a link and leave its target.
             DiskEntry::Other => conflicts.push(path),
-            // A recorded file that already has the wanted bytes needs no write. Its
-            // recorded hash can be another one, as after a run that wrote the file
+            // The recorded hash can be another one after a run that wrote the file
             // and could not write the manifest.
             DiskEntry::File(bytes) if recorded_hash.is_some() && target.as_ref() == Some(bytes) => {
             }
@@ -414,8 +417,10 @@ fn apply_file_changes(
     Ok(())
 }
 
-/// An install or an uninstall that is decided and changed nothing yet. It holds
-/// the lock of the manifest until it is applied or dropped.
+/// An install or an uninstall that is decided and changed nothing yet. Every
+/// agent is read and decided before the first write, so a file that cannot be
+/// read stops the run before it changes an agent. It holds the lock of the
+/// manifest until it is applied or dropped.
 #[derive(Debug)]
 pub struct PreparedInstall {
     manifest_file: LockedFile,
@@ -518,8 +523,8 @@ fn format_serve_hint(running: Option<&str>, own: &str) -> Option<String> {
         return Some("start the server with `katai serve`, which no other command does".to_owned());
     };
     let own = Version::parse(own).expect("katai's own version is a semantic version");
-    // A server whose version does not parse counts as older. A restart does no
-    // harm, and a server that is too old gives wrong answers (ADR-7).
+    // A server whose version does not parse counts as older, because an older
+    // server may not serve a newer command (ADR-7).
     let is_older = Version::parse(running).ok().is_none_or(|r| r < own);
     is_older.then(|| {
         format!(

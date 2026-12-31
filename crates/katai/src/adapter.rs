@@ -66,8 +66,9 @@ impl WordEnum for CodingAgent {
     const ALL: &'static [Self] = &[Self::ClaudeCode, Self::Codex];
 
     /// Returns the agent's name in an event, as `claude-code`. It is also the
-    /// agent's key below `models` in the owner's settings file, so another
-    /// name would make a file that has the key fail to read.
+    /// agent's key below `models` in the owner's settings file, and it names the
+    /// agent in `install.json`. Another name would make a file that has this one
+    /// fail to read.
     fn word(self) -> &'static str {
         match self {
             Self::ClaudeCode => "claude-code",

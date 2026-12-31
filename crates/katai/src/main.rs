@@ -121,7 +121,8 @@ use crate::work_unit_change::format_work_unit_changes;
 #[derive(Parser)]
 struct Cli {
     /// The folder that katai keeps its data and its settings file below,
-    /// in place of the folders of the system.
+    /// in place of the folders of the system. An install puts the folders of the
+    /// agents below it too.
     // Every command takes `--home` and `--config` the same way, and passes
     // them to `path_overrides_from_options_and_variables` (ADR-7).
     #[arg(long = HOME_OPTION, global = true)]
@@ -829,9 +830,9 @@ fn format_file_change(c: &AppliedFileChange) -> String {
 /// `o` names, and prints each change. At its end an install says when the server
 /// has to be started. Fails where the options, the variables and the account do
 /// not give the folders of katai or of an agent, and as `prepare_install` does.
-/// After it printed the changes, it fails with `InstallError::File` where a change or the write of the
-/// manifest failed, and with `InstallError::Conflicts` where an agent has a
-/// conflict.
+/// After it printed the changes, it fails with `InstallError::File` where a
+/// change or the write of the manifest failed, and with
+/// `InstallError::Conflicts` where an agent has a conflict.
 fn run_install(
     o: RawPathOverrides,
     agents: &[CodingAgent],
@@ -876,7 +877,8 @@ fn run_install(
 }
 
 /// Prints a warning where the agent whose session runs this command holds files
-/// of another katai. Prints nothing outside a session.
+/// of another katai, or where `install.json` does not read. Prints nothing
+/// outside a session.
 fn print_session_warnings(o: RawPathOverrides) {
     // An error is dropped here. The command reads the session and the folders
     // itself and fails with the same error, if it does not fail before that.

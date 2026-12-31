@@ -3,7 +3,9 @@
 //! settings file of a repository, and the folder of a repository and of a
 //! unit.
 //!
-//! It also has the reads, the atomic writes and the locks of a file.
+//! It also resolves the links of a path, and it has the reads, the atomic
+//! writes and the locks of a file, and the removal of a file with the folders
+//! that it leaves empty.
 
 use std::env;
 use std::error::Error;
@@ -443,8 +445,8 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
 /// it there. Fails with `PathNotUtf8`, and as `canonicalize_existing_prefix` does
 /// for the folder.
 pub fn resolve_file_path_no_follow(p: &Path) -> Result<String, FileError> {
-    // A path such as `/` ends in no name and is no file's. It can stand in an
-    // `install.json` that somebody edited. The install then finds a folder there
+    // A path such as `/` has no last name, so it cannot be the path of a file. It
+    // can stand in an `install.json` that somebody edited. The install then finds a folder there
     // and names it as a conflict.
     let Some(name) = p.file_name() else {
         return to_slash(p);

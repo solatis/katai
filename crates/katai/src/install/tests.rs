@@ -281,10 +281,9 @@ fn assert_report(
 )]
 fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_were() {
     // One home goes through a sequence of installs, and each run starts from the
-    // files that the last one left. The sequence follows an owner: a first install,
-    // files that they change or that an older katai left, things that stand in the
-    // way of a file, and the uninstall of one agent after the other. On Linux and
-    // macOS it goes on with folders that cannot be written and with links.
+    // files that the last one left. It goes from a first install over changed files
+    // and obstacles to the uninstalls, and on Linux and macOS on to folders that
+    // cannot be written and to links.
 
     let tmp = tempfile::tempdir().unwrap();
     // The manifest and the report name resolved paths, and a link leads to the
