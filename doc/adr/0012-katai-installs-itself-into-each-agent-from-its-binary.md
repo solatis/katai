@@ -208,8 +208,9 @@ What a run does with the settings of an agent:
   uninstall does not run. After a no the settings stay
   and the manifest forgets them, because the owner decided to keep them.
 - A list or a table that is empty after katai's settings are taken back goes too,
-  unless it holds a comment. So does a settings file that is then empty. A link
-  stays, with an empty file behind it.
+  unless it holds a comment. So does a settings file that is then empty. What only
+  katai's settings filled would otherwise stay behind as empty sections and an
+  empty file. A link stays, with an empty file behind it.
 - A comment of the owner beside a setting of katai stays. A switch with such a
   comment is turned off again and stays with it.
 - A settings file that is a link is changed at the place that it leads to, because

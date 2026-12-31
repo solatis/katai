@@ -665,18 +665,17 @@ fn change_agent_settings_text(
         written: Vec::new(),
         reasons: Vec::new(),
     };
-    // After an install a setting stays in the manifest while the text holds it, also
-    // where this install does not need it, so that a later uninstall can take it back
-    // (ADR-12). One that the owner took out leaves the manifest. Where the owner
-    // writes it again later, it is theirs.
-    //
-    // After an uninstall a setting stays there only where nobody could answer. The
-    // text then still holds the settings that need a yes, and the next uninstall in a
-    // terminal asks about them. After a yes they are gone, and after a no they are
-    // the owner's.
     for w in written_before {
         let stays_in_manifest = match change {
+            // A setting stays while the text holds it, also where this install does
+            // not need it, so that a later uninstall can take it back (ADR-12). One
+            // that the owner took out leaves the manifest. Where the owner writes it
+            // again later, it is theirs.
             SettingsChange::Add(_) => true,
+            // A setting stays only where nobody could answer. The text then still
+            // holds the settings that need a yes, and the next uninstall in a terminal
+            // asks about them. After a yes they are gone, and after a no they are the
+            // owner's.
             SettingsChange::TakeBack(_) => w.needs_consent && consent == Consent::NotAsked,
         };
         // Only a text that still holds what katai wrote can be reverted.

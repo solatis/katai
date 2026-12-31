@@ -313,8 +313,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     // One home goes through a sequence of installs and uninstalls. A run needs what
     // the last one recorded, so the parts stand in the order of an owner's use:
     // installs with each answer, uninstalls with each answer, and an install in a
-    // repository. The parts after it write a settings file of their own first: one
-    // with comments, one with an unusual layout, an empty one and a damaged one.
+    // repository.
     use InstallOperation::{Install, Uninstall};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -861,8 +860,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
 fn a_git_folder_that_cannot_be_written_gives_a_warning_in_codex_alone() {
     // katai opens `HEAD` for writing to find out whether a session can commit. A `HEAD`
     // without write permission stands for the sandbox of Codex here, because both
-    // refuse this open. The account that runs the tests must not be root, for which
-    // the permission does not count.
+    // refuse this open.
     use std::os::unix::fs::PermissionsExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
@@ -871,6 +869,8 @@ fn a_git_folder_that_cannot_be_written_gives_a_warning_in_codex_alone() {
         let folder = tmp.path().join(name);
         make_repository(&git, &folder);
         let head = folder.join(".git").join("HEAD");
+        // The account that runs the tests must not be root, for which the permission
+        // does not count.
         fs::set_permissions(head, fs::Permissions::from_mode(mode)).unwrap();
         folder
     };

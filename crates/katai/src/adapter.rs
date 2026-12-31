@@ -334,7 +334,7 @@ impl CodingAgent {
                 // The sandbox keeps the git folder read-only also in the repository
                 // that a session starts in, so a commit fails without this root. The
                 // owner runs the install once in each repository, and each run adds
-                // the root of its own (ADR-12).
+                // the git folder of that repository (ADR-12).
                 settings.extend(common_git_folder.map(|g| RequiredAgentSetting {
                     reason: format!(
                         "Lets Codex commit in the repository whose git folder is {}. Every \

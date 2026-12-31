@@ -1,5 +1,7 @@
-//! The files that katai puts into a coding agent, which are compiled into the
-//! binary, and the path at which each of them goes in each agent.
+//! The files that katai puts into a coding agent, and the path at which each of them
+//! goes in each agent. The binary holds the files of the skills as the agent gets
+//! them. Of a subagent it holds a definition in YAML, and the file is rendered from it
+//! in the form of each agent.
 
 use std::collections::BTreeMap;
 use std::env;

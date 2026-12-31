@@ -188,12 +188,15 @@ fn render_json(f: &DrawnFile, section: &str, list: &str, damage: Option<Damage>)
 }
 
 fn render_toml(f: &DrawnFile, s: &AgentSetting, damage: Option<Damage>) -> DrawnText {
-    // `DrawnText::part` numbers the parts in the order of its calls, so we make
-    // them in the order in which they stand in the text: the keys before the
-    // section, the section, and the tables after it. A key at the top of a file
-    // stands before the first header, so we collect the lines of the two places
-    // apart. The section goes to the top in its dotted and inline forms, and its
-    // form with a header is the first table, so the order holds for each form.
+    // `DrawnText::part` numbers the parts in the order of its calls, so we make them
+    // in the order in which they stand in the text. A key at the top of a file stands
+    // before the first header, so we collect the lines at the top and the tables
+    // apart, and join them at the end.
+    //
+    // 1. We make the keys before the section, which go to the top.
+    // 2. We make the section. Its dotted and inline forms go to the top, and its form
+    //    with a header is the first table, so the order holds for each form.
+    // 3. We make the tables after the section.
     let (section, key, is_list) = match s {
         AgentSetting::TomlListEntry { section, list, .. } => (section, list, true),
         AgentSetting::TomlSwitch { section, key, .. } => (section, key, false),
@@ -202,10 +205,14 @@ fn render_toml(f: &DrawnFile, s: &AgentSetting, damage: Option<Damage>) -> Drawn
     let mut t = DrawnText::default();
     let mut top = Vec::new();
     let mut tables = Vec::new();
+
+    // 1. the keys before the section
     for _ in 0..f.keys_before {
         top.push(t.part("# note-"));
         top.push(format!("{} = 1", t.part("before-")));
     }
+
+    // 2. the section
     if let Some(drawn) = &f.section {
         let header = match drawn.form {
             SectionForm::Header => format!("[{section}] {}", t.part("# note-")),
@@ -249,6 +256,8 @@ fn render_toml(f: &DrawnFile, s: &AgentSetting, damage: Option<Damage>) -> Drawn
             }
         }
     }
+
+    // 3. the tables after the section
     for _ in 0..f.keys_after {
         tables.push(format!("\n{}", t.part("# note-")));
         tables.push(format!("[{}]\na = 1", t.part("after-")));

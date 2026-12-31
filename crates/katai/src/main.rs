@@ -928,8 +928,8 @@ fn run_install(
         .iter()
         .map(|&a| Ok((a, read_agent_folders(a, &o, base_folders.as_ref())?)))
         .collect::<Result<_, FileError>>()?;
-    // An install into other agents asks git nothing, so it meets none of git's
-    // errors.
+    // An install only into agents that do not keep git folders read-only runs no git,
+    // so it meets none of git's errors.
     let needs_git_folder = operation == InstallOperation::Install
         && agents.iter().any(|a| a.keeps_git_folder_read_only());
     let common_git_folder = needs_git_folder.then(find_git_folder_for_install).flatten();
@@ -987,6 +987,7 @@ fn print_session_warnings(o: RawPathOverrides) {
     // itself and fails with the same error, if it does not fail before that.
     if let Ok((Some(caller), f)) = read_session_and_paths(o) {
         print_warnings(find_outdated_files_warning(&f, caller.agent).as_slice());
+        // Without a current folder there is no repository that the warning could name.
         if let Ok(folder) = env::current_dir() {
             print_warnings(find_git_folder_warning(caller.agent, &folder).as_slice());
         }
@@ -1003,8 +1004,8 @@ fn main() -> ExitCode {
         home: cli.home,
         owner_settings_file: cli.config,
     };
-    // An install and an uninstall change the files that the warning is about, and
-    // the owner runs the server for every agent.
+    // An install and an uninstall change the files and the settings that the two
+    // warnings are about, and the owner runs the server for every agent.
     if !matches!(
         cli.command,
         Command::Install { .. } | Command::Uninstall { .. } | Command::Serve

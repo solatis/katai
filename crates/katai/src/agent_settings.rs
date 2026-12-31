@@ -2,9 +2,9 @@
 //! is `settings.json` for Claude Code and `config.toml` for Codex. An edit keeps
 //! the owner's keys, comments and layout, with these exceptions (ADR-12). An undone
 //! edit also removes the list and the section that it leaves empty, even where the
-//! owner had them empty before. `toml_edit` writes Unix line ends, ends the last line
-//! and moves the dotted keys of one table together. A JSON object on one line gets a
-//! line for each of its keys once katai adds one.
+//! owner had them empty before, unless they hold a comment. `toml_edit` writes Unix
+//! line ends, ends the last line and moves the dotted keys of one table together. A
+//! JSON object on one line gets a line for each of its keys once katai adds one.
 
 use std::error::Error;
 use std::fmt;

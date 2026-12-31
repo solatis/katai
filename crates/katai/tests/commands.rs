@@ -914,9 +914,9 @@ fn read_skill_command(skill_file: &Path) -> Vec<String> {
 )]
 fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_rule_and_a_command_in_a_session_names_old_files_and_a_read_only_git_folder()
  {
-    // Every part works on the files of the first install: the commands of its skills
-    // run, then commands in a session read its manifest, and at the end a file of it
-    // is edited. The manifest is put back before the last part, which needs it.
+    // One install into both agents, run in the repository `main`, comes first, and
+    // each later part works on what it wrote or in that repository. A part that
+    // changes the manifest puts it back, because the last part needs it.
     let home = a_home();
     let claude_skills = home.path().join(".claude").join("skills");
     let codex_skills = home.path().join(".agents").join("skills");

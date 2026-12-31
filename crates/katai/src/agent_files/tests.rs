@@ -62,11 +62,7 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
     assert_eq!(closed_in_codex_file, typed_skills);
 
     // The file of a subagent has a format of its own in each agent. In both, its
-    // name, its description and its instructions arrive as the source has them. In
-    // Claude Code the file also limits the tools to those that a subagent needs to
-    // read and to hand in its answer, and it keeps the instruction files of the
-    // project from the cold reader alone. In Codex a subagent has the tools of the
-    // session, and nothing keeps these files from it.
+    // name, its description and its instructions arrive as the source has them.
     for f in SUBAGENT_FILES {
         let s = parse_subagent_definition(f);
         let is_cold_reader = s.name == "katai-cold-reader";
@@ -82,8 +78,11 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
         let mut expected = vec![
             ("name", s.name.as_str()),
             ("description", &s.description),
+            // These are the tools that a subagent needs to read and to hand in its
+            // answer.
             ("tools", "Read, Grep, Glob, Bash"),
         ];
+        // The key keeps the instruction files of the project from the subagent.
         if is_cold_reader {
             expected.push(("omitClaudeMd", "true"));
         }
@@ -92,6 +91,8 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
             let v = keys.get(key).unwrap();
             assert_eq!(v.as_scalar().unwrap().as_string(), expected, "{key}");
         }
+        // In Codex a subagent has the tools of the session, and nothing keeps the
+        // instruction files from it, so the file has three keys.
         let (_file_name, in_codex) = CodingAgent::Codex.render_subagent(&s);
         let d: DocumentMut = in_codex.parse().unwrap();
         assert_eq!(d.len(), 3, "{in_codex}");

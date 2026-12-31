@@ -53,7 +53,8 @@ back.
   every agent has. `handover-fresh-session.md` is printed for each session of a
   coding agent that can start a fresh session. katai does not know whether this
   session has the tool for it, so keep the sentence there on what a session
-  without the tool does.
+  without the tool does. Alternatives and costs:
+  [0003](../../doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md).
 - Name no coding agent in `earlier-holder.md`. The program fills in the one of
   the earlier session, and a name in the text would be wrong for a session of
   another agent.

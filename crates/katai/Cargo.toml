@@ -43,8 +43,9 @@ tempfile = "3"
 # through tokio's channels (`sync`), and the projection and `server::serve`
 # wait for the first of two events with `select!` (`macros`).
 tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "sync", "macros"] }
-# katai writes a subagent of Codex, and edits the settings file of Codex. It
-# keeps the comments and the order of a file that is the owner's.
+# katai writes a subagent of Codex, and edits the settings file of Codex. The
+# crate keeps the comments and the order of a file that is the owner's, but for
+# the losses that ADR-12 names.
 toml_edit = "0.25"
 url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }

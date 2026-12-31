@@ -773,8 +773,7 @@ struct HandoverTemplate<'a> {
 struct HandoverFreshSessionTemplate;
 
 /// Returns the texts of `handover` for a run: the text for every session, and
-/// below it the text on a fresh session where the session can be handed over to
-/// one.
+/// below it the text on a fresh session where the coding agent can start one.
 ///
 /// # Panics
 ///

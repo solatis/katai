@@ -608,8 +608,8 @@ The commands and the server work together as follows:
   Where the sandbox refuses the network to `gh` alone, katai asks the session
   for the state of the pull request
   ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-  One profile was run: a command in it reached a server on the loopback
-  address. A server that is bound to another address was not run from
+  In the sandbox `workspace-write` with network access, a command reached a
+  server on the loopback address (run on the same day). A server that is bound to another address was not run from
   the sandbox.
 - A long answer of a command can reach the model cut short. Claude Code
   shows the model the start of a long output with the path of a file that
