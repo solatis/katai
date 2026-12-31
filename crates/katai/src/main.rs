@@ -817,7 +817,12 @@ fn format_file_change(c: &AppliedFileChange) -> String {
         FileOutcome::Written => "wrote",
         FileOutcome::Removed => "removed",
     };
-    format!("{}: {done} {}", c.agent.word(), c.path)
+    // The name of a folder can hold a line feed, and a change is one line.
+    format!(
+        "{}: {done} {}",
+        c.agent.word(),
+        escape_control_characters(&c.path)
+    )
 }
 
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
@@ -843,6 +848,11 @@ fn run_install(
         println!("{}", format_file_change(c));
     }
     if let Some(e) = report.failure {
+        // The command ends with the failure as its one error, so the agents that
+        // were already found in conflict are named in a warning.
+        if !report.conflicts.is_empty() {
+            print_warnings(&[InstallError::Conflicts(report.conflicts).to_string()]);
+        }
         return Err(InstallError::File(e).into());
     }
     // A run that changed nothing says so, because an empty output looks like a

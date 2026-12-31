@@ -442,7 +442,11 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
 /// followed. A link at `p` itself is not followed. Fails with `PathNotUtf8`, and
 /// as `canonicalize_existing_prefix` does for the folder.
 pub fn resolve_file_path(p: &Path) -> Result<String, FileError> {
-    let name = p.file_name().expect("the path of a file ends in a name");
+    // A path such as `/` ends in no name and is no file's. It can stand in a
+    // manifest that somebody edited.
+    let Some(name) = p.file_name() else {
+        return to_slash(p);
+    };
     to_slash(&canonicalize_existing_prefix(parent_folder(p))?.join(name))
 }
 
