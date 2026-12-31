@@ -50,9 +50,9 @@ back.
   text needs none. A stage that is written into a text is wrong once the
   workflow changes. Name no coding agent there either, and no
   tool that hands a session over, because a stage text speaks only of what
-  every agent has. `handover-fresh-session.md` is printed only for a session
-  that may have a tool for the handover to a fresh one. katai does not know
-  whether the session has it, so keep the sentence there on what a session
+  every agent has. `handover-fresh-session.md` is printed for each session of a
+  coding agent that can start a fresh session. katai does not know whether this
+  session has the tool for it, so keep the sentence there on what a session
   without the tool does.
 - Name no coding agent in `earlier-holder.md`. The program fills in the one of
   the earlier session, and a name in the text would be wrong for a session of

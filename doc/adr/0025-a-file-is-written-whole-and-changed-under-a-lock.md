@@ -29,12 +29,13 @@ can imagine this to be come our standard way to apply edits to files"
   processes that change one file do not lose each other's change.
 - **A change of two files takes both locks before it writes one file, and
   always in the same order.** In two orders, two changes could each hold one
-  lock and wait for the other. `katai settings set` makes the one such change,
+  lock and wait for the other. `katai settings set` makes such a change,
   of the owner's settings file and then that of a repository, and record
   [0019](0019-a-setting-has-a-scope.md) says why one call may change both files.
-- **An install holds the lock of its manifest for the whole run**, and takes the
-  lock of the settings file of one agent after the other below it. Every install
-  takes the manifest first, so no two of them wait for each other.
+- **An install or an uninstall takes its locks one after the other.** It takes the
+  lock of the manifest first and holds it for the whole run. It then changes the
+  settings file of one agent after the other, each under a lock of its own. No two
+  of these runs wait for each other, because each has to get the manifest first.
 - **One utility of the module `files` does this**, and it is the way to
   change such a file (owner, 2026-12-11).
 - **A read that no write follows takes no lock and looks at none**, because
