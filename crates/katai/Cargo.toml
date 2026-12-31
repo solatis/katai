@@ -19,6 +19,9 @@ dunce = "1"
 # katai holds every time in UTC, so the time zone database of jiff's
 # default features stays out.
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+# katai edits the settings file of Claude Code. The feature `cst` keeps the
+# layout and the order of a file that is the owner's.
+jsonc-parser = { version = "0.35", features = ["cst"] }
 # A command speaks plain HTTP to the server's address, so the TLS of
 # reqwest's default features stays out. A command makes one request at a
 # time, so it uses the blocking client, and the command's own code builds
@@ -40,7 +43,8 @@ tempfile = "3"
 # through tokio's channels (`sync`), and the projection and `server::serve`
 # wait for the first of two events with `select!` (`macros`).
 tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "sync", "macros"] }
-# Codex reads a subagent from a file in TOML.
+# katai writes a subagent of Codex, and edits the settings file of Codex. It
+# keeps the comments and the order of a file that is the owner's.
 toml_edit = "0.25"
 url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }

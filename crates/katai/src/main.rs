@@ -9,6 +9,17 @@
 // `cargo rustc -p katai --bin katai -- --force-warn dead_code --force-warn unfulfilled_lint_expectations`.
 mod adapter;
 mod agent_files;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "an install does not change the settings of an agent yet"
+    )
+)]
+// The tests may call every item of a module or only some of them, so the test
+// build allows dead code and does not expect any.
+#[cfg_attr(test, allow(dead_code))]
+mod agent_settings;
 mod artifacts;
 mod checkout;
 mod client;
@@ -34,8 +45,6 @@ mod setting_sources;
         reason = "the settings page of a later milestone changes the settings of the server"
     )
 )]
-// The tests may call every item of a module or only some of them, so the test
-// build allows dead code and does not expect any.
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
 mod setup;

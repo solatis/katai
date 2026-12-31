@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, value};
 
+use crate::agent_settings::{AgentSetting, RequiredAgentSetting};
+use crate::files::ResolvedPath;
 use crate::word_enum::{UnknownWordError, WordEnum, parse_word};
 
 /// What a coding-agent session can do beyond running a command. katai
@@ -218,6 +220,59 @@ impl CodingAgent {
                 d["developer_instructions"] = value(&s.instructions);
                 (format!("{}.toml", s.name), d.to_string())
             }
+        }
+    }
+
+    /// Returns what katai needs in the settings of the agent.
+    pub fn required_settings(self, data_folder: &ResolvedPath) -> Vec<RequiredAgentSetting> {
+        let data_folder = data_folder.as_str().to_owned();
+        match self {
+            Self::ClaudeCode => vec![RequiredAgentSetting {
+                reason: "Lets Claude Code read and write katai's files of each unit, which lie \
+                         outside your repositories."
+                    .to_owned(),
+                setting: AgentSetting::JsonListEntry {
+                    section: "permissions".to_owned(),
+                    list: "additionalDirectories".to_owned(),
+                    entry: data_folder,
+                },
+            }],
+            Self::Codex => vec![
+                // The sandbox writes only below the folder of the session and the
+                // roots listed here. The data folder holds the worktrees and the
+                // units' folders.
+                RequiredAgentSetting {
+                    reason: "Lets Codex write katai's files of each unit and its worktrees, which \
+                             lie outside your repositories."
+                        .to_owned(),
+                    setting: AgentSetting::TomlListEntry {
+                        section: "sandbox_workspace_write".to_owned(),
+                        list: "writable_roots".to_owned(),
+                        entry: data_folder,
+                    },
+                },
+                RequiredAgentSetting {
+                    reason: "Lets the commands of katai reach its server and GitHub from the \
+                             sandbox of Codex. Every other command there gets the network too."
+                        .to_owned(),
+                    setting: AgentSetting::TomlSwitch {
+                        section: "sandbox_workspace_write".to_owned(),
+                        key: "network_access".to_owned(),
+                        default: false,
+                    },
+                },
+                // Without the feature the start of a subagent takes no model. It is on
+                // by default, so only an owner who turned it off misses it.
+                RequiredAgentSetting {
+                    reason: "Lets katai choose the model of each subagent that Codex starts."
+                        .to_owned(),
+                    setting: AgentSetting::TomlSwitch {
+                        section: "features".to_owned(),
+                        key: "multi_agent_v2".to_owned(),
+                        default: true,
+                    },
+                },
+            ],
         }
     }
 }

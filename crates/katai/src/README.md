@@ -13,22 +13,23 @@
   for a plan's header and the sources).
 
   1. `files.rs`, `programs.rs`, `word_enum.rs`, `slug.rs`, `url_host.rs`
-  2. `adapter.rs`, `typed_key.rs`, `checkout.rs`
-  3. `repository_state.rs`
-  4. `event.rs`
-  5. `settings.rs`, `log.rs`, `session.rs`, `agent_files.rs`
-  6. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
-  7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
+  2. `agent_settings.rs`
+  3. `adapter.rs`, `typed_key.rs`, `checkout.rs`
+  4. `repository_state.rs`
+  5. `event.rs`
+  6. `settings.rs`, `log.rs`, `session.rs`, `agent_files.rs`
+  7. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
+  8. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
      `work_unit_change.rs`
-  8. `steps.rs`, `setting_sources.rs`
-  9. `subagents.rs`
-  10. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
-  11. `seed.rs`
-  12. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
-  13. `server.rs`
-  14. `client.rs`
-  15. `step_command.rs`, `install.rs`
-  16. `main.rs`
+  9. `steps.rs`, `setting_sources.rs`
+  10. `subagents.rs`
+  11. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
+  12. `seed.rs`
+  13. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
+  14. `server.rs`
+  15. `client.rs`
+  16. `step_command.rs`, `install.rs`
+  17. `main.rs`
 
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn
