@@ -268,10 +268,9 @@ impl CodingAgent {
                     needs_consent: false,
                 },
                 RequiredAgentSetting {
-                    reason:
-                        "Lets Claude Code read and write katai's files of each unit, which lie \
-                             outside your repositories."
-                            .to_owned(),
+                    reason: "Lets Claude Code read and write katai's files of each unit and its \
+                             worktrees, which lie outside your repositories."
+                        .to_owned(),
                     setting: AgentSetting::JsonListEntry {
                         section: "permissions".to_owned(),
                         list: "additionalDirectories".to_owned(),
