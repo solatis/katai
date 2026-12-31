@@ -152,7 +152,7 @@ leaves out the findings on a name and on the form of a plan.
 
   | Check                                                              | Due                                                                                                                                                                                                                                        |
   | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | the attack, the two audits and the cold reads of a change          | once per work item                                                                                                                                                                                                                         |
+  | the attack, the two audits and the cold reads of a change          | once per work item, and once more for a repair after a withdrawn approval                                                                                                                                                                  |
   | the reconcile                                                      | once the rows of those are closed, and again when the text of the plan is no longer the one that it read                                                                                                                                   |
   | the cold read of the explanation                                   | once, when the text of the review is written                                                                                                                                                                                               |
   | the follow-up read, for commits that not every initial reader read | once the rows of the initial readers are closed, where a commit follows the earliest one that they read. Commits that a closing line of a follow-up read names make no further one due, because the checks would otherwise never end       |
@@ -203,10 +203,11 @@ leaves out the findings on a name and on the form of a plan.
   in the first round and 15 in the second.
 - **Every row is closed before the review.** A row of the reconcile that
   only the owner can settle is one of the questions of the build's `implement`.
-  So no work item reaches the merge with an open row. A rebase in the merge
-  makes the follow-up read due there too, before the rebased work items land.
-  The merge rebases where a repair puts the branches above it back on top, and
-  where a work item goes ahead of another
+  A rebase in the build after a review can make the follow-up read due again, and
+  its rows are closed before the build ends. So no work item reaches the merge
+  with an open row. The merge can make that read due too, before the rebased work
+  items land: where a repair puts the branches above it back on top, and where a
+  work item goes ahead of another
   ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The plan review message gets one cold read before it is shown**,
   because 5 review rounds were lost to text that the owner could not
