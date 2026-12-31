@@ -193,7 +193,7 @@ fn run(
 #[track_caller]
 fn install(home: &Path, force: bool) -> InstallReport {
     let r = run(home, &BOTH_AGENTS, InstallOperation::Install, force);
-    assert!(r.failure.is_none(), "{r:?}");
+    assert!(r.result.is_ok(), "{r:?}");
     r
 }
 
@@ -202,13 +202,13 @@ fn install(home: &Path, force: bool) -> InstallReport {
 #[track_caller]
 fn install_one(home: &Path, a: CodingAgent) {
     let r = run(home, &[a], InstallOperation::Install, false);
-    assert!(r.failure.is_none() && r.conflicts.is_empty(), "{r:?}");
+    assert!(r.result.is_ok() && r.conflicts.is_empty(), "{r:?}");
 }
 
 #[track_caller]
 fn uninstall(home: &Path, agents: &[CodingAgent]) -> InstallReport {
     let r = run(home, agents, InstallOperation::Uninstall, false);
-    assert!(r.failure.is_none(), "{r:?}");
+    assert!(r.result.is_ok(), "{r:?}");
     r
 }
 
@@ -382,7 +382,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
         let failed = run(&home, &BOTH_AGENTS, InstallOperation::Install, false);
         assert!(
-            matches!(&failed.failure, Some(FileError::Io { path, .. }) if *path == claude_start),
+            matches!(&failed.result, Err(FileError::Io { path, .. }) if *path == claude_start),
             "{failed:?}"
         );
         // The report still names what was written, and the run did not go on with
@@ -399,7 +399,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
         let failed = run(&home, &BOTH_AGENTS, InstallOperation::Uninstall, false);
         assert!(
-            matches!(&failed.failure, Some(FileError::Io { path, .. }) if *path == claude_start),
+            matches!(&failed.result, Err(FileError::Io { path, .. }) if *path == claude_start),
             "{failed:?}"
         );
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();

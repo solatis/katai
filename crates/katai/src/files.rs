@@ -441,7 +441,7 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
 /// Returns the path `p` of a file as text, with the links in its folder
 /// followed. A link at `p` itself is not followed. Fails with `PathNotUtf8`, and
 /// as `canonicalize_existing_prefix` does for the folder.
-pub fn resolve_file_path(p: &Path) -> Result<String, FileError> {
+pub fn resolve_file_path_no_follow(p: &Path) -> Result<String, FileError> {
     // A path such as `/` ends in no name and is no file's. It can stand in a
     // manifest that somebody edited.
     let Some(name) = p.file_name() else {

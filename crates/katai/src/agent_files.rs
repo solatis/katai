@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use crate::adapter::{AgentFolders, CodingAgent};
 use crate::event::Sha256Hex;
 use crate::files::{
-    FileError, PathOverrides, UserBaseFolders, filter_non_empty, make_absolute, resolve_file_path,
+    FileError, PathOverrides, UserBaseFolders, filter_non_empty, make_absolute,
+    resolve_file_path_no_follow,
 };
 
 #[cfg(test)]
@@ -75,7 +76,7 @@ const SKILL_FILES: &[EmbeddedFile] = &[
 /// account's home folder puts them. Fails with `NoUserHomeFolder` where the
 /// system names no home folder, and with `Io` where a relative path cannot be
 /// made absolute.
-fn agent_folders(
+fn choose_agent_folders(
     a: CodingAgent,
     o: &PathOverrides,
     variable: Option<PathBuf>,
@@ -104,15 +105,15 @@ fn agent_folders(
     })
 }
 
-/// Reads the agent's own variable and returns the folders of `agent_folders`.
-/// Fails as it does.
+/// Reads the agent's own variable and returns the folders of
+/// `choose_agent_folders`. Fails as it does.
 pub fn read_agent_folders(
     a: CodingAgent,
     o: &PathOverrides,
     base_folders: Option<&UserBaseFolders>,
 ) -> Result<AgentFolders, FileError> {
     let variable = env::var_os(a.config_folder_variable()).map(PathBuf::from);
-    agent_folders(a, o, variable, base_folders)
+    choose_agent_folders(a, o, variable, base_folders)
 }
 
 /// Returns the files of the skills that the agent `a` gets.
@@ -149,7 +150,7 @@ pub fn build_agent_files(
             // The manifest has one path for a file, however its folder was
             // spelled. A second spelling would look like a new file, and the
             // install would remove the old one, which is the same file.
-            let path = resolve_file_path(&skills_folder.join(file.path))?;
+            let path = resolve_file_path_no_follow(&skills_folder.join(file.path))?;
             Ok((path, file.text.as_bytes().to_vec()))
         })
         .collect()

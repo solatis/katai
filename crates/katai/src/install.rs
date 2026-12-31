@@ -18,7 +18,7 @@ use crate::event::Sha256Hex;
 use crate::files::{
     DiskEntry, FileError, KataiPaths, LockedFile, install_manifest_path, lock_for_edit,
     make_folder, parent_folder, read_disk_entry, read_file, remove_file_and_empty_folders,
-    resolve_file_path, write_atomic,
+    resolve_file_path_no_follow, write_atomic,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
@@ -26,16 +26,6 @@ use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
-
-/// What katai wrote into the agents, as `install.json` keeps it. A later install
-/// or uninstall reads it to change only what katai wrote.
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct InstallManifest {
-    /// Each file that katai wrote, by its absolute path without links. A file
-    /// that is not here is the owner's.
-    files: BTreeMap<String, InstalledFile>,
-}
 
 /// A file that katai wrote.
 #[derive(Debug, Serialize, Deserialize)]
@@ -50,12 +40,45 @@ struct InstalledFile {
     agents: BTreeSet<CodingAgent>,
 }
 
+/// What katai wrote into the agents, as `install.json` keeps it. A later install
+/// or uninstall reads it to change only what katai wrote.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InstallManifest {
+    /// Each file that katai wrote, by its absolute path without links. A file
+    /// that is not here is the owner's.
+    files: BTreeMap<String, InstalledFile>,
+}
+
 /// Returns each file of `recorded` that the agent `a` reads, by its path.
-fn files_of_agent(
+fn select_recorded_files(
     recorded: &BTreeMap<String, InstalledFile>,
     a: CodingAgent,
 ) -> impl Iterator<Item = (&String, &InstalledFile)> {
     recorded.iter().filter(move |(_, f)| f.agents.contains(&a))
+}
+
+/// Returns the files of `files` by their resolved paths. Each comes with its
+/// recorded path and then its resolved one. Two files with one resolved path
+/// become one, with the agents of both.
+fn merge_by_resolved_path(
+    files: Vec<(String, String, InstalledFile)>,
+) -> BTreeMap<String, InstalledFile> {
+    // A file whose recorded path is still right comes first, because its hash is
+    // that of the file that is there.
+    let (unchanged, moved): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .partition(|(recorded_path, resolved_path, _)| recorded_path == resolved_path);
+    let mut merged: BTreeMap<String, InstalledFile> = BTreeMap::new();
+    for (_, path, f) in unchanged.into_iter().chain(moved) {
+        match merged.entry(path) {
+            Entry::Vacant(e) => {
+                e.insert(f);
+            }
+            Entry::Occupied(mut e) => e.get_mut().agents.extend(f.agents),
+        }
+    }
+    merged
 }
 
 impl InstallManifest {
@@ -67,32 +90,21 @@ impl InstallManifest {
         // path then leads to its file through a link. Compared as it is, it would
         // look like an old file of the agent, and the run would remove the file
         // that it had just found at the resolved path.
-        let (unchanged, moved): (Vec<_>, Vec<_>) = self
+        let resolved = self
             .files
             .into_iter()
             .map(|(path, f)| {
                 // A path that does not resolve stays as it is. Where it goes through
                 // a link to nothing, its file counts as missing, and an uninstall
                 // still takes it out of the manifest.
-                let resolved = resolve_file_path(Path::new(&path)).unwrap_or_else(|_| path.clone());
-                (resolved == path, resolved, f)
+                let resolved_path =
+                    resolve_file_path_no_follow(Path::new(&path)).unwrap_or_else(|_| path.clone());
+                (path, resolved_path, f)
             })
-            .partition(|(is_unchanged, ..)| *is_unchanged);
-        let mut files = BTreeMap::new();
-        // An entry whose path is still right comes first, because its hash is that
-        // of the file that is there.
-        for (_, path, f) in unchanged.into_iter().chain(moved) {
-            match files.entry(path) {
-                Entry::Vacant(e) => {
-                    e.insert(f);
-                }
-                Entry::Occupied(mut e) => {
-                    let kept: &mut InstalledFile = e.get_mut();
-                    kept.agents.extend(f.agents);
-                }
-            }
+            .collect();
+        Self {
+            files: merge_by_resolved_path(resolved),
         }
-        Self { files }
     }
 
     /// Says whether the files recorded for the agent `a` differ from those with
@@ -102,7 +114,7 @@ impl InstallManifest {
         // The paths are not compared. A command in a session may not have the
         // variable that moved the agent's folder, and the paths would then differ
         // although the files are the same.
-        let mut recorded: Vec<_> = files_of_agent(&self.files, a)
+        let mut recorded: Vec<_> = select_recorded_files(&self.files, a)
             .map(|(_, f)| f.sha256.clone())
             .collect();
         recorded.sort();
@@ -247,7 +259,7 @@ fn decide_file_changes(
         .into_iter()
         .map(|(path, bytes)| (path, Some(bytes)))
         .collect();
-    for (path, _) in files_of_agent(recorded, a) {
+    for (path, _) in select_recorded_files(recorded, a) {
         targets.entry(path.clone()).or_insert(None);
     }
 
@@ -309,7 +321,7 @@ fn prepare_agent(
         .collect();
     let on_disk = wanted
         .keys()
-        .chain(files_of_agent(recorded, a).map(|(path, _)| path))
+        .chain(select_recorded_files(recorded, a).map(|(path, _)| path))
         .map(|path| Ok((path.clone(), read_disk_entry(Path::new(path))?)))
         .collect::<Result<_, FileError>>()?;
     let changes = decide_file_changes(a, wanted, recorded, &on_disk, force);
@@ -336,14 +348,15 @@ pub struct AppliedFileChange {
 }
 
 /// What one run did.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InstallReport {
+    /// The files that were changed, also where the run then failed.
     pub changes: Vec<AppliedFileChange>,
     /// The files in conflict of each agent that the run left as it was.
     pub conflicts: BTreeMap<CodingAgent, Vec<String>>,
-    /// The error at which the run stopped. The files in `changes` were changed
-    /// all the same.
-    pub failure: Option<FileError>,
+    /// How the run ended, with the error at which it stopped. A conflict is no
+    /// error here.
+    pub result: Result<(), FileError>,
 }
 
 /// Makes the changes `p` of the agent `a`, and puts each into `m` and `applied`
@@ -453,18 +466,19 @@ impl PreparedInstall {
         //    and not recorded would be a conflict for the next install.
 
         // 1. change each agent
-        let mut report = InstallReport::default();
+        let mut changes = Vec::new();
+        let mut conflicts = BTreeMap::new();
+        let mut applied = Ok(());
         for (a, prepared) in self.agents {
             match prepared {
                 Ok(p) => {
-                    let applied = apply_file_changes(&mut self.manifest, &mut report.changes, a, p);
-                    if let Err(e) = applied {
-                        report.failure = Some(e);
+                    applied = apply_file_changes(&mut self.manifest, &mut changes, a, p);
+                    if applied.is_err() {
                         break;
                     }
                 }
                 Err(paths) => {
-                    report.conflicts.insert(a, paths);
+                    conflicts.insert(a, paths);
                 }
             }
         }
@@ -476,8 +490,11 @@ impl PreparedInstall {
         // Where both failed, the owner gets the error of the change. It came first,
         // and the write of the manifest most often fails for the same cause, as on
         // a full disk.
-        report.failure = report.failure.or(recorded.err());
-        report
+        InstallReport {
+            changes,
+            conflicts,
+            result: applied.and(recorded),
+        }
     }
 }
 

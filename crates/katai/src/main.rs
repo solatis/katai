@@ -847,7 +847,7 @@ fn run_install(
     for c in &report.changes {
         println!("{}", format_file_change(c));
     }
-    if let Some(e) = report.failure {
+    if let Err(e) = report.result {
         // The command ends with the failure as its one error, so the agents that
         // were already found in conflict are named in a warning.
         if !report.conflicts.is_empty() {
