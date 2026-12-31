@@ -574,6 +574,42 @@ time ([0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md)).
   takes the rest of the same reply by `review --read-reply yes`, and the program
   no longer offers `a rule has to change` for it.
 
+#### When the build is interrupted
+
+- **An agent or the session ends.** Its commits and its saved files stay.
+  `katai work-item begin` says where the work item stands, to whoever goes on.
+- **The session died.** A command that it had started can still run for minutes.
+  `implement`, to which the `start` leads, therefore says to look for a process in
+  each worktree first. It says so also to the same session after a resume, which
+  gets no notice on an earlier session.
+- **Another session takes the unit.** `start` names the earlier session. The next
+  command of katai that an agent of the earlier session runs is refused, and the
+  agent's task tells it to end then
+  ([0022](adr/0022-a-unit-is-held-by-one-session.md)).
+- **A rebase is left open.** `katai work-item list` and `katai work-item begin`
+  name it with the way to finish it. `katai check prepare` and
+  `katai work-item push` refuse.
+- **A rebase meets a conflict.** Whoever rebases solves it. They ask the owner only
+  where the two work items want different behavior and no plan says which. katai
+  sets no union merge driver, with which git keeps the lines of both sides, for a
+  file that conflicts often, such as an index. In 8 of 11 replays such a driver
+  gave a wrong table and showed no conflict.
+- **An answer of the owner arrives.** The session writes it into the plan of each
+  work item that it concerns first, and gives it to an agent after that. An agent
+  or a session that ends takes with it what stands nowhere else. The changed plan
+  makes the reconcile due again
+  ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
+- **A check changes what another work item builds on.** The session tells whoever
+  builds the other one to stop, or to go on and rebase later. A developer reports a
+  changed contract at once.
+- **The owner remarks on a lower work item.** Those above it are rebased onto it,
+  and each gets the follow-up read after a rebase.
+- **A question on a lower work item stays open.** It holds up the work items that
+  need that one. Another one above it can go ahead in the landing order, also after
+  a review was shown
+  ([0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md)). One review still
+  waits at a time.
+
 ### retrospective
 
 | Step      | Does                                                                        | Reads                                                          | Writes                                       | Asks the owner                                | Transitions                                               |
