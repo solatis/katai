@@ -956,7 +956,11 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
         serde_json::from_str(&fs::read_to_string(&claude_settings).unwrap()).unwrap();
     let approval = serde_json::json!({ "permissions": { "allow": ["Bash(katai:*)"] } });
     assert_eq!(written, approval);
+    let names_the_approval = |l: &String| l.starts_with("claude-code: wrote a setting: ");
+    assert!(lines.iter().any(names_the_approval), "{lines:?}");
+    // The run wrote nothing for Codex, so it left no lock file there either.
     assert!(!codex_settings.exists());
+    assert!(!codex_settings.with_file_name("config.toml.lock").exists());
 
     // git names no checkout for a bare repository. An install there warns and still
     // writes what does not depend on it.

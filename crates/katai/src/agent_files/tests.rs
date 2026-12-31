@@ -60,23 +60,29 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree(
     assert_eq!(closed_in_skill_file, typed_skills);
     assert_eq!(closed_in_codex_file, typed_skills);
 
-    // The file of a subagent has a format of its own in each agent. In both, the
-    // whole text below the front matter reaches the subagent.
+    // The file of a subagent has a format of its own in each agent. In both, its
+    // name, its description and the whole text below the front matter arrive.
     for f in SUBAGENT_FILES {
         let s = parse_subagent_definition(f);
         // A second key in the front matter would end up in the description.
         assert_eq!(s.description.lines().count(), 1, "{}", f.path);
         assert!(f.text.ends_with(&s.instructions), "{}", f.path);
         let (_, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
-        assert!(
-            in_claude_code.ends_with(&format!("\n---\n\n{}", s.instructions)),
-            "{in_claude_code}"
+        assert_eq!(
+            in_claude_code,
+            format!(
+                "---\nname: \"{}\"\ndescription: \"{}\"\ntools: Read, Grep, Glob, Bash\n---\n\n{}",
+                s.name, s.description, s.instructions
+            )
         );
         let (_, in_codex) = CodingAgent::Codex.render_subagent(&s);
         let d: DocumentMut = in_codex.parse().unwrap();
-        assert_eq!(
-            d["developer_instructions"].as_str(),
-            Some(s.instructions.as_str())
-        );
+        for (key, expected) in [
+            ("name", &s.name),
+            ("description", &s.description),
+            ("developer_instructions", &s.instructions),
+        ] {
+            assert_eq!(d[key].as_str(), Some(expected.as_str()), "{key}");
+        }
     }
 }

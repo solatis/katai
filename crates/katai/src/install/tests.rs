@@ -321,8 +321,9 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     let codex_settings = home.join(".codex").join("config.toml");
     fs::create_dir(claude_settings.parent().unwrap()).unwrap();
     fs::create_dir(codex_settings.parent().unwrap()).unwrap();
-    // The owner keeps the settings of one agent among their dotfiles.
-    let owners_claude = "{\n  \"permissions\": {\n    \"allow\": [\"Bash(ls)\"]\n  }\n}\n";
+    // The owner keeps the settings of one agent among their dotfiles. Their rule is
+    // not that of katai, because it differs in its case.
+    let owners_claude = "{\n  \"permissions\": {\n    \"allow\": [\"Bash(KATAI:*)\"]\n  }\n}\n";
     fs::write(&claude_settings, owners_claude).unwrap();
     #[cfg(unix)]
     {
@@ -348,7 +349,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     // network and the feature for Codex.
     let missing = 3;
     let approval = ", \"Bash(katai:*)\"";
-    let approved_claude = owners_claude.replace("\"Bash(ls)\"", "\"Bash(ls)\", \"Bash(katai:*)\"");
+    let approved_claude = owners_claude.replace(']', &format!("{approval}]"));
     for consent in [Consent::Refused, Consent::NotAsked] {
         assert_eq!(run_with_consent(&home, Install, consent), missing);
         assert_eq!(
@@ -368,7 +369,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     let claude: serde_json::Value = serde_json::from_str(&claude).unwrap();
     let expected = serde_json::json!({
         "permissions": {
-            "allow": ["Bash(ls)", "Bash(katai:*)"],
+            "allow": ["Bash(KATAI:*)", "Bash(katai:*)"],
             "additionalDirectories": [data_folder],
         }
     });
@@ -415,7 +416,10 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
         missing
     );
     assert_eq!(read_settings(), without_approval);
+    // It does not read the file either, so a damaged one does not stop it.
+    fs::write(&codex_settings, "[features\n").unwrap();
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
+    fs::write(&codex_settings, &written.1).unwrap();
     assert_eq!(read_settings(), without_approval);
 
     // An install in a repository asks about its git folder too. Where a file of the
@@ -445,10 +449,11 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(read_settings().1, written.1);
 
     // A file that only katai filled goes with its settings. A link stays, and its
-    // file is empty.
+    // file is empty. Without a file the two agents miss their folder and Codex the
+    // network. The feature is on by default, so it is not missing.
     fs::write(&claude_settings, "").unwrap();
     fs::remove_file(&codex_settings).unwrap();
-    run_with_consent(&home, Install, Consent::Given);
+    assert_eq!(run_with_consent(&home, Install, Consent::Given), 3);
     assert!(codex_settings.is_file());
     run_with_consent(&home, Uninstall, Consent::Given);
     assert!(!codex_settings.exists());
