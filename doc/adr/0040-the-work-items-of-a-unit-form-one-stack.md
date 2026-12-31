@@ -55,8 +55,9 @@ first katai, 17 of 25 pairs of such work items did.
 - **A pull request is ready to land when all of these hold:**
   - It is reviewed and green.
   - No follow-up read after a rebase is due for it, and each finding of an earlier
-    one is closed. A finding is a row of the reader's answer, and a row that is not
-    closed is called open.
+    one is closed. A finding is a row in the answer of the subagent that read, and
+    a row that the session has not closed yet is called open
+    ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
   - Every work item that it needs has landed.
   - It is the first of the stack, so that it lands on the unit's base and not on
     the branch of another work item.
