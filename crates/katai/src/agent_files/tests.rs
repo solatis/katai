@@ -47,7 +47,9 @@ fn the_binary_holds_every_file_of_the_skills_and_both_gates_agree() {
     };
     let closed_in_skill_file = closed_in("SKILL.md", "disable-model-invocation: true");
     let closed_in_codex_file = closed_in("agents/openai.yaml", "allow_implicit_invocation: false");
-    assert_eq!(closed_in_skill_file, closed_in_codex_file);
-    // Without this, two misspelled keys would pass as two skills without a gate.
-    assert!(closed_in_skill_file.contains("katai-start"));
+    // The skills are named here, because two misspelled keys would otherwise pass
+    // as a skill that the model may open.
+    let typed_skills = BTreeSet::from(["katai-setup", "katai-start"]);
+    assert_eq!(closed_in_skill_file, typed_skills);
+    assert_eq!(closed_in_codex_file, typed_skills);
 }
