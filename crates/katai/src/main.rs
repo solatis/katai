@@ -177,7 +177,9 @@ enum Command {
     },
     /// Installs katai into coding agents: the skills that you type and the
     /// standards. It writes what is missing or out of date and removes what this
-    /// katai no longer has. Where a file was changed or is not katai's, it leaves
+    /// katai no longer has. An agent has one folder with katai: where its variable,
+    /// such as `CLAUDE_CONFIG_DIR`, names another one than at the last install, the
+    /// files move there. Where a file was changed or is not katai's, it leaves
     /// that agent as it is, names the file and exits 2. At its end it says when
     /// `katai serve` has to be started.
     Install {
