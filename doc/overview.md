@@ -92,11 +92,11 @@ katai is one program, `katai`.
    for changes.
 6. **The build writes the code** of several work items at the same time, each on
    its branch, and opens a pull request for each. The pull requests of a unit lie
-   on each other in one stack, in the order in which they land. The build shows
-   one review of a pull request as one message, as soon as that one is ready and
-   the one below it in the stack is reviewed, while others are still built. One
-   review waits at a time. The review first says how the change works by following one input through the new
-   code. It then lists each small repair and each ticket that the plans did
+   on each other in one stack, in the order in which they land. Each gets one
+   review, which is one message. The owner sees it as soon as the pull request is
+   ready and the one below it in the stack is reviewed, also while others are
+   still built. One review waits at a time. The review first says how the change
+   works by following one input through the new code. It then lists each small repair and each ticket that the plans did
    not show, and ends with the diff. The owner approves it once, with
    comments on any line, or says beforehand that it needs no review. The pull
    request is a draft until the end of the build. katai then marks it as ready
