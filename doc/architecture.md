@@ -32,16 +32,14 @@ changes.
 receives the text of one step, which ends with the command of each way the
 step can end. To ask or to show something, the session writes a Markdown
 document and runs `katai message post <file>`. The command prints the
-message's id and returns at once. The session ends its turn when no other work
-is left and what it waits for wakes it. In most stages that is right after the
-post. In the build the session goes on with the other work items first. When the
-owner replied, the session receives a short text as its next prompt, at the end
-of its turn. The text names the reply and the command that prints it,
-`katai message view` with the id of the message. The session runs that command
-and goes on. In the build, `katai work-item list` names the reply earlier. A
-session outside a stage posts
-with the same command. A session that nothing was pushed to reads with the
-same commands, and explores with `katai work-unit list` and
+message's id and returns at once. In most stages the session then has nothing
+else to do and ends its turn, and the reply wakes it. In the build it first goes
+on with the other work items. When the owner replied, the session receives a
+short text as its next prompt, at the end of its turn. The text names the reply
+and the command that prints it, `katai message view` with the id of the message.
+The session runs that command and goes on. In the build, `katai work-item list`
+names the reply earlier. A session outside a stage posts with the same command. A
+session that nothing was pushed to reads with the same commands, and explores with `katai work-unit list` and
 `katai work-unit view`.
 
 **What lies on disk.** `<data>` is katai's data folder, and
