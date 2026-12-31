@@ -445,6 +445,23 @@ pub fn add_setting(
     Ok(Some((new_text, written)))
 }
 
+/// Removes the section `section` of `d` where it is empty and has no comment, and
+/// returns the text. Fails with `WrongType`.
+fn finish_toml_revert(
+    mut d: DocumentMut,
+    section: &str,
+) -> Result<String, AgentSettingsParseError> {
+    if open_toml_section(&mut d, section)?.is_empty() {
+        remove_uncommented_toml_key(d.as_table_mut(), section);
+    }
+    let text = d.to_string();
+    Ok(if text.trim().is_empty() {
+        String::new()
+    } else {
+        text
+    })
+}
+
 /// Returns `text` with the edit of `w` undone. Returns `None` where the text no
 /// longer holds what katai wrote, because the owner changed it since. A list or a
 /// section that is then empty and has no comment goes too, and a file of which
@@ -512,21 +529,4 @@ pub fn revert_setting(
             Ok(Some(finish_toml_revert(d, section)?))
         }
     }
-}
-
-/// Removes the section `section` of `d` where it is empty and has no comment, and
-/// returns the text. Fails with `WrongType`.
-fn finish_toml_revert(
-    mut d: DocumentMut,
-    section: &str,
-) -> Result<String, AgentSettingsParseError> {
-    if open_toml_section(&mut d, section)?.is_empty() {
-        remove_uncommented_toml_key(d.as_table_mut(), section);
-    }
-    let text = d.to_string();
-    Ok(if text.trim().is_empty() {
-        String::new()
-    } else {
-        text
-    })
 }
