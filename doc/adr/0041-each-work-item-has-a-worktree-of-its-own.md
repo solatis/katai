@@ -19,8 +19,8 @@ They are no promise for another repository:
 
 - Two full checks at once took 1.3 to 1.65 times as long as one alone, and four
   took up to 2.8 times as long.
-- An agent took 1.4 to 1.55 times as long as the session to close the rows of a
-  check.
+- An agent took 1.4 to 1.55 times as long as the session to settle the findings of
+  a check, which are the rows of a reader's answer.
 - A rebase onto a changed work item took 1 to 3 minutes, and 7 to 32 minutes where
   both had changed the same code.
 - Two committers ran 200 git commands in one worktree, and 124 of them failed.
@@ -37,8 +37,9 @@ They are no promise for another repository:
   `<work-item>@<commit>`. It is a checkout at one commit, on no branch. The task of
   a reader names that commit. Nobody works in the checkout, so files can change in
   the worktree while a reader reads.
-- **The folders lie in the data folder of the repository** and not in the folder of
-  the unit, which gets no new kind of file.
+- **The folders lie below `worktrees/` in the data folder of the repository.** They do
+  not lie below `work_units/`, where the unit keeps its log, its artifacts and its
+  messages, so that folder gets no new kind of file.
 - **`katai check prepare` removes a checkout of the same work item** once each of
   its tasks is answered and it is no longer at the head of the branch.
 - **The merge removes the worktrees and the checkouts that remain, without
@@ -98,8 +99,8 @@ They are no promise for another repository:
   | no push of a branch that holds commits of a work item that is not below it                                          | its pull request would show them as its own and land them, also where nobody has approved them                                                                 | `katai work-item push`                                                                                                             |
   | no push and no review of a work item whose plan is not approved                                                     | the owner has not agreed to it yet                                                                                                                             | `katai work-item push`, by the status of the work item, and the build's `start`, which refuses until every plan is approved        |
 
-- **`review` names what is missing and refuses nothing**, because the owner may leave
-  out any check
+- **`review` names what is missing and refuses nothing.** The session then holds the
+  review back, unless the owner left the check out, which they may do with any check
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 
 ## Rejected alternatives
@@ -133,9 +134,10 @@ They are no promise for another repository:
   wrong report of a developer is found only by CI, by a reader or by the owner.
 - A first build in a new worktree starts from nothing. Where that takes long, a session
   that builds alone can switch the worktree of a finished work item to the branch of
-  the next one. `begin` leaves that branch where it is. Where the finished one needs
-  work again, its folder is taken. `begin` then names the branch in the folder and
-  makes nothing, and the session switches the folder back.
+  the next one. A `begin` of the next one then finds its branch checked out there and
+  makes no second worktree. Where the finished work item needs work again, its folder
+  still holds the branch of the next one. A `begin` of the finished one names that
+  branch and makes nothing, and the session switches the folder back.
 - An ignored file goes with its worktree when the merge removes it, also one that
   somebody wrote by hand, such as a `.env` (run with git 2.98.0 on 2026-12-31). git does
   not count such a file, and katai cannot tell it from the output of a build.
@@ -143,8 +145,10 @@ They are no promise for another repository:
   without `--force` (read in git's manual). `report` names it.
 - The owner does not see the output of a developer, so a `begin` or a `push` that waits
   for the owner's key can wait unseen. When the session starts a developer, it
-  therefore tells the owner that the developer's commands may ask for the key. Nobody
-  ends a command that waits: "we wait as long as necessary" (owner, 2026-12-26).
+  therefore tells the owner that the developer's commands may ask for the key. Neither
+  the session nor the developer ends a command that waits: "we wait as long as
+  necessary" (owner, 2026-12-26). Where the limit of an agent's shell ends it, the
+  command is run again ([0042](0042-katai-runs-the-routine-git-actions.md)).
 - An agent that an earlier session left behind can commit in a worktree until its next
   command of katai is refused.
 - All worktrees of a repository share one stash. To set work aside, a developer
@@ -152,5 +156,6 @@ They are no promise for another repository:
 - In Codex a commit in such a worktree needs two writable folders
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
 - A developer starts in another way than a reader, because the session may add what it
-  knows to the prompt. The work item that brings the developer gives the component of
-  record [0003](0003-katai-serves-two-agents-and-adapts-to-each.md) a case for it.
+  knows to the prompt. One component of the program writes how a session starts a
+  subagent ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)). The work item
+  that brings the developer adds this kind of start to it.
