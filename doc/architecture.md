@@ -201,7 +201,7 @@ They work in two ways, as the owner described them:
 The five commands on a work item and its checks, from `katai work-item list` to
 `katai check submit-answer`, are no steps and move no unit. Each of them except
 `katai work-item list` adds one event to the log of the unit where it did
-something. They run git in the session's own process. One that fetches, pushes, or
+something. The command runs git, and the server does not. One that fetches, pushes, or
 opens or changes a pull request says so first and waits
 ([0041](adr/0041-each-work-item-has-a-worktree-of-its-own.md),
 [0042](adr/0042-katai-runs-the-routine-git-actions.md)).
@@ -358,8 +358,9 @@ completes the work of a unit in flight does the same.
 6. The server compares each unit that the call can change with what it was before
    the call, and answers with the text of the step and with what changed. Where
    the step has the command act, as `remove-worktree` of the merge does, the
-   command acts after this answer and before it prints, and it can wait for the
-   network ([0042](adr/0042-katai-runs-the-routine-git-actions.md)). Where the
+   command acts after this answer and before it prints the text of the step. Where
+   the action uses the network, the command says so first and waits
+   ([0042](adr/0042-katai-runs-the-routine-git-actions.md)). Where the
    action fails, the step stays recorded, and the merge's `report` names what is
    left. The command prints a list of the changes, where there is one, and below it the
    text, on standard output
