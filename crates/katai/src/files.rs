@@ -557,6 +557,15 @@ pub fn server_record_path(data_folder: &Path) -> PathBuf {
     data_folder.join(SERVER_RECORD_FILE)
 }
 
+/// The name of the manifest of `katai install` in the data folder (ADR-12).
+const INSTALL_MANIFEST_FILE: &str = "install.json";
+
+/// Returns the path of the manifest of `katai install`, `install.json` in the
+/// data folder.
+pub fn install_manifest_path(data_folder: &Path) -> PathBuf {
+    data_folder.join(INSTALL_MANIFEST_FILE)
+}
+
 /// Returns the canonical form of the path `p`, with its links and `..`
 /// resolved, or `p` as given where it cannot be resolved, as where no
 /// folder is there.
@@ -919,6 +928,32 @@ pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, Fil
 /// Fails with `Io` whose `doing` is `Read`.
 pub fn read_file(path: &Path) -> Result<Option<Vec<u8>>, FileError> {
     read_from_offset(path, 0)
+}
+
+/// What is at a path where katai puts a file.
+#[derive(Clone, Debug)]
+pub enum DiskEntry {
+    Missing,
+    /// A plain file with these bytes.
+    File(Vec<u8>),
+    /// A folder, a link, or anything else that is no plain file.
+    Other,
+}
+
+/// Reads what is at `path`. Fails with `Io` whose `doing` is `Read`.
+pub fn read_disk_entry(path: &Path) -> Result<DiskEntry, FileError> {
+    // A link counts as `Other`, also one that leads to a file, because
+    // `write_atomic` would replace the link and leave its target.
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.is_file() => Ok(read_file(path)?.map_or(DiskEntry::Missing, DiskEntry::File)),
+        Ok(_) => Ok(DiskEntry::Other),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(DiskEntry::Missing),
+        // A file stands in the place of a folder above the path. The owner has
+        // to move it away, as they move a folder at the path itself. Windows
+        // answers `NotFound` here, and the write then fails.
+        Err(e) if e.kind() == io::ErrorKind::NotADirectory => Ok(DiskEntry::Other),
+        Err(source) => Err(io_error(Operation::Read, path)(source)),
+    }
 }
 
 /// The suffix of a lock file's name, as `config.yaml.lock` beside

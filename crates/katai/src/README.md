@@ -27,7 +27,7 @@
   12. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
   13. `server.rs`
   14. `client.rs`
-  15. `step_command.rs`
+  15. `step_command.rs`, `install.rs`
   16. `main.rs`
 
 - **Name in the output of a command each state of a unit that it changed.**

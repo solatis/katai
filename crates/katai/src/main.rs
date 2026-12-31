@@ -21,6 +21,12 @@ mod code_host;
 mod event;
 mod event_store;
 mod files;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the command `katai install` will use the module")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod install;
 mod log;
 mod plan_header;
 mod programs;
