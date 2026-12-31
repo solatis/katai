@@ -1,7 +1,7 @@
 //! The files that katai puts into a coding agent, which are compiled into the
 //! binary, and the path at which each of them goes in each agent.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::env;
 use std::path::PathBuf;
 
@@ -124,11 +124,14 @@ fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedF
     })
 }
 
-/// Returns the hash of each file that katai puts into the agent `a`.
-pub fn hash_agent_files(a: CodingAgent) -> BTreeSet<Sha256Hex> {
-    select_skill_files(a)
+/// Returns the hash of each file that katai puts into the agent `a`, sorted. Two
+/// files with the same bytes give their hash twice.
+pub fn hash_agent_files(a: CodingAgent) -> Vec<Sha256Hex> {
+    let mut hashes: Vec<_> = select_skill_files(a)
         .map(|f| Sha256Hex::of(f.text.as_bytes()))
-        .collect()
+        .collect();
+    hashes.sort();
+    hashes
 }
 
 /// Returns the bytes of each file that katai puts into the agent `a`, by the

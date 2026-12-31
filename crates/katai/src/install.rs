@@ -96,16 +96,17 @@ impl InstallManifest {
     }
 
     /// Says whether the files recorded for the agent `a` differ from those with
-    /// the hashes `current`. An agent without a recorded file has none that
-    /// differ.
-    fn has_outdated_files(&self, a: CodingAgent, current: &BTreeSet<Sha256Hex>) -> bool {
+    /// the hashes `current`, which are sorted. An agent without a recorded file has
+    /// none that differ.
+    fn has_outdated_files(&self, a: CodingAgent, current: &[Sha256Hex]) -> bool {
         // The paths are not compared. A command in a session may not have the
         // variable that moved the agent's folder, and the paths would then differ
         // although the files are the same.
-        let recorded: BTreeSet<_> = files_of_agent(&self.files, a)
+        let mut recorded: Vec<_> = files_of_agent(&self.files, a)
             .map(|(_, f)| f.sha256.clone())
             .collect();
-        !recorded.is_empty() && recorded != *current
+        recorded.sort();
+        !recorded.is_empty() && recorded != current
     }
 
     /// Records that katai wrote the file at `path` with the hash `sha256`, and
