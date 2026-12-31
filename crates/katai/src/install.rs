@@ -14,8 +14,10 @@ use crate::agent_files::build_agent_files;
 use crate::event::Sha256Hex;
 use crate::files::{
     DiskEntry, FileError, KataiPaths, LockedFile, install_manifest_path, lock_for_edit,
-    read_disk_entry,
+    make_folder, parent_folder, read_disk_entry, remove_file_and_empty_folders, write_atomic,
 };
+use crate::programs::escape_control_characters;
+use crate::word_enum::WordEnum;
 
 #[cfg(test)]
 mod tests;
@@ -43,6 +45,42 @@ struct InstalledFile {
     agents: BTreeSet<CodingAgent>,
 }
 
+impl InstallManifest {
+    /// Records that katai wrote the file at `path` with the hash `sha256`, and
+    /// that the agent `a` reads it.
+    fn record_file(&mut self, path: &str, sha256: &Sha256Hex, a: CodingAgent) {
+        let f = self
+            .files
+            .entry(path.to_owned())
+            .or_insert_with(|| InstalledFile {
+                sha256: sha256.clone(),
+                agents: BTreeSet::new(),
+            });
+        f.sha256 = sha256.clone();
+        f.agents.insert(a);
+    }
+
+    /// Says whether an agent other than `a` reads the file at `path`.
+    fn has_other_agent(&self, path: &str, a: CodingAgent) -> bool {
+        self.files
+            .get(path)
+            .is_some_and(|f| f.agents.iter().any(|other| *other != a))
+    }
+
+    /// Takes the agent `a` off the file at `path`. A file without an agent
+    /// leaves the manifest.
+    fn release_file(&mut self, path: &str, a: CodingAgent) {
+        let f = self
+            .files
+            .get_mut(path)
+            .expect("a run releases only a file that the manifest has");
+        f.agents.remove(&a);
+        if f.agents.is_empty() {
+            self.files.remove(path);
+        }
+    }
+}
+
 /// Why an install stopped. Each text is one line.
 #[derive(Debug)]
 pub enum InstallError {
@@ -52,6 +90,20 @@ pub enum InstallError {
         path: PathBuf,
         source: serde_json::Error,
     },
+    /// Files that katai did not write, or that changed since, by the agent that
+    /// the run left as it was.
+    Conflicts(BTreeMap<CodingAgent, Vec<String>>),
+}
+
+/// Returns the agents of `conflicts` with their files, as
+/// `claude-code: /a/b, /a/c; codex: /d/e`.
+fn format_conflicts(conflicts: &BTreeMap<CodingAgent, Vec<String>>) -> String {
+    let agents: Vec<_> = conflicts
+        .iter()
+        .map(|(a, paths)| format!("{}: {}", a.word(), paths.join(", ")))
+        .collect();
+    // The name of a folder can hold a line feed, and the error is one line.
+    escape_control_characters(&agents.join("; "))
 }
 
 impl fmt::Display for InstallError {
@@ -63,6 +115,11 @@ impl fmt::Display for InstallError {
                 "the record of the installed files {} cannot be read: {source}",
                 path.display()
             ),
+            Self::Conflicts(conflicts) => write!(
+                f,
+                "katai did not write these files, or they were changed since, so it left their agents as they were: {}. Move the files away, or give --force, which does not replace a folder or a link",
+                format_conflicts(conflicts)
+            ),
         }
     }
 }
@@ -72,6 +129,7 @@ impl Error for InstallError {
         match self {
             Self::File(e) => Some(e),
             Self::InvalidManifest { source, .. } => Some(source),
+            Self::Conflicts(_) => None,
         }
     }
 }
@@ -206,6 +264,77 @@ fn prepare_agent(
     }))
 }
 
+/// What a run did with a file on the disk.
+#[derive(Debug, PartialEq)]
+pub enum FileOutcome {
+    Written,
+    /// The file is gone, also where the owner had removed it before the run.
+    Removed,
+}
+
+/// A file that a run changed on the disk.
+#[derive(Debug, PartialEq)]
+pub struct AppliedFileChange {
+    pub agent: CodingAgent,
+    pub path: String,
+    pub outcome: FileOutcome,
+}
+
+/// What one run did.
+#[derive(Debug, Default)]
+pub struct InstallReport {
+    pub changes: Vec<AppliedFileChange>,
+    /// The files in conflict of each agent that the run left as it was.
+    pub conflicts: BTreeMap<CodingAgent, Vec<String>>,
+}
+
+/// Makes the changes `p` of the agent `a` and puts each into `m` as soon as it
+/// is made. Fails with the error of the first change that fails.
+fn apply_file_changes(
+    m: &mut InstallManifest,
+    a: CodingAgent,
+    p: PreparedAgent,
+) -> Result<Vec<AppliedFileChange>, FileError> {
+    let mut applied = Vec::new();
+    for (path, change) in p.changes {
+        let target = Path::new(&path);
+        let outcome = match change {
+            FileChange::Write(bytes) => {
+                make_folder(parent_folder(target))?;
+                write_atomic(target, &bytes)?;
+                m.record_file(&path, &p.wanted_hashes[&path], a);
+                FileOutcome::Written
+            }
+            // The manifest is asked here and not at the decision, because the
+            // agents before this one changed it. An uninstall of two agents that
+            // read one file removes it at the second.
+            FileChange::Release if m.has_other_agent(&path, a) => {
+                m.release_file(&path, a);
+                continue;
+            }
+            FileChange::Release => {
+                // The file leaves the manifest only once it is gone. After a
+                // removal that failed, the next run would otherwise take it for
+                // the owner's.
+                remove_file_and_empty_folders(target)?;
+                m.release_file(&path, a);
+                FileOutcome::Removed
+            }
+        };
+        applied.push(AppliedFileChange {
+            agent: a,
+            path,
+            outcome,
+        });
+    }
+    // A file that needed no write can still be new to this agent, as where the
+    // owner linked its skills folder to that of an agent that has the files.
+    for (path, sha256) in &p.wanted_hashes {
+        m.record_file(path, sha256, a);
+    }
+    Ok(applied)
+}
+
 /// An install or an uninstall that is decided and changed nothing yet. It holds
 /// the lock of the manifest until it is applied or dropped.
 #[derive(Debug)]
@@ -249,4 +378,44 @@ pub fn prepare_install(
         manifest,
         agents,
     })
+}
+
+impl PreparedInstall {
+    /// Makes the changes and records them. The report names the files of each
+    /// agent in conflict, which stays as it was. Fails with `File` where a file
+    /// cannot be written or removed. What was done before a failure is recorded.
+    pub fn apply(mut self) -> Result<InstallReport, InstallError> {
+        // We make one change after the other and write the manifest once, because
+        // its write gives back the lock that the run holds (ADR-25).
+        //
+        // 1. We make the changes of each agent and stop at the first that fails.
+        // 2. We write the manifest also after a failure. A file that is written
+        //    and not recorded would be a conflict for the next install.
+
+        // 1. change each agent
+        let mut report = InstallReport::default();
+        let mut applied = Ok(());
+        for (a, prepared) in self.agents {
+            match prepared.map(|p| apply_file_changes(&mut self.manifest, a, p)) {
+                Ok(Ok(changes)) => report.changes.extend(changes),
+                Ok(Err(e)) => {
+                    applied = Err(e);
+                    break;
+                }
+                Err(paths) => {
+                    report.conflicts.insert(a, paths);
+                }
+            }
+        }
+
+        // 2. write the manifest
+        let bytes = serde_json::to_vec_pretty(&self.manifest)
+            .expect("the manifest of an install encodes as JSON");
+        let recorded = self.manifest_file.replace(&bytes);
+        // Where both failed, the owner gets the error of the change. It came first,
+        // and the write of the manifest most often fails for the same cause, as on
+        // a full disk.
+        applied.and(recorded).map_err(InstallError::File)?;
+        Ok(report)
+    }
 }

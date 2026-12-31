@@ -1,6 +1,12 @@
 use super::*;
 use proptest::prelude::*;
 use proptest::sample::select;
+use std::fs;
+
+use crate::agent_files::read_agent_folders;
+use crate::files::{
+    RawPathOverrides, katai_paths, path_overrides_from_options_and_variables, to_slash,
+};
 
 /// The agent that the property installs, and its counterpart, which may read the
 /// same files.
@@ -141,5 +147,234 @@ proptest! {
         // named.
         let expected = if conflicts.is_empty() { Ok(changes) } else { Err(conflicts) };
         prop_assert_eq!(decided, expected);
+    }
+}
+
+const BOTH_AGENTS: [CodingAgent; 2] = [CodingAgent::ClaudeCode, CodingAgent::Codex];
+
+/// Runs an install or an uninstall of `agents` below `home`, as the command does
+/// with `--home`.
+fn run(
+    home: &Path,
+    agents: &[CodingAgent],
+    operation: InstallOperation,
+    force: bool,
+) -> Result<InstallReport, InstallError> {
+    let o = path_overrides_from_options_and_variables(RawPathOverrides {
+        home: Some(home.to_path_buf()),
+        owner_settings_file: None,
+    })
+    .unwrap();
+    let folders = agents
+        .iter()
+        .map(|&a| (a, read_agent_folders(a, &o, None).unwrap()))
+        .collect();
+    prepare_install(&katai_paths(&o, None).unwrap(), &folders, operation, force)?.apply()
+}
+
+fn install(home: &Path, force: bool) -> InstallReport {
+    run(home, &BOTH_AGENTS, InstallOperation::Install, force).unwrap()
+}
+
+fn uninstall(home: &Path, agents: &[CodingAgent]) -> InstallReport {
+    run(home, agents, InstallOperation::Uninstall, false).unwrap()
+}
+
+/// Returns each file, folder and link below `folder` with the bytes of a file.
+/// katai's own folder `data` is left out.
+fn read_tree(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut tree = BTreeMap::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        let entry_type = entry.file_type().unwrap();
+        if entry.file_name() == "data" {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        if entry_type.is_file() {
+            bytes = fs::read(entry.path()).unwrap();
+        } else if entry_type.is_dir() {
+            tree.extend(read_tree(&entry.path()));
+        }
+        tree.insert(entry.path(), bytes);
+    }
+    tree
+}
+
+/// Asserts that a run changed the files `changes` and found the files
+/// `conflicts` in conflict, and no others.
+#[track_caller]
+fn assert_report(
+    r: &InstallReport,
+    changes: &[(CodingAgent, &Path, FileOutcome)],
+    conflicts: &[(CodingAgent, &Path)],
+) {
+    let got: Vec<_> = r
+        .changes
+        .iter()
+        .map(|c| (c.agent, c.path.clone(), &c.outcome))
+        .collect();
+    let expected: Vec<_> = changes
+        .iter()
+        .map(|(a, path, outcome)| (*a, to_slash(path).unwrap(), outcome))
+        .collect();
+    assert_eq!(got, expected);
+    let expected: BTreeMap<_, _> = conflicts
+        .iter()
+        .map(|(a, path)| (*a, vec![to_slash(path).unwrap()]))
+        .collect();
+    assert_eq!(r.conflicts, expected);
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each run starts from the files that the last one left"
+)]
+fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_were() {
+    // One home goes through a sequence of installs, and each run starts from the
+    // files that the last one left.
+
+    let tmp = tempfile::tempdir().unwrap();
+    // The manifest and the report name resolved paths, and a link leads to the
+    // temporary folder on macOS.
+    let home = dunce::canonicalize(tmp.path()).unwrap();
+    let claude_skills = home.join(".claude").join("skills");
+    let codex_skills = home.join(".agents").join("skills");
+    let owners_file = claude_skills.join("mine").join("SKILL.md");
+    fs::create_dir_all(owners_file.parent().unwrap()).unwrap();
+    fs::write(&owners_file, "mine").unwrap();
+    let before = read_tree(&home);
+
+    // The first install writes the skills into both agents, and the settings that
+    // only Codex reads into Codex alone.
+    let first = install(&home, false);
+    assert!(first.conflicts.is_empty(), "{first:?}");
+    let settings_file = Path::new("katai-start").join("agents").join("openai.yaml");
+    assert!(codex_skills.join(&settings_file).is_file());
+    assert!(!claude_skills.join(&settings_file).exists());
+    let claude_start = claude_skills.join("katai-start").join("SKILL.md");
+    let codex_start = codex_skills.join("katai-start").join("SKILL.md");
+    let start_text = fs::read(&claude_start).unwrap();
+    assert_eq!(start_text, fs::read(&codex_start).unwrap());
+    let installed = read_tree(&home);
+
+    assert_report(&install(&home, false), &[], &[]);
+
+    // The owner edits a skill of one agent and removes one of the other. The
+    // first agent stays as it is, and the other gets its file back.
+    fs::write(&claude_start, "edited").unwrap();
+    fs::remove_file(&codex_start).unwrap();
+    assert_report(
+        &install(&home, false),
+        &[(CodingAgent::Codex, &codex_start, FileOutcome::Written)],
+        &[(CodingAgent::ClaudeCode, &claude_start)],
+    );
+    assert_eq!(fs::read(&claude_start).unwrap(), b"edited");
+    assert_report(
+        &install(&home, true),
+        &[(CodingAgent::ClaudeCode, &claude_start, FileOutcome::Written)],
+        &[],
+    );
+    assert_eq!(read_tree(&home), installed);
+
+    // An earlier katai wrote a skill that this one does not have.
+    let old_skill = claude_skills.join("katai-old").join("SKILL.md");
+    fs::create_dir(old_skill.parent().unwrap()).unwrap();
+    fs::write(&old_skill, "old").unwrap();
+    let manifest_path = install_manifest_path(&home.join("data"));
+    let mut manifest: InstallManifest =
+        serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+    manifest.record_file(
+        &to_slash(&old_skill).unwrap(),
+        &Sha256Hex::of(b"old"),
+        CodingAgent::ClaudeCode,
+    );
+    fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    assert_report(
+        &install(&home, false),
+        &[(CodingAgent::ClaudeCode, &old_skill, FileOutcome::Removed)],
+        &[],
+    );
+    assert_eq!(read_tree(&home), installed);
+
+    // A folder at the path of a file is a conflict also with force, because it can
+    // hold files of the owner.
+    fs::remove_file(&claude_start).unwrap();
+    fs::create_dir(&claude_start).unwrap();
+    assert_report(
+        &install(&home, true),
+        &[],
+        &[(CodingAgent::ClaudeCode, &claude_start)],
+    );
+    fs::remove_dir(&claude_start).unwrap();
+    // So is a file in the place of the skill's folder. Windows says for it that
+    // nothing is at the path below it.
+    if cfg!(unix) {
+        fs::remove_dir(claude_start.parent().unwrap()).unwrap();
+        fs::write(claude_start.parent().unwrap(), "mine").unwrap();
+        assert_report(
+            &install(&home, true),
+            &[],
+            &[(CodingAgent::ClaudeCode, &claude_start)],
+        );
+        fs::remove_file(claude_start.parent().unwrap()).unwrap();
+    }
+    assert_report(
+        &install(&home, false),
+        &[(CodingAgent::ClaudeCode, &claude_start, FileOutcome::Written)],
+        &[],
+    );
+
+    // Another spelling of the same home leads to the same files.
+    assert_report(&install(&home.join("data").join(".."), false), &[], &[]);
+    assert_eq!(read_tree(&home), installed);
+
+    // Each agent is uninstalled on its own.
+    let of_claude = uninstall(&home, &[CodingAgent::ClaudeCode]);
+    assert!(of_claude.conflicts.is_empty(), "{of_claude:?}");
+    assert!(!claude_start.exists());
+    assert_eq!(fs::read(&codex_start).unwrap(), start_text);
+    uninstall(&home, &[CodingAgent::Codex]);
+    assert_eq!(read_tree(&home), before);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        // The install fails in the middle of an agent, at a folder that it cannot
+        // write into. It recorded what it wrote before, so the next install finds
+        // no conflict.
+        let locked = claude_start.parent().unwrap();
+        fs::create_dir(locked).unwrap();
+        fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let failed = run(&home, &BOTH_AGENTS, InstallOperation::Install, false);
+        assert!(
+            matches!(&failed, Err(InstallError::File(FileError::Io { path, .. })) if *path == claude_start),
+            "{failed:?}"
+        );
+        assert!(claude_skills.join("katai-setup").join("SKILL.md").is_file());
+        fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let repeated = install(&home, false);
+        assert!(repeated.conflicts.is_empty(), "{repeated:?}");
+        assert_eq!(read_tree(&home), installed);
+        uninstall(&home, &BOTH_AGENTS);
+        assert_eq!(read_tree(&home), before);
+
+        // The owner links the skills folder of Codex to that of Claude Code, so
+        // both agents read the same files. They stay until the last of the two is
+        // uninstalled.
+        fs::create_dir(codex_skills.parent().unwrap()).unwrap();
+        symlink(&claude_skills, &codex_skills).unwrap();
+        let linked = read_tree(&home);
+        install(&home, false);
+        assert_report(&uninstall(&home, &[CodingAgent::ClaudeCode]), &[], &[]);
+        assert_eq!(fs::read(&codex_start).unwrap(), start_text);
+        uninstall(&home, &[CodingAgent::Codex]);
+        assert_eq!(read_tree(&home), linked);
+        // One uninstall of both removes them too.
+        install(&home, false);
+        uninstall(&home, &BOTH_AGENTS);
+        assert_eq!(read_tree(&home), linked);
     }
 }

@@ -61,10 +61,12 @@ pub enum Operation {
     Read,
     /// Writing a file, by a temporary file beside it that is renamed onto it.
     Write,
+    /// Removing a file.
+    Remove,
 }
 
-/// What failed while katai found a path, or read, wrote or locked a file or a
-/// folder.
+/// What failed while katai found a path, or read, wrote, removed or locked a file
+/// or a folder.
 #[derive(Debug)]
 pub enum FileError {
     /// The system named no home folder and no home was given, so no base
@@ -124,6 +126,7 @@ impl fmt::Display for FileError {
                     Operation::TakeLock => write!(f, "cannot take the lock {p}"),
                     Operation::Read => write!(f, "cannot read {p}"),
                     Operation::Write => write!(f, "cannot write {p}"),
+                    Operation::Remove => write!(f, "cannot remove {p}"),
                 }?;
                 write!(f, ": {source}")
             }
@@ -954,6 +957,31 @@ pub fn read_disk_entry(path: &Path) -> Result<DiskEntry, FileError> {
         Err(e) if e.kind() == io::ErrorKind::NotADirectory => Ok(DiskEntry::Other),
         Err(source) => Err(io_error(Operation::Read, path)(source)),
     }
+}
+
+/// Removes the file at `path`, and then each folder above it that is empty, up
+/// to the first that is not. A missing file is no error. Fails with `Io` whose
+/// `doing` is `Remove`.
+pub fn remove_file_and_empty_folders(path: &Path) -> Result<(), FileError> {
+    match fs::remove_file(path) {
+        Ok(()) => {}
+        // The owner may have removed the file already, and nothing is left to do
+        // for it then.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(source) => return Err(io_error(Operation::Remove, path)(source)),
+    }
+    for folder in path.ancestors().skip(1) {
+        match fs::remove_dir(folder) {
+            Ok(()) => {}
+            // The owner may have removed the folder with the file.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            // The system refuses to remove a folder that holds something, and the
+            // walk ends there. It ends without a word at every other error too,
+            // because an empty folder that stays does no harm.
+            Err(_) => break,
+        }
+    }
+    Ok(())
 }
 
 /// The suffix of a lock file's name, as `config.yaml.lock` beside

@@ -8,11 +8,6 @@
 // still waits:
 // `cargo rustc -p katai --bin katai -- --force-warn dead_code --force-warn unfulfilled_lint_expectations`.
 mod adapter;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the command `katai install` will use the module")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod agent_files;
 mod artifacts;
 mod checkout;
@@ -21,11 +16,6 @@ mod code_host;
 mod event;
 mod event_store;
 mod files;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the command `katai install` will use the module")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod install;
 mod log;
 mod plan_header;
@@ -91,6 +81,8 @@ use clap::{Args, Parser, Subcommand};
 use jiff::Timestamp;
 use tokio::runtime::Runtime;
 
+use crate::adapter::CodingAgent;
+use crate::agent_files::read_agent_folders;
 use crate::checkout::{find_checkout_around, read_checkout_around};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
@@ -102,6 +94,9 @@ use crate::event::{
 use crate::files::{
     FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, find_user_base_folders, katai_paths,
     path_overrides_from_options_and_variables,
+};
+use crate::install::{
+    AppliedFileChange, FileOutcome, InstallError, InstallOperation, prepare_install,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
@@ -178,6 +173,28 @@ enum Command {
         /// `--work-unit <number>` and the options of the step.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         options: Vec<String>,
+    },
+    /// Installs katai into coding agents: the skills that you type and the
+    /// standards. It writes what is missing or out of date and removes what this
+    /// katai no longer has. Where a file was changed or is not katai's, it leaves
+    /// that agent as it is, names the file and exits 2.
+    Install {
+        /// The coding agents.
+        #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]
+        agents: Vec<CodingAgent>,
+        /// Also writes over a file that was changed or is not katai's.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Removes from coding agents what `katai install` wrote. Where a file was
+    /// changed, it leaves that agent as it is, names the file and exits 2.
+    Uninstall {
+        /// The coding agents.
+        #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]
+        agents: Vec<CodingAgent>,
+        /// Also removes a file that was changed.
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -789,6 +806,47 @@ fn step(
     }
 }
 
+/// Returns the line that an install or an uninstall prints for the change `c`, as
+/// `claude-code: wrote /a/b`.
+fn format_file_change(c: &AppliedFileChange) -> String {
+    let done = match c.outcome {
+        FileOutcome::Written => "wrote",
+        FileOutcome::Removed => "removed",
+    };
+    format!("{}: {done} {}", c.agent.word(), c.path)
+}
+
+/// Runs `katai install` or `katai uninstall` for `agents` with the folders that
+/// `o` names, and prints each change. Fails as `prepare_install` and `apply` do,
+/// and with `Conflicts` after it printed the changes of the other agents.
+fn run_install(
+    o: RawPathOverrides,
+    agents: &[CodingAgent],
+    operation: InstallOperation,
+    force: bool,
+) -> Result<(), Box<dyn Error>> {
+    let o = path_overrides_from_options_and_variables(o)?;
+    let base_folders = find_user_base_folders();
+    let f = katai_paths(&o, base_folders.as_ref())?;
+    let agent_folders = agents
+        .iter()
+        .map(|&a| Ok((a, read_agent_folders(a, &o, base_folders.as_ref())?)))
+        .collect::<Result<_, FileError>>()?;
+    let report = prepare_install(&f, &agent_folders, operation, force)?.apply()?;
+    for c in &report.changes {
+        println!("{}", format_file_change(c));
+    }
+    if !report.conflicts.is_empty() {
+        return Err(InstallError::Conflicts(report.conflicts).into());
+    }
+    // A run that changed nothing says so, because an empty output looks like a
+    // failed command.
+    if report.changes.is_empty() {
+        println!("nothing changed");
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     // For a mistake that clap finds, it prints its own lines with the usage text
     // and exits 2 by itself. It does not check the options of a step.
@@ -828,6 +886,12 @@ fn main() -> ExitCode {
             target,
             options,
         } => step(o, stage, target, &options),
+        Command::Install { agents, force } => {
+            run_install(o, &agents, InstallOperation::Install, force).map(succeeded)
+        }
+        Command::Uninstall { agents, force } => {
+            run_install(o, &agents, InstallOperation::Uninstall, force).map(succeeded)
+        }
     };
     match done {
         Ok(code) => code,

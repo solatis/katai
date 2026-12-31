@@ -73,15 +73,21 @@ const XDG_FOLDER_VARIABLES: [&str; 6] = [
     "XDG_STATE_HOME",
 ];
 
+/// The variables by which an owner moves the own folder of each agent.
+const CLAUDE_CODE_FOLDER: &str = "CLAUDE_CONFIG_DIR";
+const CODEX_FOLDER: &str = "CODEX_HOME";
+
 /// Returns the command that runs the built `katai` as an account whose home
-/// folder is `user_home`, outside any session of an agent, and with no home
-/// and no settings file that a variable names. On Windows the account stays the
-/// one that runs the tests.
+/// folder is `user_home`, outside any session of an agent, and with no home,
+/// no settings file and no folder of an agent that a variable names. On Windows
+/// the account stays the one that runs the tests.
 fn katai_of_user(user_home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_katai"));
     // The tests may themselves run in a session of an agent, whose variable
     // the command would inherit.
     c.env_remove(CLAUDE_CODE_SESSION).env_remove(CODEX_SESSION);
+    // An install would write into the folder that the account's shell names.
+    c.env_remove(CLAUDE_CODE_FOLDER).env_remove(CODEX_FOLDER);
     // The shell of the account that runs the tests can export a home of katai
     // or a settings file.
     c.env_remove("KATAI_HOME").env_remove("KATAI_CONFIG");
@@ -887,5 +893,88 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     let both = set_brief(&["planned", "--lessons", "recorded"]);
     for refused in [unknown, none, both, set_brief(&["done"])] {
         assert!(failed_in_the_parser(&refused), "{refused:?}");
+    }
+}
+
+/// Returns the arguments of the one command that the skill at `skill_file` tells
+/// a session to run. The command stands alone on a line, in backticks.
+fn read_skill_command(skill_file: &Path) -> Vec<String> {
+    let text = fs::read_to_string(skill_file).unwrap();
+    let command = text
+        .lines()
+        .find_map(|l| l.strip_prefix("`katai ")?.strip_suffix('`'))
+        .unwrap();
+    command.split(' ').map(str::to_owned).collect()
+}
+
+#[test]
+fn katai_install_writes_below_its_home_and_names_each_file_in_conflict() {
+    let home = a_home();
+    let claude_skills = home.path().join(".claude").join("skills");
+    let codex_skills = home.path().join(".agents").join("skills");
+
+    // The shell of the owner names the real folder of an agent. An install with
+    // `--home` leaves it alone.
+    let real_folder = user_home_beside(home.path()).join("claude");
+    fs::create_dir(&real_folder).unwrap();
+    let real = real_folder.to_str().unwrap();
+    let both = ["install", "claude-code", "codex"];
+    let installed = katai(home.path(), &[(CLAUDE_CODE_FOLDER, real)], &both);
+    printed_lines(&installed);
+    assert_eq!(fs::read_dir(&real_folder).unwrap().count(), 0);
+    for skills in [&claude_skills, &codex_skills] {
+        assert!(skills.join("katai-standards").join("SKILL.md").is_file());
+    }
+
+    // Each skill that the owner types holds a command that katai has. The stages of
+    // the two have no step yet, so the command names the first one as missing.
+    let main = home.path().join("main");
+    fs::create_dir(&main).unwrap();
+    git(&main, &["init", "--quiet"]);
+    let (_server, _) = start_server(home.path());
+    for (skill, first_step) in [("katai-start", "`intake`"), ("katai-setup", "`detect`")] {
+        let args = read_skill_command(&claude_skills.join(skill).join("SKILL.md"));
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let refused = katai_command(home.path(), &args)
+            .env(CLAUDE_CODE_SESSION, "s1")
+            .current_dir(&main)
+            .output()
+            .unwrap();
+        assert_eq!(refused.status.code(), Some(2), "{skill}: {refused:?}");
+        let text = String::from_utf8_lossy(&refused.stderr);
+        assert!(text.contains(first_step), "{skill}: {text}");
+    }
+
+    // An edited file fails the install with its one line, and the change of the
+    // other agent is on standard output.
+    let edited = claude_skills.join("katai-start").join("SKILL.md");
+    fs::write(&edited, "edited").unwrap();
+    fs::remove_file(codex_skills.join("katai-start").join("SKILL.md")).unwrap();
+    let refused = katai(home.path(), &[], &both);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    let reason = String::from_utf8_lossy(&refused.stderr);
+    assert!(reason.contains("claude-code: "), "{reason}");
+    let stdout = String::from_utf8_lossy(&refused.stdout);
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    assert!(stdout.starts_with("codex: wrote "), "{stdout}");
+    let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
+    printed_lines(&forced);
+    assert!(!home.path().join(".claude").exists());
+
+    // Without a home, the variable of an agent moves its files, and the skills of
+    // Codex go below the account's home folder. On Windows no variable moves that
+    // folder, so the install would write into the account that runs the test.
+    if cfg!(not(windows)) {
+        let user_home = user_home_beside(home.path());
+        let moved = katai_of_user(&user_home)
+            .args(both)
+            .env(CLAUDE_CODE_FOLDER, real)
+            .output()
+            .unwrap();
+        printed_lines(&moved);
+        let start = Path::new("skills").join("katai-start").join("SKILL.md");
+        assert!(real_folder.join(&start).is_file());
+        assert!(!user_home.join(".claude").exists());
+        assert!(user_home.join(".agents").join(&start).is_file());
     }
 }

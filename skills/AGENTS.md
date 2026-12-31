@@ -1,8 +1,8 @@
 # skills/
 
-This folder holds what `katai install`, which is planned, writes into a
-coding agent, one folder per skill, and the instructions for whoever changes
-it, which are not installed.
+This folder holds what `katai install` writes into a coding agent, one folder
+per skill, and the instructions for whoever changes it, which are not
+installed.
 
 | File                           | What                                                                                                       | When to open                                                                                                                                                                                                          |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
