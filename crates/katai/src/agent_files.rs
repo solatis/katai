@@ -8,8 +8,7 @@ use std::path::PathBuf;
 use crate::adapter::{AgentFolders, CodingAgent};
 use crate::event::Sha256Hex;
 use crate::files::{
-    FileError, PathOverrides, UserBaseFolders, canonicalize_existing_prefix, filter_non_empty,
-    make_absolute, to_slash,
+    FileError, PathOverrides, UserBaseFolders, filter_non_empty, make_absolute, resolve_file_path,
 };
 
 #[cfg(test)]
@@ -135,18 +134,19 @@ pub fn hash_agent_files(a: CodingAgent) -> BTreeSet<Sha256Hex> {
 /// Returns the bytes of each file that katai puts into the agent `a`, by the
 /// file's absolute path. Fails with `PathNotUtf8`, because the manifest of the
 /// install keeps the paths as text, and with `Io` whose `doing` is
-/// `ResolveFolder` where the skills folder is a link to nothing.
+/// `ResolveFolder` where the skills folder, or the folder of a skill in it, is a
+/// link to nothing.
 pub fn build_agent_files(
     a: CodingAgent,
     f: &AgentFolders,
 ) -> Result<BTreeMap<String, Vec<u8>>, FileError> {
-    // The manifest has one path for a file, however the folder was spelled. A
-    // second spelling would look like a new file, and the install would remove
-    // the old one, which is the same file.
-    let skills_folder = canonicalize_existing_prefix(&a.skills_folder(f))?;
+    let skills_folder = a.skills_folder(f);
     select_skill_files(a)
         .map(|file| {
-            let path = to_slash(&skills_folder.join(file.path))?;
+            // The manifest has one path for a file, however its folder was
+            // spelled. A second spelling would look like a new file, and the
+            // install would remove the old one, which is the same file.
+            let path = resolve_file_path(&skills_folder.join(file.path))?;
             Ok((path, file.text.as_bytes().to_vec()))
         })
         .collect()

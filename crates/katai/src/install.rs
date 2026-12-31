@@ -2,7 +2,8 @@
 //! data folder records what an install wrote, so that a later run changes only
 //! what is katai's (ADR-12).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::collections::btree_map::{BTreeMap, Entry};
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -17,7 +18,7 @@ use crate::event::Sha256Hex;
 use crate::files::{
     DiskEntry, FileError, KataiPaths, LockedFile, install_manifest_path, lock_for_edit,
     make_folder, parent_folder, read_disk_entry, read_file, remove_file_and_empty_folders,
-    write_atomic,
+    resolve_file_path, write_atomic,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
@@ -58,6 +59,42 @@ fn files_of_agent(
 }
 
 impl InstallManifest {
+    /// Returns the manifest with the path of each file as it resolves now. A
+    /// file that the manifest had by two paths has one entry afterwards, with the
+    /// agents of both.
+    fn with_resolved_paths(self) -> Self {
+        // The owner can move or link a folder after an install, and the recorded
+        // path then leads to its file through a link. Compared as it is, it would
+        // look like an old file of the agent, and the run would remove the file
+        // that it had just found at the resolved path.
+        let (unchanged, moved): (Vec<_>, Vec<_>) = self
+            .files
+            .into_iter()
+            .map(|(path, f)| {
+                // A path that does not resolve stays as it is. Where it goes through
+                // a link to nothing, its file counts as missing, and an uninstall
+                // still takes it out of the manifest.
+                let resolved = resolve_file_path(Path::new(&path)).unwrap_or_else(|_| path.clone());
+                (resolved == path, resolved, f)
+            })
+            .partition(|(is_unchanged, ..)| *is_unchanged);
+        let mut files = BTreeMap::new();
+        // An entry whose path is still right comes first, because its hash is that
+        // of the file that is there.
+        for (_, path, f) in unchanged.into_iter().chain(moved) {
+            match files.entry(path) {
+                Entry::Vacant(e) => {
+                    e.insert(f);
+                }
+                Entry::Occupied(mut e) => {
+                    let kept: &mut InstalledFile = e.get_mut();
+                    kept.agents.extend(f.agents);
+                }
+            }
+        }
+        Self { files }
+    }
+
     /// Says whether the files recorded for the agent `a` differ from those with
     /// the hashes `current`. An agent without a recorded file has none that
     /// differ.
@@ -376,7 +413,8 @@ pub fn prepare_install(
     // write, so that two installs at once do not lose each other's record
     // (ADR-25).
     let manifest_file = lock_for_edit(&manifest_path).map_err(InstallError::File)?;
-    let manifest = parse_install_manifest(&manifest_path, manifest_file.bytes())?;
+    let manifest =
+        parse_install_manifest(&manifest_path, manifest_file.bytes())?.with_resolved_paths();
     let agents = folders
         .iter()
         .map(|(&a, agent_folders)| {

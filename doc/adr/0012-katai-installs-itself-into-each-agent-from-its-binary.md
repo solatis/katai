@@ -145,9 +145,10 @@ How a run decides what it changes, and records it:
   uninstall of one agent leaves such a file, and it goes with the last of its
   agents.
 - The path of a file is recorded with the links, the `..` and the case of its
-  folder as the disk has them. Two spellings of one folder would otherwise
-  look like two folders, and an install would remove at the old spelling the
-  files that it had just found at the new one.
+  folder as the disk has them, and each run resolves the recorded paths again.
+  The owner can link or move a folder after an install. Two spellings of one
+  folder would then look like two folders, and an install would remove at the
+  old spelling the files that it had just found at the new one.
 - A file that katai did not record is a conflict also where it holds the bytes
   that the install would write. An uninstall therefore never removes a file
   that the owner put there by hand.

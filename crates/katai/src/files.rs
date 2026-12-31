@@ -410,7 +410,16 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
         // counts as there.
         .find_map(|part| match fs::symlink_metadata(part) {
             Ok(_) => Some(Ok(part)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            // Linux and macOS answer `NotADirectory` for a path below a file, and
+            // Windows answers `NotFound`.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                None
+            }
             Err(source) => Some(Err(io_error(Operation::ResolveFolder, part)(source))),
         })
         .transpose()?;
@@ -427,6 +436,14 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
     // 3. join the rest
     let below = p.components().skip(existing.components().count());
     Ok(below.fold(resolved, |path, name| path.join(name)))
+}
+
+/// Returns the path `p` of a file as text, with the links in its folder
+/// followed. A link at `p` itself is not followed. Fails with `PathNotUtf8`, and
+/// as `canonicalize_existing_prefix` does for the folder.
+pub fn resolve_file_path(p: &Path) -> Result<String, FileError> {
+    let name = p.file_name().expect("the path of a file ends in a name");
+    to_slash(&canonicalize_existing_prefix(parent_folder(p))?.join(name))
 }
 
 /// The path of the folder that git takes for a repository's main checkout. It

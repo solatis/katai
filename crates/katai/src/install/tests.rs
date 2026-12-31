@@ -391,5 +391,46 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         install(&home, false);
         uninstall(&home, &BOTH_AGENTS);
         assert_eq!(read_tree(&home), linked);
+
+        // The owner makes the link only after the install, in place of a folder
+        // that had files of katai. An install of Codex then keeps the files that
+        // both agents read.
+        fs::remove_file(&codex_skills).unwrap();
+        install(&home, false);
+        fs::remove_dir_all(&codex_skills).unwrap();
+        symlink(&claude_skills, &codex_skills).unwrap();
+        let of_codex = run(
+            &home,
+            &[CodingAgent::Codex],
+            InstallOperation::Install,
+            false,
+        )
+        .unwrap();
+        assert!(of_codex.conflicts.is_empty(), "{of_codex:?}");
+        assert_eq!(fs::read(&claude_start).unwrap(), start_text);
+        uninstall(&home, &[CodingAgent::ClaudeCode]);
+        assert_eq!(fs::read(&codex_start).unwrap(), start_text);
+        uninstall(&home, &[CodingAgent::Codex]);
+        assert_eq!(read_tree(&home), linked);
+
+        // The owner moves a folder that has files of katai and links it from its
+        // old place. The files are still katai's.
+        fs::remove_file(&codex_skills).unwrap();
+        install(&home, false);
+        let moved_claude = home.join("a-moved-claude");
+        fs::rename(home.join(".claude"), &moved_claude).unwrap();
+        symlink(&moved_claude, home.join(".claude")).unwrap();
+        assert_report(&install(&home, true), &[], &[]);
+        assert_eq!(fs::read(&claude_start).unwrap(), start_text);
+        fs::remove_file(home.join(".claude")).unwrap();
+        fs::rename(&moved_claude, home.join(".claude")).unwrap();
+
+        // The link is at the folder of one skill.
+        let codex_start_folder = codex_start.parent().unwrap();
+        fs::remove_dir_all(codex_start_folder).unwrap();
+        symlink(claude_start.parent().unwrap(), codex_start_folder).unwrap();
+        install(&home, false);
+        uninstall(&home, &[CodingAgent::ClaudeCode]);
+        assert_eq!(fs::read(&codex_start).unwrap(), start_text);
     }
 }
