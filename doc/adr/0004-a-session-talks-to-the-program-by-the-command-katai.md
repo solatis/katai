@@ -309,9 +309,9 @@ The commands and the server work together as follows:
   - The step that a run is at has no line, because the title of the printed step
     names it. What the session itself wrote has none either: the ticket of a work
     item and the landing order, which it put into the call, and the artifacts,
-    which it wrote into the folder of the unit. That order is the one of the step.
-    The lines `Base:` of the plans hold the present one
-    ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
+    which it wrote into the folder of the unit. The
+    landing order can change after the call, and the lines `Base:` of the plans hold
+    the present one ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,
   so no request needs a field of its own for it. The request for the branches
