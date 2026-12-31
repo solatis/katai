@@ -860,12 +860,11 @@ fn format_agent_setting_change(c: &AppliedAgentSettingChange) -> String {
 }
 
 /// Asks the owner on the terminal whether an install writes, or an uninstall takes
-/// back, the settings that `lines` name. Returns `NotAsked` where standard input is
-/// no terminal, and prints the lines and how to decide on them. Returns `Refused`
-/// for every answer but `y` and `yes`. Fails where the answer cannot be read.
+/// back, the settings that `lines` name. Returns `Given` without a question where
+/// `lines` is empty. Where standard input is no terminal, prints the lines and how
+/// to decide on them, and returns `NotAsked`. Returns `Refused` for every answer but
+/// `y` and `yes`. Fails where the answer cannot be read.
 fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<Consent> {
-    // Without a line nothing is left to decide. An uninstall then forgets the
-    // settings that the owner took out themselves.
     if lines.is_empty() {
         return Ok(Consent::Given);
     }
@@ -892,9 +891,9 @@ fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<
 }
 
 /// Returns the git folder of the repository around the current folder, or `None`
-/// where there is none. Where git does not name the repository's checkout, as in a
-/// worktree of a bare clone, it prints a warning and returns `None`, because no
-/// other setting depends on the folder.
+/// where there is none. After every error of that read, such as that of a worktree
+/// of a bare clone, whose checkout git does not name, it prints a warning with the
+/// error and returns `None`, because no other setting depends on the folder.
 fn find_git_folder_for_install() -> Option<ResolvedPath> {
     match read_current_checkout() {
         Ok(c) => c.map(|c| c.common_git_folder),

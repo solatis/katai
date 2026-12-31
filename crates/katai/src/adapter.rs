@@ -208,8 +208,9 @@ impl CodingAgent {
                 // The front matter is YAML, which reads a string of JSON as it is, so
                 // a colon in the description does no harm.
                 let quote = |t: &str| serde_json::Value::from(t).to_string();
-                // The shell is there because a reader hands in its answer by a
-                // command. Only its text keeps it from changing a file (ADR-39).
+                // The shell is there because each of katai's subagents hands in its
+                // answer by a command. Only its text keeps it from changing a file
+                // (ADR-39).
                 let text = format!(
                     "---\nname: {}\ndescription: {}\ntools: Read, Grep, Glob, Bash\n---\n\n{}",
                     quote(&s.name),
@@ -321,7 +322,9 @@ impl CodingAgent {
                     },
                 ];
                 // The sandbox keeps the git folder read-only also in the repository
-                // that a session starts in, so a commit fails without this root.
+                // that a session starts in, so a commit fails without this root. The
+                // owner runs the install once in each repository, and each run adds
+                // the root of its own (ADR-12).
                 settings.extend(common_git_folder.map(|g| RequiredAgentSetting {
                     reason: format!(
                         "Lets Codex commit in the repository whose git folder is {}. Every \

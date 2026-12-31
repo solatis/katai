@@ -164,6 +164,8 @@ fn parse_subagent_definition(f: &EmbeddedFile) -> SubagentDefinition {
         )
         .expect("the file of a subagent has a front matter with its description");
     SubagentDefinition {
+        // In the agent the subagent stands beside the owner's own, and the prefix
+        // says whose it is.
         name: format!("katai-{name}"),
         description: description.to_owned(),
         instructions: instructions.to_owned(),

@@ -765,8 +765,9 @@ struct HandoverTemplate<'a> {
     work_unit_number: u32,
 }
 
-/// The text that `handover` adds for a session that may be able to hand over to a
-/// fresh one. It says what a session does that has no tool for it.
+/// The text that `handover` adds where the coding agent can start a fresh session.
+/// katai does not know whether this session has the tool for it, so the text also
+/// says what a session without the tool does.
 #[derive(Template)]
 #[template(path = "shared/handover-fresh-session.md")]
 struct HandoverFreshSessionTemplate;

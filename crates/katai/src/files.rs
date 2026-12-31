@@ -1129,8 +1129,9 @@ impl LockedFile {
         written
     }
 
-    /// Removes the file and gives the lock back. The lock file stays. Fails with
-    /// `Io` whose `doing` is `Remove`.
+    /// Removes the file and gives the lock back. The lock file stays, because another
+    /// process may already wait for its lock. Fails with `Io` whose `doing` is
+    /// `Remove`.
     pub fn remove(self) -> Result<(), FileError> {
         let removed = fs::remove_file(&self.path).map_err(io_error(Operation::Remove, &self.path));
         drop(self.lock);

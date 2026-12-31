@@ -1,8 +1,9 @@
 //! The read and the edits of the text of a coding agent's settings file, which
 //! is `settings.json` for Claude Code and `config.toml` for Codex. An edit keeps
-//! the owner's keys, comments and layout, but for what `toml_edit` changes in a
-//! TOML file, and but for a JSON object on one line, which gets a line for each of
-//! its keys once katai adds one (ADR-12).
+//! the owner's keys and comments. It keeps the layout too, with these exceptions
+//! (ADR-12). `toml_edit` writes Unix line ends, ends the last line and moves the
+//! dotted keys of one table together. A JSON object on one line gets a line for
+//! each of its keys once katai adds one.
 
 use std::error::Error;
 use std::fmt;
@@ -34,8 +35,8 @@ pub enum AgentSetting {
         list: String,
         entry: String,
     },
-    /// `key` is true, or is a table whose `enabled` is true. Where `key` or its
-    /// `enabled` is missing, the setting reads as `default`.
+    /// `key` is true, or is a table whose `enabled` is true. `default` is what the
+    /// agent itself assumes where `key` or its `enabled` is missing.
     TomlSwitch {
         section: String,
         key: String,
@@ -46,7 +47,7 @@ pub enum AgentSetting {
 /// One thing that an agent's settings must hold for katai to work.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequiredAgentSetting {
-    /// What it lets katai do, in words for the owner.
+    /// What the setting is for, in words for the owner.
     pub reason: String,
     pub setting: AgentSetting,
     /// Whether an install asks before it writes the setting. The approval of
@@ -80,8 +81,9 @@ pub enum AgentSettingEdit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WrittenAgentSetting {
-    /// The two fields of what was needed when it was written. A later katai may
-    /// need it no longer, and an uninstall still names it to the owner.
+    /// `reason` and `needs_consent` are copies of the fields of the
+    /// `RequiredAgentSetting`. A later katai may no longer need the setting, and
+    /// its uninstall still names the setting to the owner.
     pub reason: String,
     pub needs_consent: bool,
     pub edit: AgentSettingEdit,
@@ -143,8 +145,8 @@ fn are_same_entry(a: &str, b: &str) -> bool {
 fn parse_json(text: &str) -> Result<CstRootNode, AgentSettingsParseError> {
     // The parser takes many loose forms by default, and we turn each of them
     // off. Claude Code ignores a file that has a comment or a comma after the
-    // last entry, and says nothing (run, 2026-12-31). katai's settings in such a
-    // file would have no effect, so the owner reads which line to mend.
+    // last entry, and says nothing (ADR-12). katai's settings in such a file
+    // would have no effect, so the owner reads which line to mend.
     let strict = ParseOptions {
         allow_comments: false,
         allow_loose_object_property_names: false,
@@ -196,7 +198,8 @@ fn find_json_entry(list: &CstArray, entry: &str) -> Option<CstNode> {
     })
 }
 
-/// Removes the key `key` of `object` where its value is an empty object or list.
+/// Removes the key `key` of `object`, which holds an object or a list, where that is
+/// empty.
 fn remove_empty_json_key(object: &CstObject, key: &str) {
     let is_empty = |n: &CstNode| n.children_exclude_trivia_and_tokens().is_empty();
     if let Some(p) = object.get(key)
@@ -212,6 +215,8 @@ fn remove_empty_json_key(object: &CstObject, key: &str) {
 fn parse_toml(text: &str) -> Result<DocumentMut, AgentSettingsParseError> {
     text.parse::<DocumentMut>()
         .map_err(|e| AgentSettingsParseError::InvalidSyntax {
+            // The line of the error is the number of lines that start before it. The
+            // crate gives its place in bytes.
             line: e
                 .span()
                 .map(|s| text.as_bytes()[..s.start].split(|b| *b == b'\n').count()),
@@ -317,6 +322,7 @@ fn remove_toml_entry(list: &mut Array, index: usize) {
     let removed = list.remove(index);
     let d = removed.decor();
     let around = format!("{}{}", raw_text(d.prefix()), raw_text(d.suffix()));
+    // Whitespace alone goes with the entry, because it would leave an empty line.
     if !around.contains('#') {
         return;
     }
@@ -335,7 +341,9 @@ fn remove_uncommented_toml_key(table: &mut dyn TableLike, key: &str) {
     let Some((k, item)) = table.get_key_value(key) else {
         return;
     };
-    // The text of a table leaves out what stands around its header.
+    // The text of the item has the comments beside and in the value. It leaves out
+    // the one above the key and those around the header of a table, which the crate
+    // keeps in the decors.
     let decors = [Some(k.leaf_decor()), item.as_table().map(Table::decor)];
     let has_comment = decors
         .into_iter()
@@ -455,6 +463,8 @@ fn finish_toml_revert(
         remove_uncommented_toml_key(d.as_table_mut(), section);
     }
     let text = d.to_string();
+    // A file without a key and a comment counts as empty, so that the uninstall
+    // removes it.
     Ok(if text.trim().is_empty() {
         String::new()
     } else {
@@ -464,8 +474,9 @@ fn finish_toml_revert(
 
 /// Returns `text` with the edit of `w` undone. Returns `None` where the text no
 /// longer holds what katai wrote, because the owner changed it since. A list or a
-/// section that is then empty and has no comment goes too, and a file of which
-/// only `{}` would be left gets the empty text. Fails as `has_setting` does.
+/// section that is then empty and has no comment goes too, also where the owner had
+/// it empty before katai wrote into it (ADR-12). A file of which only `{}` would be
+/// left gets the empty text. Fails as `has_setting` does.
 pub fn revert_setting(
     text: &str,
     w: &WrittenAgentSetting,
@@ -516,12 +527,14 @@ pub fn revert_setting(
         } => {
             let mut d = parse_toml(text)?;
             let mut switch = open_toml_switch(&mut d, section, key)?;
-            // A missing key is one that the owner took out, also where the switch
-            // is on without it, so it is no longer what katai wrote (ADR-12).
+            // Where the key is missing, the owner took it out. Nothing of katai's is
+            // then left, also where the agent has the switch on by default (ADR-12).
             if switch.state != Some(true) {
                 return Ok(None);
             }
-            // A key that stays for its comment is off, as the switch was before.
+            // The switch was off before katai wrote it, also where the key was
+            // missing, because `add_setting` writes no switch that is on by default.
+            // A key that stays for its comment is therefore off again.
             switch.set(false);
             if *key_was_missing {
                 remove_uncommented_toml_key(switch.table, switch.key);

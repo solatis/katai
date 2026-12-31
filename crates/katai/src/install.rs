@@ -182,7 +182,8 @@ pub enum InstallError {
         path: PathBuf,
         source: serde_json::Error,
     },
-    /// The settings file of an agent cannot be read, locked or written.
+    /// The settings file of an agent cannot be read or locked. A write of it that
+    /// fails is a `File`.
     SettingsFile(SettingsFileError),
     /// The settings file of an agent at `path` does not read, so katai cannot
     /// change it.
@@ -390,9 +391,9 @@ struct PreparedSettings {
     change: SettingsChange,
 }
 
-/// Reads the settings file at `file` and returns those of `settings` for which
-/// `is_selected` says so of the text. Fails with `SettingsFile` or with
-/// `InvalidAgentSettings`.
+/// Returns the settings of `settings` for which `is_selected` returns true.
+/// `is_selected` gets the text of the settings file at `file` and one setting. Fails
+/// with `SettingsFile` or with `InvalidAgentSettings`.
 fn select_settings<T>(
     file: &Path,
     settings: Vec<T>,
@@ -446,7 +447,7 @@ pub enum AgentSettingOutcome {
 #[derive(Debug, PartialEq)]
 pub struct AppliedAgentSettingChange {
     pub agent: CodingAgent,
-    /// What it lets katai do, in words for the owner.
+    /// What the setting is for, in words for the owner.
     pub reason: String,
     pub outcome: AgentSettingOutcome,
 }
@@ -458,7 +459,7 @@ pub struct InstallReport {
     pub changes: Vec<AppliedFileChange>,
     /// The settings that were changed, also where the run then failed.
     pub setting_changes: Vec<AppliedAgentSettingChange>,
-    /// The files in conflict of each agent that the run left as it was.
+    /// The agents that the run left as they were, each with its files in conflict.
     pub conflicts: BTreeMap<CodingAgent, Vec<String>>,
     /// How the run ended, with the error at which it stopped. A conflict is no
     /// error here.
@@ -468,6 +469,7 @@ pub struct InstallReport {
 /// The owner's answer on the settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Consent {
+    /// A yes, or no setting that needs one.
     Given,
     Refused,
     /// Nobody could answer, because standard input is no terminal.
@@ -475,8 +477,8 @@ pub enum Consent {
 }
 
 impl Consent {
-    /// Returns whether a run writes or takes back a setting after this answer, where
-    /// `needs_consent` says whether it asks before it does.
+    /// Says whether a run changes a setting after this answer. A setting that needs
+    /// no consent is changed after every answer.
     fn allows(self, needs_consent: bool) -> bool {
         self == Self::Given || !needs_consent
     }
@@ -559,7 +561,8 @@ struct ChangedSettingsText {
     text: String,
     /// What katai wrote into the text, in this run and before.
     recorded: Vec<WrittenAgentSetting>,
-    /// The reason of each setting that this run wrote or took back.
+    /// What each setting that this run wrote or took back is for, in words for the
+    /// owner.
     reasons: Vec<String>,
 }
 
@@ -578,12 +581,15 @@ fn change_agent_settings_text(
         recorded: Vec::new(),
         reasons: Vec::new(),
     };
-    // A setting stays recorded while the text holds it, also where an install does
-    // not need it, so that a later uninstall can take it back (ADR-12). One that
-    // the owner took out leaves the record. Where the owner writes it again later,
-    // it is theirs. After an uninstall a setting stays recorded only where it needs
-    // a question that nobody was asked, so that an uninstall in a terminal asks.
-    // After a no it is the owner's.
+    // After an install a setting stays recorded while the text holds it, also where
+    // this install does not need it, so that a later uninstall can take it back
+    // (ADR-12). One that the owner took out leaves the record. Where the owner
+    // writes it again later, it is theirs.
+    //
+    // An uninstall keeps a record only where nobody could answer. The text then
+    // still holds the settings that need a yes, and the next uninstall in a terminal
+    // asks about them. After a yes they are gone, and after a no they are the
+    // owner's.
     for w in recorded {
         let stays_recorded = match change {
             SettingsChange::Add(_) => true,
@@ -631,7 +637,8 @@ fn edit_settings_file(
     let recorded = m.settings.get(&a).map_or(&[][..], Vec::as_slice);
     let change = s.change.allowed_by(consent);
     // Without this, a run that changes no setting would leave a lock file beside
-    // the settings file.
+    // the settings file. Where a setting is recorded, the run goes on also without a
+    // change, because the owner may have taken the setting out and its record goes.
     if recorded.is_empty() && change.is_empty() {
         return Ok(());
     }
@@ -691,8 +698,9 @@ pub struct PreparedInstall {
 }
 
 /// Decides what an install or an uninstall changes in each agent of `folders`,
-/// and changes nothing in them. An install also gives an agent what it needs for
-/// the repository with the git folder `common_git_folder`. With `force` the changes
+/// and changes nothing in them. An install also lets an agent whose sandbox keeps
+/// git folders read-only write the git folder `common_git_folder`, because a session
+/// could not commit there otherwise. With `force` the changes
 /// include files that katai did not write or that the owner changed. Without it such
 /// a file is a conflict, and its agent gets no change. Fails with
 /// `InvalidManifest` where the manifest in the data folder of `f` does not read.
@@ -742,6 +750,7 @@ pub fn prepare_install(
                     InstallOperation::Uninstall => SettingsChange::TakeBack(select_settings(
                         &file,
                         manifest.settings.get(&a).cloned().unwrap_or_default(),
+                        // What can be reverted is still there as katai wrote it.
                         |text, w| Ok(revert_setting(text, w)?.is_some()),
                     )?),
                 };
@@ -765,6 +774,7 @@ impl PreparedInstall {
     pub fn consent_lines(&self) -> Vec<String> {
         self.agents
             .values()
+            // An agent in conflict has no line, because the run leaves it as it is.
             .flatten()
             .flat_map(|(_, s)| {
                 let reasons: Vec<_> = match &s.change {
@@ -798,8 +808,10 @@ impl PreparedInstall {
         // its write gives back the lock that the run holds (ADR-25).
         //
         // 1. We put the agents in conflict aside, change the others and stop at the
-        //    first change that fails. The files of an agent come before its
-        //    settings, because a setting alone is of no use.
+        //    first change that fails. In an install the files of an agent come before
+        //    its settings, because a setting alone is of no use. An uninstall has the
+        //    same order, and where it stops between the two, the settings stay
+        //    recorded for the next one.
         // 2. We write the manifest also after a failure. A file that is written
         //    and not in the manifest would be a conflict for the next install, and no
         //    uninstall would take back a setting that is not recorded.

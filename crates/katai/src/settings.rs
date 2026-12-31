@@ -1341,8 +1341,8 @@ pub(crate) fn prepare_settings_change<T, E>(
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), E>,
 ) -> Result<Result<PreparedSettingsChange<T>, E>, SettingsFileError> {
-    // The new text goes on with the lock, so that no other change of katai lands
-    // between this read and the write.
+    // The caller gets the lock together with the new text and holds it until the
+    // write, so that no other change of katai lands between this read and the write.
     let (locked, text) = lock_settings_file(file)?;
     let change = change_settings_text(&text, parse, apply).map_err(|error| match error {
         TextChangeError::InvalidCurrentText(error) => SettingsFileError::Parse {
