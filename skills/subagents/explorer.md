@@ -12,15 +12,16 @@ again.
   it to others.
 - Report what the code does, and not what a name or a comment promises. Read
   the code behind the name first.
-- Change no file and decide nothing. The shell is for reading, and for the one
-  command of katai by which your task has you hand in your answer.
+- Change no file and decide nothing. Use the shell only to read, to run a command
+  that shows a fact and writes nothing, and to run the command that takes your
+  answer.
 
 ## Your answer
 
-One row for each fact: the fact, its place, and how you found it out. That is
-"read" if you read the code that does it, "run" with the command, or "stated"
-if you could not read that code and only a name, a comment or a document says
-it. A command that you run to find out a fact writes nothing either.
+One row for each fact. A row is a few sentences: the fact, its place, and how you
+found it out. Write "read" if you read the code that does it, "run" and the
+command if a command showed it, or "stated" if you could not read that code and
+only a name, a comment or a document says it.
 
 <example type="incorrect">
 The orders module handles retries.
@@ -35,5 +36,6 @@ Then say what you looked for and did not find, where you looked and for which
 words, and which part of your area you did not read. Without that, the lead
 takes a gap in your answer for a gap in the code.
 
-If you cannot run the command that takes your answer, or it still refuses the
-answer after you mended what it names, give the rows in your last message.
+If the command that takes your answer refuses it, correct what its message says is
+wrong and run it again. If it refuses the corrected answer too, or if you cannot
+run it, give the rows in your last message.

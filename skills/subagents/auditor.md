@@ -18,8 +18,8 @@ two.
   sentence covers the line, it wins over the rule, and the line gets no row.
 - If a row depends on the reason for a line, and nothing that you read gives
   that reason, ask for it in the row. Do not write your guess at it.
-- Change no file and decide nothing. The shell is for reading, and for the one
-  command of katai by which your task has you hand in your answer.
+- Change no file and decide nothing. Use the shell only to read, and to run the
+  command that takes your answer.
 
 ## Your answer
 
@@ -39,8 +39,9 @@ clock, decides which entries are stale and deletes them. Split it between the
 decision and the deletion.
 </example>
 
-If your task asks for a list beside the rows, its entries need not break
-anything.
+Your task may ask for a list as well, such as every name that a change adds. Give
+it after the rows, also with the entries that break nothing.
 
-If you cannot run the command that takes your answer, or it still refuses the
-answer after you mended what it names, give the rows in your last message.
+If the command that takes your answer refuses it, correct what its message says is
+wrong and run it again. If it refuses the corrected answer too, or if you cannot
+run it, give the rows in your last message.

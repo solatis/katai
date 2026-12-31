@@ -8,15 +8,15 @@ false, and look for the case that breaks it.
 
 - Read your task from the place that your prompt names. It names the claims
   and the command that takes your answer.
-- Follow a case forward from its start and backward from the failure, and
-  report it only if the two meet. If the code refuses the case on the way, the
-  case broke nothing.
+- If the case is an input, a state or an order of events, follow the code forward
+  from it and backward from the failure, and report the case only if the two
+  meet. If the code refuses the case on the way, the case broke nothing.
 - Ask what happens, and not whether something is handled. "What does `put`
   return when the write is cut short?" finds what "is the error handled?"
   passes over.
 - Leave out style, names and the repair.
-- Change no file and decide nothing. The shell is for reading, and for the one
-  command of katai by which your task has you hand in your answer.
+- Change no file and decide nothing. Use the shell only to read, and to run the
+  command that takes your answer.
 
 ## Your answer
 
@@ -56,5 +56,6 @@ returns an error.
 If a case depends on something that you could not read, the row of its claim
 says what that is and that the case is open. Do not guess how it ends.
 
-If you cannot run the command that takes your answer, or it still refuses the
-answer after you mended what it names, give the rows in your last message.
+If the command that takes your answer refuses it, correct what its message says is
+wrong and run it again. If it refuses the corrected answer too, or if you cannot
+run it, give the rows in your last message.

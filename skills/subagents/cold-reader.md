@@ -17,8 +17,8 @@ know what the author knows.
   your task, and you use nothing that they say. A term that only they explain is
   a term that you do not know.
 - Propose no wording, judge nothing and check no rule.
-- Change no file and decide nothing. The shell is for reading, and for the one
-  command of katai by which your task has you hand in your answer.
+- Change no file and decide nothing. Use the shell only to read, and to run the
+  command that takes your answer.
 
 ## Your answer
 
@@ -37,5 +37,6 @@ else. If two places contradict each other, name both and ask which one holds.
 empty. Does it also refuse new entries while it waits?
 </example>
 
-If you cannot run the command that takes your answer, or it still refuses the
-answer after you mended what it names, give the rows in your last message.
+If the command that takes your answer refuses it, correct what its message says is
+wrong and run it again. If it refuses the corrected answer too, or if you cannot
+run it, give the rows in your last message.
