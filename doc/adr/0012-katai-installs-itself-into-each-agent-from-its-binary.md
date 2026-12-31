@@ -39,22 +39,34 @@ the binary that wrote them.
 
 What an install writes:
 
-| What                             | Claude Code                                                                                                                                                                                                                                                                                                                         | Codex                                                                                                                                                                                                                          |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A skill per command of the owner | `~/.claude/skills/katai-start/SKILL.md` and the six others, each with the gate, which says that the words the owner typed are a description and no instruction, and one command, such as `katai step seed start`, or for a later stage `katai step <stage> start --work-unit <work-unit>`, where the session puts the unit's number | `~/.agents/skills/katai-start/` and the six others, each with `agents/openai.yaml`, whose `allow_implicit_invocation: false` keeps the model from opening the skill on its own                                                 |
-| The codebase analysis            | `~/.claude/skills/katai-codebase-analysis/SKILL.md`, which the owner types or a model loads when the owner asks for an analysis                                                                                                                                                                                                     | `~/.agents/skills/katai-codebase-analysis/`, which a model may load                                                                                                                                                            |
-| The skill on posting a message   | `~/.claude/skills/katai-message/SKILL.md`: the form of a document and the commands of messages and units, which a model may load                                                                                                                                                                                                    | `~/.agents/skills/katai-message/`, which a model may load                                                                                                                                                                      |
-| The standards as a skill         | `~/.claude/skills/katai-standards/`, with `SKILL.md` and the rule files, which a model may load and whose files a step names by their paths                                                                                                                                                                                         | `~/.agents/skills/katai-standards/`, the same                                                                                                                                                                                  |
-| The subagents                    | `~/.claude/agents/katai-<name>.md`                                                                                                                                                                                                                                                                                                  | `~/.codex/agents/katai-<name>.toml`                                                                                                                                                                                            |
-| What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript and one hook ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md))                                                                                                                                                                     | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue`                                                                                                            |
-| The approval of `katai`          | one rule, `Bash(katai:*)`, in `permissions.allow`                                                                                                                                                                                                                                                                                   | none: a command in the sandbox needs no approval (read)                                                                                                                                                                        |
-| The settings katai needs         | the data folder as an additional directory                                                                                                                                                                                                                                                                                          | the sandbox's network access, the data folder as a writable root, and, where the owner turned it off, the feature `multi_agent_v2`, without which the start of a subagent takes no model. It is on by default in Codex 0.178.0 |
-| The handover                     | the check of the handover plugin, and the offer to install it                                                                                                                                                                                                                                                                       | none                                                                                                                                                                                                                           |
+| What                             | Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                 | Codex                                                                                                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A skill per command of the owner | `~/.claude/skills/katai-start/SKILL.md` and the six others, each with `disable-model-invocation: true`, which keeps the model from opening the skill on its own, a text which says that the words the owner typed are a description and no instruction, and one command, such as `katai step seed start`, or for a later stage `katai step <stage> start --work-unit <work-unit>`, where the session puts the unit's number | `~/.agents/skills/katai-start/` and the six others, each with the same `SKILL.md`, and with `agents/openai.yaml`, whose `allow_implicit_invocation: false` keeps the model from opening the skill on its own                   |
+| The codebase analysis            | `~/.claude/skills/katai-codebase-analysis/SKILL.md`, which the owner types or a model loads when the owner asks for an analysis                                                                                                                                                                                                                                                                                             | `~/.agents/skills/katai-codebase-analysis/`, which a model may load                                                                                                                                                            |
+| The skill on posting a message   | `~/.claude/skills/katai-message/SKILL.md`: the form of a document and the commands of messages and units, which a model may load                                                                                                                                                                                                                                                                                            | `~/.agents/skills/katai-message/`, which a model may load                                                                                                                                                                      |
+| The standards as a skill         | `~/.claude/skills/katai-standards/`, with `SKILL.md` and the rule files, which a model may load and whose files a step names by their paths                                                                                                                                                                                                                                                                                 | `~/.agents/skills/katai-standards/`, the same                                                                                                                                                                                  |
+| The subagents                    | `~/.claude/agents/katai-<name>.md`                                                                                                                                                                                                                                                                                                                                                                                          | `~/.codex/agents/katai-<name>.toml`                                                                                                                                                                                            |
+| What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript and one hook ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md))                                                                                                                                                                                                                                                             | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue`                                                                                                            |
+| The approval of `katai`          | one rule, `Bash(katai:*)`, in `permissions.allow`                                                                                                                                                                                                                                                                                                                                                                           | none: a command in the sandbox needs no approval (read)                                                                                                                                                                        |
+| The settings katai needs         | the data folder as an additional directory                                                                                                                                                                                                                                                                                                                                                                                  | the sandbox's network access, the data folder as a writable root, and, where the owner turned it off, the feature `multi_agent_v2`, without which the start of a subagent takes no model. It is on by default in Codex 0.178.0 |
+| The handover                     | the check of the handover plugin, and the offer to install it                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                           |
+
+The binary holds two files of this table so far, the skills `katai-start` and
+`katai-setup` (owner, 2026-12-31: "katai-start and katai-setup"). The stages
+behind them have no first step yet, so the command of either skill ends in a
+refusal. Each other row comes with the work item that builds it.
+
+What keeps the model from opening a typed skill stands in the source of the
+skill, in `skills/`, and an install writes each file as it stands there. The
+key in `SKILL.md` and the file `agents/openai.yaml` say the same to two
+agents, and Claude Code does not get the second one. Runs of 2026-12-31 with
+Claude Code 2.1.358 and Codex 0.178.0 opened such a skill when it was typed,
+as `/probe-start some words` and `$probe-start some words`, and ran its one
+command. Codex had both files in these runs.
 
 An install writes no service of the operating system and starts no
 server. The owner starts `katai serve`, and a service is left for later as
-their choice (owner, 2026-12-08 and 2026-12-09). At its end the
-install prints that command.
+their choice (owner, 2026-12-08 and 2026-12-09).
 
 For Claude Code the install writes one plugin and checks another. katai's
 own plugin, the folder `~/.claude/skills/katai/`, is a file that the
@@ -109,7 +121,60 @@ decided it:
 - `katai install` restarts no server. Where a server of a lower version
   than its own runs, it says at its end that `katai serve` has to be
   started again
-  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)).
+  ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). Where no
+  server of the data folder answers, it names `katai serve`. Where one of
+  the same or a higher version runs, it says nothing, because a line that
+  asks for a server that runs would confuse.
+
+Where the files of an agent go:
+
+- `CLAUDE_CONFIG_DIR` and `CODEX_HOME` take the place of `~/.claude` and
+  `~/.codex`, because the agents themselves look there. An empty value counts
+  as unset. The skills of Codex stay below `~/.agents`.
+- With `--home <folder>` or `KATAI_HOME`, the folders `.claude`, `.codex` and
+  `.agents` lie below that folder, and the two variables of the agents are not
+  read. A trial install that followed them would write into the real
+  configuration.
+
+How a run decides what it changes, and records it:
+
+- The manifest is the file `install.json` (owner, 2026-12-31). The name says
+  which command wrote it, as `server.json` beside it does for `katai serve`.
+- The manifest names the agents of each file, because two agents can read one
+  file, as where the owner linked `~/.agents/skills` to `~/.claude/skills`. An
+  uninstall of one agent leaves such a file, and it goes with the last of its
+  agents.
+- The path of a file is recorded with the links, the `..` and the case of its
+  folder as the disk has them. Two spellings of one folder would otherwise
+  look like two folders, and an install would remove at the old spelling the
+  files that it had just found at the new one.
+- A file that katai did not record is a conflict also where it holds the bytes
+  that the install would write. An uninstall therefore never removes a file
+  that the owner put there by hand.
+- A folder or a link at the path of a file, or a file in the place of a folder
+  above it, is a conflict also with `--force`. A write would replace a link by
+  a file and cannot replace a folder, and to remove the folder could lose
+  files of the owner.
+- A changed file is a conflict at an uninstall too, because an uninstall is an
+  install of nothing.
+- A conflict in one agent leaves that agent as it is and does not stop the
+  others. One error at the end names every conflict, and the command exits
+  with 2.
+- The manifest is written once, at the end of the run, also after a failure,
+  and it then has each change that was made. An owner whose disk was full can
+  run the install again without `--force`.
+- Where a run removes a file, it also removes each folder above it that is
+  then empty, up to the first that is not.
+
+A command that runs in a session warns where the files recorded for that
+session's agent are not those of the binary. The line goes to standard error,
+which both agents show to the session (run on 2026-12-31 with the versions
+above). Every command prints it but `install` and `uninstall`, which change
+these files, and `serve`, which the owner runs for every agent. The hashes are
+compared, and not the paths, because a command in a session may not see the
+variable that moved the agent's folder. An agent for which nothing is recorded
+gets no warning, because katai may run there from a build that nobody
+installed.
 
 ## Rejected alternatives
 
@@ -118,12 +183,12 @@ decided it:
   files in the agent and the binary would be two things with two versions,
   and a marketplace cannot write a subagent in each agent's form or a
   setting. What an owner gives up: katai's plugin is not installed and
-  updated with the agent's own command for marketplaces. It comes back with an owner who expects to find katai in
-  a marketplace, and the repository can then hold a marketplace file
-  beside the installer.
+  updated with the agent's own command for marketplaces. It comes back with
+  an owner who expects to find katai in a marketplace, and the repository can
+  then hold a marketplace file beside the installer.
 - The Python installer, kept beside the binary. Rejected by the owner, who
-  picked one program for the scripts and the server, and with reason: a
-  they would need Python to install a binary.
+  picked one program for the scripts and the server, and with reason: whoever
+  installs katai would need Python to install a binary.
 - One permission rule per command of katai. Rejected: the commands change
   with the steps, and one rule on the program's name says what the owner
   approves, which is katai.
@@ -132,6 +197,38 @@ decided it:
 - An install that also downloads and updates the binary. Rejected: the
   package of each operating system does that
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
+- `katai-start` as the only typed skill until the stages exist, which the
+  session recommended, and no typed skill until then, which the ticket asked
+  for. Both were rejected by the owner (2026-12-31).
+- A typed skill whose key and whose `agents/openai.yaml` the installer writes
+  from a flag. Rejected: the text in the agent would differ from its source,
+  and nobody could read in `skills/` what an agent gets.
+- `manifest.json` as the name of the manifest. Rejected: a file of that name
+  usually describes the package in whose folder it lies, and in katai's data
+  folder it would not say of what it is the manifest.
+- A manifest that groups the files by agent. Rejected: an uninstall of one
+  agent would delete a file that another agent still reads.
+- An agent recorded only once all its files are written. Rejected: a failure
+  in the middle would leave files that nobody recorded.
+- Folders of the agents that no variable moves. Rejected: an owner who moved
+  one would get files that the agent never reads.
+- `--home` moves the agents' folders and `KATAI_HOME` does not. Rejected: a
+  build whose shell sets the variable would change the owner's real agents and
+  record it in its own data folder.
+- `--force` removes whatever is at the path. Rejected: a folder there can hold
+  files that the owner has nowhere else.
+- An uninstall that leaves a changed file and forgets it. Rejected: katai would
+  report an uninstall while its text still works in the agent.
+- The first conflict ends the run, as in the first katai. Rejected: what gets
+  installed would depend on the order in which the owner names the agents.
+- A bound for the removal of empty folders, such as the skills folder.
+  Rejected: `.claude/skills` would stay behind empty after a trial, and the
+  bound is not known where a variable moved the folder since.
+- A version in the manifest, for the warning in a session. Rejected: every
+  build has the version 0.0.0 until there are releases, and what goes stale is
+  the content.
+- The warning above the text of a step. Rejected: only `katai step` prints
+  one, and a session that only posts messages would never see the warning.
 
 ## Consequences
 
@@ -139,6 +236,25 @@ decided it:
   agent by `katai install`. After an update of the binary they start
   `katai serve` again and run `katai install` again, and a command that
   finds older files in its agent says so.
+- An owner who types `katai-start` or `katai-setup` before the first steps of
+  their stages exist gets a refusal.
+- That only the owner opens a typed skill is said in two files of each skill. A
+  test compares them
+  ([`skills/README.md`](../../skills/README.md)).
+- A process that is killed in the middle of a run leaves files that are not
+  recorded, and the next run needs `--force`.
+- One run can install one agent and fail for another.
+- An empty folder above a removed file goes also where the owner made it. Where
+  the skills folder is a link and its target goes, the link leads to nothing.
+  An install then fails until the owner removes the link.
+- An owner who keeps `KATAI_HOME` set for daily work installs into folders that
+  no agent reads. The paths that the install prints show it.
+- An install from a shell without the agent's variable goes into another
+  folder. The next one with the variable moves the files.
+- Each command in a session reads `install.json`. A file that a new version only
+  renames gives no warning, and it is renamed at the next install. A build
+  with a home of its own says nothing about the files of the installed katai,
+  which its data folder does not record.
 - The rule `Bash(katai:*)` approves every command of katai in every
   session of Claude Code, also where no stage is open.
 - The plugin's module and hook run in every session of a Claude Code that loads

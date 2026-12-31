@@ -90,7 +90,8 @@ entry names the owner.
 - The files are longer than the first katai's, and a session that writes a
   test opens three of them.
 - The description of one more skill stands in the context of every session
-  of an agent that has katai installed. How the install marks the skill for
-  each agent is decided with the installer.
+  of an agent that has katai installed, because a model may load the standards
+  in both agents
+  ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
 - The readers that hold work against the rule files, and the half of the
   first katai's record on them, come with the subagents.

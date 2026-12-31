@@ -34,9 +34,9 @@ agents stands in the methods of `crates/katai/src/adapter.rs`, and each
 method has an arm per agent. The arms of one agent are its adapter, the code
 that knows that agent: how a session of it is told apart, how a reply reaches
 it, what the installer writes for it, which capabilities a session of it has,
-and how a session of it waits for its subagents. The delivery of a reply and
-the installer are not built yet, so no method answers these two. The rest of
-the program asks these methods and names no agent outside that file.
+and how a session of it waits for its subagents. The delivery of a reply is
+not built yet, so no method answers it. The rest of the program asks these
+methods and names no agent outside that file.
 
 A capability is a thing that a session can do and that a step may use. A
 step's base text says what every session can follow. A template for a
