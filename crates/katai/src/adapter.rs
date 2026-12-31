@@ -122,13 +122,19 @@ impl CodingAgent {
     /// Returns what each session of the agent can do with katai as it is
     /// installed now. A capability that rests on a plugin, such as the one that
     /// hands the owner's reply to a session, is left out, because nothing tells
-    /// katai yet whether the plugin is there (ADR-3). One that rests on a setting
+    /// katai yet whether the plugin is there (ADR-3). `Handover` in Claude Code is
+    /// listed all the same, for now. A capability that rests on a setting
     /// of the agent, as `SubagentModelOverride` does in Codex, is listed where
     /// the setting is on by default. The owner may have turned it off, so a text
     /// for such a capability says what the session does without it.
     pub fn capabilities(self) -> BTreeSet<Capability> {
         match self {
             Self::ClaudeCode => BTreeSet::from([
+                // Temporary: every session is said to have the handover, although it
+                // rests on a plugin. The text for it says what a session without the
+                // tool does. It ends once katai finds out for each session whether it
+                // has the tool (ADR-3).
+                Capability::Handover,
                 Capability::BackgroundCommand,
                 Capability::SubagentModelOverride,
             ]),

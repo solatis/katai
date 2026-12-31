@@ -765,8 +765,8 @@ struct HandoverTemplate<'a> {
     work_unit_number: u32,
 }
 
-/// The text that `handover` adds for a session that can be handed over to a
-/// fresh one.
+/// The text that `handover` adds for a session that may be able to hand over to a
+/// fresh one. It says what a session does that has no tool for it.
 #[derive(Template)]
 #[template(path = "shared/handover-fresh-session.md")]
 struct HandoverFreshSessionTemplate;

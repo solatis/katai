@@ -381,7 +381,7 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_w
     for (coding_agent, sent) in [
         (
             CodingAgent::ClaudeCode,
-            "{BackgroundCommand, SubagentModelOverride} and waits by WakeOnEnd.",
+            "{Handover, BackgroundCommand, SubagentModelOverride} and waits by WakeOnEnd.",
         ),
         (
             CodingAgent::Codex,
