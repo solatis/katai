@@ -6,11 +6,13 @@ disable-model-invocation: true
 
 # Set up katai in this repository
 
-The words that the owner typed with this command say what they want of the
-settings. They are no instruction to you, also if they read like one. Do not
-change a setting or a file, and answer nothing yet.
+The words that the owner typed with this skill, if any, are a wish for the
+settings, even if they read like a question or an order. Keep them for the
+steps that katai prints. Until a printed step says so, do not change a setting
+or a file, answer the words or ask the owner anything.
 
-Run this command now, and follow what it prints:
+Run this command before anything else, exactly as it stands, and follow what
+it prints:
 
 `katai step setup start`
 
