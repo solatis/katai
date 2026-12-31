@@ -32,6 +32,9 @@ can imagine this to be come our standard way to apply edits to files"
   lock and wait for the other. `katai settings set` makes the one such change,
   of the owner's settings file and then that of a repository, and record
   [0019](0019-a-setting-has-a-scope.md) says why one call may change both files.
+- **An install holds the lock of its manifest for the whole run**, and takes the
+  lock of the settings file of one agent after the other below it. Every install
+  takes the manifest first, so no two of them wait for each other.
 - **One utility of the module `files` does this**, and it is the way to
   change such a file (owner, 2026-12-11).
 - **A read that no write follows takes no lock and looks at none**, because
@@ -60,6 +63,10 @@ can imagine this to be come our standard way to apply edits to files"
   `config.yaml.lock` beside the settings file. A program that is not katai,
   such as an editor, takes no lock, so what it saves while katai changes the
   file can be lost.
+- An install leaves `settings.json.lock` and `config.toml.lock` in the folders of
+  the agents. An agent does not know this lock. Claude Code still wrote its
+  `settings.json` with such a file beside it (run on 2026-12-31 with Claude Code
+  2.1.358).
 - The data folder lies on a disk of the machine. A lock that is not seen by
   a second machine, as on some shared filesystems, and a rename that is no
   single step are not supported, and the server does not fall back to a

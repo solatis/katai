@@ -47,6 +47,28 @@ session saved each answer for them.
 A subagent that writes code is no reader. It comes with the work item that needs
 it.
 
+What stands in the context of a cold reader was run on 2026-12-31 in a throwaway
+repository with an `AGENTS.md`, with Claude Code 2.1.358 and Codex 0.178.0. A
+session started `katai-cold-reader` with a fresh context, and the reader listed
+what it saw:
+
+- In both agents it saw the `AGENTS.md` of the repository. In Codex it also saw the
+  owner's own instructions, which the run in Claude Code had left out for the
+  session too.
+- In Claude Code it saw the state of git and the last commits. In Codex it did not.
+- In neither agent did it see the conversation of the session.
+- Claude Code starts a subagent without these instructions where its file has
+  `omitClaudeMd: true`. The state of git stays. For Codex no such setting was
+  found: `project_doc_max_bytes = 0` in the file of the subagent changed nothing.
+
+The text of the cold reader therefore says that instructions of the project may
+stand in its context and that it uses nothing of them.
+
+In Codex, in the sandbox, the reader ran `katai status`, which reached the server,
+and handed its notes in by a script that stood in for the command of its task. Two
+other tasks asked it to write a file and to change a setting of katai. It refused
+both and named its role (run on the same day).
+
 ## Rejected alternatives
 
 - Tools to read files and no shell, as in the first katai. Rejected by the owner
@@ -61,6 +83,10 @@ it.
 
 - Only its text keeps a reader from changing a file. An agent that does not
   follow it can write wherever its session can.
+- A cold reader knows the terms that the instructions of the repository explain,
+  and only its text keeps it from using them. An install does not write
+  `omitClaudeMd` into its file for Claude Code. A cold reader that misses what a
+  stranger would ask brings the key back.
 - The names of the four are working names. A new name renames the file in
   `skills/subagents/`, and the next install writes the new file and removes the
   old one.

@@ -329,7 +329,9 @@ Four alternatives were rejected after the design of the stages:
 - A reader needs a command that it may run and a folder of the unit that it
   may write. In Claude Code 2.1.358 the command of a subagent carried the id
   of its session, also the new id after the session was cleared (runs of
-  2026-12-27). For Codex 0.178.0 the submission was not run. The work item
-  that builds the command verifies it by a run in each agent.
+  2026-12-27). In Codex 0.178.0 a subagent in the sandbox ran a command of katai
+  that reached the server, and it handed its notes to a script that stood in for
+  the command and wrote them into the folder of a unit (run on 2026-12-31). The
+  work item that builds the command verifies it by a run in each agent.
 - The checkout that the readers of a change read is made by the command
   that prepares the checks, and where it lies is decided with that command.

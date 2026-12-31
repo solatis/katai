@@ -130,7 +130,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)), as it can
   ask for a value of the repository state. The step's base text holds for
   every session, and such a template adds to it. The template on the
-  handover is printed for a session that has the handover tool. Once the
+  handover is printed for a session that may have the handover tool. Once the
   stages ask by messages, the step that posts a message says to every
   session that it ends its turn and that the stage resumes
   from the owner's reply, and the template for a session that can be woken

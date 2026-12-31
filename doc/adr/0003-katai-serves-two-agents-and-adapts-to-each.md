@@ -60,11 +60,16 @@ a template for such a capability says in a sentence what the session does
 where it finds no such tool
 ([0027](0027-a-stage-text-is-a-template-without-conditions.md)).
 
-The table says what an agent can do. Wake on reply and handover rest on a
+The table says what an agent can do. Wake on reply and handover each rest on a
 plugin in Claude Code, and nothing reports to katai yet whether a session has
-it. So for now katai gives a session of Claude Code only the background command
-and the subagent model. It gives a session of Codex the subagent model alone,
-because katai delivers no reply to Codex yet. The model rests on the feature
+it. So for now katai gives no session the wake on reply. It gives every session
+of Claude Code the handover, whether the plugin is there or not (owner,
+2026-12-31: "Always offer it in Claude Code"). The owner added: "This is
+temporary". It ends once katai finds out for each session whether it has the
+handover, and then only such a session gets it. Until then, a session without
+the tool reads in the text that it goes on itself. A session of Claude Code also
+has the background command and the subagent model. A session of Codex has the
+subagent model alone, because katai delivers no reply to Codex yet. The model rests on the feature
 `multi_agent_v2`, which is on by default. katai cannot see whether the owner
 turned it off, and the text says what the session does then.
 
@@ -252,6 +257,9 @@ the state first, and never only into the handover.
   first katai's text on watching CI already says for both cases. The wait for
   a subagent is the one exception: the adapter's way to wait picks one of two
   texts.
+- A check at each step whether the handover plugin is installed, and a value on it
+  that the install records. Both were rejected by the owner for now (2026-12-31),
+  who gives up that a session without the plugin reads no text on the handover.
 - The number of subagents that can run at once, per agent, in a text.
   Rejected by the owner (owner, 2026-12-29). The number is a default that the
   owner of a session can change, and katai cannot read it.

@@ -595,10 +595,15 @@ The commands and the server work together as follows:
   network access to reach the server and the code host. An owner who turns that
   off gets no katai in Codex, as in the first katai. Network access alone does
   not promise the rest: a profile that sends the network through a proxy
-  can keep local addresses out, and a sandbox that only reads, or that
-  keeps git's own folder from being written, refuses the fetch that a
-  stage's first read does (both read). The command then says which of the
-  two failed, and the repository state keeps the read as failed
+  can keep local addresses out (read). In the sandbox `read-only` the setting
+  for the network has no effect, and no command reaches a host (run on
+  2026-12-31 with Codex 0.178.0). A sandbox that keeps git's own folder from
+  being written refuses the fetch that a stage's first read does (read). It
+  refused a commit in the same way (run on the same day), and an install in the
+  repository opens that folder
+  ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
+  Where the network or the fetch fails, the command says which of the two
+  failed, and the repository state keeps the read as failed
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
   Where the sandbox refuses the network to `gh` alone, katai asks the session
   for the state of the pull request
