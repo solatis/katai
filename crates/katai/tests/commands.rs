@@ -920,7 +920,9 @@ fn katai_install_writes_below_its_home_and_names_each_file_in_conflict() {
     let real = real_folder.to_str().unwrap();
     let both = ["install", "claude-code", "codex"];
     let installed = katai(home.path(), &[(CLAUDE_CODE_FOLDER, real)], &both);
-    printed_lines(&installed);
+    let lines = printed_lines(&installed);
+    // No server runs yet, so the last line names the command that starts one.
+    assert!(lines.last().unwrap().contains("`katai serve`"), "{lines:?}");
     assert_eq!(fs::read_dir(&real_folder).unwrap().count(), 0);
     for skills in [&claude_skills, &codex_skills] {
         assert!(skills.join("katai-standards").join("SKILL.md").is_file());
@@ -932,6 +934,9 @@ fn katai_install_writes_below_its_home_and_names_each_file_in_conflict() {
     fs::create_dir(&main).unwrap();
     git(&main, &["init", "--quiet"]);
     let (_server, _) = start_server(home.path());
+    // The server has the version of the install, so the owner has nothing to start.
+    let again = katai(home.path(), &[], &both);
+    assert_eq!(printed_lines(&again), ["nothing changed"]);
     for (skill, first_step) in [("katai-start", "`intake`"), ("katai-setup", "`detect`")] {
         let args = read_skill_command(&claude_skills.join(skill).join("SKILL.md"));
         let args: Vec<&str> = args.iter().map(String::as_str).collect();

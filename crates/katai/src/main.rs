@@ -96,7 +96,8 @@ use crate::files::{
     path_overrides_from_options_and_variables,
 };
 use crate::install::{
-    AppliedFileChange, FileOutcome, InstallError, InstallOperation, prepare_install,
+    AppliedFileChange, FileOutcome, InstallError, InstallOperation, find_serve_hint,
+    prepare_install,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
@@ -177,7 +178,8 @@ enum Command {
     /// Installs katai into coding agents: the skills that you type and the
     /// standards. It writes what is missing or out of date and removes what this
     /// katai no longer has. Where a file was changed or is not katai's, it leaves
-    /// that agent as it is, names the file and exits 2.
+    /// that agent as it is, names the file and exits 2. At its end it says when
+    /// `katai serve` has to be started.
     Install {
         /// The coding agents.
         #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]
@@ -817,8 +819,9 @@ fn format_file_change(c: &AppliedFileChange) -> String {
 }
 
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
-/// `o` names, and prints each change. Fails as `prepare_install` and `apply` do,
-/// and with `Conflicts` after it printed the changes of the other agents.
+/// `o` names, and prints each change. At its end an install says when the server
+/// has to be started. Fails as `prepare_install` and `apply` do, and with
+/// `Conflicts` after it printed the changes of the other agents.
 fn run_install(
     o: RawPathOverrides,
     agents: &[CodingAgent],
@@ -843,6 +846,11 @@ fn run_install(
     // failed command.
     if report.changes.is_empty() {
         println!("nothing changed");
+    }
+    if operation == InstallOperation::Install
+        && let Some(hint) = find_serve_hint(&f)
+    {
+        println!("{hint}");
     }
     Ok(())
 }

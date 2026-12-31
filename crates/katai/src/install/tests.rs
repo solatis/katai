@@ -150,6 +150,21 @@ proptest! {
     }
 }
 
+#[test]
+fn an_install_ends_with_the_command_that_the_server_needs() {
+    // Every build has the version 0.0.0 until releases, so a real server never has
+    // a lower version than an install.
+    let rows = [
+        ("a lower version", "1.9.3", true),
+        ("a pre-release of the own version", "1.10.0-rc.1", true),
+        ("a higher version", "1.11.0", false),
+    ];
+    for (name, running, is_hinted) in rows {
+        let hint = format_serve_hint(Some(running), "1.10.0");
+        assert_eq!(hint.is_some(), is_hinted, "{name}: {hint:?}");
+    }
+}
+
 const BOTH_AGENTS: [CodingAgent; 2] = [CodingAgent::ClaudeCode, CodingAgent::Codex];
 
 /// Runs an install or an uninstall of `agents` below `home`, as the command does

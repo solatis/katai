@@ -7,15 +7,18 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AgentFolders, CodingAgent};
 use crate::agent_files::build_agent_files;
+use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
     DiskEntry, FileError, KataiPaths, LockedFile, install_manifest_path, lock_for_edit,
     make_folder, parent_folder, read_disk_entry, remove_file_and_empty_folders, write_atomic,
 };
+use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
 use crate::word_enum::WordEnum;
 
@@ -224,7 +227,7 @@ fn decide_file_changes(
 }
 
 /// Which of its two commands a run of the installer is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum InstallOperation {
     Install,
     Uninstall,
@@ -418,4 +421,43 @@ impl PreparedInstall {
         applied.and(recorded).map_err(InstallError::File)?;
         Ok(report)
     }
+}
+
+/// Returns the line that an install of the version `own` ends with: that
+/// `katai serve` has to be started where no server runs, or started again where
+/// the server has the lower version `running`. Returns none where a server of
+/// this version or a newer one runs.
+fn format_serve_hint(running: Option<&str>, own: &str) -> Option<String> {
+    let Some(running) = running else {
+        return Some("start the server with `katai serve`, which no other command does".to_owned());
+    };
+    // A version that does not parse is `None` here, which is lower than every
+    // version. A restart does no harm, and a server that is too old gives wrong
+    // answers (ADR-7).
+    let is_older = Version::parse(running).ok() < Version::parse(own).ok();
+    is_older.then(|| {
+        format!(
+            "the running server has the older version {}: stop it and start `katai serve` again",
+            escape_control_characters(running)
+        )
+    })
+}
+
+/// Looks for the server of the data folder of `f` and returns the line of
+/// `format_serve_hint`.
+pub fn find_serve_hint(f: &KataiPaths) -> Option<String> {
+    let running = match discover_server(f, REQUEST_TIMEOUT) {
+        Ok(s) => Some(s.response.version),
+        // A server of another katai runs, and its version says whether it is
+        // older. Where the error has no version, the program at the address may
+        // be no katai, so it counts as every other error.
+        Err(ClientError::UnsupportedApiVersion {
+            server_katai_version,
+            ..
+        }) => server_katai_version,
+        // The install is done, so an error here does not fail it. The owner is
+        // told to start the server, and `katai serve` then names the cause.
+        Err(_) => None,
+    };
+    format_serve_hint(running.as_deref(), KATAI_VERSION)
 }
