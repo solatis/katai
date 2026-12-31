@@ -32,10 +32,14 @@ changes.
 receives the text of one step, which ends with the command of each way the
 step can end. To ask or to show something, the session writes a Markdown
 document and runs `katai message post <file>`. The command prints the
-message's id and returns at once, and the session ends its turn. When the
-owner replied, the session receives a short text as its next prompt, which
-names the reply and the command that prints it, `katai message view` with the
-id of the message. It runs that command and goes on. A session outside a stage posts
+message's id and returns at once. The session ends its turn when no other work
+is left and what it waits for wakes it. In most stages that is right after the
+post. In the build the session goes on with the other work items first. When the
+owner replied, the session receives a short text as its next prompt, at the end
+of its turn. The text names the reply and the command that prints it,
+`katai message view` with the id of the message. The session runs that command
+and goes on. In the build, `katai work-item list` names the reply earlier. A
+session outside a stage posts
 with the same command. A session that nothing was pushed to reads with the
 same commands, and explores with `katai work-unit list` and
 `katai work-unit view`.
@@ -304,10 +308,11 @@ completes the work of a unit in flight does the same.
    `approved`, and the stages ask on the web, it checks what the status
    rests on, which is the owner's decision on the latest message that the
    step's definition names, posted for the unit's run of that stage. Three
-   kinds of status rest on no such decision: the `approved` that the merge's
-   step `withdraw-approval` writes, the `reviewed` that the build's `report`
-   writes for a pull request that was merged outside the stages, and the status
-   of a review that the owner left out, which the session reports. The server
+   kinds of status rest on no such decision: the `approved` that the step
+   `withdraw-approval` of the merge or of the build writes, the `reviewed` that
+   the build's `report` writes for a pull request that was merged outside the
+   stages, and the status of a review that the owner left out, which the session
+   reports. The server
    also compares what that message showed with what stands now, and the step
    names each difference. Until the stages ask on the web, which is the
    second phase of the build of the new katai
@@ -384,7 +389,8 @@ completes the work of a unit in flight does the same.
    unit to the calling session and marks an earlier message that this
    one revises as replaced. The
    command prints the message's id and address. A session in a stage
-   ends its turn.
+   ends its turn when no other work is left and what it waits for wakes it.
+   In the build it goes on with the other work items first.
 4. Every page that is open in a browser gets the HTML of its changed
    region on its stream. A message that asks something stands in the
    list of what waits, and a report apart from it.
