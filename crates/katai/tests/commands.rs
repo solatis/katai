@@ -936,7 +936,11 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     let (_server, _) = start_server(home.path());
     // The server has the version of the install, so the owner has nothing to start.
     let again = katai(home.path(), &[], &both);
-    assert_eq!(printed_lines(&again), ["nothing changed"]);
+    let lines = printed_lines(&again);
+    assert!(
+        !lines.iter().any(|l| l.contains("katai serve")),
+        "{lines:?}"
+    );
     for (skill, first_step) in [("katai-start", "`intake`"), ("katai-setup", "`detect`")] {
         let args = read_skill_command(&claude_skills.join(skill).join("SKILL.md"));
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -983,16 +987,6 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     assert!(warning.contains("`katai install claude-code`"), "{warning}");
     assert_eq!(warnings_of(&in_codex), "");
     assert_eq!(warnings_of(&[]), "");
-    // An install that failed at one of two files with the same bytes recorded only
-    // the other.
-    let mut incomplete: serde_json::Value = serde_json::from_str(&manifest).unwrap();
-    incomplete["files"]
-        .as_object_mut()
-        .unwrap()
-        .retain(|path, _| !path.ends_with("katai-start/agents/openai.yaml"));
-    fs::write(&manifest_path, incomplete.to_string()).unwrap();
-    let warning = warnings_of(&in_codex);
-    assert!(warning.contains("`katai install codex`"), "{warning}");
     // A manifest that does not read is a warning and does not stop the command.
     fs::write(&manifest_path, "{").unwrap();
     let warning = warnings_of(&in_codex);

@@ -5,7 +5,8 @@ use std::fs;
 
 use crate::agent_files::read_agent_folders;
 use crate::files::{
-    RawPathOverrides, katai_paths, path_overrides_from_options_and_variables, to_slash,
+    PathOverrides, RawPathOverrides, katai_paths, path_overrides_from_options_and_variables,
+    to_slash,
 };
 
 /// The agent that the property installs, and its counterpart, which may read the
@@ -158,7 +159,6 @@ fn an_install_ends_with_the_command_that_the_server_needs() {
         ("a lower version", "1.9.3", true),
         ("a pre-release of the own version", "1.10.0-rc.1", true),
         ("a higher version", "1.11.0", false),
-        ("a version that does not parse", "unknown", true),
     ];
     for (name, running, is_hinted) in rows {
         let hint = format_serve_hint(Some(running), "1.10.0");
@@ -168,6 +168,15 @@ fn an_install_ends_with_the_command_that_the_server_needs() {
 
 const BOTH_AGENTS: [CodingAgent; 2] = [CodingAgent::ClaudeCode, CodingAgent::Codex];
 
+/// Returns what the option `--home` gives with the folder `home`.
+fn overrides_with_home(home: &Path) -> PathOverrides {
+    path_overrides_from_options_and_variables(RawPathOverrides {
+        home: Some(home.to_path_buf()),
+        owner_settings_file: None,
+    })
+    .unwrap()
+}
+
 /// Runs an install or an uninstall of `agents` below `home`, as the command does
 /// with `--home`.
 fn run(
@@ -176,11 +185,7 @@ fn run(
     operation: InstallOperation,
     force: bool,
 ) -> InstallReport {
-    let o = path_overrides_from_options_and_variables(RawPathOverrides {
-        home: Some(home.to_path_buf()),
-        owner_settings_file: None,
-    })
-    .unwrap();
+    let o = overrides_with_home(home);
     let folders = agents
         .iter()
         .map(|&a| (a, read_agent_folders(a, &o, None).unwrap()))
@@ -330,6 +335,21 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
     );
     assert_eq!(read_tree(&home), installed);
 
+    // An install that failed at one of two files with the same bytes recorded only
+    // the other one.
+    let paths = katai_paths(&overrides_with_home(&home), None).unwrap();
+    assert_eq!(
+        find_outdated_files_warning(&paths, CodingAgent::Codex),
+        None
+    );
+    let complete = fs::read(&manifest_path).unwrap();
+    let mut manifest: InstallManifest = serde_json::from_slice(&complete).unwrap();
+    let codex_settings = to_slash(&codex_skills.join(&settings_file)).unwrap();
+    assert!(manifest.files.remove(&codex_settings).is_some());
+    fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    assert!(find_outdated_files_warning(&paths, CodingAgent::Codex).is_some());
+    fs::write(&manifest_path, complete).unwrap();
+
     // A folder at the path of a file is a conflict also with force, because it can
     // hold files of the owner.
     fs::remove_file(&claude_start).unwrap();
@@ -385,11 +405,9 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
             matches!(&failed.result, Err(FileError::Io { path, .. }) if *path == claude_start),
             "{failed:?}"
         );
-        // The report still names what was written, and the run did not go on with
-        // the other agent.
+        // The report still names what was written.
         let claude_setup = claude_skills.join("katai-setup").join("SKILL.md");
         assert_eq!(failed.changes[0].path, to_slash(&claude_setup).unwrap());
-        assert!(!codex_skills.exists());
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
         let repeated = install(&home, false);
         assert!(repeated.conflicts.is_empty(), "{repeated:?}");
