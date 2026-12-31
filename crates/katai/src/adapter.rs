@@ -223,6 +223,14 @@ impl CodingAgent {
         }
     }
 
+    /// Returns the path of the file that the agent reads the owner's settings from.
+    pub fn settings_file(self, f: &AgentFolders) -> PathBuf {
+        match self {
+            Self::ClaudeCode => f.config_folder.join("settings.json"),
+            Self::Codex => f.config_folder.join("config.toml"),
+        }
+    }
+
     /// Returns what katai needs in the settings of the agent.
     pub fn required_settings(self, data_folder: &ResolvedPath) -> Vec<RequiredAgentSetting> {
         let data_folder = data_folder.as_str().to_owned();

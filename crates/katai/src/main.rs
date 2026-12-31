@@ -9,16 +9,6 @@
 // `cargo rustc -p katai --bin katai -- --force-warn dead_code --force-warn unfulfilled_lint_expectations`.
 mod adapter;
 mod agent_files;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "an install does not change the settings of an agent yet"
-    )
-)]
-// The tests may call every item of a module or only some of them, so the test
-// build allows dead code and does not expect any.
-#[cfg_attr(test, allow(dead_code))]
 mod agent_settings;
 mod artifacts;
 mod checkout;
@@ -45,6 +35,8 @@ mod setting_sources;
         reason = "the settings page of a later milestone changes the settings of the server"
     )
 )]
+// The tests may call every item of a module or only some of them, so the test
+// build allows dead code and does not expect any.
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
 mod setup;
@@ -82,6 +74,7 @@ mod workflow;
 use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
+use std::io::{self, IsTerminal as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -105,8 +98,8 @@ use crate::files::{
     path_overrides_from_options_and_variables,
 };
 use crate::install::{
-    AppliedFileChange, FileOutcome, InstallError, InstallOperation, find_outdated_files_warning,
-    find_serve_hint, prepare_install,
+    AppliedFileChange, Consent, FileOutcome, InstallError, InstallOperation,
+    find_outdated_files_warning, find_serve_hint, prepare_install,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
@@ -186,12 +179,15 @@ enum Command {
         options: Vec<String>,
     },
     /// Installs katai into coding agents: the skills that you type, the
-    /// standards and the subagents. It writes what is missing or out of date and removes what this
-    /// katai no longer has. The files of an agent are in one folder at a time. If
-    /// the agent's variable, such as `CLAUDE_CONFIG_DIR`, names another folder than
-    /// at the last install, the files move there. Where a file was changed or is not
-    /// katai's, it leaves that agent as it is, names the file and exits 2. If
-    /// `katai serve` has to be started, it says so at the end.
+    /// standards and the subagents. It writes what is missing or out of date and
+    /// removes what this katai no longer has. If an agent lacks settings that katai
+    /// needs, it lists them and asks once whether to write them all. If standard
+    /// input is no terminal, it lists them and writes none. The files of an agent
+    /// are in one folder at a time. If the agent's variable, such as
+    /// `CLAUDE_CONFIG_DIR`, names another folder than at the last install, the files
+    /// move there. Where a file was changed or is not katai's, it leaves that agent
+    /// as it is, names the file and exits 2. If `katai serve` has to be started, it
+    /// says so at the end.
     Install {
         /// The coding agents.
         #[arg(required = true, value_parser = build_word_parser::<CodingAgent>())]
@@ -835,13 +831,41 @@ fn format_file_change(c: &AppliedFileChange) -> String {
     )
 }
 
+/// Asks the owner on the terminal whether to write the settings that `lines` name.
+/// Returns `NotAsked` where standard input is no terminal, and prints the lines
+/// and how to decide on them. Returns `Refused` for every answer but `y` and
+/// `yes`. Fails where the answer cannot be read.
+fn ask_for_consent(lines: &[String]) -> io::Result<Consent> {
+    // Without a line nothing is left to decide.
+    if lines.is_empty() {
+        return Ok(Consent::Given);
+    }
+    let list = lines.join("\n  ");
+    if !io::stdin().is_terminal() {
+        println!(
+            "these settings are missing, and nobody can answer here. The same command in a terminal asks whether to write them:\n  {list}"
+        );
+        return Ok(Consent::NotAsked);
+    }
+    // The question goes to standard error, so the owner sees it also where standard
+    // output goes into a file.
+    eprint!("katai needs these settings:\n  {list}\nWrite all of them? [y/N] ");
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    Ok(match answer.trim().to_lowercase().as_str() {
+        "y" | "yes" => Consent::Given,
+        _ => Consent::Refused,
+    })
+}
+
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
-/// `o` names, and prints each change. At its end an install says when the server
-/// has to be started. Fails where the options, the variables and the account do
-/// not give the folders of katai or of an agent, and as `prepare_install` does.
-/// After it printed the changes, it fails with `InstallError::File` where a
-/// change or the write of the manifest failed, and with
-/// `InstallError::Conflicts` where an agent has a conflict.
+/// `o` names, asks the owner about the settings and prints each change. At its end
+/// an install says when the server has to be started. Fails where the options, the
+/// variables and the account do not give the folders of katai or of an agent, as
+/// `prepare_install` does, and where the owner's answer cannot be read. After it
+/// printed the changes, it fails with the error of the change that failed or of
+/// the write of the manifest, and with `InstallError::Conflicts` where an agent
+/// has a conflict.
 fn run_install(
     o: RawPathOverrides,
     agents: &[CodingAgent],
@@ -855,9 +879,15 @@ fn run_install(
         .iter()
         .map(|&a| Ok((a, read_agent_folders(a, &o, base_folders.as_ref())?)))
         .collect::<Result<_, FileError>>()?;
-    let report = prepare_install(&f, &agent_folders, operation, force)?.apply();
+    let prepared = prepare_install(&f, &agent_folders, operation, force)?;
+    let consent = ask_for_consent(&prepared.consent_lines())
+        .map_err(|e| format!("the answer cannot be read, so nothing was changed: {e}"))?;
+    let report = prepared.apply(consent);
     for c in &report.changes {
         println!("{}", format_file_change(c));
+    }
+    for c in &report.setting_changes {
+        println!("{}: wrote a setting: {}", c.agent.word(), c.reason);
     }
     if let Err(e) = report.result {
         // The command ends with the failure as its one error, so the agents in
@@ -865,11 +895,12 @@ fn run_install(
         if !report.conflicts.is_empty() {
             print_warnings(&[InstallError::Conflicts(report.conflicts).to_string()]);
         }
-        return Err(InstallError::File(e).into());
+        return Err(e.into());
     }
     // A run that changed nothing says so, because an empty output looks like a
     // failed command.
-    if report.changes.is_empty() && report.conflicts.is_empty() {
+    if report.changes.is_empty() && report.setting_changes.is_empty() && report.conflicts.is_empty()
+    {
         println!("nothing changed");
     }
     // The agents without a conflict are installed, so the server is named also

@@ -13,15 +13,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AgentFolders, CodingAgent};
 use crate::agent_files::{build_agent_files, hash_agent_files};
+use crate::agent_settings::{
+    AgentSettingsParseError, RequiredAgentSetting, WrittenAgentSetting, add_setting, has_setting,
+    revert_setting,
+};
 use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
-    DiskEntry, FileError, KataiPaths, LockedFile, canonicalize_parent, install_manifest_path,
-    lock_for_edit, make_folder, parent_folder, read_disk_entry, read_file,
-    remove_file_and_empty_folders, write_atomic,
+    DiskEntry, FileError, KataiPaths, LockedFile, ResolvedPath, canonicalize_parent,
+    install_manifest_path, lock_for_edit, make_folder, parent_folder, read_disk_entry, read_file,
+    remove_file_and_empty_folders, resolve_folder, write_atomic,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
+use crate::settings::{SettingsFileError, lock_settings_file, read_settings_file};
 use crate::word_enum::WordEnum;
 
 #[cfg(test)]
@@ -48,6 +53,10 @@ struct InstallManifest {
     /// Each file that katai wrote, by its absolute path without links. A file
     /// that is not here is the owner's.
     files: BTreeMap<String, InstalledFile>,
+    /// What katai wrote into the settings file of each agent. A setting that is not
+    /// here is the owner's.
+    #[serde(default)]
+    settings: BTreeMap<CodingAgent, Vec<WrittenAgentSetting>>,
 }
 
 /// Returns each file of `installed` that the agent `a` reads, by its path.
@@ -109,6 +118,7 @@ impl InstallManifest {
             .collect();
         Self {
             files: merge_by_resolved_path(resolved),
+            settings: self.settings,
         }
     }
 
@@ -170,6 +180,14 @@ pub enum InstallError {
         path: PathBuf,
         source: serde_json::Error,
     },
+    /// The settings file of an agent cannot be read, locked or written.
+    SettingsFile(SettingsFileError),
+    /// The settings file of an agent at `path` does not read, so katai cannot
+    /// change it.
+    InvalidAgentSettings {
+        path: PathBuf,
+        source: AgentSettingsParseError,
+    },
     /// The files that stood in the way of an install or an uninstall, because
     /// katai did not write them or the owner changed them. They are listed for each
     /// agent. The command ends with this error where an `InstallReport` has
@@ -196,6 +214,10 @@ impl fmt::Display for InstallError {
                 "the record of the installed files {} cannot be read: {source}",
                 path.display()
             ),
+            Self::SettingsFile(e) => e.to_string(),
+            Self::InvalidAgentSettings { path, source } => {
+                format!("{}: {source}", path.display())
+            }
             Self::Conflicts(conflicts) => format!(
                 "katai did not write these files, or they were changed since, so it left their agents as they were: {}. Move the files away, or give --force, which does not replace a folder or a link",
                 format_conflicts(conflicts)
@@ -211,6 +233,8 @@ impl Error for InstallError {
         match self {
             Self::File(e) => Some(e),
             Self::InvalidManifest { source, .. } => Some(source),
+            Self::SettingsFile(e) => Some(e),
+            Self::InvalidAgentSettings { source, .. } => Some(source),
             Self::Conflicts(_) => None,
         }
     }
@@ -341,6 +365,39 @@ fn prepare_agent(
     }))
 }
 
+/// The settings file of one agent, and what a run adds to it.
+#[derive(Debug)]
+struct PreparedSettings {
+    file: PathBuf,
+    /// What katai needs and the file does not have.
+    missing: Vec<RequiredAgentSetting>,
+}
+
+/// Reads the settings file of the agent `a` and finds what it misses. Fails with
+/// `SettingsFile` or with `InvalidAgentSettings`.
+fn prepare_settings(
+    a: CodingAgent,
+    folders: &AgentFolders,
+    data_folder: &ResolvedPath,
+) -> Result<PreparedSettings, InstallError> {
+    let file = a.settings_file(folders);
+    let text =
+        read_settings_file(&file, |t| Ok(t.to_owned())).map_err(InstallError::SettingsFile)?;
+    let mut missing = Vec::new();
+    for r in a.required_settings(data_folder) {
+        let is_there = has_setting(&text, &r.setting).map_err(|source| {
+            InstallError::InvalidAgentSettings {
+                path: file.clone(),
+                source,
+            }
+        })?;
+        if !is_there {
+            missing.push(r);
+        }
+    }
+    Ok(PreparedSettings { file, missing })
+}
+
 /// What a run did with a file on the disk.
 #[derive(Debug, PartialEq)]
 pub enum FileOutcome {
@@ -357,16 +414,35 @@ pub struct AppliedFileChange {
     pub outcome: FileOutcome,
 }
 
+/// A setting that a run wrote into an agent's settings file.
+#[derive(Debug, PartialEq)]
+pub struct AppliedAgentSettingChange {
+    pub agent: CodingAgent,
+    /// What it lets katai do, in words for the owner.
+    pub reason: String,
+}
+
 /// What one run did.
 #[derive(Debug)]
 pub struct InstallReport {
     /// The files that were changed, also where the run then failed.
     pub changes: Vec<AppliedFileChange>,
+    /// The settings that were changed, also where the run then failed.
+    pub setting_changes: Vec<AppliedAgentSettingChange>,
     /// The files in conflict of each agent that the run left as it was.
     pub conflicts: BTreeMap<CodingAgent, Vec<String>>,
     /// How the run ended, with the error at which it stopped. A conflict is no
     /// error here.
-    pub result: Result<(), FileError>,
+    pub result: Result<(), InstallError>,
+}
+
+/// The owner's answer on the settings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Consent {
+    Given,
+    Refused,
+    /// Nobody could answer, because standard input is no terminal.
+    NotAsked,
 }
 
 /// Makes the changes `p` of the agent `a`, and updates `m` after each one. Adds
@@ -417,6 +493,95 @@ fn apply_file_changes(
     Ok(())
 }
 
+/// The text of a settings file after a run changed it.
+struct ChangedSettingsText {
+    text: String,
+    /// What katai wrote into the text, in this run and before.
+    recorded: Vec<WrittenAgentSetting>,
+    /// The reason of each setting that this run wrote.
+    written: Vec<String>,
+}
+
+/// Adds the settings `to_add` to the text of a settings file, of which katai has
+/// written `recorded` so far. Fails as `add_setting` does.
+fn change_agent_settings_text(
+    text: &str,
+    to_add: &[RequiredAgentSetting],
+    recorded: &[WrittenAgentSetting],
+) -> Result<ChangedSettingsText, AgentSettingsParseError> {
+    let mut c = ChangedSettingsText {
+        text: text.to_owned(),
+        recorded: Vec::new(),
+        written: Vec::new(),
+    };
+    // A setting of an earlier install stays recorded while the text holds it, also
+    // where this install does not need it, so that an uninstall can take it back
+    // (ADR-12). One that the owner took out leaves the record. Where the owner
+    // writes it again later, it is theirs.
+    for w in recorded {
+        if revert_setting(text, w)?.is_some() {
+            c.recorded.push(w.clone());
+        }
+    }
+    for r in to_add {
+        // The text can have the setting since the owner was asked.
+        if let Some((new_text, w)) = add_setting(&c.text, r)? {
+            c.text = new_text;
+            c.written.push(w.reason.clone());
+            c.recorded.push(w);
+        }
+    }
+    Ok(c)
+}
+
+/// Changes the settings file of the agent `a` and its record in `m`, and adds each
+/// setting that it wrote to `applied`. Without `Consent::Given` it writes none.
+/// Fails with `SettingsFile` or with `InvalidAgentSettings`.
+fn edit_settings_file(
+    m: &mut InstallManifest,
+    applied: &mut Vec<AppliedAgentSettingChange>,
+    a: CodingAgent,
+    s: PreparedSettings,
+    consent: Consent,
+) -> Result<(), InstallError> {
+    let to_add = match consent {
+        Consent::Given => s.missing,
+        Consent::Refused | Consent::NotAsked => Vec::new(),
+    };
+    let recorded = m.settings.get(&a).map_or(&[][..], Vec::as_slice);
+    // Without this, a run that changes no setting would leave a lock file beside
+    // the settings file.
+    if to_add.is_empty() && recorded.is_empty() {
+        return Ok(());
+    }
+    // The file is read again under its lock, because the owner or the agent may
+    // have changed it while the question waited (ADR-25).
+    let (locked, text) = lock_settings_file(&s.file).map_err(InstallError::SettingsFile)?;
+    let changed = change_agent_settings_text(&text, &to_add, recorded).map_err(|source| {
+        InstallError::InvalidAgentSettings {
+            path: s.file,
+            source,
+        }
+    })?;
+    if changed.text != text {
+        locked
+            .replace(changed.text.as_bytes())
+            .map_err(InstallError::File)?;
+    }
+    if changed.recorded.is_empty() {
+        m.settings.remove(&a);
+    } else {
+        m.settings.insert(a, changed.recorded);
+    }
+    applied.extend(
+        changed
+            .written
+            .into_iter()
+            .map(|reason| AppliedAgentSettingChange { agent: a, reason }),
+    );
+    Ok(())
+}
+
 /// An install or an uninstall that is decided and changed nothing yet. Every
 /// agent is read and decided before the first write, so a file that cannot be
 /// read stops the run before it changes an agent. It holds the lock of the
@@ -425,8 +590,9 @@ fn apply_file_changes(
 pub struct PreparedInstall {
     manifest_file: LockedFile,
     manifest: InstallManifest,
-    /// The changes of each agent, or its files in conflict.
-    agents: BTreeMap<CodingAgent, Result<PreparedAgent, Vec<String>>>,
+    /// The changes of each agent and of its settings file, or its files in
+    /// conflict.
+    agents: BTreeMap<CodingAgent, Result<(PreparedAgent, PreparedSettings), Vec<String>>>,
 }
 
 /// Decides what an install or an uninstall changes in each agent of `folders`,
@@ -435,7 +601,8 @@ pub struct PreparedInstall {
 /// and its agent gets no change. Fails with
 /// `InvalidManifest` where the manifest in the data folder of `f` does not read.
 /// Fails with `File` where the manifest cannot be locked, or a file or the folder
-/// of one cannot be read.
+/// of one cannot be read. Fails with `SettingsFile` or `InvalidAgentSettings` where
+/// the settings file of an agent does not read.
 pub fn prepare_install(
     f: &KataiPaths,
     folders: &BTreeMap<CodingAgent, AgentFolders>,
@@ -449,19 +616,37 @@ pub fn prepare_install(
     let manifest_file = lock_for_edit(&manifest_path).map_err(InstallError::File)?;
     let manifest =
         parse_install_manifest(&manifest_path, manifest_file.bytes())?.with_resolved_paths();
-    let agents = folders
-        .iter()
-        .map(|(&a, agent_folders)| {
-            let wanted = match operation {
-                InstallOperation::Install => build_agent_files(a, agent_folders)?,
-                // An uninstall is an install of nothing (ADR-12), so every
-                // file of the agent goes that the manifest has.
-                InstallOperation::Uninstall => BTreeMap::new(),
-            };
-            Ok((a, prepare_agent(a, wanted, &manifest.files, force)?))
-        })
-        .collect::<Result<_, FileError>>()
-        .map_err(InstallError::File)?;
+    // The lock made the data folder where it was missing.
+    let data_folder = resolve_folder(f.data_folder()).map_err(InstallError::File)?;
+    let mut agents = BTreeMap::new();
+    for (&a, agent_folders) in folders {
+        let wanted = match operation {
+            InstallOperation::Install => {
+                build_agent_files(a, agent_folders).map_err(InstallError::File)?
+            }
+            // An uninstall is an install of nothing (ADR-12), so every file of
+            // the agent goes that the manifest has.
+            InstallOperation::Uninstall => BTreeMap::new(),
+        };
+        let prepared =
+            prepare_agent(a, wanted, &manifest.files, force).map_err(InstallError::File)?;
+        let prepared = match (prepared, operation) {
+            // An agent in conflict gets no settings either, because its install
+            // writes nothing (ADR-12).
+            (Err(paths), _) => Err(paths),
+            (Ok(p), InstallOperation::Install) => {
+                Ok((p, prepare_settings(a, agent_folders, &data_folder)?))
+            }
+            (Ok(p), InstallOperation::Uninstall) => {
+                let s = PreparedSettings {
+                    file: a.settings_file(agent_folders),
+                    missing: Vec::new(),
+                };
+                Ok((p, s))
+            }
+        };
+        agents.insert(a, prepared);
+    }
     Ok(PreparedInstall {
         manifest_file,
         manifest,
@@ -470,44 +655,71 @@ pub fn prepare_install(
 }
 
 impl PreparedInstall {
-    /// Makes the changes and writes the manifest. The report names the files of each
-    /// agent in conflict, which stays as it was. Where a file cannot be written or
-    /// removed, the report has the error beside the changes that were made before
+    /// Returns a line for each setting that an agent misses, with its settings
+    /// file, as the owner decides on them. It is empty where there is nothing to
+    /// ask.
+    pub fn consent_lines(&self) -> Vec<String> {
+        self.agents
+            .values()
+            .flatten()
+            .flat_map(|(_, s)| {
+                s.missing
+                    .iter()
+                    .map(|r| format!("{}: {}", s.file.display(), r.reason))
+            })
+            // The name of a folder can hold a line feed, and a setting is one line.
+            .map(|l| escape_control_characters(&l))
+            .collect()
+    }
+
+    /// Makes the changes and writes the manifest. `consent` is the owner's answer on the
+    /// lines of `consent_lines`. The report names the files of each agent in
+    /// conflict, which stays as it was. Where a file or a setting cannot be
+    /// changed, the report has the error beside the changes that were made before
     /// it, and the manifest has these too.
-    pub fn apply(mut self) -> InstallReport {
+    pub fn apply(mut self, consent: Consent) -> InstallReport {
         // We make one change after the other and write the manifest once, because
         // its write gives back the lock that the run holds (ADR-25).
         //
-        // 1. We put the agents in conflict aside, make the changes of the others and
-        //    stop at the first change that fails.
+        // 1. We put the agents in conflict aside, change the others and stop at the
+        //    first change that fails. The files of an agent come before its
+        //    settings, because a setting alone is of no use.
         // 2. We write the manifest also after a failure. A file that is written
-        //    and not in the manifest would be a conflict for the next install.
+        //    and not in the manifest would be a conflict for the next install, and no
+        //    uninstall would take back a setting that is not recorded.
 
         // 1. change each agent
         let mut conflicts = BTreeMap::new();
         let mut prepared_agents = Vec::new();
         for (a, prepared) in self.agents {
             match prepared {
-                Ok(p) => prepared_agents.push((a, p)),
+                Ok((p, s)) => prepared_agents.push((a, p, s)),
                 Err(paths) => {
                     conflicts.insert(a, paths);
                 }
             }
         }
         let mut changes = Vec::new();
-        let result = prepared_agents
-            .into_iter()
-            .try_for_each(|(a, p)| apply_file_changes(&mut self.manifest, &mut changes, a, p));
+        let mut setting_changes = Vec::new();
+        let m = &mut self.manifest;
+        let result = prepared_agents.into_iter().try_for_each(|(a, p, s)| {
+            apply_file_changes(m, &mut changes, a, p).map_err(InstallError::File)?;
+            edit_settings_file(m, &mut setting_changes, a, s, consent)
+        });
 
         // 2. write the manifest
         let bytes = serde_json::to_vec_pretty(&self.manifest)
             .expect("the manifest of an install encodes as JSON");
-        let manifest_written = self.manifest_file.replace(&bytes);
+        let manifest_written = self
+            .manifest_file
+            .replace(&bytes)
+            .map_err(InstallError::File);
         // Where both failed, the owner gets the error of the change. It came first,
         // and the write of the manifest can fail for the same cause, as on a full
         // disk.
         InstallReport {
             changes,
+            setting_changes,
             conflicts,
             result: result.and(manifest_written),
         }

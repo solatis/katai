@@ -182,14 +182,14 @@ fn overrides_with_home(home: &Path) -> PathOverrides {
     .unwrap()
 }
 
-/// Runs an install or an uninstall of `agents` below `home`, as the command does
-/// with `--home`.
-fn run(
+/// Prepares an install or an uninstall of `agents` below `home`, as the command
+/// does with `--home`.
+fn prepare(
     home: &Path,
     agents: &[CodingAgent],
     operation: InstallOperation,
     force: bool,
-) -> InstallReport {
+) -> Result<PreparedInstall, InstallError> {
     let o = overrides_with_home(home);
     // The `None` stands for the account's own folders, which nothing reads where a
     // home is given.
@@ -198,8 +198,17 @@ fn run(
         .map(|&a| (a, read_agent_folders(a, &o, None).unwrap()))
         .collect();
     prepare_install(&katai_paths(&o, None).unwrap(), &folders, operation, force)
-        .unwrap()
-        .apply()
+}
+
+/// Runs an install or an uninstall that writes no settings.
+fn run(
+    home: &Path,
+    agents: &[CodingAgent],
+    operation: InstallOperation,
+    force: bool,
+) -> InstallReport {
+    let prepared = prepare(home, agents, operation, force).unwrap();
+    prepared.apply(Consent::Refused)
 }
 
 /// Installs katai into both agents. A conflict is no failure and stands in the
@@ -273,6 +282,99 @@ fn assert_report(
         .map(|(a, path)| (*a, vec![to_slash(path).unwrap()]))
         .collect();
     assert_eq!(r.conflicts, expected);
+}
+
+/// Runs an install of both agents with the owner's answer `consent`, and returns
+/// the number of settings that it asked about.
+#[track_caller]
+fn install_with_consent(home: &Path, consent: Consent) -> usize {
+    let prepared = prepare(home, &BOTH_AGENTS, InstallOperation::Install, false).unwrap();
+    let asked = prepared.consent_lines().len();
+    let r = prepared.apply(consent);
+    assert!(r.result.is_ok() && r.conflicts.is_empty(), "{r:?}");
+    asked
+}
+
+#[test]
+fn settings_follow_the_owners_answer() {
+    // One home goes through a sequence of installs, and each run starts from the
+    // settings files that the last one left.
+
+    let tmp = tempfile::tempdir().unwrap();
+    let home = dunce::canonicalize(tmp.path()).unwrap();
+    let data_folder = to_slash(&home.join("data")).unwrap();
+    let claude_settings = home.join(".claude").join("settings.json");
+    let codex_settings = home.join(".codex").join("config.toml");
+    fs::create_dir(claude_settings.parent().unwrap()).unwrap();
+    fs::create_dir(codex_settings.parent().unwrap()).unwrap();
+    // The owner keeps the settings of one agent among their dotfiles.
+    let owners_claude = "{\n  \"permissions\": {\n    \"allow\": [\"Bash(ls)\"]\n  }\n}\n";
+    fs::write(&claude_settings, owners_claude).unwrap();
+    #[cfg(unix)]
+    {
+        let dotfile = home.join("dotfile.json");
+        fs::rename(&claude_settings, &dotfile).unwrap();
+        std::os::unix::fs::symlink(&dotfile, &claude_settings).unwrap();
+    }
+    // The data folder is a root already, in another case.
+    let owners_codex = format!(
+        "# mine\nmodel = \"x\"\n\n[features]\nmulti_agent_v2 = false # slow\n\n[sandbox_workspace_write]\nwritable_roots = [\"{}\"]\n",
+        data_folder.to_uppercase()
+    );
+    fs::write(&codex_settings, &owners_codex).unwrap();
+    let read_settings = || {
+        (
+            fs::read_to_string(&claude_settings).unwrap(),
+            fs::read_to_string(&codex_settings).unwrap(),
+        )
+    };
+
+    // The folder for Claude Code, and the network and the feature for Codex.
+    let missing = 3;
+    for consent in [Consent::Refused, Consent::NotAsked] {
+        assert_eq!(install_with_consent(&home, consent), missing);
+        assert_eq!(
+            read_settings(),
+            (owners_claude.to_owned(), owners_codex.clone())
+        );
+    }
+
+    // While the question waits, the owner adds a key of their own.
+    let prepared = prepare(&home, &BOTH_AGENTS, InstallOperation::Install, false).unwrap();
+    let owners_codex = owners_codex.replace("model = \"x\"\n", "model = \"x\"\neffort = \"y\"\n");
+    fs::write(&codex_settings, &owners_codex).unwrap();
+    let r = prepared.apply(Consent::Given);
+    assert!(r.result.is_ok(), "{r:?}");
+    assert_eq!(r.setting_changes.len(), missing);
+    let (claude, codex) = read_settings();
+    let claude: serde_json::Value = serde_json::from_str(&claude).unwrap();
+    let expected = serde_json::json!({
+        "permissions": { "allow": ["Bash(ls)"], "additionalDirectories": [data_folder] }
+    });
+    assert_eq!(claude, expected);
+    let expected = owners_codex.replace("multi_agent_v2 = false", "multi_agent_v2 = true")
+        + "network_access = true\n";
+    assert_eq!(codex, expected);
+    if cfg!(unix) {
+        assert!(claude_settings.is_symlink());
+    }
+    let written = read_settings();
+    assert_eq!(install_with_consent(&home, Consent::Given), 0);
+    assert_eq!(read_settings(), written);
+
+    // A settings file that does not read stops the run before it changes a file.
+    let attacker = home
+        .join(".claude")
+        .join("agents")
+        .join("katai-attacker.md");
+    fs::remove_file(&attacker).unwrap();
+    fs::write(&codex_settings, "[features\n").unwrap();
+    let refused = prepare(&home, &BOTH_AGENTS, InstallOperation::Install, false);
+    assert!(
+        matches!(&refused, Err(InstallError::InvalidAgentSettings { path, .. }) if *path == codex_settings),
+        "{refused:?}"
+    );
+    assert!(!attacker.exists());
 }
 
 #[test]
@@ -421,7 +523,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
         let failed = run(&home, &BOTH_AGENTS, InstallOperation::Install, false);
         assert!(
-            matches!(&failed.result, Err(FileError::Io { path, .. }) if *path == claude_start),
+            matches!(&failed.result, Err(InstallError::File(FileError::Io { path, .. })) if *path == claude_start),
             "{failed:?}"
         );
         // The report still names what was written. The files are written in the
@@ -436,7 +538,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
         let failed = run(&home, &BOTH_AGENTS, InstallOperation::Uninstall, false);
         assert!(
-            matches!(&failed.result, Err(FileError::Io { path, .. }) if *path == claude_start),
+            matches!(&failed.result, Err(InstallError::File(FileError::Io { path, .. })) if *path == claude_start),
             "{failed:?}"
         );
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();

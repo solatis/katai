@@ -881,6 +881,28 @@ pub fn read_settings_file<T>(
         })
 }
 
+/// Locks the settings file at `file` and returns it with its text, to change it.
+/// Makes the folder of the file and its lock file where they are missing. Fails
+/// with `PathUnresolved` where a link of the path points at nothing, with `File`
+/// where the file cannot be locked or read, and with `Parse` where it is not
+/// UTF-8.
+pub(crate) fn lock_settings_file(file: &Path) -> Result<(LockedFile, String), SettingsFileError> {
+    // A link is resolved first, so that the lock, the read and the write name the
+    // file that it leads to. The write replaces a file by a rename, which would
+    // put a plain file where the link was.
+    let path = resolve_settings_file(file)?;
+    let locked = files::lock_for_edit(&path).map_err(SettingsFileError::File)?;
+    let text = decode_utf8(locked.bytes())
+        .map_err(|error| SettingsFileError::Parse {
+            // The error names the path as the caller gave it, and not the path that
+            // a link leads to.
+            file: file.to_path_buf(),
+            error,
+        })?
+        .to_owned();
+    Ok((locked, text))
+}
+
 /// Sets the value of one key, and only where the file still holds the value
 /// that the caller expects. Where it holds another value, the whole change
 /// is a conflict and nothing is written.
@@ -1319,32 +1341,14 @@ pub(crate) fn prepare_settings_change<T, E>(
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
     apply: impl FnOnce(&YamlFile, &T) -> Result<(), E>,
 ) -> Result<Result<PreparedSettingsChange<T>, E>, SettingsFileError> {
-    // We read the file under its lock and work out its new text.
-    //
-    // 1. We resolve a link first, so that the lock, the read and the write
-    //    name the file that it points to. The write replaces a file by a
-    //    rename, which would put a plain file where the link was.
-    // 2. We read the file under its lock, so that no other change of katai
-    //    lands between this read and the write.
-    // 3. We work out the new text and hand it on with the lock.
-
-    // The errors name the path as the caller gave it, and not the path that a
-    // link resolves to.
-    let parse_error_in = |error| SettingsFileError::Parse {
-        file: file.to_path_buf(),
-        error,
-    };
-
-    // 1. resolve a link
-    let path = resolve_settings_file(file)?;
-
-    // 2. lock and read
-    let locked = files::lock_for_edit(&path).map_err(SettingsFileError::File)?;
-    let text = decode_utf8(locked.bytes()).map_err(parse_error_in)?;
-
-    // 3. work out the new text
-    let change = change_settings_text(text, parse, apply).map_err(|error| match error {
-        TextChangeError::InvalidCurrentText(error) => parse_error_in(error),
+    // The new text goes on with the lock, so that no other change of katai lands
+    // between this read and the write.
+    let (locked, text) = lock_settings_file(file)?;
+    let change = change_settings_text(&text, parse, apply).map_err(|error| match error {
+        TextChangeError::InvalidCurrentText(error) => SettingsFileError::Parse {
+            file: file.to_path_buf(),
+            error,
+        },
         TextChangeError::RoundTripFailed { text, error } => SettingsFileError::RoundTripFailed {
             file: file.to_path_buf(),
             text,

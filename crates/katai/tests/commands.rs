@@ -930,6 +930,16 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     for skills in [&claude_skills, &codex_skills] {
         assert!(skills.join("katai-standards").join("SKILL.md").is_file());
     }
+    // The test gives the command no terminal, so it lists the settings that katai
+    // needs and writes none.
+    for settings_file in [
+        home.path().join(".claude").join("settings.json"),
+        home.path().join(".codex").join("config.toml"),
+    ] {
+        let name = settings_file.display().to_string();
+        assert!(lines.iter().any(|l| l.contains(&name)), "{lines:?}");
+        assert!(!settings_file.exists());
+    }
 
     // Each skill that the owner types holds a command that katai has. The stages of
     // the two have no step yet, so the command names the first one as missing.
@@ -1007,8 +1017,9 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     let reason = String::from_utf8_lossy(&refused.stderr);
     assert!(reason.contains("claude-code: "), "{reason}");
     let stdout = String::from_utf8_lossy(&refused.stdout);
-    assert_eq!(stdout.lines().count(), 1, "{stdout}");
-    assert!(stdout.starts_with("codex: wrote "), "{stdout}");
+    let changes: Vec<_> = stdout.lines().filter(|l| l.contains(": wrote ")).collect();
+    assert_eq!(changes.len(), 1, "{stdout}");
+    assert!(changes[0].starts_with("codex: "), "{stdout}");
     // With force an uninstall removes the edited file too. The folder of Claude Code
     // held only files of katai, so it is empty then and goes with them.
     let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
