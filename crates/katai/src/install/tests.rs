@@ -396,15 +396,16 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), missing);
     assert_eq!(read_settings(), owners_settings);
 
-    // What the owner changed after the install is theirs. They turn one switch off
-    // and remove the key of the other.
+    // What the owner changed after the install is theirs. They remove one entry, turn
+    // one switch off and remove the key of the other.
     run_with_consent(&home, Install, Consent::Given);
+    fs::write(&claude_settings, &approved_claude).unwrap();
     let changed_codex = written
         .1
         .replace("multi_agent_v2 = true # slow\n", "other = true\n")
         .replace("network_access = true", "network_access = false");
     fs::write(&codex_settings, &changed_codex).unwrap();
-    assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 1);
+    assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
     assert_eq!(read_settings(), (owners_claude.to_owned(), changed_codex));
 
     // After a no the settings but the approval are the owner's, and no later uninstall
@@ -447,6 +448,65 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(read_settings(), with_git_folder);
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 1);
     assert_eq!(read_settings().1, written.1);
+
+    // The owner's comment beside a setting that katai wrote outlives the uninstall,
+    // and so does what the comment stands on.
+    let section = "[sandbox_workspace_write]\n";
+    for (place, changed, expected) in [
+        (
+            "between two entries",
+            format!(
+                "{section}writable_roots = [\n  \"/a\", # a\n  \"{data_folder}\", # katai\n  \"/b\", # b\n]\n"
+            ),
+            format!("{section}writable_roots = [\n  \"/a\", # a\n   # katai\n  \"/b\", # b\n]\n"),
+        ),
+        (
+            "in a list that is then empty",
+            format!("{section}writable_roots = [\n  # katai\n  \"{data_folder}\"\n]\n"),
+            format!("{section}writable_roots = [\n  # katai\n  \n]\n"),
+        ),
+        (
+            "above a switch",
+            format!("{section}# for katai\nnetwork_access = true\n"),
+            format!("{section}# for katai\nnetwork_access = false\n"),
+        ),
+        (
+            "above a section that is then empty",
+            format!("# for katai\n{section}network_access = true\n"),
+            format!("# for katai\n{section}"),
+        ),
+    ] {
+        fs::write(&codex_settings, "").unwrap();
+        run_with_consent(&home, Install, Consent::Given);
+        fs::write(&codex_settings, changed).unwrap();
+        run_with_consent(&home, Uninstall, Consent::Given);
+        assert_eq!(read_settings().1, expected, "{place}");
+    }
+
+    // The keys of one section stand apart, the feature is a table that does not say
+    // whether it is on, and the last line has no line feed. The feature is on by
+    // default, so Codex misses only its folder and the network. The edit moves the
+    // keys of the section together and ends the last line (ADR-12), and every key and
+    // comment stays.
+    let first_key = "sandbox_workspace_write.exclude_slash_tmp = true # a\n";
+    let model = "model = \"x\" # b\n";
+    let roots = "sandbox_workspace_write.writable_roots = [\"/a\"] # c\n";
+    let feature = "\n[features.multi_agent_v2] # d\nmax = 3";
+    fs::write(&codex_settings, [first_key, model, roots, feature].concat()).unwrap();
+    let codex_alone = prepare(&home, None, &[CodingAgent::Codex], Install, false).unwrap();
+    assert_eq!(codex_alone.consent_lines().len(), 2);
+    codex_alone.apply(Consent::Given);
+    let root_added = roots.replace("\"/a\"", &format!("\"/a\", \"{data_folder}\""));
+    let network_on = "sandbox_workspace_write.network_access = true\n";
+    assert_eq!(
+        read_settings().1,
+        [first_key, &root_added, network_on, model, feature, "\n"].concat()
+    );
+    run_with_consent(&home, Uninstall, Consent::Given);
+    assert_eq!(
+        read_settings().1,
+        [first_key, roots, model, feature, "\n"].concat()
+    );
 
     // A file that only katai filled goes with its settings. A link stays, and its
     // file is empty. Without a file the two agents miss their folder and Codex the

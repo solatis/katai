@@ -30,6 +30,20 @@ enum Damage {
     CommentInJson,
 }
 
+/// Returns what makes the settings file of `s` unreadable. A comment is no damage
+/// in TOML.
+fn damages_of(s: &AgentSetting) -> Vec<Damage> {
+    let mut damages = vec![
+        Damage::ValueIsText,
+        Damage::SectionIsNumber,
+        Damage::BracketMissing,
+    ];
+    if matches!(s, AgentSetting::JsonListEntry { .. }) {
+        damages.push(Damage::CommentInJson);
+    }
+    damages
+}
+
 /// How a TOML file spells the section of the setting.
 #[derive(Clone, Copy, Debug)]
 enum SectionForm {
@@ -310,13 +324,8 @@ proptest! {
     #[test]
     fn a_damaged_settings_file_is_refused_by_its_damage(
         mut f in a_drawn_file(),
-        r in a_required_setting(),
-        damage in select(&[
-            Damage::ValueIsText,
-            Damage::SectionIsNumber,
-            Damage::BracketMissing,
-            Damage::CommentInJson,
-        ]),
+        (r, damage) in a_required_setting()
+            .prop_flat_map(|r| (Just(r.clone()), select(damages_of(&r.setting)))),
     ) {
         f.section.get_or_insert(DrawnSection {
             form: SectionForm::Header,
@@ -336,24 +345,22 @@ proptest! {
                 (section, key, "a table", "true or false")
             }
         };
-        match (damage, &r.setting) {
-            (Damage::ValueIsText, _) => prop_assert_eq!(
+        match damage {
+            Damage::ValueIsText => prop_assert_eq!(
                 result,
                 Err(wrong_type(format!("{section}.{key}"), expected_value))
             ),
-            (Damage::SectionIsNumber, _) => {
+            Damage::SectionIsNumber => {
                 prop_assert_eq!(result, Err(wrong_type(section, expected_section)));
             }
-            (Damage::CommentInJson, AgentSetting::JsonListEntry { .. }) => prop_assert!(
+            Damage::CommentInJson => prop_assert!(
                 matches!(
                     result,
                     Err(AgentSettingsParseError::InvalidSyntax { line: Some(1), .. })
                 ),
                 "{result:?}"
             ),
-            // A comment is no damage in TOML.
-            (Damage::CommentInJson, _) => prop_assert!(result.is_ok(), "{result:?}"),
-            (Damage::BracketMissing, _) => prop_assert!(
+            Damage::BracketMissing => prop_assert!(
                 matches!(
                     result,
                     Err(AgentSettingsParseError::InvalidSyntax { line: Some(_), .. })
@@ -361,57 +368,5 @@ proptest! {
                 "{result:?}"
             ),
         }
-    }
-}
-
-#[test]
-fn an_owners_comment_beside_what_katai_wrote_outlives_the_revert() {
-    let root_added = AgentSettingEdit::TomlEntryAdded {
-        section: "sandbox".to_owned(),
-        list: "roots".to_owned(),
-        entry: "/data".to_owned(),
-    };
-    let network_on = AgentSettingEdit::TomlSwitchedOn {
-        section: "sandbox".to_owned(),
-        key: "network".to_owned(),
-        key_was_missing: true,
-    };
-    let rows = [
-        (
-            "between two entries",
-            &root_added,
-            "[sandbox]\nroots = [\n  \"/a\", # a\n  \"/data\", # katai\n  \"/b\", # b\n]\n",
-            "[sandbox]\nroots = [\n  \"/a\", # a\n   # katai\n  \"/b\", # b\n]\n",
-        ),
-        (
-            "in a list that is then empty",
-            &root_added,
-            "[sandbox]\nroots = [\n  # katai\n  \"/data\"\n]\n",
-            "[sandbox]\nroots = [\n  # katai\n  \n]\n",
-        ),
-        (
-            "above a switch",
-            &network_on,
-            "[sandbox]\n# for katai\nnetwork = true\n",
-            "[sandbox]\n# for katai\nnetwork = false\n",
-        ),
-        (
-            "above a section that is then empty",
-            &network_on,
-            "# for katai\n[sandbox]\nnetwork = true\n",
-            "# for katai\n[sandbox]\n",
-        ),
-    ];
-    for (place, edit, text, expected) in rows {
-        let written = WrittenAgentSetting {
-            reason: String::new(),
-            needs_consent: true,
-            edit: edit.clone(),
-        };
-        assert_eq!(
-            revert_setting(text, &written).unwrap().as_deref(),
-            Some(expected),
-            "{place}"
-        );
     }
 }
