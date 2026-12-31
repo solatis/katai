@@ -58,8 +58,9 @@ table so far: the standards, and of the seven commands `katai-start` and
 behind these two have no first step yet, so the command of either skill ends in
 a refusal. Everything else in the table comes with the work item that builds it.
 
-What keeps the model from opening a typed skill stands in the source of the
-skill, in `skills/`, and an install writes each file as it stands there. The
+A typed skill is one that only the owner opens, by typing its name. What keeps
+the model from opening it stands in the source of the skill, in `skills/`, and
+an install writes each file as it stands there. The
 key in `SKILL.md` and the file `agents/openai.yaml` say the same to two
 agents, and Claude Code does not get the second one. This was tried on
 2026-12-31 with Claude Code 2.1.358 and Codex 0.178.0, on a throwaway skill
@@ -150,9 +151,9 @@ How a run decides what it changes, and records it:
 - The manifest records the real path of each file: the links and the `..` in its
   folder are followed, and the case is that on the disk. Each run resolves the
   recorded paths again, because the owner can move a folder after an install and
-  leave a link in its place. One folder would otherwise have two paths. An
-  install would find its files at the new path and then remove the same files at
-  the old one.
+  leave a link in its place. One file would otherwise have two paths. The install
+  would take katai's own file at the new path for one of the owner's and stop, and
+  with `--force` it could write the file and then remove it by the old path.
 - A file that katai did not record is a conflict also where it holds the bytes
   that the install would write. An uninstall therefore never removes a file
   that the owner put there by hand.
@@ -250,7 +251,8 @@ installed.
   test compares them
   ([`skills/README.md`](../../skills/README.md)).
 - A run that is killed in the middle, or that cannot write the manifest, as on a
-  full disk, leaves files that are not recorded. The next run needs `--force`.
+  full disk, leaves changes that are not recorded. The next run needs `--force`
+  if one of them was a new file.
 - One run can install one agent and fail for another.
 - An empty folder above a removed file goes also where the owner made it. Where
   the skills folder is a link and its target goes, the link leads to nothing.
