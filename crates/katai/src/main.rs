@@ -98,8 +98,9 @@ use crate::files::{
     find_user_base_folders, katai_paths, path_overrides_from_options_and_variables,
 };
 use crate::install::{
-    AgentSettingOutcome, AppliedFileChange, Consent, FileOutcome, InstallError, InstallOperation,
-    find_git_folder_warning, find_outdated_files_warning, find_serve_hint, prepare_install,
+    AgentSettingOutcome, AppliedAgentSettingChange, AppliedFileChange, Consent, FileOutcome,
+    InstallError, InstallOperation, find_git_folder_warning, find_outdated_files_warning,
+    find_serve_hint, prepare_install,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
@@ -843,6 +844,21 @@ fn format_file_change(c: &AppliedFileChange) -> String {
     )
 }
 
+/// Returns the line that an install or an uninstall prints for the change `c`, as
+/// `codex: wrote a setting: Lets katai choose the model of each subagent that Codex starts.`.
+fn format_agent_setting_change(c: &AppliedAgentSettingChange) -> String {
+    let done = match c.outcome {
+        AgentSettingOutcome::Written => "wrote",
+        AgentSettingOutcome::TakenBack => "took back",
+    };
+    // The reason can name a folder, whose name can hold a line feed.
+    format!(
+        "{}: {done} a setting: {}",
+        c.agent.word(),
+        escape_control_characters(&c.reason)
+    )
+}
+
 /// Asks the owner on the terminal whether an install writes, or an uninstall takes
 /// back, the settings that `lines` name. Returns `NotAsked` where standard input is
 /// no terminal, and prints the lines and how to decide on them. Returns `Refused`
@@ -931,11 +947,7 @@ fn run_install(
         println!("{}", format_file_change(c));
     }
     for c in &report.setting_changes {
-        let done = match c.outcome {
-            AgentSettingOutcome::Written => "wrote",
-            AgentSettingOutcome::TakenBack => "took back",
-        };
-        println!("{}: {done} a setting: {}", c.agent.word(), c.reason);
+        println!("{}", format_agent_setting_change(c));
     }
     if let Err(e) = report.result {
         // The command ends with the failure as its one error, so the agents in
