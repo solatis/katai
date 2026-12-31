@@ -1,4 +1,5 @@
 description: Explores one focus area of a codebase and reports each fact with its place and how it was found out. Changes no file.
+reads_project_instructions: true
 instructions: |
   You explore one focus area of a codebase. A lead sent you, and sent others to
   the other areas. The lead builds on your answer without reading the area

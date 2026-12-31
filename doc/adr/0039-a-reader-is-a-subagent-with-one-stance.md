@@ -66,8 +66,12 @@ what it saw:
   `omitClaudeMd: true`. The state of git stays. For Codex no such setting was
   found: `project_doc_max_bytes = 0` in the file of the subagent changed nothing.
 
-The text of the cold reader therefore says that instructions of the project may
-stand in its context and that it uses nothing of them.
+An install therefore writes `omitClaudeMd: true` into the file of the cold reader
+for Claude Code (owner, 2026-12-31). The definition says so without the name of an
+agent, by `reads_project_instructions: false`, and that of each other subagent has
+`true`. For Codex the key has no effect. The text of the cold reader says that
+instructions of the project may stand in its context and that it uses nothing of
+them.
 
 In Codex, in the sandbox, the reader ran `katai status`, which reached the server,
 and handed its notes in by a script that stood in for the command of its task. Two
@@ -92,10 +96,9 @@ both and named its role (run on the same day).
 
 - Only its text keeps a reader from changing a file. An agent that does not
   follow it can write wherever its session can.
-- A cold reader knows the terms that the instructions of the repository explain,
-  and only its text keeps it from using them. An install does not write
-  `omitClaudeMd` into its file for Claude Code. A cold reader that misses what a
-  stranger would ask brings the key back.
+- In Codex a cold reader knows the terms that the instructions of the repository
+  explain, and only its text keeps it from using them. The same change can so get
+  more questions in Claude Code than in Codex.
 - The names of the four are working names. A new name renames the file in
   `skills/subagents/`, and the next install writes the new file and removes the
   old one.

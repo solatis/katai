@@ -64,9 +64,13 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
     // The file of a subagent has a format of its own in each agent. In both, its
     // name, its description and its instructions arrive as the source has them. In
     // Claude Code the file also limits the tools to those that a subagent needs to
-    // read and to hand in its answer. In Codex it has the tools of the session.
+    // read and to hand in its answer, and it keeps the instruction files of the
+    // project from the cold reader alone. In Codex a subagent has the tools of the
+    // session, and nothing keeps these files from it.
     for f in SUBAGENT_FILES {
         let s = parse_subagent_definition(f);
+        let is_cold_reader = s.name == "katai-cold-reader";
+        assert_eq!(s.reads_project_instructions, !is_cold_reader, "{}", f.path);
         let (_file_name, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
         let (front_matter, below) = in_claude_code
             .strip_prefix("---\n")
@@ -75,12 +79,16 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
         assert_eq!(below, s.instructions, "{}", f.path);
         let y = parse_strict_yaml(front_matter).unwrap();
         let keys = y.document().unwrap().as_mapping().unwrap();
-        assert_eq!(keys.len(), 3, "{front_matter}");
-        for (key, expected) in [
+        let mut expected = vec![
             ("name", s.name.as_str()),
             ("description", &s.description),
             ("tools", "Read, Grep, Glob, Bash"),
-        ] {
+        ];
+        if is_cold_reader {
+            expected.push(("omitClaudeMd", "true"));
+        }
+        assert_eq!(keys.len(), expected.len(), "{front_matter}");
+        for (key, expected) in expected {
             let v = keys.get(key).unwrap();
             assert_eq!(v.as_scalar().unwrap().as_string(), expected, "{key}");
         }

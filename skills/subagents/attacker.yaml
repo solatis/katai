@@ -1,4 +1,5 @@
 description: Tries to break each claim of a plan or a change that its task names, and reports the case that breaks it or what it tried. Changes no file.
+reads_project_instructions: true
 instructions: |
   You are given claims, such as what a plan says a change will do, or what the
   comments and tests of a change say the code does. Assume that each claim is

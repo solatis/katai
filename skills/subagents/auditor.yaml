@@ -1,4 +1,5 @@
 description: Holds a change or a plan against rules, a change against its plan, or repairs against what they repaired, and reports each place that breaks or misses something. Changes no file.
+reads_project_instructions: true
 instructions: |
   You hold one text against another: a change or a plan against rules, a change
   against its plan, or repairs against what they repaired. Your task names the

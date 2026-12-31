@@ -61,6 +61,10 @@ pub struct SubagentDefinition {
     pub name: String,
     /// What it does, for the model that chooses a subagent.
     pub description: String,
+    /// Whether the instruction files of the repository and of the owner, such as
+    /// `AGENTS.md`, stand in its context. An agent that cannot leave them out shows
+    /// them to every subagent.
+    pub reads_project_instructions: bool,
     pub instructions: String,
 }
 
@@ -208,18 +212,24 @@ impl CodingAgent {
                 // The front matter is YAML, which reads a string of JSON as it is, so
                 // a colon in the description does no harm.
                 let quote = |t: &str| serde_json::Value::from(t).to_string();
+                let omission = if s.reads_project_instructions {
+                    ""
+                } else {
+                    "omitClaudeMd: true\n"
+                };
                 // The shell is there because each of katai's subagents hands in its
                 // answer by a command. Only its text keeps it from changing a file
                 // (ADR-39).
                 let text = format!(
-                    "---\nname: {}\ndescription: {}\ntools: Read, Grep, Glob, Bash\n---\n\n{}",
+                    "---\nname: {}\ndescription: {}\ntools: Read, Grep, Glob, Bash\n{omission}---\n\n{}",
                     quote(&s.name),
                     quote(&s.description),
                     s.instructions
                 );
                 (format!("{}.md", s.name), text)
             }
-            // A subagent of Codex has the tools of the session that starts it.
+            // A subagent of Codex has the tools of the session that starts it. Codex
+            // has no key that leaves out the instruction files (ADR-39).
             Self::Codex => {
                 let mut d = DocumentMut::new();
                 d["name"] = value(&s.name);

@@ -167,17 +167,20 @@ fn parse_subagent_definition(f: &EmbeddedFile) -> SubagentDefinition {
         .document()
         .and_then(|d| d.as_mapping())
         .expect("the file of a subagent has keys");
-    let text_of = |key: &str| {
+    let value_of = |key: &str| {
         keys.get(key)
             .and_then(|v| v.as_scalar().map(Scalar::as_string))
-            .unwrap_or_else(|| panic!("the file of the subagent {name} has no text for `{key}`"))
+            .unwrap_or_else(|| panic!("the file of the subagent {name} has no value for `{key}`"))
     };
     SubagentDefinition {
         // In the agent the subagent stands beside the owner's own, and the prefix
         // says whose it is.
         name: format!("katai-{name}"),
-        description: text_of("description"),
-        instructions: text_of("instructions"),
+        description: value_of("description"),
+        reads_project_instructions: value_of("reads_project_instructions")
+            .parse()
+            .expect("`reads_project_instructions` of a subagent is `true` or `false`"),
+        instructions: value_of("instructions"),
     }
 }
 
