@@ -242,8 +242,9 @@ names in record
   stage ends, so no stage has a fixed next one (owner, 2026-12-25: "Yes,
   this is the flow").
 - **Once the lessons are recorded, a unit waits for the merge whatever its
-  checks say** (owner, 2026-12-25: "Always the merge"). Only an approval
-  that the merge withdrew sends the unit to the build again. The owner takes
+  checks say** (owner, 2026-12-25: "Always the merge"). Only a withdrawn
+  approval sends the unit to the build again, or keeps it there where the build
+  itself withdrew it. The owner takes
   the merge as "one atomic unit, ie all PRs merged are considered, not each
   individually". That is about which stage the unit waits for, and not about
   what lands together.
@@ -386,11 +387,10 @@ names in record
   answer. On the web, the program also checks that the latest message of
   the review holds the owner's approval before it writes `approved` or
   `reviewed`. It does not check this where the session reports that the owner
-  left the review out. Two steps also write one of them without that check. The
-  merge's
-  `withdraw-approval` writes `approved`, because it takes an approval back
-  and gives none. The build's `report` writes `reviewed` for a pull request
-  that was merged outside the stages
+  left the review out. Two kinds of step also write one of them without that
+  check. `withdraw-approval`, of the merge and of the build, writes `approved`,
+  because it takes an approval back and gives none. The build's `report` writes
+  `reviewed` for a pull request that was merged outside the stages
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
 
 ## Rejected alternatives
@@ -511,7 +511,12 @@ names in record
 - A block of steps that runs once per work item. Tried in the design and
   failed: a revise goes back to CI, a restack sends the work items above
   back to CI, and the merge lands what is ready in
-  another order than the planned one.
+  another order than the planned one. With several work items in progress, one
+  step, the build's `implement`, holds them all, and the program derives where
+  each one stands.
+- A position of the run per work item, so that each work item would have a current
+  step of its own. Rejected by the session that wrote this entry, because a call is
+  accepted only from the current step of the run.
 - The names of the steps as text, as the first katai had them, with a test
   that every step a transition leads to exists. Rejected by the owner: a
   typo then shows in a test and not in the build.

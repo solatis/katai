@@ -30,12 +30,21 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   folder.
 - **An approval with remarks needs no second review.** The build applies
   the remarks.
+- **The reviews are shown from the bottom of the stack up, one at a time**, each
+  when its pull request is ready and green
+  ([0040](0040-the-work-items-of-a-unit-form-one-stack.md),
+  [0041](0041-each-work-item-has-a-worktree-of-its-own.md)). Whoever built the
+  work item writes the text of its review and has it read while CI runs, because
+  they know the code and nothing else of the work item is left to do then. They
+  correct the text where a repair or a rebase changes what it says.
 - **The review is shown again in two cases**: where the owner asked for
-  changes, and where the merge withdrew the approval because a failed check
-  needs a complicated repair, which the build then makes (owner,
-  2026-12-25). The same holds for a complicated change that another reviewer
-  asked for and that the owner or the agent took over. A small one of either kind,
-  which the merge makes itself, needs no second review
+  changes, and where the approval was withdrawn. The merge withdraws it where a
+  failed check needs a complicated repair, which the build then makes (owner,
+  2026-12-25). It does the same for a fault that a follow-up read found, and for a
+  change that another reviewer asked for and that the owner or the agent took
+  over. The build withdraws it where a reviewed work item needs a complicated
+  repair after a rebase or for a red head.
+  A small repair or change needs no second review
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The owner may leave out the review of any pull request**, in their own
   words and case by case (owner, 2026-12-27), such as with the approval of the
@@ -57,9 +66,9 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   itself and reports it. It asks the owner before it refuses one, because only the
   owner overrules the stop
   ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
-- **A restack takes no approval back.** A work item above a changed one
-  gets a new head, stays `reviewed`, has its CI run again and gets the
-  follow-up read of record
+- **A restack and a change of the landing order take no approval back.** A work
+  item that is rebased onto a changed one gets a new head, stays `reviewed`, has
+  its CI run again and gets the follow-up read of record
   [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md). The
   rules of the host of the pull requests decide whether a new head needs a
   new review: "If someone wants to re-require a review, it should be a rule
@@ -68,6 +77,12 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 
 ## Rejected alternatives
 
+- **The text of a review written by the session when it shows the review.** Rejected
+  by the session that wrote this entry: where a developer built the work item, the
+  session has not read the code.
+- **A complicated repair in the build with the approval left in place.** Rejected by
+  the same session: the work item would stay `reviewed`, and nothing would say that
+  the owner still has to see the repair.
 - **Two messages with two approvals**, the explanation first and the diff
   after its approval, as the first katai had it. Rejected by the owner
   with the design of the stages (owner, 2026-12-18): 20 review messages

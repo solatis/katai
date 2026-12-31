@@ -34,12 +34,14 @@ builds where everything stands from them
   stage, the latest message of the review that the step asked for holds the
   owner's approval, or the session reports that the owner left the review out
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
-- **`withdraw-approval` of the merge writes `approved` without an approval of
-  the owner**, for a failed check, or a change that a reviewer asked for, whose
-  repair is a complicated one. It takes the approval of the pull request's review back,
-  and the approval of the plan still stands. The withdrawal is a step of its
-  own, because the program writes a status when a step is called. At the call
-  of `fix-failed-checks` nobody knows yet whether the repair is a small one,
+- **`withdraw-approval` writes `approved` without an approval of the owner**, for
+  a repair that is a complicated one. The merge has this step for a failed check,
+  a fault that a follow-up read found or a change that a reviewer asked for, and
+  the build for a reviewed work item after a rebase or with a red head. It takes
+  the approval of the pull request's review back, and the approval of the plan
+  still stands. The withdrawal is a step of its own, because the program writes a
+  status when a step is called. At the call of the merge's `fix-failed-checks`, or
+  of the build's `implement`, nobody knows yet whether the repair is a small one,
   whose pull request keeps its approval
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The build's `report` writes `reviewed` without an approval for a pull
