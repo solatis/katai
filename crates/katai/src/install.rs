@@ -7,7 +7,7 @@ use std::collections::btree_map::{BTreeMap, Entry};
 use std::error::Error;
 use std::fmt;
 use std::fs::OpenOptions;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use semver::Version;
@@ -191,6 +191,9 @@ pub enum InstallError {
         path: PathBuf,
         source: AgentSettingsParseError,
     },
+    /// The owner's answer on the settings cannot be read. The command asks before
+    /// the first change.
+    UnreadableAnswer(io::Error),
     /// The files that stood in the way of an install or an uninstall, because
     /// katai did not write them or the owner changed them. They are listed for each
     /// agent. The command ends with this error where an `InstallReport` has
@@ -221,6 +224,9 @@ impl fmt::Display for InstallError {
             Self::InvalidAgentSettings { path, source } => {
                 format!("{}: {source}", path.display())
             }
+            Self::UnreadableAnswer(e) => {
+                format!("the answer cannot be read, so nothing was changed: {e}")
+            }
             Self::Conflicts(conflicts) => format!(
                 "katai did not write these files, or they were changed since, so it left their agents as they were: {}. Move the files away, or give --force, which does not replace a folder or a link",
                 format_conflicts(conflicts)
@@ -238,6 +244,7 @@ impl Error for InstallError {
             Self::InvalidManifest { source, .. } => Some(source),
             Self::SettingsFile(e) => Some(e),
             Self::InvalidAgentSettings { source, .. } => Some(source),
+            Self::UnreadableAnswer(e) => Some(e),
             Self::Conflicts(_) => None,
         }
     }

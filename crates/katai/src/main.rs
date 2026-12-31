@@ -941,7 +941,7 @@ fn run_install(
         force,
     )?;
     let consent = ask_for_consent(operation, &prepared.consent_lines())
-        .map_err(|e| format!("the answer cannot be read, so nothing was changed: {e}"))?;
+        .map_err(InstallError::UnreadableAnswer)?;
     let report = prepared.apply(consent);
     for c in &report.changes {
         println!("{}", format_file_change(c));
