@@ -549,7 +549,8 @@ pub struct InstallReport {
     pub result: Result<(), InstallError>,
 }
 
-/// The owner's answer on the settings.
+/// The owner's answer to the one yes-or-no question on all settings that need
+/// consent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Consent {
     /// A yes, or no setting that needs one.
@@ -568,8 +569,8 @@ impl Consent {
 }
 
 impl SettingsChange {
-    /// Returns the change with only the settings that a run writes or takes back
-    /// after the answer `c`.
+    /// Returns the change without the settings that katai asked about and got no yes
+    /// for in the answer `c`.
     fn allowed_by(self, c: Consent) -> Self {
         match self {
             Self::Add(mut missing) => {

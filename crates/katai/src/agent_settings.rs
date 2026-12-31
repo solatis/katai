@@ -50,8 +50,8 @@ pub struct RequiredAgentSetting {
     /// What the setting is for, in words for the owner.
     pub reason: String,
     pub setting: AgentSetting,
-    /// Whether an install asks before it writes the setting. The approval of
-    /// katai's own commands is written without a question (ADR-12).
+    /// Whether katai asks the owner before it writes this setting or takes it back.
+    /// It does not ask about the approval of its own commands (ADR-12).
     pub needs_consent: bool,
 }
 
