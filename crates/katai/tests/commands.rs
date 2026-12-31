@@ -908,7 +908,7 @@ fn read_skill_command(skill_file: &Path) -> Vec<String> {
 }
 
 #[test]
-fn katai_install_writes_below_its_home_and_names_each_file_in_conflict() {
+fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_files() {
     let home = a_home();
     let claude_skills = home.path().join(".claude").join("skills");
     let codex_skills = home.path().join(".agents").join("skills");
@@ -949,6 +949,41 @@ fn katai_install_writes_below_its_home_and_names_each_file_in_conflict() {
         let text = String::from_utf8_lossy(&refused.stderr);
         assert!(text.contains(first_step), "{skill}: {text}");
     }
+
+    // A command in a session warns where the manifest has another hash for a file
+    // of the session's agent than that of the file which this katai would write,
+    // as after an update of the binary.
+    let warnings_of = |vars: &[(&str, &str)]| {
+        let set = katai_command(home.path(), &["settings", "set", "merge_style=squash"])
+            .envs(vars.iter().copied())
+            .current_dir(&main)
+            .output()
+            .unwrap();
+        printed_lines(&set);
+        String::from_utf8(set.stderr).unwrap()
+    };
+    let in_claude_code = [(CLAUDE_CODE_SESSION, "s1")];
+    let in_codex = [(CODEX_SESSION, "s1")];
+    assert_eq!(warnings_of(&in_claude_code), "");
+    assert_eq!(warnings_of(&in_codex), "");
+    let manifest_path = home.path().join("data").join("install.json");
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    let mut updated: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+    let file_of_claude_code = updated["files"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .find(|f| f["agents"] == serde_json::json!(["claude-code"]))
+        .unwrap();
+    file_of_claude_code["sha256"] = "0".repeat(64).into();
+    fs::write(&manifest_path, updated.to_string()).unwrap();
+    let warning = warnings_of(&in_claude_code);
+    assert_eq!(warning.lines().count(), 1, "{warning}");
+    assert!(warning.starts_with("warning: "), "{warning}");
+    assert!(warning.contains("`katai install claude-code`"), "{warning}");
+    assert_eq!(warnings_of(&in_codex), "");
+    assert_eq!(warnings_of(&[]), "");
+    fs::write(&manifest_path, manifest).unwrap();
 
     // An edited file fails the install with its one line, and the change of the
     // other agent is on standard output.

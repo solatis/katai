@@ -96,8 +96,8 @@ use crate::files::{
     path_overrides_from_options_and_variables,
 };
 use crate::install::{
-    AppliedFileChange, FileOutcome, InstallError, InstallOperation, find_serve_hint,
-    prepare_install,
+    AppliedFileChange, FileOutcome, InstallError, InstallOperation, find_outdated_files_warning,
+    find_serve_hint, prepare_install,
 };
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
@@ -855,6 +855,16 @@ fn run_install(
     Ok(())
 }
 
+/// Prints a warning where the agent whose session runs this command holds files
+/// of another katai. Prints nothing outside a session.
+fn print_session_warnings(o: RawPathOverrides) {
+    // An error is dropped here, because the command itself meets the same one
+    // next and prints it as its one line.
+    if let Ok((Some(caller), f)) = read_session_and_paths(o) {
+        print_warnings(find_outdated_files_warning(&f, caller.agent).as_slice());
+    }
+}
+
 fn main() -> ExitCode {
     // For a mistake that clap finds, it prints its own lines with the usage text
     // and exits 2 by itself. It does not check the options of a step.
@@ -865,6 +875,14 @@ fn main() -> ExitCode {
         home: cli.home,
         owner_settings_file: cli.config,
     };
+    // An install and an uninstall change the files that the warning is about, and
+    // the owner runs the server for every agent.
+    if !matches!(
+        cli.command,
+        Command::Install { .. } | Command::Uninstall { .. } | Command::Serve
+    ) {
+        print_session_warnings(o.clone());
+    }
     let succeeded = |()| ExitCode::SUCCESS;
     let done = match cli.command {
         Command::Serve => serve(o).map(succeeded),

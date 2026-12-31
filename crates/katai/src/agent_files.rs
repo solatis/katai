@@ -1,11 +1,12 @@
 //! The files that katai puts into a coding agent, which are compiled into the
 //! binary, and the path at which each of them goes in each agent.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::path::PathBuf;
 
 use crate::adapter::{AgentFolders, CodingAgent};
+use crate::event::Sha256Hex;
 use crate::files::{
     FileError, PathOverrides, UserBaseFolders, canonicalize_existing_prefix, filter_non_empty,
     make_absolute, to_slash,
@@ -122,6 +123,13 @@ fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedF
             .split_once('/')
             .is_some_and(|(_, path_in_skill)| a.reads_skill_file(path_in_skill))
     })
+}
+
+/// Returns the hash of each file that katai puts into the agent `a`.
+pub fn hash_agent_files(a: CodingAgent) -> BTreeSet<Sha256Hex> {
+    select_skill_files(a)
+        .map(|f| Sha256Hex::of(f.text.as_bytes()))
+        .collect()
 }
 
 /// Returns the bytes of each file that katai puts into the agent `a`, by the

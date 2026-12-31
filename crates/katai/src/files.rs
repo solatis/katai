@@ -156,7 +156,7 @@ fn io_error(doing: Operation, path: &Path) -> impl FnOnce(io::Error) -> FileErro
 
 /// The values of `--home` and `--config`, or of `KATAI_HOME` and
 /// `KATAI_CONFIG`, as they were given.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct RawPathOverrides {
     pub home: Option<PathBuf>,
     pub owner_settings_file: Option<PathBuf>,

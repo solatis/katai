@@ -419,7 +419,7 @@ impl fmt::Display for NotASha256 {
 }
 
 /// The SHA-256 of a file's bytes, as 64 hex characters in lower case.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Sha256Hex(String);
 

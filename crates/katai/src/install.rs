@@ -11,12 +11,13 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AgentFolders, CodingAgent};
-use crate::agent_files::build_agent_files;
+use crate::agent_files::{build_agent_files, hash_agent_files};
 use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
     DiskEntry, FileError, KataiPaths, LockedFile, install_manifest_path, lock_for_edit,
-    make_folder, parent_folder, read_disk_entry, remove_file_and_empty_folders, write_atomic,
+    make_folder, parent_folder, read_disk_entry, read_file, remove_file_and_empty_folders,
+    write_atomic,
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
@@ -48,7 +49,28 @@ struct InstalledFile {
     agents: BTreeSet<CodingAgent>,
 }
 
+/// Returns each file of `recorded` that the agent `a` reads, by its path.
+fn files_of_agent(
+    recorded: &BTreeMap<String, InstalledFile>,
+    a: CodingAgent,
+) -> impl Iterator<Item = (&String, &InstalledFile)> {
+    recorded.iter().filter(move |(_, f)| f.agents.contains(&a))
+}
+
 impl InstallManifest {
+    /// Says whether the files recorded for the agent `a` differ from those with
+    /// the hashes `current`. An agent without a recorded file has none that
+    /// differ.
+    fn has_outdated_files(&self, a: CodingAgent, current: &BTreeSet<Sha256Hex>) -> bool {
+        // The paths are not compared. A command in a session may not have the
+        // variable that moved the agent's folder, and the paths would then differ
+        // although the files are the same.
+        let recorded: BTreeSet<_> = files_of_agent(&self.files, a)
+            .map(|(_, f)| f.sha256.clone())
+            .collect();
+        !recorded.is_empty() && recorded != *current
+    }
+
     /// Records that katai wrote the file at `path` with the hash `sha256`, and
     /// that the agent `a` reads it.
     fn record_file(&mut self, path: &str, sha256: &Sha256Hex, a: CodingAgent) {
@@ -152,14 +174,6 @@ fn parse_install_manifest(
             })
         },
     )
-}
-
-/// Returns each file of `recorded` that the agent `a` reads, by its path.
-fn files_of_agent(
-    recorded: &BTreeMap<String, InstalledFile>,
-    a: CodingAgent,
-) -> impl Iterator<Item = (&String, &InstalledFile)> {
-    recorded.iter().filter(move |(_, f)| f.agents.contains(&a))
 }
 
 /// What an install does at one path for one agent.
@@ -460,4 +474,23 @@ pub fn find_serve_hint(f: &KataiPaths) -> Option<String> {
         Err(_) => None,
     };
     format_serve_hint(running.as_deref(), KATAI_VERSION)
+}
+
+/// Returns a warning where the files that katai wrote into the agent `a` are not
+/// those of this binary, or where the manifest does not read. Returns none for
+/// an agent that katai is not installed in.
+pub fn find_outdated_files_warning(f: &KataiPaths, a: CodingAgent) -> Option<String> {
+    let path = install_manifest_path(f.data_folder());
+    let manifest = read_file(&path)
+        .map_err(InstallError::File)
+        .and_then(|bytes| parse_install_manifest(&path, bytes.as_deref()));
+    match manifest {
+        Err(e) => Some(e.to_string()),
+        Ok(m) => m.has_outdated_files(a, &hash_agent_files(a)).then(|| {
+            format!(
+                "{0} has the files of another katai: run `katai install {0}`",
+                a.word()
+            )
+        }),
+    }
 }
