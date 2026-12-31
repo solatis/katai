@@ -1,0 +1,5 @@
+# The bytes of a skill are compiled into the binary, and an install writes them
+# into an agent. A checkout must not rewrite the line ends, so that a build on
+# Windows installs the same files.
+*.md -text
+*.yaml -text

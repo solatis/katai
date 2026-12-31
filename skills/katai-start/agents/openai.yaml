@@ -1,0 +1,4 @@
+# Only the owner opens this skill. `disable-model-invocation` in `SKILL.md` says
+# the same to an agent that does not read this file.
+policy:
+  allow_implicit_invocation: false
