@@ -134,8 +134,10 @@ switch at parity (owner, 2026-12-15).
   first katai does not read that file.
 
 - **The owner keeps the branches of the two apart.** Two units in flight
-  in one repository, one in each katai, must not use one branch name, and
-  nothing checks it, because neither reads the other's state.
+  in one repository, one in each katai, must not use one branch name. Neither
+  katai reads the state of the other. The new one notices only a branch that is
+  checked out outside the worktrees of its unit
+  ([0042](0042-katai-runs-the-routine-git-actions.md)).
 - **The names of the new katai stay after the switch.** The owner types
   `katai-setup`, `katai-start`, `katai-start-next`, `katai-plan`,
   `katai-build`, `katai-retrospective` and `katai-merge`, so that the
@@ -210,9 +212,9 @@ switch at parity (owner, 2026-12-15).
   configuration until the stages on the web are built.
 - The owner types longer names, which they accepted: "katai-start for good"
   (owner, 2026-12-08).
-- Two units with one branch name, one in each katai, would meet in one
-  worktree, because the build of either takes a checkout that already
-  holds that branch.
+- Two units with one branch name, one in each katai, meet on one branch. The new
+  katai begins no work item whose branch is checked out outside the worktrees of
+  its unit. The first katai takes the checkout that holds the branch.
 - Between the uninstall of the first katai and the second `katai install`,
   katai does not work in Codex where the owner let the uninstall take its
   settings back.

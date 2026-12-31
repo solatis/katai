@@ -293,8 +293,10 @@ the state first, and never only into the handover.
   adds to, needs a new case of the component.
 - A stage in Codex goes on in the same session after each stage, with the
   earlier stages in its context.
-- In Codex a subagent's text keeps it from writing, and so does a sandbox
-  of the session that only reads. A subagent's file can turn single tools
+- In Codex the text of a subagent that reads keeps it from writing, and so does
+  a sandbox of the session that only reads. The developer is the subagent that
+  writes ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)). A
+  subagent's file can turn single tools
   off there, such as the shell, and the subagent still has what its
   session may reach (read).
 - The handover plugin offers its tool only in the main conversation of a

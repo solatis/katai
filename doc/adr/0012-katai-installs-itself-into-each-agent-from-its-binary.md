@@ -242,6 +242,10 @@ checkouts of the repository share. These commits were run on 2026-12-31 with
 | a worktree           | these two and the main `.git/worktrees/<name>`  | that worktree                    | works                           |
 | a submodule          | none, or its git folder in the outer repository | the submodule                    | fails without it, works with it |
 
+The developer is the one subagent of katai that commits. It works in a worktree
+below the data folder ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)),
+so in Codex its commits rest on the row "the data folder and its `.git`".
+
 With the settings that an install writes, a command in that sandbox also wrote a
 file into the folder of a unit, and `katai status` reached the server. Without
 them, both failed. An interactive session of Codex with the approval policy

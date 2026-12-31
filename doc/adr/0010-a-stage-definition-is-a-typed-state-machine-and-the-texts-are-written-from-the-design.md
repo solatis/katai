@@ -372,10 +372,13 @@ names in record
   ([0019](0019-a-setting-has-a-scope.md)). The watch of the reviews becomes no
   command, because the agent reads the reviews
   ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-  The command that prepares a check also saves the exact text that the
-  check reads, beside the check's task, because a session can change a plan
-  between two checks of one step (owner, 2026-12-22). The work item that
-  builds the command names it.
+  The command that prepares a check is `katai check prepare`. It also saves the
+  exact text that the check reads, beside the check's task, because a session can
+  change a plan between two checks of one step (owner, 2026-12-22). It is one of
+  five commands on a work item that are no steps: `katai work-item list`,
+  `katai work-item begin`, `katai work-item push`, `katai check prepare` and
+  `katai check submit-answer`
+  ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)).
 - **A stage is built for parity first**
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)). Until the
   stages ask on the web, a step says "ask the owner" and "show this for
@@ -630,9 +633,6 @@ names in record
 - A defect has no type, so a test of a defect compares the message of the
   panic with the sentence that the test holds, and a change of a sentence
   changes its test.
-- The worktree of a unit is named by the number of the unit, as
-  `unit-0041`, so two units never share a worktree, whatever they are
-  called.
 - Four things happened in units of the first katai and belong to no
   stage: a ticket of katai opened in the middle of a unit, an approval for
   a whole session, a design deck inside a plan review, and a standing

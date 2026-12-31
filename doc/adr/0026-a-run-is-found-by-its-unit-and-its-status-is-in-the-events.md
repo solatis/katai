@@ -94,9 +94,11 @@ builds where everything stands from them
   status that could be wrong. A mistyped number could otherwise give the unit
   of `setup` typed alone a brief, and nothing would archive that unit any more.
 - **The event of a step also carries what the step changed about the unit.**
-  It carries the whole list of the unit's work items, in landing order, where
-  it changed anything about them, and no list where it changed nothing
-  (owner, 2026-12-22). An empty list says that the unit has no work item.
+  It carries the whole list of the unit's work items, in the landing order of
+  that moment, where it changed anything about them, and no list where it changed
+  nothing (owner, 2026-12-22). The lines `Base:` of the plans hold the present
+  order ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)). An empty list
+  says that the unit has no work item.
 - **A work item that the latest list leaves out is no longer part of the
   unit** (owner, 2026-12-22).
 - **A list names each slug once**, because the read model finds a work item by
@@ -250,9 +252,11 @@ builds where everything stands from them
 - **A plan's header stays in the plan.** Its lines are what the plan stage
   decided, and the session writes them. One reader in the program checks
   them.
-- **A plan's header has the lines `Branch:`, `Base:` and `PR title:`, and
-  every plan needs each.** The header holds only what belongs to one work
-  item. The base is the one setting among its lines
+- **A plan's header has the lines `Branch:`, `Base:`, `Needs:` and `PR title:`,
+  and every plan needs each.** The header holds only what belongs to one work
+  item. `Needs:` holds the work items whose code this one uses, or `none`
+  ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)). The base is the one
+  setting among the lines
   ([0019](0019-a-setting-has-a-scope.md)). The ticket of a work item is in
   the unit's events and not in the header.
 - **A plan's header ends at the first heading**, a line that starts with

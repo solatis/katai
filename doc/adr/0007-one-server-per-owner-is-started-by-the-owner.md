@@ -58,9 +58,10 @@ process reads the config file half-written". On who may read the file: "a
 settings file should only be read and write allowed by its owner where
 possible / reasonable / canonical".
 
-When the models of the subagents came into the file, the owner asked for a
-role that no stage starts yet: "we're planning to add a developer subagent
-in the future, better add this role already" (owner, 2026-12-24).
+When the models of the subagents came into the file, the owner asked for the
+role `developer` before a stage started one: "we're planning to add a
+developer subagent in the future, better add this role already" (owner,
+2026-12-24).
 
 ## Decision
 
@@ -165,8 +166,8 @@ One server per owner serves every repository, unit and session of that owner
     found that it matters as much as the model.
   - The roles are `explore`, which finds and reads files, `trace`, which
     follows code across files, `judge`, which judges a plan or a change, and
-    `developer`, which writes code. No stage starts a developer yet, and the
-    key exists for the subagent that is planned (owner, 2026-12-24).
+    `developer`, which writes code (owner, 2026-12-24). The build may start a
+    developer ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)).
   - A model is the word that the agent takes when it starts a subagent, or
     `session` for the session's own model. katai checks it against no list,
     because it knows no agent's models. An effort is a level of the scale of

@@ -81,9 +81,11 @@ says. It finds the server at the address that the settings name, which is the
 loopback address where they name none, or at the address that the server
 recorded ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). It
 sends the server its request, writes what the answer says as text and ends.
-Every command that a session runs returns at once, except that a read of a pull
-request waits for the code host
-([0002](0002-the-program-is-written-in-rust.md)). Nothing waits in a call
+Every command that a session runs returns at once, with two exceptions, which
+wait for the network. One is a read of a pull request
+([0002](0002-the-program-is-written-in-rust.md)). The other is a command that
+fetches, pushes, or opens or changes a pull request, and it says so first
+([0042](0042-katai-runs-the-routine-git-actions.md)). Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request to the server that waits is
 the adapter's own, with which it asks for a session's next message, and no
 session runs it
@@ -92,8 +94,10 @@ session runs it
 A command names a thing first and what is done to it second, as `gh`
 does (owner, 2026-12-08, who picked "Thing first"). The commands on katai
 itself, such as `katai status` and `katai serve`, name no thing. The commands
-of a session are two groups, and `katai settings set` beside them
-([0019](0019-a-setting-has-a-scope.md)).
+of a session are three groups, and `katai settings set` beside them
+([0019](0019-a-setting-has-a-scope.md)). The groups are the commands on messages
+and units, the steps with the status, and the five commands on a work item and
+its checks.
 
 Messages and units, which are general purpose (owner, 2026-12-08, who
 picked the words "Thread, message, reply", and 2026-12-22, who renamed
@@ -305,7 +309,9 @@ The commands and the server work together as follows:
   - The step that a run is at has no line, because the title of the printed step
     names it. What the session itself wrote has none either: the ticket of a work
     item and the landing order, which it put into the call, and the artifacts,
-    which it wrote into the folder of the unit.
+    which it wrote into the folder of the unit. That order is the one of the step.
+    The lines `Base:` of the plans hold the present one
+    ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,
   so no request needs a field of its own for it. The request for the branches
@@ -586,7 +592,9 @@ The commands and the server work together as follows:
   `katai session next` and `katai work-item set-status`. So does
   `katai settings set`, which a session runs too.
 - The command has two halves. The half that runs in the session reads the
-  checkout with the owner's credentials, and the server keeps the state. The
+  checkout and runs the git actions
+  ([0042](0042-katai-runs-the-routine-git-actions.md)) with the owner's
+  credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.
 - The API and the log share the type of a session. A field that the log's
   session gains can therefore reach an answer, and a command of another
