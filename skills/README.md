@@ -104,7 +104,7 @@ Go through these steps in order.
    reason. Take out each sentence that the new one contradicts or makes
    needless, and change no other.
 5. **Its examples.** Write them as pairs, in both directions where the rule
-   can be overdone. A rule file follows the first part of this README, and a
+   can be overdone. A rule file follows "Writing a rule file" above, and a
    stage text follows `stages/test/README.md`, which says how the text of any
    stage is written. Use none of the cases as an example, because a session
    then applies the rule only to what looks like that case.
