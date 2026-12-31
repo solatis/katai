@@ -13,6 +13,7 @@ use crate::setting_sources::change_settings_files;
 use crate::stage_settings::RoleModelUpdate;
 use proptest::prelude::*;
 use proptest::sample::Index;
+use std::fs;
 use std::thread;
 use tempfile::TempDir;
 

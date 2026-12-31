@@ -8,7 +8,6 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-use std::fs;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -848,48 +847,17 @@ pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
     })
 }
 
-/// Returns the path of `file` with every symbolic link in it followed: the
-/// canonical form of the longest prefix that exists, with the rest joined
-/// on as it is. The file itself need not exist. Fails with
-/// `PathUnresolved`.
-pub(crate) fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsFileError> {
-    // We resolve the part of the path that exists, and keep the rest as it is.
-    //
-    // 1. We walk from the file up to the first part that has an entry on
-    //    the disk. An owner's whole settings folder can be a link into
-    //    dotfiles that are not there yet, and the file then has no entry.
-    // 2. We resolve that part, which fails for a link that points at
-    //    nothing.
-    // 3. We join the names below that part to the resolved path.
-    let unresolved = |prefix: &Path, source| SettingsFileError::PathUnresolved {
-        file: file.to_path_buf(),
-        unresolved_prefix: prefix.to_path_buf(),
-        source,
-    };
-
-    // 1. find the part that exists
-    let existing = file
-        .ancestors()
-        // The check follows no link, so a link that points at nothing
-        // counts as there.
-        .find_map(|part| match fs::symlink_metadata(part) {
-            Ok(_) => Some(Ok(part)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(source) => Some(Err(unresolved(part, source))),
-        })
-        .transpose()?;
-    // Only a relative path whose first name is missing has no part that exists.
-    // There is then no link to resolve in it.
-    let Some(existing) = existing else {
-        return Ok(file.to_path_buf());
-    };
-
-    // 2. resolve it
-    let resolved = dunce::canonicalize(existing).map_err(|source| unresolved(existing, source))?;
-
-    // 3. join the rest
-    let below = file.components().skip(existing.components().count());
-    Ok(below.fold(resolved, |path, name| path.join(name)))
+/// Returns the path of the settings file `file` with every symbolic link in it
+/// followed. The file itself need not exist. Fails with `PathUnresolved`.
+pub(crate) fn resolve_settings_file(file: &Path) -> Result<PathBuf, SettingsFileError> {
+    files::canonicalize_existing_prefix(file).map_err(|e| match e {
+        FileError::Io { path, source, .. } => SettingsFileError::PathUnresolved {
+            file: file.to_path_buf(),
+            unresolved_prefix: path,
+            source,
+        },
+        e => SettingsFileError::File(e),
+    })
 }
 
 /// Reads the settings file at `file` with `parse`, which gets its text. A
@@ -901,7 +869,7 @@ pub fn read_settings_file<T>(
 ) -> Result<T, SettingsFileError> {
     // Without this, a link that points at nothing would read as a missing
     // file.
-    let path = canonicalize_existing_prefix(file)?;
+    let path = resolve_settings_file(file)?;
     // A read takes no lock. katai replaces the file by a rename, and an
     // editor that writes the file takes no lock of katai's.
     let bytes = files::read_file(&path).map_err(SettingsFileError::File)?;
@@ -1368,7 +1336,7 @@ pub(crate) fn prepare_settings_change<T, E>(
     };
 
     // 1. resolve a link
-    let path = canonicalize_existing_prefix(file)?;
+    let path = resolve_settings_file(file)?;
 
     // 2. lock and read
     let locked = files::lock_for_edit(&path).map_err(SettingsFileError::File)?;

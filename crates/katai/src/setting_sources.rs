@@ -19,10 +19,9 @@ use crate::files::{MainCheckoutPath, paths_eq_ignore_case, repository_settings_p
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
     EFFORT_KEY, MODEL_KEY, OwnerSettings, ParseError, PreparedSettingsChange, RoleModel,
-    SettingsFileError, SubagentRole, apply_role_change, canonicalize_existing_prefix,
-    format_name_list, join_key_path, parse_owner_settings, parse_owner_settings_yaml,
-    parse_root_section, parse_strict_yaml, prepare_settings_change, read_settings_file,
-    role_section,
+    SettingsFileError, SubagentRole, apply_role_change, format_name_list, join_key_path,
+    parse_owner_settings, parse_owner_settings_yaml, parse_root_section, parse_strict_yaml,
+    prepare_settings_change, read_settings_file, resolve_settings_file, role_section,
 };
 use crate::stage_settings::{
     BASE_BRANCH, LayeredSettings, RoleModelUpdate, SettingScope, allowed_setting_keys,
@@ -357,7 +356,7 @@ pub fn change_settings_files(
         // A link may lead from one path to the other, so both are resolved first.
         // Two paths that differ only in case count as one file, as katai compares
         // paths on every system.
-        let resolve = |p: &Path| canonicalize_existing_prefix(p).map_err(SettingsChangeError::File);
+        let resolve = |p: &Path| resolve_settings_file(p).map_err(SettingsChangeError::File);
         let resolved_owner_file = resolve(owner_file)?;
         let resolved_repository_file = resolve(&repository_settings_path(c))?;
         if paths_eq_ignore_case(&resolved_owner_file, &resolved_repository_file) {

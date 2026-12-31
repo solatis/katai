@@ -364,6 +364,47 @@ pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
     to_slash(&resolved).map(ResolvedPath)
 }
 
+/// Returns the path `p` with every symbolic link in it followed: the canonical
+/// form of the longest prefix that exists, with the rest joined on as it is.
+/// Nothing need exist at `p` itself. Fails with `Io` whose `doing` is
+/// `ResolveFolder` and whose `path` is the part of `p` that cannot be resolved,
+/// as a link that points at nothing.
+pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
+    // We resolve the part of the path that exists, and keep the rest as it is.
+    //
+    // 1. We walk from the end of the path up to the first part that has an
+    //    entry on the disk. A whole folder of an owner's can be a link into
+    //    dotfiles that are not there yet, and a file below it then has no entry.
+    // 2. We resolve that part, which fails for a link that points at
+    //    nothing.
+    // 3. We join the names below that part to the resolved path.
+
+    // 1. find the part that exists
+    let existing = p
+        .ancestors()
+        // The check follows no link, so a link that points at nothing
+        // counts as there.
+        .find_map(|part| match fs::symlink_metadata(part) {
+            Ok(_) => Some(Ok(part)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(source) => Some(Err(io_error(Operation::ResolveFolder, part)(source))),
+        })
+        .transpose()?;
+    // Only a relative path whose first name is missing has no part that exists.
+    // There is then no link to resolve in it.
+    let Some(existing) = existing else {
+        return Ok(p.to_path_buf());
+    };
+
+    // 2. resolve it
+    let resolved =
+        dunce::canonicalize(existing).map_err(io_error(Operation::ResolveFolder, existing))?;
+
+    // 3. join the rest
+    let below = p.components().skip(existing.components().count());
+    Ok(below.fold(resolved, |path, name| path.join(name)))
+}
+
 /// The path of the folder that git takes for a repository's main checkout. It
 /// has the form of a `ResolvedPath` and is never the path of a linked
 /// worktree. The read of a log takes any text as one and does not check its
