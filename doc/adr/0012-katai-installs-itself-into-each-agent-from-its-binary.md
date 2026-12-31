@@ -66,7 +66,10 @@ agents, and Claude Code does not get the second one. This was tried on
 2026-12-31 with Claude Code 2.1.358 and Codex 0.178.0, on a throwaway skill
 `probe-start` that had the same key and, for Codex, the same second file. Both
 agents opened it when it was typed, as `/probe-start some words` and
-`$probe-start some words`, and ran its one command.
+`$probe-start some words`, and ran its one command. The model could not open it by
+itself (run on the same day with the same versions). Claude Code refused the
+attempt and named the key. Codex left the skill out of the list that its model
+gets, and it listed the same skill without the second file.
 
 An install writes no service of the operating system and starts no
 server. The owner starts `katai serve`, and a service is left for later as
@@ -133,8 +136,9 @@ decided it:
 Where the files of an agent go:
 
 - `CLAUDE_CONFIG_DIR` and `CODEX_HOME` take the place of `~/.claude` and
-  `~/.codex`, because the agents themselves look there. An empty value counts
-  as unset. The skills of Codex stay below `~/.agents`.
+  `~/.codex`, because the agents themselves look there (run on 2026-12-31 with
+  the versions above). An empty value counts as unset. The skills of Codex stay
+  below `~/.agents`, which Codex also read in this run.
 - With `--home <folder>` or `KATAI_HOME`, the folders `.claude`, `.codex` and
   `.agents` lie below that folder, and the two variables of the agents are not
   read. A trial install that followed them would write into the real
@@ -167,7 +171,8 @@ How a run decides what it changes, and records it:
   install of nothing.
 - A conflict in one agent leaves that agent as it is and does not stop the
   others. One error at the end names every conflict, and the command exits
-  with 2.
+  with 2. Where a write or a removal also failed, that failure is the error, and a
+  warning names the conflicts.
 - The manifest is written once, at the end of the run, also after a failure,
   and it then has each change that was made. An install that failed at a folder
   without write permission can so be run again without `--force`.
@@ -208,6 +213,10 @@ installed.
 - `katai-start` as the only typed skill until the stages exist, which the
   session recommended, and no typed skill until then, which the ticket asked
   for. Both were rejected by the owner (2026-12-31).
+
+The session rejected the alternatives below when it planned the install, and the
+owner approved the plan (2026-12-31):
+
 - A typed skill whose key and whose `agents/openai.yaml` the installer writes
   from a flag. Rejected: the text in the agent would differ from its source,
   and nobody could read in `skills/` what an agent gets.
