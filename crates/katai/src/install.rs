@@ -177,25 +177,24 @@ fn format_conflicts(conflicts: &BTreeMap<CodingAgent, Vec<String>>) -> String {
         .iter()
         .map(|(a, paths)| format!("{}: {}", a.word(), paths.join(", ")))
         .collect();
-    // The name of a folder can hold a line feed, and the error is one line.
-    escape_control_characters(&agents.join("; "))
+    agents.join("; ")
 }
 
 impl fmt::Display for InstallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::File(e) => write!(f, "{e}"),
-            Self::InvalidManifest { path, source } => write!(
-                f,
+        let text = match self {
+            Self::File(e) => e.to_string(),
+            Self::InvalidManifest { path, source } => format!(
                 "the record of the installed files {} cannot be read: {source}",
                 path.display()
             ),
-            Self::Conflicts(conflicts) => write!(
-                f,
+            Self::Conflicts(conflicts) => format!(
                 "katai did not write these files, or they were changed since, so it left their agents as they were: {}. Move the files away, or give --force, which does not replace a folder or a link",
                 format_conflicts(conflicts)
             ),
-        }
+        };
+        // The name of a folder can hold a line feed, and the error is one line.
+        f.write_str(&escape_control_characters(&text))
     }
 }
 
@@ -466,22 +465,20 @@ impl PreparedInstall {
         //    and not recorded would be a conflict for the next install.
 
         // 1. change each agent
-        let mut changes = Vec::new();
         let mut conflicts = BTreeMap::new();
-        let mut applied = Ok(());
+        let mut prepared_agents = Vec::new();
         for (a, prepared) in self.agents {
             match prepared {
-                Ok(p) => {
-                    applied = apply_file_changes(&mut self.manifest, &mut changes, a, p);
-                    if applied.is_err() {
-                        break;
-                    }
-                }
+                Ok(p) => prepared_agents.push((a, p)),
                 Err(paths) => {
                     conflicts.insert(a, paths);
                 }
             }
         }
+        let mut changes = Vec::new();
+        let result = prepared_agents
+            .into_iter()
+            .try_for_each(|(a, p)| apply_file_changes(&mut self.manifest, &mut changes, a, p));
 
         // 2. write the manifest
         let bytes = serde_json::to_vec_pretty(&self.manifest)
@@ -493,7 +490,7 @@ impl PreparedInstall {
         InstallReport {
             changes,
             conflicts,
-            result: applied.and(recorded),
+            result: result.and(recorded),
         }
     }
 }

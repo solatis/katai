@@ -848,8 +848,8 @@ fn run_install(
         println!("{}", format_file_change(c));
     }
     if let Err(e) = report.result {
-        // The command ends with the failure as its one error, so the agents that
-        // were already found in conflict are named in a warning.
+        // The command ends with the failure as its one error, so the agents in
+        // conflict are named in a warning.
         if !report.conflicts.is_empty() {
             print_warnings(&[InstallError::Conflicts(report.conflicts).to_string()]);
         }
