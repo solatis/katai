@@ -6,9 +6,11 @@ use std::path::Path;
 use toml_edit::DocumentMut;
 
 use crate::files::collect_file_paths;
+use crate::settings::parse_strict_yaml;
 
 #[test]
-fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree() {
+fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_and_a_subagent_arrives_whole_in_each_agent()
+ {
     let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
     let mut on_disk = Vec::new();
     collect_file_paths(&skills, "", &mut on_disk).unwrap();
@@ -68,13 +70,22 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree(
         assert_eq!(s.description.lines().count(), 1, "{}", f.path);
         assert!(f.text.ends_with(&s.instructions), "{}", f.path);
         let (_, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
-        assert_eq!(
-            in_claude_code,
-            format!(
-                "---\nname: \"{}\"\ndescription: \"{}\"\ntools: Read, Grep, Glob, Bash\n---\n\n{}",
-                s.name, s.description, s.instructions
-            )
-        );
+        let (front_matter, below) = in_claude_code
+            .strip_prefix("---\n")
+            .and_then(|t| t.split_once("\n---\n\n"))
+            .unwrap();
+        assert_eq!(below, s.instructions, "{}", f.path);
+        let y = parse_strict_yaml(front_matter).unwrap();
+        let keys = y.document().unwrap().as_mapping().unwrap();
+        assert_eq!(keys.len(), 3, "{front_matter}");
+        for (key, expected) in [
+            ("name", s.name.as_str()),
+            ("description", &s.description),
+            ("tools", "Read, Grep, Glob, Bash"),
+        ] {
+            let v = keys.get(key).unwrap();
+            assert_eq!(v.as_scalar().unwrap().as_string(), expected, "{key}");
+        }
         let (_, in_codex) = CodingAgent::Codex.render_subagent(&s);
         let d: DocumentMut = in_codex.parse().unwrap();
         for (key, expected) in [

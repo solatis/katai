@@ -956,8 +956,13 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
         serde_json::from_str(&fs::read_to_string(&claude_settings).unwrap()).unwrap();
     let approval = serde_json::json!({ "permissions": { "allow": ["Bash(katai:*)"] } });
     assert_eq!(written, approval);
-    let names_the_approval = |l: &String| l.starts_with("claude-code: wrote a setting: ");
-    assert!(lines.iter().any(names_the_approval), "{lines:?}");
+    // The line of a written file names its path, and that of the approval has none.
+    let names_the_approval = |l: &&String| l.starts_with("claude-code: ") && !l.contains('/');
+    assert_eq!(
+        lines.iter().filter(names_the_approval).count(),
+        1,
+        "{lines:?}"
+    );
     // The run wrote nothing for Codex, so it left no lock file there either.
     assert!(!codex_settings.exists());
     assert!(!codex_settings.with_file_name("config.toml.lock").exists());
@@ -1062,9 +1067,9 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
     let reason = String::from_utf8_lossy(&refused.stderr);
     assert!(reason.contains("claude-code: "), "{reason}");
     let stdout = String::from_utf8_lossy(&refused.stdout);
-    let changes: Vec<_> = stdout.lines().filter(|l| l.contains(": wrote ")).collect();
-    assert_eq!(changes.len(), 1, "{stdout}");
-    assert!(changes[0].starts_with("codex: "), "{stdout}");
+    let count_changes = |start: &str| stdout.lines().filter(|l| l.starts_with(start)).count();
+    assert_eq!(count_changes("codex: "), 1, "{stdout}");
+    assert_eq!(count_changes("claude-code: "), 0, "{stdout}");
     // With force an uninstall removes the edited file too. The folder of Claude Code
     // held only what katai wrote, so its folders and its settings file go.
     let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
