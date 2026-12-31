@@ -6,15 +6,16 @@
   `allow_implicit_invocation: false` in `agents/openai.yaml` together. Each
   agent reads one of the two files for this. Where one of them is missing, the
   model of one agent can open the skill by itself, and a stage starts that the
-  owner did not ask for. A test compares the two. A skill that a model may load
-  has neither. Alternatives and costs:
+  owner did not ask for. A test compares the two with the list of the typed
+  skills that it holds, so add a new one to that list. A skill that a model may
+  load has neither. Alternatives and costs:
   [0012](../doc/adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md).
 - Add each file of a skill to `SKILL_FILES` in
   `crates/katai/src/agent_files.rs`, also a file of a skill that a model may
   load. Otherwise it is not installed. A test fails for a file that the list
   lacks.
-- Write one command into such a skill, and nothing about what the stage does.
-  The stage prints that, and a second copy would go stale.
+- Let a skill that the owner types run one command, and say nothing in it about
+  what the stage does. The stage prints that, and a second copy would go stale.
 
 ## Writing a rule file
 
