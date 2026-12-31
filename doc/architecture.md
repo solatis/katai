@@ -37,10 +37,11 @@ else to do and ends its turn, and the reply wakes it. In the build it first goes
 on with the other work items. When the owner replied, the session receives a
 short text as its next prompt, at the end of its turn. The text names the reply
 and the command that prints it, `katai message view` with the id of the message.
-The session runs that command and goes on. In the build, `katai work-item list`
-names the reply earlier. A session outside a stage posts with the same command. A
-session that nothing was pushed to reads with the same commands, and explores with `katai work-unit list` and
-`katai work-unit view`.
+The session runs that command and goes on. In the build, a session that is still
+at work can see the reply before its turn ends, because `katai work-item list`
+names it. A session outside a stage posts with the same command. A session that
+nothing was pushed to reads with the same commands, and explores with
+`katai work-unit list` and `katai work-unit view`.
 
 **What lies on disk.** `<data>` is katai's data folder, and
 `<settings file>` is the owner's settings file. The table after the tree lists
