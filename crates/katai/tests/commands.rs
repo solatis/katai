@@ -914,9 +914,9 @@ fn read_skill_command(skill_file: &Path) -> Vec<String> {
 )]
 fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_rule_and_a_command_in_a_session_names_old_files_and_a_read_only_git_folder()
  {
-    // One install is used for the whole test: the commands of its skills run, then
-    // commands in a session read its manifest, and at the end a file of it is
-    // edited. The manifest is put back before the last part, which needs it.
+    // Every part works on the files of the first install: the commands of its skills
+    // run, then commands in a session read its manifest, and at the end a file of it
+    // is edited. The manifest is put back before the last part, which needs it.
     let home = a_home();
     let claude_skills = home.path().join(".claude").join("skills");
     let codex_skills = home.path().join(".agents").join("skills");
@@ -963,7 +963,7 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
         1,
         "{lines:?}"
     );
-    // The run wrote nothing for Codex, so it left no lock file there either.
+    // The run wrote no setting for Codex, so it left no lock file there either.
     assert!(!codex_settings.exists());
     assert!(!codex_settings.with_file_name("config.toml.lock").exists());
 
@@ -1071,7 +1071,7 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
     assert_eq!(count_changes("codex: "), 1, "{stdout}");
     assert_eq!(count_changes("claude-code: "), 0, "{stdout}");
     // With force an uninstall removes the edited file too. The folder of Claude Code
-    // held only what katai wrote, so its folders and its settings file go.
+    // held only what katai wrote, so its skills folder and its settings file go.
     let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
     printed_lines(&forced);
     assert!(!claude_skills.exists());
@@ -1105,12 +1105,15 @@ fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
     assert!(!user_home.join(".claude").exists());
     assert!(user_home.join(".agents").join(&start).is_file());
     assert!(codex_folder.join("agents/katai-attacker.toml").is_file());
+    // Without a terminal the install writes no setting for Codex. It lists each one
+    // that is missing, with the path of the settings file.
     let codex_settings = codex_folder.join("config.toml").display().to_string();
     let names_it = |l: &String| l.contains(&codex_settings);
     assert!(lines.iter().any(names_it), "{lines:?}");
     assert!(!user_home.join(".codex").exists());
 
-    // An empty variable counts as unset, so the files move back.
+    // An empty variable counts as unset, so the files move back. The settings file
+    // stays in the folder that they leave (ADR-12).
     printed_lines(&install_with_folder(""));
     let start_at_home = user_home.join(".claude").join(&start);
     assert!(start_at_home.is_file());

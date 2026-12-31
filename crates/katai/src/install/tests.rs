@@ -310,8 +310,11 @@ fn run_with_consent(home: &Path, operation: InstallOperation, consent: Consent) 
     reason = "each run starts from the settings that the last one left"
 )]
 fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
-    // One home goes through a sequence of installs and uninstalls, and each run
-    // starts from the settings files that the last one left.
+    // One home goes through a sequence of installs and uninstalls. A run needs what
+    // the last one recorded, so the parts stand in the order of an owner's use:
+    // installs with each answer, uninstalls with each answer, and an install in a
+    // repository. The parts after it write a settings file of their own first: one
+    // with comments, one with an unusual layout, an empty one and a damaged one.
     use InstallOperation::{Install, Uninstall};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -345,8 +348,8 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     };
 
     // Without a yes an install writes only the approval of katai's commands, about
-    // which it does not ask. It asks about the folder for Claude Code, and about the
-    // network and the feature for Codex.
+    // which it does not ask. It asks about the data folder for Claude Code, and about
+    // the network and the feature `multi_agent_v2` for Codex.
     let missing = 3;
     let approval = ", \"Bash(katai:*)\"";
     let approved_claude = owners_claude.replace(']', &format!("{approval}]"));
@@ -402,7 +405,7 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     fs::write(&claude_settings, &approved_claude).unwrap();
     let changed_codex = written
         .1
-        .replace("multi_agent_v2 = true # slow\n", "other = true\n")
+        .replace("multi_agent_v2 = true # slow\n", "")
         .replace("network_access = true", "network_access = false");
     fs::write(&codex_settings, &changed_codex).unwrap();
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
@@ -420,15 +423,20 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     // It does not read the file either, so a damaged one does not stop it.
     fs::write(&codex_settings, "[features\n").unwrap();
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 0);
+    assert_eq!(
+        fs::read_to_string(&claude_settings).unwrap(),
+        without_approval.0
+    );
     fs::write(&codex_settings, &written.1).unwrap();
-    assert_eq!(read_settings(), without_approval);
 
-    // An install in a repository asks about its git folder too. Where a file of the
-    // agent is in conflict, its settings stay as they are.
+    // An install in a repository asks about its git folder too. The first install
+    // here puts the files back and has nothing to ask, because the settings from
+    // before the no are in place as the owner's. Where a file of the agent is in
+    // conflict, its settings stay as they are.
     let git_folder = resolved_path_of(&to_slash(&home.join("feed").join(".git")).unwrap());
     let prepare_in_repository =
         || prepare(&home, Some(&git_folder), &BOTH_AGENTS, Install, false).unwrap();
-    run_with_consent(&home, Install, Consent::Refused);
+    assert_eq!(run_with_consent(&home, Install, Consent::Given), 0);
     let codex_attacker = home.join(".codex/agents/katai-attacker.toml");
     let attacker_text = fs::read(&codex_attacker).unwrap();
     fs::write(&codex_attacker, "edited").unwrap();
@@ -443,14 +451,17 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     prepared.apply(Consent::Given);
     let with_git_folder = read_settings();
     assert!(with_git_folder.1.contains(git_folder.as_str()));
-    // A run outside the repository keeps the setting, and an uninstall there lists it.
+    // A run outside the repository keeps the setting, and an uninstall there lists it
+    // alone.
     assert_eq!(run_with_consent(&home, Install, Consent::Given), 0);
     assert_eq!(read_settings(), with_git_folder);
     assert_eq!(run_with_consent(&home, Uninstall, Consent::Given), 1);
     assert_eq!(read_settings().1, written.1);
 
-    // The owner's comment beside a setting that katai wrote outlives the uninstall,
-    // and so does what the comment stands on.
+    // The owner's comment beside a setting that katai wrote outlives the uninstall.
+    // So does the list, the switch or the section that the comment belongs to. In
+    // each row the install records its settings, and the owner then writes the file
+    // anew with the same settings and a comment.
     let section = "[sandbox_workspace_write]\n";
     for (place, changed, expected) in [
         (
@@ -509,8 +520,9 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     );
 
     // A file that only katai filled goes with its settings. A link stays, and its
-    // file is empty. Without a file the two agents miss their folder and Codex the
-    // network. The feature is on by default, so it is not missing.
+    // file is empty. Without a setting in either file, the install asks about the data
+    // folder for each agent and about the network for Codex. The feature is on by
+    // default, so it is not missing.
     fs::write(&claude_settings, "").unwrap();
     fs::remove_file(&codex_settings).unwrap();
     assert_eq!(run_with_consent(&home, Install, Consent::Given), 3);
@@ -780,9 +792,10 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
 #[cfg(unix)]
 #[test]
 fn a_git_folder_that_cannot_be_written_gives_a_warning_in_codex_alone() {
-    // A `HEAD` without write permission stands for the sandbox, which refuses the same
-    // open. The account that runs the tests must not be root, for which the permission
-    // does not count.
+    // katai opens `HEAD` for writing to find out whether a session can commit. A `HEAD`
+    // without write permission stands for the sandbox of Codex here, because both
+    // refuse this open. The account that runs the tests must not be root, for which
+    // the permission does not count.
     use std::os::unix::fs::PermissionsExt as _;
 
     let tmp = tempfile::tempdir().unwrap();

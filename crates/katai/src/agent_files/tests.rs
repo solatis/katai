@@ -63,13 +63,15 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
     assert_eq!(closed_in_codex_file, typed_skills);
 
     // The file of a subagent has a format of its own in each agent. In both, its
-    // name, its description and the whole text below the front matter arrive.
+    // name, its description and its instructions arrive as the source has them. In
+    // Claude Code the file also limits the tools to those that a subagent needs to
+    // read and to hand in its answer. In Codex it has the tools of the session.
     for f in SUBAGENT_FILES {
         let s = parse_subagent_definition(f);
-        // A second key in the front matter would end up in the description.
+        // The parse takes all lines of the front matter for the description, so a
+        // second key there would end up in it.
         assert_eq!(s.description.lines().count(), 1, "{}", f.path);
-        assert!(f.text.ends_with(&s.instructions), "{}", f.path);
-        let (_, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
+        let (_file_name, in_claude_code) = CodingAgent::ClaudeCode.render_subagent(&s);
         let (front_matter, below) = in_claude_code
             .strip_prefix("---\n")
             .and_then(|t| t.split_once("\n---\n\n"))
@@ -86,8 +88,9 @@ fn the_binary_holds_every_file_of_the_skills_and_subagents_and_both_gates_agree_
             let v = keys.get(key).unwrap();
             assert_eq!(v.as_scalar().unwrap().as_string(), expected, "{key}");
         }
-        let (_, in_codex) = CodingAgent::Codex.render_subagent(&s);
+        let (_file_name, in_codex) = CodingAgent::Codex.render_subagent(&s);
         let d: DocumentMut = in_codex.parse().unwrap();
+        assert_eq!(d.len(), 3, "{in_codex}");
         for (key, expected) in [
             ("name", &s.name),
             ("description", &s.description),

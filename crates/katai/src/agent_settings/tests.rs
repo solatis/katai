@@ -20,7 +20,8 @@ use crate::word_enum::WordEnum;
 /// Something that makes a settings file unreadable.
 #[derive(Clone, Copy, Debug)]
 enum Damage {
-    /// A text stands in place of the list or the switch.
+    /// A text stands in place of the list, or in place of the true or false of a
+    /// switch.
     ValueIsText,
     /// A number stands in place of the section.
     SectionIsNumber,
@@ -52,14 +53,21 @@ enum SectionForm {
     Inline,
 }
 
+/// The values of a switch that is off.
+const SWITCHES_THAT_ARE_OFF: [&str; 3] = [
+    "false",
+    "{ enabled = false }",
+    "{ enabled = false, max = 3 }",
+];
+
 /// What the section of the setting holds in a drawn file.
 #[derive(Clone, Debug)]
 struct DrawnSection {
     form: SectionForm,
     has_other_key: bool,
     /// The number of the owner's entries in the list, and whether each has a line
-    /// of its own. For a switch the two choose the form of a switch that is off.
-    /// `None` where the list or the switch is missing.
+    /// of its own. For a switch the number picks one of `SWITCHES_THAT_ARE_OFF`,
+    /// counted from 1. `None` where the list or the switch is missing.
     value: Option<(usize, bool)>,
 }
 
@@ -80,7 +88,7 @@ fn a_drawn_file() -> impl Strategy<Value = DrawnFile> {
             SectionForm::Inline,
         ]),
         any::<bool>(),
-        option::of((1..4_usize, any::<bool>())),
+        option::of((1..=SWITCHES_THAT_ARE_OFF.len(), any::<bool>())),
     )
         .prop_map(|(form, has_other_key, value)| DrawnSection {
             form,
@@ -102,7 +110,7 @@ fn a_drawn_file() -> impl Strategy<Value = DrawnFile> {
         })
 }
 
-/// A setting that katai needs in one of the agents and that a file can miss.
+/// Draws one of the settings that katai needs in the agents.
 fn a_required_setting() -> impl Strategy<Value = RequiredAgentSetting> {
     let data_folder = resolved_path_of("/data/katai");
     let git_folder = resolved_path_of("/store/feed/.git");
@@ -113,10 +121,13 @@ fn a_required_setting() -> impl Strategy<Value = RequiredAgentSetting> {
     select(settings)
 }
 
-/// The text of a drawn file, with the parts of the owner's in their order.
+/// The text of a drawn file.
 #[derive(Debug, Default)]
 struct DrawnText {
     text: String,
+    /// The owner's keys, entries and comments, in the order in which they stand in
+    /// the text. A damaged text can lack some of them, and its test does not read
+    /// them.
     parts: Vec<String>,
 }
 
@@ -167,6 +178,8 @@ fn render_json(f: &DrawnFile, section: &str, list: &str, damage: Option<Damage>)
         Some(Damage::BracketMissing) => "",
         _ => "}\n",
     };
+    // A file without a member is empty, because katai takes an object that it leaves
+    // empty out of the file.
     if !members.is_empty() {
         t.text = format!("{start}{{\n{}\n{end}", members.join(",\n"));
     }
@@ -174,21 +187,19 @@ fn render_json(f: &DrawnFile, section: &str, list: &str, damage: Option<Damage>)
     t
 }
 
-/// The values of a switch that is off.
-const SWITCHES_THAT_ARE_OFF: [&str; 3] = [
-    "false",
-    "{ enabled = false }",
-    "{ enabled = false, max = 3 }",
-];
-
 fn render_toml(f: &DrawnFile, s: &AgentSetting, damage: Option<Damage>) -> DrawnText {
+    // `DrawnText::part` numbers the parts in the order of its calls, so we make
+    // them in the order in which they stand in the text: the keys before the
+    // section, the section, and the tables after it. A key at the top of a file
+    // stands before the first header, so we collect the lines of the two places
+    // apart. The section goes to the top in its dotted and inline forms, and its
+    // form with a header is the first table, so the order holds for each form.
     let (section, key, is_list) = match s {
         AgentSetting::TomlListEntry { section, list, .. } => (section, list, true),
         AgentSetting::TomlSwitch { section, key, .. } => (section, key, false),
         AgentSetting::JsonListEntry { .. } => unreachable!("the caller passes a setting in TOML"),
     };
     let mut t = DrawnText::default();
-    // A key at the top of a file stands before the first header.
     let mut top = Vec::new();
     let mut tables = Vec::new();
     for _ in 0..f.keys_before {
@@ -246,6 +257,8 @@ fn render_toml(f: &DrawnFile, s: &AgentSetting, damage: Option<Damage>) -> Drawn
         tables.push("[last".to_owned());
     }
     top.extend(tables);
+    // `f.newline` is left out, because an edit gives a TOML file Unix line ends
+    // (ADR-12), and a file with others would not come back as it was.
     t.text = top.iter().map(|l| l.clone() + "\n").collect();
     t
 }
@@ -306,6 +319,8 @@ proptest! {
         r in a_required_setting(),
     ) {
         let drawn = render(&f, &r.setting, None);
+        // The check of the new text below means nothing where the drawn text does not
+        // hold its parts in this order.
         prop_assert!(stand_in_order(&drawn.text, &drawn.parts), "{}", drawn.text);
         let Some((new_text, written)) = add_setting(&drawn.text, &r).unwrap() else {
             // Only a switch that is on by default is there already.
@@ -327,6 +342,8 @@ proptest! {
         (r, damage) in a_required_setting()
             .prop_flat_map(|r| (Just(r.clone()), select(damages_of(&r.setting)))),
     ) {
+        // Two of the damages stand in place of the section and of its value, so each
+        // file has both.
         f.section.get_or_insert(DrawnSection {
             form: SectionForm::Header,
             has_other_key: false,
