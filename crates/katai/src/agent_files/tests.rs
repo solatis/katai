@@ -1,0 +1,54 @@
+use super::*;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+use crate::files::collect_file_paths;
+
+#[test]
+fn the_binary_holds_every_file_of_the_skills_and_both_gates_agree() {
+    let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let mut on_disk = Vec::new();
+    collect_file_paths(&skills, "", &mut on_disk).unwrap();
+    // A file directly in `skills/`, such as its README, is for whoever changes a
+    // skill and is not installed.
+    let of_skills: BTreeSet<&str> = on_disk
+        .iter()
+        .map(String::as_str)
+        .filter(|p| p.contains('/'))
+        .collect();
+    let embedded: BTreeMap<&str, &str> = SKILL_FILES.iter().map(|f| (f.path, f.text)).collect();
+    assert_eq!(embedded.keys().copied().collect::<BTreeSet<_>>(), of_skills);
+    for (path, text) in &embedded {
+        assert_eq!(
+            fs::read_to_string(skills.join(path)).unwrap(),
+            *text,
+            "{path}"
+        );
+    }
+
+    // A skill that only the owner may open says so once for each agent, in a file
+    // that the agent reads. With one of the two alone, the model of the other
+    // agent could open the skill.
+    let has_line = |path: &str, line: &str| {
+        embedded
+            .get(path)
+            .is_some_and(|text| text.lines().any(|l| l.trim() == line))
+    };
+    let skill_names: BTreeSet<&str> = embedded
+        .keys()
+        .filter_map(|p| p.strip_suffix("/SKILL.md"))
+        .collect();
+    let closed_in = |file: &str, line: &str| -> BTreeSet<&str> {
+        skill_names
+            .iter()
+            .copied()
+            .filter(|name| has_line(&format!("{name}/{file}"), line))
+            .collect()
+    };
+    let closed_in_skill_file = closed_in("SKILL.md", "disable-model-invocation: true");
+    let closed_in_codex_file = closed_in("agents/openai.yaml", "allow_implicit_invocation: false");
+    assert_eq!(closed_in_skill_file, closed_in_codex_file);
+    // Without this, two misspelled keys would pass as two skills without a gate.
+    assert!(closed_in_skill_file.contains("katai-start"));
+}

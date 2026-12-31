@@ -171,13 +171,25 @@ pub struct PathOverrides {
     owner_settings_file: Option<PathBuf>,
 }
 
+impl PathOverrides {
+    /// Returns the home that an option or a variable names, or `None` where
+    /// katai uses the folders of the account.
+    pub fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+}
+
 /// Drops an empty value, which is how a shell unsets a variable for one
 /// command.
+pub(crate) fn filter_non_empty(p: Option<PathBuf>) -> Option<PathBuf> {
+    p.filter(|p| !p.as_os_str().is_empty())
+}
+
+/// Drops each value of `g` that is empty.
 fn without_empty(g: RawPathOverrides) -> RawPathOverrides {
-    let non_empty = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
     RawPathOverrides {
-        home: non_empty(g.home),
-        owner_settings_file: non_empty(g.owner_settings_file),
+        home: filter_non_empty(g.home),
+        owner_settings_file: filter_non_empty(g.owner_settings_file),
     }
 }
 
@@ -206,7 +218,7 @@ fn combine(options: RawPathOverrides, variables: RawPathOverrides) -> RawPathOve
 /// the disk, because the folder may not exist yet. Fixing it once lets the
 /// process find the same files after it changes its folder. Fails with `Io`
 /// where the current folder cannot be read.
-fn make_absolute(p: &Path) -> Result<PathBuf, FileError> {
+pub(crate) fn make_absolute(p: &Path) -> Result<PathBuf, FileError> {
     path::absolute(p).map_err(io_error(Operation::MakeAbsolute, p))
 }
 
@@ -230,8 +242,16 @@ pub fn path_overrides_from_options_and_variables(
     })
 }
 
-/// The two base folders of the account that katai's own folders go into.
+/// The home folder of the account, and the two base folders of the account that
+/// katai's own folders go into.
+#[expect(
+    clippy::struct_field_names,
+    reason = "`KataiPaths` calls the data folder by the same name"
+)]
 pub struct UserBaseFolders {
+    /// `$HOME` on Linux and macOS, and the account's profile folder on Windows.
+    /// The coding agents keep their files below it.
+    pub home_folder: PathBuf,
     /// `$XDG_DATA_HOME` on Linux, `~/Library/Application Support` on macOS
     /// and `%LOCALAPPDATA%` on Windows.
     pub data_folder: PathBuf,
@@ -248,6 +268,7 @@ pub fn find_user_base_folders() -> Option<UserBaseFolders> {
     // `ProjectDirs` would add a `data` and a `config` level below `katai` on
     // Windows, so katai joins its own folder to the folders of `BaseDirs`.
     BaseDirs::new().map(|b| UserBaseFolders {
+        home_folder: b.home_dir().to_path_buf(),
         data_folder: b.data_local_dir().to_path_buf(),
         settings_folder: b.preference_dir().to_path_buf(),
     })
@@ -321,7 +342,7 @@ pub fn katai_paths(
 
 /// Spells a resolved path as katai stores it: UTF-8, with forward slashes.
 /// Fails with `PathNotUtf8` where the path is not UTF-8.
-fn to_slash(resolved: &Path) -> Result<String, FileError> {
+pub(crate) fn to_slash(resolved: &Path) -> Result<String, FileError> {
     let s = resolved.to_str().ok_or_else(|| FileError::PathNotUtf8 {
         path: resolved.to_path_buf(),
     })?;
@@ -673,7 +694,7 @@ pub fn plan_path(work_unit_folder: &Path, work_item: &str) -> PathBuf {
 /// Each path is relative to `folder`, with `prefix` before it, which is
 /// empty or ends with a slash. Fails with `Io` whose `doing` is `Read`, or
 /// with `PathNotUtf8`.
-fn collect_file_paths(
+pub(crate) fn collect_file_paths(
     folder: &Path,
     prefix: &str,
     found: &mut Vec<String>,

@@ -16,7 +16,7 @@
   2. `adapter.rs`, `typed_key.rs`, `checkout.rs`
   3. `repository_state.rs`
   4. `event.rs`
-  5. `settings.rs`, `log.rs`, `session.rs`
+  5. `settings.rs`, `log.rs`, `session.rs`, `agent_files.rs`
   6. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`
   7. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
      `work_unit_change.rs`

@@ -8,6 +8,12 @@
 // still waits:
 // `cargo rustc -p katai --bin katai -- --force-warn dead_code --force-warn unfulfilled_lint_expectations`.
 mod adapter;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the command `katai install` will use the module")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod agent_files;
 mod artifacts;
 mod checkout;
 mod client;

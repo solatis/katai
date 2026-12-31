@@ -1,0 +1,145 @@
+//! The files that katai puts into a coding agent, which are compiled into the
+//! binary, and the path at which each of them goes in each agent.
+
+use std::collections::BTreeMap;
+use std::env;
+use std::path::PathBuf;
+
+use crate::adapter::{AgentFolders, CodingAgent};
+use crate::files::{
+    FileError, PathOverrides, UserBaseFolders, canonicalize_existing_prefix, filter_non_empty,
+    make_absolute, to_slash,
+};
+
+#[cfg(test)]
+mod tests;
+
+/// A file below `skills/` that the compiler put into the binary.
+struct EmbeddedFile {
+    /// The path below `skills/`, as `katai-start/SKILL.md`.
+    path: &'static str,
+    text: &'static str,
+}
+
+/// Every file of a skill that an install writes. A test compares the list with
+/// the folder `skills/`.
+const SKILL_FILES: &[EmbeddedFile] = &[
+    EmbeddedFile {
+        path: "katai-setup/SKILL.md",
+        text: include_str!("../../../skills/katai-setup/SKILL.md"),
+    },
+    EmbeddedFile {
+        path: "katai-setup/agents/openai.yaml",
+        text: include_str!("../../../skills/katai-setup/agents/openai.yaml"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/SKILL.md",
+        text: include_str!("../../../skills/katai-standards/SKILL.md"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/code.md",
+        text: include_str!("../../../skills/katai-standards/code.md"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/comments.md",
+        text: include_str!("../../../skills/katai-standards/comments.md"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/documents.md",
+        text: include_str!("../../../skills/katai-standards/documents.md"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/knowledge.md",
+        text: include_str!("../../../skills/katai-standards/knowledge.md"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/names.md",
+        text: include_str!("../../../skills/katai-standards/names.md"),
+    },
+    EmbeddedFile {
+        path: "katai-standards/tests.md",
+        text: include_str!("../../../skills/katai-standards/tests.md"),
+    },
+    EmbeddedFile {
+        path: "katai-start/SKILL.md",
+        text: include_str!("../../../skills/katai-start/SKILL.md"),
+    },
+    EmbeddedFile {
+        path: "katai-start/agents/openai.yaml",
+        text: include_str!("../../../skills/katai-start/agents/openai.yaml"),
+    },
+];
+
+/// Decides the folders of the agent `a`: below the home of `o` where it names
+/// one, and else where `variable`, the value of the agent's own variable, or the
+/// account's home folder puts them. Fails with `NoUserHomeFolder` where the
+/// system names no home folder, and with `Io` where a relative path cannot be
+/// made absolute.
+fn agent_folders(
+    a: CodingAgent,
+    o: &PathOverrides,
+    variable: Option<PathBuf>,
+    base_folders: Option<&UserBaseFolders>,
+) -> Result<AgentFolders, FileError> {
+    // The variable of the agent does not count here, because an install below a
+    // home that the owner names, as for a trial, must not reach the agent's real
+    // configuration.
+    if let Some(h) = o.home() {
+        return Ok(AgentFolders {
+            home_folder: h.to_path_buf(),
+            config_folder: h.join(a.default_config_folder_name()),
+        });
+    }
+    let home_folder = base_folders
+        .ok_or(FileError::NoUserHomeFolder)?
+        .home_folder
+        .clone();
+    let config_folder = match filter_non_empty(variable) {
+        Some(v) => make_absolute(&v)?,
+        None => home_folder.join(a.default_config_folder_name()),
+    };
+    Ok(AgentFolders {
+        home_folder,
+        config_folder,
+    })
+}
+
+/// Reads the agent's own variable and returns the folders of `agent_folders`.
+/// Fails as it does.
+pub fn read_agent_folders(
+    a: CodingAgent,
+    o: &PathOverrides,
+    base_folders: Option<&UserBaseFolders>,
+) -> Result<AgentFolders, FileError> {
+    let variable = env::var_os(a.config_folder_variable()).map(PathBuf::from);
+    agent_folders(a, o, variable, base_folders)
+}
+
+/// Returns the files of the skills that the agent `a` gets.
+fn select_skill_files(a: CodingAgent) -> impl Iterator<Item = &'static EmbeddedFile> {
+    SKILL_FILES.iter().filter(move |f| {
+        f.path
+            .split_once('/')
+            .is_some_and(|(_, path_in_skill)| a.reads_skill_file(path_in_skill))
+    })
+}
+
+/// Returns the bytes of each file that katai puts into the agent `a`, by the
+/// file's absolute path. Fails with `PathNotUtf8`, because the manifest of the
+/// install keeps the paths as text, and with `Io` whose `doing` is
+/// `ResolveFolder` where the skills folder is a link to nothing.
+pub fn build_agent_files(
+    a: CodingAgent,
+    f: &AgentFolders,
+) -> Result<BTreeMap<String, Vec<u8>>, FileError> {
+    // The manifest has one path for a file, however the folder was spelled. A
+    // second spelling would look like a new file, and the install would remove
+    // the old one, which is the same file.
+    let skills_folder = canonicalize_existing_prefix(&a.skills_folder(f))?;
+    select_skill_files(a)
+        .map(|file| {
+            let path = to_slash(&skills_folder.join(file.path))?;
+            Ok((path, file.text.as_bytes().to_vec()))
+        })
+        .collect()
+}

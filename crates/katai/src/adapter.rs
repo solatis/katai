@@ -1,14 +1,16 @@
 //! The coding agents that katai serves. `CodingAgent` has a case per agent,
 //! and its methods hold what differs for each agent. The rest of the program
 //! asks them and names no agent (ADR-3). This module also names the
-//! capabilities that a session may have and the ways in which it may wait for
-//! its subagents, because both differ per agent.
+//! capabilities that a session may have, the ways in which it may wait for
+//! its subagents and the folders that the files of an agent lie below, because
+//! all three differ per agent.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::word_enum::WordEnum;
+use crate::word_enum::{UnknownWordError, WordEnum, parse_word};
 
 /// What a coding-agent session can do beyond running a command. katai
 /// prints a stage's step as a text made of templates. A template may ask for
@@ -39,9 +41,19 @@ pub enum SubagentWaitMethod {
     Tool(String),
 }
 
+/// The folders that the files of an agent lie below.
+#[derive(Debug)]
+pub struct AgentFolders {
+    /// The home folder of the account, or the home that `--home` names.
+    pub home_folder: PathBuf,
+    /// The agent's own folder, as `~/.claude`.
+    pub config_folder: PathBuf,
+}
+
 /// A coding agent that katai serves. The cases stand in the order of their
 /// names, so a map with an agent in its key lists the agents by name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub enum CodingAgent {
     ClaudeCode,
     Codex,
@@ -60,6 +72,20 @@ impl WordEnum for CodingAgent {
             Self::ClaudeCode => "claude-code",
             Self::Codex => "codex",
         }
+    }
+}
+
+impl TryFrom<String> for CodingAgent {
+    type Error = UnknownWordError;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        parse_word(s, "coding agent")
+    }
+}
+
+impl From<CodingAgent> for String {
+    fn from(a: CodingAgent) -> Self {
+        a.word().to_owned()
     }
 }
 
@@ -105,6 +131,44 @@ impl CodingAgent {
             // The feature `wake_on_agent_messages` of Codex would wake the session at
             // the end of a subagent. It is off by default (ADR-3).
             Self::Codex => SubagentWaitMethod::Tool("wait_agent".to_owned()),
+        }
+    }
+
+    /// Returns the variable by which an owner moves the agent's own folder.
+    pub fn config_folder_variable(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "CLAUDE_CONFIG_DIR",
+            Self::Codex => "CODEX_HOME",
+        }
+    }
+
+    /// Returns the name of the agent's own folder below the home folder, where no
+    /// variable moves it.
+    pub fn default_config_folder_name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => ".claude",
+            Self::Codex => ".codex",
+        }
+    }
+
+    /// Returns the folder that the agent reads the owner's skills from.
+    pub fn skills_folder(self, f: &AgentFolders) -> PathBuf {
+        match self {
+            Self::ClaudeCode => f.config_folder.join("skills"),
+            // Codex reads the owner's skills from `~/.agents/skills`, which no
+            // variable moves, and not from its own folder.
+            Self::Codex => f.home_folder.join(".agents").join("skills"),
+        }
+    }
+
+    /// Says whether the agent uses the file `path` of a skill, a path relative to
+    /// the skill's folder.
+    pub fn reads_skill_file(self, path: &str) -> bool {
+        match self {
+            // The file holds settings that only Codex reads. What they say stands
+            // for Claude Code in `SKILL.md`.
+            Self::ClaudeCode => path != "agents/openai.yaml",
+            Self::Codex => true,
         }
     }
 }

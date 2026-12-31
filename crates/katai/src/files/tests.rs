@@ -26,6 +26,7 @@ enum Expected {
 
 fn user_base_folders(data: &str, settings: &str) -> UserBaseFolders {
     UserBaseFolders {
+        home_folder: PathBuf::from("/sys/home"),
         data_folder: PathBuf::from(data),
         settings_folder: PathBuf::from(settings),
     }
