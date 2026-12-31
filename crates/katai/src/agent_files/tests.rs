@@ -11,11 +11,12 @@ fn the_binary_holds_every_file_of_the_skills_and_both_gates_agree() {
     let mut on_disk = Vec::new();
     collect_file_paths(&skills, "", &mut on_disk).unwrap();
     // A file directly in `skills/`, such as its README, is for whoever changes a
-    // skill and is not installed.
+    // skill and is not installed. `subagents/` is the one folder there that is no
+    // skill.
     let of_skills: BTreeSet<&str> = on_disk
         .iter()
         .map(String::as_str)
-        .filter(|p| p.contains('/'))
+        .filter(|p| p.contains('/') && !p.starts_with("subagents/"))
         .collect();
     let embedded: BTreeMap<&str, &str> = SKILL_FILES.iter().map(|f| (f.path, f.text)).collect();
     assert_eq!(embedded.keys().copied().collect::<BTreeSet<_>>(), of_skills);

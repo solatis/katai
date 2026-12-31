@@ -93,5 +93,5 @@ entry names the owner.
   the skill `katai-standards` in its context, because a model may load that skill
   in both agents
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
-- The readers that hold work against the rule files, and the half of the
-  first katai's record on them, come with the subagents.
+- Record [0039](0039-a-reader-is-a-subagent-with-one-stance.md) says what a
+  reader is that holds work against the rule files. No step starts one yet.

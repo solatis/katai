@@ -1,4 +1,4 @@
-# The rules for writing a skill or a rule, and for changing a rule
+# The rules for writing a skill, a subagent or a rule, and for changing a rule
 
 ## Writing a skill that the owner types
 
@@ -16,6 +16,18 @@
   lacks.
 - Let a skill that the owner types run one command, and say nothing in it about
   what the stage does. The stage prints that, and a second copy would go stale.
+
+## Writing the text of a subagent
+
+- Name no stage, no step and no coding agent in the text. An install writes the
+  same text into each agent, and the task that a session gives the subagent names
+  the work. A text that names a stage would be wrong for the next stage that
+  starts the subagent. Alternatives and costs:
+  [0039](../doc/adr/0039-a-reader-is-a-subagent-with-one-stance.md).
+- Say in each text of a subagent that reads that it changes no file. It has a
+  shell in every agent, so nothing else keeps it from changing one. Alternatives
+  and costs:
+  [0039](../doc/adr/0039-a-reader-is-a-subagent-with-one-stance.md).
 
 ## Writing a rule file
 
