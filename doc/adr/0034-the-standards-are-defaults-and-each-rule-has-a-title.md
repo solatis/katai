@@ -89,8 +89,8 @@ entry names the owner.
 - A rule of a repository that is older than a default wins all the same.
 - The files are longer than the first katai's, and a session that writes a
   test opens three of them.
-- The description of one more skill stands in the context of every session
-  of an agent that has katai installed, because a model may load the standards
+- Every session of an agent that has katai installed carries the description of
+  the skill `katai-standards` in its context, because a model may load that skill
   in both agents
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
 - The readers that hold work against the rule files, and the half of the

@@ -51,18 +51,21 @@ What an install writes:
 | The settings katai needs         | the data folder as an additional directory                                                                                                                                                                                                                                                                                                                                                                                  | the sandbox's network access, the data folder as a writable root, and, where the owner turned it off, the feature `multi_agent_v2`, without which the start of a subagent takes no model. It is on by default in Codex 0.178.0 |
 | The handover                     | the check of the handover plugin, and the offer to install it                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                           |
 
-The binary holds two files of this table so far, the skills `katai-start` and
+The skills in the first row are the seven commands that
+[`doc/stages.md`](../stages.md) lists. The binary holds three skills of this
+table so far: the standards, and of the seven commands `katai-start` and
 `katai-setup` (owner, 2026-12-31: "katai-start and katai-setup"). The stages
-behind them have no first step yet, so the command of either skill ends in a
-refusal. Each other row comes with the work item that builds it.
+behind these two have no first step yet, so the command of either skill ends in
+a refusal. Everything else in the table comes with the work item that builds it.
 
 What keeps the model from opening a typed skill stands in the source of the
 skill, in `skills/`, and an install writes each file as it stands there. The
 key in `SKILL.md` and the file `agents/openai.yaml` say the same to two
-agents, and Claude Code does not get the second one. Runs of 2026-12-31 with
-Claude Code 2.1.358 and Codex 0.178.0 opened such a skill when it was typed,
-as `/probe-start some words` and `$probe-start some words`, and ran its one
-command. Codex had both files in these runs.
+agents, and Claude Code does not get the second one. This was tried on
+2026-12-31 with Claude Code 2.1.358 and Codex 0.178.0, on a throwaway skill
+`probe-start` that had the same key and, for Codex, the same second file. Both
+agents opened it when it was typed, as `/probe-start some words` and
+`$probe-start some words`, and ran its one command.
 
 An install writes no service of the operating system and starts no
 server. The owner starts `katai serve`, and a service is left for later as
@@ -144,26 +147,29 @@ How a run decides what it changes, and records it:
   file, as where the owner linked `~/.agents/skills` to `~/.claude/skills`. An
   uninstall of one agent leaves such a file, and it goes with the last of its
   agents.
-- The path of a file is recorded with the links, the `..` and the case of its
-  folder as the disk has them, and each run resolves the recorded paths again.
-  The owner can link or move a folder after an install. Two spellings of one
-  folder would then look like two folders, and an install would remove at the
-  old spelling the files that it had just found at the new one.
+- The manifest records the real path of each file: the links and the `..` in its
+  folder are followed, and the case is that on the disk. Each run resolves the
+  recorded paths again, because the owner can move a folder after an install and
+  leave a link in its place. One folder would otherwise have two paths. An
+  install would find its files at the new path and then remove the same files at
+  the old one.
 - A file that katai did not record is a conflict also where it holds the bytes
   that the install would write. An uninstall therefore never removes a file
   that the owner put there by hand.
 - A folder or a link at the path of a file, or a file in the place of a folder
   above it, is a conflict also with `--force`. A write would replace a link by
   a file and cannot replace a folder, and to remove the folder could lose
-  files of the owner.
+  files of the owner. Windows reports a file in the place of a folder as a path
+  where nothing is. The install then finds no conflict there, and it fails when it
+  writes the file.
 - A changed file is a conflict at an uninstall too, because an uninstall is an
   install of nothing.
 - A conflict in one agent leaves that agent as it is and does not stop the
   others. One error at the end names every conflict, and the command exits
   with 2.
 - The manifest is written once, at the end of the run, also after a failure,
-  and it then has each change that was made. An owner whose disk was full can
-  run the install again without `--force`.
+  and it then has each change that was made. An install that failed at a folder
+  without write permission can so be run again without `--force`.
 - Where a run removes a file, it also removes each folder above it that is
   then empty, up to the first that is not.
 
@@ -223,8 +229,9 @@ installed.
 - The first conflict ends the run, as in the first katai. Rejected: what gets
   installed would depend on the order in which the owner names the agents.
 - A bound for the removal of empty folders, such as the skills folder.
-  Rejected: `.claude/skills` would stay behind empty after a trial, and the
-  bound is not known where a variable moved the folder since.
+  Rejected: a trial install would leave an empty `.claude/skills` behind. The
+  bound is also not known for files that lie where a variable pointed at an
+  earlier install.
 - A version in the manifest, for the warning in a session. Rejected: every
   build has the version 0.0.0 until there are releases, and what goes stale is
   the content.
@@ -242,8 +249,8 @@ installed.
 - That only the owner opens a typed skill is said in two files of each skill. A
   test compares them
   ([`skills/README.md`](../../skills/README.md)).
-- A process that is killed in the middle of a run leaves files that are not
-  recorded, and the next run needs `--force`.
+- A run that is killed in the middle, or that cannot write the manifest, as on a
+  full disk, leaves files that are not recorded. The next run needs `--force`.
 - One run can install one agent and fail for another.
 - An empty folder above a removed file goes also where the owner made it. Where
   the skills folder is a link and its target goes, the link leads to nothing.
@@ -253,9 +260,9 @@ installed.
 - An install from a shell without the agent's variable goes into another
   folder. The next one with the variable moves the files.
 - Each command in a session reads `install.json`. A file that a new version only
-  renames gives no warning, and it is renamed at the next install. A build
-  with a home of its own says nothing about the files of the installed katai,
-  which its data folder does not record.
+  renames gives no warning, and it is renamed at the next install. A katai that
+  runs with `KATAI_HOME` or `--home` reads the `install.json` below that home. It
+  does not warn of old files that an install without the home wrote.
 - The rule `Bash(katai:*)` approves every command of katai in every
   session of Claude Code, also where no stage is open.
 - The plugin's module and hook run in every session of a Claude Code that loads
