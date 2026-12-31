@@ -37,25 +37,25 @@ enum Outcome {
 struct PathState {
     is_wanted: bool,
     /// The bytes whose hash the manifest has, and the agents that it names.
-    recorded: Option<(&'static [u8], Vec<CodingAgent>)>,
+    installed: Option<(&'static [u8], Vec<CodingAgent>)>,
     on_disk: DiskEntry,
 }
 
 /// Returns states of a path that each lead to `outcome` with the given `force`.
 fn states_with_outcome(outcome: Outcome, force: bool) -> Vec<PathState> {
     let file = |bytes: &[u8]| DiskEntry::File(bytes.to_vec());
-    let state = |is_wanted, recorded, on_disk| PathState {
+    let state = |is_wanted, installed, on_disk| PathState {
         is_wanted,
-        recorded,
+        installed,
         on_disk,
     };
     let any_agents = || [vec![AGENT], vec![OTHER_AGENT], vec![AGENT, OTHER_AGENT]];
     let with_agent = || [vec![AGENT], vec![AGENT, OTHER_AGENT]];
 
-    // Two kinds of files are the owner's: one that nobody recorded, also where it
-    // has the wanted bytes, and one that was edited since. The first list has the
-    // paths at which the agent gets a file, and the second those of files that it
-    // gets no more.
+    // Two kinds of files are the owner's: one that is not in the manifest, also
+    // where it has the wanted bytes, and one that was edited since. The first list
+    // has the paths at which the agent gets a file, and the second those of files
+    // that it gets no more.
     let owners_wanted = [WANTED, EDITED]
         .into_iter()
         .map(|b| state(true, None, file(b)))
@@ -118,7 +118,7 @@ proptest! {
             .prop_flat_map(|force| (Just(force), prop::collection::vec(a_path(force), 1..5))),
     ) {
         let mut wanted = BTreeMap::new();
-        let mut recorded = BTreeMap::new();
+        let mut installed = BTreeMap::new();
         let mut on_disk = BTreeMap::new();
         let mut changes = BTreeMap::new();
         let mut conflicts = Vec::new();
@@ -127,12 +127,12 @@ proptest! {
             if state.is_wanted {
                 wanted.insert(path.clone(), WANTED.to_vec());
             }
-            if let Some((bytes, agents)) = state.recorded {
+            if let Some((bytes, agents)) = state.installed {
                 let f = InstalledFile {
                     sha256: Sha256Hex::of(bytes),
                     agents: agents.into_iter().collect(),
                 };
-                recorded.insert(path.clone(), f);
+                installed.insert(path.clone(), f);
             }
             on_disk.insert(path.clone(), state.on_disk);
             match outcome {
@@ -147,7 +147,7 @@ proptest! {
             }
         }
 
-        let decided = decide_file_changes(AGENT, wanted, &recorded, &on_disk, force);
+        let decided = decide_file_changes(AGENT, wanted, &installed, &on_disk, force);
 
         // One path in conflict stops the whole agent, and only such paths are
         // named.
@@ -336,7 +336,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
     let manifest_path = install_manifest_path(&home.join("data"));
     let mut manifest: InstallManifest =
         serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
-    manifest.record_file(
+    manifest.add_file(
         &to_slash(&old_skill).unwrap(),
         &Sha256Hex::of(b"old"),
         CodingAgent::ClaudeCode,

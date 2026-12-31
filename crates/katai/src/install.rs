@@ -50,25 +50,25 @@ struct InstallManifest {
     files: BTreeMap<String, InstalledFile>,
 }
 
-/// Returns each file of `recorded` that the agent `a` reads, by its path.
-fn select_recorded_files(
-    recorded: &BTreeMap<String, InstalledFile>,
+/// Returns each file of `installed` that the agent `a` reads, by its path.
+fn select_files_of_agent(
+    installed: &BTreeMap<String, InstalledFile>,
     a: CodingAgent,
 ) -> impl Iterator<Item = (&String, &InstalledFile)> {
-    recorded.iter().filter(move |(_, f)| f.agents.contains(&a))
+    installed.iter().filter(move |(_, f)| f.agents.contains(&a))
 }
 
 /// Returns the files of `files` by their resolved paths. Each comes with its
-/// recorded path and then its resolved one. Two files with one resolved path
+/// path in the manifest and then its resolved one. Two files with one resolved path
 /// become one, with the agents of both.
 fn merge_by_resolved_path(
     files: Vec<(String, String, InstalledFile)>,
 ) -> BTreeMap<String, InstalledFile> {
-    // A file whose recorded path is still right comes first, because its hash is
-    // that of the file that is there.
+    // A file whose path in the manifest is still right comes first, because its hash
+    // is that of the file that is there.
     let (unchanged, moved): (Vec<_>, Vec<_>) = files
         .into_iter()
-        .partition(|(recorded_path, resolved_path, _)| recorded_path == resolved_path);
+        .partition(|(manifest_path, resolved_path, _)| manifest_path == resolved_path);
     let mut merged: BTreeMap<String, InstalledFile> = BTreeMap::new();
     for (_, path, f) in unchanged.into_iter().chain(moved) {
         match merged.entry(path) {
@@ -89,12 +89,12 @@ impl InstallManifest {
     /// file that the manifest had by two paths has one entry afterwards, with the
     /// agents of both.
     fn with_resolved_paths(self) -> Self {
-        // The owner can move or link a folder after an install, and the recorded
-        // path then leads to its file through a link. The files that the agent gets
-        // have resolved paths. Without this step one file would have two paths. The
-        // file at the resolved path would look like one of the owner's and stop the
-        // run, and a run with `force` could write it and then remove it by its
-        // recorded path.
+        // The owner can move or link a folder after an install, and the path in the
+        // manifest then leads to its file through a link. The files that the agent
+        // gets have resolved paths. Without this step one file would have two paths.
+        // The file at the resolved path would look like one of the owner's and stop
+        // the run, and a run with `force` could write it and then remove it by the
+        // path in the manifest.
         let resolved = self
             .files
             .into_iter()
@@ -112,23 +112,23 @@ impl InstallManifest {
         }
     }
 
-    /// Says whether the files recorded for the agent `a` differ from those with
-    /// the hashes `current`, which are sorted. An agent without a recorded file has
-    /// none that differ.
+    /// Says whether the files of the agent `a` differ from those with the hashes
+    /// `current`, which are sorted. An agent without a file has none that differ.
     fn has_outdated_files(&self, a: CodingAgent, current: &[Sha256Hex]) -> bool {
         // The paths are not compared. A variable such as `CLAUDE_CONFIG_DIR` moves
         // the agent's folder, and a command in a session may not see the variable.
         // The paths would then differ although the files are the same.
-        let mut recorded: Vec<_> = select_recorded_files(&self.files, a)
+        let mut installed: Vec<_> = select_files_of_agent(&self.files, a)
             .map(|(_, f)| f.sha256.clone())
             .collect();
-        recorded.sort();
-        !recorded.is_empty() && recorded != current
+        installed.sort();
+        !installed.is_empty() && installed != current
     }
 
-    /// Records that katai wrote the file at `path` with the hash `sha256`, and
-    /// that the agent `a` reads it.
-    fn record_file(&mut self, path: &str, sha256: &Sha256Hex, a: CodingAgent) {
+    /// Adds the file at `path`, which katai wrote with the hash `sha256` and the
+    /// agent `a` reads. A file that is here already gets the new hash and keeps its
+    /// other agents.
+    fn add_file(&mut self, path: &str, sha256: &Sha256Hex, a: CodingAgent) {
         let f = self
             .files
             .entry(path.to_owned())
@@ -242,14 +242,14 @@ enum FileChange {
 }
 
 /// Decides which files to write and which to release, so that the agent `a` has
-/// the files `wanted` and no other file that `recorded` names for it. `on_disk`
+/// the files `wanted` and no other file that `installed` names for it. `on_disk`
 /// has an entry for each of these paths. Returns the change of each path that
 /// needs one, or every path that is in conflict. With `force` only a path whose
 /// entry is `Other` is in conflict.
 fn decide_file_changes(
     a: CodingAgent,
     wanted: BTreeMap<String, Vec<u8>>,
-    recorded: &BTreeMap<String, InstalledFile>,
+    installed: &BTreeMap<String, InstalledFile>,
     on_disk: &BTreeMap<String, DiskEntry>,
     force: bool,
 ) -> Result<BTreeMap<String, FileChange>, Vec<String>> {
@@ -257,9 +257,9 @@ fn decide_file_changes(
     // first case that applies decides.
     //
     // A file that already has the wanted bytes comes before the case that looks at
-    // `force`. It would otherwise be a conflict where its recorded hash is another
-    // one. A file is the owner's where nobody recorded it or where it differs from
-    // its recorded hash, and only `force` changes it (ADR-12).
+    // `force`. It would otherwise be a conflict where the manifest has another hash
+    // for it. A file is the owner's where the manifest does not have it or has
+    // another hash for it, and only `force` changes it (ADR-12).
 
     // Each path has the bytes that the agent gets there, or `None` where the
     // agent has the file and gets it no more.
@@ -267,23 +267,23 @@ fn decide_file_changes(
         .into_iter()
         .map(|(path, bytes)| (path, Some(bytes)))
         .collect();
-    for (path, _) in select_recorded_files(recorded, a) {
+    for (path, _) in select_files_of_agent(installed, a) {
         targets.entry(path.clone()).or_insert(None);
     }
 
     let mut changes = BTreeMap::new();
     let mut conflicts = Vec::new();
     for (path, target) in targets {
-        let recorded_hash = recorded.get(&path).map(|f| &f.sha256);
+        let installed_hash = installed.get(&path).map(|f| &f.sha256);
         match &on_disk[&path] {
             // `force` changes nothing here. A write cannot replace a folder, and it
             // would replace a link and leave its target.
             DiskEntry::Other => conflicts.push(path),
-            // The recorded hash can be another one after a run that wrote the file
-            // and could not write the manifest.
-            DiskEntry::File(bytes) if recorded_hash.is_some() && target.as_ref() == Some(bytes) => {
-            }
-            DiskEntry::File(bytes) if !force && recorded_hash != Some(&Sha256Hex::of(bytes)) => {
+            // The manifest can have another hash after a run that wrote the file and
+            // could not write the manifest.
+            DiskEntry::File(bytes)
+                if installed_hash.is_some() && target.as_ref() == Some(bytes) => {}
+            DiskEntry::File(bytes) if !force && installed_hash != Some(&Sha256Hex::of(bytes)) => {
                 conflicts.push(path);
             }
             // A missing file that the agent gets no more still needs its
@@ -322,7 +322,7 @@ struct PreparedAgent {
 fn prepare_agent(
     a: CodingAgent,
     wanted: BTreeMap<String, Vec<u8>>,
-    recorded: &BTreeMap<String, InstalledFile>,
+    installed: &BTreeMap<String, InstalledFile>,
     force: bool,
 ) -> Result<Result<PreparedAgent, Vec<String>>, FileError> {
     let wanted_hashes = wanted
@@ -331,10 +331,10 @@ fn prepare_agent(
         .collect();
     let on_disk = wanted
         .keys()
-        .chain(select_recorded_files(recorded, a).map(|(path, _)| path))
+        .chain(select_files_of_agent(installed, a).map(|(path, _)| path))
         .map(|path| Ok((path.clone(), read_disk_entry(Path::new(path))?)))
         .collect::<Result<_, FileError>>()?;
-    let changes = decide_file_changes(a, wanted, recorded, &on_disk, force);
+    let changes = decide_file_changes(a, wanted, installed, &on_disk, force);
     Ok(changes.map(|changes| PreparedAgent {
         wanted_hashes,
         changes,
@@ -369,9 +369,9 @@ pub struct InstallReport {
     pub result: Result<(), FileError>,
 }
 
-/// Makes the changes `p` of the agent `a`, and records each in `m` as soon as it
-/// is made. Adds each file that it wrote or removed to `applied`. Fails with the
-/// error of the first change that fails.
+/// Makes the changes `p` of the agent `a`, and updates `m` after each one. Adds
+/// each file that it wrote or removed to `applied`. Fails with the error of the
+/// first change that fails.
 fn apply_file_changes(
     m: &mut InstallManifest,
     applied: &mut Vec<AppliedFileChange>,
@@ -384,7 +384,7 @@ fn apply_file_changes(
             FileChange::Write(bytes) => {
                 make_folder(parent_folder(target))?;
                 write_atomic(target, &bytes)?;
-                m.record_file(&path, &p.wanted_hashes[&path], a);
+                m.add_file(&path, &p.wanted_hashes[&path], a);
                 FileOutcome::Written
             }
             // The manifest is asked here and not at the decision, because the
@@ -412,7 +412,7 @@ fn apply_file_changes(
     // A file that needed no write can still be new to this agent, as where the
     // owner linked its skills folder to that of an agent that has the files.
     for (path, sha256) in &p.wanted_hashes {
-        m.record_file(path, sha256, a);
+        m.add_file(path, sha256, a);
     }
     Ok(())
 }
@@ -444,7 +444,7 @@ pub fn prepare_install(
 ) -> Result<PreparedInstall, InstallError> {
     let manifest_path = install_manifest_path(f.data_folder());
     // The lock is taken before the read of the manifest and held until its
-    // write, so that two installs at once do not lose each other's record
+    // write, so that two installs at once do not lose each other's entries
     // (ADR-25).
     let manifest_file = lock_for_edit(&manifest_path).map_err(InstallError::File)?;
     let manifest =
@@ -455,7 +455,7 @@ pub fn prepare_install(
             let wanted = match operation {
                 InstallOperation::Install => build_agent_files(a, agent_folders)?,
                 // An uninstall is an install of nothing (ADR-12), so every
-                // recorded file of the agent goes.
+                // file of the agent goes that the manifest has.
                 InstallOperation::Uninstall => BTreeMap::new(),
             };
             Ok((a, prepare_agent(a, wanted, &manifest.files, force)?))
@@ -470,10 +470,10 @@ pub fn prepare_install(
 }
 
 impl PreparedInstall {
-    /// Makes the changes and records them. The report names the files of each
+    /// Makes the changes and writes the manifest. The report names the files of each
     /// agent in conflict, which stays as it was. Where a file cannot be written or
     /// removed, the report has the error beside the changes that were made before
-    /// it, and these are recorded too.
+    /// it, and the manifest has these too.
     pub fn apply(mut self) -> InstallReport {
         // We make one change after the other and write the manifest once, because
         // its write gives back the lock that the run holds (ADR-25).
@@ -481,7 +481,7 @@ impl PreparedInstall {
         // 1. We put the agents in conflict aside, make the changes of the others and
         //    stop at the first change that fails.
         // 2. We write the manifest also after a failure. A file that is written
-        //    and not recorded would be a conflict for the next install.
+        //    and not in the manifest would be a conflict for the next install.
 
         // 1. change each agent
         let mut conflicts = BTreeMap::new();
@@ -502,14 +502,14 @@ impl PreparedInstall {
         // 2. write the manifest
         let bytes = serde_json::to_vec_pretty(&self.manifest)
             .expect("the manifest of an install encodes as JSON");
-        let recorded = self.manifest_file.replace(&bytes);
+        let manifest_written = self.manifest_file.replace(&bytes);
         // Where both failed, the owner gets the error of the change. It came first,
         // and the write of the manifest can fail for the same cause, as on a full
         // disk.
         InstallReport {
             changes,
             conflicts,
-            result: result.and(recorded),
+            result: result.and(manifest_written),
         }
     }
 }
