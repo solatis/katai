@@ -158,6 +158,7 @@ fn an_install_ends_with_the_command_that_the_server_needs() {
         ("a lower version", "1.9.3", true),
         ("a pre-release of the own version", "1.10.0-rc.1", true),
         ("a higher version", "1.11.0", false),
+        ("a version that does not parse", "unknown", true),
     ];
     for (name, running, is_hinted) in rows {
         let hint = format_serve_hint(Some(running), "1.10.0");
@@ -174,7 +175,7 @@ fn run(
     agents: &[CodingAgent],
     operation: InstallOperation,
     force: bool,
-) -> Result<InstallReport, InstallError> {
+) -> InstallReport {
     let o = path_overrides_from_options_and_variables(RawPathOverrides {
         home: Some(home.to_path_buf()),
         owner_settings_file: None,
@@ -184,15 +185,31 @@ fn run(
         .iter()
         .map(|&a| (a, read_agent_folders(a, &o, None).unwrap()))
         .collect();
-    prepare_install(&katai_paths(&o, None).unwrap(), &folders, operation, force)?.apply()
+    prepare_install(&katai_paths(&o, None).unwrap(), &folders, operation, force)
+        .unwrap()
+        .apply()
 }
 
+#[track_caller]
 fn install(home: &Path, force: bool) -> InstallReport {
-    run(home, &BOTH_AGENTS, InstallOperation::Install, force).unwrap()
+    let r = run(home, &BOTH_AGENTS, InstallOperation::Install, force);
+    assert!(r.failure.is_none(), "{r:?}");
+    r
 }
 
+/// Installs katai into the agent `a` alone and asserts that nothing was in its
+/// way.
+#[track_caller]
+fn install_one(home: &Path, a: CodingAgent) {
+    let r = run(home, &[a], InstallOperation::Install, false);
+    assert!(r.failure.is_none() && r.conflicts.is_empty(), "{r:?}");
+}
+
+#[track_caller]
 fn uninstall(home: &Path, agents: &[CodingAgent]) -> InstallReport {
-    run(home, agents, InstallOperation::Uninstall, false).unwrap()
+    let r = run(home, agents, InstallOperation::Uninstall, false);
+    assert!(r.failure.is_none(), "{r:?}");
+    r
 }
 
 /// Returns each file, folder and link below `folder` with the bytes of a file.
@@ -365,24 +382,39 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
         let failed = run(&home, &BOTH_AGENTS, InstallOperation::Install, false);
         assert!(
-            matches!(&failed, Err(InstallError::File(FileError::Io { path, .. })) if *path == claude_start),
+            matches!(&failed.failure, Some(FileError::Io { path, .. }) if *path == claude_start),
             "{failed:?}"
         );
-        assert!(claude_skills.join("katai-setup").join("SKILL.md").is_file());
+        // The report still names what was written, and the run did not go on with
+        // the other agent.
+        let claude_setup = claude_skills.join("katai-setup").join("SKILL.md");
+        assert_eq!(failed.changes[0].path, to_slash(&claude_setup).unwrap());
+        assert!(!codex_skills.exists());
         fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
         let repeated = install(&home, false);
         assert!(repeated.conflicts.is_empty(), "{repeated:?}");
         assert_eq!(read_tree(&home), installed);
+
+        // A file that could not be removed is still katai's for the next uninstall.
+        fs::set_permissions(locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let failed = run(&home, &BOTH_AGENTS, InstallOperation::Uninstall, false);
+        assert!(
+            matches!(&failed.failure, Some(FileError::Io { path, .. }) if *path == claude_start),
+            "{failed:?}"
+        );
+        fs::set_permissions(locked, fs::Permissions::from_mode(0o755)).unwrap();
         uninstall(&home, &BOTH_AGENTS);
         assert_eq!(read_tree(&home), before);
 
         // The owner links the skills folder of Codex to that of Claude Code, so
-        // both agents read the same files. They stay until the last of the two is
+        // both agents read the same files. The second agent finds them written and
+        // is recorded for them, and they stay until the last of the two is
         // uninstalled.
         fs::create_dir(codex_skills.parent().unwrap()).unwrap();
         symlink(&claude_skills, &codex_skills).unwrap();
         let linked = read_tree(&home);
-        install(&home, false);
+        install_one(&home, CodingAgent::ClaudeCode);
+        install_one(&home, CodingAgent::Codex);
         assert_report(&uninstall(&home, &[CodingAgent::ClaudeCode]), &[], &[]);
         assert_eq!(fs::read(&codex_start).unwrap(), start_text);
         uninstall(&home, &[CodingAgent::Codex]);
@@ -399,14 +431,7 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         install(&home, false);
         fs::remove_dir_all(&codex_skills).unwrap();
         symlink(&claude_skills, &codex_skills).unwrap();
-        let of_codex = run(
-            &home,
-            &[CodingAgent::Codex],
-            InstallOperation::Install,
-            false,
-        )
-        .unwrap();
-        assert!(of_codex.conflicts.is_empty(), "{of_codex:?}");
+        install_one(&home, CodingAgent::Codex);
         assert_eq!(fs::read(&claude_start).unwrap(), start_text);
         uninstall(&home, &[CodingAgent::ClaudeCode]);
         assert_eq!(fs::read(&codex_start).unwrap(), start_text);
@@ -424,6 +449,18 @@ fn installs_keep_the_owners_files_and_an_uninstall_leaves_the_folders_as_they_we
         assert_eq!(fs::read(&claude_start).unwrap(), start_text);
         fs::remove_file(home.join(".claude")).unwrap();
         fs::rename(&moved_claude, home.join(".claude")).unwrap();
+
+        // A link at the path of a file is a conflict also with force, because a
+        // write would replace it and leave its target.
+        fs::remove_file(&claude_start).unwrap();
+        symlink(&owners_file, &claude_start).unwrap();
+        assert_report(
+            &install(&home, true),
+            &[],
+            &[(CodingAgent::ClaudeCode, &claude_start)],
+        );
+        fs::remove_file(&claude_start).unwrap();
+        install(&home, false);
 
         // The link is at the folder of one skill.
         let codex_start_folder = codex_start.parent().unwrap();

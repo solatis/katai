@@ -820,8 +820,9 @@ fn format_file_change(c: &AppliedFileChange) -> String {
 
 /// Runs `katai install` or `katai uninstall` for `agents` with the folders that
 /// `o` names, and prints each change. At its end an install says when the server
-/// has to be started. Fails as `prepare_install` and `apply` do, and with
-/// `Conflicts` after it printed the changes of the other agents.
+/// has to be started. Fails as `prepare_install` does. It also fails with `File`
+/// where a change failed, and with `Conflicts`, both after it printed the changes
+/// that were made.
 fn run_install(
     o: RawPathOverrides,
     agents: &[CodingAgent],
@@ -835,22 +836,27 @@ fn run_install(
         .iter()
         .map(|&a| Ok((a, read_agent_folders(a, &o, base_folders.as_ref())?)))
         .collect::<Result<_, FileError>>()?;
-    let report = prepare_install(&f, &agent_folders, operation, force)?.apply()?;
+    let report = prepare_install(&f, &agent_folders, operation, force)?.apply();
     for c in &report.changes {
         println!("{}", format_file_change(c));
     }
-    if !report.conflicts.is_empty() {
-        return Err(InstallError::Conflicts(report.conflicts).into());
+    if let Some(e) = report.failure {
+        return Err(InstallError::File(e).into());
     }
     // A run that changed nothing says so, because an empty output looks like a
     // failed command.
-    if report.changes.is_empty() {
+    if report.changes.is_empty() && report.conflicts.is_empty() {
         println!("nothing changed");
     }
+    // The agents without a conflict are installed, so the server is named also
+    // where another agent has one.
     if operation == InstallOperation::Install
         && let Some(hint) = find_serve_hint(&f)
     {
         println!("{hint}");
+    }
+    if !report.conflicts.is_empty() {
+        return Err(InstallError::Conflicts(report.conflicts).into());
     }
     Ok(())
 }

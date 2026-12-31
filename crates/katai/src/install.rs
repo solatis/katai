@@ -340,16 +340,19 @@ pub struct InstallReport {
     pub changes: Vec<AppliedFileChange>,
     /// The files in conflict of each agent that the run left as it was.
     pub conflicts: BTreeMap<CodingAgent, Vec<String>>,
+    /// The error at which the run stopped. The files in `changes` were changed
+    /// all the same.
+    pub failure: Option<FileError>,
 }
 
-/// Makes the changes `p` of the agent `a` and puts each into `m` as soon as it
-/// is made. Fails with the error of the first change that fails.
+/// Makes the changes `p` of the agent `a`, and puts each into `m` and `applied`
+/// as soon as it is made. Fails with the error of the first change that fails.
 fn apply_file_changes(
     m: &mut InstallManifest,
+    applied: &mut Vec<AppliedFileChange>,
     a: CodingAgent,
     p: PreparedAgent,
-) -> Result<Vec<AppliedFileChange>, FileError> {
-    let mut applied = Vec::new();
+) -> Result<(), FileError> {
     for (path, change) in p.changes {
         let target = Path::new(&path);
         let outcome = match change {
@@ -386,7 +389,7 @@ fn apply_file_changes(
     for (path, sha256) in &p.wanted_hashes {
         m.record_file(path, sha256, a);
     }
-    Ok(applied)
+    Ok(())
 }
 
 /// An install or an uninstall that is decided and changed nothing yet. It holds
@@ -437,9 +440,10 @@ pub fn prepare_install(
 
 impl PreparedInstall {
     /// Makes the changes and records them. The report names the files of each
-    /// agent in conflict, which stays as it was. Fails with `File` where a file
-    /// cannot be written or removed. What was done before a failure is recorded.
-    pub fn apply(mut self) -> Result<InstallReport, InstallError> {
+    /// agent in conflict, which stays as it was. Where a file cannot be written or
+    /// removed, the report has the error beside the changes that were made before
+    /// it, and these are recorded too.
+    pub fn apply(mut self) -> InstallReport {
         // We make one change after the other and write the manifest once, because
         // its write gives back the lock that the run holds (ADR-25).
         //
@@ -449,13 +453,14 @@ impl PreparedInstall {
 
         // 1. change each agent
         let mut report = InstallReport::default();
-        let mut applied = Ok(());
         for (a, prepared) in self.agents {
-            match prepared.map(|p| apply_file_changes(&mut self.manifest, a, p)) {
-                Ok(Ok(changes)) => report.changes.extend(changes),
-                Ok(Err(e)) => {
-                    applied = Err(e);
-                    break;
+            match prepared {
+                Ok(p) => {
+                    let applied = apply_file_changes(&mut self.manifest, &mut report.changes, a, p);
+                    if let Err(e) = applied {
+                        report.failure = Some(e);
+                        break;
+                    }
                 }
                 Err(paths) => {
                     report.conflicts.insert(a, paths);
@@ -470,8 +475,8 @@ impl PreparedInstall {
         // Where both failed, the owner gets the error of the change. It came first,
         // and the write of the manifest most often fails for the same cause, as on
         // a full disk.
-        applied.and(recorded).map_err(InstallError::File)?;
-        Ok(report)
+        report.failure = report.failure.or(recorded.err());
+        report
     }
 }
 

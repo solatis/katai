@@ -1000,21 +1000,42 @@ fn katai_install_writes_below_its_home_and_a_command_in_a_session_names_old_file
     let forced = katai(home.path(), &[], &["uninstall", "claude-code", "--force"]);
     printed_lines(&forced);
     assert!(!home.path().join(".claude").exists());
+}
 
-    // Without a home, the variable of an agent moves its files, and the skills of
-    // Codex go below the account's home folder. On Windows no variable moves that
-    // folder, so the install would write into the account that runs the test.
-    if cfg!(not(windows)) {
-        let user_home = user_home_beside(home.path());
-        let moved = katai_of_user(&user_home)
-            .args(both)
-            .env(CLAUDE_CODE_FOLDER, real)
+// On Windows no variable moves the account's home folder, so the install would
+// write into the account that runs the test.
+#[cfg(not(windows))]
+#[test]
+fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
+    let home = a_home();
+    let user_home = user_home_beside(home.path());
+    let install_with_folder = |folder: &str| {
+        katai_of_user(&user_home)
+            .args(["install", "claude-code", "codex"])
+            .env(CLAUDE_CODE_FOLDER, folder)
             .output()
-            .unwrap();
-        printed_lines(&moved);
-        let start = Path::new("skills").join("katai-start").join("SKILL.md");
-        assert!(real_folder.join(&start).is_file());
-        assert!(!user_home.join(".claude").exists());
-        assert!(user_home.join(".agents").join(&start).is_file());
-    }
+            .unwrap()
+    };
+    let start = Path::new("skills").join("katai-start").join("SKILL.md");
+
+    // The variable of Claude Code moves its files, and the skills of Codex go below
+    // the account's home folder.
+    let moved_folder = user_home.join("moved");
+    printed_lines(&install_with_folder(moved_folder.to_str().unwrap()));
+    assert!(moved_folder.join(&start).is_file());
+    assert!(!user_home.join(".claude").exists());
+    assert!(user_home.join(".agents").join(&start).is_file());
+
+    // An empty variable counts as unset, so the files move back.
+    printed_lines(&install_with_folder(""));
+    let start_at_home = user_home.join(".claude").join(&start);
+    assert!(start_at_home.is_file());
+    assert!(!moved_folder.exists());
+
+    // No server runs. The install says so also where an agent has a conflict.
+    fs::write(&start_at_home, "edited").unwrap();
+    let refused = install_with_folder("");
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    let stdout = String::from_utf8_lossy(&refused.stdout);
+    assert!(stdout.contains("`katai serve`"), "{stdout}");
 }
