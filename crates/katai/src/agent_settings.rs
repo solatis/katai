@@ -1,7 +1,8 @@
 //! The read and the edits of the text of a coding agent's settings file, which
 //! is `settings.json` for Claude Code and `config.toml` for Codex. An edit keeps
 //! the owner's keys, comments and layout, but for what `toml_edit` changes in a
-//! TOML file (ADR-12).
+//! TOML file, and but for a JSON object on one line, which gets a line for each of
+//! its keys once katai adds one (ADR-12).
 
 use std::error::Error;
 use std::fmt;
