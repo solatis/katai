@@ -1305,8 +1305,9 @@ impl DrawnArtifactStep {
     }
 
     /// Writes the artifacts of the step into the folder `artifacts` of the
-    /// unit whose folder is `folder`, and deletes the others. It also writes two
-    /// lock files, which are no artifacts.
+    /// unit whose folder is `folder`, and deletes the others. It also writes lock
+    /// files, which are no artifacts: one for an answer of a check, and one beside the
+    /// brief where the step has a brief.
     fn write(&self, folder: &Path) {
         let write_or_remove = |path: &str, text: Option<&str>| {
             let path = folder.join("artifacts").join(path);
