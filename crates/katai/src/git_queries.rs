@@ -114,7 +114,8 @@ pub fn find_local_branch_commit(
 pub struct WorkUnitBaseBranch {
     pub name: BranchName,
     /// The full name of the branch of `origin`, or of the local branch where the remote
-    /// has none. git keeps the earlier commits of a branch under this name.
+    /// has none. git keeps its record of the commits at which a branch once was, the reflog,
+    /// under this name, and `find_fork_point` reads that record.
     pub reference: String,
     /// The commit of `reference`.
     pub commit: CommitId,
@@ -133,10 +134,11 @@ pub fn find_merge_base(
     read_commit_id(git, folder, &["merge-base", a.as_str(), b.as_str()])
 }
 
-/// Returns the latest commit in the history of `commit` at which the branch `reference`
-/// once was, also where that branch was rewritten since. `reference` is the full name of
-/// a branch that exists. Returns `None` where git's record of the earlier commits of the
-/// branch, its reflog, does not have that commit.
+/// Returns the commit at which the history of `commit` left the branch `reference`, also
+/// where that branch was rewritten since. It is the latest commit of that history that the
+/// branch once pointed to. `reference` is the full name of a branch that exists. Returns
+/// `None` where git's record of where the branch pointed, its reflog, does not have that
+/// commit.
 pub fn find_fork_point(
     git: &Git,
     folder: &Path,
@@ -217,6 +219,7 @@ pub fn read_file_at_commit(
     let Some(entry) = split_fields(&output).next() else {
         return Ok(None);
     };
+    // An entry is `100644 blob <id>`, a tab and the path.
     let mut fields = entry.split([' ', '\t']);
     let (Some(mode), Some(_type), Some(id)) = (fields.next(), fields.next(), fields.next()) else {
         return Err(GitQueryError::unexpected_output(
@@ -260,7 +263,8 @@ pub fn list_line_commits(
     let output = String::from_utf8_lossy(&bytes);
     let mut commits = Vec::new();
     // Each line of the file has a block. It starts with the commit, and ends with the line
-    // itself after a tab. Only a line that was there at `from` has the word `boundary`.
+    // itself after a tab. Only a line that was there at `from` has the word `boundary`. The
+    // empty text after the last line feed starts a block that never ends, so it adds nothing.
     let mut block: Option<(&str, bool)> = None;
     for line in output.split('\n') {
         match &mut block {
@@ -405,7 +409,8 @@ fn read_diff_of_paths(
 }
 
 /// How many files one run of git gets by their paths. Windows takes no command line of more
-/// than 32767 characters.
+/// than 32767 characters. With two paths for each file this leaves room for paths of about
+/// 300 characters.
 const FILES_PER_RUN: usize = 50;
 
 /// Returns the diff as `read_diff` does, of those files alone that changed and have or had
@@ -417,6 +422,8 @@ pub fn read_diff_of_files(
     to: &CommitId,
     paths: &BTreeSet<String>,
 ) -> Result<String, GitQueryError> {
+    // git finds a rename only where it gets both paths of the file. With one of them it shows
+    // the whole file as added or as deleted.
     let files: Vec<Vec<String>> = list_changed_files(git, folder, from, to)?
         .into_iter()
         .map(ChangedFile::into_paths)
@@ -496,8 +503,8 @@ pub fn read_commit_text(
         "-c",
         "core.quotePath=false",
         "show",
-        // The zero byte ends the message. A message has none, and git prints the content
-        // of no file that has one.
+        // The zero byte ends the message, which has none itself. The diff comes after it, so
+        // a zero byte in the diff does not matter.
         "--format=%B%x00",
         "--patch",
         "--no-show-signature",
@@ -514,6 +521,7 @@ pub fn read_commit_text(
         .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &output))?;
     Ok(CommitText {
         message: message.trim_end().to_owned(),
+        // git puts an empty line between the message and the diff.
         diff: diff.trim_start_matches('\n').to_owned(),
     })
 }
@@ -592,8 +600,8 @@ pub struct CommitPatch {
 /// starts with it.
 const PATCH_COMMIT_KEY: &str = "commit ";
 
-/// Takes the lines out of the diff of one commit that change when the commit is rebased
-/// over other work.
+/// Returns the diff of one commit without those of its lines that a rebase over other work
+/// changes.
 fn normalize_diff(diff: &[u8]) -> Vec<u8> {
     let mut normalized = Vec::new();
     let mut index_line: &[u8] = b"";
@@ -634,6 +642,8 @@ pub fn list_commit_patches(
         // change, so other work near it would make the commit look rewritten.
         "--unified=0",
         "--inter-hunk-context=0",
+        // The length of an abbreviated hash grows with the repository, and the hashes of a
+        // binary file are compared.
         "--full-index",
         "--find-renames",
         "--no-show-signature",
@@ -652,6 +662,7 @@ pub fn list_commit_patches(
             let commit = CommitId::try_from(id)
                 .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
             patches.push((commit, Vec::new()));
+        // git prints nothing before the first commit.
         } else if let Some((_, diff)) = patches.last_mut() {
             diff.extend(line);
         }
