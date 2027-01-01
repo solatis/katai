@@ -1,6 +1,8 @@
 # crates/katai/src/git_queries/
 
-The tests of `src/git_queries.rs`.
+The tests of the reads of commits and diffs in `src/git_queries.rs`. Its reads of
+worktrees are tested through the command that uses them, in
+`src/check_command/tests.rs`.
 
 | File       | What                                                                                                   | When to open                             |
 | ---------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
