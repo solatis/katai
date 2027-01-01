@@ -33,11 +33,11 @@ pub struct WorkUnitFrameTemplate {
 #[derive(Clone, Template)]
 #[template(path = "shared/frame.md")]
 pub struct FrameValues<'a> {
-    /// The path of the checkout's folder.
-    pub checkout: &'a str,
+    /// The path of the worktree's folder.
+    pub worktree: &'a str,
     /// The name of the repository, such as `octocat/hello-world`, or the name
-    /// of the main checkout's folder where the checkout has no remote
-    /// repository. `Checkout::repository_display_name` gives it. The field
+    /// of the main worktree's folder where the worktree has no remote
+    /// repository. `RepositoryLocation::repository_display_name` gives it. The field
     /// `repository_folder_name` of a `WorkUnitKey` holds another name, that of
     /// the repository's folder in the data folder, such as `feed-518cce`.
     pub repository_display_name: &'a str,

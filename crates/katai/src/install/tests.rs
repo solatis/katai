@@ -4,8 +4,6 @@ use proptest::sample::select;
 use std::fs;
 
 use crate::agent_files::read_agent_folders;
-#[cfg(unix)]
-use crate::checkout::tests::make_repository;
 use crate::event::tests::resolved_path_of;
 use crate::files::{
     PathOverrides, RawPathOverrides, katai_paths, path_overrides_from_options_and_variables,
@@ -13,6 +11,8 @@ use crate::files::{
 };
 #[cfg(unix)]
 use crate::programs::Git;
+#[cfg(unix)]
+use crate::repository_location::tests::make_repository;
 
 /// The agent that the property installs, and its counterpart, which may read the
 /// same files.

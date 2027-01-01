@@ -31,7 +31,7 @@ lies in the same folder
   2026-12-11).
 - **A unit's folder is its number, for life.** It lies below the folder of
   its repository
-  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)),
+  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-worktree.md)),
   as `<data>/repos/feed-518cce/work_units/0041/`, and it is made with the
   unit and never moved or renamed. There is no other folder for a unit or
   for a run. The owner picked the folders by repository and the number

@@ -54,7 +54,7 @@ use crate::event::{
     AgentSessionKey, EventKind, RecordedEvent, RepositorySeen, RootLog, WorkUnitLog,
     WorkUnitStarted,
 };
-use crate::files::{MainCheckoutPath, WorkUnitKey, repository_folder_name, work_unit_log_path};
+use crate::files::{MainWorktreePath, WorkUnitKey, repository_folder_name, work_unit_log_path};
 use crate::log::{EventFile, EventOrigin, LogError, OpenLog};
 use crate::read_model::{
     Folds, LoadedLog, LoadedLogs, LogCursor, Repository, RootQuery, WorkUnit, WorkUnitQuery,
@@ -434,7 +434,7 @@ impl EventStore {
         append(l, write).await
     }
 
-    /// Returns the repository whose main checkout is `c`, or `None` where
+    /// Returns the repository whose main worktree is `c`, or `None` where
     /// katai has not recorded it. It records nothing, so a call that names a
     /// unit of a repository that katai has not seen leaves no event. Where the
     /// projection could not read a new line of the log, the answer leaves that
@@ -442,13 +442,13 @@ impl EventStore {
     /// with `Stopped` after the close.
     pub async fn find_repository(
         &self,
-        c: &MainCheckoutPath,
+        c: &MainWorktreePath,
     ) -> Result<Option<Repository>, Stopped> {
         // The query needs the projection's mailbox alone. The other handles
         // drop here, before the wait, so that the query does not keep the
         // writer's mailbox open at a close.
         let queries = self.root_log()?.queries;
-        let answer = query(&queries, RootQuery::RepositoryByMainCheckout(c.clone())).await?;
+        let answer = query(&queries, RootQuery::RepositoryByMainWorktree(c.clone())).await?;
         Ok(answer.into_iter().next())
     }
 
@@ -462,7 +462,7 @@ impl EventStore {
         query(&queries, RootQuery::AllRepositories).await
     }
 
-    /// Returns the repository whose main checkout is `c`, and records it
+    /// Returns the repository whose main worktree is `c`, and records it
     /// first, with an event as `o` describes it, where katai does not know
     /// it. A command that starts something calls it. Fails with `Write`,
     /// `Read` or `Stopped`, as `append_to_root_log` does. After `Read` or
@@ -470,7 +470,7 @@ impl EventStore {
     /// is then found after the next append, or after a restart of the server.
     pub async fn find_or_record_repository(
         &self,
-        c: &MainCheckoutPath,
+        c: &MainWorktreePath,
         o: EventOrigin,
     ) -> Result<Repository, AppendError> {
         let known = self
@@ -482,12 +482,12 @@ impl EventStore {
         }
         let seen = RepositorySeen {
             folder_name: repository_folder_name(c),
-            main_checkout: c.clone(),
+            main_worktree: c.clone(),
         };
         self.append_to_root_log(seen, o).await?;
-        // Another request may have recorded the checkout after the lookup
+        // Another request may have recorded the worktree after the lookup
         // above, perhaps in another case of its path. The first line of a
-        // checkout counts, so we ask the read model for the repository that
+        // worktree counts, so we ask the read model for the repository that
         // it holds.
         let recorded = self
             .find_repository(c)
@@ -495,7 +495,7 @@ impl EventStore {
             .map_err(|Stopped| AppendError::Stopped)?;
         // An append returns only once the read model has folded its event, so
         // the read model holds a repository at `c`.
-        Ok(recorded.expect("the read model holds the checkout that was just recorded"))
+        Ok(recorded.expect("the read model holds the worktree that was just recorded"))
     }
 
     /// Returns the read model of the unit `u`. Fails with `UnknownWorkUnit`

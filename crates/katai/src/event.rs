@@ -268,7 +268,7 @@ pub struct Meta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentSession>,
     /// The session's working folder, where one is known, which
-    /// tells a worktree from the main checkout.
+    /// tells a linked worktree from the main worktree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_folder: Option<ResolvedPath>,
     /// What the event answers, where it answers one.

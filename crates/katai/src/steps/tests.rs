@@ -30,7 +30,7 @@ use super::{
     run_state_for_call, step_content,
 };
 use crate::adapter::{Capability, SubagentWaitMethod};
-use crate::event::tests::{checkout_path_of, drawn_value_text, resolved_path_of};
+use crate::event::tests::{drawn_value_text, resolved_path_of, worktree_path_of};
 use crate::event::{AgentSession, RecordedCall};
 use crate::files::repository_settings_path;
 use crate::read_model::{LastHolder, LastHolderStep};
@@ -569,13 +569,13 @@ fn first_out_of_order<'a>(text: &str, parts: &'a [String]) -> Option<&'a str> {
 
 #[test]
 fn missing_setting_text_says_what_the_setting_takes_and_holds_a_command_that_the_cli_parses() {
-    // Any path serves as the checkout, because only the path below it counts.
-    let checkout = checkout_path_of("/a/feed");
-    let path = repository_settings_path(&checkout);
+    // Any path serves as the worktree, because only the path below it counts.
+    let worktree = worktree_path_of("/a/feed");
+    let path = repository_settings_path(&worktree);
     // The text writes the path with `/` on every system.
     let file = path
-        .strip_prefix(checkout.as_path())
-        .expect("the settings file lies in the checkout")
+        .strip_prefix(worktree.as_path())
+        .expect("the settings file lies in the worktree")
         .to_string_lossy()
         .replace('\\', "/");
     for s in allowed_setting_keys(SettingScope::Repository) {
@@ -1304,7 +1304,7 @@ proptest! {
         number in any::<u32>(),
         prints_work_unit in any::<bool>(),
         // No text of the stages has a word of this form.
-        checkout in "/zq[0-9]{6}",
+        worktree in "/zq[0-9]{6}",
         repository_display_name in "zq[0-9]{6}/zq[0-9]{6}",
         local_note_path in "/zq[0-9]{6}/note.md",
         artifacts_folder in "/zq[0-9]{6}/artifacts",
@@ -1332,7 +1332,7 @@ proptest! {
         let work_unit_number = prints_work_unit.then_some(number);
         let content = step_content::<TestStage>(s, &cx);
         let frame = FrameValues {
-            checkout: &checkout,
+            worktree: &worktree,
             repository_display_name: &repository_display_name,
             local_note_path: local_note_path.clone(),
             work_unit: work_unit_number.map(|n| WorkUnitFrameTemplate {
@@ -1356,7 +1356,7 @@ proptest! {
 
         let title = format!("# test: {}\n", content.title);
         let mut parts = vec![
-            format!("`{checkout}`"),
+            format!("`{worktree}`"),
             format!("`{repository_display_name}`"),
             format!("`{local_note_path}`"),
         ];

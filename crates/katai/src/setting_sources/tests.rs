@@ -11,11 +11,11 @@ use proptest::sample::{Index, select};
 use tempfile::TempDir;
 
 use super::*;
-use crate::checkout::read_checkout;
-use crate::checkout::tests::{add_worktree, make_repository};
 use crate::files::{FileError, Operation, resolve_folder};
 use crate::programs::Git;
 use crate::read_model::tests::CASES_ON_DISK;
+use crate::repository_location::read_repository_location;
+use crate::repository_location::tests::{add_worktree, make_repository};
 use crate::settings::tests::{
     DrawnFile, DrawnKey, PlainRoles, Quotes, RoleValue, RoleWords, comments_of, drawn_effort,
     drawn_file, drawn_key, drawn_model, every_role, join_lines, plain_role, plain_settings_of,
@@ -399,10 +399,10 @@ proptest! {
             fs::create_dir(owner_file.parent().unwrap()).unwrap();
             fs::write(&owner_file, text).unwrap();
         }
-        let checkout = tmp.path().join("checkout");
-        fs::create_dir(&checkout).unwrap();
-        let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(&checkout).unwrap());
-        let path = repository_settings_path(&main_checkout);
+        let worktree = tmp.path().join("worktree");
+        fs::create_dir(&worktree).unwrap();
+        let main_worktree = MainWorktreePath::from_resolved(resolve_folder(&worktree).unwrap());
+        let path = repository_settings_path(&main_worktree);
         let exists = file.is_some();
         let file = file.unwrap_or_default();
         // The drawn file of the repository has a comment on a line above each key
@@ -434,7 +434,7 @@ proptest! {
         let owner_update = (!new.role_model_updates.is_empty())
             .then_some((owner_file.as_path(), &new.role_model_updates));
         let repository_update = (!new.repository_settings.is_empty())
-            .then_some((&main_checkout, &new.repository_settings));
+            .then_some((&main_worktree, &new.repository_settings));
         let changes = change_settings_files(owner_update, repository_update).unwrap();
 
         check_owner_file(&owner, &owner_file)?;
@@ -450,7 +450,7 @@ proptest! {
                 .parse_and_insert(SettingScope::Repository, setting_named(name), text)
                 .expect("a drawn text is a value of its setting");
         }
-        let read = read_repository_settings(&main_checkout).unwrap();
+        let read = read_repository_settings(&main_worktree).unwrap();
         prop_assert_eq!(format!("{read:?}"), format!("{expected:?}"));
 
         // A call without a value for the repository makes no file where none was.
@@ -506,7 +506,7 @@ struct Scratch {
     /// The temporary folder, which holds everything below.
     tmp: TempDir,
     git: Git,
-    main_checkout: MainCheckoutPath,
+    main_worktree: MainWorktreePath,
     repository_file: PathBuf,
     owner_file: PathBuf,
     plan_file: PathBuf,
@@ -520,14 +520,14 @@ impl Scratch {
         make_repository(&git, &main);
         // This is the resolved path, which differs from `main` where the
         // temporary folder lies below a link, as on macOS.
-        let main_checkout = main_checkout_of(&git, &main);
-        let katai_folder = main_checkout.as_path().join(".katai");
+        let main_worktree = main_worktree_of(&git, &main);
+        let katai_folder = main_worktree.as_path().join(".katai");
         fs::create_dir(&katai_folder).unwrap();
         Self {
             repository_file: katai_folder.join("config.yaml"),
             owner_file: tmp.path().join("config.yaml"),
             plan_file: tmp.path().join("plan.md"),
-            main_checkout,
+            main_worktree,
             git,
             tmp,
         }
@@ -539,7 +539,7 @@ impl Scratch {
         SettingSources {
             coding_agent: CodingAgent::ClaudeCode,
             owner_settings_file: &self.owner_file,
-            main_checkout: &self.main_checkout,
+            main_worktree: &self.main_worktree,
             work_unit_settings: LayeredSettings::default(),
             plan_file: None,
         }
@@ -554,10 +554,10 @@ impl Scratch {
     }
 }
 
-/// Returns the main checkout of the folder `folder`, as git gives it.
-fn main_checkout_of(git: &Git, folder: &Path) -> MainCheckoutPath {
-    let checkout = read_checkout(git, folder).unwrap();
-    checkout.expect("the folder is a checkout").main_checkout
+/// Returns the main worktree of the folder `folder`, as git gives it.
+fn main_worktree_of(git: &Git, folder: &Path) -> MainWorktreePath {
+    let location = read_repository_location(git, folder).unwrap();
+    location.expect("the folder is a worktree").main_worktree
 }
 
 /// Returns the text of a plan with the base branch `base`.
@@ -701,9 +701,9 @@ models:
 }
 
 #[test]
-fn a_linked_worktree_reads_the_settings_of_the_main_checkout() {
+fn a_linked_worktree_reads_the_settings_of_the_main_worktree() {
     let scratch = Scratch::new();
-    let main = scratch.main_checkout.as_path();
+    let main = scratch.main_worktree.as_path();
     add_worktree(&scratch.git, main, "../linked");
     let linked = scratch.tmp.path().join("linked");
     fs::create_dir(linked.join(".katai")).unwrap();
@@ -711,9 +711,9 @@ fn a_linked_worktree_reads_the_settings_of_the_main_checkout() {
     fs::write(own_file, "base_branch: of-the-worktree\n").unwrap();
     fs::write(&scratch.repository_file, "base_branch: of-the-main\n").unwrap();
 
-    let main_checkout = main_checkout_of(&scratch.git, &linked);
+    let main_worktree = main_worktree_of(&scratch.git, &linked);
     let found = base_branch_from(SettingSources {
-        main_checkout: &main_checkout,
+        main_worktree: &main_worktree,
         ..scratch.sources()
     });
     assert_eq!(found.as_deref(), Some("of-the-main"));

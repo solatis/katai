@@ -8,7 +8,7 @@ In the first katai the stage of a unit was read from `Status:` lines at the
 top of its files, which the owner chose over reading it from which files
 exist (owner, 2026-12-07: "Status lines"). A session wrote most status lines
 by hand, and a script wrote the others. Each stage kept a run file per
-checkout, which a second session of the same stage overwrote. Every stage
+worktree, which a second session of the same stage overwrote. Every stage
 had its own copy of the code that reads a plan's header.
 
 The new katai keeps what happened as events in the log of its unit, and
@@ -272,7 +272,7 @@ builds where everything stands from them
 
 ## Rejected alternatives
 
-- **A seed's `start` that searches the checkout for an unfinished seed and
+- **A seed's `start` that searches the worktree for an unfinished seed and
   names it to the session.** Rejected by the owner (2026-12-22). What they
   give up: a cleared session no longer learns of the seed that it left,
   unless the owner tells it in words.
@@ -365,7 +365,7 @@ builds where everything stands from them
   and began its run, the second one ends that run and the program archives
   the unit. Where a crash came before the run began, the first unit stays in
   flight with no run.
-- Two seeds in one checkout each have a unit and a run of their own, where
+- Two seeds in one worktree each have a unit and a run of their own, where
   the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id that
   the program cannot tie to the old one. Its `start` without `--work-unit` makes
@@ -390,7 +390,7 @@ builds where everything stands from them
 - An earlier session can leave a subagent behind that still works on the unit.
   Such a subagent can correct a status too, because the command does not check
   which session holds the unit.
-- A run no longer belongs to a checkout's path alone. Two sessions that call
+- A run no longer belongs to a worktree's path alone. Two sessions that call
   steps of one unit write one run, and each event names the session that
   called. The program cannot tell a late command of an earlier visit of a
   step from a command of the visit that runs, so two such sessions can

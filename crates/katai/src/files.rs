@@ -27,10 +27,10 @@ mod tests;
 const KATAI_FOLDER: &str = "katai";
 /// The name of a settings file: the owner's (ADR-7), in the account's base
 /// folder for settings and below a home, and a repository's (ADR-19), in its
-/// main checkout.
+/// main worktree.
 const SETTINGS_FILE: &str = "config.yaml";
-/// The name of katai's folder in a main checkout (ADR-19).
-const CHECKOUT_KATAI_FOLDER: &str = ".katai";
+/// The name of katai's folder in a main worktree (ADR-19).
+const WORKTREE_KATAI_FOLDER: &str = ".katai";
 /// The data's own folder below a home, so that the settings file beside it
 /// lies outside the folder that the coding agents' sessions may write
 /// (ADR-12).
@@ -38,7 +38,7 @@ const DATA_FOLDER: &str = "data";
 /// The name of the folder of a unit's artifacts in the unit's folder. Only
 /// artifacts lie in it, and katai's own files of the unit lie beside it.
 const ARTIFACTS_FOLDER: &str = "artifacts";
-/// The name of the folder of a checkout whose resolved path has no last
+/// The name of the folder of a worktree whose resolved path has no last
 /// component, as `/` or `C:\`, where a session can run too.
 const ROOT_NAME: &str = "root";
 
@@ -454,17 +454,17 @@ pub fn canonicalize_parent(p: &Path) -> Result<String, FileError> {
     to_slash(&canonicalize_existing_prefix(parent_folder(p))?.join(name))
 }
 
-/// The path of the folder that git takes for a repository's main checkout. It
+/// The path of the folder that git takes for a repository's main worktree. It
 /// has the form of a `ResolvedPath` and is never the path of a linked
 /// worktree. The read of a log takes any text as one and does not check its
 /// form, because only katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct MainCheckoutPath(String);
+pub struct MainWorktreePath(String);
 
-impl MainCheckoutPath {
-    /// Takes the resolved path of a main checkout. The caller has found the
-    /// main checkout, because a linked worktree's path would give the
+impl MainWorktreePath {
+    /// Takes the resolved path of a main worktree. The caller has found the
+    /// main worktree, because a linked worktree's path would give the
     /// repository another folder name.
     pub fn from_resolved(r: ResolvedPath) -> Self {
         Self(r.0)
@@ -475,10 +475,10 @@ impl MainCheckoutPath {
         Path::new(&self.0)
     }
 
-    /// Returns the name of the checkout's folder, such as `feed`, or `root`
+    /// Returns the name of the worktree's folder, such as `feed`, or `root`
     /// for `/` and `C:/`, which have no last component. The repository's folder
     /// in the data folder has another name, that of `repository_folder_name`.
-    pub fn checkout_name(&self) -> &str {
+    pub fn worktree_name(&self) -> &str {
         self.0
             .rsplit('/')
             .next()
@@ -488,20 +488,20 @@ impl MainCheckoutPath {
 }
 
 /// Returns the path of the settings file of the repository with the main
-/// checkout `c`, `.katai/config.yaml` in it. A linked worktree has the same
+/// worktree `c`, `.katai/config.yaml` in it. A linked worktree has the same
 /// one, because a repository has one set of settings (ADR-19). Where
 /// `git init --separate-git-dir` makes git take another folder for the main
-/// checkout of a linked worktree (ADR-23), the settings of the main checkout
+/// worktree of a linked worktree (ADR-23), the settings of the main worktree
 /// are not found, and a change writes the file into that folder.
-pub fn repository_settings_path(c: &MainCheckoutPath) -> PathBuf {
-    c.as_path().join(CHECKOUT_KATAI_FOLDER).join(SETTINGS_FILE)
+pub fn repository_settings_path(c: &MainWorktreePath) -> PathBuf {
+    c.as_path().join(WORKTREE_KATAI_FOLDER).join(SETTINGS_FILE)
 }
 
-/// Names a repository's folder by the name of its main checkout and the first
-/// six hex characters of the SHA-256 of the checkout's resolved path, as
+/// Names a repository's folder by the name of its main worktree and the first
+/// six hex characters of the SHA-256 of the worktree's resolved path, as
 /// `feed-887c83` for `/Users/a/feed`.
-pub fn repository_folder_name(c: &MainCheckoutPath) -> String {
-    let name = c.checkout_name();
+pub fn repository_folder_name(c: &MainWorktreePath) -> String {
+    let name = c.worktree_name();
     let d = Sha256::digest(c.0.as_bytes());
     // The first three bytes give six hex characters. The owner can type them
     // into a search, and two repositories share them with a chance of one in

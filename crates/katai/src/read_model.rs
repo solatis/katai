@@ -4,7 +4,7 @@
 //! Each log is folded into a read model of its own, without a look at the
 //! read model of another (ADR-5):
 //! - The root log folds into the repositories, each known by the path of
-//!   its main checkout.
+//!   its main worktree.
 //! - A unit's log folds into its unit.
 //!
 //! Each log also has a `LogCursor`, which holds the offset up to which the
@@ -32,7 +32,7 @@ use crate::event::{
     WorkUnitLog, artifact_manifest_of,
 };
 use crate::files::{
-    FileError, MainCheckoutPath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
+    FileError, MainWorktreePath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
     list_work_unit_folders, make_folder, paths_eq_ignore_case, root_log_path, work_unit_log_path,
     work_units_folder,
 };
@@ -47,13 +47,13 @@ use crate::word_enum::WordEnum;
 #[cfg(test)]
 pub(crate) mod tests;
 
-/// A repository, as the first event of its main checkout names it.
+/// A repository, as the first event of its main worktree names it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repository {
     /// The name of its folder in the data folder, as `feed-518cce`.
     pub folder_name: String,
-    /// Its main checkout, spelled as it was when it was recorded.
-    pub main_checkout: MainCheckoutPath,
+    /// Its main worktree, spelled as it was when it was recorded.
+    pub main_worktree: MainWorktreePath,
 }
 
 /// The step that a run is at: what the latest event of a step of the run says
@@ -88,9 +88,9 @@ pub struct Run {
     pub id: RunId,
     /// The stage's name.
     pub stage: String,
-    /// The checkout that the run was begun in. A session that picks the run up
-    /// may work in another one, and no event names that checkout.
-    pub checkout: ResolvedPath,
+    /// The worktree that the run was begun in. A session that picks the run up
+    /// may work in another one, and no event names that worktree.
+    pub worktree: ResolvedPath,
     /// The `start` of another stage that led to the run, where it is a run of
     /// `setup` that such a `start` began.
     pub deferred_start: Option<DeferredStart>,
@@ -461,14 +461,14 @@ fn set_lifecycle_state(s: &mut Option<WorkUnit>, l: WorkUnitLifecycleState) {
     }
 }
 
-/// Returns the repository whose main checkout is `c`, or `None` where the
+/// Returns the repository whose main worktree is `c`, or `None` where the
 /// root log names none.
-fn repository_by_main_checkout<'a>(
+fn repository_by_main_worktree<'a>(
     s: &'a [Repository],
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
 ) -> Option<&'a Repository> {
     s.iter()
-        .find(|r| paths_eq_ignore_case(r.main_checkout.as_path(), c.as_path()))
+        .find(|r| paths_eq_ignore_case(r.main_worktree.as_path(), c.as_path()))
 }
 
 /// A log whose events fold into a read model of its own, which only its
@@ -494,9 +494,9 @@ pub trait Folds: Log + Clone + Send + Sync + 'static {
 /// What a request asks of the root log.
 #[derive(Debug)]
 pub enum RootQuery {
-    /// The repository whose main checkout is at this path, in any case of
+    /// The repository whose main worktree is at this path, in any case of
     /// its letters. The answer has one entry at most.
-    RepositoryByMainCheckout(MainCheckoutPath),
+    RepositoryByMainWorktree(MainWorktreePath),
     /// Every repository that katai recorded.
     AllRepositories,
 }
@@ -517,13 +517,13 @@ impl Folds for RootLog {
 
     fn apply(mut s: Vec<Repository>, e: &RecordedEvent) -> Vec<Repository> {
         match &e.event {
-            // Two requests at one moment can both record a checkout. The
+            // Two requests at one moment can both record a worktree. The
             // first line counts, so that both get one repository.
             Event::RepositorySeen(r) => {
-                if repository_by_main_checkout(&s, &r.main_checkout).is_none() {
+                if repository_by_main_worktree(&s, &r.main_worktree).is_none() {
                     s.push(Repository {
                         folder_name: r.folder_name.clone(),
-                        main_checkout: r.main_checkout.clone(),
+                        main_worktree: r.main_worktree.clone(),
                     });
                 }
             }
@@ -548,7 +548,7 @@ impl Folds for RootLog {
 
     fn answer(s: &Vec<Repository>, q: &RootQuery) -> Vec<Repository> {
         match q {
-            RootQuery::RepositoryByMainCheckout(c) => repository_by_main_checkout(s, c)
+            RootQuery::RepositoryByMainWorktree(c) => repository_by_main_worktree(s, c)
                 .cloned()
                 .into_iter()
                 .collect(),
@@ -632,7 +632,7 @@ impl Folds for WorkUnitLog {
                     u.runs.push(Run {
                         id,
                         stage: r.stage.clone(),
-                        checkout: r.checkout.clone(),
+                        worktree: r.worktree.clone(),
                         deferred_start: r.deferred_start.clone(),
                         current_step: None,
                         repo_state: None,

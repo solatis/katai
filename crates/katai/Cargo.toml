@@ -25,7 +25,7 @@ jsonc-parser = { version = "0.35", features = ["cst"] }
 # A command speaks plain HTTP to the server's address, so the TLS of
 # reqwest's default features stays out. A command makes one request at a
 # time, so it uses the blocking client, and the command's own code builds
-# no runtime of tokio. `katai status` sends the main checkout in the query of
+# no runtime of tokio. `katai status` sends the main worktree in the query of
 # its URL, which needs the feature `query`.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "query"] }
 # An install compares its version with that of the running server. A version can

@@ -126,10 +126,10 @@ switch at parity (owner, 2026-12-15).
   first katai's installer wrote and recorded as its own. Each keeps its
   own local note of a repository, the facts of the repository's workflow. The
   first katai keeps it in `.katai/AGENTS.md` of
-  the main checkout, and the new one keeps it in its data folder. The new
+  the main worktree, and the new one keeps it in its data folder. The new
   katai starts with no note and never reads the first one's: "no (forced)
   backwards compatibility" (owner, 2026-12-10). The folder `.katai/` of the
-  main checkout also holds `config.yaml`, the settings that the new katai
+  main worktree also holds `config.yaml`, the settings that the new katai
   reads for the repository ([0019](0019-a-setting-has-a-scope.md)). The
   first katai does not read that file.
 
@@ -214,7 +214,7 @@ switch at parity (owner, 2026-12-15).
   (owner, 2026-12-08).
 - Two units with one branch name, one in each katai, meet on one branch. The new
   katai begins no work item whose branch is checked out outside the worktrees of
-  its unit. The first katai builds in the checkout that holds the branch, also where
+  its unit. The first katai builds in the worktree that holds the branch, also where
   that is a worktree of the new one, and its commits then land among those of the
   other unit.
 - Between the uninstall of the first katai and the second `katai install`,

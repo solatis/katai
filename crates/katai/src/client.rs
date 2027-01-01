@@ -17,7 +17,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::de::DeserializeOwned;
 
 use crate::files::{
-    FileError, KataiPaths, MainCheckoutPath, canonical_or_given, lock_file_path,
+    FileError, KataiPaths, MainWorktreePath, canonical_or_given, lock_file_path,
     paths_eq_ignore_case, read_file, server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
@@ -573,18 +573,18 @@ fn send_http_request<T: DeserializeOwned>(
 }
 
 /// Asks the server `s` for its status. The request names the calling session
-/// `caller` and the main checkout `main_checkout` of the repository whose units
-/// the answer holds. `main_checkout` is `None` for a command that runs outside a
-/// repository or could not find the main checkout, and the answer then holds no
+/// `caller` and the main worktree `main_worktree` of the repository whose units
+/// the answer holds. `main_worktree` is `None` for a command that runs outside a
+/// repository or could not find the main worktree, and the answer then holds no
 /// units. Waits and fails as `send_http_request` does.
 pub fn request_status(
     s: &DiscoveredServer,
-    main_checkout: Option<&MainCheckoutPath>,
+    main_worktree: Option<&MainWorktreePath>,
     caller: Option<&CallingSession>,
 ) -> Result<StatusResponse, ClientError> {
-    // A query without a main checkout adds no parameter to the URL.
+    // A query without a main worktree adds no parameter to the URL.
     let q = StatusQuery {
-        main_checkout: main_checkout.cloned(),
+        main_worktree: main_worktree.cloned(),
     };
     send_http_request(s, STATUS_ROUTE, caller, |c, url| c.get(url).query(&q))
 }

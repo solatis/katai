@@ -176,7 +176,7 @@ the unit back in flight.
   everything is a file that a person and a session can read.
 - The owner's settings file, `config.yaml`. `architecture.md` lists where the
   data folder and this file lie on each system.
-- In the main checkout of a repository, the settings file of the repository,
+- In the main worktree of a repository, the settings file of the repository,
   `.katai/config.yaml`. It holds what the stages read for that repository,
   such as the base branch and the merge style.
 - In each coding agent: the skills that the owner types, a skill that says

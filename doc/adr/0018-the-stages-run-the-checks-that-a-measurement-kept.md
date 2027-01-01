@@ -79,10 +79,9 @@ leaves out the findings on a name and on the form of a plan.
   session stops, and the session that holds the unit runs the check again.
 - **Rows are closed from the first answer on, and files may change while
   other readers still read.** That is safe because a reader reads a saved
-  text, or a checkout at one commit
+  text, or a reader worktree at one commit
   ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)). The command that
-  prepares the checks makes that checkout for the readers, and nobody works in
-  it.
+  prepares the checks makes that worktree, and nobody works in it.
 - **A row closed as `question` counts as open, and holds the review back,
   until it has a second closing line**, in any form but `question`. That
   line is

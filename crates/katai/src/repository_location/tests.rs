@@ -1,4 +1,4 @@
-//! The tests of the reader of a checkout, on scratch repositories that the
+//! The tests of the reader of a worktree, on scratch repositories that the
 //! real `git` makes.
 
 use super::*;
@@ -55,13 +55,13 @@ fn rename_worktree(git: &Git, worktree: &Path, name: &std::ffi::OsStr) {
 /// the host are made up, so that no rule in the account's own settings matches
 /// them.
 const ORIGIN: &str = "scratch://host.invalid/feed";
-/// The name of the folder of a main checkout of the layouts, with a space
+/// The name of the folder of a main worktree of the layouts, with a space
 /// and an accent. git prints a path as it is, and does not quote or escape
 /// it.
 const SPACED: &str = "caf\u{e9} feed";
 
 /// Makes a repository of each layout in the folder `root`. A layout is where
-/// the git folder, the main checkout and the linked worktrees lie.
+/// the git folder, the main worktree and the linked worktrees lie.
 fn make_layouts(git: &Git, root: &Path) {
     let main = root.join("main");
     make_repository(git, &main);
@@ -105,7 +105,7 @@ fn make_layouts(git: &Git, root: &Path) {
     run_git(git, root, &["clone", "-q", "--bare", "main", "bare"]);
     add_worktree(git, &root.join("bare"), "../bare-linked");
     // For a bare clone named `.git`, git's list names the folder around it,
-    // as it does for a main checkout.
+    // as it does for a main worktree.
     run_git(git, root, &["clone", "-q", "--bare", "main", "dotted/.git"]);
     add_worktree(git, &root.join("dotted"), "../dotted-linked");
 }
@@ -160,14 +160,14 @@ fn make_unreadable_entries(git: &Git, root: &Path) {
 /// the layouts.
 enum Expected {
     NoRepository,
-    Checkout {
-        path: &'static str,
-        main_checkout: &'static str,
+    RepositoryLocation {
+        worktree: &'static str,
+        main_worktree: &'static str,
         common_git_folder: &'static str,
         /// The host of the remote repository, and its full name.
         remote_repository: Option<(&'static str, &'static str)>,
     },
-    NoMainCheckout,
+    NoMainWorktree,
     InsideGitFolder,
     #[cfg(unix)]
     UnexpectedOutput,
@@ -178,7 +178,7 @@ enum Expected {
     clippy::too_many_lines,
     reason = "two tables hold a case per layout, on one set of scratch repositories"
 )]
-fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_if_any_or_its_refusal()
+fn each_layout_gives_its_worktree_with_its_remote_repository_and_default_branch_if_any_or_its_refusal()
  {
     // One set of scratch repositories serves every case, because making them
     // takes most of the time of the test. The steps change it in turn.
@@ -198,15 +198,17 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     make_layouts(&git, tmp.path());
     make_unreadable_folders(&git, tmp.path());
 
-    let checkout = |path, main_checkout, common_git_folder, remote_repository| Expected::Checkout {
-        path,
-        main_checkout,
-        common_git_folder,
-        remote_repository,
+    let location = |worktree, main_worktree, common_git_folder, remote_repository| {
+        Expected::RepositoryLocation {
+            worktree,
+            main_worktree,
+            common_git_folder,
+            remote_repository,
+        }
     };
-    let of_main = |path| checkout(path, "main", "main/.git", Some(("other.invalid", "feed")));
+    let of_main = |path| location(path, "main", "main/.git", Some(("other.invalid", "feed")));
     let of_module = |path| {
-        checkout(
+        location(
             path,
             "parent/module",
             "parent/.git/modules/module",
@@ -215,10 +217,10 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     };
     #[cfg_attr(windows, expect(unused_mut))]
     let mut rows = vec![
-        // Each checkout of a repository has the remote repository of that
+        // Each worktree of a repository has the remote repository of that
         // repository. A rule in the settings of `main` rewrites the host of its
         // origin, and none rewrites that of the submodule.
-        ("a main checkout", at("main"), of_main("main")),
+        ("a main worktree", at("main"), of_main("main")),
         ("a subfolder", at("main/sub"), of_main("main")),
         ("a linked worktree", at("linked"), of_main("linked")),
         (
@@ -233,37 +235,37 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         ),
         // `split` has no remote, and so no remote repository.
         (
-            "a main checkout whose git folder was split off",
+            "a main worktree whose git folder was split off",
             at("split"),
-            checkout("split", "split", "split-git", None),
+            location("split", "split", "split-git", None),
         ),
-        // The main checkout of a linked worktree is read from the first entry
+        // The main worktree of a linked worktree is read from the first entry
         // of git's list. Here its path has a space and an accent, and a later
         // entry is prunable. The repository has no remote.
         (
-            "a linked worktree whose main checkout has a space and an accent in its name, beside a prunable worktree",
+            "a linked worktree whose main worktree has a space and an accent in its name, beside a prunable worktree",
             at("spaced-linked"),
-            checkout("spaced-linked", SPACED, "caf\u{e9} feed/.git", None),
+            location("spaced-linked", SPACED, "caf\u{e9} feed/.git", None),
         ),
-        // git names no main checkout for a git folder that was split off, and
+        // git names no main worktree for a git folder that was split off, and
         // a bare clone has none.
         (
             "a linked worktree of a split off git folder",
             at("split-linked"),
-            Expected::NoMainCheckout,
+            Expected::NoMainWorktree,
         ),
-        ("a bare clone", at("bare"), Expected::NoMainCheckout),
+        ("a bare clone", at("bare"), Expected::NoMainWorktree),
         (
             "a linked worktree of a bare clone",
             at("bare-linked"),
-            Expected::NoMainCheckout,
+            Expected::NoMainWorktree,
         ),
         (
             "a linked worktree of a bare clone in a folder `.git`",
             at("dotted-linked"),
-            Expected::NoMainCheckout,
+            Expected::NoMainWorktree,
         ),
-        // A git folder lies in no checkout, and a plain folder in no
+        // A git folder lies in no worktree, and a plain folder in no
         // repository, which is no refusal.
         ("a git folder", at("main/.git"), Expected::InsideGitFolder),
         ("a plain folder", at("plain"), Expected::NoRepository),
@@ -284,7 +286,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         rows.push((
             "a linked worktree beside one named with an empty line and one whose path is not UTF-8",
             at("entries-linked"),
-            checkout("entries-linked", "entries", "entries/.git", None),
+            location("entries-linked", "entries", "entries/.git", None),
         ));
     }
     // macOS and Windows allow only a name that is Unicode.
@@ -301,7 +303,7 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     }
 
     for (name, folder, expected) in rows {
-        let got = read_checkout(&git, &folder);
+        let got = read_repository_location(&git, &folder);
         // A failing command prints one line, which has to say which folder it
         // refuses.
         if let Err(e) = &got {
@@ -316,27 +318,29 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         match (got, expected) {
             (
                 Ok(Some(c)),
-                Expected::Checkout {
-                    path,
-                    main_checkout,
+                Expected::RepositoryLocation {
+                    worktree,
+                    main_worktree,
                     common_git_folder,
                     remote_repository,
                 },
             ) => {
                 let resolve = |p| resolve_folder(&at(p)).unwrap();
-                assert_eq!(c.path, resolve(path), "{name}");
-                let main_checkout = MainCheckoutPath::from_resolved(resolve(main_checkout));
-                assert_eq!(c.main_checkout, main_checkout, "{name}");
+                assert_eq!(c.worktree, resolve(worktree), "{name}");
+                let main_worktree = MainWorktreePath::from_resolved(resolve(main_worktree));
+                assert_eq!(c.main_worktree, main_worktree, "{name}");
                 assert_eq!(c.common_git_folder, resolve(common_git_folder), "{name}");
                 let got = c.remote_repository.as_ref();
                 let got = got.map(|r| (r.host().as_str(), r.full_name()));
                 assert_eq!(got, remote_repository, "{name}");
             }
             (Ok(None), Expected::NoRepository)
-            | (Err(CheckoutError::NoMainCheckout { .. }), Expected::NoMainCheckout)
-            | (Err(CheckoutError::InsideGitFolder { .. }), Expected::InsideGitFolder) => {}
+            | (Err(RepositoryLocationError::NoMainWorktree { .. }), Expected::NoMainWorktree)
+            | (Err(RepositoryLocationError::InsideGitFolder { .. }), Expected::InsideGitFolder) => {
+            }
             #[cfg(unix)]
-            (Err(CheckoutError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {}
+            (Err(RepositoryLocationError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {
+            }
             (got, _) => panic!("{name}: got {got:?}"),
         }
     }
@@ -344,21 +348,23 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     // 2. change the origin of `main`
     let main = at("main");
     let remote_repository_of = |folder| {
-        read_checkout(&git, &at(folder))
+        read_repository_location(&git, &at(folder))
             .unwrap()
             .unwrap()
             .remote_repository
     };
     let assert_display_name = |expected: &str| {
         for folder in ["main", "linked"] {
-            let c = read_checkout(&git, &at(folder)).unwrap().unwrap();
+            let c = read_repository_location(&git, &at(folder))
+                .unwrap()
+                .unwrap();
             assert_eq!(c.repository_display_name(), expected, "{folder}");
         }
     };
     assert_display_name("feed");
     // Without its remote `main` has no remote repository, and its linked
     // worktree reads the same. The name for a session is then that of the main
-    // checkout's folder.
+    // worktree's folder.
     run_git(&git, &main, &["remote", "remove", "origin"]);
     assert_eq!(remote_repository_of("main"), None);
     assert_eq!(remote_repository_of("linked"), None);
@@ -412,16 +418,19 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
     }
     point_at("refs/heads/feed");
     let got = default_branch_of("main");
-    let is_refused = matches!(got, Err(CheckoutError::UnexpectedOutput { .. }));
+    let is_refused = matches!(got, Err(RepositoryLocationError::UnexpectedOutput { .. }));
     assert!(is_refused, "got {got:?}");
     // A folder in no repository is an error, and not a missing default branch.
     let got = default_branch_of("plain");
-    assert!(matches!(got, Err(CheckoutError::Git(_))), "got {got:?}");
+    assert!(
+        matches!(got, Err(RepositoryLocationError::Git(_))),
+        "got {got:?}"
+    );
 
     // 4. read the folders in which git ends with an error
     fs::remove_dir_all(at("parent/module")).unwrap();
     let failing = [
-        ("a worktree whose main checkout moved", "moved-linked"),
+        ("a worktree whose main worktree moved", "moved-linked"),
         ("a worktree whose submodule is gone", "module-linked"),
         ("settings that git cannot parse", "settings"),
         ("an origin whose URL has no value", "origin"),
@@ -429,10 +438,10 @@ fn each_layout_gives_its_checkout_with_its_remote_repository_and_default_branch_
         ("a link to a missing git folder", "link"),
     ];
     for (name, folder) in failing {
-        let got = read_checkout(&git, &at(folder));
+        let got = read_repository_location(&git, &at(folder));
         let is_git_error = matches!(
             got,
-            Err(CheckoutError::Git(
+            Err(RepositoryLocationError::Git(
                 ProgramExecutionError::UnsuccessfulExit { .. }
             ))
         );
@@ -476,7 +485,7 @@ fn drawn_url_user() -> impl Strategy<Value = UrlUser> {
 }
 
 proptest! {
-    // Through `read_checkout` each case would need a repository on disk and
+    // Through `read_repository_location` each case would need a repository on disk and
     // three runs of git, so the drawn URLs go to the parser itself.
     #[test]
     fn the_remote_repository_comes_back_from_every_form_of_the_url_without_its_password(

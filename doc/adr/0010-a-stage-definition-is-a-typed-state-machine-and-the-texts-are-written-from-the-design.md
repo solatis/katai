@@ -345,7 +345,7 @@ names in record
   2026-12-20). Its texts lie in
   `stages/codebase-analysis/`, a folder of its own beside those of the
   six stages.
-- **The stages share the code that reads.** One module reads the checkout
+- **The stages share the code that reads.** One module reads the worktree
   through git, one reads a code host, one reads a plan's header, and one decides
   where a work item stands and what the state of its pull request allows.
   Whether a reviewer asked for a change is no part of that state. The agent

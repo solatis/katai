@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
-use crate::checkout::find_checkout_around;
 use crate::client::{
     ClientError, REQUEST_TIMEOUT, discover_server, request_step, request_work_unit_branches,
 };
@@ -19,6 +18,7 @@ use crate::pull_request_lookup::{
     Call, CiSettings, PullRequestLookupInput, extract_pull_request_answers,
     format_missing_pull_request_state, format_pull_request_option_error, read_repository_state,
 };
+use crate::repository_location::find_repository_around;
 use crate::repository_state::RepositoryProperty;
 use crate::server::{StepRequest, WorkUnitRequestQuery};
 use crate::session::CallingSession;
@@ -230,14 +230,14 @@ pub fn run_step_command(
     })?;
 
     // 2. find the repository and the server
-    let checkout = find_checkout_around(folder).map_err(wrap_error_before_call)?;
+    let location = find_repository_around(folder).map_err(wrap_error_before_call)?;
     let server = discover_server(f, REQUEST_TIMEOUT).map_err(wrap_error_before_call)?;
 
     // 3. load the settings
     let settings = load_layered_settings(SettingSources {
         coding_agent: caller.agent,
         owner_settings_file: f.owner_settings_file(),
-        main_checkout: &checkout.main_checkout,
+        main_worktree: &location.main_worktree,
         work_unit_settings: LayeredSettings::default(),
         plan_file: None,
     })
@@ -250,7 +250,7 @@ pub fn run_step_command(
         .filter(|_| properties.contains(&RepositoryProperty::PullRequests))
         .map(|work_unit_number| {
             let q = WorkUnitRequestQuery {
-                main_checkout: checkout.main_checkout.clone(),
+                main_worktree: location.main_worktree.clone(),
                 work_unit_number,
             };
             request_work_unit_branches(&server, &q)
@@ -273,12 +273,12 @@ pub fn run_step_command(
     // `gh` is looked for only where a pull request is read. Where it is missing,
     // the session is asked for the pull request, and the call does not fail.
     let repo_state =
-        match read_repository_state(&git, Gh::find, &checkout, &properties, lookup, read_at) {
+        match read_repository_state(&git, Gh::find, &location, &properties, lookup, read_at) {
             Ok(repo_state) => repo_state,
             Err(unreadable) => {
                 let u = work_unit.expect("only the pull requests of a unit are looked up");
                 let text =
-                    format_missing_pull_request_state(&c, &checkout, u.started_at, &unreadable);
+                    format_missing_pull_request_state(&c, &location, u.started_at, &unreadable);
                 return Ok(StepResponse {
                     text,
                     work_unit_changes: Vec::new(),
@@ -296,10 +296,10 @@ pub fn run_step_command(
         settings: settings.to_assignments(),
         capabilities: caller.agent.capabilities(),
         subagent_wait_method: caller.agent.subagent_wait_method(),
-        main_checkout: checkout.main_checkout.as_path().to_path_buf(),
+        main_worktree: location.main_worktree.as_path().to_path_buf(),
         working_folder: folder.to_path_buf(),
-        checkout: PathBuf::from(checkout.path.as_str()),
-        repository_display_name: checkout.repository_display_name().to_owned(),
+        worktree: PathBuf::from(location.worktree.as_str()),
+        repository_display_name: location.repository_display_name().to_owned(),
     };
     request_step(&server, &request, &caller).map_err(StepCommandError::Call)
 }

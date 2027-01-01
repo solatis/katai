@@ -227,17 +227,17 @@ In its sandbox `workspace-write`, Codex keeps the git folder of a repository
 read-only, so a session cannot commit. An install that runs in a repository
 therefore adds its git folder to the writable roots (owner, 2026-12-31: "Add it
 when you run the install inside the repository"). It is the git folder that all
-checkouts of the repository share. These commits were run on 2026-12-31 with
+worktrees of the repository share. These commits were run on 2026-12-31 with
 `codex sandbox` of Codex 0.178.0 in throwaway repositories:
 
 | The session's folder | The extra writable roots                        | A commit in                      | Result                          |
 | -------------------- | ----------------------------------------------- | -------------------------------- | ------------------------------- |
-| the main checkout    | none                                            | the main checkout                | fails, and an edit works        |
-| the main checkout    | the data folder                                 | the main checkout                | fails                           |
-| the main checkout    | its `.git`                                      | the main checkout                | works                           |
-| the main checkout    | the data folder                                 | a worktree below the data folder | fails                           |
-| the main checkout    | its `.git`                                      | a worktree below the data folder | fails                           |
-| the main checkout    | the data folder and its `.git`                  | a worktree below the data folder | works                           |
+| the main worktree    | none                                            | the main worktree                | fails, and an edit works        |
+| the main worktree    | the data folder                                 | the main worktree                | fails                           |
+| the main worktree    | its `.git`                                      | the main worktree                | works                           |
+| the main worktree    | the data folder                                 | a worktree below the data folder | fails                           |
+| the main worktree    | its `.git`                                      | a worktree below the data folder | fails                           |
+| the main worktree    | the data folder and its `.git`                  | a worktree below the data folder | works                           |
 | a worktree           | the data folder and the main `.git`             | that worktree                    | fails                           |
 | a worktree           | these two and the main `.git/worktrees/<name>`  | that worktree                    | works                           |
 | a submodule          | none, or its git folder in the outer repository | the submodule                    | fails without it, works with it |
@@ -245,7 +245,7 @@ checkouts of the repository share. These commits were run on 2026-12-31 with
 The developer is the one subagent of katai that commits. It works in a worktree
 below the data folder ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)),
 so in Codex its commits rest on the row "the data folder and its `.git`". That row is
-of a session in the main checkout. A session in one worktree with a commit in
+of a session in the main worktree. A session in one worktree with a commit in
 another was not run.
 
 With the settings that an install writes, a command in that sandbox also wrote a
@@ -261,10 +261,10 @@ writing and changes nothing. The sandbox refuses this open as it refuses a
 commit (run on the same day). A session that runs without a sandbox can open the
 file and gets no warning. The settings of Codex would not say how a session runs.
 
-Where git does not name the main checkout of the repository, as in a worktree of
+Where git does not name the main worktree of the repository, as in a worktree of
 a bare clone, the install warns and goes on without the git folder. katai does
 not work in such a repository either
-([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)).
+([0023](0023-a-repository-is-known-by-the-folder-of-its-main-worktree.md)).
 
 A command that runs in a session warns where the files recorded for that
 session's agent are not those of the binary. The line goes to standard error,
@@ -367,7 +367,7 @@ owner approved the plan (2026-12-31):
   than katai needs, and nobody asked for it.
 - The settings of Codex, read for the warning on the git folder. Rejected: a
   session that was started without a sandbox would get a wrong warning.
-- An install that fails where git does not name the main checkout. Rejected: the
+- An install that fails where git does not name the main worktree. Rejected: the
   other settings do not depend on it.
 
 ## Consequences
@@ -426,7 +426,7 @@ owner approved the plan (2026-12-31):
 - An owner of Codex runs the install once in each repository.
 - A session of Codex that starts in a worktree cannot commit, also after an
   install, because Codex protects the git folder of the session's own folder.
-  The owner starts Codex in the main checkout. The warning does not name this
+  The owner starts Codex in the main worktree. The warning does not name this
   case.
 - katai does not work in the sandbox `read-only` of Codex. The setting for the
   network has no effect there, so no command reaches the server (run on

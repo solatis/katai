@@ -829,7 +829,7 @@ fn the_status_gives_back_the_session_that_called_and_a_request_that_fails_says_w
     serving.stop_cleanly();
 }
 
-/// Returns the request of a `start` of the test stage from the checkout at `c`,
+/// Returns the request of a `start` of the test stage from the worktree at `c`,
 /// in the unit `number`. It has every setting that the stage `setup` would ask
 /// the owner for, so the start does not lead there.
 fn start_request(c: &Path, number: Option<u32>) -> StepRequest {
@@ -845,9 +845,9 @@ fn start_request(c: &Path, number: Option<u32>) -> StepRequest {
         settings: start.settings.to_assignments(),
         capabilities: start.capabilities,
         subagent_wait_method: start.subagent_wait_method,
-        main_checkout: c.to_path_buf(),
+        main_worktree: c.to_path_buf(),
         working_folder: c.to_path_buf(),
-        checkout: c.to_path_buf(),
+        worktree: c.to_path_buf(),
         repository_display_name: start.repository_display_name,
     }
 }
@@ -871,21 +871,21 @@ fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
     let server = discovered_at(bound, REQUEST_TIMEOUT);
-    let checkout = TempDir::new().unwrap();
+    let worktree = TempDir::new().unwrap();
     let caller = claude_code_session("s1");
     let send = |r: &StepRequest| request_step(&server, r, &caller);
 
     // The first start makes unit 1, and a list of what it changed stands above the
-    // step. It names the checkout by a longer path, and the start after the defect
+    // step. It names the worktree by a longer path, and the start after the defect
     // finds the unit by the plain one.
-    let longer = checkout.path().join("sub").join("..");
-    fs::create_dir(checkout.path().join("sub")).unwrap();
+    let longer = worktree.path().join("sub").join("..");
+    fs::create_dir(worktree.path().join("sub")).unwrap();
     let title = TestStage::step_definition(TestStep::List).title;
     let answer = send(&start_request(&longer, None)).unwrap();
     assert!(answer.text.contains(title), "{answer:?}");
-    let main_checkout = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
+    let main_worktree = MainWorktreePath::from_resolved(resolve_folder(worktree.path()).unwrap());
     let unit = WorkUnitKey {
-        repository_folder_name: repository_folder_name(&main_checkout),
+        repository_folder_name: repository_folder_name(&main_worktree),
         number: 1,
     };
     let changes = WorkUnitChanges {
@@ -912,7 +912,7 @@ fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
     let defective = StepRequest {
         repo_state: Some(build_repository_state("unlisted")),
         settings: Vec::new(),
-        ..start_request(checkout.path(), Some(1))
+        ..start_request(worktree.path(), Some(1))
     };
     let e = send(&defective).unwrap_err();
     assert!(
@@ -923,13 +923,13 @@ fn the_changes_of_a_call_and_the_sentence_of_a_defect_reach_the_command() {
 
     // The same server answers the next call. It changes nothing but the step of the
     // run, so the step stands alone.
-    let answer = send(&start_request(checkout.path(), Some(1))).unwrap();
+    let answer = send(&start_request(worktree.path(), Some(1))).unwrap();
     assert!(answer.text.contains(title), "{answer:?}");
     assert_eq!(printed_above_the_step(&answer), "");
 
     // A start that makes unit 2 also names what it did to unit 1, which has no
     // brief and so is archived.
-    let answer = send(&start_request(checkout.path(), None)).unwrap();
+    let answer = send(&start_request(worktree.path(), None)).unwrap();
     let above = printed_above_the_step(&answer);
     for change in [
         "archived (was in flight)",
@@ -960,8 +960,8 @@ fn a_wrong_request_for_a_step_writes_nothing() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let (serving, bound) = serve_on(&f);
     let server = discovered_at(bound, REQUEST_TIMEOUT);
-    let checkout = TempDir::new().unwrap();
-    let c = checkout.path();
+    let worktree = TempDir::new().unwrap();
+    let c = worktree.path();
     let caller = claude_code_session("s1");
     request_step(&server, &start_request(c, None), &caller).unwrap();
     let before = recorded_files(f.data_folder());
@@ -995,9 +995,9 @@ fn a_wrong_request_for_a_step_writes_nothing() {
             "`octopus`",
         ),
         (
-            "a main checkout that is gone",
+            "a main worktree that is gone",
             StepRequest {
-                main_checkout: c.join("gone-main"),
+                main_worktree: c.join("gone-main"),
                 ..right()
             },
             Some(&caller),
@@ -1013,13 +1013,13 @@ fn a_wrong_request_for_a_step_writes_nothing() {
             "gone-folder",
         ),
         (
-            "a checkout that is gone",
+            "a worktree that is gone",
             StepRequest {
-                checkout: c.join("gone-checkout"),
+                worktree: c.join("gone-worktree"),
                 ..right()
             },
             Some(&caller),
-            "gone-checkout",
+            "gone-worktree",
         ),
     ];
     for (name, r, caller, word) in rows {
@@ -1144,9 +1144,9 @@ fn drawn_work_unit() -> impl Strategy<Value = DrawnWorkUnit> {
     ]
 }
 
-/// Starts a unit in the repository whose main checkout is `c`, and returns its
+/// Starts a unit in the repository whose main worktree is `c`, and returns its
 /// key.
-async fn start_unit(store: &EventStore, c: &MainCheckoutPath) -> WorkUnitKey {
+async fn start_unit(store: &EventStore, c: &MainWorktreePath) -> WorkUnitKey {
     let (u, _) = start_work_unit_in_repository(store, c, &origin_at_a_fixed_time())
         .await
         .unwrap();
@@ -1156,7 +1156,7 @@ async fn start_unit(store: &EventStore, c: &MainCheckoutPath) -> WorkUnitKey {
 /// Starts a unit as `start_unit` does, and appends the event `k` to its log.
 async fn start_unit_with(
     store: &EventStore,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
 ) {
     let u = start_unit(store, c).await;
@@ -1167,23 +1167,23 @@ async fn start_unit_with(
 }
 
 /// Makes the unit `u`, whose number is the next one of the repository with the
-/// main checkout `c`. It starts at `at`, by the session `session` of Claude Code,
+/// main worktree `c`. It starts at `at`, by the session `session` of Claude Code,
 /// with a run of the test stage, which is at its first step and has the work
 /// items `work_items`. A session that starts a second unit leaves its first one,
 /// and katai then archives that one where it has no brief. So each unit of a test
 /// needs a session of its own.
 pub(crate) async fn make_unit_at_step(
     store: &Arc<EventStore>,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     u: &WorkUnitKey,
     session: &str,
     at: Timestamp,
     work_items: Vec<WorkItem>,
 ) {
     // The test stage refuses a start without a work item, so the start has one,
-    // `a`. A start without the number of a unit makes a new unit. `a_start` makes a main checkout out of `feed`, and `c` replaces it.
+    // `a`. A start without the number of a unit makes a new unit. `a_start` makes a main worktree out of `feed`, and `c` replaces it.
     let start = StageCall {
-        main_checkout: c.clone(),
+        main_worktree: c.clone(),
         at,
         ..a_start("feed", session, None, WORK_ITEM_A_OPTIONS)
     };
@@ -1197,11 +1197,11 @@ pub(crate) async fn make_unit_at_step(
 }
 
 /// Makes the unit `drawn` with the key `u`, whose number is the next one of the
-/// repository with the main checkout `c`. A damaged unit is only started here,
+/// repository with the main worktree `c`. A damaged unit is only started here,
 /// because its log gets the wrong line once the event store is closed.
 async fn make_drawn_unit(
     store: &Arc<EventStore>,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     u: &WorkUnitKey,
     drawn: &DrawnWorkUnit,
 ) {
@@ -1229,7 +1229,7 @@ async fn make_drawn_unit(
         DrawnWorkUnit::BeforeFirstStep => {
             let run_started = RunStarted {
                 stage: TestStage::NAME.to_owned(),
-                checkout: resolved_path_of("/src/a-worktree"),
+                worktree: resolved_path_of("/src/a-worktree"),
                 deferred_start: None,
             };
             start_unit_with(store, c, run_started).await;
@@ -1243,9 +1243,9 @@ async fn make_drawn_unit(
 }
 
 /// Makes the units `drawn`, numbered from 1, in the repository whose main
-/// checkout is `c`, on an event store of the data folder `data` that is closed
+/// worktree is `c`, on an event store of the data folder `data` that is closed
 /// again at the end.
-fn make_drawn_units(data: &Path, c: &MainCheckoutPath, drawn: &[DrawnWorkUnit]) {
+fn make_drawn_units(data: &Path, c: &MainWorktreePath, drawn: &[DrawnWorkUnit]) {
     let rt = Runtime::new().unwrap();
     let (store, _panic_notices) = started(&rt, data);
     let key = |number| WorkUnitKey {
@@ -1368,12 +1368,12 @@ proptest! {
         // that the test makes from the drawn units.
 
         let (_tmp, f) = a_home(BIND_ANY_PORT);
-        let (checkout, other_checkout) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-        // The command sends the resolved path of the main checkout.
+        let (worktree, other_worktree) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        // The command sends the resolved path of the main worktree.
         let path_of = |t: &TempDir| {
-            MainCheckoutPath::from_resolved(resolve_folder(t.path()).unwrap())
+            MainWorktreePath::from_resolved(resolve_folder(t.path()).unwrap())
         };
-        let (c, other_c) = (path_of(&checkout), path_of(&other_checkout));
+        let (c, other_c) = (path_of(&worktree), path_of(&other_worktree));
         // The server hands its event store to nobody. It reads every log at its
         // start, so the units are made before that.
         make_drawn_units(f.data_folder(), &c, &drawn);
@@ -1385,7 +1385,7 @@ proptest! {
 
         // katai records a repository with its first unit, so a repository without
         // a unit is not in the list of all repositories.
-        let mut recorded: Vec<(&MainCheckoutPath, &[DrawnWorkUnit])> = Vec::new();
+        let mut recorded: Vec<(&MainWorktreePath, &[DrawnWorkUnit])> = Vec::new();
         if !drawn.is_empty() {
             recorded.push((&c, &drawn));
         }
@@ -1396,8 +1396,8 @@ proptest! {
         // The list is printed for the first repository and for all of them, each
         // without and with the ended units.
         for ended in [false, true] {
-            let list_of = |c: Option<&MainCheckoutPath>| {
-                let q = WorkUnitListQuery { main_checkout: c.cloned(), includes_ended: ended };
+            let list_of = |c: Option<&MainWorktreePath>| {
+                let q = WorkUnitListQuery { main_worktree: c.cloned(), includes_ended: ended };
                 let r = request_work_unit_list(&server, &q).unwrap();
                 check_and_strip_errors(&format_work_unit_list(&r, ended, c.is_none()))
             };
@@ -1416,9 +1416,9 @@ proptest! {
             prop_assert_eq!(list_of(None)?, of_all);
         }
 
-        // A request without a main checkout gives the lines on the server and the
+        // A request without a main worktree gives the lines on the server and the
         // session alone, and the lines of the units follow them.
-        let status_of = |c: Option<&MainCheckoutPath>| {
+        let status_of = |c: Option<&MainWorktreePath>| {
             let s = request_status(&server, c, None).unwrap();
             status_lines(&server, &s)
         };
@@ -1471,8 +1471,8 @@ proptest! {
     ) {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let data = f.data_folder();
-        let checkout = TempDir::new().unwrap();
-        let c = MainCheckoutPath::from_resolved(resolve_folder(checkout.path()).unwrap());
+        let worktree = TempDir::new().unwrap();
+        let c = MainWorktreePath::from_resolved(resolve_folder(worktree.path()).unwrap());
         let u = WorkUnitKey { repository_folder_name: repository_folder_name(&c), number: 1 };
         // The server reads every log at its start, so the unit is made before that.
         {
@@ -1494,7 +1494,7 @@ proptest! {
         }
         let (serving, bound) = serve_on(&f);
         let branches_of = |work_unit_number| {
-            let q = WorkUnitRequestQuery { main_checkout: c.clone(), work_unit_number };
+            let q = WorkUnitRequestQuery { main_worktree: c.clone(), work_unit_number };
             request_work_unit_branches(&discovered_at(bound, REQUEST_TIMEOUT), &q)
         };
         // Returns the reason of a failed request, which has one line.
@@ -1582,9 +1582,9 @@ proptest! {
     ) {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let data = f.data_folder();
-        let checkout = TempDir::new().unwrap();
-        let folder = resolve_folder(checkout.path()).unwrap();
-        let c = MainCheckoutPath::from_resolved(folder.clone());
+        let worktree = TempDir::new().unwrap();
+        let folder = resolve_folder(worktree.path()).unwrap();
+        let c = MainWorktreePath::from_resolved(folder.clone());
         let u = WorkUnitKey { repository_folder_name: repository_folder_name(&c), number: 1 };
         // The server reads every log at its start, so the unit is made before that.
         {
@@ -1628,12 +1628,12 @@ proptest! {
                 SessionAction::Start => {
                     // The start names the work item `a` for its run alone. The
                     // unit keeps both, because `list` changes no work item.
-                    let r = start_request(checkout.path(), Some(1));
+                    let r = start_request(worktree.path(), Some(1));
                     request_step(&server, &r, &caller).unwrap();
                     holder = Some(id);
                 }
                 SessionAction::StartElsewhere => {
-                    let r = start_request(checkout.path(), None);
+                    let r = start_request(worktree.path(), None);
                     request_step(&server, &r, &caller).unwrap();
                     holder = holder.filter(|h| *h != id);
                 }
@@ -1642,9 +1642,9 @@ proptest! {
                     let log_before = fs::read(&log).unwrap();
                     let files_before = recorded_files(data);
                     let r = WorkItemActivityRequest {
-                        main_checkout: c.clone(),
+                        main_worktree: c.clone(),
                         work_unit_number: 1,
-                        working_folder: checkout.path().to_path_buf(),
+                        working_folder: worktree.path().to_path_buf(),
                         event: event.clone(),
                     };
                     let answer = send_http_request::<()>(
@@ -1682,7 +1682,7 @@ proptest! {
             // Whatever the action was, the server says of each session whether it
             // holds the unit.
             for asking in REPORTING_SESSIONS {
-                let q = WorkUnitRequestQuery { main_checkout: c.clone(), work_unit_number: 1 };
+                let q = WorkUnitRequestQuery { main_worktree: c.clone(), work_unit_number: 1 };
                 let answer = send_http_request::<()>(
                     &server,
                     WORK_UNIT_HOLDER_CHECK_ROUTE,

@@ -4,9 +4,9 @@
 //! branch, only where somebody makes one.
 
 use super::*;
-use crate::checkout::read_checkout;
-use crate::checkout::tests::{make_repository, run_git};
 use crate::programs::Git;
+use crate::repository_location::read_repository_location;
+use crate::repository_location::tests::{make_repository, run_git};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use serde_json::{Value, json};
@@ -93,11 +93,11 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
         if let Some(url) = url {
             run_git(&git, &folder, &["remote", "add", "origin", url]);
         }
-        let checkout = read_checkout(&git, &folder).unwrap().unwrap();
+        let location = read_repository_location(&git, &folder).unwrap().unwrap();
         let read = read_pull_request(
             &gh,
             &folder,
-            checkout.remote_repository.as_ref(),
+            location.remote_repository.as_ref(),
             &branch_name(branch),
             since.parse().unwrap(),
         );

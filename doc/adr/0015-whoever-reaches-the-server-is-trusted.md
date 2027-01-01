@@ -111,7 +111,7 @@ one, and no more than this:
   more than a forged answer. A reply starts a turn of a session and is read
   there
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)), and that
-  session runs shell commands in the owner's checkout. The
+  session runs shell commands in the owner's worktree. The
   owner accepted that: "if someone can access our server, they can
   already access our coding agents anyway. We'll implement proper auth
   protection later" (owner, 2026-12-08). No request names a program that

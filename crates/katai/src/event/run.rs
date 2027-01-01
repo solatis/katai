@@ -46,10 +46,10 @@ pub struct DeferredStart {
 pub struct RunStarted {
     /// The stage's name, as `katai step <stage>` carries it.
     pub stage: String,
-    /// The resolved path of the checkout that the run works in, which may
+    /// The resolved path of the worktree that the run works in, which may
     /// be a linked worktree. The comment of `ResolvedPath` says who
     /// can build one.
-    pub checkout: ResolvedPath,
+    pub worktree: ResolvedPath,
     /// The `start` that led to this run, where it is a run of `setup` that the
     /// `start` of another stage began. It is `None` for every other run, also
     /// for one of `setup` that was started by its own name (ADR-26).
@@ -248,9 +248,9 @@ pub fn drawn_run_started() -> impl proptest::strategy::Strategy<Value = RunStart
         super::tests::a_resolved_path(),
         prop::option::of(deferred_start),
     )
-        .prop_map(|(stage, checkout, deferred_start)| RunStarted {
+        .prop_map(|(stage, worktree, deferred_start)| RunStarted {
             stage,
-            checkout,
+            worktree,
             deferred_start,
         })
 }

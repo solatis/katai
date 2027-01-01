@@ -33,17 +33,17 @@ They are no promise for another repository:
   unit lie in a folder of that unit, so two units never share a worktree. Each
   worktree has a build folder of its own.
   [The architecture](../architecture.md), "What lies on disk", draws the folders.
-- **What the readers of a change read lies beside the worktree**, as
-  `<work-item>@<commit>`. It is a checkout at one commit, on no branch. The task of
-  a reader names that commit. Nobody works in the checkout, so files can change in
-  the worktree while a reader reads.
+- **The readers of a change read in a reader worktree**, which lies beside the
+  worktree of the work item, as `<work-item>@<commit>`. It is at one commit and on no
+  branch. The task of a reader names that commit. Nobody works in the reader
+  worktree, so files can change in the one of the work item while a reader reads.
 - **The folders lie below `worktrees/` in the data folder of the repository.** They do
   not lie below `work_units/`, where the unit keeps its log, its artifacts and its
   messages, so that folder gets no new kind of file.
-- **`katai check prepare` removes a checkout of the same work item** once each of
-  its tasks is answered and it is no longer at the head of the branch.
-- **The merge removes the worktrees and the checkouts that remain, without
-  `--force`.** git then keeps one that holds uncommitted files, which may be the
+- **`katai check prepare` removes a reader worktree of the same work item** once each
+  of its tasks is answered and it is no longer at the head of the branch.
+- **The merge removes the worktrees of the work items and the reader worktrees that
+  remain, without `--force`.** git then keeps one that holds uncommitted files, which may be the
   owner's, and `report` names it.
 
 ### Who works there
@@ -55,7 +55,7 @@ They are no promise for another repository:
   | Agent     | Started by                      | Model                     | Works in                      | Who takes its result                         |
   | --------- | ------------------------------- | ------------------------- | ----------------------------- | -------------------------------------------- |
   | developer | the session, where it wants one | `developer_model`         | the worktree of the work item | the session, from the developer's report     |
-  | reader    | whoever builds the work item    | that of the reader's role | the checkout for readers      | whoever builds the work item, from `checks/` |
+  | reader    | whoever builds the work item    | that of the reader's role | the reader worktree           | whoever builds the work item, from `checks/` |
 
 - **katai does not check that one agent works there**, because it sees a session and
   none of its subagents. `katai work-item list` and `katai work-item begin` name the
@@ -120,8 +120,8 @@ They are no promise for another repository:
   costs the time that the parallel work saved.
 - **A schedule in a stage text or in the program.** Rejected by the owner (2026-12-27).
   It knows less of the situation than the session.
-- **A worktree inside the main checkout, such as in `.katai/`.** Rejected by the session
-  that wrote this record: a search and the tests of the main checkout would walk into
+- **A worktree inside the main worktree, such as in `.katai/`.** Rejected by the session
+  that wrote this record: a search and the tests of the main worktree would walk into
   it.
 - **A lock that keeps a second agent out of a worktree.** Rejected by the same session:
   an agent that died would keep the lock.

@@ -418,7 +418,7 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
         "merge_style=squash",
     ];
     let lines = printed_lines(&set_settings(home.path(), &main, &two));
-    // On Windows, the printed path has forward slashes up to the checkout. A
+    // On Windows, the printed path has forward slashes up to the worktree. A
     // comparison of paths takes both slashes as one.
     assert_eq!(Path::new(&lines[0]), settings_file);
     // The command prints each value with the one that it replaced. The lines
@@ -468,7 +468,7 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
     );
 
     // A call from a subfolder of the linked worktree changes the file of the
-    // main checkout.
+    // main worktree.
     let below_linked = folder.join("linked").join("src");
     fs::create_dir(&below_linked).unwrap();
     let from_linked = set_settings(home.path(), &below_linked, &["merge_style=skill"]);
@@ -525,12 +525,12 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
     // The first five lines are on the server and the session, and the sixth
     // counts the units. No command has started a unit here, so it counts none.
     // The line would be the same if the command sent the path of the linked
-    // worktree, so this step does not show that it sends the main checkout. The
+    // worktree, so this step does not show that it sends the main worktree. The
     // call of `katai settings set` above shows that the function which both
-    // commands use finds the main checkout.
+    // commands use finds the main worktree.
     let lines = printed_lines(&status_in(&below_linked));
     assert_eq!(lines[5..], ["other units: 0 archived, 0 finished"]);
-    // katai finds no main checkout in a bare clone. The status prints its five
+    // katai finds no main worktree in a bare clone. The status prints its five
     // lines on the server and the session, and then fails with one line.
     git(&folder, &["clone", "--quiet", "--bare", "main", "bare"]);
     let in_bare_clone = status_in(&folder.join("bare"));
@@ -538,7 +538,7 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
     let stdout = String::from_utf8_lossy(&in_bare_clone.stdout);
     assert_eq!(stdout.lines().count(), 5, "{stdout}");
     assert!(stdout.ends_with("session: none\n"), "{stdout}");
-    // A call for a model alone needs no main checkout. It names no effort, so the
+    // A call for a model alone needs no main worktree. It names no effort, so the
     // old one goes.
     let sonnet = ["models.claude-code.judge.model=sonnet"];
     let lines = printed_lines(&set_settings(home.path(), &folder.join("bare"), &sonnet));
@@ -629,10 +629,10 @@ fn write_seed_run_at_breakdown(
     };
     let seen = serde_json::json!({
         "folder_name": repository_folder_name,
-        "main_checkout": main,
+        "main_worktree": main,
     });
     let holder = serde_json::json!({"holder": agent});
-    let run = serde_json::json!({"stage": "seed", "checkout": main});
+    let run = serde_json::json!({"stage": "seed", "worktree": main});
     let mut step = serde_json::json!({
         "run": id(4),
         "stage": "seed",
@@ -827,7 +827,7 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     );
 
     // A session that does not hold the unit corrects the last status that the work
-    // lacks, from a folder inside the checkout. So the unit is finished and its run
+    // lacks, from a folder inside the worktree. So the unit is finished and its run
     // ends.
     let set_work_unit = ["work-unit", "set-status", "--work-unit", "1"];
     let recorded = [&set_work_unit[..], &["--lessons", "recorded"]].concat();
@@ -966,7 +966,7 @@ fn katai_install_writes_below_its_home_and_without_a_terminal_only_the_approval_
     assert!(!codex_settings.exists());
     assert!(!codex_settings.with_file_name("config.toml.lock").exists());
 
-    // git names no checkout for a bare repository. An install there warns and still
+    // git names no worktree for a bare repository. An install there warns and still
     // writes what does not depend on it.
     git(home.path(), &["init", "--quiet", "--bare", "bare"]);
     let codex_standards = codex_skills.join("katai-standards").join("SKILL.md");

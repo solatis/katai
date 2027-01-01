@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::adapter::{Capability, SubagentWaitMethod};
-use crate::event::tests::{checkout_path_of, resolved_path_of};
+use crate::event::tests::{resolved_path_of, worktree_path_of};
 use crate::event::{
     BriefStatus, Event, LessonsStatus, Sha256Hex, WorkItem, WorkItemStatus, WorkItems,
     WorkUnitArchived, WorkUnitFinished, WorkUnitLog,
@@ -86,7 +86,7 @@ fn setup_settings_given() -> LayeredSettings {
     settings_with(true, true)
 }
 
-const CHECKOUT: &str = "/src/a-worktree";
+const WORKTREE: &str = "/src/a-worktree";
 const FOLDER: &str = "/src/a-folder";
 const REPOSITORY_DISPLAY_NAME: &str = "octocat/feed";
 
@@ -103,7 +103,7 @@ fn session_of(name: &str) -> AgentSession {
 }
 
 /// Returns a start with `options` by the session `session`, in the unit `number`
-/// of the repository whose main checkout is `/src/<repository>`. Nothing was read
+/// of the repository whose main worktree is `/src/<repository>`. Nothing was read
 /// of the repository for it. Its settings are those of `setup_settings_given`,
 /// so no setting that is settled at `setup` is missing. The test stage declares two
 /// such settings. A start of it that lacks one of them leads to `Setup`, the
@@ -115,7 +115,7 @@ pub(crate) fn a_start(
     options: &[(&str, &str)],
 ) -> StageCall {
     StageCall {
-        main_checkout: checkout_path_of(&format!("/src/{repository}")),
+        main_worktree: worktree_path_of(&format!("/src/{repository}")),
         work_unit_number: number,
         target: "start".to_owned(),
         options: owned_options(options),
@@ -125,7 +125,7 @@ pub(crate) fn a_start(
         capabilities: BTreeSet::new(),
         subagent_wait_method: SubagentWaitMethod::WakeOnEnd,
         working_folder: resolved_path_of(FOLDER),
-        checkout: resolved_path_of(CHECKOUT),
+        worktree: resolved_path_of(WORKTREE),
         repository_display_name: REPOSITORY_DISPLAY_NAME.to_owned(),
         at: a_time(),
     }
@@ -225,7 +225,7 @@ fn printed_step<S: StageDefinition>(
         .join("work_units")
         .join(format!("{:04}", u.number));
     let frame = FrameValues {
-        checkout: CHECKOUT,
+        worktree: WORKTREE,
         repository_display_name: REPOSITORY_DISPLAY_NAME,
         local_note_path: repository.join("note.md").display().to_string(),
         work_unit: Some(WorkUnitFrameTemplate {
@@ -376,7 +376,7 @@ impl DrawnStage {
 
 /// Returns the name of the folder of the repository at `/src/<repository>`.
 fn folder_name_of(repository: &str) -> String {
-    repository_folder_name(&checkout_path_of(&format!("/src/{repository}")))
+    repository_folder_name(&worktree_path_of(&format!("/src/{repository}")))
 }
 
 /// The repositories of the drawn starts, by the name that `a_start` takes.
@@ -601,7 +601,7 @@ pub(crate) async fn make_posted_unit(
     repository: &str,
     session: &str,
 ) -> WorkUnitKey {
-    let c = checkout_path_of(&format!("/src/{repository}"));
+    let c = worktree_path_of(&format!("/src/{repository}"));
     let (u, _) = start_work_unit_in_repository(store, &c, &origin_at_a_fixed_time())
         .await
         .unwrap();
@@ -807,7 +807,7 @@ fn check_called_unit(
         after.runs.len(),
         runs_before + usize::from(own_before.is_empty())
     );
-    prop_assert_eq!(run.checkout.as_str(), CHECKOUT);
+    prop_assert_eq!(run.worktree.as_str(), WORKTREE);
     // The test starts every stage itself, so no run has a deferred start. This
     // also holds for a run of `setup`.
     prop_assert_eq!(&run.deferred_start, &None);
@@ -1005,7 +1005,7 @@ proptest! {
             if let Some((session, at)) = s.step_before.filter(|_| !at_list.is_empty()) {
                 let u = at.get(&at_list);
                 let c = StageCall {
-                    main_checkout: checkout_path_of(&format!("/src/{}", repository_of(u))),
+                    main_worktree: worktree_path_of(&format!("/src/{}", repository_of(u))),
                     ..a_step_call(session, Some(u.number), "ask", &[("work-item", "a")])
                 };
                 let c = with_own_origin(c, 3 * i);
@@ -1271,7 +1271,7 @@ async fn make_units_without_a_step(store: &Arc<EventStore>) {
     let u = make_posted_unit(store, "feed", "s5").await;
     let run_started = RunStarted {
         stage: TestStage::NAME.to_owned(),
-        checkout: resolved_path_of(CHECKOUT),
+        worktree: resolved_path_of(WORKTREE),
         deferred_start: None,
     };
     store

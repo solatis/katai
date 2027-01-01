@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use crate::event::{LifecycleChange, StatusCorrected, StatusCorrection};
 use crate::event_store::EventStore;
 use crate::event_store::messages::{Stopped, TurnError, await_task};
-use crate::files::{MainCheckoutPath, WorkUnitKey};
+use crate::files::{MainWorktreePath, WorkUnitKey};
 use crate::log::EventOrigin;
 use crate::read_model::{WorkUnit, WorkUnitLifecycleState, apply_correction};
 use crate::stage_calls::{
@@ -124,7 +124,7 @@ fn derive_status_corrected(
 }
 
 /// Puts the status that `s` names right in the unit `number` of the repository
-/// whose main checkout is `c`, and returns what changed. With `reopens` it also
+/// whose main worktree is `c`, and returns what changed. With `reopens` it also
 /// reopens a finished unit. It finishes a unit in flight whose work is then done,
 /// and ends its runs. `o` describes each event.
 ///
@@ -134,7 +134,7 @@ fn derive_status_corrected(
 /// case of `StatusCorrectionError`.
 pub async fn correct_status(
     store: &Arc<EventStore>,
-    c: MainCheckoutPath,
+    c: MainWorktreePath,
     number: u32,
     s: StatusCorrection,
     reopens: bool,

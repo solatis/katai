@@ -4,7 +4,7 @@ Date: 2026-12-28
 
 ## Context
 
-A stage needs to know things that lie outside the checkout: whether a pull
+A stage needs to know things that lie outside the worktree: whether a pull
 request is merged, whether its checks passed, what a ticket asks for, and what
 a reviewer wrote. An earlier design had one connection to GitHub for all of
 them, through the command `gh`.

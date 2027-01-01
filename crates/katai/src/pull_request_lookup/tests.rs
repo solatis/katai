@@ -1,8 +1,8 @@
 //! The tests of the lookup of pull requests.
 
 use super::*;
-use crate::checkout::read_checkout;
-use crate::checkout::tests::{make_repository, run_git};
+use crate::repository_location::read_repository_location;
+use crate::repository_location::tests::{make_repository, run_git};
 use crate::repository_state::drawn_pull_request;
 use crate::slug::drawn_slug;
 use proptest::prelude::*;
@@ -195,11 +195,11 @@ fn slug(text: &str) -> Slug {
 }
 
 /// Makes a scratch repository in the new folder `folder` whose `origin` has the
-/// URL `url`, and reads its checkout.
-fn make_checkout(git: &Git, folder: &Path, url: &str) -> Checkout {
+/// URL `url`, and reads its worktree.
+fn make_repository_location(git: &Git, folder: &Path, url: &str) -> RepositoryLocation {
     make_repository(git, folder);
     run_git(git, folder, &["remote", "add", "origin", url]);
-    read_checkout(git, folder).unwrap().unwrap()
+    read_repository_location(git, folder).unwrap().unwrap()
 }
 
 /// Says that no `gh` is installed, as `Gh::find` does on such a machine.
@@ -216,8 +216,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let elsewhere = tmp.path().join("elsewhere");
-    let repository =
-        make_checkout(&git, &elsewhere, "https://host.invalid/group/feed").remote_repository;
+    let repository = make_repository_location(&git, &elsewhere, "https://host.invalid/group/feed")
+        .remote_repository;
     let branch = |name: &str| BranchName::parse(name).unwrap();
     let branches = BTreeMap::from([
         (slug("parser"), branch("feed-parser")),
@@ -285,8 +285,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
     // At GitHub, a read of katai beats a wrong answer, also where it finds no
     // pull request from the time of the unit.
     let at_github = tmp.path().join("at-github");
-    let repository =
-        make_checkout(&git, &at_github, "https://github.com/solatis/katai").remote_repository;
+    let repository = make_repository_location(&git, &at_github, "https://github.com/solatis/katai")
+        .remote_repository;
     let closed = PullRequest {
         state: PullRequestState::Closed,
         ..answer
@@ -325,16 +325,16 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
     run_git(&git, &origin, &["branch", "-m", "trunk"]);
     run_git(&git, tmp.path(), &["clone", "-q", "origin", "clone"]);
     let clone = tmp.path().join("clone");
-    let checkout = read_checkout(&git, &clone).unwrap().unwrap();
+    let location = read_repository_location(&git, &clone).unwrap().unwrap();
     let read_at = Timestamp::from_second(1_798_000_000).unwrap();
-    let read = |checkout: &Checkout, properties: &[RepositoryProperty], lookup| {
+    let read = |location: &RepositoryLocation, properties: &[RepositoryProperty], lookup| {
         let properties = properties.iter().copied().collect();
-        read_repository_state(&git, Gh::find, checkout, &properties, lookup, read_at)
+        read_repository_state(&git, Gh::find, location, &properties, lookup, read_at)
     };
     let branch = |name: &str| BranchName::parse(name).unwrap();
 
     // Nothing is asked for, so there is no state.
-    assert_eq!(read(&checkout, &[], None).unwrap(), None);
+    assert_eq!(read(&location, &[], None).unwrap(), None);
 
     // A clone records the default branch of its origin. A call without a unit has
     // no pull request.
@@ -344,7 +344,7 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
         default_branch: None,
     };
     assert_eq!(
-        read(&checkout, &[RepositoryProperty::PullRequests], None).unwrap(),
+        read(&location, &[RepositoryProperty::PullRequests], None).unwrap(),
         Some(pull_requests_alone)
     );
     let default_branch_alone = [RepositoryProperty::DefaultBranch];
@@ -363,11 +363,11 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
         })
     };
     assert_eq!(
-        read(&checkout, &default_branch_alone, None).unwrap(),
+        read(&location, &default_branch_alone, None).unwrap(),
         expected(None)
     );
     assert_eq!(
-        read(&checkout, &both, None).unwrap(),
+        read(&location, &both, None).unwrap(),
         expected(Some(BTreeMap::new()))
     );
 
@@ -375,7 +375,7 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
     // answer, and without one the read fails.
     let url = "https://host.invalid/group/feed";
     run_git(&git, &clone, &["remote", "set-url", "origin", url]);
-    let elsewhere = read_checkout(&git, &clone).unwrap().unwrap();
+    let elsewhere = read_repository_location(&git, &clone).unwrap().unwrap();
     let branches = BTreeMap::from([(slug("parser"), branch("feed-parser"))]);
     let lookup = |answers| {
         Some(PullRequestLookupInput {
@@ -407,11 +407,11 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
     // The record of a clone can name something that is no branch of `origin`, and
     // a branch with a no-break space, which git allows and `BranchName` refuses.
     // The state keeps the reason as one line. This read uses only the folder of
-    // `checkout`, so it does not matter that `checkout` has the earlier URL.
+    // `location`, so it does not matter that `location` has the earlier URL.
     for reference in ["refs/heads/feed", "refs/remotes/origin/a\u{a0}b"] {
         let arguments = ["symbolic-ref", "refs/remotes/origin/HEAD", reference];
         run_git(&git, &clone, &arguments);
-        let state = read(&checkout, &default_branch_alone, None)
+        let state = read(&location, &default_branch_alone, None)
             .unwrap()
             .unwrap();
         let Some(Err(reason)) = &state.default_branch else {
@@ -463,7 +463,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     let git = Git::find().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("elsewhere");
-    let checkout = make_checkout(&git, &folder, "https://host.invalid/group/feed");
+    let location = make_repository_location(&git, &folder, "https://host.invalid/group/feed");
     let branches = BTreeMap::from(
         ["parser", "writer"].map(|i| (slug(i), BranchName::parse(&format!("feed-{i}")).unwrap())),
     );
@@ -473,7 +473,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
     // the request that the session reads.
     let make_call = |options: &[(String, String)]| {
         let (answers, of_the_step) = extract_pull_request_answers(options.to_vec()).unwrap();
-        let repository = checkout.remote_repository.as_ref();
+        let repository = location.remote_repository.as_ref();
         resolve_pull_requests(
             Gh::find,
             &folder,
@@ -487,7 +487,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
         )
         .map(|_| of_the_step)
         .map_err(|unreadable| {
-            format_missing_pull_request_state(&call_with(options), &checkout, since, &unreadable)
+            format_missing_pull_request_state(&call_with(options), &location, since, &unreadable)
         })
     };
     // An option of the step, with a value that the printed command has to quote.
@@ -571,7 +571,7 @@ fn a_printed_command_holds_what_the_call_gave_and_a_place_for_each_open_answer()
         read_error: PullRequestReadError::ChecksNotOnHost,
     }];
     let request =
-        format_missing_pull_request_state(&call_with(&options), &checkout, since, &unreadable);
+        format_missing_pull_request_state(&call_with(&options), &location, since, &unreadable);
     let reason = unreadable[0].read_error.to_string();
     assert!(request.contains(&reason), "{reason} is not in {request}");
     let filled = last_command(&request).replace(&place_of("parser"), parser_answer.1);
@@ -586,7 +586,7 @@ fn a_request_names_a_repository_without_a_remote_by_its_folder() {
     let branches = BTreeMap::from([(slug("parser"), BranchName::parse("feed-parser").unwrap())]);
     let local = tmp.path().join("local-feed");
     make_repository(&git, &local);
-    let checkout = read_checkout(&git, &local).unwrap().unwrap();
+    let location = read_repository_location(&git, &local).unwrap().unwrap();
     let unreadable = resolve_pull_requests(
         Gh::find,
         &local,
@@ -599,6 +599,6 @@ fn a_request_names_a_repository_without_a_remote_by_its_folder() {
         },
     )
     .unwrap_err();
-    let request = format_missing_pull_request_state(&call_with(&[]), &checkout, since, &unreadable);
+    let request = format_missing_pull_request_state(&call_with(&[]), &location, since, &unreadable);
     assert!(request.contains("`local-feed`"), "{request}");
 }

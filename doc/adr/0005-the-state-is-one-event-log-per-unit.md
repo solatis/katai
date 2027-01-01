@@ -168,7 +168,7 @@ how a file is written.
   (owner, 2026-12-20).
   `<data>` is katai's own data folder, which `architecture.md` lists for
   each system and below `--home`. Record
-  [0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)
+  [0023](0023-a-repository-is-known-by-the-folder-of-its-main-worktree.md)
   says how a repository is known and how its folder is named.
 - **An event has a kind from a closed list and a type in Rust.** The work
   item that builds each part makes the list exact. What it holds:
@@ -177,7 +177,7 @@ how a file is written.
   | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
   | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; its work was done, so it is finished; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places                                                                                                                                                                                                                                                                                                           |
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                                                                                                                                                                                                                                                                    |
-  | a unit, for a run      | a run was started, with its stage, its checkout and, for a run of `setup` that the `start` of another stage led to, that stage and the options of its `start`; a step was invoked, with the run and its stage, the step's name, the call that led to the step, the commands to itself that the step printed, the values that the run keeps after the step, the values that held for that call only, the repository state where the call has one, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
+  | a unit, for a run      | a run was started, with its stage, its worktree and, for a run of `setup` that the `start` of another stage led to, that stage and the options of its `start`; a step was invoked, with the run and its stage, the step's name, the call that led to the step, the commands to itself that the step printed, the values that the run keeps after the step, the values that held for that call only, the repository state where the call has one, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
   | a unit, for work items | the owner, or a session on the owner's word, corrected a status with `katai work-unit set-status` or `katai work-item set-status`, with the session where one ran it and with what the correction did to the unit, which is that it finished or reopened it, or neither; a session reported what happened to a work item between two steps, such as a push, with the work item, the commit that it concerns, the check where there is one, and, where the work item has rows of checks, which are the findings of the readers, how many there are and how many are open                                                                                                                                                                                            |
   | the root log           | a command started something in a repository for the first time; a session was seen, or the way to reach it or its working folder changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
@@ -187,7 +187,7 @@ how a file is written.
   `run_started`, `step_invoked`, `run_ended`,
   `work_item_activity_recorded` and `status_corrected`
   (owner, 2026-12-12, for the first two). A repository seen carries the
-  name of the repository's folder and the path of its main checkout. A
+  name of the repository's folder and the path of its main worktree. A
   unit started carries nothing under `data`,
   because its unit and who started it stand under `meta`. A unit acquired
   carries the session that became its holder, and a unit released carries the
@@ -195,7 +195,7 @@ how a file is written.
   Record [0022](0022-a-unit-is-held-by-one-session.md) says why the event
   names the holder itself. A unit archived, restored or finished carries
   nothing under `data`. A run started
-  carries its stage and its checkout. For a run of `setup` that the `start` of
+  carries its stage and its worktree. For a run of `setup` that the `start` of
   another stage led to, it also carries that stage and the options of its
   `start`. A step invoked carries the run, the
   stage, the step's name, the call that led to the step, the values that the

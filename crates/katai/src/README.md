@@ -14,7 +14,7 @@
 
   1. `files.rs`, `programs.rs`, `word_enum.rs`, `slug.rs`, `url_host.rs`
   2. `agent_settings.rs`
-  3. `adapter.rs`, `typed_key.rs`, `checkout.rs`
+  3. `adapter.rs`, `typed_key.rs`, `repository_location.rs`
   4. `repository_state.rs`
   5. `event.rs`
   6. `settings.rs`, `log.rs`, `session.rs`
@@ -64,7 +64,7 @@ sentence of the rule the code departs from.
   departs from the rule "A function gets what it uses as a parameter" of
   `code.md`, because no result of the program depends on those bits (owner,
   2026-12-12 for the id of an event, 2026-12-22 for the id of a copy).
-- **A checkout's path, a session's working folder and the name of a
+- **A worktree's path, a session's working folder and the name of a
   repository's folder are read from a line of a log as text**, without a
   check of their form. The path of a file that an event names is checked.
   This departs from the rule "A value is checked once, where it enters" of
@@ -97,7 +97,7 @@ sentence of the rule the code departs from.
   katai's own command sends the path, and it makes the path absolute first
   (owner, 2026-12-29). A client that is not katai and sends a relative path gets a file below the
   working folder of the server.
-- **Six routes take the main checkout as text**: the route of `katai status`,
+- **Six routes take the main worktree as text**: the route of `katai status`,
   the one that lists units, the one that returns the branches of a unit, the one
   that takes a report on a work item, the one that says whether the calling
   session holds a unit, and the one that corrects a status. They take it without
@@ -106,14 +106,14 @@ sentence of the rule the code departs from.
   that names no recorded repository ends before anything is written. The status gives counts of
   zero for it, the list has no unit for it, and the other four say that the
   server has no such unit (owner, 2026-12-28 for the branches, the report and the
-  holder, 2026-12-29 for the list and the correction). A route that writes to a checkout
+  holder, 2026-12-29 for the list and the correction). A route that writes to a worktree
   resolves its path first, as `set_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a
   new folder instead of an error (owner, 2026-12-27). A route that records the
   repository, as `step` in `server.rs` does, resolves the path too, because the
   record stays for good, and a path in another form would record the repository
   a second time.
-- **`checkout.rs` tells two failures of git apart by git's message**: a
+- **`repository_location.rs` tells two failures of git apart by git's message**: a
   folder of no repository, and a folder inside a git folder. This departs
   from the rule "An error says what failed" of `code.md`, a caller tells
   errors apart by their type or their code, because git exits with 128 for

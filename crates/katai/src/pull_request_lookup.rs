@@ -11,9 +11,9 @@ use std::path::Path;
 use askama::Template;
 use jiff::Timestamp;
 
-use crate::checkout::{Checkout, RemoteRepository, read_default_branch};
 use crate::code_host::{PullRequestReadError, read_pull_request};
 use crate::programs::{Gh, Git, ProgramExecutionError};
+use crate::repository_location::{RemoteRepository, RepositoryLocation, read_default_branch};
 use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
     RepositoryProperty, RepositoryState,
@@ -322,7 +322,7 @@ pub struct PullRequestLookupInput<'a> {
 /// Returns what is known of the pull request of each work item in the branches
 /// of `l`. Fails with each `UnreadablePullRequest` where there is at least one.
 ///
-/// `find_gh` searches for `gh`, as `Gh::find` does. `folder` is the checkout,
+/// `find_gh` searches for `gh`, as `Gh::find` does. `folder` is the worktree,
 /// and `repository` its remote repository, which is `None` where the origin
 /// leads to no code host.
 ///
@@ -369,7 +369,7 @@ pub fn resolve_pull_requests(
     }
 }
 
-/// Reads `properties` of the repository around `checkout`. Returns `None` where
+/// Reads `properties` of the repository around `location`. Returns `None` where
 /// `properties` is empty.
 /// `lookup` is `None` where the call names no unit, because there is no pull
 /// request yet then. `find_gh` searches for `gh`, as `Gh::find` does. `read_at`
@@ -381,7 +381,7 @@ pub fn resolve_pull_requests(
 pub fn read_repository_state(
     git: &Git,
     find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
-    checkout: &Checkout,
+    location: &RepositoryLocation,
     properties: &BTreeSet<RepositoryProperty>,
     lookup: Option<PullRequestLookupInput<'_>>,
     read_at: Timestamp,
@@ -389,7 +389,7 @@ pub fn read_repository_state(
     if properties.is_empty() {
         return Ok(None);
     }
-    let folder = Path::new(checkout.path.as_str());
+    let folder = Path::new(location.worktree.as_str());
     // The pull requests come first, because their failure ends the call, and the
     // read of the branch would be for nothing.
     let pull_requests = properties
@@ -397,7 +397,7 @@ pub fn read_repository_state(
         .then(|| {
             lookup.map_or_else(
                 || Ok(BTreeMap::new()),
-                |l| resolve_pull_requests(find_gh, folder, checkout.remote_repository.as_ref(), l),
+                |l| resolve_pull_requests(find_gh, folder, location.remote_repository.as_ref(), l),
             )
         })
         .transpose()?;
@@ -435,18 +435,18 @@ struct MissingPullRequestStateTemplate<'a> {
 
 /// Returns the text that asks the session for the state of each pull request in
 /// `unreadable`. It ends with the command that makes the call `c` again with a
-/// place for each answer. `checkout` gives the name of the repository. A pull
+/// place for each answer. `location` gives the name of the repository. A pull
 /// request that was opened before `opened_since` does not count, and the text
 /// says so.
 pub fn format_missing_pull_request_state(
     c: &Call,
-    checkout: &Checkout,
+    location: &RepositoryLocation,
     opened_since: Timestamp,
     unreadable: &[UnreadablePullRequest],
 ) -> String {
-    let name = checkout.repository_display_name();
+    let name = location.repository_display_name();
     // The session has to look the pull requests up, so it gets the host too.
-    let repository = checkout.remote_repository.as_ref().map_or_else(
+    let repository = location.remote_repository.as_ref().map_or_else(
         || format!("`{name}`"),
         |r| format!("`{name}` on `{}`", r.host().as_str()),
     );

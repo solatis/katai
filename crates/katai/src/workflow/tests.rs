@@ -74,7 +74,7 @@ fn unfinished_run(stage: WorkflowStage) -> Run {
     Run {
         id: serde_json::from_value(id).unwrap(),
         stage: stage.word().to_owned(),
-        checkout: resolved_path_of("/feed"),
+        worktree: resolved_path_of("/feed"),
         deferred_start: None,
         current_step: None,
         repo_state: None,

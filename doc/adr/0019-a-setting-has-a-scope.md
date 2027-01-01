@@ -33,13 +33,13 @@ which only the seed read, or it was asked again and kept nowhere:
 - **Each scope has its place.** The owner's settings are in their
   settings file
   ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)), the
-  repository's in `.katai/config.yaml` of its main checkout, the unit's in
+  repository's in `.katai/config.yaml` of its main worktree, the unit's in
   `brief.md`, and the work item's in the header of its plan.
 - **The settings file of a repository is YAML** (owner, 2026-12-20 for the
-  folder and the checkout, 2026-12-24 for the name and the form):
+  folder and the worktree, 2026-12-24 for the name and the form):
 
   ```yaml
-  # .katai/config.yaml in the main checkout
+  # .katai/config.yaml in the main worktree
   base_branch: main
   merge_style: squash
   pull_request_reviewer: octocat
@@ -48,9 +48,9 @@ which only the seed read, or it was asked again and kept nowhere:
   - It holds every setting of the repository, also those that are free text,
     such as the reviewer. The table in the stages document lists the keys.
     They stand in no section, because the file holds one kind of thing.
-  - A linked worktree reads the file of the main checkout, whatever branch
-    that checkout is on, because a repository has one set of settings.
-  - The settings belong to the path of the main checkout, so two clones of
+  - A linked worktree reads the file of the main worktree, whatever branch
+    that worktree is on, because a repository has one set of settings.
+  - The settings belong to the path of the main worktree, so two clones of
     one repository each have their own: "I could have two checkouts of the
     same repo with different [katai] settings" (owner, 2026-12-25).
   - The file follows the rules that record
@@ -129,8 +129,8 @@ which only the seed read, or it was asked again and kept nowhere:
     keeps its comments and each line that did not change.
   - The command goes through the server, as every other command does. The
     sandbox of an agent can keep a command from writing outside its folder,
-    such as from a linked worktree into the main checkout. The half of the
-    command that runs in the session finds the main checkout, because the
+    such as from a linked worktree into the main worktree. The half of the
+    command that runs in the session finds the main worktree, because the
     server runs no `git`
     ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **Each stage declares the typed settings that it reads.** A typed
@@ -215,7 +215,7 @@ which only the seed read, or it was asked again and kept nowhere:
   asked 7 times and answered the same way each time.
 - **The settings of a repository in the data folder**, beside the local note
   in the folder that katai keeps there for each repository. Rejected by the
-  owner (owner, 2026-12-20). A file in the checkout can be checked in, so
+  owner (owner, 2026-12-20). A file in the worktree can be checked in, so
   that everyone who clones the repository has its settings, and it is easy to
   find and edit, because it lies beside the code that it is about.
 - **`.katai/settings.yaml`, or a file in JSON.** Rejected by the owner (owner,
@@ -336,19 +336,19 @@ which only the seed read, or it was asked again and kept nowhere:
   old value.
 - After a set, only the account that runs the server can read the file on Linux
   and macOS, as every file that katai writes. Another account that shares
-  the checkout cannot.
-- An edit of the file on a branch holds once the main checkout has it.
+  the worktree cannot.
+- An edit of the file on a branch holds once the main worktree has it.
 - An editor that writes a settings file in place, and not by a rename, can be
   read half-way. That lookup misses values or fails, and the next one reads
   the whole file.
 - An older katai refuses a file that has a key of a newer one.
 - A repository made with `git init --separate-git-dir` has its git folder
-  outside the main checkout, as at `/store/.git`. Asked from a linked
-  worktree, git then takes `/store` for the main checkout
-  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)),
+  outside the main worktree, as at `/store/.git`. Asked from a linked
+  worktree, git then takes `/store` for the main worktree
+  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-worktree.md)),
   so a session in that worktree does not find the settings of the main
-  checkout. A set from there writes `/store/.katai/config.yaml`, and that
-  worktree finds this file from then on, while the main checkout does not.
+  worktree. A set from there writes `/store/.katai/config.yaml`, and that
+  worktree finds this file from then on, while the main worktree does not.
 - The local note stays where record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.

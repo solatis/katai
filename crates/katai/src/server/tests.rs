@@ -946,7 +946,7 @@ fn the_greeting_refuses_a_body_without_the_version_and_a_request_names_its_agent
             match expected {
                 Ok(caller) => {
                     assert_eq!(status, 200, "{name}: {body}");
-                    // The request names no main checkout, so the answer has no
+                    // The request names no main worktree, so the answer has no
                     // repository.
                     let expected = serde_json::json!({ "agent": caller, "repository": null });
                     assert_eq!(answer, expected, "{name}");
@@ -990,11 +990,11 @@ struct RefusedSettingsRequest {
     /// The agent's name in the request, or `None` where the request names no
     /// session, as that of an owner who types the command in a terminal.
     agent: Option<&'static str>,
-    /// The folder of the checkout, below the temporary folder.
+    /// The folder of the worktree, below the temporary folder.
     folder: &'static str,
     assignments: serde_json::Value,
     owner_file: OwnerFile,
-    /// The text of the repository's settings file, or `None` where the checkout
+    /// The text of the repository's settings file, or `None` where the worktree
     /// has no folder `.katai`.
     repository_text: Option<&'static str>,
     status: u16,
@@ -1009,7 +1009,7 @@ impl RefusedSettingsRequest {
         Self {
             name,
             agent: None,
-            folder: "checkout",
+            folder: "worktree",
             assignments: serde_json::json!([
                 ["merge_style", "squash"],
                 ["models.codex.judge.model", "gpt-5"],
@@ -1028,9 +1028,9 @@ impl RefusedSettingsRequest {
     reason = "one table holds a row per refused request"
 )]
 fn refused_settings_request_changes_nothing_on_disk() {
-    // Each row sends one request for a checkout in a temporary folder, and
+    // Each row sends one request for a worktree in a temporary folder, and
     // expects the status, words of the reason, two unchanged settings files, no
-    // new folder `.katai` and no new checkout. The lock file beside a settings
+    // new folder `.katai` and no new worktree. The lock file beside a settings
     // file may appear. The owner's file is not the one that the server read at its
     // start. The test writes the route and the fields of the request out, so a
     // changed name fails it.
@@ -1055,7 +1055,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
         RefusedSettingsRequest {
             // The reason stays one line although the path has two.
             folder: "gone\nfolder",
-            ..refused("a main checkout that is missing", 400, &["gone"])
+            ..refused("a main worktree that is missing", 400, &["gone"])
         },
         RefusedSettingsRequest {
             repository_text: Some("merge_style: skill\nport: 1\n"),
@@ -1130,9 +1130,9 @@ fn refused_settings_request_changes_nothing_on_disk() {
     for row in rows {
         let name = row.name;
         let tmp = TempDir::new().unwrap();
-        let checkout = tmp.path().join("checkout");
-        fs::create_dir(&checkout).unwrap();
-        let katai_folder = checkout.join(".katai");
+        let worktree = tmp.path().join("worktree");
+        fs::create_dir(&worktree).unwrap();
+        let katai_folder = worktree.join(".katai");
         let repository_file = katai_folder.join("config.yaml");
         if let Some(text) = row.repository_text {
             fs::create_dir(&katai_folder).unwrap();
@@ -1147,7 +1147,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
                 file
             }
             OwnerFile::OfRepository => repository_file.clone(),
-            OwnerFile::OfRepositoryInCapitals => checkout.join(".KATAI").join("config.yaml"),
+            OwnerFile::OfRepositoryInCapitals => worktree.join(".KATAI").join("config.yaml"),
             #[cfg(unix)]
             OwnerFile::LinkToRepository => {
                 let link = owner_folder.join("owner.yaml");
@@ -1160,7 +1160,7 @@ fn refused_settings_request_changes_nothing_on_disk() {
             .post(format!("http://{bound}{API_V1_PREFIX}/agent/settings"))
             .json(&serde_json::json!({
                 "owner_settings_file": owner_file,
-                "main_checkout": tmp.path().join(row.folder),
+                "main_worktree": tmp.path().join(row.folder),
                 "assignments": row.assignments,
             }));
         if let Some(a) = row.agent {

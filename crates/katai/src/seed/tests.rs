@@ -29,7 +29,7 @@ async fn put_run_at_breakdown(store: &EventStore, u: &WorkUnitKey) {
     let stage = WorkflowStage::Seed.word().to_owned();
     let run_started = RunStarted {
         stage: stage.clone(),
-        checkout: resolved_path_of("/src/a-worktree"),
+        worktree: resolved_path_of("/src/a-worktree"),
         deferred_start: None,
     };
     let recorded = store

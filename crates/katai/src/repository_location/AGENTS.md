@@ -1,6 +1,6 @@
-# crates/katai/src/checkout/
+# crates/katai/src/repository_location/
 
-The tests of `src/checkout.rs`.
+The tests of `src/repository_location.rs`.
 
 | File       | What                                                                   | When to open                                                                                                                        |
 | ---------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |

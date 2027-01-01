@@ -75,7 +75,7 @@ active units etc which the LLM can use to gather more information" (owner,
 A session talks to the program by one shell command, `katai`, which is on
 the `PATH` (owner, 2026-12-08: "A shell command is fine"). The command
 reads which session calls from the environment that the agent gives it. It
-reads the session's checkout with git, and the pull requests of the unit as
+reads the session's worktree with git, and the pull requests of the unit as
 record [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
 says. It finds the server at the address that the settings name, which is the
 loopback address where they name none, or at the address that the server
@@ -86,7 +86,7 @@ wait for the network. One is a read of a pull request
 ([0002](0002-the-program-is-written-in-rust.md)). The other is a command that
 fetches, pushes, or opens or changes a pull request, and it says so first
 ([0042](0042-katai-runs-the-routine-git-actions.md)). A command that makes a
-checkout can wait too, where git downloads files for it. Nothing waits in a call
+worktree can wait too, where git downloads files for it. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request to the server that waits is
 the adapter's own, with which it asks for a session's next message, and no
 session runs it
@@ -148,13 +148,13 @@ or for `katai work-unit view` the one that `--repo <path>` names (owner,
 2026-12-24):
 
 - The path is that of a folder, because a repository is known by the folder
-  of its main checkout alone
-  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-checkout.md)).
+  of its main worktree alone
+  ([0023](0023-a-repository-is-known-by-the-folder-of-its-main-worktree.md)).
   katai finds the repository from it as from the folder that a command runs
   in, so the path of a linked worktree names the repository of its main
-  checkout.
+  worktree.
 - Where the folder is gone, katai compares the path with the paths of the
-  repositories that it has recorded, so the units of a checkout that was
+  repositories that it has recorded, so the units of a worktree that was
   moved or deleted can still be read.
 - `katai work-unit list --all` prints the path of each repository above its
   units.
@@ -196,13 +196,13 @@ The rest of what the command prints follows these rules:
 - Below a work item stands the last thing that happened to it outside a step,
   such as a push, where the log has one. In the build all work items are in
   progress at one step, so the step does not say where each one stands.
-- Where the command finds the main checkout of a repository, the closing line
+- Where the command finds the main worktree of a repository, the closing line
   is always there, also with counts of zero. Outside a repository the command
   prints the server and the session alone.
-- The command finds the main checkout and sends its path in the query of a GET,
+- The command finds the main worktree and sends its path in the query of a GET,
   because the status changes nothing. The server takes the path as it arrives,
   because it writes nothing there.
-- Where the command cannot tell which checkout its folder lies in, as without
+- Where the command cannot tell which worktree its folder lies in, as without
   git or in a bare clone, it prints the server and the session, and then fails
   with the reason. What it printed is still true, and a success would say
   that the folder lies in no repository.
@@ -544,10 +544,10 @@ The commands and the server work together as follows:
   `--ended` for the units whose runs ended. Rejected by the owner, who picked
   "Every unit in flight" (2026-12-29): a unit that a crash left without a run
   would be hidden.
-- The status asked by a POST with the main checkout in its body, as the
+- The status asked by a POST with the main worktree in its body, as the
   settings are set. Rejected by the session that planned this, because the
   status changes nothing.
-- A server that resolves the path of the main checkout before it answers the
+- A server that resolves the path of the main worktree before it answers the
   status, as it does before it sets a setting. Rejected by the same session:
   the status writes nothing, and a path that names no recorded repository only
   gives counts of zero.
@@ -566,7 +566,7 @@ The commands and the server work together as follows:
   `feed-518cce`. The session that wrote this rule proposed it first and
   dropped it when the owner pointed out that a repository is identified by
   its path (2026-12-24).
-- No option, so that a session changes into the other checkout to read its
+- No option, so that a session changes into the other worktree to read its
   units. Rejected by the session that wrote this rule: it fails where the
   folder is gone, and katai would take the session to work in that folder,
   because each command sends the folder that it runs in.
@@ -593,7 +593,7 @@ The commands and the server work together as follows:
   `katai session next` and `katai work-item set-status`. So does
   `katai settings set`, which a session runs too.
 - The command has two halves. The half that runs in the session reads the
-  checkout and runs the git actions
+  worktree and runs the git actions
   ([0042](0042-katai-runs-the-routine-git-actions.md)) with the owner's
   credentials, and the server keeps the state. The
   server therefore needs neither `git` nor `gh` in its environment.

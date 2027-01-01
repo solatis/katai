@@ -16,7 +16,7 @@ use super::work_unit::{
     drawn_work_unit_released, drawn_work_unit_restored,
 };
 use super::*;
-use crate::files::MainCheckoutPath;
+use crate::files::MainWorktreePath;
 use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,
     RepositoryState,
@@ -62,15 +62,15 @@ pub(crate) const FOLDER_PATH_PATTERN: &str = "/[a-z]{1,8}(/[a-z]{1,8}){0,3}";
 /// The form of the drawn name of a repository's folder, as `feed-518cce`.
 pub(crate) const REPOSITORY_FOLDER_PATTERN: &str = "[a-z]{1,8}-[0-9a-f]{6}";
 
-/// Returns the main checkout's path `text`. It reads the text as JSON,
-/// because `MainCheckoutPath::from_resolved` takes a path of
+/// Returns the main worktree's path `text`. It reads the text as JSON,
+/// because `MainWorktreePath::from_resolved` takes a path of
 /// `resolve_folder`, which needs a folder that exists.
-pub(crate) fn checkout_path_of(text: &str) -> MainCheckoutPath {
+pub(crate) fn worktree_path_of(text: &str) -> MainWorktreePath {
     serde_json::from_value(Value::String(text.to_owned())).unwrap()
 }
 
-pub(crate) fn a_checkout_path() -> impl Strategy<Value = MainCheckoutPath> {
-    FOLDER_PATH_PATTERN.prop_map(|s| checkout_path_of(&s))
+pub(crate) fn a_worktree_path() -> impl Strategy<Value = MainWorktreePath> {
+    FOLDER_PATH_PATTERN.prop_map(|s| worktree_path_of(&s))
 }
 
 /// Returns the resolved path `text`. It is read as JSON, because
@@ -824,7 +824,7 @@ proptest! {
 fn line_of_a_run_of_setup() -> (Event, &'static str, &'static str) {
     let started = RunStarted {
         stage: "setup".to_owned(),
-        checkout: resolved_path_of("/Users/a/feed"),
+        worktree: resolved_path_of("/Users/a/feed"),
         deferred_start: Some(DeferredStart {
             stage: "build".to_owned(),
             options: BTreeMap::from([("work-item".to_owned(), "retry-backoff".to_owned())]),
@@ -834,7 +834,7 @@ fn line_of_a_run_of_setup() -> (Event, &'static str, &'static str) {
         Event::RunStarted(started),
         "run_started",
         concat!(
-            r#"{"stage":"setup","checkout":"/Users/a/feed","#,
+            r#"{"stage":"setup","worktree":"/Users/a/feed","#,
             r#""deferred_start":{"stage":"build","options":{"work-item":"retry-backoff"}}}"#,
         ),
     )
@@ -898,7 +898,7 @@ fn state_with_every_word() -> RepositoryState {
 fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
     // The run's id is read from JSON, because code takes a run's id only from
     // the event that started the run.
-    let checkout = resolved_path_of("/Users/a/feed");
+    let worktree = resolved_path_of("/Users/a/feed");
     let run = serde_json::from_value(Value::from(SECOND_ID)).unwrap();
     let stage = "build".to_owned();
     let values = |name: &str| BTreeMap::from([(name.to_owned(), "retry-backoff".to_owned())]);
@@ -944,11 +944,11 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         (
             Event::RunStarted(RunStarted {
                 stage: stage.clone(),
-                checkout,
+                worktree,
                 deferred_start: None,
             }),
             "run_started",
-            r#"{"stage":"build","checkout":"/Users/a/feed"}"#,
+            r#"{"stage":"build","worktree":"/Users/a/feed"}"#,
         ),
         (
             Event::StepInvoked(step),
@@ -1159,14 +1159,14 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         files: Vec::new(),
         event: Event::RepositorySeen(RepositorySeen {
             folder_name: "feed-518cce".to_owned(),
-            main_checkout: checkout_path_of("/Users/a/feed"),
+            main_worktree: worktree_path_of("/Users/a/feed"),
         }),
     };
     let seen_line = concat!(
         r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
         r#""kind":"repository_seen","v":1,"#,
         r#""meta":{"agent":{"name":"claude-code","session":"32a20500"},"katai_version":"0.0.0"},"#,
-        r#""data":{"folder_name":"feed-518cce","main_checkout":"/Users/a/feed"}}"#,
+        r#""data":{"folder_name":"feed-518cce","main_worktree":"/Users/a/feed"}}"#,
         "\n",
     );
     // The owner's reply on the web has no session, and its line has no

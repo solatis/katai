@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::event::tests::{
-    FOLDER_PATH_PATTERN, a_recorded, a_work_unit_key, checkout_path_of, drawn_lifecycle_event,
-    drawn_root_event, drawn_run_ended, drawn_run_started, drawn_step_invoked,
-    drawn_work_item_activity_recorded, drawn_work_item_status, drawn_work_unit_started,
-    fixture_path, resolved_path_of, work_unit_of_feed,
+    FOLDER_PATH_PATTERN, a_recorded, a_work_unit_key, drawn_lifecycle_event, drawn_root_event,
+    drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_work_item_activity_recorded,
+    drawn_work_item_status, drawn_work_unit_started, fixture_path, resolved_path_of,
+    work_unit_of_feed, worktree_path_of,
 };
 use crate::event::{
     AgentSession, EventFilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitAcquired,
@@ -39,10 +39,10 @@ pub(crate) const CASES_ON_DISK: u32 = 32;
 /// The start of a line that a crash interrupted.
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
-/// Draws the main checkout's path `path`, which has no letter outside
+/// Draws the main worktree's path `path`, which has no letter outside
 /// ASCII, with the case of each letter drawn. Half of the spellings are in
 /// lower case, so that two spellings of one path are often the same.
-pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainCheckoutPath> {
+pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainWorktreePath> {
     let upper = prop_oneof![
         Just(vec![false; path.len()]),
         prop::collection::vec(any::<bool>(), path.len()),
@@ -53,7 +53,7 @@ pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainCheckoutP
             .zip(upper)
             .map(|(c, u)| if u { c.to_ascii_uppercase() } else { c })
             .collect();
-        checkout_path_of(&spelled)
+        worktree_path_of(&spelled)
     })
 }
 
@@ -62,11 +62,11 @@ pub(crate) fn a_spelling_of(path: String) -> impl Strategy<Value = MainCheckoutP
 /// the events of one path differ in it.
 fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
     let recorded = a_recorded(&RootLog, drawn_root_event());
-    (recorded, a_spelling_of(path)).prop_map(|(mut r, main_checkout)| {
+    (recorded, a_spelling_of(path)).prop_map(|(mut r, main_worktree)| {
         // `drawn_root_event` draws a path of its own, and the events of one
-        // stream have to name one main checkout.
+        // stream have to name one main worktree.
         match &mut r.event {
-            Event::RepositorySeen(seen) => seen.main_checkout = main_checkout,
+            Event::RepositorySeen(seen) => seen.main_worktree = main_worktree,
             Event::WorkUnitStarted(_)
             | Event::WorkUnitAcquired(_)
             | Event::WorkUnitReleased(_)
@@ -85,14 +85,14 @@ fn a_repository_seen_at(path: String) -> impl Strategy<Value = RecordedEvent> {
     })
 }
 
-/// Draws a few different paths of main checkouts, in lower case.
+/// Draws a few different paths of main worktrees, in lower case.
 pub(crate) fn drawn_paths(
     count: impl Into<prop::collection::SizeRange>,
 ) -> impl Strategy<Value = BTreeSet<String>> {
     prop::collection::btree_set(FOLDER_PATH_PATTERN, count)
 }
 
-/// Draws the events of a few repositories, one stream per main checkout in
+/// Draws the events of a few repositories, one stream per main worktree in
 /// the order of its events.
 pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<RecordedEvent>>> {
     drawn_paths(0..=MAX_REPOSITORIES).prop_flat_map(|paths| {
@@ -147,17 +147,17 @@ pub(crate) fn interleaved(streams: Vec<Vec<RecordedEvent>>, picks: &[Index]) -> 
 /// Returns `s` sorted by path. The drawn order of the events decides the
 /// order of a read model's list, so two lists are compared sorted.
 pub(crate) fn sorted_by_path(mut s: Vec<Repository>) -> Vec<Repository> {
-    s.sort_by(|a, b| a.main_checkout.as_path().cmp(b.main_checkout.as_path()));
+    s.sort_by(|a, b| a.main_worktree.as_path().cmp(b.main_worktree.as_path()));
     s
 }
 
 /// Returns the repository that the first event of `stream`, the events of
-/// one main checkout, names.
+/// one main worktree, names.
 pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
     match &stream[0].event {
         Event::RepositorySeen(r) => Repository {
             folder_name: r.folder_name.clone(),
-            main_checkout: r.main_checkout.clone(),
+            main_worktree: r.main_worktree.clone(),
         },
         Event::WorkUnitStarted(_)
         | Event::WorkUnitAcquired(_)
@@ -170,7 +170,7 @@ pub(crate) fn first_seen(stream: &[RecordedEvent]) -> Repository {
         | Event::RunEnded(_)
         | Event::WorkItemActivityRecorded(_)
         | Event::StatusCorrected(_) => {
-            unreachable!("a stream of a checkout holds only repositories seen")
+            unreachable!("a stream of a worktree holds only repositories seen")
         }
     }
 }
@@ -276,7 +276,7 @@ impl DrawnRun {
         Run {
             id,
             stage: self.started.stage.clone(),
-            checkout: self.started.checkout.clone(),
+            worktree: self.started.worktree.clone(),
             deferred_start: self.started.deferred_start.clone(),
             current_step: last.map(|s| RunStep {
                 step: s.step.clone(),
@@ -614,7 +614,7 @@ proptest! {
         let run_started = || {
             let started = RunStarted {
                 stage: RUN_STAGES[0].to_owned(),
-                checkout: resolved_path_of("/a"),
+                worktree: resolved_path_of("/a"),
                 deferred_start: None,
             };
             recorded_of(&u, started.into())

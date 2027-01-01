@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use yaml_edit::YamlFile;
 
 use crate::adapter::CodingAgent;
-use crate::files::{MainCheckoutPath, paths_eq_ignore_case, repository_settings_path};
+use crate::files::{MainWorktreePath, paths_eq_ignore_case, repository_settings_path};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::settings::{
     EFFORT_KEY, MODEL_KEY, OwnerSettings, ParseError, PreparedSettingsChange, RoleModel,
@@ -76,10 +76,10 @@ pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseErr
     parse_repository_settings_yaml(text, &parse_strict_yaml(text)?)
 }
 
-/// Reads the settings of the repository with the main checkout `c`. A missing
+/// Reads the settings of the repository with the main worktree `c`. A missing
 /// file gives no value. Fails as `read_settings_file` does.
 pub fn read_repository_settings(
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
 ) -> Result<LayeredSettings, SettingsFileError> {
     read_settings_file(&repository_settings_path(c), parse_repository_settings)
 }
@@ -299,7 +299,7 @@ fn prepare_owner_change(
 
 /// Works out the change of the repository's settings file by the values `new`.
 fn prepare_repository_change(
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     new: &LayeredSettings,
 ) -> Result<(PreparedSettingsChange<LayeredSettings>, SettingsFileChanges), SettingsChangeError> {
     let file = repository_settings_path(c);
@@ -323,7 +323,7 @@ fn prepare_repository_change(
 }
 
 /// Sets the values of a call in their files: those of the owner in the file at
-/// the given path, and those of a repository in the file of its main checkout.
+/// the given path, and those of a repository in the file of its main worktree.
 /// A file for which the call has no value is not read. Keeps what the call does
 /// not name, except the effort of a role that gets a model without one, and keeps
 /// the comments that `prepare_settings_change` keeps. Returns the changes of the
@@ -340,7 +340,7 @@ pub fn change_settings_files(
         &Path,
         &BTreeMap<(CodingAgent, SubagentRole), RoleModelUpdate>,
     )>,
-    repository: Option<(&MainCheckoutPath, &LayeredSettings)>,
+    repository: Option<(&MainWorktreePath, &LayeredSettings)>,
 ) -> Result<Vec<SettingsFileChanges>, SettingsChangeError> {
     // We work out both changes before we write one.
     //
@@ -420,9 +420,9 @@ pub struct SettingSources<'a> {
     /// The agent of the calling session, whose models the owner's scope gives.
     pub coding_agent: CodingAgent,
     pub owner_settings_file: &'a Path,
-    /// The main checkout of the session's folder. A linked worktree has no
+    /// The main worktree of the session's folder. A linked worktree has no
     /// settings of its own, because a repository has one set (ADR-19).
-    pub main_checkout: &'a MainCheckoutPath,
+    pub main_worktree: &'a MainWorktreePath,
     /// The unit's values, which the caller hands in.
     pub work_unit_settings: LayeredSettings,
     /// The plan of the work item, or `None` where the lookup is for no work
@@ -467,7 +467,7 @@ pub fn load_layered_settings(s: SettingSources) -> Result<LayeredSettings, Setti
     let owner = read_settings_file(s.owner_settings_file, parse_owner_settings)
         .map_err(SettingsLoadError::SettingsFile)?;
     let repository =
-        read_repository_settings(s.main_checkout).map_err(SettingsLoadError::SettingsFile)?;
+        read_repository_settings(s.main_worktree).map_err(SettingsLoadError::SettingsFile)?;
     let work_item = s
         .plan_file
         .map(read_plan_header)

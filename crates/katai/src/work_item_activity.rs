@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::event::{AgentSessionKey, WorkItemActivityRecorded};
 use crate::event_store::EventStore;
 use crate::event_store::messages::{Stopped, TurnError, await_task};
-use crate::files::MainCheckoutPath;
+use crate::files::MainWorktreePath;
 use crate::log::EventOrigin;
 use crate::read_model::WorkUnit;
 use crate::stage_calls::{UnknownWorkItem, check_work_item_exists, find_work_unit_by_number};
@@ -79,13 +79,13 @@ fn check_holder(
 }
 
 /// Checks that `session` holds the unit `number` of the repository whose main
-/// checkout is `c`. Fails with `NotTheHolder` where it does not, and with the
+/// worktree is `c`. Fails with `NotTheHolder` where it does not, and with the
 /// `FindWorkUnit` of `Turn` where the unit is unknown or damaged or the server
 /// stopped. The answer can be old as soon as it is there, because another
 /// session can take the unit at any moment.
 pub async fn check_session_holds_work_unit(
     store: &EventStore,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     number: u32,
     session: &AgentSessionKey,
 ) -> Result<(), WorkItemActivityError> {
@@ -96,7 +96,7 @@ pub async fn check_session_holds_work_unit(
 }
 
 /// Records `e` in the log of the unit `number` of the repository whose main
-/// checkout is `c`, for the session `session`, which is that of the origin `o`.
+/// worktree is `c`, for the session `session`, which is that of the origin `o`.
 /// The session is passed apart, because an origin need not have one. The report
 /// moves no holder, no run and no status. It runs to its end also where this
 /// caller leaves, unless the server stops.
@@ -105,7 +105,7 @@ pub async fn check_session_holds_work_unit(
 /// the event may be in the log all the same. After each other case it is not.
 pub async fn record_work_item_activity(
     store: &Arc<EventStore>,
-    c: MainCheckoutPath,
+    c: MainWorktreePath,
     number: u32,
     session: AgentSessionKey,
     e: WorkItemActivityRecorded,

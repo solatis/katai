@@ -4,15 +4,15 @@
 
 use super::*;
 use crate::adapter::CodingAgent;
-use crate::checkout::NotARepository;
-use crate::checkout::tests::{add_worktree, make_repository, run_git};
 use crate::client::tests::{make_unit_at_step, recorded_files, serve_on, write_plan};
 use crate::event::{BriefStatus, StepInvoked, WorkItem};
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
 use crate::files::{
-    MainCheckoutPath, WorkUnitKey, repository_folder_name, resolve_folder, work_unit_folder,
+    MainWorktreePath, WorkUnitKey, repository_folder_name, resolve_folder, work_unit_folder,
 };
+use crate::repository_location::NotARepository;
+use crate::repository_location::tests::{add_worktree, make_repository, run_git};
 use crate::server::ErrorResponse;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
 use crate::slug::Slug;
@@ -52,7 +52,7 @@ fn write_repository_settings(main: &Path, text: &str) {
 struct Scene {
     f: KataiPaths,
     unit: WorkUnitKey,
-    /// The folder of the main checkout.
+    /// The folder of the main worktree.
     main: PathBuf,
     serving: Serving,
     // The temporary folders are kept only for their drop, which removes them.
@@ -70,7 +70,7 @@ fn make_scene(work_items: &[&str], brief: Option<BriefStatus>) -> Scene {
     let main = repositories.path().join("main");
     make_repository(&Git::find().unwrap(), &main);
     write_repository_settings(&main, REPOSITORY_SETTINGS);
-    let c = MainCheckoutPath::from_resolved(resolve_folder(&main).unwrap());
+    let c = MainWorktreePath::from_resolved(resolve_folder(&main).unwrap());
     let unit = WorkUnitKey {
         repository_folder_name: repository_folder_name(&c),
         number: 1,
@@ -167,16 +167,16 @@ fn refusal_of(answer: Result<StepResponse, StepCommandError>) -> String {
 /// from the first step to the last.
 #[derive(Clone, Copy, Debug)]
 enum SessionFolder {
-    MainCheckout,
-    BelowMainCheckout,
-    LinkedWorktree,
+    Main,
+    BelowMain,
+    Linked,
 }
 
 fn drawn_session_folder() -> impl Strategy<Value = SessionFolder> {
     prop_oneof![
-        Just(SessionFolder::MainCheckout),
-        Just(SessionFolder::BelowMainCheckout),
-        Just(SessionFolder::LinkedWorktree),
+        Just(SessionFolder::Main),
+        Just(SessionFolder::BelowMain),
+        Just(SessionFolder::Linked),
     ]
 }
 
@@ -202,10 +202,10 @@ proptest! {
         add_worktree(&Git::find().unwrap(), &scene.main, "../linked");
         let below = scene.main.join("src");
         fs::create_dir(&below).unwrap();
-        let (folder, checkout) = match session_folder {
-            SessionFolder::MainCheckout => (&scene.main, &scene.main),
-            SessionFolder::BelowMainCheckout => (&below, &scene.main),
-            SessionFolder::LinkedWorktree => (&linked, &linked),
+        let (folder, worktree) = match session_folder {
+            SessionFolder::Main => (&scene.main, &scene.main),
+            SessionFolder::BelowMain => (&below, &scene.main),
+            SessionFolder::Linked => (&linked, &linked),
         };
         let resolved = |p: &Path| resolve_folder(p).unwrap().as_str().to_owned();
         // The repository has no remote, so katai reads no pull request itself.
@@ -247,7 +247,7 @@ proptest! {
                     let unit_folder = work_unit_folder(scene.f.data_folder(), &scene.unit);
                     let repository_folder = unit_folder.ancestors().nth(2).unwrap();
                     for named in [
-                        format!("`{}`", resolved(checkout)),
+                        format!("`{}`", resolved(worktree)),
                         format!("`{}`", repository_folder.join("note.md").display()),
                         format!("`{}`", unit_folder.join("artifacts").display()),
                     ] {

@@ -30,7 +30,7 @@ With a reason, run: `katai step example pick --choice drop --reason 'not used' -
 Without one, run: `katai step example pick --choice drop --label '<a|b>'`
 </example>
 
-The checkout is `{{ checkout }}`. The repository is
+The worktree is `{{ worktree }}`. The repository is
 `{{ repository_display_name }}`.
 
 The local note of the repository is `{{ local_note_path }}`. In it, a person or an

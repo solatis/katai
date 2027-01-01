@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::event::tests::{
-    checkout_path_of, drawn_brief_status, drawn_lessons_status, drawn_work_item_status,
+    drawn_brief_status, drawn_lessons_status, drawn_work_item_status, worktree_path_of,
 };
 use crate::event::{
     BriefStatus, LessonsStatus, RunEnded, StepInvoked, WorkItem, WorkItemStatus, WorkItems,
@@ -338,7 +338,7 @@ proptest! {
         let u = key_of("feed", 1);
         rt.block_on(make_unit(&store, &start));
         // katai knows the repository `site`, which has no unit.
-        let (feed, site) = (checkout_path_of("/src/feed"), checkout_path_of("/src/site"));
+        let (feed, site) = (worktree_path_of("/src/feed"), worktree_path_of("/src/site"));
         rt.block_on(store.find_or_record_repository(&site, origin_at_a_fixed_time())).unwrap();
 
         let calls = corrections
@@ -353,10 +353,10 @@ proptest! {
             o.at += SignedDuration::from_secs(seconds);
             let at = o.at;
             let log_before = fs::read(&log_path).unwrap();
-            let checkout = if c.is_elsewhere { &site } else { &feed };
+            let worktree = if c.is_elsewhere { &site } else { &feed };
             let answer = rt.block_on(correct_status(
                 &store,
-                checkout.clone(),
+                worktree.clone(),
                 1,
                 c.correction.clone(),
                 c.reopens,
@@ -463,7 +463,7 @@ fn check_cut_correction(
         };
         rt.block_on(correct_status(
             store,
-            checkout_path_of("/src/feed"),
+            worktree_path_of("/src/feed"),
             1,
             correction,
             reopens,
@@ -502,7 +502,7 @@ fn a_correction_whose_caller_leaves_runs_to_its_end_on_disk() {
     rt.block_on(make_unit(&store, &UnitState::with_work_done()));
     let correct = || {
         let correction = StatusCorrection::Lessons(LessonsStatus::Waiting);
-        let (c, o) = (checkout_path_of("/src/feed"), origin_at_a_fixed_time());
+        let (c, o) = (worktree_path_of("/src/feed"), origin_at_a_fixed_time());
         correct_status(&store, c, 1, correction, false, o)
     };
 

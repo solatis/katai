@@ -4,16 +4,16 @@
 
 use super::*;
 use crate::artifacts::collect_artifact_versions;
-use crate::checkout::read_checkout;
-use crate::checkout::tests::{add_worktree, make_repository, run_git};
+use crate::repository_location::read_repository_location;
+use crate::repository_location::tests::{add_worktree, make_repository, run_git};
 // The tests that take the rights of a file or a folder run on Unix alone,
 // and so do the helpers and the names marked `cfg(unix)`, which only they
 // use.
 #[cfg(unix)]
 use crate::event::EventFilePath;
 use crate::event::tests::{
-    a_recorded, a_resolved_path, an_agent, checkout_path_of, drawn_lifecycle_event,
-    drawn_step_invoked, resolved_path_of, work_unit_of_feed,
+    a_recorded, a_resolved_path, an_agent, drawn_lifecycle_event, drawn_step_invoked,
+    resolved_path_of, work_unit_of_feed, worktree_path_of,
 };
 use crate::event::{
     Event, FileRef, RecordedCall, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitAcquired,
@@ -54,17 +54,17 @@ pub(crate) fn started(rt: &Runtime, data: &Path) -> (Arc<EventStore>, mpsc::Unbo
     start_event_store(loaded, data.to_path_buf())
 }
 
-/// Returns the path of a main checkout whose folder is named `name`.
-fn path_of(name: &str) -> MainCheckoutPath {
-    checkout_path_of(&format!("/src/{name}"))
+/// Returns the path of a main worktree whose folder is named `name`.
+fn path_of(name: &str) -> MainWorktreePath {
+    worktree_path_of(&format!("/src/{name}"))
 }
 
-/// Returns the event that records the repository `name`, whose main checkout
+/// Returns the event that records the repository `name`, whose main worktree
 /// is at `path_of(name)`.
 fn seen(name: &str) -> RepositorySeen {
     RepositorySeen {
         folder_name: name.to_owned(),
-        main_checkout: path_of(name),
+        main_worktree: path_of(name),
     }
 }
 
@@ -86,7 +86,7 @@ fn line_count(path: &Path) -> usize {
         .count()
 }
 
-/// Checks that the root log's projection answers, for the main checkout of
+/// Checks that the root log's projection answers, for the main worktree of
 /// each of `streams`, the repository that the stream's first event names,
 /// or none while `events`, the events that the log holds, lack that event.
 fn check_root(
@@ -99,7 +99,7 @@ fn check_root(
         let answer = rt
             .block_on(query(
                 queries,
-                RootQuery::RepositoryByMainCheckout(named.main_checkout.clone()),
+                RootQuery::RepositoryByMainWorktree(named.main_worktree.clone()),
             ))
             .unwrap();
         // The log gets the events of a stream in their order, so it holds
@@ -264,7 +264,7 @@ proptest! {
 
         // The message of a dropped append to the root log may still wait in
         // the mailbox at the close. Where its event is the first of its
-        // checkout, a read of the logs from the disk shows that it landed
+        // worktree, a read of the logs from the disk shows that it landed
         // too: the read model holds every drawn repository.
         let (again, _) = load_logs(&data).unwrap();
         prop_assert_eq!(sorted_by_path(again.root_log.read_model.clone()), repositories_of(&repositories));
@@ -278,19 +278,19 @@ proptest! {
     }
 }
 
-/// How many main checkouts
-/// `a_checkout_is_one_repository_from_its_first_call_on_disk` draws at most,
+/// How many main worktrees
+/// `a_worktree_is_one_repository_from_its_first_call_on_disk` draws at most,
 /// and how many calls of `find_or_record_repository` for each. The numbers
 /// are picked and not measured.
-const MAX_CHECKOUTS: usize = 3;
+const MAX_WORKTREES: usize = 3;
 const MAX_CALLS: usize = 4;
 
-/// Draws a few main checkouts, each as the paths of the calls for it. The
-/// paths of one checkout differ only in case. One checkout's path is that
+/// Draws a few main worktrees, each as the paths of the calls for it. The
+/// paths of one worktree differ only in case. One worktree's path is that
 /// of another with a letter more, so that a lookup by the start of a path
 /// finds the wrong repository.
-fn drawn_calls_per_checkout() -> impl Strategy<Value = Vec<Vec<MainCheckoutPath>>> {
-    drawn_paths(1..MAX_CHECKOUTS).prop_flat_map(|mut paths| {
+fn drawn_calls_per_worktree() -> impl Strategy<Value = Vec<Vec<MainWorktreePath>>> {
+    drawn_paths(1..MAX_WORKTREES).prop_flat_map(|mut paths| {
         let longer = paths.first().map(|p| format!("{p}x"));
         paths.extend(longer);
         paths
@@ -304,10 +304,10 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn a_checkout_is_one_repository_from_its_first_call_on_disk(
-        calls in drawn_calls_per_checkout(),
+    fn a_worktree_is_one_repository_from_its_first_call_on_disk(
+        calls in drawn_calls_per_worktree(),
     ) {
-        // The test asks for each drawn checkout several times at one moment,
+        // The test asks for each drawn worktree several times at one moment,
         // once more later, and again after a restart.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
@@ -315,7 +315,7 @@ proptest! {
         let rt = Runtime::new().unwrap();
         let (store, _panic_notices) = started(&rt, data);
 
-        // Before any call, a lookup of each checkout gives none, and the
+        // Before any call, a lookup of each worktree gives none, and the
         // root log stays without a line.
         for paths in &calls {
             prop_assert_eq!(rt.block_on(store.find_repository(&paths[0])).unwrap(), None);
@@ -335,33 +335,33 @@ proptest! {
             }
             set.join_all().await
         });
-        // The calls for one checkout return one repository, whose path is
+        // The calls for one worktree return one repository, whose path is
         // one of the paths sent and whose name comes from that path.
         let mut found: BTreeMap<usize, Repository> = BTreeMap::new();
         for (i, r) in returned {
             let r = r.unwrap();
-            prop_assert!(calls[i].contains(&r.main_checkout), "{:?}", r);
-            prop_assert_eq!(&r.folder_name, &repository_folder_name(&r.main_checkout));
+            prop_assert!(calls[i].contains(&r.main_worktree), "{:?}", r);
+            prop_assert_eq!(&r.folder_name, &repository_folder_name(&r.main_worktree));
             let first = found.entry(i).or_insert_with(|| r.clone());
             prop_assert_eq!(&*first, &r);
         }
-        // Two checkouts have two names.
+        // Two worktrees have two names.
         let names: BTreeSet<&String> = found.values().map(|r| &r.folder_name).collect();
         prop_assert_eq!(names.len(), calls.len());
 
         // Two calls at one moment may both write a line, so the root log has
-        // at least one per checkout and at most one per call.
+        // at least one per worktree and at most one per call.
         let lines = line_count(&root_log);
         let sent = calls.iter().map(Vec::len).sum();
         prop_assert!((calls.len()..=sent).contains(&lines), "{} lines", lines);
 
-        // Each checkout is called and looked up again, in upper case, before
+        // Each worktree is called and looked up again, in upper case, before
         // and after a restart. Each time it gives the repository that the
         // calls at one moment returned, and adds no line.
         let ask_again = |store: &EventStore| {
             for (i, r) in &found {
                 let path = calls[*i][0].as_path().to_str().unwrap().to_uppercase();
-                let c = checkout_path_of(&path);
+                let c = worktree_path_of(&path);
                 let looked_up = rt.block_on(store.find_repository(&c)).unwrap();
                 prop_assert_eq!(looked_up.as_ref(), Some(r));
                 let called = rt.block_on(store.find_or_record_repository(&c, origin_at_a_fixed_time())).unwrap();
@@ -379,14 +379,14 @@ proptest! {
 }
 
 #[test]
-fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_on_disk() {
+fn a_linked_worktree_shares_its_repository_and_a_clone_or_a_moved_main_worktree_has_its_own() {
     // This test is an example, because the layouts of a repository are few
-    // and each takes several runs of git. Every main checkout here is a
+    // and each takes several runs of git. Every main worktree here is a
     // folder `feed`, so a lookup by the folder's name alone would take them
     // for one repository.
 
     // A repository gets a linked worktree and a clone. The worktree gives
-    // the repository of its main checkout, and the clone gives another one.
+    // the repository of its main worktree, and the clone gives another one.
     let git = Git::find().unwrap();
     let tmp = TempDir::new().unwrap();
     let at = |name: &str| tmp.path().join(name);
@@ -394,8 +394,10 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     let rt = Runtime::new().unwrap();
     let (store, _panic_notices) = started(&rt, &data);
     let repository_of = |folder: &str| {
-        let c = read_checkout(&git, &at(folder)).unwrap().unwrap();
-        rt.block_on(store.find_or_record_repository(&c.main_checkout, origin_at_a_fixed_time()))
+        let c = read_repository_location(&git, &at(folder))
+            .unwrap()
+            .unwrap();
+        rt.block_on(store.find_or_record_repository(&c.main_worktree, origin_at_a_fixed_time()))
             .unwrap()
     };
     fs::create_dir(at("first")).unwrap();
@@ -411,8 +413,8 @@ fn a_worktree_shares_its_repository_and_a_clone_or_a_moved_checkout_has_its_own_
     let clone = repository_of("second/feed");
     assert_ne!(clone.folder_name, first.folder_name);
 
-    // The first repository gets a unit, and then its main checkout is moved.
-    // The moved checkout gives a new repository, whose first unit has the
+    // The first repository gets a unit, and then its main worktree is moved.
+    // The moved worktree gives a new repository, whose first unit has the
     // number 1. The unit of the old one is still on the disk.
     let start_unit = |r: &Repository| {
         let (u, _first_event) = rt
@@ -633,7 +635,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let answer = |name: &str| {
         rt.block_on(query(
             &root_queries,
-            RootQuery::RepositoryByMainCheckout(path_of(name)),
+            RootQuery::RepositoryByMainWorktree(path_of(name)),
         ))
         .unwrap()
         .into_iter()
@@ -1088,7 +1090,7 @@ proptest! {
         ),
         // One step for each unit after the restart.
         later_steps in prop::collection::vec(drawn_step_invoked(), LISTED_REPOSITORIES.len()),
-        checkout in a_resolved_path(),
+        worktree in a_resolved_path(),
     ) {
         // The test keeps the expected summary of each unit from what it
         // drew, and asks for the lists after each event that it records.
@@ -1119,7 +1121,7 @@ proptest! {
 
             let run = RunStarted {
                 stage: "plan".to_owned(),
-                checkout: checkout.clone(),
+                worktree: worktree.clone(),
                 deferred_start: None,
             };
             let run_started = rt.block_on(append_event(&store, &u, run.into()));
@@ -1507,7 +1509,7 @@ proptest! {
         let runs = ["plan", "build"].map(|stage| {
             let start = RunStarted {
                 stage: stage.to_owned(),
-                checkout: resolved_path_of("/src/a"),
+                worktree: resolved_path_of("/src/a"),
                 deferred_start: None,
             };
             let started = rt.block_on(append_event(&store, &u, start.into()));

@@ -146,7 +146,7 @@ is.
   embed does not know, or that stands twice, is a fault. A diff of a file
   that was renamed names the earlier path too, as `old-path`. The command
   `katai message post` reads the text of code and of a diff from git, and
-  the bytes of a figure's file, in the session's checkout, and sends them
+  the bytes of a figure's file, in the session's worktree, and sends them
   with the document. So an embed cannot differ from the code. An embed may
   carry an `id`, and one without takes its id from its section and its
   place among that section's embeds.
@@ -216,7 +216,7 @@ address, and returns
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)). The
 server keeps the document as it was posted, with the text of each embed and
 the bytes of each figure, so a message shows what it showed when the file,
-the commit or the checkout is gone
+the commit or the worktree is gone
 ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)).
 
 - A message is open while it holds an item that the owner has neither

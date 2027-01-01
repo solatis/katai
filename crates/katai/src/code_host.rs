@@ -10,8 +10,8 @@ use std::path::Path;
 use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, de};
 
-use crate::checkout::RemoteRepository;
 use crate::programs::{Gh, ProgramExecutionError, escape_control_characters};
+use crate::repository_location::RemoteRepository;
 use crate::repository_state::{BranchName, ChecksState, PullRequest, PullRequestState};
 use crate::typed_key::TextSerializable as _;
 use crate::url_host::UrlHost;
@@ -23,7 +23,7 @@ mod tests;
 /// checks alone. The text of each case is one line for a person.
 #[derive(Debug)]
 pub enum PullRequestReadError {
-    /// The checkout has no remote `origin`, or its URL leads to no code host or
+    /// The worktree has no remote `origin`, or its URL leads to no code host or
     /// is one that katai cannot read.
     NoRemoteRepository,
     /// The settings of `gh` hold no login for the host, as for a host that is
@@ -306,7 +306,7 @@ const PULL_REQUESTS_QUERY: &str = "query($owner:String!,$name:String!,$branch:St
 /// name, those from forks among them, so it misses an open one behind these.
 ///
 /// Fails where "none" could be wrong, as for a fork, and where katai cannot ask.
-/// `repository` is `None` where the checkout has no remote repository. That is
+/// `repository` is `None` where the worktree has no remote repository. That is
 /// an error too, so that a caller has one reason to show in each case.
 ///
 /// `folder` is the folder that `gh` runs in, and it does not change the answer.

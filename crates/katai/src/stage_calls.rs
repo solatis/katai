@@ -35,7 +35,7 @@ use crate::event_store::messages::{
     AppendError, FindWorkUnitError, Stopped, TurnError, await_task, run_blocking,
 };
 use crate::files::{
-    MainCheckoutPath, ResolvedPath, WorkUnitKey, artifacts_folder, local_note_path,
+    MainWorktreePath, ResolvedPath, WorkUnitKey, artifacts_folder, local_note_path,
     repository_folder_name, work_unit_folder,
 };
 use crate::log::{EventFile, EventOrigin};
@@ -67,8 +67,8 @@ pub(crate) mod tests;
 
 /// What a command sends for one call of a stage.
 pub struct StageCall {
-    /// The main checkout of the repository that the command runs in.
-    pub main_checkout: MainCheckoutPath,
+    /// The main worktree of the repository that the command runs in.
+    pub main_worktree: MainWorktreePath,
     /// The number that `--work-unit` gives, where the call has it.
     pub work_unit_number: Option<u32>,
     /// What the call names in the stage: `start`, or a step by its name, as the
@@ -93,12 +93,12 @@ pub struct StageCall {
     pub subagent_wait_method: SubagentWaitMethod,
     /// The folder that the session works in.
     pub working_folder: ResolvedPath,
-    /// The checkout that the session works in, which may be a linked worktree.
+    /// The worktree that the session works in, which may be a linked one.
     /// The frame, which is the introduction to a run above its first step,
     /// names it, and a run that this call begins keeps it.
-    pub checkout: ResolvedPath,
+    pub worktree: ResolvedPath,
     /// The name of the repository for the frame, from
-    /// `Checkout::repository_display_name`.
+    /// `RepositoryLocation::repository_display_name`.
     pub repository_display_name: String,
     pub at: Timestamp,
 }
@@ -400,7 +400,7 @@ fn origin_of(c: &StageCall) -> EventOrigin {
 /// in the unit `u`.
 fn frame_values<'a>(data_folder: &Path, c: &'a StageCall, u: &WorkUnitKey) -> FrameValues<'a> {
     FrameValues {
-        checkout: c.checkout.as_str(),
+        worktree: c.worktree.as_str(),
         repository_display_name: &c.repository_display_name,
         local_note_path: local_note_path(data_folder, &u.repository_folder_name)
             .display()
@@ -431,13 +431,13 @@ async fn read_artifacts(
         .map_err(StageCallError::Artifact)
 }
 
-/// Finds the unit `number` of the repository whose main checkout is `c`, and
+/// Finds the unit `number` of the repository whose main worktree is `c`, and
 /// returns its key and its read model. Fails with `Stopped` where the server
 /// stopped before the answer on the repository, and else as `find_work_unit`
 /// does.
 pub(crate) async fn find_work_unit_by_number(
     store: &EventStore,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     number: u32,
 ) -> Result<(WorkUnitKey, WorkUnit), FindWorkUnitError> {
     let recorded = store
@@ -500,20 +500,20 @@ async fn find_work_unit_of_call(
     let Some(number) = c.work_unit_number else {
         return Ok(None);
     };
-    find_work_unit_by_number(store, &c.main_checkout, number)
+    find_work_unit_by_number(store, &c.main_worktree, number)
         .await
         .map(Some)
         .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))
 }
 
-/// Starts a unit in the repository whose main checkout is `c`, which it records
+/// Starts a unit in the repository whose main worktree is `c`, which it records
 /// where katai has not seen it, and returns the unit's key and its read model.
 /// `o` describes each event. Fails with `Turn`: with `Append` as
 /// `find_or_record_repository` and `start_work_unit` do, and with `FindWorkUnit`
 /// as `find_work_unit` does.
 pub(crate) async fn start_work_unit_in_repository(
     store: &EventStore,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
     o: &EventOrigin,
 ) -> Result<(WorkUnitKey, WorkUnit), StageCallError> {
     let repository = store
@@ -716,7 +716,7 @@ async fn begin_run(
 ) -> Result<RunId, StageCallError> {
     let started = RunStarted {
         stage: stage.to_owned(),
-        checkout: c.checkout.clone(),
+        worktree: c.worktree.clone(),
         deferred_start,
     };
     let recorded = store
@@ -910,7 +910,7 @@ async fn serve_stage_start<S: StageDefinition>(
     // 6. prepare the unit for the run
     let (u, unit) = match named {
         Some(found) => found,
-        None => start_work_unit_in_repository(store, &c.main_checkout, &o).await?,
+        None => start_work_unit_in_repository(store, &c.main_worktree, &o).await?,
     };
     prepare_work_unit::<S>(store, &u, &unit, &session, &o)
         .await

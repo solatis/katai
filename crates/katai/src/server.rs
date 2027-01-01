@@ -37,7 +37,7 @@ use crate::event_store::messages::{
 };
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
-    FileError, HeldLock, KataiPaths, MainCheckoutPath, WorkUnitKey, parent_folder, plan_path,
+    FileError, HeldLock, KataiPaths, MainWorktreePath, WorkUnitKey, parent_folder, plan_path,
     resolve_folder, server_record_path, try_lock, work_unit_folder, write_atomic,
 };
 use crate::log::{EventOrigin, KATAI_VERSION, LogError, MissingFile, Truncation};
@@ -190,15 +190,15 @@ enum ApiError {
     NoCallingSession,
     /// The request names a stage that katai does not have.
     Stage(StageLookupError),
-    /// The path that the request gives for a folder, such as the main checkout,
+    /// The path that the request gives for a folder, such as the main worktree,
     /// does not resolve, as for a folder that is gone, or resolves to a path that
     /// is not UTF-8.
     FolderNotFound(FileError),
     /// An assignment of the request names no setting of its scope, has a wrong
     /// value, or gives a setting its second value at that scope.
     InvalidSettingAssignment(SettingAssignmentError),
-    /// The request sets a setting of a repository and names no main checkout.
-    NoMainCheckout,
+    /// The request sets a setting of a repository and names no main worktree.
+    NoMainWorktree,
     /// The call of a stage got no step.
     StageCall(StageCallError),
     /// The unit that the request names cannot be read.
@@ -243,9 +243,9 @@ impl fmt::Display for ApiError {
             Self::Stage(e) => write!(f, "{e}"),
             Self::FolderNotFound(e) => write!(f, "{e}"),
             Self::InvalidSettingAssignment(e) => write!(f, "{e}"),
-            Self::NoMainCheckout => write!(
+            Self::NoMainWorktree => write!(
                 f,
-                "the request sets a setting of a repository and names no main checkout"
+                "the request sets a setting of a repository and names no main worktree"
             ),
             Self::StageCall(e) => write!(f, "{e}"),
             Self::WorkUnit(e) => write!(f, "{e}"),
@@ -298,7 +298,7 @@ impl IntoResponse for ApiError {
             | Self::Stage(_)
             | Self::FolderNotFound(_)
             | Self::InvalidSettingAssignment(_)
-            | Self::NoMainCheckout
+            | Self::NoMainWorktree
             | Self::StageCall(StageCallError::Refused { .. })
             | Self::WorkItemActivity(WorkItemActivityError::UnknownWorkItem(_))
             | Self::StatusCorrection(StatusCorrectionError::UnknownWorkItem(_)) => {
@@ -385,13 +385,13 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
     )))
 }
 
-/// Returns the units of the repository whose main checkout is `c`, as
+/// Returns the units of the repository whose main worktree is `c`, as
 /// `EventStore::list_work_units` lists them, and none for a repository that
 /// katai has not recorded. It does not record the repository. Fails with
 /// `Stopped`.
-async fn list_work_units_of_checkout(
+async fn list_work_units_of_repository(
     store: &EventStore,
-    c: &MainCheckoutPath,
+    c: &MainWorktreePath,
 ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, ApiError> {
     let found = store
         .find_repository(c)
@@ -409,15 +409,15 @@ async fn list_work_units_of_checkout(
 /// The query of the request of `katai status`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct StatusQuery {
-    /// The main checkout of the repository around the folder of the command, or
+    /// The main worktree of the repository around the folder of the command, or
     /// `None` where the command runs outside a repository. The command finds
     /// it, because the server runs no git (ADR-4).
     ///
     /// The server takes the path as it arrives and trusts that it is a main
-    /// checkout, as it trusts whoever reaches it (ADR-15). The status writes
+    /// worktree, as it trusts whoever reaches it (ADR-15). The status writes
     /// nothing, and a path that names no recorded repository gives counts of
     /// zero.
-    pub(crate) main_checkout: Option<MainCheckoutPath>,
+    pub(crate) main_worktree: Option<MainWorktreePath>,
 }
 
 /// What the status says of the units of one repository.
@@ -441,7 +441,7 @@ pub(crate) struct StatusResponse {
     /// owner that the agent's name and session reached the server. An event of
     /// the log calls this field `agent` too.
     pub(crate) agent: Option<AgentSession>,
-    /// `None` where the request names no main checkout.
+    /// `None` where the request names no main worktree.
     pub(crate) repository: Option<RepositoryStatus>,
 }
 
@@ -475,7 +475,7 @@ fn repository_status_of(
 
 /// Answers the status with the calling session, which it reads from the
 /// request's headers `h`, and with the units of the repository whose main
-/// checkout the query `q` names. Fails with `InvalidAgentHeader` as
+/// worktree the query `q` names. Fails with `InvalidAgentHeader` as
 /// `parse_calling_session` does, and with `Stopped` where the event store does
 /// not answer.
 async fn status(
@@ -486,13 +486,13 @@ async fn status(
     // A request that names half a session is refused before the event store is
     // asked.
     let agent = parse_calling_session(&h)?;
-    let Some(main_checkout) = q.main_checkout else {
+    let Some(main_worktree) = q.main_worktree else {
         return Ok(Json(StatusResponse {
             agent,
             repository: None,
         }));
     };
-    let listed = list_work_units_of_checkout(&store, &main_checkout).await?;
+    let listed = list_work_units_of_repository(&store, &main_worktree).await?;
     Ok(Json(StatusResponse {
         agent,
         repository: Some(repository_status_of(listed)),
@@ -502,11 +502,11 @@ async fn status(
 /// The query of the request of `katai work-unit list`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct WorkUnitListQuery {
-    /// The main checkout of the repository, or `None` for every repository.
+    /// The main worktree of the repository, or `None` for every repository.
     /// The command refuses to run outside a repository unless it is asked for
-    /// all of them, so `None` never stands for a checkout that was not found.
+    /// all of them, so `None` never stands for a worktree that was not found.
     /// The server takes the path as it arrives, as `StatusQuery` says.
-    pub(crate) main_checkout: Option<MainCheckoutPath>,
+    pub(crate) main_worktree: Option<MainWorktreePath>,
     /// Whether the finished and the archived units are in the answer.
     pub(crate) includes_ended: bool,
 }
@@ -514,7 +514,7 @@ pub(crate) struct WorkUnitListQuery {
 /// The units of one repository in a list.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ListedRepository {
-    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) main_worktree: MainWorktreePath,
     /// Each unit by its number. A damaged unit has the text of the error that
     /// its log gave, because the event store has no summary of it.
     pub(crate) work_units: BTreeMap<u32, Result<WorkUnitSummary, String>>,
@@ -523,7 +523,7 @@ pub(crate) struct ListedRepository {
 /// The answer to the request of `katai work-unit list`.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct WorkUnitListResponse {
-    /// The repositories in the order of the paths of their main checkouts.
+    /// The repositories in the order of the paths of their main worktrees.
     pub(crate) repositories: Vec<ListedRepository>,
 }
 
@@ -554,7 +554,7 @@ async fn list_work_units(
     State(store): State<Arc<EventStore>>,
     Query(q): Query<WorkUnitListQuery>,
 ) -> Result<Json<WorkUnitListResponse>, ApiError> {
-    let mut main_checkouts = match q.main_checkout {
+    let mut main_worktrees = match q.main_worktree {
         // A repository that katai has not recorded is in the answer too,
         // without a unit, so that the command can say that it has none.
         Some(c) => vec![c],
@@ -563,24 +563,24 @@ async fn list_work_units(
             .await
             .map_err(|Stopped| ApiError::Stopped)?
             .into_iter()
-            .map(|r| r.main_checkout)
+            .map(|r| r.main_worktree)
             .collect(),
     };
-    main_checkouts.sort_by(|a, b| a.as_path().cmp(b.as_path()));
+    main_worktrees.sort_by(|a, b| a.as_path().cmp(b.as_path()));
     let mut repositories = Vec::new();
-    for main_checkout in main_checkouts {
-        // The repository is looked up by its checkout, because the one that the
+    for main_worktree in main_worktrees {
+        // The repository is looked up by its worktree, because the one that the
         // request names may not be recorded.
-        let listed = list_work_units_of_checkout(&store, &main_checkout).await?;
+        let listed = list_work_units_of_repository(&store, &main_worktree).await?;
         repositories.push(ListedRepository {
-            main_checkout,
+            main_worktree,
             work_units: select_work_units(listed, q.includes_ended),
         });
     }
     Ok(Json(WorkUnitListResponse { repositories }))
 }
 
-/// The request of `katai settings set`. The command finds the main checkout,
+/// The request of `katai settings set`. The command finds the main worktree,
 /// because the server runs no git (ADR-4). The server trusts both paths, as it
 /// trusts whoever reaches it (ADR-15). So a request made by hand can write the
 /// settings file of a repository into any folder that exists, and the owner's to
@@ -591,7 +591,7 @@ pub(crate) struct SetSettingsRequest {
     /// with another one.
     pub(crate) owner_settings_file: PathBuf,
     /// `None` where the call names no setting of a repository.
-    pub(crate) main_checkout: Option<PathBuf>,
+    pub(crate) main_worktree: Option<PathBuf>,
     /// Each setting's name and the text of its value, as they were typed.
     pub(crate) assignments: Vec<(String, String)>,
 }
@@ -604,7 +604,7 @@ pub(crate) struct SetSettingsResponse {
 }
 
 /// Sets the settings of `r`, each in its file. Fails with `InvalidAgentHeader`,
-/// `InvalidSettingAssignment`, `NoMainCheckout` or `FolderNotFound` before it
+/// `InvalidSettingAssignment`, `NoMainWorktree` or `FolderNotFound` before it
 /// reads a settings file, and with `SettingsChange` where
 /// `change_settings_files` fails.
 async fn set_settings(
@@ -622,18 +622,18 @@ async fn set_settings(
     // The change waits for the lock of each settings file. That wait and the
     // work on the files must not hold a worker of the runtime (ADR-17).
     run_blocking(move || {
-        let main_checkout = if repository_settings.is_empty() {
+        let main_worktree = if repository_settings.is_empty() {
             None
         } else {
-            let given = r.main_checkout.ok_or(ApiError::NoMainCheckout)?;
-            // The write makes each folder that is missing, so a checkout that is
+            let given = r.main_worktree.ok_or(ApiError::NoMainWorktree)?;
+            // The write makes each folder that is missing, so a worktree that is
             // gone is refused first.
             let resolved = resolve_folder(&given).map_err(ApiError::FolderNotFound)?;
-            Some(MainCheckoutPath::from_resolved(resolved))
+            Some(MainWorktreePath::from_resolved(resolved))
         };
         let owner = (!role_model_updates.is_empty())
             .then_some((r.owner_settings_file.as_path(), &role_model_updates));
-        let repository = main_checkout.as_ref().map(|c| (c, &repository_settings));
+        let repository = main_worktree.as_ref().map(|c| (c, &repository_settings));
         let settings_file_changes =
             change_settings_files(owner, repository).map_err(ApiError::SettingsChange)?;
         Ok(Json(SetSettingsResponse {
@@ -657,9 +657,9 @@ pub(crate) struct StepRequest {
     pub(crate) settings: Vec<ScopedSettingAssignment>,
     pub(crate) capabilities: BTreeSet<Capability>,
     pub(crate) subagent_wait_method: SubagentWaitMethod,
-    pub(crate) main_checkout: PathBuf,
+    pub(crate) main_worktree: PathBuf,
     pub(crate) working_folder: PathBuf,
-    pub(crate) checkout: PathBuf,
+    pub(crate) worktree: PathBuf,
     pub(crate) repository_display_name: String,
 }
 
@@ -677,19 +677,19 @@ async fn step(
     let stage = find_stage(&r.stage).map_err(ApiError::Stage)?;
     let settings = LayeredSettings::from_assignments(&r.settings)
         .map_err(ApiError::InvalidSettingAssignment)?;
-    // The events of the call keep all three paths. The main checkout identifies
+    // The events of the call keep all three paths. The main worktree identifies
     // the repository, and its path in another form would record the repository a
     // second time. So the server resolves the paths itself. That reads the disk,
     // which must not hold a worker of the runtime (ADR-17).
-    let paths = [r.main_checkout, r.working_folder, r.checkout];
-    let [main_checkout, working_folder, checkout] = run_blocking(move || {
-        let [main_checkout, working_folder, checkout] = paths.each_ref().map(|p| resolve_folder(p));
-        Ok([main_checkout?, working_folder?, checkout?])
+    let paths = [r.main_worktree, r.working_folder, r.worktree];
+    let [main_worktree, working_folder, worktree] = run_blocking(move || {
+        let [main_worktree, working_folder, worktree] = paths.each_ref().map(|p| resolve_folder(p));
+        Ok([main_worktree?, working_folder?, worktree?])
     })
     .await
     .map_err(ApiError::FolderNotFound)?;
     let c = StageCall {
-        main_checkout: MainCheckoutPath::from_resolved(main_checkout),
+        main_worktree: MainWorktreePath::from_resolved(main_worktree),
         work_unit_number: r.work_unit_number,
         target: r.target,
         options: r.options,
@@ -699,7 +699,7 @@ async fn step(
         capabilities: r.capabilities,
         subagent_wait_method: r.subagent_wait_method,
         working_folder,
-        checkout,
+        worktree,
         repository_display_name: r.repository_display_name,
         // The server takes the time, so that the times of all events of a log
         // come from one clock.
@@ -729,7 +729,7 @@ async fn step(
 pub(crate) struct WorkUnitRequestQuery {
     /// The server takes the path as it arrives, as `StatusQuery` says. A path
     /// that names no recorded repository ends as an unknown unit.
-    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) main_worktree: MainWorktreePath,
     pub(crate) work_unit_number: u32,
 }
 
@@ -749,7 +749,7 @@ async fn work_unit_branches(
     State(store): State<Arc<EventStore>>,
     Query(q): Query<WorkUnitRequestQuery>,
 ) -> Result<Json<WorkUnitBranchesResponse>, ApiError> {
-    let (u, unit) = find_work_unit_by_number(&store, &q.main_checkout, q.work_unit_number)
+    let (u, unit) = find_work_unit_by_number(&store, &q.main_worktree, q.work_unit_number)
         .await
         .map_err(ApiError::WorkUnit)?;
     let started_at = unit.start_event_id.time();
@@ -808,7 +808,7 @@ async fn build_command_origin(
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StatusCorrectionRequest {
-    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) main_worktree: MainWorktreePath,
     pub(crate) work_unit_number: u32,
     pub(crate) working_folder: PathBuf,
     pub(crate) correction: StatusCorrection,
@@ -829,12 +829,12 @@ async fn correct_work_unit_status(
     // The server takes the time, so that the times of all events of a log come
     // from one clock.
     let origin = build_command_origin(session, r.working_folder, Timestamp::now()).await?;
-    // The main checkout is not resolved, unlike the folder. A path that names no
+    // The main worktree is not resolved, unlike the folder. A path that names no
     // recorded repository names no unit either, and the request is then refused
     // before it writes.
     correct_status(
         &store,
-        r.main_checkout,
+        r.main_worktree,
         r.work_unit_number,
         r.correction,
         r.reopens,
@@ -849,7 +849,7 @@ async fn correct_work_unit_status(
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WorkItemActivityRequest {
-    pub(crate) main_checkout: MainCheckoutPath,
+    pub(crate) main_worktree: MainWorktreePath,
     pub(crate) work_unit_number: u32,
     pub(crate) working_folder: PathBuf,
     pub(crate) event: WorkItemActivityRecorded,
@@ -867,12 +867,12 @@ async fn report_work_item_activity(
     // The server takes the time, so that the times of all events of a log come
     // from one clock.
     let origin = build_command_origin(Some(session), r.working_folder, Timestamp::now()).await?;
-    // The main checkout is taken as text. A path that names no recorded
+    // The main worktree is taken as text. A path that names no recorded
     // repository names no unit either, and the request is then refused before it
     // writes.
     record_work_item_activity(
         &store,
-        r.main_checkout,
+        r.main_worktree,
         r.work_unit_number,
         key,
         r.event,
@@ -894,7 +894,7 @@ async fn check_work_unit_holder(
     Query(q): Query<WorkUnitRequestQuery>,
 ) -> Result<Json<()>, ApiError> {
     let session = parse_calling_session(&h)?.ok_or(ApiError::NoCallingSession)?;
-    check_session_holds_work_unit(&store, &q.main_checkout, q.work_unit_number, &session.key())
+    check_session_holds_work_unit(&store, &q.main_worktree, q.work_unit_number, &session.key())
         .await
         .map_err(ApiError::WorkItemActivity)?;
     Ok(Json(()))

@@ -19,7 +19,6 @@ use crate::agent_settings::{
     AgentSettingsParseError, RequiredAgentSetting, WrittenAgentSetting, add_setting, has_setting,
     revert_setting,
 };
-use crate::checkout::read_checkout_around;
 use crate::client::{ClientError, REQUEST_TIMEOUT, discover_server};
 use crate::event::Sha256Hex;
 use crate::files::{
@@ -29,6 +28,7 @@ use crate::files::{
 };
 use crate::log::KATAI_VERSION;
 use crate::programs::escape_control_characters;
+use crate::repository_location::read_repository_around;
 use crate::settings::{SettingsFileError, lock_settings_file, read_settings_file};
 use crate::word_enum::WordEnum;
 
@@ -1017,7 +1017,7 @@ pub fn find_git_folder_warning(a: CodingAgent, folder: &Path) -> Option<String> 
     }
     // A folder of no repository gives no warning, and neither does an error of git.
     // The command meets that error itself where it reads the repository.
-    let git_folder = read_checkout_around(folder).ok()??.common_git_folder;
+    let git_folder = read_repository_around(folder).ok()??.common_git_folder;
     // The settings of the agent do not say whether this session runs in the sandbox,
     // so we try a file that every repository has. The open changes nothing, and the
     // sandbox refuses it as it refuses a commit.

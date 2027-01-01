@@ -11,7 +11,6 @@ mod adapter;
 mod agent_files;
 mod agent_settings;
 mod artifacts;
-mod checkout;
 mod client;
 mod code_host;
 mod event;
@@ -23,6 +22,7 @@ mod plan_header;
 mod programs;
 mod pull_request_lookup;
 mod read_model;
+mod repository_location;
 mod repository_state;
 mod seed;
 mod server;
@@ -85,7 +85,6 @@ use tokio::runtime::Runtime;
 
 use crate::adapter::CodingAgent;
 use crate::agent_files::read_agent_folders;
-use crate::checkout::{Checkout, find_checkout_around, read_checkout_around};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
     request_status, request_status_correction, request_work_unit_list,
@@ -94,7 +93,7 @@ use crate::event::{
     BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity, WorkItemStatus,
 };
 use crate::files::{
-    FileError, KataiPaths, MainCheckoutPath, RawPathOverrides, ResolvedPath,
+    FileError, KataiPaths, MainWorktreePath, RawPathOverrides, ResolvedPath,
     find_user_base_folders, katai_paths, path_overrides_from_options_and_variables,
 };
 use crate::install::{
@@ -105,6 +104,9 @@ use crate::install::{
 use crate::programs::escape_control_characters;
 use crate::pull_request_lookup::Call;
 use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
+use crate::repository_location::{
+    RepositoryLocation, find_repository_around, read_repository_around,
+};
 use crate::server::{
     ErrorResponse, ServeError, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest,
     StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
@@ -223,7 +225,7 @@ enum SettingsCommand {
     /// Sets settings of the owner and of the repository around the current
     /// folder, each in its settings file: the models of the subagents in the
     /// owner's, and every other setting in `.katai/config.yaml` of the main
-    /// checkout. A call that sets only models runs in any folder. A model that
+    /// worktree. A call that sets only models runs in any folder. A model that
     /// is set without an effort removes the old effort. The command checks the
     /// call and the files first, and writes nothing where one of them has a
     /// mistake. It prints each value with the one that it replaced.
@@ -477,27 +479,27 @@ fn discover_session_and_server(
     Ok((caller, server, f))
 }
 
-/// Reads the checkout around the current folder, or none where it lies in no
+/// Reads the worktree around the current folder, or none where it lies in no
 /// repository. Fails where the current folder is gone, and as
-/// `read_checkout_around` does.
-fn read_current_checkout() -> Result<Option<Checkout>, Box<dyn Error>> {
-    read_checkout_around(&env::current_dir()?)
+/// `read_repository_around` does.
+fn read_current_repository() -> Result<Option<RepositoryLocation>, Box<dyn Error>> {
+    read_repository_around(&env::current_dir()?)
 }
 
 /// Runs `katai status` with the folders that `o` names. Fails as
 /// `discover_session_and_server` does, and where the request fails. Where the
-/// main checkout around the current folder cannot be found, it prints the lines
+/// main worktree around the current folder cannot be found, it prints the lines
 /// of the server and the session, and then fails with that error.
 fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
-    // We print the server's answer even where the main checkout cannot be
+    // We print the server's answer even where the main worktree cannot be
     // found, and only then fail with that error.
     //
     // 1. We find the session and the server. A command that finds no server
     //    fails here, before it runs git.
-    // 2. We look for the main checkout around the current folder, and keep an
+    // 2. We look for the main worktree around the current folder, and keep an
     //    error for step 4.
     // 3. We ask the server and print its answer. After an error of step 2 the
-    //    request names no main checkout, so only the lines of the server and
+    //    request names no main worktree, so only the lines of the server and
     //    the session are printed. They are true all the same, and they tell the
     //    owner that the server runs. Where the request fails too, the command
     //    ends there with the error of the request. A command prints one
@@ -508,36 +510,36 @@ fn status(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     // 1. find the session and the server
     let (caller, server, _) = discover_session_and_server(o)?;
 
-    // 2. look for the main checkout
-    // A linked worktree has the units of its main checkout (ADR-23).
-    let main_checkout = read_current_checkout().map(|c| c.map(|c| c.main_checkout));
+    // 2. look for the main worktree
+    // A linked worktree has the units of its main worktree (ADR-23).
+    let main_worktree = read_current_repository().map(|c| c.map(|c| c.main_worktree));
 
     // 3. ask the server and print
-    let known = main_checkout.as_ref().ok().and_then(Option::as_ref);
+    let known = main_worktree.as_ref().ok().and_then(Option::as_ref);
     let s = request_status(&server, known, caller.as_ref())?;
     print!("{}", status_lines(&server, &s));
 
-    // 4. fail where the main checkout was not found
-    main_checkout.map(|_| ())
+    // 4. fail where the main worktree was not found
+    main_worktree.map(|_| ())
 }
 
-/// Returns the main checkout of the repository around the current folder. Fails
+/// Returns the main worktree of the repository around the current folder. Fails
 /// with `NotARepository` outside a repository, and where git fails.
-fn find_current_main_checkout() -> Result<MainCheckoutPath, Box<dyn Error>> {
+fn find_current_main_worktree() -> Result<MainWorktreePath, Box<dyn Error>> {
     // A linked worktree has the settings (ADR-19) and the units (ADR-23) of its
-    // main checkout.
-    Ok(find_checkout_around(&env::current_dir()?)?.main_checkout)
+    // main worktree.
+    Ok(find_repository_around(&env::current_dir()?)?.main_worktree)
 }
 
 /// Returns the calling session where there is one, the server that the folders of
-/// `o` lead to, and the main checkout of the repository around the current
+/// `o` lead to, and the main worktree of the repository around the current
 /// folder. Fails as `discover_session_and_server` and
-/// `find_current_main_checkout` do.
-fn discover_session_server_and_main_checkout(
+/// `find_current_main_worktree` do.
+fn discover_session_server_and_main_worktree(
     o: RawPathOverrides,
-) -> Result<(Option<CallingSession>, DiscoveredServer, MainCheckoutPath), Box<dyn Error>> {
+) -> Result<(Option<CallingSession>, DiscoveredServer, MainWorktreePath), Box<dyn Error>> {
     let (caller, server, _) = discover_session_and_server(o)?;
-    Ok((caller, server, find_current_main_checkout()?))
+    Ok((caller, server, find_current_main_worktree()?))
 }
 
 /// Returns what `katai work-unit list` prints of the answer `r`: the lines of
@@ -572,7 +574,7 @@ fn format_work_unit_list(
         .iter()
         .map(|repository| {
             let path = if names_repositories {
-                let path = repository.main_checkout.as_path().display().to_string();
+                let path = repository.main_worktree.as_path().display().to_string();
                 escape_control_characters(&path) + "\n"
             } else {
                 String::new()
@@ -588,19 +590,19 @@ fn format_work_unit_list(
 }
 
 /// Runs `katai work-unit list` with the folders that `o` names. Fails where the
-/// request fails, and as `discover_session_server_and_main_checkout` does. With
+/// request fails, and as `discover_session_server_and_main_worktree` does. With
 /// `all` it needs no repository around the current folder.
 fn list_work_units(o: RawPathOverrides, ended: bool, all: bool) -> Result<(), Box<dyn Error>> {
     // Both calls find the calling session together with the server. The list is the
     // same for every session, so the request does not name it.
-    let (server, main_checkout) = if all {
+    let (server, main_worktree) = if all {
         (discover_session_and_server(o)?.1, None)
     } else {
-        let (_, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
-        (server, Some(main_checkout))
+        let (_, server, main_worktree) = discover_session_server_and_main_worktree(o)?;
+        (server, Some(main_worktree))
     };
     let q = WorkUnitListQuery {
-        main_checkout,
+        main_worktree,
         includes_ended: ended,
     };
     let r = request_work_unit_list(&server, &q)?;
@@ -624,19 +626,19 @@ fn build_status_correction(o: &WorkUnitStatusOptions) -> StatusCorrection {
 /// Runs `katai work-unit set-status` and `katai work-item set-status` with the
 /// folders that `o` names: makes the correction `s` in the unit `number` of the
 /// repository around the current folder, and prints what changed. Fails where the
-/// request fails, and as `discover_session_server_and_main_checkout` does.
+/// request fails, and as `discover_session_server_and_main_worktree` does.
 fn set_status(
     o: RawPathOverrides,
     number: u32,
     s: StatusCorrection,
     reopens: bool,
 ) -> Result<(), Box<dyn Error>> {
-    let (caller, server, main_checkout) = discover_session_server_and_main_checkout(o)?;
+    let (caller, server, main_worktree) = discover_session_server_and_main_worktree(o)?;
     let request = StatusCorrectionRequest {
-        main_checkout,
+        main_worktree,
         work_unit_number: number,
         // Only the event of the correction holds this folder. The unit is found by
-        // the main checkout.
+        // the main worktree.
         working_folder: env::current_dir()?,
         correction: s,
         reopens,
@@ -700,17 +702,17 @@ fn set_settings(
     // needs a repository, so that a call for models runs also where git fails.
     let update = parse_setting_assignments(&assignments)?;
     let (caller, server, paths) = discover_session_and_server(o)?;
-    let main_checkout = if update.repository_settings.is_empty() {
+    let main_worktree = if update.repository_settings.is_empty() {
         None
     } else {
-        Some(find_current_main_checkout()?.as_path().to_path_buf())
+        Some(find_current_main_worktree()?.as_path().to_path_buf())
     };
     let request = SetSettingsRequest {
         // A later `katai step` reads the models from the file that its options
         // `--home` and `--config` name. So the models go into the file that the
         // same options name here, which may be another one than that of the server.
         owner_settings_file: paths.owner_settings_file().clone(),
-        main_checkout,
+        main_worktree,
         assignments,
     };
     let r = request_settings_change(&server, &request, caller.as_ref())?;
@@ -894,9 +896,9 @@ fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<
 /// where there is none. Where the read of the repository fails, it prints a warning
 /// with the error and returns `None`, because no other setting depends on the folder.
 /// The read fails in a worktree of a bare clone, for example, because git names no
-/// main checkout there.
+/// main worktree there.
 fn find_git_folder_for_install() -> Option<ResolvedPath> {
-    match read_current_checkout() {
+    match read_current_repository() {
         Ok(c) => c.map(|c| c.common_git_folder),
         Err(e) => {
             print_warnings(&[format!(
