@@ -626,6 +626,7 @@ struct SharedTaskValues<'a> {
     was_rebased_onto_changed_work_item: bool,
     /// The owner's note on the repository, or `None` where there is none.
     local_note: Option<&'a Path>,
+    standards_folder: &'a str,
     prepared_at: Timestamp,
 }
 
@@ -656,6 +657,7 @@ fn write_task(
         commit: &input.commit,
         instruction_files: &input.instruction_files,
         local_note: v.local_note,
+        standards_folder: v.standards_folder,
         // A plan lies on no other work item, so a rebase changes nothing for its reader.
         was_rebased_onto_changed_work_item: v.was_rebased_onto_changed_work_item
             && d.target == CheckTarget::Change,
@@ -882,6 +884,7 @@ fn format_checks_report(r: &ChecksReport, now: Timestamp) -> String {
 /// Runs `katai check prepare`: writes the task of each check that the call names, or of
 /// each one that has to run where it names none, and returns how to start the readers and
 /// what is open. `definitions` are the checks that katai has, and a test passes its own.
+/// `standards_folder` is that of the calling agent, whose rule files a task names, and
 /// `now` is the present time, which each task gets. Where it fails before its first
 /// write, there is no task and no event. Where a later write fails, the tasks that are
 /// written stay without an event and without a reader. A task that is written counts as
@@ -889,6 +892,7 @@ fn format_checks_report(r: &ChecksReport, now: Timestamp) -> String {
 pub fn prepare_checks(
     i: &CommandInput,
     definitions: &[CheckDefinition],
+    standards_folder: &str,
     c: &PrepareChecksCall,
     now: Timestamp,
 ) -> Result<PrepareChecksOutput, CheckCommandError> {
@@ -994,6 +998,7 @@ pub fn prepare_checks(
             .as_ref()
             .is_some_and(|u| u.rebase_onto_changed_work_item.is_some()),
         local_note: note.is_file().then_some(note.as_path()),
+        standards_folder,
         prepared_at: now,
     };
 

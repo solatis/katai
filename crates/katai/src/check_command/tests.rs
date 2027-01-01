@@ -38,6 +38,10 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
+/// The folder of the standards that the calls name. Nothing is there, because no command
+/// opens it.
+const STANDARDS_FOLDER: &str = "/skills/katai-standards";
+
 /// The task of each check that only the tests have, which tells the reader what to check.
 /// The header and the part on the answer, which katai adds to each task, are not in it.
 #[derive(Template)]
@@ -376,7 +380,7 @@ impl Scene {
         };
         let minutes = self.prepare_calls.fetch_add(1, Ordering::Relaxed);
         let now = a_time() + SignedDuration::from_mins(minutes);
-        prepare_checks(&i, CHECKS_OF_TESTS, &c, now)
+        prepare_checks(&i, CHECKS_OF_TESTS, STANDARDS_FOLDER, &c, now)
     }
 
     /// Runs `katai check prepare` for the named checks, as the session `session`.
@@ -1432,7 +1436,14 @@ impl Scene {
     /// gets.
     fn read_follow_up_input(&self, check: &str) -> String {
         self.prepare(&[check]);
-        read_input_of(&self.newest_task(check).path)
+        let task = self.newest_task(check).path;
+        // The reader opens the rule files at once, and does not search the disk for them.
+        let text = fs::read_to_string(&task).unwrap();
+        for file in ["code.md", "tests.md"] {
+            let path = format!("`{STANDARDS_FOLDER}/{file}`");
+            assert!(text.contains(&path), "{path} in {text}");
+        }
+        read_input_of(&task)
     }
 
     /// Checks that the follow-up read `check` of `a` is refused, because the reader of

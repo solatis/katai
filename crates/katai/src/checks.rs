@@ -75,6 +75,9 @@ pub struct CheckTaskContext<'a> {
     /// The owner's local note, which no commit holds, or `None` where there is
     /// none.
     pub local_note: Option<&'a Path>,
+    /// The folder of the standards in the calling agent, as `find_standards_folder` returns
+    /// it.
+    pub standards_folder: &'a str,
     /// Whether the work item was rebased onto a changed one since its last reader read it.
     /// It is false for a plan.
     pub was_rebased_onto_changed_work_item: bool,
@@ -125,6 +128,7 @@ struct FollowUpReadTemplate<'a> {
     commit: &'a str,
     instruction_files: &'a [String],
     local_note: &'a str,
+    standards_folder: &'a str,
 }
 
 /// What the task of a follow-up read adds after a rebase onto a changed work item.
@@ -147,6 +151,7 @@ fn format_follow_up_read(subject: &str, c: &CheckTaskContext) -> String {
         commit: c.commit.as_str(),
         instruction_files: c.instruction_files,
         local_note: &local_note,
+        standards_folder: c.standards_folder,
     });
     if c.was_rebased_onto_changed_work_item {
         format!("{task}\n\n{}", render_text(&FollowUpReadRebasedTemplate))

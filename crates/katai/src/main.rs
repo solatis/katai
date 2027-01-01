@@ -85,14 +85,14 @@ use jiff::Timestamp;
 use tokio::runtime::Runtime;
 
 use crate::adapter::CodingAgent;
-use crate::agent_files::read_agent_folders;
+use crate::agent_files::{find_standards_folder, read_agent_folders};
 use crate::check_command::{CheckSelection, PrepareChecksCall, prepare_checks, submit_answer};
 use crate::checks::{CHECKS, CheckTarget};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
     request_status, request_status_correction, request_work_unit_list,
 };
-use crate::command_context::CommandInput;
+use crate::command_context::{CommandInput, NoCallingSession};
 use crate::event::{
     BriefStatus, CheckFindingCounts, LessonsStatus, StatusCorrection, WorkItemActivity,
     WorkItemStatus,
@@ -729,19 +729,25 @@ fn select_checks(plan: bool, checks: Vec<String>) -> CheckSelection {
 }
 
 /// Runs `katai check prepare` with the folders that `o` names and prints which checks
-/// have to run and how to start their readers. Fails as `read_session_and_paths` and
-/// `prepare_checks` do.
+/// have to run and how to start their readers. Fails as `read_session_and_paths`,
+/// `read_agent_folders`, `find_standards_folder` and `prepare_checks` do, and with
+/// `NoCallingSession` where no session calls.
 fn prepare_and_print_checks(
     o: RawPathOverrides,
     c: &PrepareChecksCall,
 ) -> Result<(), Box<dyn Error>> {
-    let (caller, f) = read_session_and_paths(o)?;
+    let (caller, f) = read_session_and_paths(o.clone())?;
+    let caller = caller.ok_or(NoCallingSession)?;
+    let agent = caller.agent;
+    let o = path_overrides_from_options_and_variables(o)?;
+    let agent_folders = read_agent_folders(agent, &o, find_user_base_folders().as_ref())?;
+    let standards_folder = find_standards_folder(agent, &agent_folders)?;
     let input = CommandInput {
         paths: &f,
         folder: &env::current_dir()?,
-        caller,
+        caller: Some(caller),
     };
-    let output = prepare_checks(&input, CHECKS, c, Timestamp::now())?;
+    let output = prepare_checks(&input, CHECKS, &standards_folder, c, Timestamp::now())?;
     print!("{}", output.text);
     print_warnings(&output.warnings);
     Ok(())

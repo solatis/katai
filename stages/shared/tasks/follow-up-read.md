@@ -13,7 +13,8 @@ else as context.
   - `{{ f }}`, in the repository at that commit
 {%- endfor %}
   - the owner's note on the repository: {{ local_note }}
-  - `code.md` and `tests.md` of the skill `katai-standards`
+  - the standards of katai: `{{ standards_folder }}/code.md` and
+    `{{ standards_folder }}/tests.md`
 
 If two rules contradict each other, follow the one of the repository first, then the
 owner's note, then the instructions that the owner gives their agent for every repository, if
