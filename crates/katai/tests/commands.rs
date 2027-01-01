@@ -1231,6 +1231,15 @@ None.
         assert!(line.starts_with(start), "{stdout}");
     }
 
+    // A file that was not checked is no diagnostic, and it is named.
+    fs::write(home.path().join("feed.zig"), "const a = 1;\n").unwrap();
+    let unchecked = katai(home.path(), &[], &["lint", "feed.zig"]);
+    assert_eq!(unchecked.status.code(), Some(0), "{unchecked:?}");
+    assert!(unchecked.stdout.is_empty(), "{unchecked:?}");
+    let stderr = String::from_utf8_lossy(&unchecked.stderr);
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(stderr.starts_with("warning: feed.zig "), "{stderr}");
+
     // Outside a repository nothing says which files of a folder count.
     for path in ["missing.md", "artifacts"] {
         let failed = katai(home.path(), &[], &["lint", path]);

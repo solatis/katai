@@ -117,6 +117,10 @@ pub enum LintInput {
 pub struct LintReport {
     /// In the order of the files and of their lines.
     pub diagnostics: Vec<LintDiagnostic>,
+    /// The files that were not checked although they can hold a fault, so that nobody takes
+    /// them for clean: source code in a language that the linter does not know, and a plan, a
+    /// document or source code that is no UTF-8.
+    pub unchecked_files: Vec<PathBuf>,
 }
 
 /// Why the linter could not do its work.
@@ -187,18 +191,60 @@ enum FileKind {
     Document,
     /// Source code, with how its language writes comments.
     Source(&'static CommentSyntax),
-    /// A file that the linter has no rule for.
+    /// It looks like source code, and the linter does not know its language.
+    UnknownSource,
+    /// A file that has no steps, such as an image, a licence or a lock file.
     Other,
 }
 
-/// Tells the kind of the file at `path` by its name and its folder.
-fn classify_file(path: &Path) -> FileKind {
+/// The endings of text files that are no source code. A page or a style sheet has comments,
+/// but no body whose steps a comment could list.
+const DATA_ENDINGS: &[&str] = &[
+    "lock", "json", "jsonl", "txt", "csv", "tsv", "html", "css", "svg", "xml", "ini", "cfg",
+    "conf", "log", "patch", "diff", "snap", "sum", "pem",
+];
+
+/// The names of text files without an ending that are no source code.
+const DATA_NAMES: &[&str] = &[
+    "LICENSE",
+    "LICENCE",
+    "COPYING",
+    "NOTICE",
+    "AUTHORS",
+    "CODEOWNERS",
+    "VERSION",
+    ".gitignore",
+    ".gitattributes",
+    ".gitmodules",
+    ".gitkeep",
+    ".dockerignore",
+    ".editorconfig",
+];
+
+/// Says whether a file of an unknown kind has no steps, by its name and its bytes.
+fn is_data(path: &Path, bytes: &[u8]) -> bool {
+    let is_listed = match path.extension() {
+        Some(ending) => DATA_ENDINGS.contains(&&*ending.to_string_lossy().to_lowercase()),
+        None => path
+            .file_name()
+            .is_some_and(|name| DATA_NAMES.contains(&&*name.to_string_lossy())),
+    };
+    // No text has a zero byte, and nearly every image, archive and program has one.
+    is_listed || bytes.contains(&0)
+}
+
+/// Tells the kind of the file at `path`, which holds `bytes`.
+fn classify_file(path: &Path, bytes: &[u8]) -> FileKind {
     if is_plan_path(path) {
         FileKind::Plan
     } else if is_markdown(path) {
         FileKind::Document
+    } else if let Some(s) = find_comment_syntax(path) {
+        FileKind::Source(s)
+    } else if is_data(path, bytes) {
+        FileKind::Other
     } else {
-        find_comment_syntax(path).map_or(FileKind::Other, FileKind::Source)
+        FileKind::UnknownSource
     }
 }
 
@@ -473,27 +519,38 @@ fn check_source(
 
 /// Checks the file at `file` by the rules of its kind. A plan and a document are checked
 /// whole also where only a part of them changed, because a removed heading breaks a link on
-/// another line.
+/// another line. Returns `None` for a file that belongs to the `unchecked_files` of the
+/// report.
 fn check_file(
     known: &mut KnownRepositories<'_>,
     file: &Path,
     change: Option<&Change>,
-) -> Result<Vec<LintDiagnostic>, LintError> {
-    let Some(text) = read_file_text(file)? else {
-        return Ok(Vec::new());
+) -> Result<Option<Vec<LintDiagnostic>>, LintError> {
+    // The file can be gone since it was listed.
+    let Some(bytes) = read_file(file).map_err(LintError::File)? else {
+        return Ok(Some(Vec::new()));
     };
-    match classify_file(file) {
-        FileKind::Plan => Ok(check_plan(file, &text)),
+    let kind = classify_file(file, &bytes);
+    if matches!(kind, FileKind::Other) {
+        return Ok(Some(Vec::new()));
+    }
+    let Ok(text) = String::from_utf8(bytes) else {
+        return Ok(None);
+    };
+    let diagnostics = match kind {
+        FileKind::Plan => check_plan(file, &text),
         FileKind::Document => {
             let repository = known.find_around(parent_folder(file))?;
             let root = repository.map(|r| r.root.as_path());
             let targets = collect_link_targets(file, &text, root);
             let existing = read_existing_link_targets(&targets, repository)?;
-            Ok(check_document(file, &targets, &existing))
+            check_document(file, &targets, &existing)
         }
-        FileKind::Source(s) => check_source(known.git, file, s, &text, change),
-        FileKind::Other => Ok(Vec::new()),
-    }
+        FileKind::Source(s) => check_source(known.git, file, s, &text, change)?,
+        FileKind::UnknownSource => return Ok(None),
+        FileKind::Other => Vec::new(),
+    };
+    Ok(Some(diagnostics))
 }
 
 /// The names of the documentation folder, below the root of a repository.
@@ -617,9 +674,14 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
 
     // 2. check each file
     let mut diagnostics = Vec::new();
+    let mut unchecked_files = Vec::new();
     for file in &files {
-        if change.is_none_or(|c| c.files.contains_key(file)) {
-            diagnostics.extend(check_file(&mut known, file, change)?);
+        if change.is_some_and(|c| !c.files.contains_key(file)) {
+            continue;
+        }
+        match check_file(&mut known, file, change)? {
+            Some(found) => diagnostics.extend(found),
+            None => unchecked_files.push(file.clone()),
         }
     }
 
@@ -630,5 +692,8 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
 
     // 4. sort
     diagnostics.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
-    Ok(LintReport { diagnostics })
+    Ok(LintReport {
+        diagnostics,
+        unchecked_files,
+    })
 }

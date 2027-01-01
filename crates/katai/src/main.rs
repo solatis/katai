@@ -911,11 +911,16 @@ const FAILED: u8 = 2;
 /// panicked with the same code.
 const DEFECT: u8 = 101;
 
+/// Returns `path` relative to `folder` where it lies below it, and as it is elsewhere.
+fn shorten_path<'a>(folder: &Path, path: &'a Path) -> &'a Path {
+    path.strip_prefix(folder).unwrap_or(path)
+}
+
 /// Returns the line that `katai lint` prints for the diagnostic `d`, as
 /// `doc/a.md:12: what is wrong (knowledge.md, "the title of the rule")`. The path is relative
 /// to `folder` where the file lies below it.
 fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
-    let file = d.file.strip_prefix(folder).unwrap_or(&d.file).display();
+    let file = shorten_path(folder, &d.file).display();
     let standard = d
         .rule
         .standard()
@@ -924,7 +929,9 @@ fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
     escape_control_characters(&format!("{file}:{}: {}{standard}", d.line, d.message))
 }
 
-/// Runs `katai lint` on `input` and prints each diagnostic. Returns 0 where there is none,
+/// Runs `katai lint` on `input`. Prints each diagnostic on standard output, and each file
+/// that was not checked as a warning on standard error, so that a program can read the
+/// diagnostics. Such a file does not change the exit code. Returns 0 where there is none,
 /// and `DIAGNOSTICS_FOUND` otherwise. Fails where the current folder is gone, where git is
 /// not found, and as `lint` does.
 fn run_lint(input: &LintInput) -> Result<ExitCode, Box<dyn Error>> {
@@ -934,6 +941,18 @@ fn run_lint(input: &LintInput) -> Result<ExitCode, Box<dyn Error>> {
     for d in &report.diagnostics {
         println!("{}", format_diagnostic(folder, d));
     }
+    let unchecked: Vec<String> = report
+        .unchecked_files
+        .iter()
+        .map(|file| {
+            let file = shorten_path(folder, file).display();
+            let text = format!(
+                "{file} was not checked, because katai does not know its language or it is no UTF-8"
+            );
+            escape_control_characters(&text)
+        })
+        .collect();
+    print_warnings(&unchecked);
     Ok(if report.diagnostics.is_empty() {
         ExitCode::SUCCESS
     } else {

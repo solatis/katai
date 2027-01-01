@@ -686,6 +686,36 @@ fn only_what_changed_is_reported() {
 }
 
 #[test]
+fn a_file_that_was_not_checked_is_named() {
+    // An example test: each file is a kind of its own.
+    let git = Git::find().unwrap();
+    let tmp = TempDir::new().unwrap();
+    let repository = tmp.path().join("feed");
+    make_repository(&git, &repository);
+    let files: [(&str, &[u8]); 7] = [
+        ("Dockerfile", b"FROM scratch\n"),
+        ("feed.zig", b"const a = 1;\n"),
+        // Latin-1, where one byte is a letter.
+        ("latin.md", b"caf\xe9\n"),
+        ("latin.rs", b"// caf\xe9\n"),
+        ("LICENSE", b"Do what you like.\n"),
+        ("feed.lock", b"a = 1\n"),
+        ("feed.png", b"\x89PNG\x00"),
+    ];
+    for (path, bytes) in files {
+        fs::write(repository.join(path), bytes).unwrap();
+    }
+    let report = lint(&git, &repository, &LintInput::DiffBase("HEAD".to_owned())).unwrap();
+    assert_eq!(report.diagnostics, []);
+    let names: Vec<_> = report
+        .unchecked_files
+        .iter()
+        .map(|file| file.file_name().unwrap().to_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Dockerfile", "feed.zig", "latin.md", "latin.rs"]);
+}
+
+#[test]
 fn the_tables_of_a_plan_are_those_of_the_stages_document() {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let document = fs::read_to_string(repository.join("doc/stages.md")).unwrap();
