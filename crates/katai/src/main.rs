@@ -27,6 +27,15 @@ mod git_queries;
 mod install;
 mod lint;
 mod log;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the list of the work items of a unit, a later commit of this milestone, prints the merge order"
+    )
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod merge_order;
 mod plan_header;
 mod programs;
 mod pull_request_lookup;
