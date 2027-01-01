@@ -18,7 +18,7 @@ use crate::repository_location::tests::{fail_git, make_repository, run_git};
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
 use crate::session::CallingSession;
 use crate::settings::SubagentRole;
-use crate::stage_calls::tests::{a_time, log_lines};
+use crate::stage_calls::tests::{a_time, files_below, log_lines};
 use crate::steps::render_text;
 use askama::Template;
 use std::fs;
@@ -249,21 +249,45 @@ impl Scene {
         fs::read_to_string(self.check_file(name)).unwrap()
     }
 
-    /// Runs `katai check prepare` as the session `session` of Claude Code.
-    fn prepare_as(
-        &self,
-        session: &str,
-        work_item: &str,
-        checks: &[&str],
-    ) -> Result<PrepareChecksOutput, CheckCommandError> {
-        let i = CommandInput {
+    /// Returns the input of a command that the session `session` of Claude Code runs.
+    fn input_of(&self, session: &str) -> CommandInput<'_> {
+        CommandInput {
             paths: &self.paths,
             folder: &self.worktree,
             caller: Some(CallingSession {
                 agent: CodingAgent::ClaudeCode,
                 id: session.to_owned(),
             }),
-        };
+        }
+    }
+
+    /// Runs `katai check submit-answer` as the session `session`.
+    fn submit_as(
+        &self,
+        session: &str,
+        task: &Path,
+        answer: &str,
+    ) -> Result<SubmitAnswerOutput, CheckCommandError> {
+        let i = self.input_of(session);
+        submit_answer(&i, self.unit.number, task, answer.as_bytes())
+    }
+
+    /// Hands in `answer` for the task file `task` as the session that holds the unit.
+    fn submit(&self, task: &str, answer: &str) {
+        let output = self
+            .submit_as("s1", &self.check_file(task), answer)
+            .unwrap();
+        assert_eq!(output.warning, None);
+    }
+
+    /// Runs `katai check prepare` as the session `session`.
+    fn prepare_as(
+        &self,
+        session: &str,
+        work_item: &str,
+        checks: &[&str],
+    ) -> Result<PrepareChecksOutput, CheckCommandError> {
+        let i = self.input_of(session);
         let c = PrepareChecksCall {
             work_unit_number: self.unit.number,
             work_item: Slug::parse(work_item).unwrap(),
@@ -315,6 +339,16 @@ fn instruction_file_list(paths: &[&str]) -> String {
     format!("repository:\n\n{}\n\nRead", lines.join("\n"))
 }
 
+/// The activity of the first answer to a check of a change, read at `commit`, where the
+/// work item has `open` findings and all of them are open.
+fn answer_submitted(commit: &CommitId, open: u32) -> WorkItemActivity {
+    WorkItemActivity::CheckAnswerSubmitted {
+        commit: commit.clone(),
+        check: Slug::parse("code-read").unwrap(),
+        findings: CheckFindingCounts::from_open_and_closed(open, 0),
+    }
+}
+
 /// An activity of a `prepare` whose readers read at `commit`.
 fn checks_prepared(commit: &CommitId, open: u32, closed: u32) -> WorkItemActivity {
     WorkItemActivity::ChecksPrepared {
@@ -358,6 +392,44 @@ fn check_first_change_task(scene: &Scene, reader_worktree: &Path, head: &CommitI
     let diff = scene.read_check_file("a-code-read-input.diff");
     let has = |path| diff.contains(path);
     assert!(has("d/new.rs") && has("a/b.rs") && !has("other-"), "{diff}");
+}
+
+/// Checks that each answer that katai does not take is refused with its own reason, and
+/// that it changes no file of the unit. The task `a-code-read-2-task.md` waits for its
+/// answer.
+fn check_answers_are_refused(scene: &Scene) {
+    let task = scene.check_file("a-code-read-2-task.md");
+    // A whole task in another folder, as of a unit that somebody copied.
+    let copy = scene.unit_folder().join("a-code-read-2-task.md");
+    fs::copy(&task, &copy).unwrap();
+    let input = scene.check_file("a-code-read-2-input.diff");
+    let no_header = scene.check_file("a-note-task.md");
+    fs::write(&no_header, "a note\n").unwrap();
+
+    let before = files_below(&scene.unit_folder());
+    let is_no_task = |e: &CheckCommandError| matches!(e, CheckCommandError::NotATask { .. });
+    for path in [&copy, &input, &no_header, &scene.check_file("b-task.md")] {
+        let e = scene.submit_as("s1", path, "no findings\n").unwrap_err();
+        assert!(is_no_task(&e), "{}: {e:?}", path.display());
+    }
+    for answer in ["", "It looks good.\n"] {
+        let e = scene.submit_as("s1", &task, answer).unwrap_err();
+        let is_missing = matches!(
+            &e,
+            CheckCommandError::InvalidAnswer(CheckAnswerParseError::MissingFindings)
+        );
+        assert!(is_missing, "{answer}: {e:?}");
+        assert!(e.to_string().ends_with(&format_answer_form()), "{e}");
+    }
+    let e = scene.submit_as("s2", &task, "no findings\n").unwrap_err();
+    assert!(
+        matches!(&e, CheckCommandError::SubmissionRefused(_)),
+        "{e:?}"
+    );
+    assert!(e.to_string().contains("in your last message"), "{e}");
+    assert_eq!(files_below(&scene.unit_folder()), before);
+
+    fs::remove_file(no_header).unwrap();
 }
 
 #[test]
@@ -421,10 +493,17 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
 
     // The next head gets a reader worktree of its own. The first one stays while one
     // of its tasks waits for its answer.
-    let answer = "## Findings\n\n1. One.\n2. Two.\n3. Three.\n\n## Closed\n\n\
-        1: ticket\n2: question\n3: done\n";
+    scene.submit("a-code-read-task.md", "1. One.\n2. Two.\n3. Three.\n");
+    assert_eq!(
+        scene.activities().last(),
+        Some(&answer_submitted(&first_head, 3))
+    );
     let answer_file = scene.check_file("a-code-read.md");
-    fs::write(&answer_file, answer).unwrap();
+    let saved = "## Findings\n\n1. One.\n2. Two.\n3. Three.\n";
+    assert_eq!(fs::read_to_string(&answer_file).unwrap(), saved);
+    let closed = format!("{saved}\n## Closed\n\n1: ticket\n2: question\n3: done\n");
+    fs::write(&answer_file, closed).unwrap();
+    check_answers_are_refused(&scene);
     let (text, warnings) = scene.prepare(&["code-read"]);
     assert_eq!(warnings, Vec::<String>::new());
     assert_eq!(
@@ -442,7 +521,7 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     assert!(scene.reader_worktrees().contains(&first));
 
     // With all its answers there, it stays only for a file that somebody left in it.
-    fs::write(scene.check_file("a-code-read-2.md"), "no findings\n").unwrap();
+    scene.submit("a-code-read-2-task.md", "no findings\n");
     fs::write(first.join("left.txt"), "left\n").unwrap();
     let (_, warnings) = scene.prepare(&["code-read"]);
     let [warning] = warnings.as_slice() else {

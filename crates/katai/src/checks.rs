@@ -177,8 +177,9 @@ struct AnswerFormTemplate {
     notes_heading: &'static str,
 }
 
-/// Returns the text that tells a reader which form its answer has.
-fn format_answer_form() -> String {
+/// Returns the text that tells a reader which form its answer has. The task has it,
+/// and so does the refusal of an answer of another form.
+pub fn format_answer_form() -> String {
     render_text(&AnswerFormTemplate {
         no_findings: NO_FINDINGS_LINE,
         notes_heading: NOTES_HEADING,
@@ -233,7 +234,7 @@ pub fn write_check_task(f: &CheckTaskPaths, input: &str, task: &str) -> Result<(
 
 /// Returns the answer file of the task file `task`, or `None` where its name is
 /// not that of a task.
-pub fn answer_path_of_task(task: &Path) -> Option<PathBuf> {
+fn answer_path_of_task(task: &Path) -> Option<PathBuf> {
     let stem = task.file_name()?.to_str()?.strip_suffix(TASK_SUFFIX)?;
     Some(task.with_file_name(format!("{stem}.md")))
 }
@@ -246,9 +247,16 @@ pub struct CheckTask {
     pub answer: Option<CheckAnswerFile>,
 }
 
+impl CheckTask {
+    /// Returns the path of the answer file, which is there once an answer came.
+    pub fn answer_path(&self) -> PathBuf {
+        answer_path_of_task(&self.path).expect("the path of a task has a task's name")
+    }
+}
+
 /// Reads the task file `path` with its answer, or returns `None` where it is no
 /// task.
-fn read_check_task(path: PathBuf) -> Result<Option<CheckTask>, FileError> {
+pub fn read_check_task(path: PathBuf) -> Result<Option<CheckTask>, FileError> {
     let Some(answer_path) = answer_path_of_task(&path) else {
         return Ok(None);
     };
@@ -313,7 +321,7 @@ pub fn format_open_findings(tasks: &[CheckTask]) -> Vec<String> {
     let mut unknown = Vec::new();
     for t in tasks {
         let Some(answer) = &t.answer else { continue };
-        let path = answer_path_of_task(&t.path).expect("the path of a task has a task's name");
+        let path = t.answer_path();
         let path = path.display();
         let open: Vec<String> = answer
             .findings

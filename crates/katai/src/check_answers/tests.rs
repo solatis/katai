@@ -5,22 +5,127 @@ use super::*;
 use proptest::prelude::*;
 use proptest::sample::Index;
 
+/// What is wrong with an answer that is nearly right.
+#[derive(Clone, Copy, Debug)]
+enum AnswerMistake {
+    /// Neither a finding nor the line `no findings` is there.
+    NoFindings,
+    /// One entry among the findings starts with this mark and not with a number.
+    Mark(&'static str),
+    /// Another heading stands above the findings.
+    HeadingAbove,
+    /// The reader closes its own findings.
+    ClosedBelow,
+    OpenFence,
+    NotUtf8,
+}
+
 /// One answer of a reader.
 #[derive(Clone, Debug)]
 struct DrawnAnswer {
     /// One entry per finding, which says whether it quotes code in a fenced block.
     findings: Vec<bool>,
+    has_heading: bool,
     has_notes: bool,
+    /// katai refuses the answer where it has one.
+    mistake: Option<AnswerMistake>,
 }
 
 fn drawn_answers() -> impl Strategy<Value = Vec<DrawnAnswer>> {
-    let answer = (prop::collection::vec(any::<bool>(), 0..=5), any::<bool>()).prop_map(
-        |(findings, has_notes)| DrawnAnswer {
+    let mistake = prop::sample::select(vec![
+        AnswerMistake::NoFindings,
+        AnswerMistake::Mark("-"),
+        AnswerMistake::Mark("2)"),
+        AnswerMistake::HeadingAbove,
+        AnswerMistake::ClosedBelow,
+        AnswerMistake::OpenFence,
+        AnswerMistake::NotUtf8,
+    ]);
+    let answer = (
+        prop::collection::vec(any::<bool>(), 0..=5),
+        any::<bool>(),
+        any::<bool>(),
+        prop::option::weighted(0.3, mistake),
+    )
+        .prop_map(|(findings, has_heading, has_notes, mistake)| DrawnAnswer {
             findings,
+            has_heading,
             has_notes,
-        },
-    );
+            mistake,
+        });
     prop::collection::vec(answer, 1..=4)
+}
+
+impl DrawnAnswer {
+    /// Returns the lines of the answer below its heading, without its mistake. The
+    /// findings are numbered from `first_number`.
+    fn lines(&self, first_number: usize) -> Vec<String> {
+        let mut lines = Vec::new();
+        if self.findings.is_empty() {
+            lines.push(NO_FINDINGS_LINE.to_owned());
+        }
+        for (number, has_fence) in (first_number..).zip(&self.findings) {
+            lines.push(format!("{number}. `a.rs:9`: it is wrong. 1.5 is right."));
+            if *has_fence {
+                // Each quoted line would count if it stood outside the block.
+                let quoted = ["```text", "99. a finding", CLOSED_HEADING, "- b", "```"];
+                lines.extend(quoted.map(str::to_owned));
+            }
+            lines.push("   1. A line of the same finding.".to_owned());
+        }
+        if self.has_notes {
+            let notes = [NOTES_HEADING, "- A claim that held.", "1. Another one."];
+            lines.extend(notes.map(str::to_owned));
+        }
+        lines
+    }
+
+    /// Returns what the reader hands in, and why katai refuses it where it has a
+    /// mistake.
+    fn submitted(&self) -> (Vec<u8>, Option<CheckAnswerParseError>) {
+        // Every reader numbers its findings from 1.
+        let mut lines = self.lines(1);
+        if self.has_heading {
+            lines.splice(0..0, [FINDINGS_HEADING.to_owned(), String::new()]);
+        }
+        let mut last_byte = None;
+        let error = self.mistake.map(|mistake| match mistake {
+            AnswerMistake::NoFindings => {
+                lines = vec!["It looks good.".to_owned(), NOTES_HEADING.to_owned()];
+                CheckAnswerParseError::MissingFindings
+            }
+            AnswerMistake::Mark(mark) => {
+                let notes = lines.iter().position(|l| l == NOTES_HEADING);
+                let end = notes.unwrap_or(lines.len());
+                lines.insert(end, format!("{mark} `b.rs:9`: it is wrong."));
+                CheckAnswerParseError::UnnumberedFinding { line: end + 1 }
+            }
+            AnswerMistake::HeadingAbove => {
+                lines.insert(0, "## Summary".to_owned());
+                CheckAnswerParseError::UnexpectedHeading {
+                    line: 1,
+                    text: "## Summary".to_owned(),
+                }
+            }
+            AnswerMistake::ClosedBelow => {
+                lines.extend([CLOSED_HEADING, "1: ticket"].map(str::to_owned));
+                CheckAnswerParseError::UnexpectedHeading {
+                    line: lines.len() - 1,
+                    text: CLOSED_HEADING.to_owned(),
+                }
+            }
+            AnswerMistake::OpenFence => {
+                lines.push("```text".to_owned());
+                CheckAnswerParseError::OpenFence { line: lines.len() }
+            }
+            AnswerMistake::NotUtf8 => {
+                last_byte = Some(0xff);
+                CheckAnswerParseError::NotUtf8 { line: lines.len() }
+            }
+        });
+        let bytes = lines.join("\n").into_bytes().into_iter().chain(last_byte);
+        (bytes.collect(), error)
+    }
 }
 
 /// What is wrong with a closing line that is nearly right.
@@ -126,54 +231,33 @@ impl DrawnClosing {
     }
 }
 
-/// The text of an answer file that grows line by line.
-#[derive(Default)]
-struct AnswerFileText {
-    lines: Vec<String>,
-}
-
-impl AnswerFileText {
-    fn push(&mut self, line: impl Into<String>) {
-        self.lines.push(line.into());
-    }
-
-    /// Adds the block of `a`, whose findings are numbered from `first_number`.
-    fn push_answer(&mut self, a: &DrawnAnswer, first_number: usize) {
-        self.push(FINDINGS_HEADING);
-        if a.findings.is_empty() {
-            self.push(NO_FINDINGS_LINE);
-        }
-        for (number, has_fence) in (first_number..).zip(&a.findings) {
-            self.push(format!("{number}. `a.rs:9`: it is wrong."));
-            if *has_fence {
-                // Each quoted line would count if it stood outside the block.
-                for quoted in ["```text", "99. a finding", CLOSED_HEADING, "```"] {
-                    self.push(quoted);
-                }
-            }
-            self.push("   1. A line of the same finding.");
-        }
-        if a.has_notes {
-            self.push(NOTES_HEADING);
-            self.push("1. A claim that held.");
-        }
-    }
-}
-
 proptest! {
     #[test]
     fn a_finding_keeps_its_number_and_its_closing(
         answers in drawn_answers(),
         closings in drawn_closing_lines(),
     ) {
-        let count: usize = answers.iter().map(|a| a.findings.len()).sum();
-        let mut file = AnswerFileText::default();
+        // An answer with a mistake adds nothing to the file.
+        let accepted = answers.iter().filter(|a| a.mistake.is_none());
+        let count: usize = accepted.map(|a| a.findings.len()).sum();
+        let mut lines: Vec<String> = Vec::new();
         let mut statuses = vec![FindingStatus::Open; count];
         let mut unknown = Vec::new();
         let mut first_number = 1;
         for (i, answer) in answers.iter().enumerate() {
-            file.push_answer(answer, first_number);
-            first_number += answer.findings.len();
+            let (submitted, error) = answer.submitted();
+            match (parse_check_answer(&submitted), error) {
+                (Ok(parsed), None) => {
+                    let first = u32::try_from(first_number).unwrap();
+                    let block = format_answer_block(&parsed, first);
+                    // Only the numbers differ from what the reader wrote.
+                    let below_heading = answer.lines(first_number).join("\n");
+                    prop_assert_eq!(&block, &format!("{FINDINGS_HEADING}\n\n{below_heading}\n"));
+                    lines.extend(block.lines().map(str::to_owned));
+                    first_number += answer.findings.len();
+                }
+                (parsed, error) => prop_assert_eq!(parsed.err(), error),
+            }
 
             // A line can name a finding of an answer that comes after it. Without
             // a finding there is nothing that a line could name.
@@ -182,12 +266,12 @@ proptest! {
                 .filter(|c| count > 0 && c.answer.index(answers.len()) == i);
             for (k, closing) in below.enumerate() {
                 if k == 0 {
-                    file.push(CLOSED_HEADING);
+                    lines.push(CLOSED_HEADING.to_owned());
                 }
                 let text = closing.line(count);
-                file.push(text.clone());
+                lines.push(text.clone());
                 if closing.mistake.is_some() {
-                    unknown.push(UnknownClosingLine { line: file.lines.len(), text });
+                    unknown.push(UnknownClosingLine { line: lines.len(), text });
                 } else {
                     for number in closing.numbers(count) {
                         statuses[number - 1] = closing.status.clone();
@@ -201,6 +285,6 @@ proptest! {
             .map(|(number, status)| CheckFinding { number, status })
             .collect();
         let expected = CheckAnswerFile { findings, unknown_closing_lines: unknown };
-        prop_assert_eq!(parse_answer_file(&file.lines.join("\n")), expected);
+        prop_assert_eq!(parse_answer_file(&lines.join("\n")), expected);
     }
 }

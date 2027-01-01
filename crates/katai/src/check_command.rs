@@ -4,12 +4,14 @@
 
 use std::error::Error;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::check_answers::{CheckAnswerParseError, format_answer_block, parse_check_answer};
 use crate::checks::{
     CheckDefinition, CheckTarget, CheckTask, CheckTaskContext, CheckTaskHeader, compose_check_task,
-    count_findings, find_instruction_files, find_paths_named_in, format_open_findings,
-    next_check_task_paths, read_check_tasks, write_check_task,
+    count_findings, find_instruction_files, find_paths_named_in, format_answer_form,
+    format_open_findings, next_check_task_paths, read_check_task, read_check_tasks,
+    write_check_task,
 };
 use crate::client::{ClientError, report_work_item_activity, request_work_unit_holder_check};
 use crate::command_context::{
@@ -18,8 +20,9 @@ use crate::command_context::{
 };
 use crate::event::{CommitId, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::{
-    FileError, WorkUnitKey, acquire_lock, checks_folder, local_note_path, parent_folder, plan_path,
-    read_file, repository_folder_name, work_unit_folder, worktrees_folder,
+    FileError, WorkUnitKey, acquire_lock, canonical_or_given, checks_folder, local_note_path,
+    parent_folder, paths_eq_ignore_case, plan_path, read_file, repository_folder_name,
+    work_unit_folder, worktrees_folder, write_atomic,
 };
 use crate::git_queries::{
     ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_local_branch_commit,
@@ -41,7 +44,8 @@ use crate::typed_key::TextSerializable as _;
 #[cfg(test)]
 mod tests;
 
-/// Why a command of `katai check` did nothing. Each text is one line.
+/// Why a command of `katai check` did nothing. Each text is one line, but that of
+/// `InvalidAnswer` has the form of an answer below its line.
 #[derive(Debug)]
 pub enum CheckCommandError {
     /// katai has no check `name`. `known` are the names of those that it has.
@@ -65,6 +69,17 @@ pub enum CheckCommandError {
         branch: BranchName,
     },
     WorkUnitBaseBranch(WorkUnitBaseBranchError),
+    /// The file `path` is no task of the unit `work_unit_number`.
+    NotATask {
+        path: PathBuf,
+        work_unit_number: u32,
+    },
+    /// The answer has not the form that its task gives. The reader corrects it and
+    /// sends it again.
+    InvalidAnswer(CheckAnswerParseError),
+    /// The server did not say that the session holds the unit. The reader has to give
+    /// its answer in its last message, or nobody sees it.
+    SubmissionRefused(ClientError),
     /// What a function that the command called returned, such as the error of a
     /// plan that is not there.
     Other(Box<dyn Error>),
@@ -127,6 +142,23 @@ impl fmt::Display for CheckCommandError {
                 branch.to_text()
             ),
             Self::WorkUnitBaseBranch(e) => e.fmt(f),
+            Self::NotATask {
+                path,
+                work_unit_number,
+            } => write!(
+                f,
+                "{} is no task of a check of unit {work_unit_number}",
+                escape_control_characters(&path.display().to_string())
+            ),
+            Self::InvalidAnswer(e) => write!(
+                f,
+                "the answer is not saved, because {e}. Correct it and send it again in this form:\n\n{}",
+                format_answer_form()
+            ),
+            Self::SubmissionRefused(e) => write!(
+                f,
+                "the answer is not saved, so give it in your last message: {e}"
+            ),
             Self::Other(e) => e.fmt(f),
         }
     }
@@ -136,8 +168,11 @@ impl Error for CheckCommandError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::WorkUnitBaseBranch(e) => Some(e),
+            Self::InvalidAnswer(e) => Some(e),
+            Self::SubmissionRefused(e) => Some(e),
             Self::Other(e) => Some(&**e),
             Self::UnknownCheck { .. }
+            | Self::NotATask { .. }
             | Self::UncommittedChanges { .. }
             | Self::OperationInProgress { .. }
             | Self::MissingBranch { .. } => None,
@@ -267,6 +302,16 @@ fn read_change_input(
         commit: head,
         instruction_files: find_instruction_files(&tracked, &touched),
     })
+}
+
+/// Asks the server whether the session of `cx` holds the unit `work_unit_number`, and
+/// fails where it does not.
+fn check_session_holds_unit(cx: &CommandContext, work_unit_number: u32) -> Result<(), ClientError> {
+    let q = WorkUnitRequestQuery {
+        main_worktree: cx.repository.main_worktree.clone(),
+        work_unit_number,
+    };
+    request_work_unit_holder_check(&cx.server, &q, &cx.caller)
 }
 
 /// Reports to the server that `activity` happened to `work_item`, for the session of
@@ -437,11 +482,7 @@ pub fn prepare_checks(
     // 1. load the context and ask for the holder
     let cx = load_command_context(i).map_err(wrap_other)?;
     let main_worktree = &cx.repository.main_worktree;
-    let q = WorkUnitRequestQuery {
-        main_worktree: main_worktree.clone(),
-        work_unit_number: c.work_unit_number,
-    };
-    request_work_unit_holder_check(&cx.server, &q, &cx.caller).map_err(wrap_other)?;
+    check_session_holds_unit(&cx, c.work_unit_number).map_err(wrap_other)?;
 
     // 2. find the checks and read the header
     let named = c
@@ -546,5 +587,109 @@ pub fn prepare_checks(
     Ok(PrepareChecksOutput {
         text: join_parts(parts),
         warnings,
+    })
+}
+
+/// What `katai check submit-answer` prints.
+#[derive(Debug)]
+pub struct SubmitAnswerOutput {
+    pub answer_file: PathBuf,
+    /// Why `katai status` does not show the answer, where the report of it failed.
+    pub warning: Option<String>,
+}
+
+/// Reads the task at `path`, or returns `None` where it is no task that lies directly
+/// in the folder `checks`.
+fn read_task_in(checks: &Path, path: &Path) -> Result<Option<CheckTask>, FileError> {
+    // The command writes beside the path that it is given, so with a task in any
+    // other folder it would write there.
+    let folder = canonical_or_given(parent_folder(path));
+    if paths_eq_ignore_case(&folder, &canonical_or_given(checks)) {
+        read_check_task(path.to_path_buf())
+    } else {
+        Ok(None)
+    }
+}
+
+/// Reports that `task`, whose folder is `checks`, got an answer. Returns the reason
+/// where the report failed.
+fn report_answer(
+    cx: &CommandContext,
+    folder: &Path,
+    work_unit_number: u32,
+    checks: &Path,
+    task: CheckTaskHeader,
+) -> Result<(), Box<dyn Error>> {
+    let tasks = read_check_tasks(checks, &task.work_item)?;
+    let activity = WorkItemActivity::CheckAnswerSubmitted {
+        commit: task.commit,
+        check: task.check,
+        findings: count_findings(&tasks),
+    };
+    report_activity(cx, folder, work_unit_number, &task.work_item, activity)?;
+    Ok(())
+}
+
+/// Runs `katai check submit-answer`: writes `answer` to the answer file of the task at
+/// `task`. Returns what it prints.
+pub fn submit_answer(
+    i: &CommandInput,
+    work_unit_number: u32,
+    task: &Path,
+    answer: &[u8],
+) -> Result<SubmitAnswerOutput, CheckCommandError> {
+    // We refuse everything that can be refused, then save the answer, then report it.
+    //
+    // 1. We check that the path is a task of the unit, and read its header. Only a
+    //    file that lies directly in `checks/`, has the name of a task and a whole
+    //    header is one.
+    // 2. We read the answer into a `CheckAnswer`, which only the right form gives. The
+    //    refusal holds the form, so that the reader can send the answer again.
+    // 3. We ask the server whether the session holds the unit. The refusal tells the
+    //    reader to give its answer in its last message.
+    // 4. We save the answer.
+    // 5. We report the event with the counts of the work item. Where that fails, the
+    //    answer is saved, and we return a warning. With an error the reader would
+    //    send its answer again.
+
+    // 1. check the task
+    let cx = load_command_context(i).map_err(wrap_other)?;
+    let unit = WorkUnitKey {
+        repository_folder_name: repository_folder_name(&cx.repository.main_worktree),
+        number: work_unit_number,
+    };
+    let checks = checks_folder(&work_unit_folder(i.paths.data_folder(), &unit));
+    let task = read_task_in(&checks, task)
+        .map_err(wrap_other)?
+        .ok_or_else(|| CheckCommandError::NotATask {
+            path: task.to_path_buf(),
+            work_unit_number,
+        })?;
+
+    // 2. read the answer
+    let answer = parse_check_answer(answer).map_err(CheckCommandError::InvalidAnswer)?;
+
+    // 3. ask for the holder
+    check_session_holds_unit(&cx, work_unit_number)
+        .map_err(CheckCommandError::SubmissionRefused)?;
+
+    // 4. save the answer
+    let answer_file = task.answer_path();
+    if task.answer.is_some() {
+        return Err(wrap_other(format!(
+            "the task has an answer already: {}",
+            escape_control_characters(&answer_file.display().to_string())
+        )));
+    }
+    let block = format_answer_block(&answer, 1);
+    write_atomic(&answer_file, block.as_bytes()).map_err(wrap_other)?;
+
+    // 5. report the event
+    let warning = report_answer(&cx, i.folder, work_unit_number, &checks, task.header)
+        .err()
+        .map(|e| format!("the answer is saved, but `katai status` does not show it: {e}"));
+    Ok(SubmitAnswerOutput {
+        answer_file,
+        warning,
     })
 }

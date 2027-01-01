@@ -72,8 +72,8 @@ mod workflow;
 use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
-use std::io::{self, IsTerminal as _};
-use std::path::PathBuf;
+use std::io::{self, IsTerminal as _, Read as _};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::builder::{PossibleValuesParser, TypedValueParser};
@@ -83,7 +83,7 @@ use tokio::runtime::Runtime;
 
 use crate::adapter::CodingAgent;
 use crate::agent_files::read_agent_folders;
-use crate::check_command::{PrepareChecksCall, prepare_checks};
+use crate::check_command::{PrepareChecksCall, prepare_checks, submit_answer};
 use crate::checks::CHECKS;
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
@@ -169,7 +169,8 @@ enum Command {
     /// Corrects the statuses of work items.
     #[command(subcommand)]
     WorkItem(WorkItemCommand),
-    /// Prepares the checks of a plan or of a change, which readers make.
+    /// Prepares the checks of a plan or of a change, which readers make, and takes the
+    /// answers of the readers.
     #[command(subcommand)]
     Check(CheckCommand),
     /// Calls a step of a stage and prints its text. Above the text it lists each
@@ -336,6 +337,18 @@ enum CheckCommand {
         /// The name of a check. Give it once for each check.
         #[arg(long = "check", value_name = "CHECK", required = true)]
         checks: Vec<String>,
+    },
+    /// Saves the answer of a reader, which it reads from standard input, beside the
+    /// task of that reader. The task gives the full command and the form of an answer.
+    /// An answer of another form is refused, and the command then prints the form. It
+    /// runs for the session that holds the unit, and for the subagents of that
+    /// session.
+    SubmitAnswer {
+        /// The number of the unit that the task belongs to.
+        #[arg(long)]
+        work_unit: u32,
+        /// The full path of the task file.
+        task: PathBuf,
     },
 }
 
@@ -693,6 +706,28 @@ fn prepare_named_checks(o: RawPathOverrides, c: &PrepareChecksCall) -> Result<()
     let output = prepare_checks(&input, CHECKS, c)?;
     print!("{}", output.text);
     print_warnings(&output.warnings);
+    Ok(())
+}
+
+/// Runs `katai check submit-answer` with the folders that `o` names and the answer on
+/// standard input, and prints where the answer lies. Fails as `read_session_and_paths`
+/// and `submit_answer` do.
+fn submit_answer_from_stdin(
+    o: RawPathOverrides,
+    work_unit_number: u32,
+    task: &Path,
+) -> Result<(), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o)?;
+    let input = CommandInput {
+        paths: &f,
+        folder: &env::current_dir()?,
+        caller,
+    };
+    let mut answer = Vec::new();
+    io::stdin().read_to_end(&mut answer)?;
+    let output = submit_answer(&input, work_unit_number, task, &answer)?;
+    println!("The answer is saved in {}", output.answer_file.display());
+    print_warnings(output.warning.as_slice());
     Ok(())
 }
 
@@ -1100,6 +1135,9 @@ fn main() -> ExitCode {
                 checks,
             };
             prepare_named_checks(o, &call).map(succeeded)
+        }
+        Command::Check(CheckCommand::SubmitAnswer { work_unit, task }) => {
+            submit_answer_from_stdin(o, work_unit, &task).map(succeeded)
         }
         Command::Step {
             stage,

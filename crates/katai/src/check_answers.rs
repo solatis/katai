@@ -26,7 +26,11 @@
 //! ```
 
 use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
 use std::ops::RangeInclusive;
+
+use crate::programs::escape_control_characters;
 
 #[cfg(test)]
 mod tests;
@@ -101,23 +105,33 @@ fn is_fence_end(line: &str, f: &Fence) -> bool {
     line.len() >= f.length && line.chars().all(|c| c == f.mark)
 }
 
-/// Lists the lines of `text` outside fenced blocks, each with its number from 1.
-/// A reader quotes code in such blocks, and a quoted line can look like a finding
-/// or a heading.
-fn list_unfenced_lines(text: &str) -> Vec<(usize, &str)> {
+/// What `list_unfenced_lines` finds in a text. Each line is given with its number,
+/// from 1.
+struct UnfencedLines<'a> {
+    lines: Vec<(usize, &'a str)>,
+    /// The line at which a fenced block starts that does not end.
+    open_fence: Option<usize>,
+}
+
+/// Lists the lines of `text` outside fenced blocks. A reader quotes code in such
+/// blocks, and a quoted line can look like a finding or a heading.
+fn list_unfenced_lines(text: &str) -> UnfencedLines<'_> {
     let mut lines = Vec::new();
-    let mut open_fence: Option<Fence> = None;
+    let mut open_fence: Option<(usize, Fence)> = None;
     for (number, line) in (1..).zip(text.lines()) {
         match &open_fence {
-            Some(f) if is_fence_end(line, f) => open_fence = None,
+            Some((_, f)) if is_fence_end(line, f) => open_fence = None,
             Some(_) => {}
             None => match parse_fence_start(line) {
-                Some(f) => open_fence = Some(f),
+                Some(f) => open_fence = Some((number, f)),
                 None => lines.push((number, line)),
             },
         }
     }
-    lines
+    UnfencedLines {
+        lines,
+        open_fence: open_fence.map(|(number, _)| number),
+    }
 }
 
 /// Reads the number at the start of a finding, as 12 in `12. a line`. Returns
@@ -190,7 +204,7 @@ fn split_answer_file(text: &str) -> (Vec<u32>, Vec<(usize, &str)>) {
     let mut part = AnswerFilePart::Other;
     let mut findings = Vec::new();
     let mut closing_lines = Vec::new();
-    for (number, line) in list_unfenced_lines(text) {
+    for (number, line) in list_unfenced_lines(text).lines {
         if line.starts_with("## ") {
             part = match line.trim_end() {
                 FINDINGS_HEADING => AnswerFilePart::Findings,
@@ -259,4 +273,152 @@ pub fn parse_answer_file(text: &str) -> CheckAnswerFile {
         }
     }
     file
+}
+
+/// Why an answer cannot be added to an answer file. Each line is counted from 1.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CheckAnswerParseError {
+    /// `line` holds the first byte that is no UTF-8.
+    NotUtf8 { line: usize },
+    /// It has neither a finding nor the line `no findings`.
+    MissingFindings,
+    /// A heading of the second level that the form does not have at that place, such
+    /// as `## Closed`, by which a reader would close its own findings.
+    UnexpectedHeading { line: usize, text: String },
+    /// A list entry at the first column among the findings that does not start with a
+    /// number, a period and a space. It would be saved and never be open.
+    UnnumberedFinding { line: usize },
+    /// A fenced block that starts at this line does not end. It would hide every later
+    /// answer.
+    OpenFence { line: usize },
+}
+
+impl fmt::Display for CheckAnswerParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotUtf8 { line } => write!(f, "its line {line} is not UTF-8"),
+            Self::MissingFindings => write!(
+                f,
+                "it has neither a finding nor the line `{NO_FINDINGS_LINE}`"
+            ),
+            Self::UnexpectedHeading { line, text } => write!(
+                f,
+                "its line {line} is the heading `{}`, which has no place there",
+                escape_control_characters(text)
+            ),
+            Self::UnnumberedFinding { line } => write!(
+                f,
+                "the entry at its line {line} does not start with a number, a period and a space"
+            ),
+            Self::OpenFence { line } => {
+                write!(
+                    f,
+                    "the fenced block that starts at its line {line} does not end"
+                )
+            }
+        }
+    }
+}
+
+impl Error for CheckAnswerParseError {}
+
+/// One answer that katai could read: numbered findings, or the line `no findings`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CheckAnswer {
+    /// The text without a heading `## Findings` of the reader, because
+    /// `format_answer_block` writes one.
+    text: String,
+    /// The lines of `text` at which a finding starts, from 0.
+    finding_starts: Vec<usize>,
+}
+
+/// Says whether `line` is the entry of a list, with a mark such as `-`, `1.` or `2)` at
+/// the first column.
+fn is_list_entry(line: &str) -> bool {
+    if let Some(after_mark) = line.strip_prefix(['-', '*', '+']) {
+        // `---` and `**a word**` are no entries.
+        return after_mark.is_empty() || after_mark.starts_with(char::is_whitespace);
+    }
+    let after_number = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let has_number = after_number.len() < line.len();
+    // `1.5` is a number and no entry. An entry without a space, as `1.a`, is meant as
+    // one.
+    has_number
+        && after_number
+            .strip_prefix(['.', ')'])
+            .is_some_and(|text| !text.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// Checks the form of the answer `bytes`.
+pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseError> {
+    let text = str::from_utf8(bytes).map_err(|e| {
+        let valid = &bytes[..e.valid_up_to()];
+        CheckAnswerParseError::NotUtf8 {
+            line: valid.split(|b| *b == b'\n').count(),
+        }
+    })?;
+    let UnfencedLines { lines, open_fence } = list_unfenced_lines(text);
+    if let Some(line) = open_fence {
+        return Err(CheckAnswerParseError::OpenFence { line });
+    }
+
+    let is_first = |number| text.lines().take(number - 1).all(|l| l.trim().is_empty());
+    let mut heading_end = 0;
+    let mut is_in_notes = false;
+    let mut says_no_findings = false;
+    let mut finding_lines = Vec::new();
+    for (number, line) in lines {
+        if line.starts_with("## ") {
+            match line.trim_end() {
+                FINDINGS_HEADING if is_first(number) => heading_end = number,
+                NOTES_HEADING if !is_in_notes => is_in_notes = true,
+                // A finding below any other heading would never be open.
+                _ => {
+                    return Err(CheckAnswerParseError::UnexpectedHeading {
+                        line: number,
+                        text: line.trim_end().to_owned(),
+                    });
+                }
+            }
+        } else if is_in_notes {
+            // What stands below the notes is no finding.
+        } else if parse_finding_start(line).is_some() {
+            finding_lines.push(number);
+        } else if is_list_entry(line) {
+            return Err(CheckAnswerParseError::UnnumberedFinding { line: number });
+        } else {
+            says_no_findings |= line.trim_end() == NO_FINDINGS_LINE;
+        }
+    }
+    // An answer that broke off would otherwise look like a check that found nothing.
+    if finding_lines.is_empty() && !says_no_findings {
+        return Err(CheckAnswerParseError::MissingFindings);
+    }
+
+    let is_blank = |line: &&str| line.trim().is_empty();
+    let blank_count = text.lines().skip(heading_end).take_while(is_blank).count();
+    let start = heading_end + blank_count;
+    let mut kept: Vec<&str> = text.lines().skip(start).collect();
+    while kept.last().is_some_and(is_blank) {
+        kept.pop();
+    }
+    Ok(CheckAnswer {
+        text: kept.join("\n"),
+        finding_starts: finding_lines.iter().map(|n| n - 1 - start).collect(),
+    })
+}
+
+/// Returns the block that is added to an answer file for `a`, with its findings
+/// numbered from `first_number` on.
+pub fn format_answer_block(a: &CheckAnswer, first_number: u32) -> String {
+    let mut lines: Vec<String> = a.text.lines().map(str::to_owned).collect();
+    // The reader does not know how many findings the other answers have, so its own
+    // numbers do not count. The rest stays as it wrote it.
+    for (number, start) in (first_number..).zip(&a.finding_starts) {
+        let (_, text) = lines[*start]
+            .split_once(". ")
+            .expect("a finding starts with a number, a period and a space");
+        lines[*start] = format!("{number}. {text}");
+    }
+    format!("{FINDINGS_HEADING}\n\n{}\n", lines.join("\n"))
 }
