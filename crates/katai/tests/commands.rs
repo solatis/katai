@@ -1200,7 +1200,7 @@ fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
 
 #[test]
 fn the_linter_says_by_its_exit_code_what_it_found() {
-    // No server runs, and the home lies in no repository.
+    // No server runs, and the home lies in no repository. The linter knows a plan by its path.
     let home = a_home();
     let plan = Path::new("artifacts").join("feed-plan.md");
     fs::create_dir(home.path().join("artifacts")).unwrap();
@@ -1240,7 +1240,8 @@ None.
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.starts_with("warning: feed.zig "), "{stderr}");
 
-    // Outside a repository nothing says which files of a folder count.
+    // The linter cannot do its work where nothing is at the path. Outside a repository nothing
+    // says which files of a folder count, or what changed.
     for path in ["missing.md", "artifacts"] {
         let failed = katai(home.path(), &[], &["lint", path]);
         assert!(failed_with_one_line(&failed), "{failed:?}");
