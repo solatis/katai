@@ -81,12 +81,12 @@ says. It finds the server at the address that the settings name, which is the
 loopback address where they name none, or at the address that the server
 recorded ([0007](0007-one-server-per-owner-is-started-by-the-owner.md)). It
 sends the server its request, writes what the answer says as text and ends.
-Every command that a session runs returns at once, with two exceptions, which
-wait for the network. One is a read of a pull request
-([0002](0002-the-program-is-written-in-rust.md)). The other is a command that
-fetches, pushes, or opens or changes a pull request, and it says so first
-([0042](0042-katai-runs-the-routine-git-actions.md)). A command that makes a
-worktree can wait too, where git downloads files for it. Nothing waits in a call
+Every command that a session runs returns at once, unless it waits for the
+network. Three do: a read of a pull request
+([0002](0002-the-program-is-written-in-rust.md)), a command that fetches,
+pushes, or opens or changes a pull request, which says so first
+([0042](0042-katai-runs-the-routine-git-actions.md)), and a command that makes
+a worktree, where git downloads files for it. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request to the server that waits is
 the adapter's own, with which it asks for a session's next message, and no
 session runs it
