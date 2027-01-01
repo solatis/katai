@@ -357,8 +357,33 @@ const REBASE_ROWS: &[SceneRow] = &[
             s.git_in_worktree(&["switch", "-q", "-C", "up", "origin/main"]);
             commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
             s.write_plan_with_needs("b", "up", "low", "none");
+            // git names a commit that came as a patch in another way than one that was typed.
+            let show = ["format-patch", "-1", "--stdout", "origin/feed-b"];
+            let patch = s.git.read_text(&s.main, &show).unwrap();
+            let file = s.main.with_file_name("the.patch");
+            fs::write(&file, patch + "\n").unwrap();
+            s.git_in_worktree(&["am", "-q", file.to_str().unwrap()]);
             expect_not_in(&s.read_entry("b"), &[GUESS]);
-            s.follow_rebase("b", &s.worktree, "low", "up", &["up.rs"]);
+            s.follow_rebase("b", &s.worktree, "low", "up", &["up.rs", "k.rs"]);
+        },
+    },
+    SceneRow {
+        name: "somebody added a commit to the branch on the host",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "--detach", "low"]);
+            commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            s.git_in_worktree(&["push", "-q", "origin", "HEAD:refs/heads/low"]);
+            s.push_to_main("other.rs", "up");
+            let worktree = s.add_worktree_of_low();
+            let entry = s.read_entry("a");
+            expect_in(&entry, &["`low` has 3 commits", "`origin/low` has"]);
+            let [take] = &find_commands(&entry)[..] else {
+                panic!("there is not one command in:\n{entry}");
+            };
+            s.run_printed(take, &worktree);
+            let files = ["low-1.rs", "low-2.rs", "host.rs"];
+            s.follow_rebase("a", &worktree, "origin/main", "low", &files);
         },
     },
     SceneRow {

@@ -563,6 +563,10 @@ pub struct WorktreeReport {
     pub path: PathBuf,
     pub uncommitted_file_count: usize,
     pub operation_in_progress: Option<OperationInProgress>,
+    /// Whether the branch of `origin` holds the one that is checked out here and more, as
+    /// after a commit that somebody added on the host. `false` while an operation is in
+    /// progress.
+    pub is_behind_origin: bool,
     /// See `find_last_change`.
     pub changed_at: Timestamp,
 }
@@ -589,12 +593,14 @@ fn find_last_change(
     }
 }
 
-/// Reads what the worktree that has `branch` checked out holds that no commit does. Returns
-/// `None` where no worktree has it.
+/// Reads what the worktree that has `branch` checked out holds that no commit does. `head` is
+/// the head of the branch, which is that of `origin` where that one is ahead. Returns `None`
+/// where no worktree has the branch.
 fn read_worktree_report(
     git: &Git,
     worktrees: &[Worktree],
     branch: &BranchName,
+    head: Option<&CommitId>,
 ) -> Result<Option<WorktreeReport>, WorkItemReportError> {
     let Some(t) = select_worktree_of_branch(worktrees, branch) else {
         return Ok(None);
@@ -604,6 +610,8 @@ fn read_worktree_report(
         path: t.path.clone(),
         uncommitted_file_count: status.uncommitted_files.len(),
         operation_in_progress: status.operation_in_progress,
+        // In a rebase the worktree is at another commit than its branch.
+        is_behind_origin: status.operation_in_progress.is_none() && Some(&t.head) != head,
         changed_at: find_last_change(git, t, &status.uncommitted_files)?,
     }))
 }
@@ -758,6 +766,7 @@ pub fn read_work_item_report(
         .map(|tip| tip.commit);
     let pull_request = read_pull_request_report(git, i, &w.slug, &header.branch, head.as_ref())
         .map_err(WorkItemReportError::Git)?;
+    let worktree = read_worktree_report(git, &i.worktrees, &header.branch, head.as_ref())?;
     Ok(WorkItemReport {
         work_item: w.clone(),
         planned: Some(PlannedWorkItemReport {
@@ -766,7 +775,7 @@ pub fn read_work_item_report(
             base_branch: header.base_branch.clone(),
             head,
             branch_status,
-            worktree: read_worktree_report(git, &i.worktrees, &header.branch)?,
+            worktree,
             checks,
             pull_request,
         }),
@@ -833,12 +842,10 @@ fn format_rebase(
         None => lines.push(
             "No worktree has the branch checked out. `katai work-item start` makes one and prints the rebase.".to_owned(),
         ),
-        // git refuses a rebase until the open operation is finished or taken back, and the
-        // next list prints it then.
-        Some(WorktreeReport {
-            operation_in_progress: Some(_),
-            ..
-        }) => {}
+        // git refuses a rebase until the open operation is finished or taken back. In a
+        // worktree that is behind `origin` the rebase would leave the newer commits out, and a
+        // push would then remove them. The next list prints the rebase.
+        Some(t) if t.operation_in_progress.is_some() || t.is_behind_origin => {}
         Some(t) => {
             let arguments = ["rebase", "--onto", onto, branch_point.commit.as_str()];
             lines.push("To move it:".to_owned());
@@ -947,8 +954,9 @@ fn format_branch(
     }
 }
 
-/// Returns what the entry of a work item says of the worktree `t`.
-fn format_worktree(t: &WorktreeReport, now: Timestamp) -> Vec<String> {
+/// Returns what the entry of a work item says of the worktree `t`, which has `branch` checked
+/// out.
+fn format_worktree(t: &WorktreeReport, branch: &BranchName, now: Timestamp) -> Vec<String> {
     let count = match t.uncommitted_file_count {
         0 => "nothing is uncommitted".to_owned(),
         1 => "1 file is uncommitted".to_owned(),
@@ -967,6 +975,14 @@ fn format_worktree(t: &WorktreeReport, now: Timestamp) -> Vec<String> {
         lines.extend(
             ["--continue", "--abort"].map(|end| format_git_command(&t.path, &[command, end])),
         );
+    }
+    if t.is_behind_origin {
+        let of_origin = format!("origin/{branch}");
+        lines.push(format!(
+            "It lacks commits that `{of_origin}` has. Take them before anything else, and then list the work items again:"
+        ));
+        let arguments = ["merge", "--ff-only", &of_origin];
+        lines.push(format_git_command(&t.path, &arguments));
     }
     lines
 }
@@ -1073,7 +1089,8 @@ pub fn format_work_item_report(
     };
     let first = format!("{slug}: needs {needs}, merges into {}", p.base_branch);
     let mut lines = format_branch(i, p, needed);
-    lines.extend(p.worktree.iter().flat_map(|t| format_worktree(t, now)));
+    let worktree = p.worktree.iter();
+    lines.extend(worktree.flat_map(|t| format_worktree(t, &p.branch, now)));
     let is_merged = matches!(
         p.branch_status,
         BranchStatus::MergedIntoUnitBase | BranchStatus::MergedIntoOtherBranch { .. }
