@@ -9,8 +9,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::branch_points::{
-    WorkUnitStack, find_branch_point, find_branch_reference, find_changed_work_items,
-    has_changed_below, list_other_work_items, list_work_items_above,
+    WorkUnitStack, find_branch_point, find_branch_tip, find_changed_work_items, has_changed_below,
+    list_other_work_items, list_work_items_above,
 };
 use crate::check_answers::FindingStatus;
 use crate::checks::{
@@ -20,7 +20,7 @@ use crate::checks::{
 use crate::event::{CommitId, WorkItemStatus};
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
 use crate::git_queries::{
-    ChangedFile, CommitPatch, find_commit, list_changed_files, list_commit_patches,
+    ChangedFile, CommitPatch, find_commit, has_commit, list_changed_files, list_commit_patches,
     list_line_commits, read_file_at_commit, select_unmatched_commits,
 };
 use crate::plan_header::{PlanReadError, read_plan_text};
@@ -76,12 +76,10 @@ fn read_present_change(
     let Some(header) = s.plan_headers.get(work_item) else {
         return Ok(None);
     };
-    let Some(reference) = find_branch_reference(git, folder, &header.branch)? else {
+    let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
         return Ok(None);
     };
-    let Some(head) = find_commit(git, folder, &reference)? else {
-        return Ok(None);
-    };
+    let head = tip.commit;
     let point = find_branch_point(git, folder, s, work_item, &head)?;
     let Some((branch_point, branch_below)) = point else {
         return Ok(None);
@@ -282,6 +280,17 @@ fn are_checks_closed<'a>(tasks: &[&CheckTask], names: impl IntoIterator<Item = &
     })
 }
 
+/// Lists the names of the checks of `target` whose readers are the initial readers.
+fn list_initial_checks(
+    definitions: &[CheckDefinition],
+    target: CheckTarget,
+) -> impl Iterator<Item = &'static str> {
+    definitions
+        .iter()
+        .filter(move |d| d.target == target && matches!(d.trigger, CheckTrigger::Once))
+        .map(|d| d.name)
+}
+
 /// Returns the task of `target` that was prepared before those of the other initial readers,
 /// or `None` where no initial reader has one. Of each initial check the newest task counts.
 fn find_earliest_initial_reading<'a>(
@@ -291,14 +300,10 @@ fn find_earliest_initial_reading<'a>(
 ) -> Option<&'a CheckTask> {
     // One initial reader that read again says nothing for another one that did not, so the
     // earliest of the newest tasks counts.
-    definitions
-        .iter()
-        .filter(|d| d.target == target && matches!(d.trigger, CheckTrigger::Once))
-        .filter_map(|d| {
-            tasks
-                .iter()
-                .copied()
-                .filter(|t| t.header.check.as_str() == d.name)
+    list_initial_checks(definitions, target)
+        .filter_map(|name| {
+            select_tasks_of_check(tasks, name)
+                .into_iter()
                 .max_by_key(|t| t.header.prepared_at)
         })
         .min_by_key(|t| t.header.prepared_at)
@@ -369,8 +374,7 @@ fn list_commits_at_reading(
         return Ok(Vec::new());
     };
     let (head, start) = (&reading.header.commit, &snapshot.branch_point.commit);
-    let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
-    if is_there(head)? && is_there(start)? {
+    if has_commit(git, folder, head)? && has_commit(git, folder, start)? {
         list_commit_patches(git, folder, head, &[start])
     } else {
         Ok(Vec::new())
@@ -610,11 +614,8 @@ fn select_follow_up_reasons(
     if own.iter().any(|t| t.answer.is_none()) {
         return Vec::new();
     }
-    let initial = definitions
-        .iter()
-        .filter(|i| i.target == d.target && matches!(i.trigger, CheckTrigger::Once))
-        .map(|i| i.name);
-    let is_initial_reading_closed = are_checks_closed(tasks, initial);
+    let is_initial_reading_closed =
+        are_checks_closed(tasks, list_initial_checks(definitions, d.target));
     match d.target {
         CheckTarget::Change => unread.map_or_else(Vec::new, |u| {
             select_change_follow_up_reasons(u, w.status(), is_initial_reading_closed)

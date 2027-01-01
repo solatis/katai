@@ -68,6 +68,12 @@ pub fn find_commit(
     read_commit_id(git, folder, &arguments)
 }
 
+/// Says whether git still has the commit `commit`. Some time after a rebase it removes
+/// those that no branch has any more.
+pub fn has_commit(git: &Git, folder: &Path, commit: &CommitId) -> Result<bool, GitQueryError> {
+    find_commit(git, folder, commit.as_str()).map(|c| c.is_some())
+}
+
 /// Returns the full name that git has for the branch `name` of `origin`.
 pub fn origin_branch_reference(name: &BranchName) -> String {
     format!("{ORIGIN_BRANCH_PREFIX}{}", name.to_text())

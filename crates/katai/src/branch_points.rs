@@ -9,7 +9,7 @@ use crate::event::{CommitId, WorkItem, WorkItemStatus};
 use crate::files::plan_path;
 use crate::git_queries::{
     WorkUnitBaseBranch, count_commits, find_commit, find_fork_point, find_local_branch_commit,
-    find_merge_base, find_origin_branch_commit, is_ancestor, list_changed_files,
+    find_merge_base, find_origin_branch_commit, has_commit, is_ancestor, list_changed_files,
     list_commit_patches, local_branch_reference, origin_branch_reference, select_unmatched_commits,
 };
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
@@ -157,15 +157,15 @@ enum BranchHistory {
 }
 
 /// A branch with its full name in git and its commit.
-struct BranchTip {
+pub struct BranchTip {
     name: BranchName,
     reference: String,
-    commit: CommitId,
+    pub commit: CommitId,
 }
 
 /// Returns the branch `name` of a work item with its commit, or `None` where git has no
 /// branch of that name.
-fn find_branch_tip(
+pub fn find_branch_tip(
     git: &Git,
     folder: &Path,
     name: &BranchName,
@@ -495,9 +495,8 @@ fn find_commit_range(
     inclusion: Option<&WorkItemInclusion>,
     earlier_start: Option<&CommitId>,
 ) -> Result<Option<CommitRange>, GitQueryError> {
-    let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
     if let Some(WorkItemInclusion::InBranch { from, to }) = inclusion {
-        let is_complete = is_there(from)? && is_there(to)?;
+        let is_complete = has_commit(git, folder, from)? && has_commit(git, folder, to)?;
         return Ok(is_complete.then(|| CommitRange {
             from: from.clone(),
             to: to.clone(),
@@ -516,7 +515,7 @@ fn find_commit_range(
         // After a fast-forward or a merge commit the unit's base has them all, and git does
         // not say any more where they started.
         match earlier_start {
-            Some(start) if is_there(start)? => Some(start.clone()),
+            Some(start) if has_commit(git, folder, start)? => Some(start.clone()),
             _ => None,
         }
     } else {

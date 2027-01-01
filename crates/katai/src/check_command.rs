@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    WorkUnitStack, find_branch_reference, find_work_items_merged_into_unit_base, read_plan_headers,
+    WorkUnitStack, find_branch_tip, find_work_items_merged_into_unit_base, read_plan_headers,
 };
 use crate::check_answers::{
     CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
@@ -45,8 +45,8 @@ use crate::follow_up_input::{
     compose_change_follow_up_input, compose_plan_follow_up_input, read_change_follow_up_parts,
 };
 use crate::git_queries::{
-    ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_commit, list_changed_files,
-    list_files_at_commit, list_worktrees, read_diff, read_file_diff, read_worktree_status,
+    ChangedFile, OperationInProgress, WorkUnitBaseBranch, list_changed_files, list_files_at_commit,
+    list_worktrees, read_diff, read_file_diff, read_worktree_status,
 };
 use crate::plan_header::{PlanHeader, read_plan_header};
 use crate::programs::{Git, escape_control_characters};
@@ -291,14 +291,12 @@ fn find_work_item_branch_commit(
     main_worktree: &Path,
     branch: &BranchName,
 ) -> Result<CommitId, CheckCommandError> {
-    let reference = find_branch_reference(git, main_worktree, branch).map_err(wrap_other)?;
-    let commit = match reference {
-        Some(reference) => find_commit(git, main_worktree, &reference).map_err(wrap_other)?,
-        None => None,
-    };
-    commit.ok_or_else(|| CheckCommandError::MissingBranch {
-        branch: branch.clone(),
-    })
+    find_branch_tip(git, main_worktree, branch)
+        .map_err(wrap_other)?
+        .map(|tip| tip.commit)
+        .ok_or_else(|| CheckCommandError::MissingBranch {
+            branch: branch.clone(),
+        })
 }
 
 /// Checks that the commits of the branch `branch` are the whole change. They are not

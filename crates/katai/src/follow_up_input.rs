@@ -15,8 +15,8 @@ use crate::checks_report::{
 use crate::event::CommitId;
 use crate::files::{artifacts_folder, read_file};
 use crate::git_queries::{
-    ChangedFile, CommitText, FileLine, find_commit, list_changed_files, read_commit_text,
-    read_diff, read_diff_of_files, read_file_at_commit, read_range_diff, search_lines_at_commit,
+    ChangedFile, CommitText, FileLine, has_commit, list_changed_files, read_commit_text, read_diff,
+    read_diff_of_files, read_file_at_commit, read_range_diff, search_lines_at_commit,
 };
 use crate::programs::{Git, GitQueryError};
 use crate::steps::format::join_parts;
@@ -386,9 +386,8 @@ fn read_rebase_parts(
     let new = &present.stack_snapshot;
     let (old_point, new_point) = (&old.branch_point.commit, &new.branch_point.commit);
     let old_head = &earlier.header.commit;
-    let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
     let mut gaps = list_rebase_gaps(r, old, new);
-    if !is_there(old_point)? || !is_there(old_head)? {
+    if !has_commit(git, folder, old_point)? || !has_commit(git, folder, old_head)? {
         gaps.push(
             "git has removed the commits that the work item had before the rebase, so nothing is compared here."
                 .to_owned(),
