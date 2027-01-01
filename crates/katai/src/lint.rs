@@ -15,6 +15,7 @@ use crate::repository_location::{
     NotARepository, RepositoryLocationError, read_repository_location,
 };
 
+mod markdown;
 mod plan;
 #[cfg(test)]
 mod tests;
@@ -23,6 +24,9 @@ mod tests;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LintRule {
     InvalidPlanHeader,
+    /// A table of a plan is missing, in the wrong place, without a row or with other columns.
+    InvalidPlanTables,
+    EmptyPlanTableCell,
 }
 
 /// A place that breaks a rule.

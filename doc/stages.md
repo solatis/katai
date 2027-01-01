@@ -444,10 +444,15 @@ that it needs. Any other step has none.
   step starts no reader, writes nothing and ends with
   `names chosen -> review`
   ([0033](adr/0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)).
-- A plan holds two tables. For each new type, stored value or setting, a
-  row says what the plan would be without it, what it would then lose, and
-  the smaller form that would do. For each test, a row says the failure that
-  it finds and who meets that failure. Where a row of either table names
+- A plan holds two tables, each below a heading of its own, in this order. The
+  first stands below `## New types, stored values and settings` with the columns
+  `Name`, `Without it`, `What is lost` and `Smaller form`: for each new type,
+  stored value or setting, a row says what the plan would be without it, what it
+  would then lose, and the smaller form that would do. The second stands below
+  `## Tests` with the columns `Test`, `The failure that it finds` and
+  `Who meets it`: for each test, a row says the failure that it finds and who
+  meets that failure. Where there is nothing to list, the line `None.` stands in
+  place of the table. Where a row of either table names
   something for which another piece of code, new or existing, has a similar
   name or task, the row says how the two differ and why the other one does
   not serve

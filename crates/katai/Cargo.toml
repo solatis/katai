@@ -22,6 +22,8 @@ jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 # katai edits the settings file of Claude Code. The feature `cst` keeps the
 # layout and the order of a file that is the owner's.
 jsonc-parser = { version = "0.35", features = ["cst"] }
+# The default features are a command line and a writer of HTML, which katai does not use.
+pulldown-cmark = { version = "0.13", default-features = false }
 # A command speaks plain HTTP to the server's address, so the TLS of
 # reqwest's default features stays out. A command makes one request at a
 # time, so it uses the blocking client, and the command's own code builds

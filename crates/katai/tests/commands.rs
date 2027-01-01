@@ -1209,14 +1209,22 @@ fn the_linter_says_by_its_exit_code_what_it_found() {
         katai(home.path(), &[], &["lint", plan.to_str().unwrap()])
     };
 
-    let good = "Branch: feed-lint\nBase: master\nPR title: feat(feed): check the feed\n";
+    let good = "Branch: feed-lint
+Base: master
+PR title: feat(feed): check the feed
+## New types, stored values and settings
+None.
+## Tests
+None.
+";
     let clean = lint_plan(good);
     assert!(printed_lines(&clean).is_empty(), "{clean:?}");
 
     let found = lint_plan(&good.replace("Base: ", "Basis: "));
     assert_eq!(found.status.code(), Some(1), "{found:?}");
     let stdout = String::from_utf8_lossy(&found.stdout);
-    // The unknown key is on the second line, and the missing one belongs below the last.
+    // The unknown key is on the second line, and the missing one belongs above the first
+    // heading.
     let starts = [2, 4].map(|line| format!("{}:{line}: ", plan.display()));
     assert_eq!(stdout.lines().count(), starts.len(), "{stdout}");
     for (line, start) in stdout.lines().zip(&starts) {

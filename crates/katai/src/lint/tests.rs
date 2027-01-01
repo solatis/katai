@@ -1,7 +1,9 @@
 //! The tests of the linter, on real files in scratch repositories.
 
 use super::*;
+use crate::lint::plan::PLAN_TABLES;
 use crate::repository_location::tests::make_repository;
+use crate::settings::format_name_list;
 use std::fs;
 use tempfile::TempDir;
 
@@ -14,6 +16,16 @@ PR title: feat(feed): check the feed
 # Outcome
 
 The feed is checked.
+
+## New types, stored values and settings
+
+None.
+
+## Tests
+
+| Test | The failure that it finds | Who meets it |
+| ---- | ------------------------- | ------------ |
+| `a`  | `x` \\| `y` is lost       | the reader   |
 ";
 
 /// A fault that is put into a good file, and the diagnostics that it has to give.
@@ -42,6 +54,40 @@ const PLAN_FAULTS: &[Fault] = &[
             (3, LintRule::InvalidPlanHeader),
             (5, LintRule::InvalidPlanHeader),
         ],
+    },
+    Fault {
+        name: "no heading of the first table",
+        good: "## New types, stored values and settings\n\nNone.\n\n",
+        bad: "",
+        // The last line of the plan.
+        expected: &[(13, LintRule::InvalidPlanTables)],
+    },
+    Fault {
+        name: "a part without its table",
+        good: "None.\n",
+        bad: "Nothing.\n",
+        expected: &[(9, LintRule::InvalidPlanTables)],
+    },
+    Fault {
+        name: "the parts in another order, and a table with another column",
+        good: "## New types, stored values and settings\n\nNone.\n\n## Tests\n\n| Test | The failure that it finds | Who meets it |\n",
+        bad: "## Tests\n\nNone.\n\n## New types, stored values and settings\n\n| Name | Without it | What is lost |\n",
+        expected: &[
+            (9, LintRule::InvalidPlanTables),
+            (15, LintRule::InvalidPlanTables),
+        ],
+    },
+    Fault {
+        name: "a table without a row",
+        good: "| `a`  | `x` \\| `y` is lost       | the reader   |\n",
+        bad: "",
+        expected: &[(15, LintRule::InvalidPlanTables)],
+    },
+    Fault {
+        name: "an empty cell",
+        good: "| the reader   |",
+        bad: "|              |",
+        expected: &[(17, LintRule::EmptyPlanTableCell)],
     },
 ];
 
@@ -79,5 +125,20 @@ fn each_fault_is_reported_at_its_line() {
             let text = good_text.replacen(fault.good, fault.bad, 1);
             assert_eq!(lint_text(&text), fault.expected, "{}", fault.name);
         }
+    }
+}
+
+#[test]
+fn the_tables_of_a_plan_are_those_of_the_stages_document() {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let document = fs::read_to_string(repository.join("doc/stages.md")).unwrap();
+    // The document breaks a sentence over lines at any word.
+    let words: Vec<&str> = document.split_whitespace().collect();
+    let document = words.join(" ");
+    for (heading, columns) in PLAN_TABLES {
+        let (last, others) = columns.split_last().unwrap();
+        let others = format_name_list(others);
+        let form = format!("below `## {heading}` with the columns {others} and `{last}`:");
+        assert!(document.contains(&form), "{form}");
     }
 }
