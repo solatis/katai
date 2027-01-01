@@ -55,7 +55,10 @@ lies in the same folder
   and the tasks and answers of the readers are artifacts. They lie in the
   folder `artifacts/` of the unit, with the readers' files in
   `artifacts/checks/` (owner, 2026-12-22). A message that a session posted
-  is no artifact, and it lies in `messages/`. A unit keeps every artifact,
+  is no artifact, and it lies in `messages/`. A lock file that katai leaves
+  beside an answer
+  ([0025](0025-a-file-is-written-whole-and-changed-under-a-lock.md)) is no
+  artifact either, so it gets no version. A unit keeps every artifact,
   and no stage deletes one.
 - **An artifact has one path for the life of the unit.** Every stage reads
   and changes it there, and an agent gives no version a name. Only katai

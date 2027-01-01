@@ -69,6 +69,9 @@ can imagine this to be come our standard way to apply edits to files"
   the agents. An agent does not know this lock. Claude Code still wrote its
   `settings.json` with such a file beside it (run on 2026-12-31 with Claude Code
   2.1.358).
+- `katai check prepare` takes one lock per work item, although it changes no file
+  that it read. Two calls at once would otherwise choose the same names for their
+  tasks, and where both add the same reader worktree, both fail.
 - The data folder lies on a disk of the machine. A lock that is not seen by
   a second machine, as on some shared filesystems, and a rename that is no
   single step are not supported, and the server does not fall back to a

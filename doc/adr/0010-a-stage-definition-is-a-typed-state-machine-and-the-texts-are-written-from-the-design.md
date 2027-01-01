@@ -371,15 +371,14 @@ names in record
   owner started by hand takes it with its `start`
   ([0022](0022-a-unit-is-held-by-one-session.md)).
 - **The other scripts of the first katai become commands of the program**
-  when their stage is built: the writers of a reader's task, the linter,
-  which is `katai lint`, the list of a change's parts, the watch of the
+  when their stage is built: the linter, which is `katai lint`, the list of a change's parts, the watch of the
   checks, and the command that records the model of a subagent's role,
   which is `katai settings set`
   ([0019](0019-a-setting-has-a-scope.md)). The watch of the reviews becomes no
   command, because the agent reads the reviews
   ([0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
-  The command that prepares a check is `katai check prepare`. It also saves the
-  exact text that the check reads, beside the check's task, because a session can
+  The writers of a reader's task are one command, `katai check prepare`, which
+  is built. It also saves the exact text that the check reads, beside the check's task, because a session can
   change a plan between two checks of one step (owner, 2026-12-22). It is one of
   five commands on a work item that are no steps: `katai work-item list`,
   `katai work-item start`, `katai work-item push`, `katai check prepare` and

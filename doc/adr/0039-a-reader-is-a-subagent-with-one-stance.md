@@ -23,7 +23,9 @@ session saved each answer for them.
 
 - **A subagent's text holds a stance and the form of a finding.** The stance is how
   it thinks and what it leaves out. The form of a finding is what the answer says of
-  each one.
+  each one. What is no finding, such as a claim that held, stands below the findings
+  under `## Notes`
+  ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 - **The task brings the rest**: what is read, which instruction files hold for
   it, and the command that takes the answer. The session names the place of the
   task in the prompt.
@@ -31,7 +33,7 @@ session saved each answer for them.
 
   | Subagent      | What it does                                                                                             | What it leaves out                                                  |
   | ------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-  | `attacker`    | takes each claim for false and looks for the case that breaks it                                         | style, names and the repair                                         |
+  | `attacker`    | takes each claim for false and reports each one that it broke, with the case                             | style, names and the repair                                         |
   | `auditor`     | holds a change or a plan against rules, a change against its plan, or repairs against what they repaired | a line that breaks nothing and that it would only write differently |
   | `cold-reader` | reads without context and says what it takes each thing for, and where it had to stop                    | every rule and plan, a judgement, and a new wording                 |
   | `explorer`    | reports the facts of one area of a codebase, each with its place and how it was found out                | the areas of the others, and what a name promises                   |

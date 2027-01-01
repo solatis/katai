@@ -65,6 +65,10 @@ leaves out the findings on a name and on the form of a plan.
   defect that the finding shows. `applied in the plan` is the form of both for
   a plan, which has no commit. `ticket` says that the defect is listed for
   the owner as a ticket to create.
+- **Only a finding needs a closing line** (owner, 2027-01-01). What a reader
+  tried and could not break, and a list that its task asked for, stand in the
+  answer below the findings, under the heading `## Notes`. They have no number,
+  count as no finding and ask for no line.
 - **A reader submits its own answer**, by a command that its task names,
   which writes the answer into the unit's folder. The command takes the
   answer to a task of one work item. Two readers read for a whole unit and
@@ -257,8 +261,12 @@ Six options were tried and failed:
 The 73 false statements of the first row are the 81 that the cold reads
 corrected, without the 8 that the closing of the first round wrote.
 
-Four alternatives were rejected after the design of the stages:
+Five alternatives were rejected after the design of the stages:
 
+- **A closing form `held`**, for a claim that the attack tried and could not
+  break, so that every entry of an answer has a closing line. Rejected by the
+  owner (owner, 2027-01-01). With findings alone to close, the count of the
+  open ones says how much work is left.
 - **A fixed order of the build checks**, which this record held: the attack
   on the change once, before every other check, then the two audits, the
   linter, the cold reads per part and their closing, the reconcile and the
@@ -302,9 +310,10 @@ Four alternatives were rejected after the design of the stages:
   due decides how the program learns both.
 - A saved text of a plan has no commit
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)),
-  and the event of the command that prepares the checks always names one.
-  Which commit that event carries for the checks of a plan is decided with
-  the command.
+  and the event of the command that prepares the checks always names one. For
+  the checks of a plan it names the commit of the unit's base branch at which
+  the readers read the code. So the event does not say which text of the plan
+  was read. The saved text beside the task does.
 - No follow-up read has run on a change, neither for repairs nor after a
   rebase. A work item whose follow-up read finds nothing in several units
   is the evidence to drop it there.
@@ -320,7 +329,13 @@ Four alternatives were rejected after the design of the stages:
 - A reader needs a command that it may run and a folder of the unit that it
   may write. In Claude Code 2.1.358 the command of a subagent carried the id
   of its session, also the new id after the session was cleared (runs of
-  2026-12-27). In Codex 0.178.0 a subagent in the sandbox ran a command of katai
-  that reached the server, and it handed its notes to a script that stood in for
-  the command and wrote them into the folder of a unit (run on 2026-12-31). The
-  work item that builds the command verifies it by a run in each agent.
+  2026-12-27). On 2027-01-01 a subagent in Claude Code 2.1.358 and one in Codex
+  0.178.0 each handed in a finding with a backtick, a dollar sign and quotes by
+  `katai check submit-answer`. The file held the finding as it was written, and
+  the event named the session that held the unit. In Claude Code the rule
+  `Bash(katai:*)` let the command run without a question. The sandbox
+  `workspace-write` of Codex had to allow two things: writes in katai's data
+  folder, by `writable_roots`, and the network, by `network_access`. With only
+  one of the two the command failed with its one line, and the answer was not
+  saved (the same day, by `codex sandbox`). `katai install` offers both settings
+  ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
