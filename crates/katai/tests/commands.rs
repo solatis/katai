@@ -3,10 +3,11 @@
 //! temporary home folder of that account.
 
 use std::fs;
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
+use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
 
 /// The settings of a test's home: the loopback address with port 0, so
@@ -597,17 +598,20 @@ fn settings_set_writes_all_values_or_none_and_sets_models_without_a_repository_a
 /// `main` has unit 1, with a run of the seed at `breakdown` that the session `s1`
 /// of Claude Code holds. The object `step_fields` holds further fields of the event
 /// of that step, such as the work items and the statuses that the step gives. No
-/// command brings a run of the seed there yet. Returns the path of the unit's log.
+/// command brings a run of the seed there yet. Returns the path of the unit's log and
+/// the name of the repository's folder in the data folder.
 fn write_seed_run_at_breakdown(
     home: &Path,
     main: &Path,
     step_fields: &serde_json::Value,
-) -> PathBuf {
-    // katai would end the name with a hash of the path. The server takes the name
-    // that the log gives.
-    let repository_folder_name = "main-000000";
+) -> (PathBuf, String) {
     // katai stores a path with forward slashes, on Windows too.
     let main = main.to_str().unwrap().replace('\\', "/");
+    // The server takes the name that the log gives, but a command that writes into the
+    // unit's folder works the name out from the path, so the name has to be the real
+    // one.
+    let hash = Sha256::digest(main.as_bytes());
+    let repository_folder_name = format!("main-{:02x}{:02x}{:02x}", hash[0], hash[1], hash[2]);
     let id = |n: u32| format!("0193a1e0-7b1c-7000-8000-{n:012}");
     let agent = serde_json::json!({"name": "claude-code", "session": "s1"});
     let root_meta = serde_json::json!({"agent": agent, "katai_version": "0.0.0"});
@@ -654,7 +658,7 @@ fn write_seed_run_at_breakdown(
     let data = home.join("data");
     let unit = data
         .join("repos")
-        .join(repository_folder_name)
+        .join(&repository_folder_name)
         .join("work_units")
         .join("0001");
     fs::create_dir_all(&unit).unwrap();
@@ -662,7 +666,7 @@ fn write_seed_run_at_breakdown(
     fs::write(data.join("events.jsonl"), root_line).unwrap();
     let unit_log_path = unit.join("events.jsonl");
     fs::write(&unit_log_path, unit_log.concat()).unwrap();
-    unit_log_path
+    (unit_log_path, repository_folder_name)
 }
 
 #[test]
@@ -769,8 +773,53 @@ fn read_correction_origins(log: &Path) -> Vec<(PathBuf, Option<String>)> {
         .collect()
 }
 
+/// Hands in an answer with one finding for `work_item` of unit 1, whose log is `log`, as
+/// a reader of the session `s1` does in the repository `main`, and checks that it is
+/// saved as it was written. The finding holds the signs that a shell would read. The
+/// task belongs to the check `code-audit` and is written here. Returns what the command
+/// printed on stderr.
+fn hand_in_answer(home: &Path, main: &Path, log: &Path, work_item: &str) -> String {
+    let finding = "1. a.rs:3 | `$HOME` is \"quoted\" and isn't read";
+    let checks = log.with_file_name("artifacts").join("checks");
+    fs::create_dir_all(&checks).unwrap();
+    let task = checks.join(format!("{work_item}-code-audit-task.md"));
+    let commit = "9e01d4a7".repeat(5);
+    let header = format!("Unit: 1\nWork item: {work_item}\nCheck: code-audit\nCommit: {commit}\n");
+    fs::write(&task, header).unwrap();
+
+    let mut child = katai_command(home, &["check", "submit-answer", "--work-unit", "1"])
+        .arg(&task)
+        .env(CLAUDE_CODE_SESSION, "s1")
+        .current_dir(main)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The handle is dropped at the end of the statement, which ends the answer.
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(finding.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let answer_file = checks.join(format!("{work_item}-code-audit.md"));
+    assert_eq!(
+        printed_lines(&output),
+        [format!("The answer is saved in {}", answer_file.display())]
+    );
+    assert!(fs::read_to_string(&answer_file).unwrap().contains(finding));
+    String::from_utf8(output.stderr).unwrap()
+}
+
 #[test]
-fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_session() {
+#[expect(
+    clippy::too_many_lines,
+    reason = "one server and one unit serve every part, and each part goes on from the one before"
+)]
+fn the_units_are_listed_a_reader_hands_in_an_answer_and_a_status_is_corrected_from_a_terminal_and_in_a_session()
+ {
     // The work of a unit is done once its brief is planned, its work items are merged
     // and its lessons are recorded. The one unit here lacks the last two.
 
@@ -783,7 +832,13 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
         "work_items": [{"slug": "upload-retries", "ticket": "#391", "status": "reviewed"}],
         "brief_status": "planned",
     });
-    let log = write_seed_run_at_breakdown(home.path(), &main, &step_fields);
+    let (log, repository) = write_seed_run_at_breakdown(home.path(), &main, &step_fields);
+    let of_unit = |lines: &[&str]| -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| format!("unit 1 of {repository}: {l}"))
+            .collect()
+    };
     let (_server, _) = start_server(home.path());
     let run = |folder: &Path, vars: &[(&str, &str)], args: &[&str]| {
         katai_command(home.path(), args)
@@ -814,17 +869,27 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
         let args = ["work-item", "set-status", "--work-unit", "1"];
         in_terminal(&[&args, rest].concat())
     };
-    // `main-000000` is the name of the repository's folder in the logs that
-    // `write_seed_run_at_breakdown` writes.
     let merged = ["upload-retries", "merged"];
     assert_eq!(
         printed_lines(&set_work_item(&merged)),
-        ["unit 1 of main-000000: work item upload-retries is merged (was reviewed)"]
+        of_unit(&["work item upload-retries is merged (was reviewed)"])
     );
     assert_eq!(
         printed_lines(&set_work_item(&merged)),
-        ["unit 1 of main-000000: nothing changed"]
+        of_unit(&["nothing changed"])
     );
+
+    // A reader of the session that holds the unit hands in an answer, and the status
+    // counts its finding.
+    let hand_in = |work_item: &str| hand_in_answer(home.path(), &main, &log, work_item);
+    assert_eq!(hand_in("upload-retries"), "");
+    let activity = "    answer to code-audit submitted at 9e01d4a, 1 of 1 findings open";
+    assert!(printed_lines(&in_terminal(&["status"])).contains(&activity.to_owned()));
+    // The unit lacks the work item of this task, so the server refuses the event. The
+    // answer is saved all the same, and a warning says what is missing.
+    let warning = hand_in("page-cursor");
+    let start = "warning: the answer is saved, but `katai status` does not show it: ";
+    assert!(warning.starts_with(start), "{warning}");
 
     // A session that does not hold the unit corrects the last status that the work
     // lacks, from a folder inside the worktree. So the unit is finished and its run
@@ -835,16 +900,20 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     fs::create_dir(&inside).unwrap();
     assert_eq!(
         printed_lines(&run(&inside, &[(CLAUDE_CODE_SESSION, "s2")], &recorded)),
-        [
-            "unit 1 of main-000000: lessons are recorded (had no status)",
-            "unit 1 of main-000000: the run of seed ended",
-            "unit 1 of main-000000: finished (was in flight)",
-        ]
+        of_unit(&[
+            "lessons are recorded (had no status)",
+            "the run of seed ended",
+            "finished (was in flight)",
+        ])
     );
     assert_eq!(printed_lines(&in_terminal(&list)), ["no unit in flight"]);
     assert_eq!(
         printed_lines(&in_terminal(&["work-unit", "list", "--ended"])),
-        ["unit 1 (finished): no run", "  upload-retries #391: merged"]
+        [
+            "unit 1 (finished): no run",
+            "  upload-retries #391: merged",
+            activity,
+        ]
     );
 
     // The finished unit refuses a correction, and the line names the option with
@@ -857,24 +926,18 @@ fn the_units_are_listed_and_a_status_is_corrected_from_a_terminal_and_in_a_sessi
     let set_brief = |rest: &[&str]| in_terminal(&[&set_work_unit, &["--brief"][..], rest].concat());
     assert_eq!(
         printed_lines(&set_brief(&["seeded", "--reopen"])),
-        [
-            "unit 1 of main-000000: brief is seeded (was planned)",
-            "unit 1 of main-000000: in flight (was finished)",
-        ]
+        of_unit(&["brief is seeded (was planned)", "in flight (was finished)"])
     );
     assert_eq!(
         printed_lines(&set_brief(&["planned"])),
-        [
-            "unit 1 of main-000000: brief is planned (was seeded)",
-            "unit 1 of main-000000: finished (was in flight)",
-        ]
+        of_unit(&["brief is planned (was seeded)", "finished (was in flight)"])
     );
     assert_eq!(
         printed_lines(&set_work_item(&["upload-retries", "approved", "--reopen"])),
-        [
-            "unit 1 of main-000000: work item upload-retries is approved (was merged)",
-            "unit 1 of main-000000: in flight (was finished)",
-        ]
+        of_unit(&[
+            "work item upload-retries is approved (was merged)",
+            "in flight (was finished)",
+        ])
     );
 
     // The event of each correction names the folder that the command ran in and the
