@@ -7,16 +7,20 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::event::CommitId;
 use crate::files::{
     FileError, canonicalize_parent, is_plan_path, parent_folder, read_file, resolve_folder,
 };
-use crate::git_queries::list_working_tree_files;
-use crate::lint::comments::check_comments;
+use crate::git_queries::{
+    ChangedFile, ChangedLines, DiffTarget, find_commit, find_merge_base, list_changed_files,
+    list_working_tree_files, read_changed_lines,
+};
+use crate::lint::comments::{CommentDiagnostic, check_comments, parse_numbered_comment};
 use crate::lint::document::{
     ExistingLinkTargets, LinkTarget, check_document, collect_anchor_ids, collect_link_targets,
     is_markdown,
 };
-use crate::lint::folder_index::{check_folder_index, find_index_table};
+use crate::lint::folder_index::{FolderIndexDiagnostic, check_folder_index, find_index_table};
 use crate::lint::markdown::Table;
 use crate::lint::plan::check_plan;
 use crate::lint::source_scanner::{CommentSyntax, find_comment_syntax};
@@ -99,6 +103,15 @@ pub struct LintDiagnostic {
     pub message: String,
 }
 
+/// What a call of the linter names.
+pub enum LintInput {
+    /// Files and folders, which are relative to the folder of the call or absolute.
+    Paths(Vec<PathBuf>),
+    /// A revision, such as a branch. The files on the disk are compared with the commit at
+    /// which the present branch left it, so what others changed there since does not count.
+    DiffBase(String),
+}
+
 /// What the linter found.
 #[derive(Debug, Default)]
 pub struct LintReport {
@@ -118,8 +131,16 @@ pub enum LintError {
     /// The search for the worktree around a folder failed.
     RepositoryLocation(RepositoryLocationError),
     /// The call names a folder outside every repository, so git cannot say which of its
-    /// files count.
+    /// files count, or it asks there for what changed.
     NotARepository(NotARepository),
+    /// The revision that a change is compared with names no commit.
+    UnknownBase {
+        base: String,
+    },
+    /// The revision that a change is compared with shares no commit with the present one.
+    NoMergeBase {
+        base: String,
+    },
 }
 
 impl fmt::Display for LintError {
@@ -134,6 +155,16 @@ impl fmt::Display for LintError {
             ),
             Self::RepositoryLocation(e) => e.fmt(f),
             Self::NotARepository(e) => e.fmt(f),
+            Self::UnknownBase { base } => write!(
+                f,
+                "`{}` names no commit of this repository",
+                escape_control_characters(base)
+            ),
+            Self::NoMergeBase { base } => write!(
+                f,
+                "the present commit and `{}` have no commit in common",
+                escape_control_characters(base)
+            ),
         }
     }
 }
@@ -143,7 +174,7 @@ impl Error for LintError {
         match self {
             Self::Git(e) => Some(e),
             Self::File(e) => Some(e),
-            Self::MissingPath { .. } => None,
+            Self::MissingPath { .. } | Self::UnknownBase { .. } | Self::NoMergeBase { .. } => None,
             Self::RepositoryLocation(e) => Some(e),
             Self::NotARepository(e) => Some(e),
         }
@@ -303,10 +334,150 @@ fn read_existing_link_targets(
     Ok(existing)
 }
 
-/// Checks the file at `file` by the rules of its kind.
+/// What changed in a repository since a commit. Each path is a full one.
+struct Change {
+    root: PathBuf,
+    since: CommitId,
+    /// Each changed file that is on the disk, with the path that it had at the commit, or
+    /// `None` where the change added it.
+    files: BTreeMap<PathBuf, Option<PathBuf>>,
+    /// Each path at which the change added a file or took one away. A renamed file has two.
+    moved_paths: BTreeSet<PathBuf>,
+}
+
+/// Reads what changed in the worktree around `folder` since its branch left `base`.
+fn read_change(
+    known: &mut KnownRepositories<'_>,
+    folder: &Path,
+    base: &str,
+) -> Result<Change, LintError> {
+    let git = known.git;
+    let Some(repository) = known.find_around(folder)? else {
+        return Err(LintError::NotARepository(NotARepository {
+            folder: folder.to_path_buf(),
+        }));
+    };
+    let root = &repository.root;
+    let find = |revision: &str| {
+        find_commit(git, root, revision)
+            .map_err(LintError::Git)?
+            .ok_or_else(|| LintError::UnknownBase {
+                base: revision.to_owned(),
+            })
+    };
+    let since = find_merge_base(git, root, &find(base)?, &find("HEAD")?)
+        .map_err(LintError::Git)?
+        .ok_or_else(|| LintError::NoMergeBase {
+            base: base.to_owned(),
+        })?;
+
+    let mut files = BTreeMap::new();
+    let mut moved_paths = BTreeSet::new();
+    let changed = list_changed_files(git, root, &since, &DiffTarget::WorkingTree);
+    for file in changed.map_err(LintError::Git)? {
+        match file {
+            ChangedFile::Added { path } => {
+                moved_paths.insert(root.join(&path));
+                files.insert(root.join(path), None);
+            }
+            ChangedFile::Deleted { path } => {
+                moved_paths.insert(root.join(path));
+            }
+            ChangedFile::Modified { path } => {
+                files.insert(root.join(&path), Some(root.join(path)));
+            }
+            ChangedFile::Renamed { old_path, path } => {
+                moved_paths.extend([root.join(&old_path), root.join(&path)]);
+                files.insert(root.join(path), Some(root.join(old_path)));
+            }
+        }
+    }
+    // A submodule, or a link to a folder, can have changed too, and it is no file to read.
+    files.retain(|file, _| repository.files.contains(file));
+    Ok(Change {
+        root: root.clone(),
+        since,
+        files,
+        moved_paths,
+    })
+}
+
+/// Returns the diagnostics on the comments of one file that the change `c` of this file is
+/// answerable for. `s` is how the language of the file writes comments.
+fn select_changed_comment_diagnostics(
+    all: Vec<CommentDiagnostic>,
+    s: &CommentSyntax,
+    c: &ChangedLines,
+) -> Vec<LintDiagnostic> {
+    all.into_iter()
+        .filter(|d| {
+            let has_changed_line = d
+                .lines
+                .iter()
+                .any(|line| c.added.iter().any(|range| range.contains(line)));
+            // A number that the change took out leaves no line behind. The end of the scope
+            // counts, because the last step can go right before the closing brace.
+            let lost_number = c.removed.iter().any(|(at, text)| {
+                (d.scope.start..=d.scope.end).contains(at)
+                    && parse_numbered_comment(s, text).is_some()
+            });
+            has_changed_line || lost_number
+        })
+        .map(|d| d.diagnostic)
+        .collect()
+}
+
+/// Returns the diagnostics on the index of `folder` that the change `c` is answerable for.
+fn select_changed_folder_index_diagnostics(
+    all: Vec<FolderIndexDiagnostic>,
+    folder: &Path,
+    c: &Change,
+) -> Vec<LintDiagnostic> {
+    all.into_iter()
+        .filter(|d| {
+            // A folder comes to need a row, or loses it, by the files in it.
+            let path = folder.join(&d.path);
+            c.files.contains_key(&d.diagnostic.file)
+                || c.moved_paths.iter().any(|moved| moved.starts_with(&path))
+        })
+        .map(|d| d.diagnostic)
+        .collect()
+}
+
+/// Returns the path of `path` from `folder`, a folder above it, with forward slashes.
+fn path_from(folder: &Path, path: &Path) -> String {
+    let below = path.strip_prefix(folder).unwrap_or(path);
+    let names: Vec<_> = below.iter().map(|name| name.to_string_lossy()).collect();
+    names.join("/")
+}
+
+/// Checks the comments in the source text of `file`. Where `change` has the file at an older
+/// commit too, only what the change is answerable for is returned.
+fn check_source(
+    git: &Git,
+    file: &Path,
+    s: &CommentSyntax,
+    text: &str,
+    change: Option<&Change>,
+) -> Result<Vec<LintDiagnostic>, LintError> {
+    let all = check_comments(file, s, text);
+    let earlier = change.and_then(|c| Some((c, c.files.get(file)?.as_ref()?)));
+    let Some((c, old_file)) = earlier.filter(|_| !all.is_empty()) else {
+        return Ok(all.into_iter().map(|d| d.diagnostic).collect());
+    };
+    let [old_path, path] = [old_file, file].map(|f| path_from(&c.root, f));
+    let lines =
+        read_changed_lines(git, &c.root, &c.since, &old_path, &path).map_err(LintError::Git)?;
+    Ok(select_changed_comment_diagnostics(all, s, &lines))
+}
+
+/// Checks the file at `file` by the rules of its kind. A plan and a document are checked
+/// whole also where only a part of them changed, because a removed heading breaks a link on
+/// another line.
 fn check_file(
     known: &mut KnownRepositories<'_>,
     file: &Path,
+    change: Option<&Change>,
 ) -> Result<Vec<LintDiagnostic>, LintError> {
     let Some(text) = read_file_text(file)? else {
         return Ok(Vec::new());
@@ -320,7 +491,7 @@ fn check_file(
             let existing = read_existing_link_targets(&targets, repository)?;
             Ok(check_document(file, &targets, &existing))
         }
-        FileKind::Source(s) => Ok(check_comments(file, s, &text)),
+        FileKind::Source(s) => check_source(known.git, file, s, &text, change),
         FileKind::Other => Ok(Vec::new()),
     }
 }
@@ -371,18 +542,13 @@ fn read_folder_indexes(
     Ok(indexes)
 }
 
-/// Returns the path of `path` from `folder`, a folder above it, with forward slashes.
-fn path_from(folder: &Path, path: &Path) -> String {
-    let below = path.strip_prefix(folder).unwrap_or(path);
-    let names: Vec<_> = below.iter().map(|name| name.to_string_lossy()).collect();
-    names.join("/")
-}
-
 /// Checks each index of `repository` that stands in a folder above one of `files`. That is not
 /// only the nearest one: a first index in a subfolder asks for a row in the next index above.
+/// Where there is a `change`, only what it is answerable for is returned.
 fn check_folder_indexes(
     repository: &RepositoryFiles,
     files: &BTreeSet<PathBuf>,
+    change: Option<&Change>,
 ) -> Result<Vec<LintDiagnostic>, LintError> {
     let instruction_files = list_instruction_file_names(repository);
     let indexes = read_folder_indexes(repository, &instruction_files)?;
@@ -403,29 +569,29 @@ fn check_folder_indexes(
             .filter(is_below)
             .map(|f| path_from(folder, f))
             .collect();
-        diagnostics.extend(check_folder_index(
-            index,
-            table,
-            &below,
-            &indexed_folders,
-            &instruction_files,
-        ));
+        let all = check_folder_index(index, table, &below, &indexed_folders, &instruction_files);
+        diagnostics.extend(match change {
+            Some(c) => select_changed_folder_index_diagnostics(all, folder, c),
+            None => all.into_iter().map(|d| d.diagnostic).collect(),
+        });
     }
     Ok(diagnostics)
 }
 
-/// Checks the files at `paths`, which are relative to `folder` or absolute. Outside a
-/// repository a path to a file works, as to a plan in the folder of a unit, and a path to a
-/// folder is an error.
-pub fn lint(git: &Git, folder: &Path, paths: &[PathBuf]) -> Result<LintReport, LintError> {
+/// Checks what `input` names, as seen from `folder`. Outside a repository a path to a file
+/// works, as to a plan in the folder of a unit. A path to a folder and a base are errors there.
+pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, LintError> {
     // We collect the files and check each by its kind, and then the indexes above them.
     //
     // 1. We collect the files. Two paths can name one file, as `doc` and `doc/a.md` do, and
-    //    each file is checked once.
-    // 2. We check each file by its kind.
+    //    each file is checked once. For a base these are the files that changed. A file that
+    //    the change took away is among them, because its row in an index has to go.
+    // 2. We check each file that is there by its kind. Of a source file that changed, the
+    //    whole text is checked and then what the change did not cause is left out, because a
+    //    wrong number shows only beside the whole list.
     // 3. We check each index that covers one of the files, also where the index itself was not
-    //    named. A file without a row is a fault of the index, and whoever checks the file has
-    //    to see it.
+    //    named or did not change. A file without a row is a fault of the index, and whoever
+    //    adds the file has to see it.
     // 4. We sort by file and line, so that two calls print the same.
 
     // 1. collect the files
@@ -434,19 +600,32 @@ pub fn lint(git: &Git, folder: &Path, paths: &[PathBuf]) -> Result<LintReport, L
         repositories: Vec::new(),
     };
     let mut files = BTreeSet::new();
-    for path in paths {
-        files.extend(list_named_files(&mut known, &folder.join(path))?);
-    }
+    let change = match input {
+        LintInput::Paths(paths) => {
+            for path in paths {
+                files.extend(list_named_files(&mut known, &folder.join(path))?);
+            }
+            None
+        }
+        LintInput::DiffBase(base) => {
+            let change = read_change(&mut known, folder, base)?;
+            files.extend(change.files.keys().chain(&change.moved_paths).cloned());
+            Some(change)
+        }
+    };
+    let change = change.as_ref();
 
     // 2. check each file
     let mut diagnostics = Vec::new();
     for file in &files {
-        diagnostics.extend(check_file(&mut known, file)?);
+        if change.is_none_or(|c| c.files.contains_key(file)) {
+            diagnostics.extend(check_file(&mut known, file, change)?);
+        }
     }
 
     // 3. check the indexes
     for repository in &known.repositories {
-        diagnostics.extend(check_folder_indexes(repository, &files)?);
+        diagnostics.extend(check_folder_indexes(repository, &files, change)?);
     }
 
     // 4. sort

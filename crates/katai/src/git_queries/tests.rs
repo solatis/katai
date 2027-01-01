@@ -112,7 +112,8 @@ proptest! {
         }
         let to = commit_all(&git, &repository);
 
-        let changed = list_changed_files(&git, &repository, &from, &to).unwrap();
+        let target = DiffTarget::Commit(to.clone());
+        let changed = list_changed_files(&git, &repository, &from, &target).unwrap();
         prop_assert_eq!(changed.len(), expected.len(), "{:?}", changed);
         let diff = read_diff(&git, &repository, &from, &to).unwrap();
         for file in &expected {

@@ -27,8 +27,8 @@ use crate::checks::{
 use crate::event::{CommitId, WorkItemStatus};
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
 use crate::git_queries::{
-    ChangedFile, CommitPatch, find_commit, has_commit, list_changed_files, list_commit_patches,
-    list_line_commits, read_file_at_commit, select_unmatched_commits,
+    ChangedFile, CommitPatch, DiffTarget, find_commit, has_commit, list_changed_files,
+    list_commit_patches, list_line_commits, read_file_at_commit, select_unmatched_commits,
 };
 use crate::plan_header::{PlanReadError, read_plan_text};
 use crate::programs::{Git, GitQueryError};
@@ -560,7 +560,7 @@ fn count_changed_lines(
     let point = &current.stack_snapshot.branch_point.commit;
     let head = &current.head;
     let mut counts = ChangedLineCounts { newer: 0, total: 0 };
-    for file in list_changed_files(git, folder, point, head)? {
+    for file in list_changed_files(git, folder, point, &DiffTarget::Commit(head.clone()))? {
         let path = match file {
             ChangedFile::Added { path }
             | ChangedFile::Modified { path }

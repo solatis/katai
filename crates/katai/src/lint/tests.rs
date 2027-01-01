@@ -4,8 +4,9 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 
 use super::*;
+use crate::git_queries::tests::commit_all;
 use crate::lint::plan::PLAN_TABLES;
-use crate::repository_location::tests::make_repository;
+use crate::repository_location::tests::{make_repository, run_git};
 use crate::settings::format_name_list;
 use std::fs;
 use tempfile::TempDir;
@@ -307,10 +308,11 @@ fn each_fault_is_reported_at_its_line() {
         ("feed/HINTS.md", GOOD_INDEX, INDEX_FAULTS),
         ("src/feed.rs", GOOD_SOURCE, SOURCE_FAULTS),
     ];
+    let input = LintInput::Paths(vec![PathBuf::from(".")]);
     for (file, good_text, faults) in inputs {
         let lint_text = |text: &str| {
             write_file(&repository, file, text);
-            let report = lint(&git, &repository, &[PathBuf::from(".")]).unwrap();
+            let report = lint(&git, &repository, &input).unwrap();
             lines_and_rules(&report.diagnostics, Path::new(file))
         };
         assert_eq!(lint_text(good_text), [], "{file}");
@@ -513,10 +515,174 @@ proptest! {
         expected.sort_by_key(|(line, _)| *line);
         let file = PathBuf::from(format!("feed.{ending}"));
         let syntax = find_comment_syntax(&file).unwrap();
-        let mut diagnostics = check_comments(&file, syntax, &lines.join("\n"));
+        let found = check_comments(&file, syntax, &lines.join("\n"));
+        let mut diagnostics: Vec<_> = found.into_iter().map(|d| d.diagnostic).collect();
         diagnostics.sort_by_key(|d| d.line);
         prop_assert_eq!(lines_and_rules(&diagnostics, &file), expected, "{}", lines.join("\n"));
     }
+}
+
+/// The index of `feed/` in `only_what_changed_is_reported`. It has no row for `old.rs`, which
+/// is an old fault.
+const OLD_INDEX: &str = "\
+| File      | What       | When to open   |
+| --------- | ---------- | -------------- |
+| `log.rs`  | The log    | Writing a line |
+| `gone.rs` | The reader | Reading a feed |
+";
+
+const THREE_STEPS: &str = "\
+fn read_feed() {
+    // 1. We open it.
+    // 2. We read it.
+    // 3. We close it.
+
+    // 1. open
+    open();
+
+    // 2. read
+    read();
+
+    // 3. close
+    close();
+}
+";
+
+/// Changes the sources of `only_what_changed_is_reported`, each of which has the text
+/// `THREE_STEPS`, or `wrong`, whose list has a fault.
+fn change_sources(repository: &Path, wrong: &str) {
+    let write = |path: &str, text: &str| write_file(repository, path, text);
+    // Beside an old fault, and in the comments of its list.
+    write("src/old_fault.rs", &wrong.replace("open();", "open_it();"));
+    let changed = wrong.replace("// 3. close\n", "// 3. close it\n");
+    write("src/fault_below.rs", &changed);
+    // A number goes: in the middle, at the end with its code, and out of the list.
+    let without = |part: &str| THREE_STEPS.replace(part, "");
+    write("src/middle_gone.rs", &without("    // 2. read\n"));
+    let last = "\n    // 3. close\n    close();\n";
+    write("src/last_gone.rs", &without(last));
+    write("src/item_gone.rs", &without("    // 2. We read it.\n"));
+    // The whole list goes.
+    let all_items = "    // 1. We open it.\n    // 2. We read it.\n    // 3. We close it.\n\n";
+    write("src/list_gone.rs", &without(all_items));
+    write("src/new.rs", wrong);
+}
+
+#[test]
+fn only_what_changed_is_reported() {
+    // One commit has files with old faults and files without one. The branch then changes them,
+    // first in a commit and then on the disk alone. Each file has one change, and the list of
+    // the expected diagnostics at the end names those that the change is answerable for.
+
+    let git = Git::find().unwrap();
+    let tmp = TempDir::new().unwrap();
+    let repository = tmp.path().join("feed");
+    make_repository(&git, &repository);
+    let write = |path: &str, text: &str| write_file(&repository, path, text);
+    let wrong = THREE_STEPS.replace("// 2. We", "// 4. We");
+    let index_of_tests = OLD_INDEX
+        .replace("`log.rs`", "`tests.rs`")
+        .replace("| `gone.rs` | The reader | Reading a feed |\n", "");
+    for (path, text) in [
+        ("HINTS.md", ""),
+        ("feed/HINTS.md", OLD_INDEX),
+        ("feed/old.rs", ""),
+        ("feed/gone.rs", ""),
+        ("feed/log.rs", ""),
+        ("feed/log/HINTS.md", &index_of_tests),
+        ("feed/log/tests.rs", ""),
+        ("src/old_fault.rs", &wrong),
+        ("src/fault_below.rs", &wrong),
+        ("src/middle_gone.rs", THREE_STEPS),
+        ("src/last_gone.rs", THREE_STEPS),
+        ("src/list_gone.rs", THREE_STEPS),
+        ("src/item_gone.rs", THREE_STEPS),
+        ("src/renamed.rs", &wrong),
+    ] {
+        write(path, text);
+    }
+    commit_all(&git, &repository);
+    run_git(&git, &repository, &["checkout", "-q", "-b", "base"]);
+    run_git(&git, &repository, &["checkout", "-q", "-b", "work"]);
+
+    // The base goes on and repairs a fault. The branch still has it and did not cause it.
+    run_git(&git, &repository, &["checkout", "-q", "base"]);
+    write("src/old_fault.rs", THREE_STEPS);
+    commit_all(&git, &repository);
+    run_git(&git, &repository, &["checkout", "-q", "work"]);
+
+    // Committed: a file without a row, one that is gone while its row stays, and a folder that
+    // held only tests until now.
+    write("feed/new.rs", "");
+    fs::remove_file(repository.join("feed/gone.rs")).unwrap();
+    write("feed/log/line.rs", "");
+    fs::rename(
+        repository.join("src/renamed.rs"),
+        repository.join("src/new_name.rs"),
+    )
+    .unwrap();
+    commit_all(&git, &repository);
+
+    // On the disk alone.
+    change_sources(&repository, &wrong);
+
+    let lint_change = || {
+        let input = LintInput::DiffBase("base".to_owned());
+        let report = lint(&git, &repository, &input).unwrap();
+        let root = resolve_folder(&repository).unwrap();
+        let of_diagnostic = |d: &LintDiagnostic| {
+            let file = path_from(Path::new(root.as_str()), &d.file);
+            (file, d.line, d.rule)
+        };
+        report
+            .diagnostics
+            .iter()
+            .map(of_diagnostic)
+            .collect::<Vec<_>>()
+    };
+    let no_reference = LintRule::UnreferencedCommentStep;
+    let wrong_reference = LintRule::InvalidCommentStepReference;
+    let in_sources = [
+        // The item with the number 4 makes a gap, and no line comes back to it.
+        ("src/fault_below.rs", 3, LintRule::InvalidCommentStepList),
+        ("src/fault_below.rs", 3, no_reference),
+        ("src/item_gone.rs", 3, LintRule::InvalidCommentStepList),
+        ("src/last_gone.rs", 4, no_reference),
+        ("src/list_gone.rs", 2, wrong_reference),
+        ("src/list_gone.rs", 5, wrong_reference),
+        ("src/list_gone.rs", 8, wrong_reference),
+        ("src/middle_gone.rs", 3, no_reference),
+        ("src/new.rs", 3, LintRule::InvalidCommentStepList),
+        ("src/new.rs", 3, no_reference),
+    ];
+    let expect = |in_index: &[(&str, usize, LintRule)]| -> Vec<(String, usize, LintRule)> {
+        let all = in_index.iter().chain(&in_sources);
+        all.map(|(file, line, rule)| ((*file).to_owned(), *line, *rule))
+            .collect()
+    };
+    // The index did not change. The rows that miss are those of `log/` and `new.rs`.
+    let in_index = [
+        ("feed/HINTS.md", 4, LintRule::DanglingIndexRow),
+        ("feed/HINTS.md", 4, LintRule::MissingIndexRow),
+        ("feed/HINTS.md", 4, LintRule::MissingIndexRow),
+        ("feed/log/HINTS.md", 3, LintRule::MissingIndexRow),
+    ];
+    assert_eq!(lint_change(), expect(&in_index));
+
+    // An index that changed is checked whole, so the old fault in it counts now.
+    write(
+        "feed/HINTS.md",
+        &OLD_INDEX.replace(
+            "| `gone.rs` | The reader | Reading a feed |\n",
+            "| `new.rs`  | The reader | Reading a feed |\n| `log/` | The line | Reading a line |\n",
+        ),
+    );
+    write(
+        "feed/log/HINTS.md",
+        &format!("{index_of_tests}| `line.rs` | The line | Reading a line |\n"),
+    );
+    let in_index = [("feed/HINTS.md", 5, LintRule::MissingIndexRow)];
+    assert_eq!(lint_change(), expect(&in_index));
 }
 
 #[test]

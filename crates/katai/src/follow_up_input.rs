@@ -16,8 +16,9 @@ use crate::checks_report::{
 use crate::event::CommitId;
 use crate::files::{artifacts_folder, read_file};
 use crate::git_queries::{
-    ChangedFile, CommitText, FileLine, has_commit, list_changed_files, read_commit_text, read_diff,
-    read_diff_of_files, read_file_at_commit, read_range_diff, search_lines_at_commit,
+    ChangedFile, CommitText, DiffTarget, FileLine, has_commit, list_changed_files,
+    read_commit_text, read_diff, read_diff_of_files, read_file_at_commit, read_range_diff,
+    search_lines_at_commit,
 };
 use crate::programs::{Git, GitQueryError};
 use crate::steps::format::join_parts;
@@ -533,7 +534,8 @@ pub fn read_change_follow_up_parts(
     // A name with many definitions most likely means the one in a file of this work item,
     // also where an older commit than these changed the file.
     let point = &current.stack_snapshot.branch_point.commit;
-    let changed_paths = list_changed_files(git, folder, point, &current.head)
+    let head = DiffTarget::Commit(current.head.clone());
+    let changed_paths = list_changed_files(git, folder, point, &head)
         .map_err(ChecksReportError::Git)?
         .into_iter()
         .flat_map(ChangedFile::into_paths)

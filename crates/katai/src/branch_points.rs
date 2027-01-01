@@ -12,7 +12,7 @@ use std::path::Path;
 use crate::event::{CommitId, WorkItem, WorkItemStatus};
 use crate::files::plan_path;
 use crate::git_queries::{
-    CommitPatch, WorkUnitBaseBranch, count_commits, find_commit, find_fork_point,
+    CommitPatch, DiffTarget, WorkUnitBaseBranch, count_commits, find_commit, find_fork_point,
     find_local_branch_commit, find_merge_base, find_origin_branch_commit, has_commit, is_ancestor,
     list_changed_files, list_commit_patches, local_branch_reference, origin_branch_reference,
     select_unmatched_commits,
@@ -731,7 +731,7 @@ pub fn list_files_changed_below(
         let Some(CommitRange { from, to }) = range else {
             return Ok(None);
         };
-        for file in list_changed_files(git, folder, &from, &to)? {
+        for file in list_changed_files(git, folder, &from, &DiffTarget::Commit(to))? {
             files.extend(file.into_paths());
         }
     }

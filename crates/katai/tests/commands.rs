@@ -1236,5 +1236,9 @@ None.
         let failed = katai(home.path(), &[], &["lint", path]);
         assert!(failed_with_one_line(&failed), "{failed:?}");
     }
-    assert!(failed_in_the_parser(&katai(home.path(), &[], &["lint"])));
+    let failed = katai(home.path(), &[], &["lint", "--diff", "main"]);
+    assert!(failed_with_one_line(&failed), "{failed:?}");
+    for both_or_none in [&["lint"][..], &["lint", "artifacts", "--diff", "main"]] {
+        assert!(failed_in_the_parser(&katai(home.path(), &[], both_or_none)));
+    }
 }

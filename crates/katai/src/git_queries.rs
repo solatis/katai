@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::event::CommitId;
@@ -184,19 +185,25 @@ fn split_fields(output: &str) -> impl Iterator<Item = &str> {
     output.split_terminator('\0')
 }
 
-/// Lists the files in `folder` and below it that git tracks or would add and that are on
-/// the disk. Each path is relative to `folder`.
-pub fn list_working_tree_files(git: &Git, folder: &Path) -> Result<Vec<String>, GitQueryError> {
-    let arguments = [
+/// Lists the files in `folder` and below it that are on the disk and that git does not
+/// ignore, of the sets that `sets` names: `--cached` for those that git tracks, and
+/// `--others` for the rest. Each path is relative to `folder`.
+fn list_files_on_disk(
+    git: &Git,
+    folder: &Path,
+    sets: &[&str],
+) -> Result<Vec<String>, GitQueryError> {
+    let arguments: Vec<&str> = [
         "ls-files",
         // Without it git quotes a path with a letter beyond ASCII.
         "-z",
-        "--cached",
-        "--others",
         "--exclude-standard",
         // During a merge git otherwise lists a file with a conflict once for each side.
         "--deduplicate",
-    ];
+    ]
+    .into_iter()
+    .chain(sets.iter().copied())
+    .collect();
     let output = git.read_text(folder, &arguments)?;
     Ok(split_fields(&output)
         // git also lists a file that was deleted and not yet staged, a submodule, a link to a
@@ -204,6 +211,12 @@ pub fn list_working_tree_files(git: &Git, folder: &Path) -> Result<Vec<String>, 
         .filter(|path| folder.join(path).is_file())
         .map(str::to_owned)
         .collect())
+}
+
+/// Lists the files in `folder` and below it that git tracks or would add and that are on
+/// the disk. Each path is relative to `folder`.
+pub fn list_working_tree_files(git: &Git, folder: &Path) -> Result<Vec<String>, GitQueryError> {
+    list_files_on_disk(git, folder, &["--cached", "--others"])
 }
 
 /// Lists the paths of the files at `commit`, relative to the top folder.
@@ -307,8 +320,15 @@ pub fn list_line_commits(
     Ok(commits)
 }
 
-/// A file that differs between two commits. Each path is relative to the top
-/// folder.
+/// What a commit is compared with.
+pub enum DiffTarget {
+    Commit(CommitId),
+    /// The files on the disk, with the new ones that git does not ignore.
+    WorkingTree,
+}
+
+/// A file that differs between a commit and what it is compared with. Each path is relative
+/// to the top folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChangedFile {
     Added {
@@ -350,7 +370,8 @@ fn parse_changed_file<'a>(
     match status.chars().next()? {
         'A' => Some(ChangedFile::Added { path }),
         'D' => Some(ChangedFile::Deleted { path }),
-        'M' | 'T' => Some(ChangedFile::Modified { path }),
+        // A file with a conflict, which only a worktree has, has the letter U.
+        'M' | 'T' | 'U' => Some(ChangedFile::Modified { path }),
         // A rename has two paths, and every other status has one. A number
         // after the letter says how alike the two files are.
         'R' => Some(ChangedFile::Renamed {
@@ -362,14 +383,18 @@ fn parse_changed_file<'a>(
 }
 
 /// Lists the files that differ between `from` and `to`, in the order of git. A
-/// renamed file is one entry with both paths.
+/// renamed file is one entry with both paths. `folder` is the top folder of a worktree.
 pub fn list_changed_files(
     git: &Git,
     folder: &Path,
     from: &CommitId,
-    to: &CommitId,
+    to: &DiffTarget,
 ) -> Result<Vec<ChangedFile>, GitQueryError> {
-    let arguments = [
+    let to = match to {
+        DiffTarget::Commit(c) => Some(c.as_str()),
+        DiffTarget::WorkingTree => None,
+    };
+    let arguments: Vec<&str> = [
         "diff",
         "--name-status",
         // Without it git quotes a path with a letter beyond ASCII.
@@ -378,8 +403,10 @@ pub fn list_changed_files(
         // option settles both.
         "--find-renames",
         from.as_str(),
-        to.as_str(),
-    ];
+    ]
+    .into_iter()
+    .chain(to)
+    .collect();
     let output = git.read_text(folder, &arguments)?;
     let mut fields = split_fields(&output);
     let mut files = Vec::new();
@@ -388,7 +415,90 @@ pub fn list_changed_files(
             .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &output))?;
         files.push(file);
     }
+    if to.is_none() {
+        // The diff has no file that was never added to git.
+        let untracked = list_files_on_disk(git, folder, &["--others"])?;
+        files.extend(
+            untracked
+                .into_iter()
+                .map(|path| ChangedFile::Added { path }),
+        );
+    }
     Ok(files)
+}
+
+/// The lines of a file on the disk that differ from those of a commit.
+#[derive(Debug, Default)]
+pub struct ChangedLines {
+    /// The added and the rewritten lines of the file, from 1.
+    pub added: Vec<Range<usize>>,
+    /// The text of each line that is gone, with the line of the file before which it stood.
+    pub removed: Vec<(usize, String)>,
+}
+
+/// Reads the head of a hunk, as `@@ -3,2 +4 @@`: how many lines it takes out, the line at
+/// which it puts others in, and how many those are. A count of one is left out.
+fn parse_hunk_head(line: &str) -> Option<(usize, usize, usize)> {
+    let ranges = line.strip_prefix("@@ -")?;
+    let (old, rest) = ranges.split_once(" +")?;
+    let (new, _) = rest.split_once(" @@")?;
+    let parse_range = |range: &str| {
+        let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+        Some((start.parse().ok()?, count.parse().ok()?))
+    };
+    let (_, removed): (usize, usize) = parse_range(old)?;
+    let (start, added) = parse_range(new)?;
+    Some((removed, start, added))
+}
+
+/// Reads which lines of the file `path` on the disk differ from those that it had at
+/// `commit`, where its path was `old_path`. `folder` is the top folder of the worktree.
+pub fn read_changed_lines(
+    git: &Git,
+    folder: &Path,
+    commit: &CommitId,
+    old_path: &str,
+    path: &str,
+) -> Result<ChangedLines, GitQueryError> {
+    let arguments: Vec<&str> = [
+        // git otherwise takes a `*` in a path for any text.
+        "--literal-pathspecs",
+        "diff",
+        "--find-renames",
+        // Without the unchanged lines around it, the head of each hunk gives the changed
+        // lines themselves. The owner's settings can join two hunks over the lines between.
+        "-U0",
+        "--inter-hunk-context=0",
+        // A file that git takes for binary otherwise has no lines.
+        "--text",
+    ]
+    .into_iter()
+    .chain(PLAIN_DIFF_OPTIONS)
+    .chain([commit.as_str(), "--", old_path, path])
+    .collect();
+    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+    // Only the places and the comments matter, so bytes that are no UTF-8 are replaced.
+    let output = String::from_utf8_lossy(&bytes);
+
+    let mut changed = ChangedLines::default();
+    let mut lines = output.lines();
+    while let Some(line) = lines.next() {
+        let Some((removed, start, added)) = parse_hunk_head(line) else {
+            continue;
+        };
+        // Where a hunk adds nothing, git names the line above it.
+        let at = if added == 0 { start + 1 } else { start };
+        // The lines of the hunk are taken by their count, because a line of the file can look
+        // like a head.
+        let gone = lines.by_ref().filter(|l| l.starts_with('-')).take(removed);
+        changed
+            .removed
+            .extend(gone.map(|l| (at, l[1..].to_owned())));
+        if added > 0 {
+            changed.added.push(start..start + added);
+        }
+    }
+    Ok(changed)
 }
 
 /// Returns the diff from `from` to `to` as text, with renames found. Bytes that
@@ -446,7 +556,8 @@ pub fn read_diff_of_files(
 ) -> Result<String, GitQueryError> {
     // git finds a rename only where it gets both paths of the file. With one of them it shows
     // the whole file as added or as deleted.
-    let files: Vec<Vec<String>> = list_changed_files(git, folder, from, to)?
+    let target = DiffTarget::Commit(to.clone());
+    let files: Vec<Vec<String>> = list_changed_files(git, folder, from, &target)?
         .into_iter()
         .map(ChangedFile::into_paths)
         .filter(|of_file| of_file.iter().any(|path| paths.contains(path)))

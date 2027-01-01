@@ -107,7 +107,7 @@ use crate::install::{
     InstallError, InstallOperation, find_git_folder_warning, find_outdated_files_warning,
     find_serve_hint, prepare_install,
 };
-use crate::lint::{LintDiagnostic, lint};
+use crate::lint::{LintDiagnostic, LintInput, lint};
 use crate::programs::{Git, escape_control_characters};
 use crate::pull_request_lookup::Call;
 use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
@@ -178,15 +178,19 @@ enum Command {
     /// which are called readers, and takes the answers of the readers.
     #[command(subcommand)]
     Check(CheckCommand),
-    /// Reports each place in the named files that breaks a rule which a program can
-    /// check, as one line `file:line: what is wrong`. It sees the kind of each file by
-    /// itself. It exits 0 where it found nothing, 1 where it found something and 2 where
-    /// it could not do its work. It needs no unit and no server.
+    /// Reports each place in the named files, or in the changed ones, that breaks a rule
+    /// which a program can check, as one line `file:line: what is wrong`. It sees the kind
+    /// of each file by itself. It exits 0 where it found nothing, 1 where it found
+    /// something and 2 where it could not do its work. It needs no unit and no server.
     Lint {
         /// The files and folders to check. A folder stands for the files below it that
         /// git tracks or would add, so it has to lie in a repository.
-        #[arg(required = true)]
+        #[arg(required_unless_present = "diff", conflicts_with = "diff")]
         paths: Vec<PathBuf>,
+        /// Checks what changed on this branch since it left `<base>`, also what is not
+        /// committed yet. In source code only the comments that the change touched count.
+        #[arg(long, value_name = "base")]
+        diff: Option<String>,
     },
     /// Calls a step of a stage and prints its text. Above the text it lists each
     /// state of a unit that the call changed, such as a run that ended. A coding
@@ -920,13 +924,13 @@ fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
     escape_control_characters(&format!("{file}:{}: {}{standard}", d.line, d.message))
 }
 
-/// Runs `katai lint` on `paths` and prints each diagnostic. Returns 0 where there is none,
+/// Runs `katai lint` on `input` and prints each diagnostic. Returns 0 where there is none,
 /// and `DIAGNOSTICS_FOUND` otherwise. Fails where the current folder is gone, where git is
 /// not found, and as `lint` does.
-fn run_lint(paths: &[PathBuf]) -> Result<ExitCode, Box<dyn Error>> {
+fn run_lint(input: &LintInput) -> Result<ExitCode, Box<dyn Error>> {
     let folder = resolve_folder(&env::current_dir()?)?;
     let folder = Path::new(folder.as_str());
-    let report = lint(&Git::find()?, folder, paths)?;
+    let report = lint(&Git::find()?, folder, input)?;
     for d in &report.diagnostics {
         println!("{}", format_diagnostic(folder, d));
     }
@@ -1231,7 +1235,9 @@ fn main() -> ExitCode {
         Command::Check(CheckCommand::SubmitAnswer { work_unit, task }) => {
             submit_answer_from_stdin(o, work_unit, &task).map(succeeded)
         }
-        Command::Lint { paths } => run_lint(&paths),
+        Command::Lint { paths, diff } => {
+            run_lint(&diff.map_or(LintInput::Paths(paths), LintInput::DiffBase))
+        }
         Command::Step {
             stage,
             target,

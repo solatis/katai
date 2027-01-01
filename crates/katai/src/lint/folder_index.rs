@@ -68,6 +68,14 @@ fn list_indexed_paths(
     needed.collect()
 }
 
+/// A diagnostic on the index of a folder, with what decides whether a change is answerable
+/// for it.
+pub struct FolderIndexDiagnostic {
+    pub diagnostic: LintDiagnostic,
+    /// The file or the folder that it is about, from the folder of the index.
+    pub path: String,
+}
+
 /// Compares the rows of `table`, the index in the file `index`, with `files`, the files below
 /// its folder that git tracks or would add. `indexed_folders` are the folders below it that
 /// have an index of their own, and `instruction_files` the names that an instruction file has
@@ -78,7 +86,7 @@ pub fn check_folder_index(
     files: &[String],
     indexed_folders: &BTreeSet<String>,
     instruction_files: &BTreeSet<String>,
-) -> Vec<LintDiagnostic> {
+) -> Vec<FolderIndexDiagnostic> {
     // We make the list of the paths that need a row and compare it with the rows.
     //
     // 1. We read the paths that the rows name.
@@ -90,11 +98,15 @@ pub fn check_folder_index(
     //    one of tests, is allowed.
     // 4. We report each path without a row, at the end of the table.
 
-    let report = |line: usize, rule: LintRule, message: String| LintDiagnostic {
-        file: index.to_path_buf(),
-        line,
-        rule,
-        message,
+    let report = |path: &str, line: usize, rule: LintRule, message: String| {
+        let diagnostic = LintDiagnostic {
+            file: index.to_path_buf(),
+            line,
+            rule,
+            message,
+        };
+        let path = path.to_owned();
+        FolderIndexDiagnostic { diagnostic, path }
     };
 
     // 1. read the rows
@@ -122,7 +134,7 @@ pub fn check_folder_index(
         .filter(|(_, path)| !there.contains(path.trim_end_matches('/')))
         .map(|(line, path)| {
             let message = format!("the row names `{path}`, and nothing is there");
-            report(*line, LintRule::DanglingIndexRow, message)
+            report(path, *line, LintRule::DanglingIndexRow, message)
         });
 
     // 4. report the paths without a row
@@ -133,7 +145,7 @@ pub fn check_folder_index(
         .filter(|path| !named.contains(path.trim_end_matches('/')))
         .map(|path| {
             let message = format!("the index has no row for `{path}`");
-            report(end, LintRule::MissingIndexRow, message)
+            report(path, end, LintRule::MissingIndexRow, message)
         });
     dangling.chain(missing).collect()
 }

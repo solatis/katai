@@ -49,8 +49,8 @@ use crate::follow_up_input::{
     compose_change_follow_up_input, compose_plan_follow_up_input, read_change_follow_up_parts,
 };
 use crate::git_queries::{
-    ChangedFile, OperationInProgress, WorkUnitBaseBranch, list_changed_files, list_files_at_commit,
-    list_worktrees, read_diff, read_file_diff, read_worktree_status,
+    ChangedFile, DiffTarget, OperationInProgress, WorkUnitBaseBranch, list_changed_files,
+    list_files_at_commit, list_worktrees, read_diff, read_file_diff, read_worktree_status,
 };
 use crate::plan_header::{PlanHeader, read_plan_header};
 use crate::programs::{Git, escape_control_characters};
@@ -363,7 +363,8 @@ fn read_change_input(
         })?;
     let (head, from) = (&current.head, &current.stack_snapshot.branch_point.commit);
     let tracked = list_files_at_commit(git, main_worktree, head).map_err(wrap_other)?;
-    let touched: Vec<String> = list_changed_files(git, main_worktree, from, head)
+    let target = DiffTarget::Commit(head.clone());
+    let touched: Vec<String> = list_changed_files(git, main_worktree, from, &target)
         .map_err(wrap_other)?
         .into_iter()
         // A renamed file changes the folder that it left too, so the instructions of

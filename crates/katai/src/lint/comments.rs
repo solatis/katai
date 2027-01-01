@@ -9,6 +9,7 @@
 //! - The body that a list explains is found by the indent of its lines, so it is wrong in code
 //!   that is not formatted.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::Path;
 
@@ -60,6 +61,8 @@ pub fn parse_numbered_comment<'a>(
 struct CommentStepList {
     /// The number of each step, with its line.
     steps: Vec<(usize, usize)>,
+    /// The lines of the comment that holds the list.
+    lines: Range<usize>,
     indent: usize,
     /// The lines below the list that it explains.
     scope: Range<usize>,
@@ -184,6 +187,47 @@ impl<'a> Source<'a> {
         self.lines[..line.number - 1].iter().rev()
     }
 
+    /// Returns the line of code that opens the body around `line`.
+    fn find_enclosing(&self, line: &SourceLine) -> Option<&SourceLine> {
+        self.above(line).find(|above| {
+            above.kind == LineKind::Code && !above.is_outdented && above.indent < line.indent
+        })
+    }
+
+    /// Says whether `line` opens the body of a type or a module.
+    fn opens_container(&self, line: &SourceLine) -> bool {
+        let text = self.text(line).trim();
+        if text != "{" {
+            return opens_container(text);
+        }
+        // The brace has a line of its own, below the one that says what it opens.
+        self.above(line)
+            .find(|above| above.kind == LineKind::Code && !above.is_outdented)
+            .is_some_and(|above| opens_container(&format!("{} {{", self.text(above))))
+    }
+
+    /// Returns the lines of the function around `line`, or those of the whole file where it
+    /// stands in none. They include the line that opens the body and the one that ends it.
+    fn find_function(&self, line: &SourceLine) -> Range<usize> {
+        let mut opening = None;
+        let mut inner = line;
+        while let Some(outer) = self.find_enclosing(inner) {
+            if self.opens_container(outer) {
+                break;
+            }
+            opening = Some(outer);
+            inner = outer;
+        }
+        let file_end = self.lines.len() + 1;
+        let Some(opening) = opening else {
+            return 1..file_end;
+        };
+        let closing = self.lines[line.number..].iter().find(|below| {
+            below.kind == LineKind::Code && !below.is_outdented && below.indent <= opening.indent
+        });
+        opening.number..closing.map_or(file_end, |below| below.number + 1)
+    }
+
     /// Returns the numbered items of `block`, each with its number and its line. They stand at
     /// one column: a number further in belongs to a list inside an item.
     fn read_steps(&self, block: &[SourceLine]) -> Vec<(usize, usize)> {
@@ -213,17 +257,9 @@ impl<'a> Source<'a> {
             .above(first)
             .next()
             .is_some_and(|line| line.kind == LineKind::DocComment && line.indent == first.indent);
-        let mut enclosing = self.above(first).filter(|line| {
-            line.kind == LineKind::Code && !line.is_outdented && line.indent < first.indent
-        });
-        let is_in_container = match enclosing.next().map(|line| self.text(line).trim()) {
-            // The brace has a line of its own, below the one that says what it opens.
-            Some("{") => enclosing
-                .next()
-                .is_some_and(|line| opens_container(&format!("{} {{", self.text(line)))),
-            Some(text) => opens_container(text),
-            None => false,
-        };
+        let is_in_container = self
+            .find_enclosing(first)
+            .is_some_and(|line| self.opens_container(line));
         if continues_doc_comment || is_in_container {
             return true;
         }
@@ -303,6 +339,7 @@ impl<'a> Source<'a> {
         for block in blocks {
             let list = CommentStepList {
                 steps: self.read_steps(block),
+                lines: block[0].number..block[block.len() - 1].number + 1,
                 indent: block[0].indent,
                 scope: self.find_scope(block),
             };
@@ -389,10 +426,23 @@ fn check_step_list(list: &CommentStepList, references: &[&CommentStepReference<'
     faults
 }
 
+/// A diagnostic on a list or a reference, with what decides whether a change is answerable
+/// for it.
+pub struct CommentDiagnostic {
+    pub diagnostic: LintDiagnostic,
+    /// The lines of the list and of its references. For a reference without a list it is the
+    /// line of the reference.
+    pub lines: BTreeSet<usize>,
+    /// The lines of the list and of the body that it explains. For a reference without a list
+    /// they are those of the function around it, because the change can have taken the list
+    /// away.
+    pub scope: Range<usize>,
+}
+
 /// Checks the lists of steps in the source text of `file`: the numbers of a list run from 1
 /// without a gap, and each comes back once, in order, in a comment of its own with words. A
 /// number at a line belongs to a list above it.
-pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<LintDiagnostic> {
+pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<CommentDiagnostic> {
     // We find the lists, then the numbers at the lines, and hold them against each other.
     //
     // 1. We group the comment lines into blocks, and drop those that document an item, because
@@ -405,6 +455,20 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<LintDia
     //    so it counts only where a list has it.
     // 4. We check each list with its references. That comes last, because a step is missing
     //    only when no reference is left for it.
+
+    let report = |fault: Fault, lines: &BTreeSet<usize>, scope: &Range<usize>| {
+        let (line, rule, message) = fault;
+        CommentDiagnostic {
+            diagnostic: LintDiagnostic {
+                file: file.to_path_buf(),
+                line,
+                rule,
+                message,
+            },
+            lines: lines.clone(),
+            scope: scope.clone(),
+        }
+    };
 
     // 1. group the comment lines
     let source = Source::new(s, text);
@@ -424,7 +488,7 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<LintDia
     let lists = source.find_lists(&list_blocks, &references);
 
     // 3. give each reference to its list
-    let mut faults = Vec::new();
+    let mut diagnostics = Vec::new();
     let mut references_of_lists = vec![Vec::new(); lists.len()];
     for r in &references {
         let innermost = lists
@@ -435,28 +499,21 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<LintDia
         if let Some((i, _)) = innermost {
             references_of_lists[i].push(r);
         } else if !r.is_behind_code {
-            faults.push((
-                r.line,
-                LintRule::InvalidCommentStepReference,
-                format!(
-                    "no list of steps above this comment has a step {}",
-                    r.number
-                ),
-            ));
+            let number = r.number;
+            let message = format!("no list of steps above this comment has a step {number}");
+            let fault = (r.line, LintRule::InvalidCommentStepReference, message);
+            let function = source.find_function(&source.lines[r.line - 1]);
+            diagnostics.push(report(fault, &BTreeSet::from([r.line]), &function));
         }
     }
 
     // 4. check each list
     for (list, references) in lists.iter().zip(&references_of_lists) {
-        faults.extend(check_step_list(list, references));
+        let lines = list.lines.clone().chain(references.iter().map(|r| r.line));
+        let lines = lines.collect();
+        let scope = list.lines.start..list.scope.end;
+        let faults = check_step_list(list, references);
+        diagnostics.extend(faults.into_iter().map(|f| report(f, &lines, &scope)));
     }
-    faults
-        .into_iter()
-        .map(|(line, rule, message)| LintDiagnostic {
-            file: file.to_path_buf(),
-            line,
-            rule,
-            message,
-        })
-        .collect()
+    diagnostics
 }
