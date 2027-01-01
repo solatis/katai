@@ -734,7 +734,7 @@ pub(crate) struct WorkUnitRequestQuery {
 pub(crate) struct WorkItemListResponse {
     /// A pull request that was opened before this time belongs to earlier work.
     pub(crate) work_unit_started_at: Timestamp,
-    /// In the order of the events.
+    /// In the order in which the latest event that lists them has them.
     pub(crate) work_items: Vec<WorkItem>,
     /// By the slug of the work item, one for each of `work_items`.
     pub(crate) reviews: BTreeMap<Slug, WorkItemReview>,

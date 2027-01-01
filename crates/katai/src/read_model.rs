@@ -136,7 +136,8 @@ pub struct WorkItemState {
     /// event said so. It stays where an event lists the work item again, and
     /// goes where one leaves the work item out.
     pub latest_activity: Option<WorkItemActivity>,
-    /// Whether the owner was shown the review of its present pull request.
+    /// Whether the owner was shown the review of its pull request. It is `false` again after
+    /// they asked for changes, and after their approval was withdrawn.
     pub is_review_shown: bool,
 }
 
@@ -144,7 +145,7 @@ pub struct WorkItemState {
 /// a repaired pull request can be shown again while its approval is still withdrawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkItemReview {
-    /// Whether the present pull request was shown to the owner.
+    /// See `WorkItemState::is_review_shown`.
     pub is_shown: bool,
     /// Whether the status went from `reviewed` back to `approved`.
     pub approval_withdrawn: bool,

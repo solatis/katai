@@ -90,6 +90,7 @@ impl UnitState {
 
 /// The review of the work item `a`, as the drawn test expects it after each correction.
 struct ExpectedReview {
+    /// Whether `a` has had the status `Reviewed` at any time.
     was_reviewed: bool,
     review: WorkItemReview,
 }
@@ -119,8 +120,8 @@ impl ExpectedReview {
     }
 }
 
-/// Makes unit 1 of `feed` with the state `s`, which has a work item. The review of the work
-/// item `a` was shown.
+/// Makes unit 1 of `feed` in the state `s`. One of its work items is `a`, whose review was
+/// shown to the owner.
 async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
     let u = key_of("feed", 1);
     // A start makes the unit with its run.

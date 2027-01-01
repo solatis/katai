@@ -176,8 +176,8 @@ pub struct StepInvoked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lessons_status: Option<LessonsStatus>,
     /// What the step changed about the review of a pull request, where it changed anything.
-    /// That the owner's approval was withdrawn is not here, because the statuses of the work
-    /// item say it.
+    /// That the owner's approval was withdrawn is not here, because the status of the work
+    /// item says it by going from `reviewed` back to `approved`.
     // Temporary: no step gives one until the stage `build` is there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_change: Option<WorkItemReviewChange>,
