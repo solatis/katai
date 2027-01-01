@@ -237,16 +237,16 @@ worktrees of the repository share. These commits were run on 2026-12-31 with
 | the main worktree    | its `.git`                                      | the main worktree                | works                           |
 | the main worktree    | the data folder                                 | a worktree below the data folder | fails                           |
 | the main worktree    | its `.git`                                      | a worktree below the data folder | fails                           |
-| the main worktree    | the data folder and its `.git`                  | a worktree below the data folder | works                           |
+| the main worktree    | the data folder and the main `.git`             | a worktree below the data folder | works                           |
 | a worktree           | the data folder and the main `.git`             | that worktree                    | fails                           |
 | a worktree           | these two and the main `.git/worktrees/<name>`  | that worktree                    | works                           |
 | a submodule          | none, or its git folder in the outer repository | the submodule                    | fails without it, works with it |
 
 The developer is the one subagent of katai that commits. It works in a worktree
 below the data folder ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)),
-so in Codex its commits rest on the row "the data folder and its `.git`". That row is
-of a session in the main worktree. A session in one worktree with a commit in
-another was not run.
+so in Codex its commits rest on the row in which a session in the main worktree, with
+the data folder and the main `.git`, commits in a worktree below the data folder. A
+session in one worktree with a commit in another was not run.
 
 With the settings that an install writes, a command in that sandbox also wrote a
 file into the folder of a unit, and `katai status` reached the server. Without
