@@ -126,8 +126,8 @@ leaves out the findings on a name and on the form of a plan.
   | build        | `implement`                                              | the tests audit                      | the change                                                                                          | 1.2 per run (15 runs)                                                                                                                                                                                                                                                 | median 2.1 min                                                                                                |
   | build        | `implement`, `revise`                                    | the linter                           | the change, until it finds nothing, and again after each revise                                     | not measurable                                                                                                                                                                                                                                                        | seconds                                                                                                       |
   | build        | `implement`                                              | one cold read per part of the change | each part, side by side                                                                             | 13 real findings and 66 corrected false statements in 127 runs                                                                                                                                                                                                        | 29 reader minutes over 21 work items                                                                          |
-  | build        | `implement`                                              | the follow-up read                   | the commits after the earliest commit that an initial reader read                                   | not measured on a change                                                                                                                                                                                                                                              | not measured                                                                                                  |
-  | build, merge | build `implement`, merge `queue` and `fix-failed-checks` | the follow-up read after a rebase    | every commit of a work item that was rebased onto a changed one                                     | not measured on a change                                                                                                                                                                                                                                              | not measured                                                                                                  |
+  | build        | `implement`                                              | the follow-up read                   | the commits that are new since the reading it starts from                                           | one run by hand, on a repair with two planted faults: it found both and reported nothing else                                                                                                                                                                         | 46 seconds                                                                                                    |
+  | build, merge | build `implement`, merge `queue` and `fix-failed-checks` | the follow-up read after a rebase    | every commit of a work item that was rebased onto a changed one                                     | one run by hand, on a work item that a change below it had broken: 3 findings, of which 2 were real                                                                                                                                                                   | 41 seconds                                                                                                    |
   | build        | `implement`                                              | the reconcile                        | the change against its plan                                                                         | It lands each reason that the plan promised. In one unit it found two answers of the owner that disagreed.                                                                                                                                                            | Part of the first katai's audit of comments and documents, which took 4.0 minutes. It was not measured apart. |
   | build        | `implement`                                              | one cold read of the explanation     | the part "How it works" of the review, before it is shown                                           | 11 statements that the code contradicts and 65 that no snippet bears out, in 18 runs                                                                                                                                                                                  | median 2.7 min per pull request, with its repairs                                                             |
   | merge        | `fix-failed-checks`                                      | the linter                           | the small repair of a failed check, before its push                                                 | not measurable                                                                                                                                                                                                                                                        | seconds                                                                                                       |
@@ -153,21 +153,55 @@ leaves out the findings on a name and on the form of a plan.
 - **A check is due as this table says.** The program reports what is due as
   a fact, and the session may ask for any other check by name.
 
-  | Check                                                              | Due                                                                                                                                                                                                                                                                                        |
-  | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | the attack, the two audits and the cold reads of a change          | once per work item, and once more for a repair after a withdrawn approval                                                                                                                                                                                                                  |
-  | the reconcile                                                      | once the findings of those are closed, and again when the text of the plan is no longer the one that it read                                                                                                                                                                               |
-  | the cold read of the explanation                                   | once, when the text of the review is written                                                                                                                                                                                                                                               |
-  | the follow-up read, for commits that not every initial reader read | once the findings of the initial readers are closed, where a commit follows the earliest one that they read. The repair of what a follow-up read found makes no further one due, because the checks would otherwise never end. katai knows such a commit by the closing line that names it |
-  | the follow-up read, for a work item that was rebased               | after each rebase onto a changed work item. A work item that was cut from the unit's base gets one when it is first rebased onto the work item below it. The read covers all commits of the work item, also those that only got a new hash                                                 |
-  | the attack and the two audits of a plan                            | once per plan, and once more for a plan that `draft` wrote again. After a review that changed the design the session asks for them again by name                                                                                                                                           |
-  | the follow-up read of a plan                                       | once after each of these passes, when their findings are closed and the plan is not the earliest text that one of them read                                                                                                                                                                |
+  | Check                                                              | Due                                                                                                                                                                                                                                                                                                                                                                                             |
+  | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | the attack, the two audits and the cold reads of a change          | once per work item, and once more for a repair after a withdrawn approval                                                                                                                                                                                                                                                                                                                       |
+  | the reconcile                                                      | once the findings of those are closed, and again when the text of the plan is no longer the one that it read                                                                                                                                                                                                                                                                                    |
+  | the cold read of the explanation                                   | once, when the text of the review is written                                                                                                                                                                                                                                                                                                                                                    |
+  | the follow-up read, for commits that not every initial reader read | once the findings of the initial readers are closed, where the work item has a commit that is new since the reading it starts from. After the repair of what a follow-up read found, no further one has to run, because the checks would otherwise never end. katai knows such a commit by the closing line that names it                                                                       |
+  | the follow-up read, for a work item that was rebased               | after each rebase onto a changed work item, or where since the last reading a work item was merged into the unit's base that was not below this one. A work item that was cut from the unit's base gets one when it is first rebased onto the work item below it. The read covers all commits of the work item, also those that only got a new hash. A work item that nobody has read gets none |
+  | the attack and the two audits of a plan                            | once per plan, and once more for a plan that `draft` wrote again. After a review that changed the design the session asks for them again by name                                                                                                                                                                                                                                                |
+  | the follow-up read of a plan                                       | once after each of these passes, when their findings are closed and the plan is not the earliest text that one of them read                                                                                                                                                                                                                                                                     |
 
-- **The follow-up read for commits reads from the earliest commit that an
-  initial reader of the work item read**, so that it covers each commit that
-  one of them did not read. The follow-up read of a plan reads from the
-  earliest text that was saved for an initial reader of the pass, for the
-  same reason.
+- **The program learns what was asked and what was answered from the task and
+  answer files in the unit's folder `checks/`.** A task names its check and
+  the time at which it was prepared, and the closing lines stand in the answer.
+  Nothing of this is stored a second time, because a second store could
+  disagree with the files.
+- **A follow-up read of a change starts from one earlier reading**: the last
+  follow-up read that was answered, or the earliest of the newest tasks of the
+  initial checks, whichever is later. What every initial reader has read again
+  needs no follow-up read, and one initial reader that read again says nothing
+  for the others. A follow-up read of a plan starts from the earliest of the
+  newest tasks of the initial checks alone, because one follow-up read ends the
+  pass.
+- **A commit is new where the earlier reading had none with the same changed
+  lines**, and where no closing line of a follow-up read names one with the
+  same changed lines. The changed lines are the text of the commit's diff
+  without the lines around a change and without line numbers. They stay the
+  same in a rebase, and the hash does not.
+- **The task of a check of a change records what the work item lay on**: the
+  commit at which it was cut, the branch below it, and each other started work
+  item that does not lie above it. For such a work item the task holds the
+  range of its commits that the branch had, or says that it was merged into
+  the unit's base or that it was not in the branch. When the reader gets its
+  task, git still knows all of this. Later the reflog, which is git's record of
+  where a branch pointed before, can be gone.
+- **The commit at which a work item was cut is the latest one of its history
+  that the unit's base, or the branch of a work item that does not lie above
+  it, has or had.** For the unit's base, for the work items that the lines
+  `Base:` put below and for those that were merged, katai also asks the reflog,
+  so it finds the commit after such a branch was rewritten. Any other branch
+  counts only with the commits that it has at the time. One that lay above and
+  was moved has commits of this work item in its reflog, and the diff would
+  then lack them. Where git has no such record, katai takes the merge base,
+  and the input of the reader and the output of the command call it a guess. A
+  guess can show too much.
+- **A work item below counts as changed where its old or its new commits hold
+  one that has no partner with the same changed lines on the other side.**
+  Where a branch or a commit that the task names is gone, the read has to run,
+  and its input names the work item that could not be compared. One read too
+  many does less harm than one that is missing.
 - **A plan that `draft` wrote again counts as a new plan in the table**,
   because its design changed as a whole.
 - **A work item is rebased when its commits are put onto another commit.**
@@ -245,7 +279,8 @@ Three checks of the first katai go:
 Dropping the second cold read and the audit of the wording, the two that
 ran as readers, takes 5.3 to 8.7 minutes off the median build pass of 21.5
 minutes per work item, less the time of the reconcile that stays and of
-the follow-up read, which was not measured on a change.
+the follow-up read, which took less than a minute in each of two runs on a
+small change.
 
 Six options were tried and failed:
 
@@ -261,7 +296,7 @@ Six options were tried and failed:
 The 73 false statements of the first row are the 81 that the cold reads
 corrected, without the 8 that the closing of the first round wrote.
 
-Five alternatives were rejected after the design of the stages:
+Eight alternatives were rejected after the design of the stages:
 
 - **A closing form `held`**, for a claim that the attack tried and could not
   break, so that every entry of an answer has a closing line. Rejected by the
@@ -288,6 +323,19 @@ Five alternatives were rejected after the design of the stages:
   session that wrote this entry, on the measurement of 2026-12-27: 17 of 29
   findings of substance, and none of the 11 on what the closing of the
   attack brought in.
+- **An event for each task that names its check**, from which the program
+  would learn what was asked. Rejected by the session that wrote this entry: a
+  session can delete or repeat a task, and the event would not know.
+- **A search for the old base when the follow-up read is prepared**, in place
+  of the lines in the task. Rejected by the session that wrote this entry: the
+  search needs the reflog of a branch that may have been rewritten or removed
+  since.
+- **A comparison of the work items below by the hash of their head, or by
+  git's own `--cherry-pick`.** Rejected by the session that wrote this entry.
+  The hash changes with every rebase, so a read would have to run after each
+  rebase onto a newer base. `--cherry-pick` also compares the lines around a
+  change, so other work on the base within three lines of it would count (run
+  on 2027-01-01 with git 2.98.0).
 
 ## Consequences
 
@@ -301,22 +349,44 @@ Five alternatives were rejected after the design of the stages:
   low cost. A count per run would settle it.
 - The readiness of a pull request and the reconcile were not measured
   apart.
-- After a rebase the commit that an initial reader read is no ancestor of
-  the head. The work item that builds the follow-up read decides how a later
-  one then finds where to read from.
-- What is due turns on closing lines and on which check was prepared. A
-  closing line is no event, and the event of the command that prepares the
-  checks names no check. The work item that builds the report of what is
-  due decides how the program learns both.
+- Whoever deletes a task file makes its check have to run again.
+- A follow-up read that nobody needs has to run in these cases, because katai
+  cannot tell them from a real change:
+  - A work item below was rebased onto newer work on the base and then merged
+    by a fast-forward or a merge commit. git then no longer says where its
+    commits started. Each work item above it gets such a read.
+  - Commits of a work item below were folded together, and the result is the
+    same.
+  - A work item was merged outside katai, and its status was written only
+    later.
+  - A commit took out one of several equal lines that follow each other. After
+    a rebase git can name another of them as the one that was removed.
+  - All findings of a pass over a plan were declined, and the plan changed
+    later for another reason. No file says when a finding was closed.
+- A repair of what a follow-up read found counts as a new commit once git has
+  removed the commit that the closing line names.
+- Between the moment at which the review of a pull request is shown and its
+  approval, the program reports what has to run as before the review. It
+  learns of the showing only once the build writes an event for it.
 - A saved text of a plan has no commit
   ([0024](0024-a-units-folder-holds-its-artifacts-and-every-version-of-them.md)),
   and the event of the command that prepares the checks always names one. For
   the checks of a plan it names the commit of the unit's base branch at which
   the readers read the code. So the event does not say which text of the plan
   was read. The saved text beside the task does.
-- No follow-up read has run on a change, neither for repairs nor after a
-  rebase. A work item whose follow-up read finds nothing in several units
-  is the evidence to drop it there.
+- The follow-up read has run twice on a change, both times by hand in a small
+  scratch repository with Claude Code 2.1.358 (2027-01-01). In the first run
+  the lower of two work items began to return percent, and the upper one still
+  multiplied by 100. `git range-diff` showed the commits of the upper one as
+  equal. The reader found that factor and a limit that was still a share. Its
+  third finding was a question about a function that stood there before the
+  rebase. In the second run a repair followed the first reader. Its docstring
+  was false, and it took out a constant that an unchanged file still imported.
+  The reader found both, although the permissions of its session kept it from
+  the rule files of the standards. These faults were planted, so the runs show that the
+  input reaches the reader, and not how often a real repair is wrong. Where the
+  follow-up read of a change finds nothing in several units, that is the
+  evidence to drop it there.
 - Early audits with a follow-up read are three runs against two, and cost
   40 to 56% more than two late audits. Where the session waits for the
   follow-up read, the time gained is about half a minute per plan.
