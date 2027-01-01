@@ -1,6 +1,7 @@
 ## Closing findings
 
-A finding is open until a line closes it. Close each finding of every answer, and
+A finding is open until a line closes it, and one with the line `question` stays open
+until the owner's answer is carried out. Close each finding of every answer, and
 start with the first answer that comes. What stands below `## Notes` is no finding and
 needs no line.
 
@@ -38,15 +39,16 @@ Go through these steps in order for each finding, and stop at the first that fit
 2. The finding is wrong. Decline it as refuted, and name the place that refutes it.
 3. The finding shows a security hole, lost or damaged data, a wrong result or a lost
    warning that nobody is told of, or it shows that something a person asked for is
-   missing. Never leave such a finding alone, even if the case is rare. Repair it.
+   missing. Never leave such a finding alone, even if the case is rare. Repair it. Only
+   if it is a security hole or lost data and the repair costs more than the harm, close
+   it as `question` and ask the owner.
 4. The finding asks for the reason of a value that an agent chose, and there is no
    deeper reason. Decline it and say so.
 5. The case needs a step that no user and no caller takes, now or with work that is
    planned. Decline it as left alone, and name the step.
-6. The repair costs more than the harm. Decline it as proposed, and name the harm and
-   the cost. Write it as a line of your next review message, so that the owner can
-   still ask for the repair. Only if it is a security hole or lost data, close it as
-   `question` and ask the owner.
+6. The repair costs more than the harm. Decline it as proposed: you propose to the
+   owner to leave it, and they can still ask for the repair. Name the harm and the cost
+   in the reason, and write the finding as a line of your next review message.
    Some findings show no defect and only say that no test would notice a mistake. That
    nothing tests a behavior is no harm. Add the test only if the mistake would do what
    step 3 names. A mistake that stops somebody, or that they see at once, gets no test
@@ -54,8 +56,9 @@ Go through these steps in order for each finding, and stop at the first that fit
 7. Otherwise repair it.
 
 Steps 2, 4, 5 and 6 give the four grounds of `declined`. There is no fifth. That the
-line of the finding lies outside the change is no ground. A small defect there is
-repaired in a commit of its own, and a larger one becomes a ticket.
+line of the finding lies outside the change is no ground. If step 7 says to repair a
+defect there, do it in a commit of its own where one commit can hold the repair and
+there is one right way to do it. Otherwise close the finding as `ticket`.
 
 <example type="incorrect">
 3: declined: this change does not touch `clock.py`
@@ -69,7 +72,7 @@ repaired in a commit of its own, and a larger one becomes a ticket.
 3: declined: left alone, every caller passes the monotonic clock, which never runs back
 </example>
 
-Decide each finding yourself, unless step 6 or the rules for asking make it a question.
+Decide each finding yourself, unless step 3 or the rules for asking make it a question.
 A finding that you closed as `question` stays open. Once the owner's answer is carried
 out, add a second line for it in any other form.
 
