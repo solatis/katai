@@ -837,9 +837,9 @@ pub fn parse_owner_settings(text: &str) -> Result<OwnerSettings, ParseError> {
 /// Returns the bytes of a settings file, a plan or an answer as text. Fails with
 /// `NotUtf8`.
 pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
-    // A missing settings file, which is `None`, reads as an empty one. A
-    // server without one is the simple case (ADR-7), and a repository without
-    // one gives no value (ADR-19).
+    // A missing settings file, which is `None`, reads as an empty one, because no
+    // file is needed: a server runs on its defaults without one (ADR-7), and a
+    // repository without one gives no value (ADR-19).
     let bytes = bytes.unwrap_or_default();
     str::from_utf8(bytes).map_err(|e| ParseError::NotUtf8 {
         // The bytes before the first bad one end in the line that holds it.
