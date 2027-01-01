@@ -57,13 +57,16 @@ fn check_table(file: &Path, t: &Table, columns: &[&str]) -> Vec<LintDiagnostic> 
     found
 }
 
-/// Checks the tables of the plan `text`, which lies at `file`.
+/// Checks the tables of the plan `text`, which lies at `file`. Each table is checked by itself:
+/// its heading has to be there and below that of the table before it, and below the heading
+/// stands the table or the line `None.`. Where the heading is missing, nothing else is said of
+/// that table.
 fn check_tables(file: &Path, text: &str) -> Vec<LintDiagnostic> {
     let report =
         |line, message| LintDiagnostic::new(file, line, LintRule::InvalidPlanTables, message);
     let blocks = parse_markdown_blocks(text);
     let mut found = Vec::new();
-    // The place of the lowest heading so far, and its text.
+    // Of the headings found so far, the one furthest down: its index in `blocks` and its text.
     let mut lowest: Option<(usize, &str)> = None;
     for (heading, columns) in PLAN_TABLES {
         let position = blocks.iter().enumerate().find_map(|(i, b)| match b {
