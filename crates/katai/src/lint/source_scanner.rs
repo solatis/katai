@@ -1,19 +1,20 @@
-//! The scanner of source code: it says of each line whether it holds code or a comment. It
+//! The scanner of source code. It says of each line whether it holds code or a comment. It
 //! knows how a language writes its comments and its strings, and no grammar beyond that, so
 //! a new language is one more entry of `COMMENT_SYNTAXES`.
 //!
 //! Known limits:
 //! - The text of a block comment is not read, and a block comment inside another one ends
 //!   both.
-//! - A text block of YAML, after `|` or `>`, is read as code, so a line in it that starts with
-//!   `#` counts as a comment.
+//! - The scanner does not recognize a text block of YAML, after `|` or `>`, so a line in it
+//!   that starts with `#` counts as a comment.
 //! - The tag of a heredoc in a shell script has to be in upper case, as `EOF`. `<<` in front
-//!   of another name can be an operator. Of two heredocs on one line only the second is known,
-//!   and of a heredoc on a line that ends inside a string nothing is.
+//!   of another name can be an operator. The scanner keeps only the second of two heredocs on
+//!   one line, and it loses a heredoc whose line ends inside a string.
 //! - A quote inside `@"..."` of C# is written twice, which reads as the end of the string and
 //!   the start of a plain one. So where the string goes on over further lines, `//` in them
 //!   counts as a comment.
-//! - Of the words that can have a pattern of JavaScript behind them only `return` is known.
+//! - Of the words of JavaScript that can have a regular expression behind them only `return` is
+//!   known.
 
 use std::path::Path;
 
@@ -44,14 +45,14 @@ enum StringSyntax {
     CppRaw,
     /// `<<EOF` of a shell, whose text starts on the next line.
     Heredoc,
-    /// A character in quotes, as `'"'` or `'\''`. The name of a lifetime in Rust, as `'a`, has
+    /// A character literal, as `'"'` or `'\''`. The name of a lifetime in Rust, as `'a`, has
     /// one quote, so it is none.
     Character,
     /// A backslash with the character behind it, as `\"`, outside a string.
     Backslash,
-    /// A character of Erlang, as `$"` or `$\n`.
+    /// A character literal of Erlang, as `$"` or `$\n`.
     DollarCharacter,
-    /// A pattern of JavaScript between two slashes, as `/["/]/`.
+    /// A regular expression of JavaScript, as `/["/]/`.
     Regex,
 }
 
@@ -479,8 +480,8 @@ enum Open {
     },
 }
 
-/// Returns the length of the pattern of JavaScript at the start of `rest`, or `None` where
-/// there is none. `in_front` is the line up to there, and it tells a pattern from a division,
+/// Returns the length of the regular expression at the start of `rest`, or `None` where there
+/// is none. `in_front` is the line up to there, and it tells the expression from a division,
 /// which has a value in front of it.
 fn measure_regex(in_front: &str, rest: &str) -> Option<usize> {
     let in_front = in_front.trim_end();
@@ -509,8 +510,8 @@ fn measure_regex(in_front: &str, rest: &str) -> Option<usize> {
 
 /// Returns what opens at the start of `rest` where it has the form `s`, or `None` where it has
 /// another form. With it comes how far the scan goes on: behind the opening of a string, and
-/// behind the end of a character or a pattern, after which nothing is open. `in_front` is the
-/// line up to there.
+/// behind the end of a character literal or a regular expression, after which nothing is open.
+/// `in_front` is the line up to there.
 fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, Option<Open>)> {
     let before = in_front.chars().next_back();
     let text = |close: String| {
@@ -675,9 +676,9 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
     // 2. Where a block comment starts, we go behind its opening. That can start with the marker
     //    of a line comment, as `--[[` does in Lua, so we look for it first.
     // 3. A line comment takes the rest of the line.
-    // 4. Where a string starts, we go behind its opening. A character in quotes and a pattern
-    //    end on the line, so we go behind their end. The text of a heredoc starts on the next
-    //    line, so we keep it until this one is done.
+    // 4. Where a string starts, we go behind its opening. A character literal and a regular
+    //    expression end on the line, so we go behind their end. The text of a heredoc starts on
+    //    the next line, so we keep it until this one is done.
     // 5. Every other character but a space is code.
 
     let mut has_code = false;
@@ -720,7 +721,7 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
             };
         }
 
-        // 4. open a string, or pass over a character in quotes or a pattern
+        // 4. open a string or pass a literal
         let string = s
             .strings
             .iter()
