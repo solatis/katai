@@ -46,10 +46,10 @@ use crate::typed_key::TextSerializable as _;
 #[cfg(test)]
 mod tests;
 
-/// Why a command of `katai check` failed. Only after a write that failed, which is an
-/// `Other`, can there be a part of the tasks or of an answer. Any failure can leave an
-/// empty lock file and its folder, which the next call uses. Each text is one line, and below the line of
-/// `InvalidAnswer` stands the form that an answer has.
+/// Why a command of `katai check` failed. Only a failed write, which is an `Other`, can
+/// leave a part of the tasks or of an answer on the disk. Any failure can leave an empty
+/// lock file and its folder, which the next call uses. Each text is one line, and below
+/// the line of `InvalidAnswer` stands the form that an answer has.
 #[derive(Debug)]
 pub enum CheckCommandError {
     /// katai has no check `name`. `known` are the names of those that it has.
