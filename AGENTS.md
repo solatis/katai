@@ -3,9 +3,9 @@
 katai is a staged workflow for coding agents: one program that runs the
 steps of each stage, keeps the state of every unit and serves a web view on
 which the owner replies to the messages that sessions post, such as
-questions and reviews. `doc/overview.md` says what
-it does for an owner and what its words mean, such as a unit and a work
-item. This file is for agents that change katai itself.
+questions and reviews. `doc/overview.md` says what it does for an owner, and
+`doc/glossary.md` says what its words mean, such as a unit and a work item.
+This file is for agents that change katai itself.
 
 This branch is the second katai, built from scratch beside the first one,
 which lives on `main` until the switch
@@ -18,7 +18,7 @@ not exist yet.
 
 | Path                  | What it holds                                                                                                                                                                                                                                                                                                                                                 | State   |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`                | The overview, the architecture, the stages document, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                                                          | here    |
+| `doc/`                | The overview, the glossary, the architecture, the stages document, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                                            | here    |
 | `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                                                                                           | here    |
 | `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                                                                                                   | here    |
 | `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                                                                                                    | here    |
@@ -144,6 +144,12 @@ that repository's instruction file.
 
 - A change opens its design with the end state: what the owner types and
   sees, what a session runs and receives, and what lies on disk.
+- Before you name a thing in code, in a document or in a text that katai prints,
+  look the word up in `doc/glossary.md`. A change that brings in or replaces a word
+  that the rule at the top of that file lists edits the file in the same commit.
+  Otherwise two words for one thing come back, and a reader looks for a difference
+  that is not there
+  ([0043](doc/adr/0043-a-glossary-defines-the-words-that-can-be-got-wrong.md)).
 - Before you change a rule of the standards or an existing stage text, even
   where you change only words, read "Changing a rule" in `skills/README.md`.
   Otherwise one remark of the owner becomes a rule, and the next remark

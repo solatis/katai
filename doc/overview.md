@@ -7,40 +7,9 @@ owner. Where a person has to decide something, katai asks the owner on the web
 and waits.
 
 This document says what the owner does and sees from the start of a unit to
-its merge. `architecture.md` says how the program does it, and
+its merge. [The glossary](glossary.md) says what the words of katai mean, such
+as a unit and a work item. `architecture.md` says how the program does it, and
 `requirements.md` lists what the owner requires of it.
-
-## The words
-
-- **The owner** is the person who installs katai, starts its server and types
-  the skill of a stage in a session. The owner answers each question and
-  approves each review, on the web. katai does not check who answers there
-  ("Reading from another device"). No other word is used for this person. "User"
-  means a user of the program that the owner builds, or an account of the
-  operating system.
-- **A session** is one conversation of a coding agent, in a terminal.
-  katai serves Claude Code and Codex.
-- **A work item** is a piece of a unit that can merge on its own: one
-  branch, one pull request, one plan.
-- **A ticket** is an entry in the repository's tracker, such as a GitHub
-  issue. A work item has one ticket or none.
-- **A unit** is the numbered container of one piece of work and its
-  conversation. It holds the messages, the owner's replies, the event log and
-  the files, and it holds the work items that the owner chose to do in one
-  go. It may hold no work item: a report that a session posts outside a
-  stage, `setup` typed alone and a seed without a brief are such units.
-- **A stage** is one of setup, seed, plan, build, retrospective and merge.
-  A stage
-  runs as steps, and katai prints one step at a time into the session.
-- **An artifact** is a file that a stage writes for its unit, such as the
-  brief or a plan. It is a file of any kind, and most are Markdown.
-- **A message** is one document that a session posts for the owner. It
-  holds any mix of prose, code, diffs, figures, questions and proposals,
-  and it may ask for a decision such as "Looks good". A stage posts its
-  questions and its reviews as messages, and any session may post one
-  outside a stage.
-- **A reply** is what the owner sends back on a message: picks, notes,
-  comments on passages, a decision, and words of their own.
 
 ## The parts
 

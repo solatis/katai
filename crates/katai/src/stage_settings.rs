@@ -30,7 +30,7 @@ use crate::word_enum::WordEnum;
 pub(crate) mod tests;
 
 /// Where a setting holds, from the narrowest scope to the widest. The order
-/// of the cases is the order of the lookup. `doc/overview.md` says what a unit
+/// of the cases is the order of the lookup. `doc/glossary.md` says what a unit
 /// and its work items are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

@@ -5,8 +5,8 @@ stage takes in and hands on, what each step does, reads, writes and asks,
 in which ways each step can end, and where each question to the owner is
 asked.
 
-The words owner, session, unit, work item, ticket, artifact, message and
-reply are those of `overview.md`, "The words", which also says how katai
+[The glossary](glossary.md) defines the words that katai uses everywhere, such
+as owner, unit, work item, reader and finding. `overview.md` says how katai
 asks the owner on the web. The stages are those of the map below. This
 document adds these words:
 
@@ -40,10 +40,10 @@ document adds these words:
   ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 - **A restack** puts a work item back on top of the one below it, after that one
   changed.
-- **A finding** is what a reader reports in its answer. A reader is a subagent
-  that checks a plan or a change. Whoever works on the work item closes each
-  finding with a line that says what became of it. A finding that only the owner
-  can settle is closed as `question`, and counts as open until their answer is applied
+- **An open finding** is one that nobody has closed yet. Whoever works on the work
+  item closes each finding with a line that says what became of it. A finding that
+  only the owner can settle is closed as `question`, and counts as open until their
+  answer is applied
   ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 - **The follow-up read** is the check that reads what changed since the other
   readers read. After a rebase onto a changed work item, it reads all commits of
