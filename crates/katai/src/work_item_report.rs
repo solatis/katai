@@ -1,11 +1,14 @@
-//! Where one work item of a unit stands: how its branch lies to the branch below it. It is
-//! read from git and the plans at each call and never stored, so it cannot be out of date
-//! after a session ended in the middle of its work.
+//! Where one work item of a unit stands: how its branch lies to the branch below it, and what
+//! its worktree holds that no commit does. It is read from git, the plans and the disk at each
+//! call and never stored, so it cannot be out of date after a session ended in the middle of
+//! its work.
 
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
+
+use jiff::Timestamp;
 
 use crate::branch_points::{
     BranchPoint, WorkItemStack, find_base_branch_tip, find_branch_point, find_branch_tip,
@@ -14,9 +17,11 @@ use crate::branch_points::{
 use crate::checks::CheckTask;
 use crate::commit_id::CommitId;
 use crate::event::WorkItem;
+use crate::files::{FileError, read_change_time};
 use crate::git_queries::{
-    CommitPatch, count_commits, find_fork_point, find_origin_branch_commit, has_commit,
-    is_ancestor, list_commit_patches, list_commits_made_on_branch, select_unmatched_commits,
+    CommitPatch, OperationInProgress, Worktree, count_commits, find_fork_point,
+    find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
+    list_commits_made_on_branch, read_commit_time, read_worktree_status, select_unmatched_commits,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
@@ -28,6 +33,8 @@ use crate::slug::Slug;
 #[derive(Debug)]
 pub enum WorkItemReportError {
     Git(GitQueryError),
+    /// The time of an uncommitted file could not be read.
+    File(FileError),
     /// The branch has no commit in common with the unit's base or the branch of another
     /// work item.
     UnrelatedBranch {
@@ -39,6 +46,7 @@ impl fmt::Display for WorkItemReportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Git(e) => e.fmt(f),
+            Self::File(e) => e.fmt(f),
             Self::UnrelatedBranch { branch } => write!(
                 f,
                 "the branch `{branch}` has no commit in common with the base branch of the unit"
@@ -51,6 +59,7 @@ impl Error for WorkItemReportError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Git(e) => Some(e),
+            Self::File(e) => Some(e),
             Self::UnrelatedBranch { .. } => None,
         }
     }
@@ -499,4 +508,55 @@ fn read_branch_status(
         foreign_commits,
         dropped_commits,
     })
+}
+
+/// The worktree in which the branch of a work item is checked out.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WorktreeReport {
+    pub path: PathBuf,
+    pub uncommitted_file_count: usize,
+    pub operation_in_progress: Option<OperationInProgress>,
+    /// See `find_last_change`.
+    pub changed_at: Timestamp,
+}
+
+/// Returns when something in the worktree `t` last changed: the newest time of
+/// `uncommitted_files`, or that of the newest commit where there is none. It is what tells a
+/// session whether an agent may be at work there. A deleted file counts with the time of the
+/// nearest folder above it, also beside edited files.
+fn find_last_change(
+    git: &Git,
+    t: &Worktree,
+    uncommitted_files: &[String],
+) -> Result<Timestamp, WorkItemReportError> {
+    let times = uncommitted_files
+        .iter()
+        .map(|file| read_change_time(&t.path.join(file)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(WorkItemReportError::File)?;
+    match times.into_iter().max() {
+        // A file can have any time that somebody gave it, also one that lies past the last
+        // year of a `Timestamp`.
+        Some(time) => Ok(Timestamp::try_from(time).unwrap_or(Timestamp::MAX)),
+        None => read_commit_time(git, &t.path, &t.head).map_err(WorkItemReportError::Git),
+    }
+}
+
+/// Reads what the worktree that has `branch` checked out holds that no commit does. Returns
+/// `None` where no worktree has it.
+fn read_worktree_report(
+    git: &Git,
+    worktrees: &[Worktree],
+    branch: &BranchName,
+) -> Result<Option<WorktreeReport>, WorkItemReportError> {
+    let Some(t) = worktrees.iter().find(|t| t.branch.as_ref() == Some(branch)) else {
+        return Ok(None);
+    };
+    let status = read_worktree_status(git, &t.path).map_err(WorkItemReportError::Git)?;
+    Ok(Some(WorktreeReport {
+        path: t.path.clone(),
+        uncommitted_file_count: status.uncommitted_files.len(),
+        operation_in_progress: status.operation_in_progress,
+        changed_at: find_last_change(git, t, &status.uncommitted_files)?,
+    }))
 }

@@ -13,6 +13,7 @@ use std::fmt;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
 use std::path::{self, Path, PathBuf};
+use std::time::SystemTime;
 
 use directories::BaseDirs;
 use serde::{Deserialize, Serialize};
@@ -46,7 +47,7 @@ const CHECKS_FOLDER: &str = "checks";
 const ROOT_NAME: &str = "root";
 
 /// What katai was doing with a path when the system refused it.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum Operation {
     /// Making a given path absolute, for which the system reads the current
     /// folder.
@@ -393,6 +394,41 @@ pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
     to_slash(&resolved).map(ResolvedPath)
 }
 
+/// Finds the longest part of the path `p` that has an entry on the disk, and returns it with
+/// what the system knows of that entry. A link counts as there, also one that points at
+/// nothing. Returns `None` for a relative path whose first name is missing. `doing` is what
+/// the error says that katai was doing.
+fn find_existing_part(
+    p: &Path,
+    doing: Operation,
+) -> Result<Option<(&Path, fs::Metadata)>, FileError> {
+    p.ancestors()
+        .find_map(|part| match fs::symlink_metadata(part) {
+            Ok(metadata) => Some(Ok((part, metadata))),
+            // Linux and macOS answer `NotADirectory` for a path below a file, and Windows
+            // answers `NotFound`.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                None
+            }
+            Err(source) => Some(Err(io_error(doing, part)(source))),
+        })
+        .transpose()
+}
+
+/// Returns when what is at `path` was last changed. A file that was deleted has no time, so
+/// the time of the nearest folder above it that is there counts, which its removal changed.
+/// Fails with `Io` whose `doing` is `Read`.
+pub fn read_change_time(path: &Path) -> Result<SystemTime, FileError> {
+    let (part, metadata) = find_existing_part(path, Operation::Read)?
+        .expect("katai reads the time of a file only by its absolute path");
+    metadata.modified().map_err(io_error(Operation::Read, part))
+}
+
 /// Returns the path `p` with every symbolic link in it followed: the canonical
 /// form of the longest prefix that exists, with the rest joined on as it is.
 /// Nothing need exist at `p` itself. Fails with `Io` whose `doing` is
@@ -409,28 +445,8 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
     // 3. We join the names below that part to the resolved path.
 
     // 1. find the part that exists
-    let existing = p
-        .ancestors()
-        // The check follows no link, so a link that points at nothing
-        // counts as there.
-        .find_map(|part| match fs::symlink_metadata(part) {
-            Ok(_) => Some(Ok(part)),
-            // Linux and macOS answer `NotADirectory` for a path below a file, and
-            // Windows answers `NotFound`.
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                ) =>
-            {
-                None
-            }
-            Err(source) => Some(Err(io_error(Operation::ResolveFolder, part)(source))),
-        })
-        .transpose()?;
-    // Only a relative path whose first name is missing has no part that exists.
-    // There is then no link to resolve in it.
-    let Some(existing) = existing else {
+    // Where no part exists, there is no link to resolve either.
+    let Some((existing, _)) = find_existing_part(p, Operation::ResolveFolder)? else {
         return Ok(p.to_path_buf());
     };
 

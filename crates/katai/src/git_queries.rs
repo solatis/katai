@@ -7,6 +7,8 @@ use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
+
 use crate::commit_id::CommitId;
 use crate::programs::{Git, GitQueryError, ProgramExecutionError};
 use crate::repository_location::{
@@ -212,6 +214,21 @@ pub fn count_commits(
     output
         .parse()
         .map_err(|_| GitQueryError::unexpected_output(folder, &arguments, &output))
+}
+
+/// Returns when `commit` was made. A rebase makes its commits anew, so it is the time of the
+/// rebase for them.
+pub fn read_commit_time(
+    git: &Git,
+    folder: &Path,
+    commit: &CommitId,
+) -> Result<Timestamp, GitQueryError> {
+    let arguments = ["log", "--max-count=1", "--format=%ct", commit.as_str()];
+    let output = git.read_text(folder, &arguments)?;
+    let seconds = output.parse().ok();
+    seconds
+        .and_then(|s| Timestamp::from_second(s).ok())
+        .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &output))
 }
 
 /// Splits what git printed with `-z`, where a zero byte ends each field.
