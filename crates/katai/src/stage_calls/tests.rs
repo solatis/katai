@@ -425,7 +425,7 @@ async fn last_step_event(store: &EventStore, u: &WorkUnitKey) -> StepInvoked {
         Event::StepInvoked(i) if i.run == run => Some(i),
         _ => None,
     });
-    step_of_run.unwrap()
+    *step_of_run.unwrap()
 }
 
 /// Records once more the step that the last run of the unit `u` is at, as

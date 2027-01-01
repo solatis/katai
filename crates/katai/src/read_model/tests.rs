@@ -519,6 +519,29 @@ fn check_statuses<S: Copy + fmt::Debug + PartialEq>(
     Ok(())
 }
 
+/// Says whether the review of a work item was shown after an event. `before` is
+/// the work item before it, and `after` has the statuses after it. `step` is
+/// the event where it is a step of a run of the unit.
+fn expected_is_review_shown(
+    before: Option<&WorkItemState>,
+    after: &WorkItemState,
+    step: Option<&StepInvoked>,
+) -> bool {
+    let statuses_before = before.map_or(&[][..], |w| &w.statuses);
+    let was_reviewed = statuses_before
+        .iter()
+        .any(|t| t.status == WorkItemStatus::Reviewed);
+    let became_approved = after.statuses.len() > statuses_before.len()
+        && latest_status(&after.statuses) == Some(WorkItemStatus::Approved);
+    let change = step
+        .and_then(|s| s.review_change.as_ref())
+        .filter(|c| c.work_item == after.slug);
+    match change {
+        Some(c) => c.change == ReviewChange::Shown,
+        None => before.is_some_and(|w| w.is_review_shown) && !(was_reviewed && became_approved),
+    }
+}
+
 /// How many events of the unit's holder a drawn history has at most. This
 /// bound and the next one are picked and not measured.
 const MAX_HOLDER_EVENTS: usize = 12;
@@ -695,7 +718,7 @@ proptest! {
             // Only a step of a run that has started changes the list of the work
             // items and the statuses, and only by what it carries.
             let step = match &e.event {
-                Event::StepInvoked(s) if runs.contains(&s.run) => Some(s),
+                Event::StepInvoked(s) if runs.contains(&s.run) => Some(s.as_ref()),
                 _ => None,
             };
 
@@ -714,6 +737,8 @@ proptest! {
                     // list before lacked has nothing.
                     let activity = earlier.and_then(|b| b.latest_activity.as_ref());
                     prop_assert_eq!(w.latest_activity.as_ref(), activity);
+                    let is_shown = expected_is_review_shown(earlier, w, step);
+                    prop_assert_eq!(w.is_review_shown, is_shown);
                     if w.statuses.is_empty() {
                         continue;
                     }
@@ -727,9 +752,13 @@ proptest! {
                 }
             } else {
                 // Without a list, the work items stay as they were. An event
-                // that says what happened to one of them changes that alone, and
-                // one for another work item changes nothing.
+                // that says what happened to one of them, or to its review,
+                // changes that alone, and one for another work item changes
+                // nothing.
                 let mut expected = unit.work_items.clone();
+                for w in &mut expected {
+                    w.is_review_shown = expected_is_review_shown(Some(w), w, step);
+                }
                 if let Event::WorkItemActivityRecorded(a) = &e.event {
                     for w in expected.iter_mut().filter(|w| w.slug == a.work_item) {
                         w.latest_activity = Some(a.activity.clone());

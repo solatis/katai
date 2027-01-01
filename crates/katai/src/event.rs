@@ -27,7 +27,10 @@ mod work_unit;
 pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
-pub use run::{DeferredStart, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked};
+pub use run::{
+    DeferredStart, RecordedCall, ReviewChange, RunEnded, RunId, RunStarted, StepInvoked,
+    WorkItemReviewChange,
+};
 pub use work_item::{
     BriefStatus, CheckFindingCounts, LessonsStatus, LifecycleChange, StatusCorrected,
     StatusCorrection, WorkItem, WorkItemActivity, WorkItemActivityRecorded, WorkItemStatus,
@@ -540,7 +543,9 @@ pub enum Event {
     WorkUnitRestored(WorkUnitRestored),
     WorkUnitFinished(WorkUnitFinished),
     RunStarted(RunStarted),
-    StepInvoked(StepInvoked),
+    /// In a box, because this kind is much larger than the others, and an enum is as large
+    /// as its largest case.
+    StepInvoked(Box<StepInvoked>),
     RunEnded(RunEnded),
     WorkItemActivityRecorded(WorkItemActivityRecorded),
     StatusCorrected(StatusCorrected),
@@ -861,7 +866,7 @@ impl RecordedEvent {
             Event::WorkUnitRestored(k) => line_of(self, k),
             Event::WorkUnitFinished(k) => line_of(self, k),
             Event::RunStarted(k) => line_of(self, k),
-            Event::StepInvoked(k) => line_of(self, k),
+            Event::StepInvoked(k) => line_of(self, k.as_ref()),
             Event::RunEnded(k) => line_of(self, k),
             Event::WorkItemActivityRecorded(k) => line_of(self, k),
             Event::StatusCorrected(k) => line_of(self, k),

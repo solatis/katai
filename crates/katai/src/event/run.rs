@@ -8,6 +8,7 @@ use super::{
 };
 use crate::files::ResolvedPath;
 use crate::repository_state::RepositoryState;
+use crate::slug::Slug;
 
 /// The id of a run. A run is named by the id of the event that started it
 /// (ADR-5), and this type keeps that id apart from the id of any other
@@ -98,15 +99,33 @@ pub struct RecordedCall {
     pub options: BTreeMap<String, String>,
 }
 
+/// What a step changed about the owner's review of a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewChange {
+    /// The message with the review went out.
+    Shown,
+    /// The owner asked for changes, so the review has to be shown again.
+    ChangesRequested,
+}
+
+/// A change of the review of the pull request of the work item `work_item`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkItemReviewChange {
+    pub work_item: Slug,
+    pub change: ReviewChange,
+}
+
 /// A session invoked a step of a run, and the run is at that step from
 /// this event on. The event says that the step's text was given, and not
 /// that a session read it (ADR-26).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
 /// name of its key.
-/// `work_items`, `brief_status` and `lessons_status` say what the step
-/// changed about the unit. They are in this event, so that a step and the
-/// statuses that it gave are one line, which a crash cannot separate.
+/// `work_items`, `brief_status`, `lessons_status` and `review_change` say what
+/// the step changed about the unit. They are in this event, so that a step and
+/// what it changed are one line, which a crash cannot separate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepInvoked {
@@ -156,6 +175,12 @@ pub struct StepInvoked {
     /// The status that the step gave the lessons, where it gave one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lessons_status: Option<LessonsStatus>,
+    /// What the step changed about the review of a pull request, where it changed anything.
+    /// That the owner's approval was withdrawn is not here, because the statuses of the work
+    /// item say it.
+    // Temporary: no step gives one until the stage `build` is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_change: Option<WorkItemReviewChange>,
 }
 
 impl KindVersion for StepInvoked {
@@ -176,7 +201,7 @@ impl EventKind for StepInvoked {
 
 impl From<StepInvoked> for Event {
     fn from(k: StepInvoked) -> Self {
-        Self::StepInvoked(k)
+        Self::StepInvoked(Box::new(k))
     }
 }
 
@@ -269,6 +294,16 @@ fn drawn_recorded_call() -> impl proptest::strategy::Strategy<Value = RecordedCa
     (drawn_name(), drawn_values()).prop_map(|(target, options)| RecordedCall { target, options })
 }
 
+/// Draws a change of the review of any work item.
+#[cfg(test)]
+fn drawn_review_change() -> impl proptest::strategy::Strategy<Value = WorkItemReviewChange> {
+    use super::work_item::drawn_work_item_slug;
+    use proptest::prelude::*;
+    let change = prop::sample::select(vec![ReviewChange::Shown, ReviewChange::ChangesRequested]);
+    (drawn_work_item_slug(), change)
+        .prop_map(|(work_item, change)| WorkItemReviewChange { work_item, change })
+}
+
 /// Draws a `StepInvoked` event of any run.
 #[cfg(test)]
 pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInvoked> {
@@ -286,8 +321,12 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
         prop::option::of(drawn_repository_state()),
         any::<bool>(),
         prop::option::of(drawn_work_items()),
-        prop::option::of(drawn_brief_status()),
-        prop::option::of(drawn_lessons_status()),
+        // A tuple of strategies has twelve parts at most.
+        (
+            prop::option::of(drawn_brief_status()),
+            prop::option::of(drawn_lessons_status()),
+            prop::option::of(drawn_review_change()),
+        ),
     )
         .prop_map(
             |(
@@ -301,8 +340,7 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
                 repo_state,
                 with_frame,
                 work_items,
-                brief_status,
-                lessons_status,
+                (brief_status, lessons_status, review_change),
             )| StepInvoked {
                 run,
                 stage,
@@ -316,6 +354,7 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
                 work_items,
                 brief_status,
                 lessons_status,
+                review_change,
             },
         )
 }

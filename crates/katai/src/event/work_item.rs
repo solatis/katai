@@ -421,7 +421,7 @@ pub fn drawn_lessons_status() -> impl Strategy<Value = LessonsStatus> {
 /// slugs, so that two lists or events of one test often name the same work
 /// item.
 #[cfg(test)]
-fn drawn_work_item_slug() -> impl Strategy<Value = Slug> {
+pub fn drawn_work_item_slug() -> impl Strategy<Value = Slug> {
     let short_slug = prop::sample::select(vec!["a", "b", "c"])
         .prop_map(|t| Slug::try_from(t.to_owned()).expect("a letter is a slug"));
     prop_oneof![short_slug, drawn_slug()]

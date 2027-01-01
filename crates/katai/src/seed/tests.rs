@@ -52,6 +52,7 @@ async fn put_run_at_breakdown(store: &EventStore, u: &WorkUnitKey) {
         work_items: None,
         brief_status: None,
         lessons_status: None,
+        review_change: None,
     };
     store
         .append_to_work_unit_log(u, step_invoked, origin_at_a_fixed_time(), Vec::new())

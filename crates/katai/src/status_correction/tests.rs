@@ -6,15 +6,15 @@ use crate::event::tests::{
     drawn_brief_status, drawn_lessons_status, drawn_work_item_status, worktree_path_of,
 };
 use crate::event::{
-    BriefStatus, LessonsStatus, RunEnded, StepInvoked, WorkItem, WorkItemStatus, WorkItems,
-    WorkUnitArchived, WorkUnitFinished,
+    BriefStatus, LessonsStatus, ReviewChange, RunEnded, StepInvoked, WorkItem,
+    WorkItemReviewChange, WorkItemStatus, WorkItems, WorkUnitArchived, WorkUnitFinished,
 };
 use crate::event_store::messages::{FindWorkUnitError, join_all_tasks};
 use crate::event_store::tests::started;
 use crate::files::work_unit_log_path;
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::CASES_ON_DISK;
-use crate::read_model::{TimedStatus, latest_status};
+use crate::read_model::{TimedStatus, WorkItemReview, latest_status};
 use crate::slug::Slug;
 use crate::stage_calls::call_stage;
 use crate::stage_calls::tests::{
@@ -88,7 +88,39 @@ impl UnitState {
     }
 }
 
-/// Makes unit 1 of `feed` with the state `s`, which has a work item.
+/// The review of the work item `a`, as the drawn test expects it after each correction.
+struct ExpectedReview {
+    was_reviewed: bool,
+    review: WorkItemReview,
+}
+
+impl ExpectedReview {
+    /// Returns the review that `make_unit` leaves in a unit with the state `s`.
+    fn at_start(s: &UnitState) -> Self {
+        Self {
+            was_reviewed: s.work_items[&slug_of("a")] == Some(WorkItemStatus::Reviewed),
+            review: WorkItemReview {
+                is_shown: true,
+                approval_withdrawn: false,
+            },
+        }
+    }
+
+    /// Returns the review after the status of `a` changed to `status`.
+    fn after(self, status: WorkItemStatus) -> Self {
+        let approval_withdrawn = self.was_reviewed && status == WorkItemStatus::Approved;
+        Self {
+            was_reviewed: self.was_reviewed || status == WorkItemStatus::Reviewed,
+            review: WorkItemReview {
+                is_shown: self.review.is_shown && !approval_withdrawn,
+                approval_withdrawn,
+            },
+        }
+    }
+}
+
+/// Makes unit 1 of `feed` with the state `s`, which has a work item. The review of the work
+/// item `a` was shown.
 async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
     let u = key_of("feed", 1);
     // A start makes the unit with its run.
@@ -108,6 +140,10 @@ async fn make_unit(store: &Arc<EventStore>, s: &UnitState) {
         work_items: Some(WorkItems::try_from(work_items).unwrap()),
         brief_status: s.brief,
         lessons_status: s.lessons,
+        review_change: Some(WorkItemReviewChange {
+            work_item: slug_of("a"),
+            change: ReviewChange::Shown,
+        }),
         ..i
     })
     .await;
@@ -345,6 +381,7 @@ proptest! {
             .into_iter()
             .flat_map(|c| vec![c.clone(); if c.is_repeated { 2 } else { 1 }]);
         let log_path = work_unit_log_path(tmp.path(), &u);
+        let mut review = ExpectedReview::at_start(&start);
         let mut state = start;
         for (c, seconds) in calls.zip(1..) {
             // Each correction has a time of its own, so the time of a status tells
@@ -434,6 +471,12 @@ proptest! {
                     .collect(),
             };
             prop_assert_eq!(answer.unwrap(), reported, "{:?}", c);
+            let a = slug_of("a");
+            if expected.work_items[&a] != state.work_items[&a] {
+                review = review.after(expected.work_items[&a].expect("a correction gives one"));
+            }
+            let corrected_a = unit.work_items.iter().find(|w| w.slug == a).unwrap();
+            prop_assert_eq!(corrected_a.review(), review.review);
             state = expected;
         }
         rt.block_on(join_all_tasks(store.close()));

@@ -996,7 +996,7 @@ async fn append_event(store: &EventStore, u: &WorkUnitKey, e: Event) -> Recorded
         }
         Event::StepInvoked(k) => {
             store
-                .append_to_work_unit_log(u, k, origin_at_a_fixed_time(), Vec::new())
+                .append_to_work_unit_log(u, *k, origin_at_a_fixed_time(), Vec::new())
                 .await
         }
         Event::RunEnded(k) => {
@@ -1401,6 +1401,7 @@ async fn append_step_with_artifacts(
         work_items: None,
         brief_status: None,
         lessons_status: None,
+        review_change: None,
     };
     let origin = EventOrigin {
         at,

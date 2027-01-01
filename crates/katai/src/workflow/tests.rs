@@ -64,6 +64,7 @@ pub(crate) fn work_item(slug: Slug, statuses: &[WorkItemStatus]) -> WorkItemStat
         ticket: None,
         statuses: timed(statuses),
         latest_activity: None,
+        is_review_shown: false,
     }
 }
 

@@ -637,7 +637,7 @@ proptest! {
                 Event::WorkUnitRestored(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::WorkUnitFinished(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::RunStarted(k) => append_and_check(work_unit, k, &u, i, origin, files),
-                Event::StepInvoked(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::StepInvoked(k) => append_and_check(work_unit, *k, &u, i, origin, files),
                 Event::RunEnded(k) => append_and_check(work_unit, k, &u, i, origin, files),
                 Event::WorkItemActivityRecorded(k) => {
                     append_and_check(work_unit, k, &u, i, origin, files)

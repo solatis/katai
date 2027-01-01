@@ -383,6 +383,7 @@ fn build_step_invoked<S: StageDefinition>(
         work_items: update.work_items,
         brief_status: update.brief_status,
         lessons_status: update.lessons_status,
+        review_change: None,
     }
 }
 

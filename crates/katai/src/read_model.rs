@@ -27,9 +27,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::{
     AgentSession, AgentSessionKey, ArtifactManifest, BriefStatus, DeferredStart, Event, EventId,
-    LessonsStatus, LifecycleChange, LineError, Log, RecordedCall, RecordedEvent, RootLog, RunId,
-    StatusCorrection, StepInvoked, WorkItem, WorkItemActivity, WorkItemStatus, WorkItems,
-    WorkUnitLog, artifact_manifest_of,
+    LessonsStatus, LifecycleChange, LineError, Log, RecordedCall, RecordedEvent, ReviewChange,
+    RootLog, RunId, StatusCorrection, StepInvoked, WorkItem, WorkItemActivity,
+    WorkItemReviewChange, WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
 };
 use crate::files::{
     FileError, MainWorktreePath, ResolvedPath, WorkUnitKey, claim_work_unit_folder,
@@ -136,6 +136,44 @@ pub struct WorkItemState {
     /// event said so. It stays where an event lists the work item again, and
     /// goes where one leaves the work item out.
     pub latest_activity: Option<WorkItemActivity>,
+    /// Whether the owner was shown the review of its present pull request.
+    pub is_review_shown: bool,
+}
+
+/// The owner's review of the pull request of a work item. The two fields are apart, because
+/// a repaired pull request can be shown again while its approval is still withdrawn.
+// Temporary: only the tests read it until the server lists the work items of a unit.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no route answers with the reviews yet")
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkItemReview {
+    /// Whether the present pull request was shown to the owner.
+    pub is_shown: bool,
+    /// Whether the status went from `reviewed` back to `approved`.
+    pub approval_withdrawn: bool,
+}
+
+/// Says whether the last of `statuses` withdrew the owner's approval of the pull request.
+fn is_approval_withdrawn(statuses: &[TimedStatus<WorkItemStatus>]) -> bool {
+    latest_status(statuses) == Some(WorkItemStatus::Approved)
+        && statuses
+            .iter()
+            .any(|s| s.status == WorkItemStatus::Reviewed)
+}
+
+impl WorkItemState {
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no route answers with the reviews yet")
+    )]
+    pub fn review(&self) -> WorkItemReview {
+        WorkItemReview {
+            is_shown: self.is_review_shown,
+            approval_withdrawn: is_approval_withdrawn(&self.statuses),
+        }
+    }
 }
 
 /// Where a unit stands as a whole.
@@ -348,6 +386,18 @@ fn add_status<S: PartialEq>(statuses: &mut Vec<TimedStatus<S>>, s: S, at: Timest
     }
 }
 
+/// Adds the status `s` to `w`, as `add_status` does. Where it withdraws the owner's
+/// approval, the review counts as not shown, because the repair is new code.
+fn add_work_item_status(w: &mut WorkItemState, s: WorkItemStatus, at: Timestamp) {
+    let count_before = w.statuses.len();
+    add_status(&mut w.statuses, s, at);
+    // Later events repeat the status `approved`. Only the one that brought it withdrew
+    // the approval, and the repair can have been shown since.
+    if w.statuses.len() > count_before && is_approval_withdrawn(&w.statuses) {
+        w.is_review_shown = false;
+    }
+}
+
 /// Returns the unit's work items after an event that lists `latest`.
 /// `earlier` holds the work items before the event, and `at` is the event's
 /// time. A work item that `latest` leaves out is dropped.
@@ -360,24 +410,25 @@ fn work_item_states(
         .as_slice()
         .iter()
         .map(|i| {
-            // The search goes by the slug, so a work item keeps its statuses
-            // and its latest activity where it only moved in the order or got
-            // its ticket.
+            // The search goes by the slug, so a work item keeps its statuses, its
+            // latest activity and its review where it only moved in the order or
+            // got its ticket.
             let before = earlier.iter().find(|w| w.slug == i.slug);
+            let mut state = WorkItemState {
+                slug: i.slug.clone(),
+                ticket: i.ticket.clone(),
+                statuses: before.map_or_else(Vec::new, |w| w.statuses.clone()),
+                latest_activity: before.and_then(|w| w.latest_activity.clone()),
+                is_review_shown: before.is_some_and(|w| w.is_review_shown),
+            };
             // A work item that `latest` lists without a status has none,
             // also where `earlier` gave it one, because the latest list
             // counts.
-            let statuses = i.status.map_or_else(Vec::new, |s| {
-                let mut statuses = before.map_or_else(Vec::new, |w| w.statuses.clone());
-                add_status(&mut statuses, s, at);
-                statuses
-            });
-            WorkItemState {
-                slug: i.slug.clone(),
-                ticket: i.ticket.clone(),
-                statuses,
-                latest_activity: before.and_then(|w| w.latest_activity.clone()),
+            match i.status {
+                Some(s) => add_work_item_status(&mut state, s, at),
+                None => state.statuses.clear(),
             }
+            state
         })
         .collect()
 }
@@ -395,10 +446,22 @@ fn run_step_of(i: &StepInvoked) -> RunStep {
     }
 }
 
-/// Applies to `u` what the step `i` changed about the unit: its work items
-/// and the statuses of its brief and its lessons. `at` is the time of the
-/// step's event.
-fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
+/// Applies `c` to the review of the work item that it names.
+fn apply_review_change(work_items: &mut [WorkItemState], c: &WorkItemReviewChange) {
+    // A change for a work item that the unit does not have changes none, as an
+    // activity of such a work item does.
+    if let Some(w) = work_items.iter_mut().find(|w| w.slug == c.work_item) {
+        w.is_review_shown = match c.change {
+            ReviewChange::Shown => true,
+            ReviewChange::ChangesRequested => false,
+        };
+    }
+}
+
+/// Applies to `u` what the step `i` changed about the unit: its work items,
+/// the statuses of its brief and its lessons, and the review of a pull
+/// request. `at` is the time of the step's event.
+fn apply_step_changes(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     // An event without the list says nothing of the work items, so they
     // stay, and an empty list drops them all.
     if let Some(latest) = &i.work_items {
@@ -409,6 +472,11 @@ fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     }
     if let Some(s) = i.lessons_status {
         add_status(&mut u.lessons_statuses, s, at);
+    }
+    // This comes after the work items, because the step can show the review of one whose
+    // approval its status withdraws.
+    if let Some(c) = &i.review_change {
+        apply_review_change(&mut u.work_items, c);
     }
 }
 
@@ -423,7 +491,7 @@ pub(crate) fn apply_correction(u: &mut WorkUnit, c: &StatusCorrection, at: Times
         StatusCorrection::Lessons(s) => add_status(&mut u.lessons_statuses, *s, at),
         StatusCorrection::WorkItem { work_item, status } => {
             if let Some(w) = u.work_items.iter_mut().find(|w| w.slug == *work_item) {
-                add_status(&mut w.statuses, *status, at);
+                add_work_item_status(w, *status, at);
             }
         }
     }
@@ -657,7 +725,7 @@ impl Folds for WorkUnitLog {
                     if let Some(repo) = &i.repo_state {
                         r.repo_state = Some(repo.clone());
                     }
-                    apply_statuses(u, i, e.at);
+                    apply_step_changes(u, i, e.at);
                     // The artifacts belong to the unit and not to the run,
                     // because every stage works in one folder.
                     u.artifact_manifest = artifact_manifest_of(&e.files);

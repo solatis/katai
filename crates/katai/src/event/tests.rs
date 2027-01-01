@@ -366,7 +366,7 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 21] = [
+const OPTIONAL_FIELDS: [&str; 22] = [
     "agent",
     "brief_status",
     "cause",
@@ -382,6 +382,7 @@ const OPTIONAL_FIELDS: [&str; 21] = [
     "model",
     "pull_requests",
     "repo_state",
+    "review_change",
     "status",
     "ticket",
     "version",
@@ -468,7 +469,7 @@ fn wrong_texts_of(field: &str, text: &str, wrong: &WrongTexts) -> Vec<String> {
             &text[15..]
         )],
         "effort" | "status" | "brief_status" | "lessons_status" | "brief" | "lessons"
-        | "lifecycle_change" => vec![wrong.unknown_word.clone()],
+        | "lifecycle_change" | "change" => vec![wrong.unknown_word.clone()],
         "path" => vec![format!("../{text}")],
         "sha256" => vec![format!("A{}", &text[1..])],
         // One digit is no hex digit in lower case, one is missing, or there is
@@ -578,10 +579,7 @@ fn lines_with_a_wrong_kind(line: &Value, unknown_kind: &str, above: u64) -> Vec<
 /// list comes with the slug that it names twice.
 fn lists_with_a_slug_twice(r: &RecordedEvent, second: &WorkItem) -> Vec<(Slug, Vec<WorkItem>)> {
     let items = match &r.event {
-        Event::StepInvoked(StepInvoked {
-            work_items: Some(w),
-            ..
-        }) => w.as_slice(),
+        Event::StepInvoked(i) => i.work_items.as_ref().map_or(&[][..], WorkItems::as_slice),
         _ => &[],
     };
     items
@@ -905,6 +903,11 @@ fn state_with_a_failed_read() -> RepositoryState {
     }
 }
 
+fn change_of_review_a(change: ReviewChange) -> WorkItemReviewChange {
+    let work_item = Slug::try_from("a".to_owned()).unwrap();
+    WorkItemReviewChange { work_item, change }
+}
+
 /// Returns events of each kind of a run, each with two parts of its line
 /// written out by hand, which are the kind's name and the object under
 /// `data`.
@@ -932,6 +935,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         work_items: None,
         brief_status: None,
         lessons_status: None,
+        review_change: None,
     };
     let with_a_command_and_work_items = StepInvoked {
         commands_to_itself: vec![call],
@@ -939,6 +943,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         work_items: Some(work_items_of_each_status_and_one_without()),
         brief_status: Some(BriefStatus::Seeded),
         lessons_status: Some(LessonsStatus::Waiting),
+        review_change: Some(change_of_review_a(ReviewChange::Shown)),
         ..step.clone()
     };
     let with_an_empty_list_and_a_failed_read = StepInvoked {
@@ -946,6 +951,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
         brief_status: Some(BriefStatus::Planned),
         lessons_status: Some(LessonsStatus::Recorded),
+        review_change: Some(change_of_review_a(ReviewChange::ChangesRequested)),
         ..step.clone()
     };
     [
@@ -959,7 +965,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
             r#"{"stage":"build","worktree":"/Users/a/feed"}"#,
         ),
         (
-            Event::StepInvoked(step),
+            step.into(),
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
@@ -969,7 +975,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
             ),
         ),
         (
-            Event::StepInvoked(with_a_command_and_work_items),
+            with_a_command_and_work_items.into(),
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
@@ -988,18 +994,18 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
                 r##"{"slug":"b","ticket":"#116","status":"approved"},"##,
                 r##"{"slug":"c","ticket":"#117","status":"reviewed"},"##,
                 r##"{"slug":"d","ticket":"ABC-12","status":"merged"},{"slug":"e","ticket":"#118"}],"##,
-                r#""brief_status":"seeded","lessons_status":"waiting"}"#,
+                r#""brief_status":"seeded","lessons_status":"waiting","review_change":{"work_item":"a","change":"shown"}}"#,
             ),
         ),
         (
-            Event::StepInvoked(with_an_empty_list_and_a_failed_read),
+            with_an_empty_list_and_a_failed_read.into(),
             "step_invoked",
             concat!(
                 r#"{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
                 r#""call":{"target":"show","options":{"work-item":"retry-backoff"}},"#,
                 r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
                 r#""repo_state":{"read_at":"1970-01-01T00:00:00Z","default_branch":{"Err":"git failed"}},"with_frame":true,"work_items":[],"#,
-                r#""brief_status":"planned","lessons_status":"recorded"}"#,
+                r#""brief_status":"planned","lessons_status":"recorded","review_change":{"work_item":"a","change":"changes_requested"}}"#,
             ),
         ),
         (

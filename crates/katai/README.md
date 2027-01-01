@@ -1,7 +1,7 @@
 # The rules of the crate
 
 - Code may be merged before its caller where a work item of the same milestone
-  brings that caller. Three things have a caller only in a later milestone. The
+  brings that caller. Four things have a caller only in a later milestone. The
   first is the title in a plan's header. One function
   reads the whole header, and its other two fields, the branch and the base
   branch, are used already. The stage `build` will use the title. The title
@@ -14,7 +14,11 @@
   `Once`, `AfterFindingsClosed` and `WhenFileWritten` of `CheckTrigger` in
   `src/checks.rs`. A trigger is the rule by which a check has to run. The checks of
   the plan stage and of the build will have these three, and until then only checks of
-  the tests do. The enum has a mark. Mark other waiting
+  the tests do. The enum has a mark. The fourth is `review_change` of
+  `StepInvoked` in `src/event/run.rs`, in which a step says that it showed the
+  review of a pull request or that the owner asked for changes. The list of the
+  work items reads it, and the stage `build` will write it. It needs no mark,
+  because the read of an event fills it. Mark other waiting
   code too, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
@@ -30,5 +34,6 @@
   item in the module is used. This departs from the rule
   "Code that nothing reaches is deleted" of `code.md` of the standards (owner,
   2026-12-15, 2026-12-24 for the header of a plan, 2026-12-29 for the change of the
-  server's settings, and 2027-01-01 for the triggers of a check). The root
+  server's settings, and 2027-01-01 for the triggers of a check and the change of a
+  review). The root
   `AGENTS.md` says what the standards are and where that file lies.
