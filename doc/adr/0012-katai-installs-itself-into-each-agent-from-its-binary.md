@@ -48,7 +48,7 @@ What an install writes:
 | The subagents                    | `~/.claude/agents/katai-<name>.md`                                                                                                                                                                                                                                                                                                                                                                                                 | `~/.codex/agents/katai-<name>.toml`                                                                                                                                                                                                                                                                             |
 | What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript and one hook ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md))                                                                                                                                                                                                                                                                    | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue`                                                                                                                                                                                             |
 | The approval of `katai`          | one rule, `Bash(katai:*)`, in `permissions.allow`                                                                                                                                                                                                                                                                                                                                                                                  | none: a command in the sandbox needs no approval (run on 2026-12-31 with Codex 0.178.0)                                                                                                                                                                                                                         |
-| The settings katai needs         | the data folder and the folder of the standards as additional directories                                                                                                                                                                                                                                                                                                                                                          | the sandbox's network access, the data folder as a writable root, the git folder of the repository in which the owner runs the install as another, and, where the owner turned it off, the feature `multi_agent_v2`, without which the start of a subagent takes no model. It is on by default in Codex 0.178.0 |
+| The settings katai needs         | the data folder as an additional directory                                                                                                                                                                                                                                                                                                                                                                                         | the sandbox's network access, the data folder as a writable root, the git folder of the repository in which the owner runs the install as another, and, where the owner turned it off, the feature `multi_agent_v2`, without which the start of a subagent takes no model. It is on by default in Codex 0.178.0 |
 | The handover                     | none: the seed offers the handover plugin where it is missing                                                                                                                                                                                                                                                                                                                                                                      | none                                                                                                                                                                                                                                                                                                            |
 
 The skills in the first row are the seven commands that
@@ -223,13 +223,13 @@ What a run does with the settings of an agent:
   entry (run on 2026-12-31 with Claude Code 2.1.358), so such a file is an error
   that names the line.
 
-The task of a check names the rule files of the standards by their paths, and they
-lie outside the repository. Claude Code 2.1.358 in its permission mode `default`
-refused to read such a file, by its tool and by `head` in the shell, where nobody
-could answer its question. With the folder as an additional directory the session
-and a subagent of it could read the file both ways. Codex 0.178.0 read it in its
-sandboxes `workspace-write` and `read-only` without a setting (all run on
-2027-01-01, with a file of another skill in the same place).
+An install writes no setting for the read of the standards, whose rule files lie
+beside the `SKILL.md` of their skill. Claude Code 2.1.358 in its permission mode
+`default` asks the owner before the first read of such a file, also when a subagent
+reads it, and offers to allow the folder for the session. In its mode `auto` it reads
+the file without a question. Codex 0.178.0 reads it in its sandboxes
+`workspace-write` and `read-only` without one (all run on 2027-01-01, with a file of
+another skill in the same place).
 
 In its sandbox `workspace-write`, Codex keeps the git folder of a repository
 read-only, so a session cannot commit. An install that runs in a repository
@@ -299,11 +299,10 @@ installed.
 - One permission rule per command of katai. Rejected: the commands change
   with the steps, and one rule on the program's name says what the owner
   approves, which is katai.
-- A rule in `permissions.allow` for reading the folder of the standards, in place of
-  the additional directory. It also worked (run on 2027-01-01 with Claude Code
-  2.1.358). Rejected by the session that wrote this entry: the pattern of such a rule
-  has a form of its own, and the additional directory takes the plain path that the
-  setting for the data folder has.
+- A setting that lets Claude Code read the folder of the standards without a question.
+  Rejected after the owner objected that permissions per skill do not scale (owner,
+  2027-01-01: "this doesn't scale"): it saves one question per session, and only in the
+  permission modes that ask.
 - Settings printed for the owner to set by hand, and one question per
   setting. Both were rejected by the owner in the first katai.
 - An install that also downloads and updates the binary. Rejected: the

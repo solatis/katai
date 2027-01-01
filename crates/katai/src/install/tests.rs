@@ -347,9 +347,9 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     };
 
     // Without a yes an install writes only the approval of katai's commands, about
-    // which it does not ask. It asks about the data folder and the folder of the standards
-    // for Claude Code, and about the network and the feature `multi_agent_v2` for Codex.
-    let missing = 4;
+    // which it does not ask. It asks about the data folder for Claude Code, and about
+    // the network and the feature `multi_agent_v2` for Codex.
+    let missing = 3;
     let approval = ", \"Bash(katai:*)\"";
     let approved_claude = owners_claude.replace(']', &format!("{approval}]"));
     for consent in [Consent::Refused, Consent::NotAsked] {
@@ -369,12 +369,10 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
     assert_eq!(r.setting_changes.len(), missing);
     let (claude, codex) = read_settings();
     let claude: serde_json::Value = serde_json::from_str(&claude).unwrap();
-    let standards = to_slash(&home.join(".claude/skills/katai-standards")).unwrap();
-    assert!(Path::new(&standards).join("code.md").is_file());
     let expected = serde_json::json!({
         "permissions": {
             "allow": ["Bash(KATAI:*)", "Bash(katai:*)"],
-            "additionalDirectories": [data_folder, standards],
+            "additionalDirectories": [data_folder],
         }
     });
     assert_eq!(claude, expected);
@@ -522,11 +520,11 @@ fn settings_follow_the_owners_answer_and_an_uninstall_takes_back_only_katais() {
 
     // A file that only katai filled goes with its settings. A link stays, and its
     // file is empty. Without a setting in either file, the install asks about the data
-    // folder for each agent, about the folder of the standards for Claude Code and about
-    // the network for Codex. The feature is on by default, so it is not missing.
+    // folder for each agent and about the network for Codex. The feature is on by
+    // default, so it is not missing.
     fs::write(&claude_settings, "").unwrap();
     fs::remove_file(&codex_settings).unwrap();
-    assert_eq!(run_with_consent(&home, Install, Consent::Given), 4);
+    assert_eq!(run_with_consent(&home, Install, Consent::Given), 3);
     assert!(codex_settings.is_file());
     run_with_consent(&home, Uninstall, Consent::Given);
     assert!(!codex_settings.exists());
@@ -561,12 +559,12 @@ fn an_uninstall_takes_the_settings_back_from_each_folder_that_the_agent_had() {
 
     type ChangeFolder = fn(&Path);
     let rows: [(&str, ChangeFolder, usize); 2] = [
-        ("the first folder is still there", |_| {}, 4),
+        ("the first folder is still there", |_| {}, 2),
         // An uninstall must not make the folder again for its lock file.
         (
             "the owner deleted the first folder",
             |f| fs::remove_dir_all(f).unwrap(),
-            2,
+            1,
         ),
     ];
     #[cfg(unix)]
@@ -580,7 +578,7 @@ fn an_uninstall_takes_the_settings_back_from_each_folder_that_the_agent_had() {
         [
             there,
             deleted,
-            ("the first folder is a link to the second", link, 2),
+            ("the first folder is a link to the second", link, 1),
         ]
     };
     for (name, change_first_folder, expected) in rows {
@@ -606,8 +604,7 @@ fn an_uninstall_takes_the_settings_back_from_each_folder_that_the_agent_had() {
         let first_was_there = first.exists();
 
         let prepared = prepare_with_folder(&home.join(".claude"), Uninstall);
-        // Of the three settings of Claude Code, the data folder and the folder of the
-        // standards have a line.
+        // Of the two settings of Claude Code, only the data folder has a line.
         assert_eq!(prepared.consent_lines().len(), expected, "{name}");
         let r = prepared.apply(Consent::Given);
         assert!(r.result.is_ok(), "{name}: {r:?}");

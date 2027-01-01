@@ -14,7 +14,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AgentFolders, CodingAgent};
-use crate::agent_files::{build_agent_files, find_standards_folder, hash_agent_files};
+use crate::agent_files::{build_agent_files, hash_agent_files};
 use crate::agent_settings::{
     AgentSettingsParseError, RequiredAgentSetting, WrittenAgentSetting, add_setting, has_setting,
     revert_setting,
@@ -840,14 +840,10 @@ pub fn prepare_install(
                 let settings = match operation {
                     // A settings file in a folder that the agent used before keeps
                     // its settings until an uninstall (ADR-12).
-                    InstallOperation::Install => {
-                        let standards_folder =
-                            find_standards_folder(a, agent_folders).map_err(InstallError::File)?;
-                        vec![prepare_added_settings(
-                            &a.settings_file(agent_folders),
-                            a.required_settings(&data_folder, &standards_folder, common_git_folder),
-                        )?]
-                    }
+                    InstallOperation::Install => vec![prepare_added_settings(
+                        &a.settings_file(agent_folders),
+                        a.required_settings(&data_folder, common_git_folder),
+                    )?],
                     InstallOperation::Uninstall => {
                         prepare_reverted_settings(a, &manifest.settings)?
                     }
