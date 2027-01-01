@@ -47,6 +47,10 @@ proptest! {
 
     #[test]
     fn the_changed_files_are_the_actions_that_were_taken(actions in drawn_file_actions()) {
+        // We commit the files, take the drawn action on each and commit again. While we
+        // do so, we note the change that git has to report and the paths that are then
+        // there, and hold the three reads of the two commits against these notes.
+
         let git = Git::find().unwrap();
         let tmp = TempDir::new().unwrap();
         let repository = tmp.path().join("feed");
@@ -77,6 +81,7 @@ proptest! {
         let from = commit_all(&git, &repository);
 
         let mut expected = Vec::new();
+        // The paths of the files at the second commit.
         let mut left = Vec::new();
         for (action, path, text) in &files {
             let path = path.clone();
