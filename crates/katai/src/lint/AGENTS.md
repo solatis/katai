@@ -1,6 +1,7 @@
 # crates/katai/src/lint/
 
-The parts of the linter, one file per kind of input, and its tests.
+The parts of the linter: a check for each kind of input, the readers of Markdown
+and of source code that the checks use, and the tests.
 
 | File                | What                                                                               | When to open                                                                                          |
 | ------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
