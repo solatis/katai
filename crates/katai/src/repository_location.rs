@@ -322,10 +322,10 @@ pub fn read_worktree_list(git: &Git, folder: &Path) -> Result<String, GitQueryEr
 }
 
 /// Returns the path of the first entry of git's list of the worktrees of the
-/// repository that `folder` lies in. That entry is the main worktree, or a git
-/// folder where the repository has no main worktree, as a bare clone, or where it is a
-/// submodule.
-/// For a bare clone in a folder `.git` it is the folder around that one.
+/// repository that `folder` lies in. That entry is the main worktree, with two
+/// exceptions. For a submodule it is the git folder. For a bare clone, which has no
+/// main worktree, it is the git folder too, or the folder around it where the git
+/// folder is named `.git`.
 fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
     let output = read_worktree_list(git, folder)?;
     parse_worktree_list(&output)
