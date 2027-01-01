@@ -676,7 +676,7 @@ pub struct PlannedWorkItemReport {
 }
 
 /// Says whether the owner has not approved the plan of a work item with the status `s` yet.
-fn is_before_approval(s: Option<WorkItemStatus>) -> bool {
+pub fn is_before_approval(s: Option<WorkItemStatus>) -> bool {
     matches!(s, None | Some(WorkItemStatus::Draft))
 }
 

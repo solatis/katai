@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
@@ -17,20 +17,23 @@ use crate::code_host::PullRequestReadError;
 use crate::command_context::{
     CommandContext, CommandInput, find_work_unit_base_branch, load_command_context,
 };
+use crate::event::{WorkItem, WorkItemStatus};
 use crate::files::{WorkUnitKey, canonical_or_given, repository_folder_name, worktrees_folder};
 use crate::git_queries::{
     Worktree, compose_fetch_arguments, find_commit, find_local_branch_commit,
     find_origin_branch_commit, list_worktrees, local_branch_reference,
 };
-use crate::merge_order::compute_merge_order;
+use crate::merge_order::{compute_merge_order, find_unknown_needs};
+use crate::plan_header::PlanHeader;
 use crate::programs::{Gh, Git, ProgramExecutionError, escape_control_characters};
 use crate::pull_request_lookup::{CiSettings, read_pull_request_from_host};
 use crate::repository_state::{BranchName, PullRequest};
 use crate::server::WorkUnitRequestQuery;
 use crate::slug::Slug;
+use crate::word_enum::WordEnum as _;
 use crate::work_item_report::{
     WorkItemReport, WorkItemReportError, WorkItemReportInput, format_git_command,
-    format_work_item_report, read_work_item_report,
+    format_work_item_report, is_before_approval, read_work_item_report,
 };
 
 #[cfg(test)]
@@ -239,9 +242,196 @@ pub fn list_work_items(
     Ok(read_and_format_list(&cx.git, &input, now)?)
 }
 
+/// Why `katai work-item start` makes nothing. Each case has what its line names.
+#[derive(Debug, PartialEq, Eq)]
+pub enum StartWorkItemRefusal {
+    /// `status` is `None` where nobody has given the work item one yet.
+    PlanNotApproved {
+        work_item: Slug,
+        status: Option<WorkItemStatus>,
+    },
+    /// The line `Needs:` of the plan names `need`, which is no work item of the unit.
+    UnknownNeed { work_item: Slug, need: Slug },
+    /// The new branch would start from that of `work_item`, which does not exist. It is the
+    /// work item that the new one needs, or the one whose branch `--from-branch` names.
+    /// `branch` is `None` where it has no plan, which would name its branch.
+    MissingStartPoint {
+        work_item: Slug,
+        branch: Option<BranchName>,
+    },
+    /// `--from-branch` names `branch`, which is neither the unit's base nor the branch of
+    /// another work item of the unit.
+    StartPointOutsideUnit { branch: BranchName },
+    /// The branch is checked out at `path`, which is no worktree of the unit.
+    CheckedOutElsewhere { branch: BranchName, path: PathBuf },
+    /// The worktree of the work item has `found` checked out, or no branch where that is
+    /// `None`.
+    FolderHoldsAnotherBranch {
+        folder: PathBuf,
+        found: Option<BranchName>,
+    },
+    /// At the path of the worktree lies something else.
+    NotAWorktree { folder: PathBuf },
+    /// git does not take the name in the line `Branch:` of the plan. `reason` is what it said.
+    InvalidBranchName { reason: String },
+}
+
+impl fmt::Display for StartWorkItemRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            Self::PlanNotApproved { work_item, status } => {
+                let status = status.map_or_else(
+                    || "it has no status yet".to_owned(),
+                    |s| format!("its status is `{}`", s.word()),
+                );
+                format!("the plan of `{work_item}` is not approved: {status}")
+            }
+            Self::UnknownNeed { work_item, need } => format!(
+                "the plan of `{work_item}` needs `{need}`, which is no work item of the unit"
+            ),
+            Self::MissingStartPoint {
+                work_item,
+                branch: Some(branch),
+            } => format!(
+                "the new branch would start from `{branch}`, and `{work_item}` has not made that branch yet. Start `{work_item}` first, or name another branch with `--from-branch`"
+            ),
+            Self::MissingStartPoint {
+                work_item,
+                branch: None,
+            } => format!(
+                "the new branch would start from the branch of `{work_item}`, which has no plan yet. Name another branch with `--from-branch`"
+            ),
+            Self::StartPointOutsideUnit { branch } => format!(
+                "no work item can start from `{branch}`, which is neither the base branch of the unit nor the branch of another of its work items"
+            ),
+            Self::CheckedOutElsewhere { branch, path } => format!(
+                "the branch `{branch}` is checked out in {}, which is no worktree of the unit",
+                path.display()
+            ),
+            Self::FolderHoldsAnotherBranch { folder, found } => {
+                let found = found
+                    .as_ref()
+                    .map_or_else(|| "no branch".to_owned(), |b| format!("the branch `{b}`"));
+                format!(
+                    "the worktree of the work item, {}, has {found} checked out",
+                    folder.display()
+                )
+            }
+            Self::NotAWorktree { folder } => format!(
+                "{} is there and is no worktree, so git cannot make one",
+                folder.display()
+            ),
+            Self::InvalidBranchName { reason } => {
+                format!("git refuses the name of the branch: {reason}")
+            }
+        };
+        f.write_str(&escape_control_characters(&text))
+    }
+}
+
+/// Returns why the work item `w` with the plan `h` must not start, or `None` where it may.
+/// git has accepted the name of its branch. `folder_exists` says whether something lies at the
+/// path of its worktree.
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
+fn find_start_refusal(
+    i: &WorkItemReportInput,
+    w: &WorkItem,
+    h: &PlanHeader,
+    folder_exists: bool,
+) -> Option<StartWorkItemRefusal> {
+    if is_before_approval(w.status) {
+        return Some(StartWorkItemRefusal::PlanNotApproved {
+            work_item: w.slug.clone(),
+            status: w.status,
+        });
+    }
+    if let Some(need) = find_unknown_needs(h, &i.stack.work_items)
+        .into_iter()
+        .next()
+    {
+        return Some(StartWorkItemRefusal::UnknownNeed {
+            work_item: w.slug.clone(),
+            need,
+        });
+    }
+    let mut worktrees = i.worktrees.iter();
+    if let Some(t) = worktrees.find(|t| t.branch.as_ref() == Some(&h.branch)) {
+        // The worktree of another work item of the unit is no refusal. The session can switch
+        // the one of a finished work item to the next branch and keep its build folder.
+        let is_of_unit = t.path.parent() == Some(&i.worktrees_folder);
+        return (!is_of_unit).then(|| StartWorkItemRefusal::CheckedOutElsewhere {
+            branch: h.branch.clone(),
+            path: t.path.clone(),
+        });
+    }
+    let folder = i.worktrees_folder.join(w.slug.as_str());
+    if let Some(t) = i.worktrees.iter().find(|t| t.path == folder) {
+        let found = t.branch.clone();
+        return Some(StartWorkItemRefusal::FolderHoldsAnotherBranch { folder, found });
+    }
+    folder_exists.then_some(StartWorkItemRefusal::NotAWorktree { folder })
+}
+
+/// Where a new branch starts.
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will read it")]
+enum StartPoint {
+    /// At the unit's base branch, which the command fetches first.
+    UnitBase,
+    /// At the branch of another work item, which git knows by this full name.
+    WorkItemBranch { reference: String },
+}
+
+/// Chooses where the new branch of the work item `slug` with the plan `h` starts.
+/// `from_branch` is the branch that the caller names. `references` has the full name of the
+/// branch of each work item whose branch exists.
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
+fn choose_start_point(
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    h: &PlanHeader,
+    from_branch: Option<&BranchName>,
+    references: &BTreeMap<Slug, String>,
+) -> Result<StartPoint, StartWorkItemRefusal> {
+    let s = &i.stack;
+    let lower = match from_branch {
+        Some(branch) if *branch == s.unit_base_branch.name => None,
+        Some(branch) => {
+            let mut others = s.plan_headers.iter().filter(|(other, _)| *other != slug);
+            let owner = others.find(|(_, h)| h.branch == *branch);
+            let (owner, _) = owner.ok_or_else(|| StartWorkItemRefusal::StartPointOutsideUnit {
+                branch: branch.clone(),
+            })?;
+            Some(owner)
+        }
+        // The last need in merge order lies on the others, unless nobody has put them on each
+        // other yet. The code of a need that is merged is on the unit's base, also while its
+        // branch is still there.
+        None => i
+            .merge_order
+            .work_items
+            .iter()
+            .rev()
+            .find(|other| h.needs.contains(other) && !s.merged_into_unit_base.contains(*other)),
+    };
+    let Some(lower) = lower else {
+        return Ok(StartPoint::UnitBase);
+    };
+    match references.get(lower) {
+        Some(reference) => Ok(StartPoint::WorkItemBranch {
+            reference: reference.clone(),
+        }),
+        None => Err(StartWorkItemRefusal::MissingStartPoint {
+            work_item: lower.clone(),
+            branch: s.plan_headers.get(lower).map(|h| h.branch.clone()),
+        }),
+    }
+}
+
 /// Why `katai work-item start` failed.
 #[derive(Debug)]
 pub enum WorkItemCommandError {
+    /// Nothing was made.
+    Refused(StartWorkItemRefusal),
     /// git could not fetch the unit's base branch `base`.
     FetchFailed {
         base: BranchName,
@@ -255,6 +445,7 @@ pub enum WorkItemCommandError {
 impl fmt::Display for WorkItemCommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Refused(r) => r.fmt(f),
             Self::FetchFailed { base, source } => {
                 write!(f, "git did not fetch `{base}`: {}", source.reason())
             }
@@ -266,6 +457,7 @@ impl fmt::Display for WorkItemCommandError {
 impl Error for WorkItemCommandError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::Refused(_) => None,
             Self::FetchFailed { source, .. } => Some(&**source),
             Self::Other(e) => Some(&**e),
         }
@@ -275,6 +467,26 @@ impl Error for WorkItemCommandError {
 /// Wraps `e`, which a function that the command called returned.
 fn wrap_other(e: impl Into<Box<dyn Error>>) -> WorkItemCommandError {
     WorkItemCommandError::Other(e.into())
+}
+
+/// Fails with `InvalidBranchName` where git does not take the name `branch`.
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
+fn check_branch_name(
+    git: &Git,
+    main_worktree: &Path,
+    branch: &BranchName,
+) -> Result<(), WorkItemCommandError> {
+    let arguments = ["check-ref-format", "--branch", &branch.to_string()];
+    match git.run(main_worktree, &arguments) {
+        Ok(_) => Ok(()),
+        Err(e @ ProgramExecutionError::UnsuccessfulExit { .. }) => {
+            let reason = e.reason();
+            Err(WorkItemCommandError::Refused(
+                StartWorkItemRefusal::InvalidBranchName { reason },
+            ))
+        }
+        Err(e) => Err(wrap_other(e)),
+    }
 }
 
 /// The exit status by which `git ls-remote --exit-code` says that the remote has no such branch.
