@@ -39,9 +39,9 @@ impl WordEnum for PlanHeaderField {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanHeader {
     pub branch: BranchName,
-    /// The branch that the pull request goes into, which can be the branch of
-    /// the work item below. It is the work item's value of the setting
-    /// `BASE_BRANCH`.
+    /// The branch that the pull request goes into. Where the work item builds on
+    /// another one of its unit that is not merged yet, it is the branch of that one.
+    /// It is the work item's value of the setting `BASE_BRANCH`.
     pub base_branch: BranchName,
     pub pr_title: FreeText,
 }
