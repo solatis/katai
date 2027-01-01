@@ -1,4 +1,5 @@
-//! The read of a Markdown text into the parts that the linter checks, each with its line.
+//! The read of a Markdown text into the parts that the linter checks. A part on which there
+//! can be a diagnostic comes with its line.
 
 use std::ops::Range;
 
@@ -8,7 +9,8 @@ use pulldown_cmark::{Event, HeadingLevel, LinkType, OffsetIter, Options, Parser,
 #[derive(Debug)]
 pub struct Heading {
     pub line: usize,
-    /// The number of `#` in front of it.
+    /// The number of `#` in front of it. A heading that is underlined has the level 1 for `=`
+    /// and 2 for `-`.
     pub level: HeadingLevel,
     pub text: String,
 }
@@ -77,7 +79,8 @@ fn parse_events(text: &str) -> OffsetIter<'_> {
 }
 
 /// Lists the headings, the tables and the paragraphs of `text` in their order. What looks
-/// like one in a block of code is none.
+/// like one in a block of code is none. The text of a list is left out where no blank line
+/// stands between its items, because it is no paragraph then.
 pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
     let finder = LineFinder::new(text);
     let mut blocks = Vec::new();
@@ -144,7 +147,8 @@ pub struct MarkdownLink {
     pub text: String,
 }
 
-/// Lists the links and the images of `text`. What looks like one in code is none.
+/// Lists the links and the images of `text` in the order of their ends, so an image in a link
+/// comes before the link. What looks like one in code is none.
 pub fn parse_markdown_links(text: &str) -> Vec<MarkdownLink> {
     let finder = LineFinder::new(text);
     let mut links = Vec::new();
