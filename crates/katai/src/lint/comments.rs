@@ -38,8 +38,8 @@ const STEP_SEPARATORS: [&str; 8] = [",", "&", "/", "+", "-", "and ", "or ", "to 
 
 /// Returns the numbers of the steps that the comment `line` starts with, and its words behind
 /// them, or `None` for another line. A number of a step has a period behind it, and then a
-/// space or the end of the line, so `403 says that` has none. There are two numbers where the comment names two steps, which no
-/// comment should.
+/// space or the end of the line, so `403 says that` has none. There are two numbers where the
+/// comment names two steps, which no comment should.
 fn parse_numbered_comment<'a>(s: &CommentSyntax, line: &'a str) -> Option<(Vec<usize>, &'a str)> {
     let text = s.strip_marker(line.trim_start())?.trim_start();
     let (first, rest) = split_number(text)?;
@@ -248,7 +248,7 @@ impl<'a> Source<'a> {
     }
 
     /// Returns the numbered items of `block`, each with its number and its line. They stand at
-    /// one column: a number further in belongs to a list inside an item.
+    /// one column. A number further in belongs to a list inside an item.
     fn read_steps(&self, block: &[SourceLine]) -> Vec<(usize, usize)> {
         let mut column = None;
         let mut steps = Vec::new();
@@ -410,6 +410,8 @@ fn check_step_list(
     let mut seen: Vec<&CommentStepReference<'_>> = Vec::new();
     for r in references {
         let number = r.number;
+        // A reference gets one message. That on two steps in one comment comes first, because
+        // the second number can be a repeated or a lower one only by being there.
         let message = if seen.iter().any(|other| other.line == r.line) {
             Some("this comment names two steps, and each step has a comment of its own".to_owned())
         } else if let Some(other) = seen.iter().find(|other| other.number == number) {
@@ -470,9 +472,9 @@ pub struct CommentDiagnostic {
     pub scope: Range<usize>,
 }
 
-/// Checks the lists of steps in the source text of `file`: the numbers of a list run from 1
-/// without a gap, and each comes back once, in order, in a comment of its own with words. A
-/// number at a line belongs to a list above it.
+/// Checks the lists of steps in the source text of `file`. The numbers of a list have to run
+/// from 1 without a gap, and each has to come back once, in order, in a comment of its own with
+/// words. A number at a line has to belong to a list above it.
 pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<CommentDiagnostic> {
     // We find the lists, then the numbers at the lines, and hold them against each other.
     //
