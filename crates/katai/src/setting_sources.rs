@@ -76,12 +76,15 @@ pub fn parse_repository_settings(text: &str) -> Result<LayeredSettings, ParseErr
     parse_repository_settings_yaml(text, &parse_strict_yaml(text)?)
 }
 
-/// Reads the settings of the repository with the main worktree `c`. A missing
-/// file gives no value. Fails as `read_settings_file` does.
+/// Reads the settings of the repository with the main worktree `main_worktree`. A
+/// missing file gives no value. Fails as `read_settings_file` does.
 pub fn read_repository_settings(
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
 ) -> Result<LayeredSettings, SettingsFileError> {
-    read_settings_file(&repository_settings_path(c), parse_repository_settings)
+    read_settings_file(
+        &repository_settings_path(main_worktree),
+        parse_repository_settings,
+    )
 }
 
 /// What a call of `katai settings set` did to one setting. The key is its path in
@@ -299,10 +302,10 @@ fn prepare_owner_change(
 
 /// Works out the change of the repository's settings file by the values `new`.
 fn prepare_repository_change(
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     new: &LayeredSettings,
 ) -> Result<(PreparedSettingsChange<LayeredSettings>, SettingsFileChanges), SettingsChangeError> {
-    let file = repository_settings_path(c);
+    let file = repository_settings_path(main_worktree);
     let mut changes = Vec::new();
     // The closure never fails, so its error has a type without a value, and the
     // pattern covers every inner result.
@@ -352,13 +355,13 @@ pub fn change_settings_files(
     // 3. We write the files in the same order.
 
     // 1. compare the two paths
-    if let (Some((owner_file, _)), Some((c, _))) = (owner, repository) {
+    if let (Some((owner_file, _)), Some((main_worktree, _))) = (owner, repository) {
         // A link may lead from one path to the other, so both are resolved first.
         // Two paths that differ only in case count as one file, as katai compares
         // paths on every system.
         let resolve = |p: &Path| resolve_settings_file(p).map_err(SettingsChangeError::File);
         let resolved_owner_file = resolve(owner_file)?;
-        let resolved_repository_file = resolve(&repository_settings_path(c))?;
+        let resolved_repository_file = resolve(&repository_settings_path(main_worktree))?;
         if paths_eq_ignore_case(&resolved_owner_file, &resolved_repository_file) {
             return Err(SettingsChangeError::SameSettingsFile {
                 file: owner_file.to_path_buf(),
@@ -375,7 +378,7 @@ pub fn change_settings_files(
         .map(|(file, updates)| prepare_owner_change(file, updates))
         .transpose()?;
     let repository_change = repository
-        .map(|(c, new)| prepare_repository_change(c, new))
+        .map(|(main_worktree, new)| prepare_repository_change(main_worktree, new))
         .transpose()?;
 
     // 3. write both files

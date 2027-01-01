@@ -490,21 +490,24 @@ impl MainWorktreePath {
 }
 
 /// Returns the path of the settings file of the repository with the main
-/// worktree `c`, `.katai/config.yaml` in it. A linked worktree has the same
+/// worktree `main_worktree`, `.katai/config.yaml` in it. A linked worktree has the same
 /// one, because a repository has one set of settings (ADR-19). Where
 /// `git init --separate-git-dir` makes git take another folder for the main
 /// worktree of a linked worktree (ADR-23), the settings of the main worktree
 /// are not found, and a change writes the file into that folder.
-pub fn repository_settings_path(c: &MainWorktreePath) -> PathBuf {
-    c.as_path().join(WORKTREE_KATAI_FOLDER).join(SETTINGS_FILE)
+pub fn repository_settings_path(main_worktree: &MainWorktreePath) -> PathBuf {
+    main_worktree
+        .as_path()
+        .join(WORKTREE_KATAI_FOLDER)
+        .join(SETTINGS_FILE)
 }
 
 /// Names a repository's folder by the name of its main worktree and the first
 /// six hex characters of the SHA-256 of the worktree's resolved path, as
 /// `feed-887c83` for `/Users/a/feed`.
-pub fn repository_folder_name(c: &MainWorktreePath) -> String {
-    let name = c.worktree_name();
-    let d = Sha256::digest(c.0.as_bytes());
+pub fn repository_folder_name(main_worktree: &MainWorktreePath) -> String {
+    let name = main_worktree.worktree_name();
+    let d = Sha256::digest(main_worktree.0.as_bytes());
     // The first three bytes give six hex characters. The owner can type them
     // into a search, and two repositories share them with a chance of one in
     // sixteen million (ADR-23).

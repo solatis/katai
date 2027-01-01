@@ -79,24 +79,25 @@ fn check_holder(
 }
 
 /// Checks that `session` holds the unit `number` of the repository whose main
-/// worktree is `c`. Fails with `NotTheHolder` where it does not, and with the
+/// worktree is `main_worktree`. Fails with `NotTheHolder` where it does not, and with the
 /// `FindWorkUnit` of `Turn` where the unit is unknown or damaged or the server
 /// stopped. The answer can be old as soon as it is there, because another
 /// session can take the unit at any moment.
 pub async fn check_session_holds_work_unit(
     store: &EventStore,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     number: u32,
     session: &AgentSessionKey,
 ) -> Result<(), WorkItemActivityError> {
-    let (_, unit) = find_work_unit_by_number(store, c, number)
+    let (_, unit) = find_work_unit_by_number(store, main_worktree, number)
         .await
         .map_err(|e| WorkItemActivityError::Turn(TurnError::FindWorkUnit(e)))?;
     check_holder(&unit, number, session)
 }
 
 /// Records `e` in the log of the unit `number` of the repository whose main
-/// worktree is `c`, for the session `session`, which is that of the origin `o`.
+/// worktree is `main_worktree`, for the session `session`, which is that of the origin
+/// `o`.
 /// The session is passed apart, because an origin need not have one. The report
 /// moves no holder, no run and no status. It runs to its end also where this
 /// caller leaves, unless the server stops.
@@ -105,7 +106,7 @@ pub async fn check_session_holds_work_unit(
 /// the event may be in the log all the same. After each other case it is not.
 pub async fn record_work_item_activity(
     store: &Arc<EventStore>,
-    c: MainWorktreePath,
+    main_worktree: MainWorktreePath,
     number: u32,
     session: AgentSessionKey,
     e: WorkItemActivityRecorded,
@@ -115,7 +116,7 @@ pub async fn record_work_item_activity(
     // comes between the check of the holder and the write.
     let recorded = store
         .spawn_in_turn(move |store| async move {
-            let (u, unit) = find_work_unit_by_number(&store, &c, number)
+            let (u, unit) = find_work_unit_by_number(&store, &main_worktree, number)
                 .await
                 .map_err(|e| WorkItemActivityError::Turn(TurnError::FindWorkUnit(e)))?;
             check_holder(&unit, number, &session)?;

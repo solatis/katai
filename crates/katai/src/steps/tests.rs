@@ -183,7 +183,7 @@ fn work_item_slugs(slugs: &[Slug]) -> WorkItemSlugs {
 
 /// Draws the work items of a run: one to three different slugs, in a drawn
 /// merge order.
-fn drawn_landing_order() -> impl Strategy<Value = Vec<Slug>> {
+fn drawn_merge_order() -> impl Strategy<Value = Vec<Slug>> {
     proptest::collection::btree_set(drawn_slug(), 1..4)
         .prop_map(|slugs| slugs.into_iter().collect::<Vec<_>>())
         .prop_shuffle()
@@ -724,7 +724,7 @@ proptest! {
     #[test]
     fn the_step_engine_answers_each_shape_and_each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts(
         at in built_step(),
-        work_items in drawn_landing_order(),
+        work_items in drawn_merge_order(),
         current in any::<proptest::sample::Index>(),
         // Says whether a run at `List` holds only what a `start` leaves it.
         as_started in any::<bool>(),
@@ -2426,7 +2426,7 @@ fn drawn_malformed_choices() -> impl Strategy<Value = String> {
 proptest! {
     #[test]
     fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope_and_one_recorded_text_that_does_not_read_is_refused(
-        work_items in prop::option::of(drawn_landing_order()),
+        work_items in prop::option::of(drawn_merge_order()),
         work_item in prop::option::of(drawn_slug()),
         start_at in prop::option::of(drawn_slug()),
         // A selection is any text.

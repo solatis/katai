@@ -385,16 +385,16 @@ fn parse_calling_session(h: &HeaderMap) -> Result<Option<AgentSession>, ApiError
     )))
 }
 
-/// Returns the units of the repository whose main worktree is `c`, as
+/// Returns the units of the repository whose main worktree is `main_worktree`, as
 /// `EventStore::list_work_units` lists them, and none for a repository that
 /// katai has not recorded. It does not record the repository. Fails with
 /// `Stopped`.
 async fn list_work_units_of_repository(
     store: &EventStore,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
 ) -> Result<BTreeMap<WorkUnitKey, Result<WorkUnitSummary, Arc<LogError>>>, ApiError> {
     let found = store
-        .find_repository(c)
+        .find_repository(main_worktree)
         .await
         .map_err(|Stopped| ApiError::Stopped)?;
     match found {

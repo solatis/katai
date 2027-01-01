@@ -434,7 +434,7 @@ impl EventStore {
         append(l, write).await
     }
 
-    /// Returns the repository whose main worktree is `c`, or `None` where
+    /// Returns the repository whose main worktree is `main_worktree`, or `None` where
     /// katai has not recorded it. It records nothing, so a call that names a
     /// unit of a repository that katai has not seen leaves no event. Where the
     /// projection could not read a new line of the log, the answer leaves that
@@ -442,13 +442,17 @@ impl EventStore {
     /// with `Stopped` after the close.
     pub async fn find_repository(
         &self,
-        c: &MainWorktreePath,
+        main_worktree: &MainWorktreePath,
     ) -> Result<Option<Repository>, Stopped> {
         // The query needs the projection's mailbox alone. The other handles
         // drop here, before the wait, so that the query does not keep the
         // writer's mailbox open at a close.
         let queries = self.root_log()?.queries;
-        let answer = query(&queries, RootQuery::RepositoryByMainWorktree(c.clone())).await?;
+        let answer = query(
+            &queries,
+            RootQuery::RepositoryByMainWorktree(main_worktree.clone()),
+        )
+        .await?;
         Ok(answer.into_iter().next())
     }
 
@@ -462,7 +466,7 @@ impl EventStore {
         query(&queries, RootQuery::AllRepositories).await
     }
 
-    /// Returns the repository whose main worktree is `c`, and records it
+    /// Returns the repository whose main worktree is `main_worktree`, and records it
     /// first, with an event as `o` describes it, where katai does not know
     /// it. A command that starts something calls it. Fails with `Write`,
     /// `Read` or `Stopped`, as `append_to_root_log` does. After `Read` or
@@ -470,19 +474,19 @@ impl EventStore {
     /// is then found after the next append, or after a restart of the server.
     pub async fn find_or_record_repository(
         &self,
-        c: &MainWorktreePath,
+        main_worktree: &MainWorktreePath,
         o: EventOrigin,
     ) -> Result<Repository, AppendError> {
         let known = self
-            .find_repository(c)
+            .find_repository(main_worktree)
             .await
             .map_err(|Stopped| AppendError::Stopped)?;
         if let Some(r) = known {
             return Ok(r);
         }
         let seen = RepositorySeen {
-            folder_name: repository_folder_name(c),
-            main_worktree: c.clone(),
+            folder_name: repository_folder_name(main_worktree),
+            main_worktree: main_worktree.clone(),
         };
         self.append_to_root_log(seen, o).await?;
         // Another request may have recorded the worktree after the lookup
@@ -490,11 +494,11 @@ impl EventStore {
         // worktree counts, so we ask the read model for the repository that
         // it holds.
         let recorded = self
-            .find_repository(c)
+            .find_repository(main_worktree)
             .await
             .map_err(|Stopped| AppendError::Stopped)?;
         // An append returns only once the read model has folded its event, so
-        // the read model holds a repository at `c`.
+        // the read model holds a repository at `main_worktree`.
         Ok(recorded.expect("the read model holds the worktree that was just recorded"))
     }
 

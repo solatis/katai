@@ -461,14 +461,14 @@ fn set_lifecycle_state(s: &mut Option<WorkUnit>, l: WorkUnitLifecycleState) {
     }
 }
 
-/// Returns the repository whose main worktree is `c`, or `None` where the
-/// root log names none.
+/// Returns the repository whose main worktree is `main_worktree`, or `None` where
+/// the root log names none.
 fn repository_by_main_worktree<'a>(
     s: &'a [Repository],
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
 ) -> Option<&'a Repository> {
     s.iter()
-        .find(|r| paths_eq_ignore_case(r.main_worktree.as_path(), c.as_path()))
+        .find(|r| paths_eq_ignore_case(r.main_worktree.as_path(), main_worktree.as_path()))
 }
 
 /// A log whose events fold into a read model of its own, which only its

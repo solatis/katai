@@ -431,24 +431,24 @@ async fn read_artifacts(
         .map_err(StageCallError::Artifact)
 }
 
-/// Finds the unit `number` of the repository whose main worktree is `c`, and
-/// returns its key and its read model. Fails with `Stopped` where the server
+/// Finds the unit `number` of the repository whose main worktree is `main_worktree`,
+/// and returns its key and its read model. Fails with `Stopped` where the server
 /// stopped before the answer on the repository, and else as `find_work_unit`
 /// does.
 pub(crate) async fn find_work_unit_by_number(
     store: &EventStore,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     number: u32,
 ) -> Result<(WorkUnitKey, WorkUnit), FindWorkUnitError> {
     let recorded = store
-        .find_repository(c)
+        .find_repository(main_worktree)
         .await
         .map_err(|Stopped| FindWorkUnitError::Stopped)?;
     let u = WorkUnitKey {
         // A repository that katai has not seen has no unit, so the search for
         // the unit fails and names this key.
         repository_folder_name: recorded
-            .map_or_else(|| repository_folder_name(c), |r| r.folder_name),
+            .map_or_else(|| repository_folder_name(main_worktree), |r| r.folder_name),
         number,
     };
     let unit = store.find_work_unit(&u).await?;
@@ -506,18 +506,18 @@ async fn find_work_unit_of_call(
         .map_err(|e| StageCallError::Turn(TurnError::FindWorkUnit(e)))
 }
 
-/// Starts a unit in the repository whose main worktree is `c`, which it records
-/// where katai has not seen it, and returns the unit's key and its read model.
-/// `o` describes each event. Fails with `Turn`: with `Append` as
+/// Starts a unit in the repository whose main worktree is `main_worktree`, which it
+/// records where katai has not seen it, and returns the unit's key and its read
+/// model. `o` describes each event. Fails with `Turn`: with `Append` as
 /// `find_or_record_repository` and `start_work_unit` do, and with `FindWorkUnit`
 /// as `find_work_unit` does.
 pub(crate) async fn start_work_unit_in_repository(
     store: &EventStore,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     o: &EventOrigin,
 ) -> Result<(WorkUnitKey, WorkUnit), StageCallError> {
     let repository = store
-        .find_or_record_repository(c, o.clone())
+        .find_or_record_repository(main_worktree, o.clone())
         .await
         .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
     let (u, _first_event) = store

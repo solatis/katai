@@ -1142,10 +1142,10 @@ fn drawn_work_unit() -> impl Strategy<Value = DrawnWorkUnit> {
     ]
 }
 
-/// Starts a unit in the repository whose main worktree is `c`, and returns its
-/// key.
-async fn start_unit(store: &EventStore, c: &MainWorktreePath) -> WorkUnitKey {
-    let (u, _) = start_work_unit_in_repository(store, c, &origin_at_a_fixed_time())
+/// Starts a unit in the repository whose main worktree is `main_worktree`, and returns
+/// its key.
+async fn start_unit(store: &EventStore, main_worktree: &MainWorktreePath) -> WorkUnitKey {
+    let (u, _) = start_work_unit_in_repository(store, main_worktree, &origin_at_a_fixed_time())
         .await
         .unwrap();
     u
@@ -1154,10 +1154,10 @@ async fn start_unit(store: &EventStore, c: &MainWorktreePath) -> WorkUnitKey {
 /// Starts a unit as `start_unit` does, and appends the event `k` to its log.
 async fn start_unit_with(
     store: &EventStore,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     k: impl EventKind<Log = WorkUnitLog> + Send + 'static,
 ) {
-    let u = start_unit(store, c).await;
+    let u = start_unit(store, main_worktree).await;
     store
         .append_to_work_unit_log(&u, k, origin_at_a_fixed_time(), Vec::new())
         .await
@@ -1165,23 +1165,24 @@ async fn start_unit_with(
 }
 
 /// Makes the unit `u`, whose number is the next one of the repository with the
-/// main worktree `c`. It starts at `at`, by the session `session` of Claude Code,
-/// with a run of the test stage, which is at its first step and has the work
-/// items `work_items`. A session that starts a second unit leaves its first one,
-/// and katai then archives that one where it has no brief. So each unit of a test
-/// needs a session of its own.
+/// main worktree `main_worktree`. It starts at `at`, by the session `session` of
+/// Claude Code, with a run of the test stage, which is at its first step and has
+/// the work items `work_items`. A session that starts a second unit leaves its
+/// first one, and katai then archives that one where it has no brief. So each
+/// unit of a test needs a session of its own.
 pub(crate) async fn make_unit_at_step(
     store: &Arc<EventStore>,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     u: &WorkUnitKey,
     session: &str,
     at: Timestamp,
     work_items: Vec<WorkItem>,
 ) {
     // The test stage refuses a start without a work item, so the start has one,
-    // `a`. A start without the number of a unit makes a new unit. `a_start` makes a main worktree out of `feed`, and `c` replaces it.
+    // `a`. A start without the number of a unit makes a new unit. `a_start` makes a main
+    // worktree out of `feed`, and `main_worktree` replaces it.
     let start = StageCall {
-        main_worktree: c.clone(),
+        main_worktree: main_worktree.clone(),
         at,
         ..a_start("feed", session, None, WORK_ITEM_A_OPTIONS)
     };
@@ -1195,11 +1196,11 @@ pub(crate) async fn make_unit_at_step(
 }
 
 /// Makes the unit `drawn` with the key `u`, whose number is the next one of the
-/// repository with the main worktree `c`. A damaged unit is only started here,
-/// because its log gets the wrong line once the event store is closed.
+/// repository with the main worktree `main_worktree`. A damaged unit is only started
+/// here, because its log gets the wrong line once the event store is closed.
 async fn make_drawn_unit(
     store: &Arc<EventStore>,
-    c: &MainWorktreePath,
+    main_worktree: &MainWorktreePath,
     u: &WorkUnitKey,
     drawn: &DrawnWorkUnit,
 ) {
@@ -1209,7 +1210,7 @@ async fn make_drawn_unit(
             let at = origin_at_a_fixed_time().at;
             // Two repositories of one test both have a unit 1.
             let session = format!("{}-{}", u.repository_folder_name, u.number);
-            make_unit_at_step(store, c, u, &session, at, work_items).await;
+            make_unit_at_step(store, main_worktree, u, &session, at, work_items).await;
             for d in drawn {
                 for activity in d.activities.clone() {
                     let work_item = d.work_item.slug.clone();
@@ -1230,28 +1231,28 @@ async fn make_drawn_unit(
                 worktree: resolved_path_of("/src/a-worktree"),
                 deferred_start: None,
             };
-            start_unit_with(store, c, run_started).await;
+            start_unit_with(store, main_worktree, run_started).await;
         }
         DrawnWorkUnit::NoRun | DrawnWorkUnit::Damaged => {
-            start_unit(store, c).await;
+            start_unit(store, main_worktree).await;
         }
-        DrawnWorkUnit::Archived => start_unit_with(store, c, WorkUnitArchived {}).await,
-        DrawnWorkUnit::Finished => start_unit_with(store, c, WorkUnitFinished {}).await,
+        DrawnWorkUnit::Archived => start_unit_with(store, main_worktree, WorkUnitArchived {}).await,
+        DrawnWorkUnit::Finished => start_unit_with(store, main_worktree, WorkUnitFinished {}).await,
     }
 }
 
 /// Makes the units `drawn`, numbered from 1, in the repository whose main
-/// worktree is `c`, on an event store of the data folder `data` that is closed
-/// again at the end.
-fn make_drawn_units(data: &Path, c: &MainWorktreePath, drawn: &[DrawnWorkUnit]) {
+/// worktree is `main_worktree`, on an event store of the data folder `data` that is
+/// closed again at the end.
+fn make_drawn_units(data: &Path, main_worktree: &MainWorktreePath, drawn: &[DrawnWorkUnit]) {
     let rt = Runtime::new().unwrap();
     let (store, _panic_notices) = started(&rt, data);
     let key = |number| WorkUnitKey {
-        repository_folder_name: repository_folder_name(c),
+        repository_folder_name: repository_folder_name(main_worktree),
         number,
     };
     for (number, d) in (1..).zip(drawn) {
-        rt.block_on(make_drawn_unit(&store, c, &key(number), d));
+        rt.block_on(make_drawn_unit(&store, main_worktree, &key(number), d));
     }
     rt.block_on(join_all_tasks(store.close()));
     for (number, d) in (1..).zip(drawn) {

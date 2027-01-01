@@ -124,9 +124,9 @@ fn derive_status_corrected(
 }
 
 /// Puts the status that `s` names right in the unit `number` of the repository
-/// whose main worktree is `c`, and returns what changed. With `reopens` it also
-/// reopens a finished unit. It finishes a unit in flight whose work is then done,
-/// and ends its runs. `o` describes each event.
+/// whose main worktree is `main_worktree`, and returns what changed. With
+/// `reopens` it also reopens a finished unit. It finishes a unit in flight whose
+/// work is then done, and ends its runs. `o` describes each event.
 ///
 /// Where the status holds already, it changes no status and no lifecycle state.
 /// The same call again ends in the same state, also after a crash. It runs to its
@@ -134,7 +134,7 @@ fn derive_status_corrected(
 /// case of `StatusCorrectionError`.
 pub async fn correct_status(
     store: &Arc<EventStore>,
-    c: MainWorktreePath,
+    main_worktree: MainWorktreePath,
     number: u32,
     s: StatusCorrection,
     reopens: bool,
@@ -157,7 +157,7 @@ pub async fn correct_status(
     let corrected = store
         .spawn_in_turn(move |store| async move {
             // 1. Find the unit and work out the event.
-            let (u, before) = find_work_unit_by_number(&store, &c, number)
+            let (u, before) = find_work_unit_by_number(&store, &main_worktree, number)
                 .await
                 .map_err(|e| StatusCorrectionError::Turn(TurnError::FindWorkUnit(e)))?;
             let event = derive_status_corrected(&before, &u, s, reopens, o.at)?;
