@@ -53,7 +53,7 @@ pub enum CheckTrigger {
     AfterFindingsClosed { checks: &'static [&'static str] },
     /// Once, when the artifact `<work-item><file_suffix>` is written.
     WhenFileWritten { file_suffix: &'static str },
-    /// When something changed since the last reading. Such a check is a follow-up read: its
+    /// When something changed since the last reading. Such a check is a follow-up read. Its
     /// reader gets what changed, and not the whole plan or the whole change.
     WhenChangesUnread,
 }
@@ -203,7 +203,7 @@ const MERGED_INTO_UNIT_BASE: &str = "merged into the unit's base";
 const NOT_IN_BRANCH: &str = "not in branch";
 
 /// What a change lay on when the task of its reader was prepared. A later call compares
-/// with it, because git can have lost it by then: a branch below can be rewritten or
+/// with it, because git can have lost it by then. A branch below can be rewritten or
 /// removed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StackSnapshot {
