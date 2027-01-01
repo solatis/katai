@@ -114,7 +114,8 @@ pub fn collect_anchor_ids(text: &str) -> BTreeSet<String> {
     let mut ids: BTreeSet<String> = tags
         .flat_map(|tag| {
             // An old form of an anchor is `<a name="words">`.
-            let name = find_attribute(tag, "name").filter(|_| tag.starts_with("a "));
+            let element = tag.split_whitespace().next().unwrap_or_default();
+            let name = find_attribute(tag, "name").filter(|_| element.eq_ignore_ascii_case("a"));
             [find_attribute(tag, "id"), name]
         })
         .flatten()

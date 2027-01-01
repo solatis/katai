@@ -100,7 +100,8 @@ const GOOD_DOCUMENT: &str = "\
 # Guide
 
 [Notes](my%20notes.md), [a line](../src/main.rs#L1) and [a folder](/src).
-<a name=\"words\"></a> The [words](#words), the [second](#tests-1) heading,
+[A repository](/library) inside this one.
+<A name=\"words\"></A> The [words](#words), the [second](#tests-1) heading,
 the record [0021](adr/0021-links.md), `[code](gone.md)` and
 the [web](https://example.com/gone).
 
@@ -109,7 +110,13 @@ the [web](https://example.com/gone).
 ## Tests
 ";
 
-const LINKED_FILES: &[&str] = &["doc/my notes.md", "doc/adr/0021-links.md", "src/main.rs"];
+/// The last one has the name of a plan and is a document, because its folder is another one.
+const LINKED_FILES: &[&str] = &[
+    "doc/my notes.md",
+    "doc/adr/0021-links.md",
+    "src/main.rs",
+    "doc/test-plan.md",
+];
 
 /// A file that git ignores.
 const IGNORED_FILE: &str = "doc/ignored.md";
@@ -137,13 +144,13 @@ const DOCUMENT_FAULTS: &[Fault] = &[
         name: "a link to a heading that is not there",
         good: "#tests-1",
         bad: "#tests-2",
-        expected: &[(4, LintRule::BrokenAnchor)],
+        expected: &[(5, LintRule::BrokenAnchor)],
     },
     Fault {
         name: "another number than that of the record",
         good: "[0021]",
         bad: "[0012]",
-        expected: &[(5, LintRule::WrongRecordNumber)],
+        expected: &[(6, LintRule::WrongRecordNumber)],
     },
 ];
 
@@ -161,9 +168,17 @@ const GOOD_INDEX: &str = "\
 ";
 
 /// The files of the folder with their texts. `log/` needs a row, because `latest.rs` is no
-/// test, and `read/` needs none. `data/` has no index, so its file needs a row.
+/// test, and `read/` needs none. `data/` has no index, so its file needs a row. The files of
+/// the root and of `doc/` are no indexes, also with the table of one.
 const INDEXED_FILES: &[(&str, &str)] = &[
-    ("HINTS.md", ""),
+    (
+        "HINTS.md",
+        "| File | What | When to open |\n| - | - | - |\n| `gone.rs` | a | b |\n",
+    ),
+    (
+        "doc/HINTS.md",
+        "| File | What | When to open |\n| - | - | - |\n| `gone.rs` | a | b |\n",
+    ),
     ("feed/log.rs", ""),
     (
         "feed/log/HINTS.md",
@@ -301,6 +316,7 @@ fn each_fault_is_reported_at_its_line() {
         write_file(&repository, file, text);
     }
     write_file(&repository, ".gitignore", "ignored.md\n");
+    make_repository(&git, &repository.join("library"));
 
     let inputs = [
         ("artifacts/feed-plan.md", GOOD_PLAN, PLAN_FAULTS),
@@ -324,6 +340,19 @@ fn each_fault_is_reported_at_its_line() {
         // The next kind is checked beside a good file of this one.
         write_file(&repository, file, good_text);
     }
+
+    // A named file is checked also where git ignores it, and it can link to itself.
+    write_file(
+        &repository,
+        IGNORED_FILE,
+        "# Words\n\n[a](#words) [b](#gone)\n",
+    );
+    let input = LintInput::Paths(vec![PathBuf::from(IGNORED_FILE)]);
+    let report = lint(&git, &repository, &input).unwrap();
+    assert_eq!(
+        lines_and_rules(&report.diagnostics, Path::new(IGNORED_FILE)),
+        [(3, LintRule::BrokenAnchor)]
+    );
 }
 
 /// An ending of each group of languages, with the marker of its line comment.

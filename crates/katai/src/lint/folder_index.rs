@@ -79,13 +79,15 @@ pub struct FolderIndexDiagnostic {
 /// Compares the rows of `table`, the index in the file `index`, with `files`, the files below
 /// its folder that git tracks or would add. `indexed_folders` are the folders below it that
 /// have an index of their own, and `instruction_files` the names that an instruction file has
-/// in this repository.
+/// in this repository. `is_there` says whether a path from the folder leads to a file or to a
+/// folder of the repository.
 pub fn check_folder_index(
     index: &Path,
     table: &Table,
     files: &[String],
     indexed_folders: &BTreeSet<String>,
     instruction_files: &BTreeSet<String>,
+    is_there: impl Fn(&str) -> bool,
 ) -> Vec<FolderIndexDiagnostic> {
     // We make the list of the paths that need a row and compare it with the rows.
     //
@@ -125,13 +127,9 @@ pub fn check_folder_index(
     let needed = list_indexed_paths(files, indexed_folders, instruction_files);
 
     // 3. report the rows that name nothing
-    let there: BTreeSet<&str> = files
-        .iter()
-        .flat_map(|file| folders_above(file).chain([file.as_str()]))
-        .collect();
     let dangling = rows
         .iter()
-        .filter(|(_, path)| !there.contains(path.trim_end_matches('/')))
+        .filter(|(_, path)| !is_there(path))
         .map(|(line, path)| {
             let message = format!("the row names `{path}`, and nothing is there");
             report(path, *line, LintRule::DanglingIndexRow, message)

@@ -13,7 +13,7 @@ use crate::files::{
 };
 use crate::git_queries::{
     ChangedFile, ChangedLines, DiffTarget, find_commit, find_merge_base, list_changed_files,
-    list_working_tree_files, read_changed_lines,
+    list_working_tree_entries, read_changed_lines,
 };
 use crate::lint::comments::{CommentDiagnostic, check_comments, parse_numbered_comment};
 use crate::lint::document::{
@@ -255,6 +255,9 @@ struct RepositoryFiles {
     files: BTreeSet<PathBuf>,
     /// The folders that hold one of the files, at any depth, and the root.
     folders: BTreeSet<PathBuf>,
+    /// The submodules, the links to a folder and the repositories inside this one. git does
+    /// not say what is in them, so their files are not checked.
+    other_folders: BTreeSet<PathBuf>,
 }
 
 impl RepositoryFiles {
@@ -262,7 +265,9 @@ impl RepositoryFiles {
     /// ignored file does not count, and neither does a name that differs in case from the
     /// one that the file has. Such a link is dead for everybody but the author.
     fn has(&self, path: &Path) -> bool {
-        self.files.contains(path) || self.folders.contains(path)
+        [&self.files, &self.folders, &self.other_folders]
+            .iter()
+            .any(|paths| paths.contains(path))
     }
 }
 
@@ -295,14 +300,16 @@ impl KnownRepositories<'_> {
         if let Some(i) = self.repositories.iter().position(|r| r.root == root) {
             return Ok(Some(&self.repositories[i]));
         }
-        let files: BTreeSet<PathBuf> = list_working_tree_files(self.git, &root)
-            .map_err(LintError::Git)?
-            .iter()
-            .map(|file| root.join(file))
-            .collect();
+        let (files, other_folders): (BTreeSet<PathBuf>, BTreeSet<PathBuf>) =
+            list_working_tree_entries(self.git, &root)
+                .map_err(LintError::Git)?
+                .iter()
+                .map(|entry| root.join(entry))
+                .partition(|entry| entry.is_file());
         let folders = files
             .iter()
-            .flat_map(|file| file.ancestors().skip(1))
+            .chain(&other_folders)
+            .flat_map(|entry| entry.ancestors().skip(1))
             .filter(|folder| folder.starts_with(&root))
             .map(Path::to_path_buf)
             .chain([root.clone()])
@@ -311,6 +318,7 @@ impl KnownRepositories<'_> {
             root,
             files,
             folders,
+            other_folders,
         });
         Ok(self.repositories.last())
     }
@@ -355,15 +363,19 @@ fn read_file_text(file: &Path) -> Result<Option<String>, LintError> {
 }
 
 /// Looks up which of `targets` are there: in the list of files of `repository`, or on the disk
-/// where the document lies in no repository. Reads each Markdown file among them to which a
-/// link with an anchor leads.
+/// where the document at `file` lies in no repository. Reads each Markdown file among them to
+/// which a link with an anchor leads.
 fn read_existing_link_targets(
+    file: &Path,
     targets: &[LinkTarget],
     repository: Option<&RepositoryFiles>,
 ) -> Result<ExistingLinkTargets, LintError> {
     let mut existing = ExistingLinkTargets::default();
     for t in targets {
-        if !repository.map_or_else(|| t.path.exists(), |r| r.has(&t.path)) {
+        // A link to a heading of the document itself is good also where git ignores it.
+        let is_there = t.path == file
+            || repository.map_or_else(|| t.path.exists(), |repository| repository.has(&t.path));
+        if !is_there {
             continue;
         }
         existing.paths.insert(t.path.clone());
@@ -543,7 +555,7 @@ fn check_file(
             let repository = known.find_around(parent_folder(file))?;
             let root = repository.map(|r| r.root.as_path());
             let targets = collect_link_targets(file, &text, root);
-            let existing = read_existing_link_targets(&targets, repository)?;
+            let existing = read_existing_link_targets(file, &targets, repository)?;
             check_document(file, &targets, &existing)
         }
         FileKind::Source(s) => check_source(known.git, file, s, &text, change)?,
@@ -626,7 +638,14 @@ fn check_folder_indexes(
             .filter(is_below)
             .map(|f| path_from(folder, f))
             .collect();
-        let all = check_folder_index(index, table, &below, &indexed_folders, &instruction_files);
+        let all = check_folder_index(
+            index,
+            table,
+            &below,
+            &indexed_folders,
+            &instruction_files,
+            |path| repository.has(&folder.join(path)),
+        );
         diagnostics.extend(match change {
             Some(c) => select_changed_folder_index_diagnostics(all, folder, c),
             None => all.into_iter().map(|d| d.diagnostic).collect(),

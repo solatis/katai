@@ -185,10 +185,11 @@ fn split_fields(output: &str) -> impl Iterator<Item = &str> {
     output.split_terminator('\0')
 }
 
-/// Lists the files in `folder` and below it that are on the disk and that git does not
-/// ignore, of the sets that `sets` names: `--cached` for those that git tracks, and
-/// `--others` for the rest. Each path is relative to `folder`.
-fn list_files_on_disk(
+/// Lists what is in `folder` and below it on the disk and what git does not ignore, of the
+/// sets that `sets` names: `--cached` for what git tracks, and `--others` for the rest. Most
+/// of it is files. git also lists a submodule, a link to a folder and a repository inside
+/// this one. Each path is relative to `folder`.
+fn list_entries_on_disk(
     git: &Git,
     folder: &Path,
     sets: &[&str],
@@ -206,17 +207,17 @@ fn list_files_on_disk(
     .collect();
     let output = git.read_text(folder, &arguments)?;
     Ok(split_fields(&output)
-        // git also lists a file that was deleted and not yet staged, a submodule, a link to a
-        // folder and a repository inside this one. None of them is a file to read.
-        .filter(|path| folder.join(path).is_file())
+        // git also lists a file that was deleted and not yet staged.
+        .filter(|path| folder.join(path).exists())
         .map(str::to_owned)
         .collect())
 }
 
-/// Lists the files in `folder` and below it that git tracks or would add and that are on
-/// the disk. Each path is relative to `folder`.
-pub fn list_working_tree_files(git: &Git, folder: &Path) -> Result<Vec<String>, GitQueryError> {
-    list_files_on_disk(git, folder, &["--cached", "--others"])
+/// Lists what git tracks or would add in `folder` and below it and what is on the disk: the
+/// files, and each submodule, link to a folder and repository inside this one as one path.
+/// Each path is relative to `folder`.
+pub fn list_working_tree_entries(git: &Git, folder: &Path) -> Result<Vec<String>, GitQueryError> {
+    list_entries_on_disk(git, folder, &["--cached", "--others"])
 }
 
 /// Lists the paths of the files at `commit`, relative to the top folder.
@@ -417,12 +418,12 @@ pub fn list_changed_files(
     }
     if to.is_none() {
         // The diff has no file that was never added to git.
-        let untracked = list_files_on_disk(git, folder, &["--others"])?;
-        files.extend(
-            untracked
-                .into_iter()
-                .map(|path| ChangedFile::Added { path }),
-        );
+        let untracked = list_entries_on_disk(git, folder, &["--others"])?;
+        let added = untracked
+            .into_iter()
+            .filter(|path| folder.join(path).is_file())
+            .map(|path| ChangedFile::Added { path });
+        files.extend(added);
     }
     Ok(files)
 }
