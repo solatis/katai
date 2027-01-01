@@ -453,6 +453,7 @@ impl EventStore {
             RootQuery::RepositoryByMainWorktree(main_worktree.clone()),
         )
         .await?;
+        // The answer to this query has at most one repository.
         Ok(answer.into_iter().next())
     }
 
@@ -468,7 +469,8 @@ impl EventStore {
 
     /// Returns the repository whose main worktree is `main_worktree`, and records it
     /// first, with an event as `o` describes it, where katai does not know
-    /// it. A command that starts something calls it. Fails with `Write`,
+    /// it. A command that starts something in a repository, such as a unit, calls it, and
+    /// one that only reads calls `find_repository`. Fails with `Write`,
     /// `Read` or `Stopped`, as `append_to_root_log` does. After `Read` or
     /// `Stopped` the event may be on the disk all the same. The repository
     /// is then found after the next append, or after a restart of the server.
