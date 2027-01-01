@@ -369,7 +369,7 @@ pub fn resolve_pull_requests(
     }
 }
 
-/// Reads `properties` of the repository around `location`. Returns `None` where
+/// Reads `properties` of the repository that `location` describes. Returns `None` where
 /// `properties` is empty.
 /// `lookup` is `None` where the call names no unit, because there is no pull
 /// request yet then. `find_gh` searches for `gh`, as `Gh::find` does. `read_at`
