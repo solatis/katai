@@ -134,9 +134,9 @@ leaves out the findings on a name and on the form of a plan.
   | merge        | `queue`, `merge-pull-request`                            | the readiness of a pull request      | each open pull request: the review, the checks, the linter, the base                                | not measured                                                                                                                                                                                                                                                          | seconds                                                                                                       |
 
 - **The record gives the checks no order beyond what the table "Check / When it
-  has to run" makes a check wait for** (owner, 2026-12-27). All initial readers of a change may run at once: the attack, the code audit,
-  the tests audit and the cold reads per part. All readers of a plan may run
-  at once, and so may the readers of several plans. The linter runs until it
+  has to run" makes a check wait for** (owner, 2026-12-27). All initial readers
+  of a change may run at once: the attack, the code audit, the tests audit and
+  the cold reads per part. All readers of a plan may run at once, and so may the readers of several plans. The linter runs until it
   finds nothing and has no fixed place between the readers. The session
   plans the order itself.
 - **The follow-up read is the reason why the audits may start before the
@@ -179,7 +179,9 @@ leaves out the findings on a name and on the form of a plan.
   lines**, and where no closing line of a follow-up read names one with the
   same changed lines. The changed lines are the text of the commit's diff
   without the lines around a change and without line numbers. They stay the
-  same in a rebase, and the hash does not.
+  same in a rebase, and the hash does not. Each commit is the partner of one
+  other at most. So where the same edit was made once more at another place,
+  that commit is new.
 - **The task of a check of a change records what the work item lay on**: the
   commit at which it was cut, the branch below it, and each other started work
   item that does not lie above it. For such a work item the task holds the
@@ -197,7 +199,10 @@ leaves out the findings on a name and on the form of a plan.
   lay above and was moved has commits of this work item in its reflog, and the
   diff would then lack them. Where git has no such record, katai takes the merge
   base, and the input of the reader and the output of the command call it a
-  guess. A guess can show too much.
+  guess. A guess can show too much. One case shows too little, and katai does
+  not call it a guess. Where the order changed, and a work item that lay below
+  is above now, was not rebased yet and has got a new commit, its diff shows
+  that commit alone.
 - **A work item below counts as changed where its old or its new commits hold
   one that has no partner with the same changed lines on the other side.**
   Where a branch or a commit that the task names is gone, the read has to run,
@@ -245,8 +250,8 @@ leaves out the findings on a name and on the form of a plan.
   After a rebase in the build that follows a review, the follow-up read can have to
   run again, and its findings are closed before the build ends. So no work item
   reaches the merge with an open finding. That read can have to run in the merge too,
-  before the rebased work items are merged: where a repair puts the branches above it back on top, and where a
-  work item goes ahead of another
+  before the rebased work items are merged: where a repair puts the branches above
+  it back on top, and where a work item goes ahead of another
   ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The plan review message gets one cold read before it is shown**,
   because 5 review rounds were lost to text that the owner could not
@@ -326,20 +331,21 @@ Eight alternatives were rejected after the design of the stages:
   findings of substance, and none of the 11 on what the closing of the
   attack brought in.
 - **An event for each task that names its check**, from which the program
-  would learn what was asked. Rejected by the session that wrote this entry: a
-  session can delete or repeat a task, and the event would not know.
+  would learn what was asked. Rejected by the session that wrote this entry,
+  because a session can delete or repeat a task, and the event would not know.
 - **A search for what the work item lay on before its rebase when the
   follow-up read is prepared**, in place of the lines in the earlier task that
-  record it. Rejected by the session that wrote this entry: the search needs
-  the reflog of a branch that may have been rewritten or removed since.
-- **A comparison of the work items below by the hash of their head, or by
-  git's own `--cherry-pick`**, in place of the changed lines of their commits.
+  record it. Rejected by the session that wrote this entry, because the
+  search needs the reflog of a branch that may have been rewritten or removed since.
+- **A comparison of the work items below by the hash of their head, by git's
+  own `--cherry-pick` or by `git patch-id`**, in place of the changed lines of their commits.
   The comparison says whether a rebase needs a follow-up read. Rejected by the
-  session that wrote this entry.
-  The hash changes with every rebase, so a read would have to run after each
-  rebase onto a newer base. `--cherry-pick` also compares the lines around a
-  change, so other work on the base within three lines of it would count (run
-  on 2027-01-01 with git 2.98.0).
+  session that wrote this entry. The hash changes with every rebase, so a read
+  would have to run after each rebase onto a newer base. `--cherry-pick` also
+  compares the lines around a change, so other work on the base within three
+  lines of it would count. `git patch-id` gives one id to a commit that adds the
+  same bytes as `a.png` and `b.png` and to one that adds them as `a.png` and
+  `c.png` (runs on 2027-01-01 with git 2.98.0).
 
 ## Consequences
 
@@ -396,8 +402,9 @@ Eight alternatives were rejected after the design of the stages:
   follow-up read, the time gained is about half a minute per plan.
 - The two clear misses of the follow-up read had their fault outside the
   changed lines. Its task therefore also names what was taken out, and each
-  function and test that a changed line speaks of. That larger input was
-  not tested.
+  function and test that a changed line speaks of. Only the two
+  runs by hand above used that larger input, and no run compared it with the
+  smaller one.
 - Repairs of the follow-up read's own findings are read by the session and by
   no reader.
 - A reader needs a command that it may run and a folder of the unit that it
