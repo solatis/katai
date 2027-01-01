@@ -164,8 +164,18 @@ enum BranchHistory {
 /// A branch with its full name in git and its commit.
 pub struct BranchTip {
     name: BranchName,
-    reference: String,
+    pub reference: String,
     pub commit: CommitId,
+}
+
+impl BranchTip {
+    fn of_unit_base(b: &WorkUnitBaseBranch) -> Self {
+        Self {
+            name: b.name.clone(),
+            reference: b.reference.clone(),
+            commit: b.commit.clone(),
+        }
+    }
 }
 
 /// Returns the branch `name` of a work item with its commit, or `None` where git has no
@@ -184,6 +194,29 @@ pub fn find_branch_tip(
         reference,
         commit,
     }))
+}
+
+/// Returns the branch that `work_item` has to lie on now: that of the nearest work item below
+/// it, by the lines `Base:`, or the unit's base branch where there is none. A work item
+/// without a branch is passed over, because nobody has started it.
+pub fn find_base_branch_tip(
+    git: &Git,
+    folder: &Path,
+    s: &WorkItemStack,
+    work_item: &Slug,
+) -> Result<BranchTip, GitQueryError> {
+    for name in list_base_branches(s, work_item) {
+        // The line `Base:` can still name a branch that was merged. Its code is on the
+        // unit's base then, and so is that of each one below it.
+        let is_merged = |slug: &Slug| s.plan_headers.get(slug).is_some_and(|h| h.branch == name);
+        if s.merged_into_unit_base.iter().any(is_merged) {
+            break;
+        }
+        if let Some(tip) = find_branch_tip(git, folder, &name)? {
+            return Ok(tip);
+        }
+    }
+    Ok(BranchTip::of_unit_base(&s.unit_base_branch))
 }
 
 /// Returns the commit at which `head` left the branch `b`, or `None` where the two have no
@@ -277,11 +310,7 @@ pub fn find_branch_point(
     //    those of this one.
 
     // 1. list the branches
-    let unit_base = BranchTip {
-        name: s.unit_base_branch.name.clone(),
-        reference: s.unit_base_branch.reference.clone(),
-        commit: s.unit_base_branch.commit.clone(),
-    };
+    let unit_base = BranchTip::of_unit_base(&s.unit_base_branch);
     // The unit's base stays in the list also where it holds the whole head, as after a merge
     // by fast-forward. The point is the head then, and the change is empty.
     let mut branches = vec![(unit_base, BranchHistory::WithReflog)];

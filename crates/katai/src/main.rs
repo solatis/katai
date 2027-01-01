@@ -79,6 +79,15 @@ mod typed_key;
 mod url_host;
 mod word_enum;
 mod work_item_activity;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the list of the work items of a unit, a later commit of this milestone, prints the reports"
+    )
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod work_item_report;
 mod work_unit_change;
 mod workflow;
 
