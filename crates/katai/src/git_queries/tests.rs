@@ -134,8 +134,9 @@ proptest! {
     }
 }
 
-/// Returns the text of a file of 120 lines that differ from each other and from those of
-/// every other `name`, with the line `edited` changed where there is one.
+/// Returns the text of a file of 120 lines, in which each line of `edited` has the same new
+/// text. All other lines differ from each other and from those of every other `name`, except
+/// that two lines of `twins` are equal.
 fn numbered_lines(name: &str, edited: &[u32]) -> String {
     (1..=120)
         .map(|n| {
@@ -153,9 +154,9 @@ fn numbered_lines(name: &str, edited: &[u32]) -> String {
 
 #[test]
 fn a_commit_keeps_its_partner_through_a_rebase() {
-    // An example test: each commit is a case in which another way to compare two commits
-    // gives the wrong answer. git's `--cherry-pick` fails on the first one, and
-    // `git patch-id` on the two that make one edit at two places and on the two images.
+    // An example test: each commit is a case that a comparison of two commits can get wrong.
+    // git's `--cherry-pick` fails on the first one, because it also compares the lines
+    // around an edit.
     let git = Git::find().unwrap();
     let tmp = TempDir::new().unwrap();
     let repository = tmp.path().join("feed");
@@ -179,6 +180,7 @@ fn a_commit_keeps_its_partner_through_a_rebase() {
     run(&["mv", "old-name", "new-name"]);
     write("new-name", numbered_lines("moved", &[60]).as_bytes());
     commit();
+    // Two new images with the same bytes differ only in their paths.
     write("one.png", &[0, 7]);
     commit();
     write("two.png", &[0, 7]);
@@ -210,8 +212,8 @@ fn a_commit_keeps_its_partner_through_a_rebase() {
     assert_eq!(select_unmatched_commits(&new, &old), []);
     assert_eq!(select_unmatched_commits(&old, &new), []);
 
-    // Each commit is the partner of one other. Where its id is there, the twin of it gets
-    // no partner.
+    // Each commit is the partner of one other, so the second of two commits with the same
+    // edit stays alone. A commit with the same id goes first as a partner.
     let twins = &old[..2];
     assert_eq!(select_unmatched_commits(twins, &new[..1]), [second_twin]);
     assert_eq!(
