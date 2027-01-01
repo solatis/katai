@@ -1,25 +1,28 @@
 //! What a command that acts for a session reads before its own work: the
 //! session, the repository, the server, the settings and git. Also what several of
-//! these commands need: the base branch of the unit, the question whether the
-//! session holds it, and the report of what happened to a work item.
+//! these commands need: the question whether the session holds the unit, the report of
+//! what happened to a work item, and the work items with the base branch of the unit.
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
+use crate::branch_points::{WorkItemStack, find_work_items_merged_into_unit_base};
 use crate::client::{
     ClientError, DiscoveredServer, REQUEST_TIMEOUT, discover_server, report_work_item_activity,
     request_work_unit_holder_check,
 };
-use crate::event::{WorkItemActivity, WorkItemActivityRecorded};
+use crate::event::{WorkItem, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::KataiPaths;
 use crate::git_queries::{
     WorkUnitBaseBranch, find_local_branch_commit, find_origin_branch_commit,
     local_branch_reference, origin_branch_reference,
 };
+use crate::plan_header::PlanHeader;
 use crate::programs::{Git, GitQueryError};
 use crate::repository_location::{RepositoryLocation, find_repository_around, read_default_branch};
-use crate::repository_state::{BranchName, NotABranchName};
+use crate::repository_state::{BranchName, NotABranchName, PullRequest};
 use crate::server::{WorkItemActivityRequest, WorkUnitRequestQuery};
 use crate::session::CallingSession;
 use crate::setting_sources::{SettingSources, load_layered_settings};
@@ -124,7 +127,7 @@ pub fn report_activity(
 
 /// Why katai cannot say which branch a unit goes into, or at which commit.
 #[derive(Debug)]
-pub enum WorkUnitBaseBranchError {
+enum WorkUnitBaseBranchError {
     /// The setting `base_branch` is missing, and the clone recorded no default
     /// branch.
     NoBranch,
@@ -173,7 +176,7 @@ impl Error for WorkUnitBaseBranchError {
 /// `c`: the setting `base_branch`, or else the default branch of `origin`. Its
 /// commit is the one on `origin` as of the last fetch, because this fetches nothing,
 /// or that of the local branch where `origin` has none.
-pub fn find_work_unit_base_branch(
+fn find_work_unit_base_branch(
     c: &CommandContext,
 ) -> Result<WorkUnitBaseBranch, WorkUnitBaseBranchError> {
     let folder = c.repository.main_worktree.as_path();
@@ -203,4 +206,31 @@ pub fn find_work_unit_base_branch(
         }),
         None => Err(WorkUnitBaseBranchError::NoCommit { name }),
     }
+}
+
+/// Reads what git knows of the branches of `work_items`, which are all work items of the unit,
+/// and returns it with them and with `plan_headers`, the headers of their plans.
+/// `pull_requests` has the pull requests that the host gave, and is empty for a command that
+/// does not ask the host. Fails where the unit has no base branch.
+pub fn read_work_item_stack(
+    cx: &CommandContext,
+    work_items: Vec<WorkItem>,
+    plan_headers: BTreeMap<Slug, PlanHeader>,
+    pull_requests: &BTreeMap<Slug, PullRequest>,
+) -> Result<WorkItemStack, Box<dyn Error>> {
+    let unit_base_branch = find_work_unit_base_branch(cx)?;
+    let merged_into_unit_base = find_work_items_merged_into_unit_base(
+        &cx.git,
+        cx.repository.main_worktree.as_path(),
+        &work_items,
+        &plan_headers,
+        pull_requests,
+        &unit_base_branch,
+    )?;
+    Ok(WorkItemStack {
+        work_items,
+        plan_headers,
+        merged_into_unit_base,
+        unit_base_branch,
+    })
 }

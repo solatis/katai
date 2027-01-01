@@ -10,8 +10,7 @@ use askama::Template;
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    WorkItemStack, find_branch_point, find_branch_reference, find_branch_tip,
-    find_work_items_merged_into_unit_base, read_plan_headers,
+    WorkItemStack, find_branch_point, find_branch_reference, find_branch_tip, read_plan_headers,
 };
 use crate::checks::{
     CheckDefinition, find_instruction_files, find_paths_named_in, format_local_note,
@@ -19,8 +18,8 @@ use crate::checks::{
 use crate::client::request_work_item_list;
 use crate::code_host::PullRequestReadError;
 use crate::command_context::{
-    CommandContext, CommandInput, check_session_holds_unit, find_work_unit_base_branch,
-    load_command_context, report_activity,
+    CommandContext, CommandInput, check_session_holds_unit, load_command_context,
+    read_work_item_stack, report_activity,
 };
 use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemActivity, WorkItemStatus};
@@ -51,36 +50,21 @@ use crate::work_item_report::{
 #[cfg(test)]
 mod tests;
 
-/// Finds which of `work_items` are merged into the unit's base, and computes their merge
-/// order. Fails where the unit has no base branch.
-fn read_stack(
+/// Returns what `read_work_item_stack` does, with the merge order of the work items.
+fn read_stack_in_order(
     cx: &CommandContext,
     work_items: Vec<WorkItem>,
     plan_headers: BTreeMap<Slug, PlanHeader>,
     pull_requests: &BTreeMap<Slug, PullRequest>,
 ) -> Result<(WorkItemStack, MergeOrder), Box<dyn Error>> {
-    let unit_base_branch = find_work_unit_base_branch(cx)?;
-    let merged_into_unit_base = find_work_items_merged_into_unit_base(
-        &cx.git,
-        cx.repository.main_worktree.as_path(),
-        &work_items,
-        &plan_headers,
-        pull_requests,
-        &unit_base_branch,
-    )?;
+    let s = read_work_item_stack(cx, work_items, plan_headers, pull_requests)?;
     let merge_order = compute_merge_order(
-        &work_items,
-        &plan_headers,
-        &merged_into_unit_base,
-        &unit_base_branch.name,
+        &s.work_items,
+        &s.plan_headers,
+        &s.merged_into_unit_base,
+        &s.unit_base_branch.name,
     );
-    let stack = WorkItemStack {
-        work_items,
-        plan_headers,
-        merged_into_unit_base,
-        unit_base_branch,
-    };
-    Ok((stack, merge_order))
+    Ok((s, merge_order))
 }
 
 /// Reads what the reports on all work items of the unit `work_unit_number` need.
@@ -132,7 +116,8 @@ fn read_report_input(
     }
 
     // 3. find what is merged, and the order
-    let (stack, merge_order) = read_stack(cx, unit.work_items, plan_headers, &pull_requests)?;
+    let (stack, merge_order) =
+        read_stack_in_order(cx, unit.work_items, plan_headers, &pull_requests)?;
     let key = WorkUnitKey {
         repository_folder_name: repository_folder_name(main_worktree),
         number: work_unit_number,
@@ -913,7 +898,8 @@ pub fn start_work_item(
         ..
     } = input.stack;
     let (stack, merge_order) =
-        read_stack(&cx, work_items, plan_headers, &input.pull_requests).map_err(wrap_other)?;
+        read_stack_in_order(&cx, work_items, plan_headers, &input.pull_requests)
+            .map_err(wrap_other)?;
     let mut input = WorkItemReportInput {
         stack,
         merge_order,

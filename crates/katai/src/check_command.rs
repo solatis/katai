@@ -13,9 +13,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
-use crate::branch_points::{
-    WorkItemStack, find_branch_tip, find_work_items_merged_into_unit_base, read_plan_headers,
-};
+use crate::branch_points::{WorkItemStack, find_branch_tip, read_plan_headers};
 use crate::check_answers::{
     CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
 };
@@ -32,8 +30,8 @@ use crate::checks_report::{
 };
 use crate::client::{ClientError, request_work_item_list};
 use crate::command_context::{
-    CommandContext, CommandInput, WorkUnitBaseBranchError, check_session_holds_unit,
-    find_work_unit_base_branch, load_command_context, report_activity,
+    CommandContext, CommandInput, check_session_holds_unit, load_command_context,
+    read_work_item_stack, report_activity,
 };
 use crate::commit_id::CommitId;
 use crate::event::{CheckFindingCounts, WorkItemActivity};
@@ -84,13 +82,9 @@ pub enum CheckCommandError {
     /// The call names a follow-up read, and there is nothing that it could read.
     /// `last_check` is the check with the earlier reading from which it would go on, or
     /// `None` where nobody has read the work item yet.
-    NothingToFollowUp {
-        last_check: Option<Slug>,
-    },
+    NothingToFollowUp { last_check: Option<Slug> },
     /// The worktree of the work item holds changes that no commit has, in `files`.
-    UncommittedChanges {
-        files: Vec<String>,
-    },
+    UncommittedChanges { files: Vec<String> },
     /// `operation` stopped in the worktree of the work item. `files` are the changed
     /// files there, which can be none. A worktree with both gives this error and not
     /// `UncommittedChanges`, because whoever ends the operation settles the files too.
@@ -100,16 +94,13 @@ pub enum CheckCommandError {
     },
     /// Neither the repository nor `origin` has `branch`, which is the branch of the
     /// work item or the one on the line `Base:` of its plan.
-    MissingBranch {
-        branch: BranchName,
-    },
+    MissingBranch { branch: BranchName },
     /// The branch of the work item and its base branch share no commit, so nothing
     /// says where the change starts.
     NoMergeBase {
         branch: BranchName,
         base_branch: BranchName,
     },
-    WorkUnitBaseBranch(WorkUnitBaseBranchError),
     /// The file `path` is no task of the unit `work_unit_number`.
     NotATask {
         path: PathBuf,
@@ -195,7 +186,6 @@ impl fmt::Display for CheckCommandError {
                 branch.to_text(),
                 base_branch.to_text()
             ),
-            Self::WorkUnitBaseBranch(e) => e.fmt(f),
             Self::NotATask {
                 path,
                 work_unit_number,
@@ -221,7 +211,6 @@ impl fmt::Display for CheckCommandError {
 impl Error for CheckCommandError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::WorkUnitBaseBranch(e) => Some(e),
             Self::InvalidAnswer(e) => Some(e),
             Self::SubmissionRefused(e) => Some(e),
             Self::Other(e) => Some(&**e),
@@ -449,38 +438,20 @@ fn read_follow_up_texts(
 
 /// Reads the work items of the unit `work_unit_number`, whose folder is
 /// `work_unit_folder`, with their plans and with what git knows of their branches.
-fn read_work_item_stack(
+fn read_stack_without_host(
     cx: &CommandContext,
     work_unit_folder: &Path,
     work_unit_number: u32,
-) -> Result<WorkItemStack, CheckCommandError> {
+) -> Result<WorkItemStack, Box<dyn Error>> {
     let q = WorkUnitRequestQuery {
         main_worktree: cx.repository.main_worktree.clone(),
         work_unit_number,
     };
-    let work_items = request_work_item_list(&cx.server, &q)
-        .map_err(wrap_other)?
-        .work_items;
+    let work_items = request_work_item_list(&cx.server, &q)?.work_items;
     let slugs = work_items.iter().map(|w| &w.slug);
-    let plan_headers = read_plan_headers(work_unit_folder, slugs).map_err(wrap_other)?;
-    let unit_base_branch =
-        find_work_unit_base_branch(cx).map_err(CheckCommandError::WorkUnitBaseBranch)?;
-    let merged_into_unit_base = find_work_items_merged_into_unit_base(
-        &cx.git,
-        cx.repository.main_worktree.as_path(),
-        &work_items,
-        &plan_headers,
-        // This command does not ask the host, so that it works without a network.
-        &BTreeMap::new(),
-        &unit_base_branch,
-    )
-    .map_err(wrap_other)?;
-    Ok(WorkItemStack {
-        work_items,
-        plan_headers,
-        merged_into_unit_base,
-        unit_base_branch,
-    })
+    let plan_headers = read_plan_headers(work_unit_folder, slugs)?;
+    // This command does not ask the host, so that it works without a network.
+    read_work_item_stack(cx, work_items, plan_headers, &BTreeMap::new())
 }
 
 /// Returns the check `name` of `definitions`.
@@ -878,7 +849,8 @@ pub fn prepare_checks(
 
     // 4. find what has to run
     let header = read_plan_header(&plan).map_err(wrap_other)?;
-    let stack = read_work_item_stack(&cx, &unit_folder, c.work_unit_number)?;
+    let stack =
+        read_stack_without_host(&cx, &unit_folder, c.work_unit_number).map_err(wrap_other)?;
     let target = find_report_target(&c.selection, &named);
     let main_folder = main_worktree.as_path();
     let read = read_checks_report_input(
