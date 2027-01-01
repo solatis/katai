@@ -83,9 +83,13 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
 /// The commits, the oldest first. Each word is a branch at that commit:
 ///
 /// ```text
-/// first (main) - base (origin/main) - k1 - k2 (feed-b)
-///                     \- o1 (origin/feed-other) - o2 (feed-other) - a1 - a2 (feed-a)
+/// first (main) - base (origin/main) - k1 - k2 (origin/feed-b)
+///                     \- o1 (origin/feed-other) - o2 - o3 (feed-other)
+///                                                   \- a1 - a2 (feed-a)
 /// ```
+///
+/// The branch of `b` is on `origin` alone, and the branch below `a` went on after `a`
+/// left it.
 ///
 /// The commits `k1`, `a1` and `a2` change the same line of `a/b.rs`, so git stops
 /// where it joins two of them.
@@ -105,10 +109,10 @@ struct Scene {
     _folder: TempDir,
 }
 
-/// The plan of the work item `a`. It names `a/b.rs` only as the end of a longer path,
-/// and `d/new.rs`, which is not there yet.
+/// The plan of the work item `a`. It names `a/b.rs` only as the end of two longer
+/// paths, and `d/new.rs`, which is not there yet.
 const PLAN_OF_A: &str = "Branch: feed-a\nBase: feed-other\nPR title: a title\n\n\
-    # Design\n\n`c/a/b.rs` calls the new `d/new.rs`.\n";
+    # Design\n\n`c/a/b.rs` calls the new `d/new.rs` and not `e-a/b.rs`.\n";
 const PLAN_OF_B: &str = "Branch: feed-b\nBase: main\nPR title: a title\n\n# Design\n";
 
 /// Writes `text` to the file `path` below `folder` and commits it.
@@ -154,14 +158,19 @@ fn make_scene_repository(git: &Git, folder: &Path) -> (PathBuf, PathBuf, CommitI
     run_git(git, &worktree, &["switch", "-q", "-c", "feed-b"]);
     commit_file(git, &worktree, "a/b.rs", "three\n");
     commit_file(git, &worktree, "k.rs", "k\n");
+    run_git(git, &worktree, &["push", "-q", "origin", "feed-b"]);
 
     let switch = ["switch", "-q", "-c", "feed-other", "base"];
     run_git(git, &worktree, &switch);
+    run_git(git, &worktree, &["branch", "-q", "-D", "feed-b"]);
     commit_file(git, &worktree, "other-1.rs", "o\n");
     run_git(git, &worktree, &["push", "-q", "origin", "feed-other"]);
     commit_file(git, &worktree, "other-2.rs", "o\n");
 
-    run_git(git, &worktree, &["switch", "-q", "-c", "feed-a"]);
+    run_git(git, &worktree, &["branch", "-q", "feed-a"]);
+    commit_file(git, &worktree, "other-3.rs", "o\n");
+
+    run_git(git, &worktree, &["switch", "-q", "feed-a"]);
     commit_file(git, &worktree, "a/b.rs", "one\n");
     write_file(&worktree, "d/new.rs", "new\n");
     commit_file(git, &worktree, "a/b.rs", "two\n");
@@ -367,7 +376,8 @@ fn check_first_plan_task(scene: &Scene, note: &Path) {
     for named in [
         input.display().to_string(),
         note.display().to_string(),
-        // `c/a/b.rs` names no file of `a/`, and `d/new.rs` names the folder `d/`.
+        // `c/a/b.rs` and `e-a/b.rs` name no file of `a/`, and `d/new.rs` names the
+        // folder `d/`.
         instruction_file_list(&["AGENTS.md", "c/README.md", "d/AGENTS.md"]),
     ] {
         assert!(task.contains(&named), "{named} in {task}");
@@ -388,7 +398,7 @@ fn check_first_change_task(scene: &Scene, reader_worktree: &Path, head: &CommitI
     }
 
     // The diff has only the commits of the work item, although the branch below it
-    // has one that `origin` lacks.
+    // has one that `origin` lacks and one that came after the work item left it.
     let diff = scene.read_check_file("a-code-read-input.diff");
     let has = |path| diff.contains(path);
     assert!(has("d/new.rs") && has("a/b.rs") && !has("other-"), "{diff}");
@@ -444,14 +454,18 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     fs::write(&note, "a note\n").unwrap();
     let first_head = scene.head_of("feed-a");
 
-    // A call that broke off left a reader worktree without a task.
+    // Two calls that broke off each left a reader worktree without a task. The next
+    // call uses the one at the head and removes the older one.
     let worktrees = worktrees_folder(scene.paths.data_folder(), &scene.unit);
     let a = Slug::parse("a").unwrap();
-    let first = make_reader_worktree(&scene.git, &scene.main, &worktrees, &a, &first_head).unwrap();
+    let [older, first] = [&scene.head_of("feed-a~1"), &first_head].map(|commit| {
+        make_reader_worktree(&scene.git, &scene.main, &worktrees, &a, commit).unwrap()
+    });
 
     // The first call names a check of the plan and one of the change.
     let (text, warnings) = scene.prepare(&["plan-read", "code-read"]);
     assert_eq!(warnings, Vec::<String>::new());
+    assert!(!older.exists());
     for (subagent, task) in [
         ("a-plan-reader", "a-plan-read-task.md"),
         ("a-code-reader", "a-code-read-task.md"),
@@ -480,7 +494,13 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     fs::write(&plan, format!("{PLAN_OF_A}One more line.\n")).unwrap();
     assert_eq!(scene.read_check_file("a-plan-read-input.md"), PLAN_OF_A);
 
-    // A second call at the same commit uses the same reader worktree.
+    // A second call at the same commit refuses a reader worktree that lacks a file, as
+    // after a call that was killed. Once somebody removed the folder, it makes the same
+    // one again.
+    fs::remove_file(first.join("a/b.rs")).unwrap();
+    let e = scene.prepare_as("s1", "a", &["code-read"]).unwrap_err();
+    assert!(e.to_string().contains("git worktree remove"), "{e}");
+    fs::remove_dir_all(&first).unwrap();
     scene.prepare(&["code-read"]);
     let task = scene.read_check_file("a-code-read-2-task.md");
     assert!(task.contains(&first.display().to_string()), "{task}");
@@ -606,8 +626,20 @@ fn half_a_change_is_not_prepared() {
             |e| matches!(e, CheckCommandError::UncommittedChanges { files } if files == &["e/new.rs"]),
         ),
         refused_change(
+            "a base branch that is nowhere",
+            |s| {
+                run_git(&s.git, &s.main, &["branch", "-q", "-D", "feed-other"]);
+                run_git(
+                    &s.git,
+                    &s.main,
+                    &["branch", "-q", "-r", "-D", "origin/feed-other"],
+                );
+            },
+            |e| matches!(e, CheckCommandError::MissingBranch { branch } if branch.to_text() == "feed-other"),
+        ),
+        refused_change(
             "a rebase",
-            |s| fail_git(&s.git, &s.worktree, &["rebase", "feed-b"]),
+            |s| fail_git(&s.git, &s.worktree, &["rebase", "origin/feed-b"]),
             |e| is_stopped_at(e, OperationInProgress::Rebase, &["a/b.rs"]),
         ),
         refused_change(
@@ -620,18 +652,18 @@ fn half_a_change_is_not_prepared() {
         ),
         refused_change(
             "a merge",
-            |s| fail_git(&s.git, &s.worktree, &["merge", "feed-b~1"]),
+            |s| fail_git(&s.git, &s.worktree, &["merge", "origin/feed-b~1"]),
             |e| is_stopped_at(e, OperationInProgress::Merge, &["a/b.rs"]),
         ),
         refused_change(
             "a cherry-pick",
-            |s| fail_git(&s.git, &s.worktree, &["cherry-pick", "feed-b~1"]),
+            |s| fail_git(&s.git, &s.worktree, &["cherry-pick", "origin/feed-b~1"]),
             |e| is_stopped_at(e, OperationInProgress::CherryPick, &["a/b.rs"]),
         ),
         refused_change(
             "a cherry-pick of two commits without a changed file",
             |s| {
-                let pick = ["cherry-pick", "feed-b~2..feed-b"];
+                let pick = ["cherry-pick", "origin/feed-b~2..origin/feed-b"];
                 fail_git(&s.git, &s.worktree, &pick);
                 // The commit ends the first pick, and the second one is left to do.
                 commit_file(&s.git, &s.worktree, "a/b.rs", "both\n");

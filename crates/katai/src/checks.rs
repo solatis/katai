@@ -134,8 +134,8 @@ pub struct CheckTaskPaths {
 }
 
 /// Returns the files of the next task of `d` for `work_item` in the folder
-/// `checks`. The caller holds the lock of the work item, so that no other call
-/// gets the same ones.
+/// `checks`. The caller holds the lock of the work item, so that no other call for
+/// that work item gets the same ones.
 pub fn next_check_task_paths(
     checks: &Path,
     work_item: &Slug,
@@ -379,10 +379,11 @@ pub fn find_paths_named_in(text: &str, tracked: &[String]) -> Vec<String> {
     let files = tracked.iter().map(String::as_str);
     let folders = tracked.iter().flat_map(|p| folders_in(p));
     let paths: BTreeSet<&str> = files.chain(folders).collect();
-    // `a/b.rs` is not named by `c/a/b.rs`, so a path counts only where no
-    // longer path can end with it.
-    let is_path_start =
-        |i: usize| !text[..i].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '/' | '.'));
+    // `a/b.rs` is named neither by `c/a/b.rs` nor by `c-a/b.rs`, so a path counts
+    // only where no longer path can end with it.
+    let is_path_start = |i: usize| {
+        !text[..i].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '/' | '.' | '-' | '_'))
+    };
     paths
         .into_iter()
         .filter(|path| text.match_indices(path).any(|(i, _)| is_path_start(i)))

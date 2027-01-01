@@ -41,7 +41,8 @@ They are no promise for another repository:
   not lie below `work_units/`, where the unit keeps its log, its artifacts and its
   messages, so that folder gets no new kind of file.
 - **`katai check prepare` removes a reader worktree of the same work item** once each
-  of its tasks is answered and it is no longer at the head of the branch.
+  of its tasks is answered and it is no longer at the head of the branch. One that a
+  call left without a task, because it broke off, goes too.
 - **The merge removes the worktrees of the work items and the reader worktrees that
   remain, without `--force`.** git then keeps one that holds uncommitted files, which may be the
   owner's, and `report` names it.

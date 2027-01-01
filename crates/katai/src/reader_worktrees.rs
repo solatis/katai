@@ -133,28 +133,24 @@ pub fn make_reader_worktree(
 }
 
 /// Returns the paths of those of `all` that are a reader worktree of `work_item`
-/// in the folder `worktrees` and that nobody reads any more. `worktrees` is a
-/// resolved path, as git lists them. `head` is the present head of the branch, and
-/// `tasks` are all tasks of `work_item`.
+/// in the folder `worktrees` and that nobody reads any more: each of its tasks has an
+/// answer. `worktrees` is a resolved path, as git lists them, and `tasks` are all tasks
+/// of `work_item`. The caller holds the lock of the work item, and has written its own
+/// tasks.
 pub fn find_unused_reader_worktrees(
     all: &[Worktree],
     worktrees: &Path,
     work_item: &Slug,
-    head: &CommitId,
     tasks: &[CheckTask],
 ) -> Vec<PathBuf> {
+    // A worktree without a task is of a call that broke off. No call is about to use
+    // it, because that call would hold the lock.
     let is_unused = |w: &&Worktree| {
-        let mut own_tasks = tasks
-            .iter()
-            .filter(|t| t.header.commit == w.head)
-            .peekable();
         w.path == reader_worktree_path(worktrees, work_item, &w.head)
-            // The next call at the head uses this one again.
-            && w.head != *head
-            // One without a task may be of a call that broke off, so it stays.
-            && own_tasks.peek().is_some()
-            // A task without an answer still has a reader.
-            && own_tasks.all(|t| t.answer.is_some())
+            && tasks
+                .iter()
+                .filter(|t| t.header.commit == w.head)
+                .all(|t| t.answer.is_some())
     };
     all.iter()
         .filter(is_unused)
@@ -168,14 +164,14 @@ pub fn remove_reader_worktrees(
     git: &Git,
     main_worktree: &Path,
     worktrees: &[PathBuf],
-) -> Vec<(PathBuf, String)> {
+) -> Vec<(PathBuf, ProgramExecutionError)> {
     let remove = |path: &PathBuf| {
         let path_text = path.display().to_string();
         // git refuses to remove one in which somebody left a file. The file may be
         // somebody's, so there is no `--force`, and the other ones still go.
         git.run(main_worktree, &["worktree", "remove", &path_text])
             .err()
-            .map(|e| (path.clone(), e.to_string()))
+            .map(|e| (path.clone(), e))
     };
     worktrees.iter().filter_map(remove).collect()
 }

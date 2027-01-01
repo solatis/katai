@@ -423,14 +423,13 @@ fn format_reader_starts(cx: &CommandContext, tasks: &[(&CheckDefinition, &Path)]
 }
 
 /// Removes the reader worktrees of `work_item` beside `reader_worktree` that nobody
-/// reads any more, and returns a warning for each that stays although nobody does.
-/// `head` is the present head of the branch, and `tasks` are all tasks of
-/// `work_item`.
+/// reads any more, and returns a warning for each of them that git kept. `tasks` are
+/// all tasks of `work_item`. One whose task never gets an answer stays without a
+/// warning, because its reader may still read.
 fn remove_old_reader_worktrees(
     cx: &CommandContext,
     reader_worktree: &Path,
     work_item: &Slug,
-    head: &CommitId,
     tasks: &[CheckTask],
 ) -> Vec<String> {
     let main_worktree = cx.repository.main_worktree.as_path();
@@ -439,7 +438,7 @@ fn remove_old_reader_worktrees(
         Err(e) => return vec![format!("no old reader worktree was removed: {e}")],
     };
     let folder = parent_folder(reader_worktree);
-    let unused = find_unused_reader_worktrees(&all, folder, work_item, head, tasks);
+    let unused = find_unused_reader_worktrees(&all, folder, work_item, tasks);
     remove_reader_worktrees(&cx.git, main_worktree, &unused)
         .into_iter()
         .map(|(path, reason)| {
@@ -463,14 +462,15 @@ pub fn prepare_checks(
     // 1. We load the context of the command, and ask the server whether the session
     //    holds the unit. The server would refuse the event of any other session, and
     //    by then the tasks would be written.
-    // 2. We find the definition of each named check and read the header of the
-    //    plan.
+    // 2. We find the definition of each named check.
     // 3. We take the lock of the work item and hold it to the end. Two calls that
     //    make one reader worktree at the same moment both fail. The lock also keeps
     //    the number of a new task unique, and it keeps this call from removing a
     //    reader worktree that another one is about to use.
-    // 4. We read what the readers get, once for each target that a check has. A
-    //    change that is not committed whole ends the call here.
+    // 4. We read the header of the plan and what the readers get, once for each
+    //    target that a check has. The wait for the lock can take long, and the plan
+    //    can change meanwhile, so nothing of it is read before. A change that is not
+    //    committed whole ends the call here.
     // 5. We make the reader worktree for a change, and write the input and the task
     //    of each check.
     // 6. We report one event per target, because each has a commit of its own. From
@@ -486,7 +486,7 @@ pub fn prepare_checks(
     let main_worktree = &cx.repository.main_worktree;
     check_session_holds_unit(&cx, c.work_unit_number).map_err(wrap_other)?;
 
-    // 2. find the checks and read the header
+    // 2. find the checks
     let named = c
         .checks
         .iter()
@@ -499,13 +499,13 @@ pub fn prepare_checks(
     };
     let unit_folder = work_unit_folder(data_folder, &unit);
     let plan = plan_path(&unit_folder, c.work_item.as_str());
-    let header = read_plan_header(&plan).map_err(wrap_other)?;
 
     // 3. take the lock
     let worktrees = worktrees_folder(data_folder, &unit);
     let _lock = acquire_lock(&worktrees.join(c.work_item.as_str())).map_err(wrap_other)?;
 
     // 4. read what the readers get
+    let header = read_plan_header(&plan).map_err(wrap_other)?;
     let checks = checks_folder(&unit_folder);
     let mut tasks = read_check_tasks(&checks, &c.work_item).map_err(wrap_other)?;
     let unit_base_branch =
@@ -573,8 +573,8 @@ pub fn prepare_checks(
     }
 
     // 7. remove the old reader worktrees
-    if let Some((head, present)) = head.zip(reader_worktree.as_deref()) {
-        let kept = remove_old_reader_worktrees(&cx, present, &c.work_item, head, &tasks);
+    if let Some(present) = reader_worktree.as_deref() {
+        let kept = remove_old_reader_worktrees(&cx, present, &c.work_item, &tasks);
         warnings.extend(kept);
     }
 
