@@ -177,7 +177,7 @@ enum Command {
     /// Reads units and corrects their statuses.
     #[command(subcommand)]
     WorkUnit(WorkUnitCommand),
-    /// Corrects the statuses of work items.
+    /// Lists the work items of a unit, starts one, and corrects their statuses.
     #[command(subcommand)]
     WorkItem(WorkItemCommand),
     /// Prepares the checks of a plan or of a change for the subagents that make them,
@@ -801,6 +801,7 @@ fn read_session_with_standards(
 ) -> Result<(CallingSession, KataiPaths, String), Box<dyn Error>> {
     let (caller, f) = read_session_and_paths(o.clone())?;
     let caller = caller.ok_or(NoCallingSession)?;
+    // `f` has only the folders of katai. Those of the coding agents need the overrides again.
     let o = path_overrides_from_options_and_variables(o)?;
     let agent_folders = read_agent_folders(caller.agent, &o, find_user_base_folders().as_ref())?;
     let standards_folder = find_standards_folder(caller.agent, &agent_folders)?;
@@ -864,8 +865,8 @@ fn print_work_item_list(o: RawPathOverrides, work_unit_number: u32) -> Result<()
     Ok(())
 }
 
-/// Runs `katai work-item start` with the folders that `o` names, and prints the task. What
-/// goes before the task or is wrong goes to standard error, because the caller hands on
+/// Runs `katai work-item start` with the folders that `o` names, and prints the task. The line
+/// on the wait for a fetch and the warnings go to standard error, because the caller hands on
 /// standard output as it is. Fails as `read_session_with_standards` and `start_work_item` do.
 fn start_work_item_and_print_task(
     o: RawPathOverrides,

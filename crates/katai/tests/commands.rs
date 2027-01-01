@@ -1015,6 +1015,7 @@ fn a_session_lists_and_starts_a_work_item() {
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.contains("the owner's key"), "{stderr}");
 
+    // The unit has no such work item.
     let refused = run(&["start", "--work-unit", "1", "page-cursor"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
 }
