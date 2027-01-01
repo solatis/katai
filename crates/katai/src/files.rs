@@ -420,10 +420,10 @@ fn find_existing_part(
         .transpose()
 }
 
-/// Returns when what is at `path` was last changed. A file that was deleted has no time, so
+/// Returns when what is at `path` was last modified. A file that was deleted has no time, so
 /// the time of the nearest folder above it that is there counts, which its removal changed.
 /// Fails with `Io` whose `doing` is `Read`.
-pub fn read_change_time(path: &Path) -> Result<SystemTime, FileError> {
+pub fn read_modification_time(path: &Path) -> Result<SystemTime, FileError> {
     let (part, metadata) = find_existing_part(path, Operation::Read)?
         .expect("katai reads the time of a file only by its absolute path");
     metadata.modified().map_err(io_error(Operation::Read, part))

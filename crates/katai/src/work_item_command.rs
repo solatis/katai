@@ -627,7 +627,7 @@ struct BuildTaskTemplate<'a> {
 /// Refuses a start of the work item `w` with the plan `h`, or returns where its branch starts.
 /// Returns `None` where git has the branch already, also where only `origin` has it.
 /// `from_branch` is the branch that the caller names.
-fn check_start(
+fn find_start_point(
     git: &Git,
     i: &WorkItemReportInput,
     w: &WorkItem,
@@ -768,17 +768,17 @@ fn read_and_format_task(
         Some(
             BranchStatus::NoRebaseNeeded {
                 branch_point,
-                lies_on,
+                branch_below,
                 ..
             }
             | BranchStatus::NeedsRebase {
                 branch_point,
-                lies_on,
+                branch_below,
                 ..
             },
-        ) => (branch_point.clone(), lies_on.clone()),
+        ) => (branch_point.clone(), branch_below.clone()),
         _ => find_branch_point(git, folder, s, &w.slug, head)?.ok_or_else(|| {
-            WorkItemReportError::UnrelatedBranch {
+            WorkItemReportError::NoMergeBase {
                 branch: branch.clone(),
             }
         })?,
@@ -887,7 +887,7 @@ pub fn start_work_item(
     let (git, main_worktree) = (&cx.git, input.main_worktree.clone());
     let from_branch = c.from_branch.as_ref();
     check_branch_name(git, &main_worktree, &header.branch)?;
-    let start_point = check_start(git, &input, &w, &header, from_branch)?;
+    let start_point = find_start_point(git, &input, &w, &header, from_branch)?;
 
     // 3. fetch the base
     let mut warnings = Vec::new();
@@ -925,7 +925,7 @@ pub fn start_work_item(
         worktrees_folder: canonical_or_given(&worktrees),
         ..input
     };
-    let start_point = check_start(git, &input, &w, &header, from_branch)?;
+    let start_point = find_start_point(git, &input, &w, &header, from_branch)?;
 
     // 5. make the branch and the worktree
     let is_made = make_missing_parts(git, &input, &w.slug, &header, start_point)?;

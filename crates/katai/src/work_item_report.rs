@@ -22,7 +22,7 @@ use crate::checks_report::{
 use crate::code_host::PullRequestReadError;
 use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemStatus};
-use crate::files::{FileError, read_change_time};
+use crate::files::{FileError, read_modification_time};
 use crate::git_queries::{
     CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
     find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
@@ -53,7 +53,7 @@ pub enum WorkItemReportError {
     Checks(ChecksReportError),
     /// The branch has no commit in common with the unit's base or the branch of another
     /// work item.
-    UnrelatedBranch {
+    NoMergeBase {
         branch: BranchName,
     },
 }
@@ -64,7 +64,7 @@ impl fmt::Display for WorkItemReportError {
             Self::Git(e) => e.fmt(f),
             Self::File(e) => e.fmt(f),
             Self::Checks(e) => e.fmt(f),
-            Self::UnrelatedBranch { branch } => write!(
+            Self::NoMergeBase { branch } => write!(
                 f,
                 "the branch `{branch}` has no commit in common with the base branch of the unit"
             ),
@@ -78,7 +78,7 @@ impl Error for WorkItemReportError {
             Self::Git(e) => Some(e),
             Self::File(e) => Some(e),
             Self::Checks(e) => Some(e),
-            Self::UnrelatedBranch { .. } => None,
+            Self::NoMergeBase { .. } => None,
         }
     }
 }
@@ -118,7 +118,7 @@ pub enum BranchStatus {
         commit_count: u64,
         branch_point: BranchPoint,
         /// The branch that `branch_point` is on.
-        lies_on: BranchName,
+        branch_below: BranchName,
         /// The commits whose changed lines another work item has too, the oldest first. They
         /// can be old copies of that one's, and the branch then needs a rebase after all.
         /// Empty where the branch point is no guess.
@@ -133,7 +133,7 @@ pub enum BranchStatus {
         onto: String,
         branch_point: BranchPoint,
         /// The branch that `branch_point` is on, or was on before that branch was rewritten.
-        lies_on: BranchName,
+        branch_below: BranchName,
         /// The commits that the rebase would carry along although another work item has
         /// them, the oldest first. Empty where the branch point is no guess, and so is the
         /// next list.
@@ -322,7 +322,7 @@ fn can_be_own_commit(
 struct OldBase {
     point: BranchPoint,
     /// The branch that `point` is on, or was on before that branch was rewritten.
-    lies_on: BranchName,
+    branch_below: BranchName,
     /// The other work item that all commits after `point` may belong to.
     possible_owner: Option<Slug>,
 }
@@ -362,7 +362,7 @@ fn find_old_base(
         header.base_branch = base;
     }
     let found = find_branch_point(git, folder, &stack, w.slug, &w.head)?;
-    let Some((mut point, mut lies_on)) = found else {
+    let Some((mut point, mut branch_below)) = found else {
         return Ok(None);
     };
 
@@ -377,7 +377,7 @@ fn find_old_base(
             point.is_guess = false;
         }
         point.commit = commit;
-        lies_on = i.stack.plan_headers[&other].branch.clone();
+        branch_below = i.stack.plan_headers[&other].branch.clone();
     }
 
     // 3. say whether it is a guess
@@ -391,7 +391,7 @@ fn find_old_base(
             || can_be_own_commit(git, i, w, &point.commit)?);
     Ok(Some(OldBase {
         point,
-        lies_on,
+        branch_below,
         possible_owner: owners.possible_owner,
     }))
 }
@@ -519,10 +519,10 @@ fn read_branch_status(
     };
     let old_base = find_old_base(git, i, &started, tasks)
         .map_err(WorkItemReportError::Git)?
-        .ok_or_else(|| WorkItemReportError::UnrelatedBranch {
+        .ok_or_else(|| WorkItemReportError::NoMergeBase {
             branch: header.branch.clone(),
         })?;
-    let (branch_point, lies_on) = (old_base.point, old_base.lies_on);
+    let (branch_point, branch_below) = (old_base.point, old_base.branch_below);
     let possible_owner = old_base.possible_owner.as_ref();
     let start = &branch_point.commit;
     let commit_count =
@@ -543,7 +543,7 @@ fn read_branch_status(
         return Ok(BranchStatus::NoRebaseNeeded {
             commit_count,
             branch_point,
-            lies_on,
+            branch_below,
             foreign_commits,
         });
     }
@@ -551,7 +551,7 @@ fn read_branch_status(
         commit_count,
         onto: shorten_reference(&base.reference).to_owned(),
         branch_point,
-        lies_on,
+        branch_below,
         foreign_commits,
         dropped_commits,
     })
@@ -582,7 +582,7 @@ fn find_last_change(
 ) -> Result<Timestamp, WorkItemReportError> {
     let times = uncommitted_files
         .iter()
-        .map(|file| read_change_time(&t.path.join(file)))
+        .map(|file| read_modification_time(&t.path.join(file)))
         .collect::<Result<Vec<_>, _>>()
         .map_err(WorkItemReportError::File)?;
     match times.into_iter().max() {
