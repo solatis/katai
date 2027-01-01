@@ -12,6 +12,7 @@ use crate::check_answers::FindingStatus;
 use crate::checks::{
     CheckDefinition, CheckTarget, CheckTask, CheckTrigger, read_check_tasks, strip_base_line,
 };
+use crate::event::{WorkItem, WorkItemStatus};
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
 use crate::plan_header::{PlanReadError, read_plan_text};
 use crate::slug::Slug;
@@ -46,6 +47,8 @@ impl Error for ChecksReportError {
 /// What was read of one work item, from which its report is computed.
 pub struct ChecksReportInput {
     pub work_item: Slug,
+    /// All work items of the unit, each with its latest status.
+    pub work_items: Vec<WorkItem>,
     /// Every task of the work item, those of its plan and those of its change.
     pub tasks: Vec<CheckTask>,
     pub plan_text: String,
@@ -56,11 +59,23 @@ pub struct ChecksReportInput {
     pub artifacts: Vec<String>,
 }
 
+impl ChecksReportInput {
+    /// Returns the status of the work item, or `None` before its plan is written.
+    fn status(&self) -> Option<WorkItemStatus> {
+        self.work_items
+            .iter()
+            .find(|w| w.slug == self.work_item)
+            .and_then(|w| w.status)
+    }
+}
+
 /// Reads what the report of `work_item` is computed from, in the folder of its unit.
-/// `definitions` say which of the checks saves a plan.
+/// `work_items` are those of the unit, as the server lists them. `definitions` say which
+/// of the checks saves a plan.
 pub fn read_checks_report_input(
     work_unit_folder: &Path,
     work_item: &Slug,
+    work_items: Vec<WorkItem>,
     definitions: &[CheckDefinition],
 ) -> Result<ChecksReportInput, ChecksReportError> {
     let tasks = read_check_tasks(&checks_folder(work_unit_folder), work_item)
@@ -79,6 +94,7 @@ pub fn read_checks_report_input(
     }
     Ok(ChecksReportInput {
         work_item: work_item.clone(),
+        work_items,
         plan_text: read_plan_text(&plan_path(work_unit_folder, work_item.as_str()))
             .map_err(ChecksReportError::Plan)?,
         artifacts: list_artifacts(work_unit_folder).map_err(ChecksReportError::File)?,
@@ -96,9 +112,22 @@ pub enum CheckReason {
     FileWritten,
 }
 
-/// A check that has to run.
+impl CheckReason {
+    /// Returns the reason as the clause after "because".
+    pub fn describe(&self) -> &'static str {
+        match self {
+            Self::NeverPrepared => "no reader was given this work item for it",
+            Self::FindingsClosed => "the findings that it waits for are closed",
+            Self::PlanChanged => "the plan is no longer the text that was read",
+            Self::FileWritten => "the text that it reads is written",
+        }
+    }
+}
+
+/// A check whose task is to be written.
 pub struct CheckToRun<'a> {
     pub definition: &'a CheckDefinition,
+    /// Empty where the caller asked for the check by its name.
     pub reasons: Vec<CheckReason>,
 }
 
@@ -127,6 +156,15 @@ fn has_plan_changed(w: &ChecksReportInput, t: &CheckTask) -> bool {
 
 /// Returns why the check `d` has to run, or `None` where it has not.
 fn find_reason(w: &ChecksReportInput, d: &CheckDefinition) -> Option<CheckReason> {
+    // After the owner's review only a rebase makes a check have to run, also where the
+    // plan changed since (ADR-18). A rebase matters to one trigger alone.
+    let is_after_review = matches!(
+        w.status(),
+        Some(WorkItemStatus::Reviewed | WorkItemStatus::Merged)
+    );
+    if is_after_review && !matches!(d.trigger, CheckTrigger::WhenChangesUnread) {
+        return None;
+    }
     let tasks_of = |name: &str| {
         let is_named = move |t: &&CheckTask| t.header.check.as_str() == name;
         w.tasks.iter().filter(is_named).collect::<Vec<_>>()

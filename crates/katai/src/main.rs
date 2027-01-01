@@ -14,14 +14,6 @@ mod artifacts;
 mod check_answers;
 mod check_command;
 mod checks;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "`katai check prepare` prints the checks that have to run"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod checks_report;
 mod client;
 mod code_host;
@@ -92,8 +84,8 @@ use tokio::runtime::Runtime;
 
 use crate::adapter::CodingAgent;
 use crate::agent_files::read_agent_folders;
-use crate::check_command::{PrepareChecksCall, prepare_checks, submit_answer};
-use crate::checks::CHECKS;
+use crate::check_command::{CheckSelection, PrepareChecksCall, prepare_checks, submit_answer};
+use crate::checks::{CHECKS, CheckTarget};
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
     request_status, request_status_correction, request_work_unit_list,
@@ -327,16 +319,18 @@ enum WorkItemCommand {
 /// The commands on the checks of a work item.
 #[derive(Subcommand)]
 enum CheckCommand {
-    /// Writes the task of each named check and a copy of what its reader reads, and
-    /// prints how to start the readers and how to wait for them. Below that it lists
-    /// the open findings of the work item. It also lists each line below an answer that
-    /// was written to close a finding and does not, because katai does not know its form
-    /// or its number. A reader is a subagent that changes no file of the repository. The
-    /// readers of a change get a worktree of their own at the head of its branch. Where a
-    /// check of the change is named, and the worktree of the work item has uncommitted
-    /// changes, or a rebase, a merge, a cherry-pick or a revert in progress, the command
-    /// says so and prepares nothing. It runs for the session that holds the unit, which
-    /// is the one that works on it now, and for the subagents of that session.
+    /// Writes the task of each check that has to run, or of each one that `--check`
+    /// names, and a copy of what its reader reads. It prints why a check has to run, how
+    /// to start the readers and how to wait for them. Where no check has to run, it says
+    /// so. Below that it lists the open findings of the work item. It also lists each
+    /// line below an answer that was written to close a finding and does not, because
+    /// katai does not know its form or its number. A reader is a subagent that changes no
+    /// file of the repository. The readers of a change get a worktree of their own at the
+    /// head of its branch. Where a check of the change is to be prepared, and the
+    /// worktree of the work item has uncommitted changes, or a rebase, a merge, a
+    /// cherry-pick or a revert in progress, the command says so and prepares nothing. It
+    /// runs for the session that holds the unit, which is the one that works on it now,
+    /// and for the subagents of that session.
     Prepare {
         /// The number of the unit that the work item is in.
         #[arg(long)]
@@ -344,8 +338,14 @@ enum CheckCommand {
         /// The slug of the work item, as `katai work-unit list` prints it.
         #[arg(value_parser = parse_slug)]
         work_item: Slug,
-        /// The name of a check. Give it once for each check.
-        #[arg(long = "check", value_name = "CHECK", required = true)]
+        /// Takes the checks of the plan. Without this option the command takes those of
+        /// the code. With `--check` it is not needed, and a named check that does not
+        /// read the plan is then refused.
+        #[arg(long)]
+        plan: bool,
+        /// The name of a check to prepare, also where it does not have to run. Give it
+        /// once for each check. Without it the command finds the checks that have to run.
+        #[arg(long = "check", value_name = "CHECK")]
         checks: Vec<String>,
     },
     /// Saves the answer of a reader, which it reads from standard input, beside the
@@ -704,9 +704,29 @@ fn set_status(
     Ok(())
 }
 
-/// Runs `katai check prepare` with the folders that `o` names and prints how to
-/// start the readers. Fails as `read_session_and_paths` and `prepare_checks` do.
-fn prepare_named_checks(o: RawPathOverrides, c: &PrepareChecksCall) -> Result<(), Box<dyn Error>> {
+/// Returns which checks the options of `katai check prepare` choose: `plan` says whether
+/// `--plan` was given, and `checks` are the names after `--check`.
+fn select_checks(plan: bool, checks: Vec<String>) -> CheckSelection {
+    if !checks.is_empty() {
+        return CheckSelection::Named {
+            checks,
+            target: plan.then_some(CheckTarget::Plan),
+        };
+    }
+    CheckSelection::ByTrigger(if plan {
+        CheckTarget::Plan
+    } else {
+        CheckTarget::Change
+    })
+}
+
+/// Runs `katai check prepare` with the folders that `o` names and prints which checks
+/// have to run and how to start their readers. Fails as `read_session_and_paths` and
+/// `prepare_checks` do.
+fn prepare_and_print_checks(
+    o: RawPathOverrides,
+    c: &PrepareChecksCall,
+) -> Result<(), Box<dyn Error>> {
     let (caller, f) = read_session_and_paths(o)?;
     let input = CommandInput {
         paths: &f,
@@ -1138,14 +1158,15 @@ fn main() -> ExitCode {
         Command::Check(CheckCommand::Prepare {
             work_unit,
             work_item,
+            plan,
             checks,
         }) => {
             let call = PrepareChecksCall {
                 work_unit_number: work_unit,
                 work_item,
-                checks,
+                selection: select_checks(plan, checks),
             };
-            prepare_named_checks(o, &call).map(succeeded)
+            prepare_and_print_checks(o, &call).map(succeeded)
         }
         Command::Check(CheckCommand::SubmitAnswer { work_unit, task }) => {
             submit_answer_from_stdin(o, work_unit, &task).map(succeeded)

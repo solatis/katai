@@ -4,13 +4,15 @@
 use super::*;
 use crate::adapter::CodingAgent;
 use crate::checks::{CheckTrigger, parse_check_task_header};
-use crate::client::RequestError;
 use crate::client::tests::{make_unit_at_step, serve_on};
-use crate::event::{CheckFindingCounts, WorkItem};
+use crate::client::{RequestError, request_status_correction};
+use crate::event::{
+    BriefStatus, CheckFindingCounts, StatusCorrection, StepInvoked, WorkItem, WorkItemStatus,
+};
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
 use crate::files::{
-    KataiPaths, MainWorktreePath, PathOverrides, RawPathOverrides, katai_paths,
+    KataiPaths, MainWorktreePath, PathOverrides, RawPathOverrides, artifacts_folder, katai_paths,
     path_overrides_from_options_and_variables, resolve_folder,
 };
 use crate::git_queries::find_commit;
@@ -18,21 +20,24 @@ use crate::git_queries::tests::commit_all;
 use crate::programs::GitQueryError;
 use crate::reader_worktrees::ReaderWorktreeError;
 use crate::repository_location::tests::{fail_git, make_repository, run_git};
+use crate::server::StatusCorrectionRequest;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
 use crate::session::CallingSession;
 use crate::settings::SubagentRole;
-use crate::stage_calls::tests::{a_time, files_below, log_lines};
+use crate::stage_calls::tests::{a_time, append_changed_step, files_below, log_lines};
 use crate::steps::render_text;
 use askama::Template;
+use jiff::SignedDuration;
 use reqwest::StatusCode;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::thread;
 use std::time::Duration;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
-/// The task of both checks of the tests, which tells the reader what to check. The
+/// The task of each check of the tests, which tells the reader what to check. The
 /// header and the part on the answer, which katai adds to each task, are not in it.
 #[derive(Template)]
 #[template(path = "test/tasks/check.md")]
@@ -63,7 +68,20 @@ fn format_check_task(c: &CheckTaskContext, how_to_open: &str) -> String {
     })
 }
 
-/// The checks of the tests, one for each target.
+/// Returns the check `name` of a change, which `trigger` makes run.
+const fn change_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinition {
+    CheckDefinition {
+        name,
+        target: CheckTarget::Change,
+        trigger,
+        subagent: "a-code-reader",
+        role: SubagentRole::Judge,
+        task: |c| format_check_task(c, "Open each file below that folder."),
+    }
+}
+
+/// The checks of the tests: one of the plan, and for the change two initial ones and
+/// one for each other trigger that a call without `--check` heeds.
 const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     CheckDefinition {
         name: "plan-read",
@@ -73,14 +91,20 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
         role: SubagentRole::Judge,
         task: |c| format_check_task(c, "Open each file with `git show <commit>:<path>`."),
     },
-    CheckDefinition {
-        name: "code-read",
-        target: CheckTarget::Change,
-        trigger: CheckTrigger::Once,
-        subagent: "a-code-reader",
-        role: SubagentRole::Judge,
-        task: |c| format_check_task(c, "Open each file below that folder."),
-    },
+    change_check("code-read", CheckTrigger::Once),
+    change_check("tests-read", CheckTrigger::Once),
+    change_check(
+        "reconcile",
+        CheckTrigger::AfterFindingsClosed {
+            checks: &["code-read", "tests-read"],
+        },
+    ),
+    change_check(
+        "explanation-read",
+        CheckTrigger::WhenFileWritten {
+            file_suffix: "-review.md",
+        },
+    ),
 ];
 
 /// A repository with unit 1, which has the work items `a` and `b`, and the server of
@@ -112,6 +136,9 @@ struct Scene {
     /// The commit of `origin/main`.
     base: CommitId,
     serving: Serving,
+    /// How many calls of `prepare` there were. Each one is a minute after the one
+    /// before, so that no two tasks of one check are of the same time.
+    prepare_calls: AtomicI64,
     // The temporary folders are kept only for their drop, which removes them.
     _home: TempDir,
     _folder: TempDir,
@@ -246,6 +273,12 @@ fn make_scene() -> Scene {
     // The session `s1` holds the unit from here on, and the calls of the tests name it.
     let made = make_unit_at_step(&store, &main_worktree, &unit, "s1", a_time(), work_items);
     rt.block_on(made);
+    // katai corrects the status of a work item only where the brief of its unit has a
+    // status, and `make_unit_at_step` gives it none. So the step is recorded once more.
+    rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
+        brief_status: Some(BriefStatus::Planned),
+        ..s
+    }));
     // The store closes before the server starts, because the server reads every log at
     // its start and is then the only one that writes them.
     rt.block_on(join_all_tasks(store.close()));
@@ -259,6 +292,7 @@ fn make_scene() -> Scene {
         worktree,
         base,
         serving,
+        prepare_calls: AtomicI64::new(0),
         _home: home,
         _folder: folder,
     };
@@ -315,20 +349,37 @@ impl Scene {
         assert_eq!(output.warning, None);
     }
 
-    /// Runs `katai check prepare` as the session `session`.
+    /// Runs `katai check prepare` for the checks that `selection` chooses, as the session
+    /// `session`.
+    fn prepare_selected(
+        &self,
+        session: &str,
+        work_item: &str,
+        selection: CheckSelection,
+    ) -> Result<PrepareChecksOutput, CheckCommandError> {
+        let i = self.input_of(session);
+        let c = PrepareChecksCall {
+            work_unit_number: self.unit.number,
+            work_item: Slug::parse(work_item).unwrap(),
+            selection,
+        };
+        let minutes = self.prepare_calls.fetch_add(1, Ordering::Relaxed);
+        let now = a_time() + SignedDuration::from_mins(minutes);
+        prepare_checks(&i, CHECKS_OF_TESTS, &c, now)
+    }
+
+    /// Runs `katai check prepare` for the named checks, as the session `session`.
     fn prepare_as(
         &self,
         session: &str,
         work_item: &str,
         checks: &[&str],
     ) -> Result<PrepareChecksOutput, CheckCommandError> {
-        let i = self.input_of(session);
-        let c = PrepareChecksCall {
-            work_unit_number: self.unit.number,
-            work_item: Slug::parse(work_item).unwrap(),
+        let selection = CheckSelection::Named {
             checks: checks.iter().map(|&name| name.to_owned()).collect(),
+            target: None,
         };
-        prepare_checks(&i, CHECKS_OF_TESTS, &c, a_time())
+        self.prepare_selected(session, work_item, selection)
     }
 
     /// Runs `katai check prepare` for `a` as the session that holds the unit, and
@@ -760,7 +811,8 @@ fn half_a_change_is_not_prepared() {
             check: "no-such-read",
             is_expected: |e| {
                 matches!(e, CheckCommandError::UnknownCheck { name, known }
-                    if name == "no-such-read" && known == &["plan-read", "code-read"])
+                    if name == "no-such-read"
+                        && known.iter().eq(CHECKS_OF_TESTS.iter().map(|d| &d.name)))
             },
         },
         RefusedCall {
@@ -778,6 +830,241 @@ fn half_a_change_is_not_prepared() {
             threads.spawn(|| check_call_is_refused(row));
         }
     });
+}
+
+impl Scene {
+    /// Returns the tasks of the work item `a`.
+    fn tasks(&self) -> Vec<CheckTask> {
+        let a = Slug::parse("a").unwrap();
+        read_check_tasks(&checks_folder(&self.unit_folder()), &a).unwrap()
+    }
+
+    /// Runs `katai check prepare` for `a` without a name, and checks that it writes one
+    /// task for each of `expected` and no other. The names stand in the order of
+    /// `CHECKS_OF_TESTS`.
+    fn expect_to_run(&self, target: CheckTarget, expected: &[&str]) {
+        let before = self.tasks();
+        let (events, readers) = (self.activities().len(), self.reader_worktrees().len());
+        let output = self
+            .prepare_selected("s1", "a", CheckSelection::ByTrigger(target))
+            .unwrap();
+        assert_eq!(output.warnings, Vec::<String>::new());
+        let is_new = |t: &&CheckTask| before.iter().all(|b| b.path != t.path);
+        let tasks = self.tasks();
+        let new: Vec<&CheckTask> = tasks.iter().filter(is_new).collect();
+        let mut names: Vec<&str> = new.iter().map(|t| t.header.check.as_str()).collect();
+        names.sort_by_key(|name| CHECKS_OF_TESTS.iter().position(|d| d.name == *name));
+        assert_eq!(names, expected);
+        for t in new {
+            let path = t.path.display().to_string();
+            assert!(output.text.contains(&path), "{path} in {}", output.text);
+        }
+        // Where nobody is about to read, there is nothing to report and no folder to
+        // read in.
+        let is_something = usize::from(!expected.is_empty());
+        assert_eq!(self.activities().len(), events + is_something);
+        if expected.is_empty() {
+            assert!(self.reader_worktrees().len() <= readers);
+        }
+    }
+
+    /// Returns the newest task of the check `check` of `a`.
+    fn newest_task(&self, check: &str) -> CheckTask {
+        self.tasks()
+            .into_iter()
+            .filter(|t| t.header.check.as_str() == check)
+            .max_by_key(|t| t.header.prepared_at)
+            .unwrap()
+    }
+
+    /// Hands in `answer` for the newest task of each of `checks`.
+    fn answer(&self, checks: &[&str], answer: &str) {
+        for check in checks {
+            let task = self.newest_task(check).path;
+            self.submit(task.file_name().unwrap().to_str().unwrap(), answer);
+        }
+    }
+
+    /// Writes `lines` below `## Closed` in the answer of the newest task of `check`.
+    fn close(&self, check: &str, lines: &str) {
+        let path = self.newest_task(check).answer_path();
+        let saved = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("{saved}\n## Closed\n\n{lines}\n")).unwrap();
+    }
+
+    /// Brings `a` to the state in which every check of its change but the one of the
+    /// explanation has its answer, and nothing is open.
+    fn read_change(&self) {
+        self.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+        self.answer(&["code-read", "tests-read"], "no findings\n");
+        self.expect_to_run(CheckTarget::Change, &["reconcile"]);
+        self.answer(&["reconcile"], "no findings\n");
+    }
+
+    fn write_plan(&self, text: &str) {
+        fs::write(plan_path(&self.unit_folder(), "a"), text).unwrap();
+    }
+
+    /// Gives `a` the status `status`, as the owner does with `katai work-item
+    /// set-status`.
+    fn set_status(&self, status: WorkItemStatus) {
+        let cx = load_command_context(&self.input_of("s1")).unwrap();
+        let r = StatusCorrectionRequest {
+            main_worktree: cx.repository.main_worktree.clone(),
+            work_unit_number: self.unit.number,
+            working_folder: self.worktree.clone(),
+            correction: StatusCorrection::WorkItem {
+                work_item: Slug::parse("a").unwrap(),
+                status,
+            },
+            reopens: false,
+        };
+        request_status_correction(&cx.server, &r, None).unwrap();
+    }
+}
+
+/// A sequence of calls and changes, with what has to run after each.
+struct TriggerRow {
+    name: &'static str,
+    run: fn(&Scene),
+}
+
+/// The rows on the checks that read a work item once.
+const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "the plan and the code each name their own checks",
+        run: |s| {
+            s.expect_to_run(CheckTarget::Plan, &["plan-read"]);
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+        },
+    },
+    TriggerRow {
+        name: "a check that was asked and not answered runs again only by its name",
+        run: |s| {
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.prepare(&["code-read"]);
+            assert_eq!(s.tasks().len(), 3);
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+    TriggerRow {
+        name: "a change that is not whole is no error where nobody is to read it",
+        run: |s| {
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            write_file(&s.worktree, "a/b.rs", "four\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+    TriggerRow {
+        name: "a call with nothing to run removes the reader worktree that nobody needs",
+        run: |s| {
+            s.read_change();
+            assert_eq!(s.reader_worktrees().len(), 1);
+            s.expect_to_run(CheckTarget::Change, &[]);
+            assert_eq!(s.reader_worktrees().len(), 0);
+        },
+    },
+    TriggerRow {
+        name: "the explanation is read once, after it is written",
+        run: |s| {
+            s.read_change();
+            write_file(&artifacts_folder(&s.unit_folder()), "b-review.md", "b\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+            write_file(&artifacts_folder(&s.unit_folder()), "a-review.md", "a\n");
+            s.expect_to_run(CheckTarget::Change, &["explanation-read"]);
+            s.answer(&["explanation-read"], "no findings\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+];
+
+/// The rows on the check that waits for the findings of the initial ones.
+const LATER_CHECK_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "it waits for each finding, and a question to the owner holds nothing back",
+        run: |s| {
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.answer(&["code-read"], "1. One.\n2. Two.\n");
+            s.close("code-read", "1: ticket\n2: question");
+            // The other check has no answer yet.
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.answer(&["tests-read"], "1. One.\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.close("tests-read", "1: ticket");
+            s.expect_to_run(CheckTarget::Change, &["reconcile"]);
+            // Nobody answered yet, so a changed plan asks for no second reader.
+            s.write_plan(&format!("{PLAN_OF_A}One more line.\n"));
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+    TriggerRow {
+        name: "it runs again when the plan changed, and not for another base branch",
+        run: |s| {
+            s.read_change();
+            s.write_plan(&PLAN_OF_A.replace("Base: feed-other", "Base: main"));
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.write_plan(&format!("{PLAN_OF_A}One more line.\n"));
+            s.expect_to_run(CheckTarget::Change, &["reconcile"]);
+            s.answer(&["reconcile"], "no findings\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+    TriggerRow {
+        name: "after the owner's review a changed plan makes no check run",
+        run: |s| {
+            s.read_change();
+            s.write_plan(&format!("{PLAN_OF_A}One more line.\n"));
+            s.set_status(WorkItemStatus::Reviewed);
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+];
+
+#[test]
+fn a_check_has_to_run_as_its_trigger_says() {
+    // The rows wait for git and the disk most of the time, so they run side by side.
+    thread::scope(|threads| {
+        for row in INITIAL_CHECK_ROWS.iter().chain(LATER_CHECK_ROWS) {
+            let run = || {
+                let scene = make_scene();
+                (row.run)(&scene);
+                scene.serving.stop_cleanly();
+            };
+            // The name of the thread stands in the message of a failed row.
+            thread::Builder::new()
+                .name(row.name.to_owned())
+                .spawn_scoped(threads, run)
+                .unwrap();
+        }
+    });
+}
+
+#[test]
+fn a_named_check_has_to_read_what_the_call_asks_for() {
+    let scene = make_scene();
+    let prepare = |check: &str| {
+        let selection = CheckSelection::Named {
+            checks: vec![check.to_owned()],
+            target: Some(CheckTarget::Plan),
+        };
+        scene.prepare_selected("s1", "a", selection)
+    };
+    let e = prepare("code-read").unwrap_err();
+    assert!(
+        matches!(
+            e,
+            CheckCommandError::WrongTarget {
+                check: "code-read",
+                target: CheckTarget::Plan
+            }
+        ),
+        "{e:?}"
+    );
+    assert!(scene.tasks().is_empty());
+    prepare("plan-read").unwrap();
+    assert_eq!(scene.tasks().len(), 1);
+    scene.serving.stop_cleanly();
 }
 
 /// How long a test watches that a waiting call writes nothing. A call without the
