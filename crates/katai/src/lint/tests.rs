@@ -16,6 +16,7 @@ use tempfile::TempDir;
 const GOOD_PLAN: &str = "\
 Branch: feed-lint
 Base: master
+Needs: none
 PR title: feat(feed): check the feed
 
 # Outcome
@@ -46,13 +47,13 @@ struct Fault {
 const PLAN_FAULTS: &[Fault] = &[
     Fault {
         name: "two wrong lines of a header",
-        good: "Base: master\nPR title: feat(feed): check the feed\n",
-        bad: "Base:\nTitle: feat(feed): check the feed\n",
+        good: "Base: master\nNeeds: none\nPR title: feat(feed): check the feed\n",
+        bad: "Base:\nNeeds: none\nTitle: feat(feed): check the feed\n",
         expected: &[
             (2, LintRule::InvalidPlanHeader),
-            (3, LintRule::InvalidPlanHeader),
+            (4, LintRule::InvalidPlanHeader),
             // The missing title belongs above the first heading.
-            (5, LintRule::InvalidPlanHeader),
+            (6, LintRule::InvalidPlanHeader),
         ],
     },
     Fault {
@@ -60,34 +61,34 @@ const PLAN_FAULTS: &[Fault] = &[
         good: "## New types, stored values and settings\n\nNone.\n\n",
         bad: "",
         // The last line of the plan.
-        expected: &[(13, LintRule::InvalidPlanTables)],
+        expected: &[(14, LintRule::InvalidPlanTables)],
     },
     Fault {
         name: "a part without its table",
         good: "None.\n",
         bad: "Nothing.\n",
-        expected: &[(9, LintRule::InvalidPlanTables)],
+        expected: &[(10, LintRule::InvalidPlanTables)],
     },
     Fault {
         name: "the parts in another order, and a table with another column",
         good: "## New types, stored values and settings\n\nNone.\n\n## Tests\n\n| Test | The failure that it finds | Who meets it |\n",
         bad: "## Tests\n\nNone.\n\n## New types, stored values and settings\n\n| Name | Without it | What is lost |\n",
         expected: &[
-            (9, LintRule::InvalidPlanTables),
-            (15, LintRule::InvalidPlanTables),
+            (10, LintRule::InvalidPlanTables),
+            (16, LintRule::InvalidPlanTables),
         ],
     },
     Fault {
         name: "a table without a row",
         good: "| `a`  | `x` \\| `y` is lost       | the reader   |\n",
         bad: "",
-        expected: &[(15, LintRule::InvalidPlanTables)],
+        expected: &[(16, LintRule::InvalidPlanTables)],
     },
     Fault {
         name: "an empty cell",
         good: "| the reader   |",
         bad: "|              |",
-        expected: &[(17, LintRule::EmptyPlanTableCell)],
+        expected: &[(18, LintRule::EmptyPlanTableCell)],
     },
 ];
 

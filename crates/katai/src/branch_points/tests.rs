@@ -166,7 +166,7 @@ impl StackRepository {
         for (slug, branch, base) in [("a", "up", "low"), ("b", "low", "main")] {
             let plan = plan_path(&r.unit_folder, slug);
             fs::create_dir_all(plan.parent().unwrap()).unwrap();
-            let text = format!("Branch: {branch}\nBase: {base}\nPR title: a title\n");
+            let text = format!("Branch: {branch}\nBase: {base}\nNeeds: none\nPR title: a title\n");
             fs::write(plan, text).unwrap();
         }
         r

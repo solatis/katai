@@ -1212,6 +1212,7 @@ fn the_linter_says_by_its_exit_code_what_it_found() {
 
     let good = "Branch: feed-lint
 Base: master
+Needs: none
 PR title: feat(feed): check the feed
 ## New types, stored values and settings
 None.
@@ -1226,7 +1227,7 @@ None.
     let stdout = String::from_utf8_lossy(&found.stdout);
     // The unknown key is on the second line, and the missing one belongs above the first
     // heading.
-    let starts = [2, 4].map(|line| format!("{plan}:{line}: "));
+    let starts = [2, 5].map(|line| format!("{plan}:{line}: "));
     assert_eq!(stdout.lines().count(), starts.len(), "{stdout}");
     for (line, start) in stdout.lines().zip(&starts) {
         assert!(line.starts_with(start), "{stdout}");

@@ -564,7 +564,7 @@ fn main_worktree_of(git: &Git, folder: &Path) -> MainWorktreePath {
 
 /// Returns the text of a plan with the base branch `base`.
 fn plan_with_base(base: &str) -> String {
-    format!("Branch: feature\nBase: {base}\nPR title: feat: add it\n\n# Outcome\n")
+    format!("Branch: feature\nBase: {base}\nNeeds: none\nPR title: feat: add it\n\n# Outcome\n")
 }
 
 /// Looks `s` up in `settings` and returns its value as text.
@@ -812,12 +812,16 @@ fn wrong_rows() -> [WrongRow; 10] {
             )],
         ),
         (
-            "two errors in a plan",
+            "three errors in a plan",
             WrongFile::Plan,
             Some(b"Branch: feature\nBase: two words\n\n# Outcome\n"),
             vec![
                 wrong_branch("Base", 2, "two words"),
                 // The line is that of the heading, above which the key can go.
+                ParseError::MissingKey {
+                    key: "Needs".to_owned(),
+                    line: 4,
+                },
                 ParseError::MissingKey {
                     key: "PR title".to_owned(),
                     line: 4,

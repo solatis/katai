@@ -8,15 +8,56 @@ use proptest::sample::Index;
 use super::*;
 use crate::programs::escape_control_characters;
 use crate::settings::tests::join_lines;
+use crate::slug::drawn_slug;
 
 /// The keys of the header. Every plan depends on them, so the test writes them
 /// out and does not take them from the program.
-const KEYS: [&str; 3] = ["Branch", "Base", "PR title"];
+const KEYS: [&str; 4] = ["Branch", "Base", "Needs", "PR title"];
 
 /// Draws a word that `BranchName` takes. It may hold a colon, which git
 /// refuses in a branch, to show that a colon in a value ends no key.
 fn drawn_branch() -> impl Strategy<Value = String> {
     "[a-z0-9#:][a-z0-9:/._-]{0,8}"
+}
+
+/// Draws the slugs of one to three needed work items. The slugs differ, and none of them is
+/// `none`.
+fn drawn_needs() -> impl Strategy<Value = Vec<Slug>> {
+    let slug = drawn_slug().prop_filter("the word for no needs", |s| s.as_str() != "none");
+    proptest::collection::btree_set(slug, 1..=3)
+        .prop_map(Vec::from_iter)
+        .prop_shuffle()
+}
+
+/// Writes `needs` as the value of `Needs:`, with `separator` between the slugs.
+fn needs_value(needs: &[Slug], separator: &str) -> String {
+    if needs.is_empty() {
+        return "none".to_owned();
+    }
+    let slugs: Vec<_> = needs.iter().map(Slug::as_str).collect();
+    slugs.join(separator)
+}
+
+/// Draws a value that `Needs:` refuses: a good one with one more part, which is no slug,
+/// `none` or a slug of the good value. Also the empty value.
+fn drawn_wrong_needs() -> impl Strategy<Value = String> {
+    let wrong_part = prop_oneof![
+        Just(String::new()),
+        Just("none".to_owned()),
+        "[a-z]{1,4}[ \u{1b}][a-z]{1,4}|[A-Z_.][a-z]{0,4}",
+    ];
+    let with_wrong_part = (
+        drawn_needs(),
+        proptest::option::of(wrong_part),
+        any::<Index>(),
+    )
+        .prop_map(|(needs, wrong_part, place)| {
+            let mut parts: Vec<String> = needs.into_iter().map(String::from).collect();
+            let wrong_part = wrong_part.unwrap_or_else(|| parts[0].clone());
+            parts.insert(place.index(parts.len() + 1), wrong_part);
+            parts.join(",")
+        });
+    prop_oneof![1 => Just(String::new()), 4 => with_wrong_part]
 }
 
 /// Draws a title, which may hold colons and has no whitespace at its ends.
@@ -66,6 +107,7 @@ fn drawn_mistake() -> impl Strategy<Value = (String, Vec<ParseError>)> {
     let branch_key = proptest::sample::select(&["Branch", "Base"]);
     let good_value = prop_oneof![
         2 => (branch_key.clone(), drawn_branch()),
+        1 => (Just("Needs"), drawn_needs().prop_map(|n| needs_value(&n, ","))),
         1 => (Just("PR title"), drawn_title()),
     ];
     let second =
@@ -77,11 +119,13 @@ fn drawn_mistake() -> impl Strategy<Value = (String, Vec<ParseError>)> {
     let wrong_branch = "|[a-z]{1,4}[ \t][a-z\u{1b}\u{7}]{1,4}|-[a-z\u{1b}]{0,4}";
     let invalid_value = prop_oneof![
         2 => (branch_key, wrong_branch),
-        1 => (Just("PR title"), Just(String::new())),
+        1 => (Just("Needs"), drawn_wrong_needs()),
+        1 =>(Just("PR title"), Just(String::new())),
     ];
     let wrong = (invalid_value, any::<bool>()).prop_map(move |((key, found), is_second)| {
         let text = format!("{key}: {found}");
         let expected = match key {
+            "Needs" => describe_expected_field(PlanHeaderField::Needs),
             "PR title" => describe_expected_field(PlanHeaderField::PrTitle),
             _ => describe_expected_value(BASE_BRANCH.untyped_key()),
         };
@@ -140,24 +184,26 @@ proptest! {
     #[test]
     fn a_header_reads_as_it_was_written_and_every_mistake_made_in_it_is_reported(
         (branch, base, title) in (drawn_branch(), drawn_branch(), drawn_title()),
-        order in Just([0, 1, 2]).prop_shuffle(),
-        around in proptest::array::uniform3(prop_oneof![
+        needs in prop_oneof![Just(Vec::new()), drawn_needs()],
+        separator in "[ \t]{0,2},[ \t]{0,2}",
+        order in Just([0, 1, 2, 3]).prop_shuffle(),
+        around in proptest::array::uniform4(prop_oneof![
             Just((" ".to_owned(), String::new())),
             ("[ \t]{0,2}", "[ \t]{0,2}"),
         ]),
         mistakes in proptest::collection::vec((drawn_mistake(), any::<Index>()), 0..=6),
         missing in prop_oneof![
             2 => Just(Vec::new()),
-            1 => proptest::sample::subsequence(KEYS.to_vec(), 1..=3),
+            1 => proptest::sample::subsequence(KEYS.to_vec(), 1..=4),
         ],
-        blank_lines in proptest::array::uniform10(drawn_blank_lines()),
+        blank_lines in proptest::array::uniform11(drawn_blank_lines()),
         line_end in drawn_line_end(),
         body in drawn_body(),
     ) {
         // The test reads a good header, and then the same header with the
         // drawn mistakes in it and without the lines of the missing keys.
 
-        let values = [&branch, &base, &title];
+        let values = [&branch, &base, &needs_value(&needs, &separator), &title];
         // `around` has the whitespace before and after the value of each line.
         // Half of the lines have the usual form, one space before the value
         // and nothing after it.
@@ -172,11 +218,12 @@ proptest! {
             good.push(line.clone());
         }
         // The last entry of `blank_lines` stands below the last line.
-        good.extend_from_slice(&blank_lines[9]);
+        good.extend_from_slice(&blank_lines[10]);
         good.extend_from_slice(&body);
         let header = PlanHeader {
             branch: BranchName::parse(&branch).expect("a drawn branch is a branch"),
             base_branch: BranchName::parse(&base).expect("a drawn base is a branch"),
+            needs,
             pr_title: FreeText::parse(&title).expect("a drawn title is a text"),
         };
         // The good header gives the drawn values, whatever whitespace stands
@@ -219,7 +266,7 @@ proptest! {
                 expected.push(e);
             }
         }
-        texts.extend_from_slice(&blank_lines[9]);
+        texts.extend_from_slice(&blank_lines[10]);
         // A missing key is reported last, at the line below the header, which
         // is the heading or, without one, the line after the last.
         let line = texts.len() + 1;

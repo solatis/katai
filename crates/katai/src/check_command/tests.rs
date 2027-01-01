@@ -160,9 +160,9 @@ struct Scene {
 
 /// The plan of the work item `a`. It names `a/b.rs` only as the end of two longer
 /// paths, and `d/new.rs`, which is not there yet.
-const PLAN_OF_A: &str = "Branch: feed-a\nBase: feed-other\nPR title: a title\n\n\
-    # Design\n\n`c/a/b.rs` calls the new `d/new.rs` and not `e-a/b.rs`.\n";
-const PLAN_OF_B: &str = "Branch: feed-b\nBase: main\nPR title: a title\n\n# Design\n";
+const PLAN_OF_A: &str = "Branch: feed-a\nBase: feed-other\nNeeds: none\n\
+    PR title: a title\n\n# Design\n\n`c/a/b.rs` calls the new `d/new.rs` and not `e-a/b.rs`.\n";
+const PLAN_OF_B: &str = "Branch: feed-b\nBase: main\nNeeds: none\nPR title: a title\n\n# Design\n";
 
 /// Writes `text` to the file `path` below `folder` and commits it.
 fn commit_file(git: &Git, folder: &Path, path: &str, text: &str) -> CommitId {
@@ -1133,7 +1133,7 @@ impl Scene {
 
     /// Writes a plan of `work_item` that has only the header.
     fn write_plan_header(&self, work_item: &str, branch: &str, base: &str) {
-        let text = format!("Branch: {branch}\nBase: {base}\nPR title: a title\n");
+        let text = format!("Branch: {branch}\nBase: {base}\nNeeds: none\nPR title: a title\n");
         fs::write(plan_path(&self.unit_folder(), work_item), text).unwrap();
     }
 

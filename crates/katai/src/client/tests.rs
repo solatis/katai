@@ -1432,7 +1432,7 @@ pub(crate) fn write_plan(data: &Path, u: &WorkUnitKey, work_item: &str, branch: 
     let artifacts = work_unit_folder(data, u).join("artifacts");
     fs::create_dir_all(&artifacts).unwrap();
     let branch_line = branch.map_or_else(String::new, |b| format!("Branch: {b}\n"));
-    let text = format!("{branch_line}Base: main\nPR title: a title\n\n# Outcome\n");
+    let text = format!("{branch_line}Base: main\nNeeds: none\nPR title: a title\n\n# Outcome\n");
     fs::write(artifacts.join(format!("{work_item}-plan.md")), text).unwrap();
 }
 

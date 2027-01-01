@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::files::{self, FileError};
 use crate::repository_state::BranchName;
 use crate::settings::{ParseError, decode_utf8};
+use crate::slug::Slug;
 use crate::stage_settings::{BASE_BRANCH, FreeText, describe_expected_value};
 use crate::typed_key::TextSerializable;
 use crate::word_enum::WordEnum;
@@ -20,20 +21,25 @@ mod tests;
 pub enum PlanHeaderField {
     Branch,
     Base,
+    Needs,
     PrTitle,
 }
 
 impl WordEnum for PlanHeaderField {
-    const ALL: &'static [Self] = &[Self::Branch, Self::Base, Self::PrTitle];
+    const ALL: &'static [Self] = &[Self::Branch, Self::Base, Self::Needs, Self::PrTitle];
 
     fn word(self) -> &'static str {
         match self {
             Self::Branch => "Branch",
             Self::Base => "Base",
+            Self::Needs => "Needs",
             Self::PrTitle => "PR title",
         }
     }
 }
+
+/// The value of `Needs:` in a plan whose work item needs no other one.
+const NO_NEEDS: &str = "none";
 
 /// What the header of a plan says of its work item.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +49,10 @@ pub struct PlanHeader {
     /// another one of its unit that is not merged yet, it is the branch of that one.
     /// It is the work item's value of the setting `BASE_BRANCH`.
     pub base_branch: BranchName,
+    /// The work items of the unit whose code this one uses, each once, in the order in
+    /// which the plan names them. The reader of a header sees one plan alone, so a slug here
+    /// can be one that the unit does not have.
+    pub needs: Vec<Slug>,
     pub pr_title: FreeText,
 }
 
@@ -53,7 +63,27 @@ pub struct PlanHeader {
 struct PartialHeader {
     branch: Option<BranchName>,
     base_branch: Option<BranchName>,
+    needs: Option<Vec<Slug>>,
     pr_title: Option<FreeText>,
+}
+
+/// Parses the value of `Needs:`, which is `none` or the slugs of work items with commas
+/// between them. Returns `None` where a part is no slug or stands there twice.
+fn parse_needs(value: &str) -> Option<Vec<Slug>> {
+    if value == NO_NEEDS {
+        return Some(Vec::new());
+    }
+    let mut needs = Vec::new();
+    for part in value.split(',') {
+        let slug = Slug::parse(part.trim())?;
+        // `none` is a slug too. Beside others it would name a work item, and alone it says
+        // that there is none, so the line takes it only alone.
+        if slug.as_str() == NO_NEEDS || needs.contains(&slug) {
+            return None;
+        }
+        needs.push(slug);
+    }
+    Some(needs)
 }
 
 impl PartialHeader {
@@ -69,6 +99,10 @@ impl PartialHeader {
                 self.base_branch = BranchName::parse(value);
                 self.base_branch.is_some()
             }
+            PlanHeaderField::Needs => {
+                self.needs = parse_needs(value);
+                self.needs.is_some()
+            }
             PlanHeaderField::PrTitle => {
                 self.pr_title = FreeText::parse(value);
                 self.pr_title.is_some()
@@ -81,6 +115,7 @@ impl PartialHeader {
         Some(PlanHeader {
             branch: self.branch?,
             base_branch: self.base_branch?,
+            needs: self.needs?,
             pr_title: self.pr_title?,
         })
     }
@@ -94,6 +129,9 @@ fn describe_expected_field(f: PlanHeaderField) -> String {
         PlanHeaderField::Branch | PlanHeaderField::Base => {
             describe_expected_value(BASE_BRANCH.untyped_key())
         }
+        PlanHeaderField::Needs => format!(
+            "`{NO_NEEDS}`, or the slugs of other work items of the unit, each once and with commas between them"
+        ),
         PlanHeaderField::PrTitle => "a title, which is not empty".to_owned(),
     }
 }
