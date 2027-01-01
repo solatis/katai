@@ -1,4 +1,5 @@
-//! The tests of the linter, on real files in scratch repositories.
+//! The tests of the linter. Most run on real files in scratch repositories, one runs on drawn
+//! texts, and three read files of this repository.
 
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -577,7 +578,7 @@ proptest! {
 }
 
 /// The index of `feed/` in `only_what_changed_is_reported`. It has no row for `old.rs`. That is
-/// an old fault: it was there before the change.
+/// an old fault, which was there before the change.
 const OLD_INDEX: &str = "\
 | File      | What       | When to open   |
 | --------- | ---------- | -------------- |
@@ -697,8 +698,7 @@ const UNCHECKED_FILES: [&str; 4] = ["Dockerfile", "feed.zig", "latin.md", "latin
 #[test]
 fn only_what_changed_is_reported() {
     // One commit has files with old faults and files without one. The branch then changes them,
-    // first in a commit and then on the disk alone. Each source has one change at most, and the
-    // list of the expected diagnostics at the end names those that the change can have caused.
+    // first in a commit and then on the disk alone.
 
     let git = Git::find().unwrap();
     let tmp = TempDir::new().unwrap();
@@ -763,6 +763,7 @@ fn only_what_changed_is_reported() {
     };
     let no_reference = LintRule::UnreferencedCommentStep;
     let wrong_reference = LintRule::InvalidCommentStepReference;
+    // Each source has one change at most, and only what that change can have caused is here.
     let elsewhere = [
         // The item with the number 4 makes a gap, and no line comes back to it. The comment of
         // step 2 falls into the gap, which has its diagnostic already.
@@ -777,7 +778,7 @@ fn only_what_changed_is_reported() {
         ("src/new.rs", 3, LintRule::InvalidCommentStepList),
         ("src/new.rs", 3, no_reference),
         ("src/trailing_gone.rs", 4, no_reference),
-        // The rows that miss are those of `first/` and of `lost/a.rs`.
+        // The missing rows are those of `first/` and of `lost/a.rs`.
         ("store/HINTS.md", 4, LintRule::MissingIndexRow),
         ("store/HINTS.md", 4, LintRule::MissingIndexRow),
     ];
@@ -786,7 +787,8 @@ fn only_what_changed_is_reported() {
         all.map(|(file, line, rule)| ((*file).to_owned(), *line, *rule))
             .collect()
     };
-    // The index did not change. The rows that miss are those of `log/` and `new.rs`.
+    // No index changed. The missing rows are those of `log/` and `new.rs`, and in the index of
+    // `log/` that of `line.rs`.
     let in_index = [
         ("feed/HINTS.md", 4, LintRule::DanglingIndexRow),
         ("feed/HINTS.md", 4, LintRule::MissingIndexRow),
@@ -850,7 +852,7 @@ fn the_tables_of_a_plan_are_those_of_the_stages_document() {
     for (heading, columns) in PLAN_TABLES {
         let (last, others) = columns.split_last().unwrap();
         let others = format_name_list(others);
-        let form = format!("below `## {heading}` with the columns {others} and `{last}`:");
+        let form = format!("below `## {heading}` with the columns {others} and `{last}`.");
         assert!(document.contains(&form), "{form}");
     }
 }

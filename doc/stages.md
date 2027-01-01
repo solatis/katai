@@ -74,9 +74,10 @@ document adds these words:
   For an index:
   - It reports a row without a file, and a file without a row. The rows are
     those of the first table with the columns `File`, `What` and
-    `When to open`. A file of instructions without such a table is no index.
+    `When to open`. A file of instructions without such a table is no index, so
+    a repository that documents its folders in another way needs no setting.
   - Only a file that git tracks or would add counts, so that a new file and its
-    row can be checked before the commit, and the index itself needs no row.
+    row can be checked before the commit. The index itself needs no row.
   - A file of a subfolder without an index counts as a file of the nearest
     index above it.
   - A subfolder that holds only the tests of a listed file and has an index of
@@ -453,11 +454,11 @@ that it needs. Any other step has none.
   ([0033](adr/0033-a-plan-chooses-its-names-last-and-says-what-each-new-type-stored-value-setting-and-test-is-for.md)).
 - A plan holds two tables, each below a heading of its own, in this order. The
   first stands below `## New types, stored values and settings` with the columns
-  `Name`, `Without it`, `What is lost` and `Smaller form`: for each new type,
+  `Name`, `Without it`, `What is lost` and `Smaller form`. For each new type,
   stored value or setting, a row says what the plan would be without it, what it
   would then lose, and the smaller form that would do. The second stands below
   `## Tests` with the columns `Test`, `The failure that it finds` and
-  `Who meets it`: for each test, a row says the failure that it finds and who
+  `Who meets it`. For each test, a row says the failure that it finds and who
   meets that failure. Where there is nothing to list, the line `None.` stands in
   place of the table. Where a row of either table names
   something for which another piece of code, new or existing, has a similar
