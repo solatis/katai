@@ -26,7 +26,8 @@ const MOST_COMMITS: usize = 7;
 enum Edit {
     /// A line with a text that no other line has.
     Line,
-    /// A line whose old and new text are those of another commit with this edit.
+    /// A line whose old text is that of each other commit with this edit. The new text is
+    /// too, until one of them is rewritten.
     RepeatedLine,
     /// A binary file.
     Image,
@@ -46,8 +47,8 @@ struct LowerCommit {
 }
 
 impl LowerCommit {
-    /// Names the changed lines of the commit without the place at which they stand. Two
-    /// repeated lines therefore have one name.
+    /// Names the text of the changed lines of the commit. Two repeated lines of one version
+    /// have the same text at two places, and so one name.
     fn name_changed_lines(&self) -> String {
         let (edit, version) = (self.edit, self.version);
         match edit {
@@ -57,8 +58,8 @@ impl LowerCommit {
     }
 }
 
-/// What happens between the two readings. After each change of the lower work item the
-/// upper one is rebased onto it.
+/// What happens after a reader read the upper work item at the start. After each change of
+/// the lower one the upper one is rebased onto it.
 #[derive(Clone, Debug)]
 enum Operation {
     /// The lower work item is rebased onto the base branch.
@@ -95,8 +96,10 @@ fn drawn_history() -> impl Strategy<Value = History> {
         1 => any::<Index>().prop_map(Operation::Drop),
         1 => any::<Index>().prop_map(Operation::Rewrite),
     ];
-    // Half of the histories leave the lower work item as it is. In few of the others does
-    // base work come under an unchanged one, and a wrong "changed" would rarely show.
+    // Half of the histories leave the lower work item as it is. In the other half it mostly
+    // changes too, so a test of those alone would rarely find a "changed" that only other
+    // work brought about. Two operations are the fewest that put other work below it: the
+    // work itself and the rebase onto it.
     let operations = prop_oneof![
         prop::collection::vec(any_operation, 1..=4),
         prop::collection::vec(other_work(), 2..=4),
@@ -190,9 +193,9 @@ impl StackRepository {
             .unwrap()
     }
 
-    /// Commits the other work with the number `number` on `main`. It changes a line below
-    /// each one that a commit can edit, and it makes each file longer that a commit can
-    /// rename.
+    /// Commits the other work with the number `number` on `main`. Below each line that a
+    /// commit of the lower work item can edit it changes one. To each file that such a
+    /// commit can rename it adds a line at the top.
     fn commit_base_work(&self, number: usize, is_adjacent: bool) {
         self.run(&["switch", "-q", "main"]);
         let distance = if is_adjacent { 1 } else { 6 };
@@ -215,6 +218,8 @@ impl StackRepository {
             Edit::Line => self.replace_line("lines", index, &format!("edit {place}, {version}")),
             Edit::RepeatedLine => self.replace_line("twins", index, &format!("edit {version}")),
             Edit::Image => {
+                // git takes a file with a zero byte for a binary one. The 1 makes the file
+                // differ from the one at the start, which has only the first two bytes.
                 let bytes = [0, place, version, 1].map(|n| u8::try_from(n).unwrap());
                 self.write(&format!("image-{place}"), bytes);
             }
@@ -265,7 +270,8 @@ impl StackRepository {
         }
     }
 
-    /// Returns what a reader of `a` has below it now.
+    /// Returns what of the other work item is in the branch of `a` now, as the task of a
+    /// reader of `a` would say it.
     fn list_below_upper(&self, s: &WorkUnitStack) -> Vec<OtherWorkItem> {
         let (git, folder) = (&self.git, &self.folder);
         let upper = Slug::parse("a").unwrap();
@@ -277,7 +283,8 @@ impl StackRepository {
     }
 }
 
-/// Names the changed lines of `commits`, in an order that does not depend on theirs.
+/// Names the changed lines of `commits`, in an order that does not depend on theirs. katai
+/// pairs the commits of two times by their lines alone, so the order of these says nothing.
 fn name_all_changed_lines(commits: &[LowerCommit]) -> Vec<String> {
     let mut names: Vec<_> = commits
         .iter()
@@ -292,6 +299,10 @@ proptest! {
 
     #[test]
     fn a_work_item_changes_with_its_own_lines(history in drawn_history()) {
+        // `commits` is the model of the lower work item, and each operation changes the
+        // model and then the repository. What katai reads from the repository has to agree
+        // with the model. Each state is compared with the start, because that is what the
+        // reader of the upper work item read.
         let tmp = TempDir::new().unwrap();
         let r = StackRepository::make(tmp.path());
         let mut commits: Vec<LowerCommit> = history
