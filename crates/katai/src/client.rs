@@ -654,7 +654,8 @@ pub fn request_work_unit_branches(
 
 /// Asks the server `s` whether the session `caller` holds the unit that `q`
 /// names. Waits and fails as `send_http_request` does. A session that does not
-/// hold it gets an error whose reason names the holder.
+/// hold it gets an error whose reason names the holder, or says that no session
+/// holds the unit.
 pub fn request_work_unit_holder_check(
     s: &DiscoveredServer,
     q: &WorkUnitRequestQuery,
