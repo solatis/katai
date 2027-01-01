@@ -191,7 +191,7 @@ pub enum CheckReason {
     FindingsClosed,
     PlanChanged,
     FileWritten,
-    /// No reader has read so many commits of the work item.
+    /// The number of commits of the work item that no reader has read.
     NewCommits(usize),
     /// The work item was rebased, and the work items below it are not the ones that its last
     /// reader had there, or have other commits.
@@ -322,7 +322,7 @@ fn find_earliest_initial_reading<'a>(
         .min_by_key(|t| t.header.prepared_at)
 }
 
-/// Returns the earlier task with which a follow-up read of the plan of `w` compares: its
+/// Returns the earlier task with which a follow-up read of the plan of `w` compares. Its
 /// reader gets what changed since the text of that task. Returns `None` where nobody has
 /// read the plan.
 pub fn find_earlier_plan_reading<'a>(
@@ -478,12 +478,12 @@ pub struct UnreadChanges {
     /// out, although nobody has read them.
     pub new_commits: Vec<CommitId>,
     /// `None` where the work item was not rebased, and where a rebase only brought other
-    /// work on the unit's base below it. `has_changed_below` names the one exception.
+    /// work on the unit's base below it. `has_changed_below` names the exceptions.
     pub rebase_onto_changed_work_item: Option<RebaseOntoChangedWorkItem>,
 }
 
 /// Returns the rebase since the task `earlier` of the work item `w`, whose change is
-/// `current`, or `None` where nothing else lies below the work item after it.
+/// `current`, or `None` where what lies below the work item did not change.
 fn find_rebase_onto_changed_work_item(
     git: &Git,
     folder: &Path,
