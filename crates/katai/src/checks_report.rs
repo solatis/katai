@@ -15,6 +15,8 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
+
 use crate::branch_points::{
     WorkItemStack, find_branch_point, find_branch_tip, find_changed_work_items, has_changed_below,
     list_other_work_items, list_work_items_above,
@@ -201,7 +203,7 @@ pub enum CheckReason {
 
 impl CheckReason {
     /// Returns the reason as the clause after "because".
-    pub fn describe(&self) -> String {
+    fn describe(&self) -> String {
         match self {
             Self::NeverPrepared => "no reader was given this work item for it".to_owned(),
             Self::FindingsClosed => "the findings that it waits for are closed".to_owned(),
@@ -222,6 +224,36 @@ pub struct CheckToRun<'a> {
     /// Empty where the caller asked for the check by its name. A follow-up read of a change
     /// can have two.
     pub reasons: Vec<CheckReason>,
+}
+
+impl CheckToRun<'_> {
+    /// Returns the sentence that says why the check has to run, or `None` where there is no
+    /// reason.
+    pub fn describe(&self) -> Option<String> {
+        let reasons: Vec<_> = self.reasons.iter().map(CheckReason::describe).collect();
+        let name = self.definition.name;
+        (!reasons.is_empty()).then(|| format!("To run: {name}, because {}.", reasons.join(" and ")))
+    }
+}
+
+/// Returns how long before `now` something happened `at`, as `3 minutes`.
+pub fn format_age(at: Timestamp, now: Timestamp) -> String {
+    // Whoever reads it judges by it whether an agent is still at work, and needs no more
+    // than whole minutes for that.
+    let age = now.duration_since(at);
+    match (age.as_mins(), age.as_hours()) {
+        (..1, _) => "less than a minute".to_owned(),
+        (1, _) => "1 minute".to_owned(),
+        (minutes @ ..120, _) => format!("{minutes} minutes"),
+        (_, hours @ ..48) => format!("{hours} hours"),
+        (_, hours) => format!("{} days", hours / 24),
+    }
+}
+
+/// Returns the sentence that says of the task `t` that it waits for its answer.
+pub fn format_unanswered_task(t: &CheckTask, now: Timestamp) -> String {
+    let age = format_age(t.header.prepared_at, now);
+    format!("No answer yet: {}, prepared {age} ago.", t.header.check)
 }
 
 /// How many lines of a change are newer than what one of the initial readers read.

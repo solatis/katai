@@ -26,8 +26,8 @@ use crate::checks::{
     read_check_tasks, write_check_task,
 };
 use crate::checks_report::{
-    CheckReason, CheckToRun, ChecksReport, ChecksReportInput, UnreadChanges, compute_checks_report,
-    find_earlier_plan_reading, has_plan_changed, read_changed_line_counts,
+    CheckToRun, ChecksReport, ChecksReportInput, UnreadChanges, compute_checks_report,
+    find_earlier_plan_reading, format_unanswered_task, has_plan_changed, read_changed_line_counts,
     read_checks_report_input, read_unread_changes,
 };
 use crate::client::{
@@ -129,16 +129,6 @@ pub enum CheckCommandError {
     Other(Box<dyn Error>),
 }
 
-/// Returns the name of `o` with its article, as git's messages have it.
-fn describe_operation(o: OperationInProgress) -> &'static str {
-    match o {
-        OperationInProgress::Rebase => "a rebase",
-        OperationInProgress::Merge => "a merge",
-        OperationInProgress::CherryPick => "a cherry-pick",
-        OperationInProgress::Revert => "a revert",
-    }
-}
-
 /// Joins paths of a repository for an error of one line.
 fn join_paths(paths: &[String]) -> String {
     escape_control_characters(&paths.join(", "))
@@ -180,8 +170,8 @@ impl fmt::Display for CheckCommandError {
             Self::OperationInProgress { operation, files } => {
                 write!(
                     f,
-                    "{} is in progress in the worktree of the work item, so its branch does not hold the finished change. Finish or abort it first",
-                    describe_operation(*operation)
+                    "a {} is in progress in the worktree of the work item, so its branch does not hold the finished change. Finish or abort it first",
+                    operation.git_command()
                 )?;
                 if files.is_empty() {
                     Ok(())
@@ -757,10 +747,8 @@ fn format_reader_starts(
         .zip(tasks)
         .flat_map(|(r, task)| {
             let d = r.definition;
-            let reasons: Vec<_> = r.reasons.iter().map(CheckReason::describe).collect();
             // A check that the caller named has no reason, and the caller knows its own.
-            let why = (!reasons.is_empty())
-                .then(|| format!("To run: {}, because {}.", d.name, reasons.join(" and ")));
+            let why = r.describe();
             let reader = SubagentSpec {
                 name: d.subagent,
                 role: d.role,
@@ -839,16 +827,7 @@ fn find_report_target(s: &CheckSelection, named: &[CheckToRun]) -> CheckTarget {
 /// findings, each task without an answer with its age at `now`, and how many changed
 /// lines the initial readers have not seen.
 fn format_checks_report(r: &ChecksReport, now: Timestamp) -> String {
-    let unanswered = r.unanswered.iter().map(|t| {
-        // The caller judges by the age whether the reader is lost, so whole minutes are
-        // enough.
-        let age = match now.duration_since(t.header.prepared_at).as_mins() {
-            ..1 => "less than a minute".to_owned(),
-            1 => "1 minute".to_owned(),
-            minutes => format!("{minutes} minutes"),
-        };
-        format!("No answer yet: {}, prepared {age} ago.", t.header.check)
-    });
+    let unanswered = r.unanswered.iter().map(|t| format_unanswered_task(t, now));
     let counts = r.changed_line_counts.as_ref().map(|c| {
         format!(
             "{} of {} changed lines are newer than the initial readers.",

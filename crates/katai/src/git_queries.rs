@@ -906,6 +906,19 @@ pub enum OperationInProgress {
     Revert,
 }
 
+impl OperationInProgress {
+    /// Returns the command of git that started it, which finishes it with `--continue` and
+    /// takes it back with `--abort`.
+    pub fn git_command(self) -> &'static str {
+        match self {
+            Self::Rebase => "rebase",
+            Self::Merge => "merge",
+            Self::CherryPick => "cherry-pick",
+            Self::Revert => "revert",
+        }
+    }
+}
+
 /// What a worktree holds that no commit does.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WorktreeStatus {
