@@ -932,9 +932,9 @@ fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
 
 /// Runs `katai lint` on `input`. Prints each diagnostic on standard output, and each file
 /// that was not checked as a warning on standard error, so that a program can read the
-/// diagnostics. Such a file does not change the exit code. Returns 0 where there is none,
-/// and `DIAGNOSTICS_FOUND` otherwise. Fails where the current folder is gone, where git is
-/// not found, and as `lint` does.
+/// diagnostics. Such a file does not change the exit code. Returns 0 where there is no
+/// diagnostic, and `DIAGNOSTICS_FOUND` otherwise. Fails where the current folder is gone, where
+/// git is not found, and as `lint` does.
 fn run_lint(input: &LintInput) -> Result<ExitCode, Box<dyn Error>> {
     let folder = resolve_folder(&env::current_dir()?)?;
     let folder = Path::new(folder.as_str());
