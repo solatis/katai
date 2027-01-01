@@ -371,8 +371,7 @@ fn parse_changed_file<'a>(
     match status.chars().next()? {
         'A' => Some(ChangedFile::Added { path }),
         'D' => Some(ChangedFile::Deleted { path }),
-        // A file with a conflict, which only a worktree has, has the letter U.
-        'M' | 'T' | 'U' => Some(ChangedFile::Modified { path }),
+        'M' | 'T' => Some(ChangedFile::Modified { path }),
         // A rename has two paths, and every other status has one. A number
         // after the letter says how alike the two files are.
         'R' => Some(ChangedFile::Renamed {
