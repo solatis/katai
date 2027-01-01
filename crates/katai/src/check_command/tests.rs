@@ -81,17 +81,22 @@ const fn change_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinit
     }
 }
 
-/// The checks of the tests: one of the plan, and for the change two initial ones and one
-/// for each other trigger.
-const CHECKS_OF_TESTS: &[CheckDefinition] = &[
+/// Returns the check `name` of a plan, which `trigger` makes run.
+const fn plan_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinition {
     CheckDefinition {
-        name: "plan-read",
+        name,
         target: CheckTarget::Plan,
-        trigger: CheckTrigger::Once,
+        trigger,
         subagent: "a-plan-reader",
         role: SubagentRole::Judge,
         task: |c| format_check_task(c, "Open each file with `git show <commit>:<path>`."),
-    },
+    }
+}
+
+/// The checks of the tests: an initial one and a follow-up read of the plan, and for the
+/// change two initial ones and one for each other trigger.
+const CHECKS_OF_TESTS: &[CheckDefinition] = &[
+    plan_check("plan-read", CheckTrigger::Once),
     change_check("code-read", CheckTrigger::Once),
     change_check("tests-read", CheckTrigger::Once),
     change_check(
@@ -107,6 +112,7 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
         },
     ),
     change_check("follow-up-read", CheckTrigger::WhenChangesUnread),
+    plan_check("plan-follow-up-read", CheckTrigger::WhenChangesUnread),
 ];
 
 /// A repository with unit 1, which has the work items `a`, `b` and `c`, and the server of
@@ -1334,18 +1340,19 @@ impl Scene {
         commit_file(&self.git, &self.worktree, path, text)
     }
 
-    /// Prepares the follow-up read of `a` by its name, and returns what its reader gets.
-    fn read_follow_up_input(&self) -> String {
-        self.prepare(&["follow-up-read"]);
-        let task = self.newest_task("follow-up-read").path;
+    /// Prepares the follow-up read `check` of `a` by its name, and returns what its reader
+    /// gets.
+    fn read_follow_up_input(&self, check: &str) -> String {
+        self.prepare(&[check]);
+        let task = self.newest_task(check).path;
         let input = task.to_str().unwrap().replace("-task.md", "-input.md");
         fs::read_to_string(input).unwrap()
     }
 
-    /// Checks that the follow-up read of `a` is refused, because the reader of `last_check`
-    /// has read everything, or because nobody has read anything.
-    fn expect_nothing_to_follow_up(&self, last_check: Option<&str>) {
-        let e = self.prepare_as("s1", "a", &["follow-up-read"]).unwrap_err();
+    /// Checks that the follow-up read `check` of `a` is refused, because the reader of
+    /// `last_check` has read everything, or because nobody has read anything.
+    fn expect_nothing_to_follow_up(&self, check: &str, last_check: Option<&str>) {
+        let e = self.prepare_as("s1", "a", &[check]).unwrap_err();
         let CheckCommandError::NothingToFollowUp { last_check: found } = e else {
             panic!("{e:?}");
         };
@@ -1406,11 +1413,11 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
                 s.commit(sample.path, &text);
             }
             s.commit("gone.rs", "fn gone() {\n    0;\n}\n");
-            s.expect_nothing_to_follow_up(None);
+            s.expect_nothing_to_follow_up("follow-up-read", None);
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
             // A call by name does not wait until the finding is closed.
             s.answer(&["code-read"], "1. One.\n");
-            s.expect_nothing_to_follow_up(Some("code-read"));
+            s.expect_nothing_to_follow_up("follow-up-read", Some("code-read"));
 
             fs::remove_file(s.worktree.join("gone.rs")).unwrap();
             let calls = DEFINITION_SAMPLES.map(|sample| sample.call).join("\n");
@@ -1418,7 +1425,7 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             let review = "# The review\n\n## How it works\n\nIt pages.\n\n```sh\n# a comment\n```\n\n## Not acted on\n\nA rest.\n";
             write_file(&artifacts_folder(&s.unit_folder()), "a-review.md", review);
 
-            let input = s.read_follow_up_input();
+            let input = s.read_follow_up_input("follow-up-read");
             assert!(input.contains("-fn gone() {\n-    0;\n-}\n"), "{input}");
             for sample in &DEFINITION_SAMPLES {
                 // The block ends with the last line of the definition.
@@ -1443,26 +1450,52 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             s.commit("more.rs", "one\ntwo\nthree\nfour\n");
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
             s.commit("more.rs", "one\nTWO\nthree\nfour\n");
-            let first = s.read_follow_up_input();
+            let first = s.read_follow_up_input("follow-up-read");
             // The reader can be lost, so another one gets the same commit.
-            assert_eq!(s.read_follow_up_input(), first);
+            assert_eq!(s.read_follow_up_input("follow-up-read"), first);
             assert!(first.contains("+TWO\n"), "{first}");
             s.answer(&["follow-up-read"], "1. One.\n");
 
             let repair = s.commit("more.rs", "one\nTWO\nthree\nfour\nfive\n");
             let closing_line = format!("1: fixed {}", repair.abbreviated());
             s.close("follow-up-read", &closing_line);
-            s.expect_nothing_to_follow_up(Some("follow-up-read"));
+            s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
             // The line names a commit that is not in the branch any more.
             s.push_to_main("other.rs", "up");
             s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", "low"]);
             s.write_plan_header("a", "up", "main");
-            s.expect_nothing_to_follow_up(Some("follow-up-read"));
+            s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
 
             s.commit("more.rs", "one\nfive\nTWO\nthree\nfour\nfive\n");
-            let input = s.read_follow_up_input();
+            let input = s.read_follow_up_input("follow-up-read");
             assert_eq!(input.matches("### Commit").count(), 1, "{input}");
             assert!(input.contains(" one\n+five\n TWO\n"), "{input}");
+        },
+    },
+    TriggerRow {
+        name: "the reader of a repaired plan gets the changed lines and the sketch that they name",
+        run: |s| {
+            let sketches = "```rust\nfn next_page() {}\n```\n\n```rust\nfn first_page() {}\n```\n";
+            let plan = |sentence: &str| format!("{PLAN_OF_A}\n{sentence}\n\n{sketches}");
+            s.write_plan(&plan("`next_page` counts from 0."));
+            let check = "plan-follow-up-read";
+            s.expect_nothing_to_follow_up(check, None);
+            s.prepare(&["plan-read"]);
+            s.expect_nothing_to_follow_up(check, Some("plan-read"));
+
+            s.write_plan(&plan("`next_page` counts from 1."));
+            let input = s.read_follow_up_input(check);
+            let changed = "-`next_page` counts from 0.\n+`next_page` counts from 1.\n";
+            assert!(input.contains(changed), "{input}");
+            assert!(input.contains("\nfn next_page() {}\n"), "{input}");
+            assert!(!input.contains("\nfn first_page() {}\n"), "{input}");
+
+            // Without the text that was read, the whole plan counts as changed.
+            let saved = s.newest_task("plan-read").path;
+            let saved = saved.to_str().unwrap().replace("-task.md", "-input.md");
+            fs::remove_file(saved).unwrap();
+            let input = s.read_follow_up_input(check);
+            assert!(input.contains("+fn first_page() {}\n"), "{input}");
         },
     },
 ];

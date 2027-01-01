@@ -17,6 +17,8 @@ use std::process::{Command, ExitStatus, Stdio};
 mod tests;
 
 /// Why the execution of a program gave no result.
+// Every query of git returns it, and clippy refuses an error of 128 bytes or more. The boxed
+// texts and lists are smaller than a `String` and a `Vec`.
 #[derive(Debug)]
 pub enum ProgramExecutionError {
     /// None of `folders` holds the program.
@@ -35,15 +37,17 @@ pub enum ProgramExecutionError {
     /// The program ended with a status other than success.
     UnsuccessfulExit {
         program: PathBuf,
-        arguments: Vec<OsString>,
+        arguments: Box<[OsString]>,
         folder: PathBuf,
         status: ExitStatus,
-        stderr: String,
+        /// For some commands another status is an answer, such as that two files differ.
+        stdout: Box<[u8]>,
+        stderr: Box<str>,
     },
     /// The program ran, and its exit status could not be read.
     ExitStatusUnreadable {
         program: PathBuf,
-        arguments: Vec<OsString>,
+        arguments: Box<[OsString]>,
         folder: PathBuf,
         source: io::Error,
     },
@@ -268,11 +272,11 @@ pub struct Invocation<'a> {
 pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramExecutionError> {
     let program = i.program.to_path_buf();
     let folder = i.folder.to_path_buf();
-    let arguments: Vec<OsString> = i.arguments.iter().map(OsString::from).collect();
+    let arguments: Box<[OsString]> = i.arguments.iter().map(OsString::from).collect();
 
     let mut command = Command::new(&program);
     command
-        .args(&arguments)
+        .args(arguments.iter())
         .current_dir(&folder)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -303,7 +307,8 @@ pub fn run_program(i: &Invocation<'_>) -> Result<Vec<u8>, ProgramExecutionError>
             arguments,
             folder,
             status: output.status,
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            stdout: output.stdout.into_boxed_slice(),
+            stderr: String::from_utf8_lossy(&output.stderr).into(),
         }),
         Err(source) => Err(ProgramExecutionError::ExitStatusUnreadable {
             program,

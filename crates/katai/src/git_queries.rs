@@ -22,6 +22,8 @@ const NO_SUCH_COMMIT: i32 = 1;
 /// The exit status of a search of git that found no line. Another failure has another
 /// status.
 const NO_MATCHING_LINE: i32 = 1;
+/// The exit status of a comparison of two files that differ.
+const FILES_DIFFER: i32 = 1;
 /// The start of the full reference of a local branch.
 const LOCAL_BRANCH_PREFIX: &str = "refs/heads/";
 
@@ -378,6 +380,43 @@ pub fn read_diff(
         to.as_str(),
     ];
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Returns the diff from the file `old` to the file `new`, which no repository has to have.
+/// It is empty where they are equal. Where `old` is `None`, each line counts as added.
+/// Bytes that are no UTF-8 are replaced, as in `read_diff`. git runs in `folder`.
+pub fn read_file_diff(
+    git: &Git,
+    folder: &Path,
+    old: Option<&Path>,
+    new: &Path,
+) -> Result<String, GitQueryError> {
+    let path_text = |path: &Path| path.display().to_string();
+    // git knows this name for an empty file on every system.
+    let old = old.map_or_else(|| "/dev/null".to_owned(), path_text);
+    let new = path_text(new);
+    let arguments = [
+        "diff",
+        "--no-index",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--",
+        &old,
+        &new,
+    ];
+    let bytes = match git.run(folder, &arguments) {
+        Ok(bytes) => bytes,
+        // git also exits with this status where it cannot open one of the files, and then
+        // it prints no diff.
+        Err(ProgramExecutionError::UnsuccessfulExit { status, stdout, .. })
+            if status.code() == Some(FILES_DIFFER) && !stdout.is_empty() =>
+        {
+            stdout.into_vec()
+        }
+        Err(e) => return Err(GitQueryError::Git(e)),
+    };
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 

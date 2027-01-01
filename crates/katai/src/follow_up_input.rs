@@ -369,6 +369,58 @@ fn format_block(language: &str, text: &str) -> String {
     )
 }
 
+/// Lists the texts of the fenced blocks of `text`, without their fences.
+fn list_fenced_blocks(text: &str) -> Vec<String> {
+    let outside: BTreeSet<usize> = list_unfenced_lines(text)
+        .lines
+        .into_iter()
+        .map(|(number, _)| number)
+        .collect();
+    let lines: Vec<(usize, &str)> = (1..).zip(text.lines()).collect();
+    lines
+        .split(|(number, _)| outside.contains(number))
+        // A line that is no part of a block leaves an empty piece, and the first and the
+        // last line of a block are its fences.
+        .filter(|block| block.len() > 2)
+        .map(|block| {
+            let inside = &block[1..block.len() - 1];
+            let lines: Vec<&str> = inside.iter().map(|(_, line)| *line).collect();
+            lines.join("\n")
+        })
+        .collect()
+}
+
+/// Composes what the follow-up read of the plan `plan` gets. `diff` leads from the text that
+/// an earlier reader read to `plan`.
+pub fn compose_plan_follow_up_input(plan: &str, diff: &str) -> String {
+    let names = list_names(list_changed_lines(diff));
+    // The sketches and the tests of a plan stand in fenced blocks. What a block defines is
+    // what a sentence of the plan can name.
+    let is_named = |block: &String| {
+        block
+            .lines()
+            .filter_map(parse_defined_name)
+            .any(|name| names.words.contains(name))
+    };
+    let blocks: Vec<String> = list_fenced_blocks(plan)
+        .into_iter()
+        .filter(is_named)
+        .map(|block| format_block("", &block))
+        .collect();
+    let mut parts = vec![format!(
+        "## Changed lines of the plan\n\nA line that starts with `-` was taken out.\n\n{}",
+        format_block("diff", diff)
+    )];
+    if !blocks.is_empty() {
+        parts.push(
+            "## Sketches that the changed lines name\n\nEach block stands here whole, as the plan has it now."
+                .to_owned(),
+        );
+        parts.extend(blocks);
+    }
+    join_parts(parts)
+}
+
 /// Returns the part of the input on the definitions `n`, or nothing where the changed lines
 /// name none.
 fn format_named_definitions(n: &NamedDefinitions) -> Vec<String> {

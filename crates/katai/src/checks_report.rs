@@ -96,6 +96,12 @@ fn read_present_change(
     }))
 }
 
+/// The copy of a plan that was saved with a task.
+pub struct SavedPlan {
+    pub path: PathBuf,
+    pub text: String,
+}
+
 /// What was read of one work item, from which its report is computed.
 pub struct ChecksReportInput {
     pub work_item: Slug,
@@ -107,9 +113,9 @@ pub struct ChecksReportInput {
     /// Every task of the work item, those of its plan and those of its change.
     pub tasks: Vec<CheckTask>,
     pub plan_text: String,
-    /// The text of the plan that was saved with a task, by the path of the task. A task
+    /// The copy of the plan that was saved with a task, by the path of the task. A task
     /// of a check that saves none is missing here.
-    pub saved_plans: BTreeMap<PathBuf, String>,
+    pub saved_plans: BTreeMap<PathBuf, SavedPlan>,
     /// The artifacts of the unit, as `list_artifacts` returns them.
     pub artifacts: Vec<String>,
 }
@@ -151,10 +157,10 @@ pub fn read_checks_report_input(
             .iter()
             .find(|d| d.name == t.header.check.as_str())
             .and_then(|d| t.saved_plan_path(d));
-        let Some(saved) = saved else { continue };
-        if let Some(bytes) = read_file(&saved).map_err(ChecksReportError::File)? {
+        let Some(path) = saved else { continue };
+        if let Some(bytes) = read_file(&path).map_err(ChecksReportError::File)? {
             let text = String::from_utf8_lossy(&bytes).into_owned();
-            saved_plans.insert(t.path.clone(), text);
+            saved_plans.insert(t.path.clone(), SavedPlan { path, text });
         }
     }
     Ok(ChecksReportInput {
@@ -242,12 +248,12 @@ fn are_findings_closed(t: &CheckTask) -> bool {
 }
 
 /// Says whether the plan differs from the copy that was saved with the task `t`.
-fn has_plan_changed(w: &ChecksReportInput, t: &CheckTask) -> bool {
+pub fn has_plan_changed(w: &ChecksReportInput, t: &CheckTask) -> bool {
     // Somebody can have deleted the copy. Nothing then shows that the plan is the same,
     // and a check too many does less harm than one that is missing.
     w.saved_plans
         .get(&t.path)
-        .is_none_or(|saved| strip_base_line(saved) != strip_base_line(&w.plan_text))
+        .is_none_or(|saved| strip_base_line(&saved.text) != strip_base_line(&w.plan_text))
 }
 
 /// Returns why the check `d` has to run, or `None` where it has not. `tasks` are the
@@ -300,17 +306,18 @@ fn find_reason(
     }
 }
 
-/// Returns the task of a change that was prepared before those of the other initial readers,
+/// Returns the task of `target` that was prepared before those of the other initial readers,
 /// or `None` where no initial reader has one. Of each initial check the newest task counts.
 fn find_earliest_initial_reading<'a>(
     tasks: &[&'a CheckTask],
     definitions: &[CheckDefinition],
+    target: CheckTarget,
 ) -> Option<&'a CheckTask> {
     // One initial reader that read again says nothing for another one that did not, so the
     // earliest of the newest tasks counts.
     definitions
         .iter()
-        .filter(|d| d.target == CheckTarget::Change && matches!(d.trigger, CheckTrigger::Once))
+        .filter(|d| d.target == target && matches!(d.trigger, CheckTrigger::Once))
         .filter_map(|d| {
             tasks
                 .iter()
@@ -319,6 +326,18 @@ fn find_earliest_initial_reading<'a>(
                 .max_by_key(|t| t.header.prepared_at)
         })
         .min_by_key(|t| t.header.prepared_at)
+}
+
+/// Returns the task from whose text a follow-up read of the plan of `w` goes on, or `None`
+/// where nobody has read the plan.
+pub fn find_earlier_plan_reading<'a>(
+    w: &'a ChecksReportInput,
+    definitions: &[CheckDefinition],
+) -> Option<&'a CheckTask> {
+    // An earlier follow-up read of the plan does not count. Each one starts at the text
+    // that the initial readers read (ADR-18).
+    let tasks = select_current_tasks(&w.tasks);
+    find_earliest_initial_reading(&tasks, definitions, CheckTarget::Plan)
 }
 
 /// Returns the task from whose commit a follow-up read of a change goes on, or `None` where
@@ -336,7 +355,7 @@ fn choose_earlier_reading<'a>(
         .copied()
         .filter(|t| t.answer.is_some() && is_follow_up_read_of_change(t, definitions))
         .max_by_key(|t| t.header.prepared_at);
-    let initial = find_earliest_initial_reading(tasks, definitions);
+    let initial = find_earliest_initial_reading(tasks, definitions, CheckTarget::Change);
     initial
         .into_iter()
         .chain(last_follow_up)
@@ -499,7 +518,8 @@ pub fn read_changed_line_counts(
     };
     // The count starts at the initial readers also where a follow-up read came after them,
     // because it says how much of the change only a follow-up read has seen.
-    let Some(reading) = find_earliest_initial_reading(&tasks, definitions) else {
+    let reading = find_earliest_initial_reading(&tasks, definitions, CheckTarget::Change);
+    let Some(reading) = reading else {
         return Ok(None);
     };
     let new_commits = select_unmatched_commits(

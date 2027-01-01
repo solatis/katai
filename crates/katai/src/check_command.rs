@@ -23,7 +23,8 @@ use crate::checks::{
 };
 use crate::checks_report::{
     CheckReason, CheckToRun, ChecksReport, ChecksReportInput, UnreadChanges, compute_checks_report,
-    read_changed_line_counts, read_checks_report_input, read_unread_changes,
+    find_earlier_plan_reading, has_plan_changed, read_changed_line_counts,
+    read_checks_report_input, read_unread_changes,
 };
 use crate::client::{
     ClientError, report_work_item_activity, request_work_unit_holder_check, request_work_unit_list,
@@ -40,10 +41,12 @@ use crate::files::{
     lock_for_edit, parent_folder, paths_eq_ignore_case, plan_path, repository_folder_name,
     work_unit_folder, worktrees_folder,
 };
-use crate::follow_up_input::{compose_change_follow_up_input, read_change_follow_up_parts};
+use crate::follow_up_input::{
+    compose_change_follow_up_input, compose_plan_follow_up_input, read_change_follow_up_parts,
+};
 use crate::git_queries::{
     ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_commit, list_changed_files,
-    list_files_at_commit, list_worktrees, read_diff, read_worktree_status,
+    list_files_at_commit, list_worktrees, read_diff, read_file_diff, read_worktree_status,
 };
 use crate::plan_header::{PlanHeader, read_plan_header};
 use crate::programs::{Git, escape_control_characters};
@@ -411,6 +414,60 @@ fn read_change_follow_up_text(
     Ok(compose_change_follow_up_input(&parts))
 }
 
+/// Returns what a follow-up read of the plan of `read` gets, or fails where nobody has read
+/// the plan, or nothing changed in it since. The unit has the folder `work_unit_folder`.
+fn read_plan_follow_up_text(
+    git: &Git,
+    main_worktree: &Path,
+    work_unit_folder: &Path,
+    read: &ChecksReportInput,
+    definitions: &[CheckDefinition],
+) -> Result<String, CheckCommandError> {
+    let Some(earlier) = find_earlier_plan_reading(read, definitions) else {
+        return Err(CheckCommandError::NothingToFollowUp { last_check: None });
+    };
+    if !has_plan_changed(read, earlier) {
+        return Err(CheckCommandError::NothingToFollowUp {
+            last_check: Some(earlier.header.check.clone()),
+        });
+    }
+    // Where somebody deleted the copy, the reader gets the whole plan as new.
+    let saved = read.saved_plans.get(&earlier.path);
+    let saved_path = saved.map(|s| s.path.as_path());
+    let plan = plan_path(work_unit_folder, read.work_item.as_str());
+    let diff = read_file_diff(git, main_worktree, saved_path, &plan).map_err(wrap_other)?;
+    Ok(compose_plan_follow_up_input(&read.plan_text, &diff))
+}
+
+/// Reads what the follow-up reads among `checks` get, with the target that each text is
+/// about. `unread` is what no reader of the change has seen.
+fn read_follow_up_texts(
+    cx: &CommandContext,
+    work_unit_folder: &Path,
+    checks: &[CheckToRun],
+    read: &ChecksReportInput,
+    unread: Option<&UnreadChanges>,
+    definitions: &[CheckDefinition],
+) -> Result<Vec<(CheckTarget, String)>, CheckCommandError> {
+    let (git, folder) = (&cx.git, cx.repository.main_worktree.as_path());
+    checks
+        .iter()
+        .map(|r| r.definition)
+        .filter(|d| d.reads_only_what_changed())
+        .map(|d| {
+            let text = match d.target {
+                CheckTarget::Plan => {
+                    read_plan_follow_up_text(git, folder, work_unit_folder, read, definitions)
+                }
+                CheckTarget::Change => {
+                    read_change_follow_up_text(git, folder, work_unit_folder, read, unread)
+                }
+            };
+            Ok((d.target, text?))
+        })
+        .collect()
+}
+
 /// Asks the server whether the session of `cx` holds the unit `work_unit_number`, and
 /// fails where it does not.
 fn check_session_holds_unit(cx: &CommandContext, work_unit_number: u32) -> Result<(), ClientError> {
@@ -567,8 +624,8 @@ struct SharedTaskValues<'a> {
     checks: &'a Path,
     call: &'a PrepareChecksCall,
     plan_text: &'a str,
-    /// What changed since an earlier reading, or `None` where no check of the call reads it.
-    follow_up_text: Option<&'a str>,
+    /// What `read_follow_up_texts` returned.
+    follow_up_texts: &'a [(CheckTarget, String)],
     local_note: Option<&'a Path>,
     prepared_at: Timestamp,
 }
@@ -602,8 +659,11 @@ fn write_task(
     let text = compose_check_task(&header, d, &task_context, &paths.task);
     let saved_plan = d.compares_change_with_plan().then_some(v.plan_text);
     let input_text = if d.reads_only_what_changed() {
-        v.follow_up_text
-            .expect("what changed was read for this check")
+        let mut texts = v.follow_up_texts.iter();
+        let (_, text) = texts
+            .find(|(target, _)| *target == d.target)
+            .expect("what changed was read for this check");
+        text
     } else {
         &input.text
     };
@@ -904,15 +964,14 @@ pub fn prepare_checks(
 
     // 5. read what the readers get
     let inputs = read_check_inputs(&cx, &report.to_run, &header, &read)?;
-    let has_follow_up_read = report
-        .to_run
-        .iter()
-        .any(|r| r.definition.reads_only_what_changed());
-    let follow_up_text = has_follow_up_read
-        .then(|| {
-            read_change_follow_up_text(&cx.git, main_folder, &unit_folder, &read, unread.as_ref())
-        })
-        .transpose()?;
+    let follow_up_texts = read_follow_up_texts(
+        &cx,
+        &unit_folder,
+        &report.to_run,
+        &read,
+        unread.as_ref(),
+        definitions,
+    )?;
     let checks = checks_folder(&unit_folder);
     // The local note says how work goes in the repository, as its instruction files do.
     // No commit holds it, so the reader gets its path apart from them.
@@ -921,7 +980,7 @@ pub fn prepare_checks(
         checks: &checks,
         call: c,
         plan_text: &read.plan_text,
-        follow_up_text: follow_up_text.as_deref(),
+        follow_up_texts: &follow_up_texts,
         local_note: note.is_file().then_some(note.as_path()),
         prepared_at: now,
     };
