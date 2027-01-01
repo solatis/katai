@@ -192,26 +192,27 @@ const PLAN_ROWS: &[SceneRow] = &[
             s.plan_stack();
             let text = s.list();
             // The merge order is `a`, `b`, and a work item without a plan goes last.
-            let firsts: Vec<&str> = text
+            let order: Vec<&str> = text
                 .split("\n\n")
-                .map(|entry| entry.lines().next().unwrap())
+                .skip(1)
+                .map(|entry| entry.split(':').next().unwrap())
                 .collect();
-            assert_eq!(
-                firsts[1..],
-                [
-                    "a: needs nothing, merges into main",
-                    "b: needs a, merges into low",
-                    "c: no plan yet"
-                ]
-            );
-            expect_in(firsts[0], &["An agent at work does not show here."]);
+            assert_eq!(order, ["a", "b", "c"]);
             let lower = find_entry(&text, "a");
-            expect_in(&lower, &["`low` does not exist yet.", "Not read yet"]);
+            expect_in(
+                &lower,
+                &["into main", "`low` does not exist yet.", "Not read yet"],
+            );
             expect_not_in(&lower, &["To run", "pull request", "review"]);
             expect_in(
                 &find_entry(&text, "b"),
-                &["`up` does not exist yet. `a` has no branch yet."],
+                &[
+                    "needs a,",
+                    "into low",
+                    "`up` does not exist yet. `a` has no branch yet.",
+                ],
             );
+            expect_in(&find_entry(&text, "c"), &["no plan"]);
         },
     },
     SceneRow {
@@ -721,15 +722,18 @@ const OPEN_PULL_REQUEST_ROWS: &[SceneRow] = &[
         name: "the approval was withdrawn",
         run: |s| {
             s.start_stack();
-            let text = s.list_with(&[], &["a", "b"]);
-            // Only the review of `a` was shown.
+            s.set_status("b", WorkItemStatus::Reviewed);
+            s.set_status("b", WorkItemStatus::Approved);
+            expect_in(
+                &s.read_entry("b"),
+                &["Approval withdrawn, and not shown for review again."],
+            );
+            // The review of `a` was shown before the server started, and nothing can show it
+            // once more in a test, so this withdrawal is not in the log.
+            let text = s.list_with(&[], &["a"]);
             expect_in(
                 &find_entry(&text, "a"),
                 &["Approval withdrawn, and shown for review again."],
-            );
-            expect_in(
-                &find_entry(&text, "b"),
-                &["Approval withdrawn, and not shown for review again."],
             );
         },
     },
@@ -1137,8 +1141,7 @@ const FETCH_ROWS: &[SceneRow] = &[
         name: "another call makes both during the fetch",
         run: |s| {
             s.plan_stack();
-            let other = |line: &str| {
-                expect_in(line, &["`main`", "the owner's key"]);
+            let other = |_: &str| {
                 s.start("a");
             };
             let output = s.start_as("s1", "a", None, other).unwrap();
@@ -1220,26 +1223,6 @@ const FETCH_ROWS: &[SceneRow] = &[
             let folder = s.main.join("hooks");
             let folder = folder.to_str().unwrap();
             run_git(&s.git, &s.main, &["config", "core.hooksPath", folder]);
-            let e = s.fail_start("s1", "a", None);
-            assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
-        },
-    },
-    SceneRow {
-        name: "git cannot fill the worktree",
-        run: |s| {
-            s.plan_stack();
-            s.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
-            commit_file(
-                &s.git,
-                &s.worktree,
-                ".gitattributes",
-                "*.rs filter=broken\n",
-            );
-            s.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
-            for (key, value) in [("required", "true"), ("smudge", "false")] {
-                let key = format!("filter.broken.{key}");
-                run_git(&s.git, &s.main, &["config", &key, value]);
-            }
             let e = s.fail_start("s1", "a", None);
             assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
         },

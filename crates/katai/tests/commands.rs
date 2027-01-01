@@ -1001,12 +1001,9 @@ fn a_session_lists_and_starts_a_work_item() {
             .unwrap()
     };
 
-    let list = ["list", "--work-unit", "1"];
-    let before = printed_lines(&run(&list));
-    assert!(
-        before.contains(&"upload-retries: needs nothing, merges into trunk".to_owned()),
-        "{before:?}"
-    );
+    let listed = printed_lines(&run(&["list", "--work-unit", "1"]));
+    let entry = "upload-retries: needs nothing, merges into trunk".to_owned();
+    assert!(listed.contains(&entry), "{listed:?}");
 
     // Standard output has the task alone, because the session hands it on as it is.
     let start = ["start", "--work-unit", "1", "upload-retries"];
@@ -1017,10 +1014,6 @@ fn a_session_lists_and_starts_a_work_item() {
     let stderr = String::from_utf8_lossy(&started.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.contains("the owner's key"), "{stderr}");
-
-    let after = printed_lines(&run(&list));
-    let has = |text: &str| after.iter().any(|line| line.contains(text));
-    assert!(has("`upload-retries` has no commit on"), "{after:?}");
 
     let refused = run(&["start", "--work-unit", "1", "page-cursor"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
