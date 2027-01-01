@@ -19,6 +19,7 @@ mod checks_report;
 mod client;
 mod code_host;
 mod command_context;
+mod commit_id;
 mod event;
 mod event_store;
 mod files;

@@ -7,7 +7,7 @@ use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::event::CommitId;
+use crate::commit_id::CommitId;
 use crate::programs::{Git, GitQueryError, ProgramExecutionError};
 use crate::repository_location::{
     ORIGIN_BRANCH_PREFIX, WORKTREE_LIST_ARGUMENTS, parse_worktree_list, read_worktree_list,

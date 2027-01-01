@@ -14,6 +14,9 @@ use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{Event, EventKind, FIRST_VERSION, KindVersion, NoPreviousVersion, WorkUnitLog};
+use crate::commit_id::CommitId;
+#[cfg(test)]
+use crate::commit_id::drawn_commit_id;
 use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
@@ -203,63 +206,6 @@ impl WorkItems {
     /// Returns the work items in the order of the list.
     pub fn as_slice(&self) -> &[WorkItem] {
         &self.0
-    }
-}
-
-/// Why a text is no id of a commit.
-#[derive(Debug)]
-pub struct NotACommitId {
-    pub text: String,
-}
-
-impl fmt::Display for NotACommitId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "`{}` is no id of a commit, which has 40 or 64 hex digits in lower case",
-            self.text
-        )
-    }
-}
-
-/// The id of a commit, as git prints it in full: 40 hex digits in lower case,
-/// or 64 in a repository that uses SHA-256.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct CommitId(String);
-
-impl TryFrom<String> for CommitId {
-    type Error = NotACommitId;
-
-    /// Refuses a text of another length or with another character, such as an
-    /// abbreviated id.
-    fn try_from(s: String) -> Result<Self, Self::Error> {
-        let is_hex = s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        if matches!(s.len(), 40 | 64) && is_hex {
-            Ok(Self(s))
-        } else {
-            Err(NotACommitId { text: s })
-        }
-    }
-}
-
-impl From<CommitId> for String {
-    fn from(c: CommitId) -> Self {
-        c.0
-    }
-}
-
-impl CommitId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    /// Returns the first seven digits, for a line that a person reads and for the
-    /// name of the worktree that katai makes for the readers of a change. Two commits can have the same ones, so whoever
-    /// looks for a commit compares the whole id.
-    pub fn abbreviated(&self) -> &str {
-        // git abbreviates to seven digits in a small repository.
-        &self.0[..7]
     }
 }
 
@@ -506,13 +452,6 @@ pub fn drawn_work_items() -> impl Strategy<Value = WorkItems> {
         items.retain(|i| seen.insert(i.slug.clone()));
         WorkItems::try_from(items).expect("each slug is there once")
     })
-}
-
-/// Draws the id of a commit, with the length of SHA-1 or of SHA-256.
-#[cfg(test)]
-fn drawn_commit_id() -> impl Strategy<Value = CommitId> {
-    "[0-9a-f]{40}|[0-9a-f]{64}"
-        .prop_map(|t| CommitId::try_from(t).expect("the pattern draws an id of a commit"))
 }
 
 /// Draws counts of any size, with at most as many open findings as findings.

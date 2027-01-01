@@ -7,7 +7,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::event::CommitId;
+use crate::commit_id::CommitId;
 use crate::files::{
     FileError, canonicalize_parent, is_plan_path, parent_folder, read_file, resolve_folder,
 };

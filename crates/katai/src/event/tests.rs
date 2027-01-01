@@ -5,7 +5,7 @@ use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
-use super::work_item::{CheckFindingCounts, CommitId, drawn_work_item};
+use super::work_item::{CheckFindingCounts, drawn_work_item};
 pub(crate) use super::work_item::{
     WorkItem, drawn_brief_status, drawn_lessons_status, drawn_status_corrected,
     drawn_work_item_activity_recorded, drawn_work_item_status, drawn_work_items,
@@ -16,6 +16,7 @@ use super::work_unit::{
     drawn_work_unit_released, drawn_work_unit_restored,
 };
 use super::*;
+use crate::commit_id::CommitId;
 use crate::files::MainWorktreePath;
 use crate::repository_state::{
     BranchName, ChecksState, LookupSource, PullRequest, PullRequestLookupResult, PullRequestState,

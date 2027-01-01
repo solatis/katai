@@ -24,7 +24,8 @@ use crate::checks::{
     CheckDefinition, CheckTarget, CheckTask, CheckTrigger, StackSnapshot, read_check_tasks,
     strip_base_line,
 };
-use crate::event::{CommitId, WorkItemStatus};
+use crate::commit_id::CommitId;
+use crate::event::WorkItemStatus;
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
 use crate::git_queries::{
     ChangedFile, CommitPatch, DiffTarget, find_commit, has_commit, list_changed_files,

@@ -8,7 +8,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::checks::CheckTask;
-use crate::event::CommitId;
+use crate::commit_id::CommitId;
 use crate::files::{FileError, make_folder, resolve_folder};
 use crate::git_queries::{Worktree, list_worktrees, read_worktree_status};
 use crate::programs::{Git, GitQueryError, ProgramExecutionError, escape_control_characters};

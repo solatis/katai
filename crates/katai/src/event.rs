@@ -29,7 +29,7 @@ pub(crate) mod tests;
 pub use repository::RepositorySeen;
 pub use run::{DeferredStart, RecordedCall, RunEnded, RunId, RunStarted, StepInvoked};
 pub use work_item::{
-    BriefStatus, CheckFindingCounts, CommitId, LessonsStatus, LifecycleChange, StatusCorrected,
+    BriefStatus, CheckFindingCounts, LessonsStatus, LifecycleChange, StatusCorrected,
     StatusCorrection, WorkItem, WorkItemActivity, WorkItemActivityRecorded, WorkItemStatus,
     WorkItems,
 };

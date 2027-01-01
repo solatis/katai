@@ -37,9 +37,8 @@ use crate::command_context::{
     CommandContext, CommandInput, WorkUnitBaseBranchError, find_work_unit_base_branch,
     load_command_context,
 };
-use crate::event::{
-    CheckFindingCounts, CommitId, WorkItem, WorkItemActivity, WorkItemActivityRecorded,
-};
+use crate::commit_id::CommitId;
+use crate::event::{CheckFindingCounts, WorkItem, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::{
     FileError, WorkUnitKey, acquire_lock, canonical_or_given, checks_folder, local_note_path,
     lock_for_edit, parent_folder, paths_eq_ignore_case, plan_path, repository_folder_name,

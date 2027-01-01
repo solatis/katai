@@ -9,7 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::event::{CommitId, WorkItem, WorkItemStatus};
+use crate::commit_id::CommitId;
+use crate::event::{WorkItem, WorkItemStatus};
 use crate::files::plan_path;
 use crate::git_queries::{
     CommitPatch, DiffTarget, WorkUnitBaseBranch, count_commits, find_commit, find_fork_point,

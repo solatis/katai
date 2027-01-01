@@ -14,7 +14,8 @@ use crate::branch_points::{BranchPoint, OtherWorkItem, WorkItemInclusion};
 use crate::check_answers::{
     CheckAnswerFile, FindingStatus, NO_FINDINGS_LINE, NOTES_HEADING, parse_answer_file,
 };
-use crate::event::{CheckFindingCounts, CommitId};
+use crate::commit_id::CommitId;
+use crate::event::CheckFindingCounts;
 use crate::files::{
     FileError, collect_file_paths, make_folder, parent_folder, read_file, write_atomic,
 };

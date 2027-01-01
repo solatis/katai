@@ -13,7 +13,7 @@ use crate::checks_report::{
     ChecksReportError, ChecksReportInput, CurrentChange, RebaseOntoChangedWorkItem, UnreadChanges,
     list_current_commits,
 };
-use crate::event::CommitId;
+use crate::commit_id::CommitId;
 use crate::files::{artifacts_folder, read_file};
 use crate::git_queries::{
     ChangedFile, CommitText, DiffTarget, FileLine, has_commit, list_changed_files,
