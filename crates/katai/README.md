@@ -3,8 +3,8 @@
 - Code may be merged before its caller where a work item of the same milestone
   brings that caller. Four things have a caller only in a later milestone. The
   first is the title in a plan's header. One function
-  reads the whole header, and its other two fields, the branch and the base
-  branch, are used already. The stage `build` will use the title. The title
+  reads the whole header, and its other three fields, the branch, the base
+  branch and the needs, are used already. The stage `build` will use the title. The title
   needs no mark, which is an attribute that allows unused code, because the
   comparison that `PlanHeader` derives reads it. The second is
   `apply_owner_settings_patch` in
