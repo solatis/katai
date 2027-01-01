@@ -324,12 +324,13 @@ enum CheckCommand {
     /// Writes the task of each check that has to run, or of each one that `--check`
     /// names, and a copy of what its reader reads. It prints why a check has to run, how
     /// to start the readers and how to wait for them. Where no check has to run, it says
-    /// so. Below that it lists the open findings of the work item. It also lists each
-    /// line below an answer that was written to close a finding and does not, because
-    /// katai does not know its form or its number. It names each check whose reader has
-    /// not answered, with the age of its task, and prepares such a check again only where
-    /// `--check` names it. For a change it counts the changed lines that are newer than
-    /// what the first readers read. A reader is a subagent that changes no file of the repository.
+    /// so. Below that it lists the open findings of the work item. A line below an answer
+    /// closes a finding. The command also lists each such line that closes nothing,
+    /// because katai does not know its form or the number of its finding. It names each
+    /// check whose reader has not answered, with the age of its task, and prepares such a
+    /// check again only where `--check` names it. For a change it counts the changed lines
+    /// that are newer than what the first readers read. A reader is a subagent that
+    /// changes no file of the repository.
     /// The readers of a change get a worktree of their own at the head of its branch.
     /// Where a check of the change is to be prepared, and the worktree of the work item
     /// has uncommitted changes, or a rebase, a merge, a cherry-pick or a revert in
@@ -715,6 +716,8 @@ fn select_checks(plan: bool, checks: Vec<String>) -> CheckSelection {
     if !checks.is_empty() {
         return CheckSelection::Named {
             checks,
+            // A named check says itself what it reads. Only `--plan` asks for one of the two,
+            // and a check of a change is then refused.
             target: plan.then_some(CheckTarget::Plan),
         };
     }
