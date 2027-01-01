@@ -32,8 +32,8 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
-/// The task of both checks of the tests, without its header and without the part on
-/// the answer.
+/// The task of both checks of the tests, which tells the reader what to check. The
+/// header and the part on the answer, which katai adds to each task, are not in it.
 #[derive(Template)]
 #[template(path = "test/tasks/check.md")]
 struct CheckTemplate<'a> {
@@ -82,9 +82,10 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
 ];
 
 /// A repository with unit 1, which has the work items `a` and `b`, and the server of
-/// a home that is reached through a link.
+/// a home that is reached through a link. git lists the path of a worktree without the
+/// link, so a command that compared the two as they are would not find its worktrees.
 ///
-/// The commits, the oldest first. Each word is a branch at that commit:
+/// The commits, the oldest first, each with the branches at it in parentheses:
 ///
 /// ```text
 /// first (main) - base (origin/main) - k1 - k2 (origin/feed-b)
@@ -95,8 +96,9 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
 /// The branch of `b` is on `origin` alone, and the branch below `a` went on after `a`
 /// left it.
 ///
-/// The commits `k1`, `a1` and `a2` change the same line of `a/b.rs`, so git stops
-/// where it joins two of them.
+/// The commits `k1`, `a1` and `a2` change the same line of `a/b.rs`. A rebase, a merge
+/// or a cherry-pick that brings `k1` and the commits of `a` together therefore stops at
+/// a conflict.
 struct Scene {
     paths: KataiPaths,
     unit: WorkUnitKey,
@@ -199,9 +201,17 @@ fn link_home(home: &Path, folder: &Path) -> KataiPaths {
 }
 
 fn make_scene() -> Scene {
+    // We make the repository, then the unit, then the server, and write the plans last.
+    // No command of these tests makes a unit, so the unit's events are written through
+    // an event store of the test. That store closes before the server starts, because
+    // the server reads every log at its start and is the only one that writes them.
+
     let git = Git::find().unwrap();
     let folder = TempDir::new().unwrap();
     let (main, worktree, base) = make_scene_repository(&git, folder.path());
+    // katai reads the settings file from the main worktree, whether it is committed
+    // or not. It gives the base branch of the unit, because the scratch repository has
+    // no default branch of `origin`.
     write_file(&main, ".katai/config.yaml", "base_branch: main\n");
 
     let (home, _) = a_home(BIND_ANY_PORT);
@@ -211,8 +221,9 @@ fn make_scene() -> Scene {
         repository_folder_name: repository_folder_name(&main_worktree),
         number: 1,
     };
-    // The server reads every log at its start, so the unit is made before that.
     let rt = Runtime::new().unwrap();
+    // The store tells this receiver of a task that panicked. No test here looks at it,
+    // and it has a name so that it lives as long as the store.
     let (store, _panic_notices) = started(&rt, paths.data_folder());
     let work_items = ["a", "b"]
         .map(|slug| WorkItem {
@@ -221,6 +232,7 @@ fn make_scene() -> Scene {
             status: None,
         })
         .into();
+    // The session `s1` holds the unit from here on, and the calls of the tests name it.
     let made = make_unit_at_step(&store, &main_worktree, &unit, "s1", a_time(), work_items);
     rt.block_on(made);
     rt.block_on(join_all_tasks(store.close()));
@@ -239,11 +251,8 @@ fn make_scene() -> Scene {
     };
     for (work_item, text) in [("a", PLAN_OF_A), ("b", PLAN_OF_B)] {
         let plan = plan_path(&scene.unit_folder(), work_item);
-        write_file(
-            plan.parent().unwrap(),
-            plan.file_name().unwrap().to_str().unwrap(),
-            text,
-        );
+        fs::create_dir_all(plan.parent().unwrap()).unwrap();
+        fs::write(plan, text).unwrap();
     }
     scene
 }
@@ -330,7 +339,8 @@ impl Scene {
             .collect()
     }
 
-    /// Returns the paths of the reader worktrees that git lists.
+    /// Returns the paths of the reader worktrees that git lists. Only their folders have
+    /// an `@` in the name, as `a@9e01d4a`.
     fn reader_worktrees(&self) -> Vec<PathBuf> {
         list_worktrees(&self.git, &self.main)
             .unwrap()
@@ -346,14 +356,16 @@ impl Scene {
     }
 }
 
-/// Returns the list of a task that names the instruction files `paths` and no other.
+/// Returns the list of a task that names the instruction files `paths` and no other. The
+/// words around the list are those of the template `test/tasks/check.md`. With them, a
+/// task with one more file before or after these does not contain the text.
 fn instruction_file_list(paths: &[&str]) -> String {
     let lines: Vec<String> = paths.iter().map(|p| format!("- `{p}`")).collect();
     format!("repository:\n\n{}\n\nRead", lines.join("\n"))
 }
 
-/// The activity of the first answer to a check of a change, read at `commit`, where the
-/// work item has `open` findings and all of them are open.
+/// Returns what the log has to say after an answer to the check `code-read`, whose
+/// reader read at `commit`. The work item then has `open` findings, and none is closed.
 fn answer_submitted(commit: &CommitId, open: u32) -> WorkItemActivity {
     WorkItemActivity::CheckAnswerSubmitted {
         commit: commit.clone(),
@@ -362,7 +374,8 @@ fn answer_submitted(commit: &CommitId, open: u32) -> WorkItemActivity {
     }
 }
 
-/// An activity of a `prepare` whose readers read at `commit`.
+/// Returns what the log has to say after a `katai check prepare` whose readers read at
+/// `commit`. The work item then has `open` open findings and `closed` closed ones.
 fn checks_prepared(commit: &CommitId, open: u32, closed: u32) -> WorkItemActivity {
     WorkItemActivity::ChecksPrepared {
         commit: commit.clone(),
@@ -381,7 +394,8 @@ fn check_first_plan_task(scene: &Scene, note: &Path) {
         input.display().to_string(),
         note.display().to_string(),
         // `c/a/b.rs` and `e-a/b.rs` name no file of `a/`, and `d/new.rs` names the
-        // folder `d/`.
+        // folder `d/`. The `README.md` of the root is for the users of a repository,
+        // so it is no instruction file.
         instruction_file_list(&["AGENTS.md", "c/README.md", "d/AGENTS.md"]),
     ] {
         assert!(task.contains(&named), "{named} in {task}");
@@ -422,6 +436,7 @@ fn check_answers_are_refused(scene: &Scene) {
 
     let before = files_below(&scene.unit_folder());
     let is_no_task = |e: &CheckCommandError| matches!(e, CheckCommandError::NotATask { .. });
+    // The last path has the name of a task, and no file is there.
     for path in [&copy, &input, &no_header, &scene.check_file("b-task.md")] {
         let e = scene.submit_as("s1", path, "no findings\n").unwrap_err();
         assert!(is_no_task(&e), "{}: {e:?}", path.display());
@@ -440,7 +455,9 @@ fn check_answers_are_refused(scene: &Scene) {
     );
     assert_eq!(files_below(&scene.unit_folder()), before);
 
-    fs::remove_file(no_header).unwrap();
+    for left in [no_header, copy] {
+        fs::remove_file(left).unwrap();
+    }
 }
 
 #[test]
@@ -538,10 +555,12 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
         scene.activities().last(),
         Some(&checks_prepared(&second_head, 3, 1))
     );
-    // A question waits for the owner, and `done` is no form that closes a finding.
+    // A question waits for the owner, and `done` is no form that closes a finding. The
+    // line `3: done` is the last one of `closed`.
+    let line = closed.lines().count();
     let answer_file = answer_file.display();
     let open = format!("`{answer_file}`: 2, 3, 4\n");
-    let unknown = format!("`{answer_file}:11`");
+    let unknown = format!("`{answer_file}:{line}`");
     for told in [open.as_str(), &unknown, "3: done"] {
         assert!(text.contains(told), "{told} in {text}");
     }
@@ -595,8 +614,8 @@ struct RefusedCall {
     is_expected: fn(&CheckCommandError) -> bool,
 }
 
-/// Returns a row of the session that holds the unit, which names the check of a
-/// change.
+/// Returns a call that names the check of a change, made by the session that holds the
+/// unit.
 fn refused_change(
     name: &'static str,
     arrange: fn(&Scene),
@@ -622,7 +641,8 @@ fn check_call_is_refused(row: &RefusedCall) {
     let name = row.name;
     let scene = make_scene();
     (row.arrange)(&scene);
-    // The check of the plan could be prepared, and it is not either.
+    // The call names a check of the plan too. Nothing of it may be left either, also
+    // where only the change is at fault.
     let e = scene
         .prepare_as(row.session, "a", &["plan-read", row.check])
         .unwrap_err();
@@ -635,8 +655,8 @@ fn check_call_is_refused(row: &RefusedCall) {
 
 #[test]
 fn half_a_change_is_not_prepared() {
-    // Each row leaves a repository that the next one could not go on from, so each
-    // has a scene of its own.
+    // Most rows leave a repository that the next one could not go on from, such as one
+    // with a stopped rebase, so each row has a scene of its own.
     let rows = [
         refused_change(
             "a changed file",
@@ -701,6 +721,9 @@ fn half_a_change_is_not_prepared() {
         refused_change(
             "a diff that git cannot read",
             |s| {
+                // The diff starts where `feed-a` left `feed-other`, and no commit
+                // of `feed-other` changes `a/b.rs`. So this is the text from which
+                // the diff of the file starts.
                 let blob = s
                     .git
                     .read_text(&s.main, &["rev-parse", "feed-other:a/b.rs"])
@@ -738,11 +761,14 @@ fn half_a_change_is_not_prepared() {
 }
 
 /// How long a test watches that a waiting call writes nothing. A call without the
-/// lock writes its task in a part of this time.
+/// lock writes its files in a part of this time.
 const WATCHED: Duration = Duration::from_secs(1);
 
 #[test]
 fn calls_for_one_file_wait_for_each_other() {
+    // A `prepare` waits for the lock of its work item, and a `submit-answer` for that of
+    // its answer file. In both halves two calls wait while the test holds the lock, and
+    // a call for another work item or another task goes through.
     let scene = make_scene();
     let worktrees = worktrees_folder(scene.paths.data_folder(), &scene.unit);
     let prepare = |work_item| {
@@ -754,13 +780,16 @@ fn calls_for_one_file_wait_for_each_other() {
     };
     let no_warnings = Ok(Vec::new());
 
-    // The test holds the lock itself, so a missing lock shows without a race.
+    // The test holds the lock of the work item `a` itself, so a missing lock shows
+    // without a race. Without the lock two calls would take the same names for their
+    // tasks.
     let held = acquire_lock(&worktrees.join("a")).unwrap();
     thread::scope(|threads| {
         let waiting = [(); 2].map(|()| threads.spawn(|| prepare("a")));
         assert_eq!(prepare("b"), no_warnings);
         thread::sleep(WATCHED);
         assert!(scene.check_file("b-code-read-task.md").exists());
+        // The input is the first file that a call writes.
         assert!(!scene.check_file("a-code-read-input.diff").exists());
         assert_eq!(scene.reader_worktrees().len(), 1);
         drop(held);
@@ -769,6 +798,8 @@ fn calls_for_one_file_wait_for_each_other() {
         }
     });
 
+    // Both calls for `a` are at one commit, so they share a reader worktree. The other
+    // one is that of `b`.
     let readers = scene.reader_worktrees();
     assert_eq!(readers.len(), 2);
     for name in ["a-code-read-task.md", "a-code-read-2-task.md"] {
@@ -785,11 +816,14 @@ fn calls_for_one_file_wait_for_each_other() {
             let scene = &scene;
             threads.spawn(move || scene.submit("a-code-read-task.md", answer));
         }
+        // The answer to another task of `a` does not wait.
         scene.submit("a-code-read-2-task.md", "no findings\n");
         thread::sleep(WATCHED);
         assert!(!answer_file.exists());
         drop(held);
     });
+    // Either answer can come first. The numbers of the second one go on from those of
+    // the first, whatever numbers its reader gave.
     let saved = fs::read_to_string(&answer_file).unwrap();
     let blocks = |first: [&str; 2], second: [&str; 2]| {
         let [a, b] = first;
