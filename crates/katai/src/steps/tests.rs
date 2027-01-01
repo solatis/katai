@@ -19,11 +19,11 @@ use super::test_stage::{
     SubagentTaskTemplate, TestStage, TestStep, WORK_ITEM, WORK_ITEMS, WorkItemSlugs, WorkTemplate,
 };
 use super::{
-    AskingRulesTemplate, CallError, CallNotOfferedTemplate, CallTarget, CommaFree, Context,
-    ContextWorkUnit, CurrentStep, Destination, FilledBy, HandoverFreshSessionTemplate,
-    HandoverTemplate, Need, NextCommand, NextCommandOption, OptionDeclaration, OptionValue,
-    OwnerMessageRulesTemplate, Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug,
-    StageDefinition, StateKey, StateScope, StepCallKind, StepContent, StepDefinition,
+    AskingRulesTemplate, CallError, CallNotOfferedTemplate, CallTarget, CommaFree, CurrentStep,
+    Destination, FilledBy, HandoverFreshSessionTemplate, HandoverTemplate, Need, NextCommand,
+    NextCommandOption, OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter,
+    PerWorkItem, RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey,
+    StateScope, StepCallKind, StepContent, StepContext, StepContextWorkUnit, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, answer_start, answer_step,
     answer_step_without_run, commands_to_itself, format_missing_setting, handover_definition,
     not_built_definition, parse_call_options, parse_run_state, parse_target, render_text,
@@ -442,7 +442,7 @@ fn expected_reply_commands(run: &GivenRun, work_item: &Slug) -> Vec<NextCommand<
 fn expected_content(
     at: TestStep,
     run: &GivenRun,
-    work_unit: Option<ContextWorkUnit>,
+    work_unit: Option<StepContextWorkUnit>,
     has_handover: bool,
     has_milestone_order: bool,
     can_pass_model: bool,
@@ -798,12 +798,12 @@ proptest! {
         // always has both. At every other step each can be absent, and `Report`
         // offers its command only where both are there.
         let is_at_handover = at == TestStep::Handover;
-        let work_unit = (has_work_unit || is_at_handover).then_some(ContextWorkUnit {
+        let work_unit = (has_work_unit || is_at_handover).then_some(StepContextWorkUnit {
             number,
             current_stage: (waits_for_stage || is_at_handover).then_some(stage),
         });
         let work_unit_number = work_unit.map(|u| u.number);
-        let cx = Context {
+        let cx = StepContext {
             repo_state: None,
             settings: &settings,
             state: &state,
@@ -990,14 +990,14 @@ proptest! {
         // none.
         let mut call = RunState::default();
         call.insert(&WORK_ITEMS, work_item_slugs(&work_items));
-        let fresh = Context { state: &call, ..cx };
+        let fresh = StepContext { state: &call, ..cx };
         prop_assert_eq!(answer_start::<TestStage>(&fresh), Ok(TestStep::List));
         // A `start` that gives no work item is refused with the stage's reason
         // alone and no command. The call has no unit here, so the refusal has no
         // second paragraph that names a stage.
         let empty_call = RunState::default();
         let without_work_items =
-            Context { state: &empty_call, work_unit: None, ..fresh };
+            StepContext { state: &empty_call, work_unit: None, ..fresh };
         prop_assert_eq!(
             answer_start::<TestStage>(&without_work_items),
             Err(Refusal { text: render_text(&NoWorkItemTemplate), next_commands: Vec::new() })
@@ -1103,7 +1103,7 @@ fn refused(current_step: &str, call: &str) -> Result<StepCallKind, String> {
 fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_square_brackets() {
     let state = state_at("a", "", "");
     let none: BTreeSet<Capability> = BTreeSet::new();
-    let cx = Context {
+    let cx = StepContext {
         repo_state: None,
         settings: &milestone_order_given(),
         state: &state,
@@ -1290,8 +1290,8 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
 
 /// Returns the unit `number`, which waits for a stage. Every step of the test
 /// stage can be printed in it, also `Handover`.
-fn waiting_work_unit(number: u32) -> ContextWorkUnit {
-    ContextWorkUnit {
+fn waiting_work_unit(number: u32) -> StepContextWorkUnit {
+    StepContextWorkUnit {
         number,
         current_stage: Some(WorkflowStage::Build),
     }
@@ -1320,7 +1320,7 @@ proptest! {
         // With the capability, `Handover` has two texts of its own.
         let capabilities: BTreeSet<Capability> = [Capability::Handover].into_iter().collect();
         let work_unit = Some(waiting_work_unit(number));
-        let cx = Context {
+        let cx = StepContext {
             repo_state: None,
             settings: &milestone_order_given(),
             state: &state,
@@ -1538,7 +1538,7 @@ proptest! {
         let state = state_at("a", "", "");
         let none: BTreeSet<Capability> = BTreeSet::new();
         let work_unit = Some(waiting_work_unit(number));
-        let cx = Context {
+        let cx = StepContext {
             repo_state: None,
             settings: &milestone_order_given(),
             state: &state,
@@ -1726,7 +1726,7 @@ fn broken_definition(
     name: &'static str,
     to: Option<BrokenStep>,
     options: &'static [OptionDeclaration],
-    guard: Option<fn(&Context) -> bool>,
+    guard: Option<fn(&StepContext) -> bool>,
 ) -> StepDefinition<BrokenStage> {
     StepDefinition {
         name,
@@ -1753,7 +1753,7 @@ fn broken_definition(
 }
 
 /// Returns `Gated` where the run's `word` is `gated`, and else `Accepting`.
-fn gated_by_word(cx: &Context) -> BrokenStep {
+fn gated_by_word(cx: &StepContext) -> BrokenStep {
     if cx.state.get(&WORD).is_some_and(|w| w == "gated") {
         BrokenStep::Gated
     } else {
@@ -1896,7 +1896,7 @@ impl StageDefinition for BrokenStage {
 
     // The stage reads the default branch and does not name that property. Its
     // tests make the repository state themselves, and no command reads for it.
-    fn initial_step(cx: &Context) -> Result<BrokenStep, Refusal<Self>> {
+    fn initial_step(cx: &StepContext) -> Result<BrokenStep, Refusal<Self>> {
         Ok(broken_step_of(cx.repo_state))
     }
 
@@ -1935,7 +1935,7 @@ fn a_step_that_is_not_built_is_refused() {
     let call = RunState::default();
     // The first step of the test stage is built, so the test runs on
     // `BrokenStage`, whose repository state names its initial step.
-    let cx = Context {
+    let cx = StepContext {
         repo_state: Some(&starting_at(BrokenStep::NotBuilt)),
         settings: &LayeredSettings::default(),
         state: &call,
@@ -1955,7 +1955,7 @@ fn a_step_that_is_not_built_is_refused() {
 
 #[test]
 fn the_content_of_a_step_that_is_not_built_has_no_text_and_the_command_of_its_transition() {
-    let cx = Context {
+    let cx = StepContext {
         repo_state: None,
         settings: &LayeredSettings::default(),
         state: &RunState::default(),
@@ -2185,7 +2185,7 @@ fn stage_defects_panic() {
             "the step handover for a unit that waits for no stage",
             BrokenStep::ToGated,
             Some(BrokenStep::Handover),
-            Some(ContextWorkUnit {
+            Some(StepContextWorkUnit {
                 number: 1,
                 current_stage: None,
             }),
@@ -2195,7 +2195,7 @@ fn stage_defects_panic() {
     let state = RunState::default();
     for (name, initial, step, work_unit, expected) in cases {
         let repo = starting_at(initial);
-        let cx = Context {
+        let cx = StepContext {
             repo_state: Some(&repo),
             settings: &LayeredSettings::default(),
             state: &state,

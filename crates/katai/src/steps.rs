@@ -499,7 +499,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// what it read. A `start` asks it before it looks for a missing setting,
     /// so here and in a guard a setting that is settled at `setup` can be
     /// missing.
-    fn initial_step(cx: &Context) -> Result<Self::Step, Refusal<Self>>;
+    fn initial_step(cx: &StepContext) -> Result<Self::Step, Refusal<Self>>;
 
     /// Returns `state` with the values that the stage derives for a call of
     /// `t` from `state` and from `repo_state`, the repository state that the
@@ -520,7 +520,7 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     /// than that list. The program calls this once for each step that it records,
     /// and not for a repeat. A stage whose steps change nothing about a unit keeps
     /// this default (ADR-26).
-    fn derive_work_unit_update(_s: Self::Step, _u: &WorkUnit, _cx: &Context) -> WorkUnitUpdate {
+    fn derive_work_unit_update(_s: Self::Step, _u: &WorkUnit, _cx: &StepContext) -> WorkUnitUpdate {
         WorkUnitUpdate::default()
     }
 }
@@ -540,7 +540,7 @@ pub fn lacks_setup_setting<S: StageDefinition>(settings: &LayeredSettings) -> bo
 
 /// What the step engine reads of the unit of a call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ContextWorkUnit {
+pub struct StepContextWorkUnit {
     /// The number of the unit, which the text of `handover` writes into the
     /// command that starts the next stage.
     pub number: u32,
@@ -549,10 +549,11 @@ pub struct ContextWorkUnit {
     pub current_stage: Option<WorkflowStage>,
 }
 
-/// What the functions of the step engine, such as `answer_start` and
-/// `step_content`, know of a call and its run. The capabilities of the calling
-/// session and its way to wait for a subagent decide which texts a step has.
-pub struct Context<'a> {
+/// The values that the functions of the step engine, such as `answer_start` and
+/// `step_content`, are given for one call and its run. They do not change during
+/// the call. The capabilities of the calling session and its way to wait for a
+/// subagent decide which texts a step has.
+pub struct StepContext<'a> {
     /// The state that the call read, or the latest one that the run recorded, or
     /// `None` where there is neither.
     pub repo_state: Option<&'a RepositoryState>,
@@ -565,7 +566,7 @@ pub struct Context<'a> {
     pub subagent_wait_method: &'a SubagentWaitMethod,
     /// The unit of the call. It is `None` where the call has no unit yet, such
     /// as a `start` that makes one.
-    pub work_unit: Option<ContextWorkUnit>,
+    pub work_unit: Option<StepContextWorkUnit>,
     /// The `start` that led to the run, where it is a run of `setup` that the
     /// `start` of another stage began, and `None` for every other run.
     pub deferred_start: Option<&'a DeferredStart>,
@@ -577,7 +578,7 @@ pub enum Destination<S: StageDefinition> {
     Fixed(S::Step),
     /// To the step that the function gives for the context, such as the
     /// step that the run showed last.
-    Computed(fn(&Context) -> S::Step),
+    Computed(fn(&StepContext) -> S::Step),
     /// To the stage's step `handover`, which hands the unit to the stage that
     /// the workflow names next. The table of a stage in `doc/stages.md` names
     /// the next stage as the destination too, and not the step `handover`.
@@ -597,7 +598,7 @@ pub struct StepTransition<S: StageDefinition> {
     pub label: &'static str,
     pub to: Destination<S>,
     pub options: &'static [OptionDeclaration],
-    pub values: fn(&Context) -> Option<RunState>,
+    pub values: fn(&StepContext) -> Option<RunState>,
 }
 
 /// The way from a step back to the `start` that led to `setup` (ADR-10). It is
@@ -610,7 +611,7 @@ pub struct StepTransition<S: StageDefinition> {
 /// `start` led to, `is_offered` says whether the run offers it.
 pub struct DeferredStartTransition {
     pub label: &'static str,
-    pub is_offered: fn(&Context) -> bool,
+    pub is_offered: fn(&StepContext) -> bool,
 }
 
 /// A set of rules that stages share. A step lists the sets that it needs in
@@ -637,7 +638,7 @@ pub enum StepTexts {
     Built {
         /// Returns the step's own texts for a run, in the order in which a
         /// session reads them, with their values filled in.
-        own: fn(&Context) -> Vec<String>,
+        own: fn(&StepContext) -> Vec<String>,
         /// The shared rules that the step needs, whose texts stand below its
         /// own in this order. The list is empty where the step needs none, so
         /// that whoever writes a step decides it.
@@ -662,7 +663,7 @@ pub struct StepDefinition<S: StageDefinition> {
     pub texts: StepTexts,
     pub transitions: Vec<StepTransition<S>>,
     pub deferred_start: Option<DeferredStartTransition>,
-    pub guard: Option<fn(&Context) -> bool>,
+    pub guard: Option<fn(&StepContext) -> bool>,
 }
 
 /// Returns the definition of a step that is not built and that a run never
@@ -778,7 +779,7 @@ struct HandoverFreshSessionTemplate;
 /// # Panics
 ///
 /// Panics where the unit waits for no stage, and where the run has no unit.
-fn handover_texts<S: StageDefinition>(cx: &Context) -> Vec<String> {
+fn handover_texts<S: StageDefinition>(cx: &StepContext) -> Vec<String> {
     // A call of a step names its unit, and no `start` leads to this step, so
     // only a defect prints it without one.
     let unit = cx.work_unit.unwrap_or_else(|| {
@@ -912,7 +913,7 @@ struct CurrentStageTemplate<'a> {
 /// has no unit, and where its unit waits for no stage. The refusal then says
 /// only why the stage cannot run. A stage puts the text below its own reason, so
 /// no text of a stage names another stage (ADR-10).
-pub fn format_current_stage(cx: &Context) -> Option<String> {
+pub fn format_current_stage(cx: &StepContext) -> Option<String> {
     cx.work_unit.and_then(|u| u.current_stage).map(|s| {
         render_text(&CurrentStageTemplate {
             current_stage: s.word(),
@@ -1155,7 +1156,7 @@ pub fn parse_recorded_step<S: StageDefinition>(
 /// first step after it, in the order of `S::STEPS`, whose guard passes. A
 /// step without a guard always passes.
 /// Panics where `S::STEPS` lacks `s`, and where no step from `s` on passes.
-fn first_step_passing_guard<S: StageDefinition>(s: S::Step, cx: &Context) -> S::Step {
+fn first_step_passing_guard<S: StageDefinition>(s: S::Step, cx: &StepContext) -> S::Step {
     let Some(at) = S::STEPS.iter().position(|x| *x == s) else {
         panic!(
             "the stage `{}` leads to the step `{}`, which its list of steps lacks",
@@ -1515,7 +1516,7 @@ fn refuse_not_offered<S: StageDefinition>(
 ///
 /// Panics as `first_step_passing_guard` does, and as `check_step_name` does
 /// for the step that it answers.
-pub fn answer_start<S: StageDefinition>(cx: &Context) -> Result<S::Step, Refusal<S>> {
+pub fn answer_start<S: StageDefinition>(cx: &StepContext) -> Result<S::Step, Refusal<S>> {
     // A refusal is no step, so no guard skips it and no step name is checked.
     let s = first_step_passing_guard::<S>(S::initial_step(cx)?, cx);
     check_step_name::<S>(s);
@@ -1620,7 +1621,10 @@ fn handover_step<S: StageDefinition>() -> S::Step {
 /// no step from it on has a guard that passes, where the step that the command
 /// leads to is named `start`, and where the command shows an option that the
 /// target does not accept.
-fn next_command<S: StageDefinition>(t: &StepTransition<S>, cx: &Context) -> Option<NextCommand<S>> {
+fn next_command<S: StageDefinition>(
+    t: &StepTransition<S>,
+    cx: &StepContext,
+) -> Option<NextCommand<S>> {
     // We get the values of the transition first, because the target and the
     // options of the command both depend on them.
     //
@@ -1639,7 +1643,7 @@ fn next_command<S: StageDefinition>(t: &StepTransition<S>, cx: &Context) -> Opti
 
     // 2. lay the values over the run state
     let state = cx.state.clone().with_call(values.clone());
-    let next = Context {
+    let next = StepContext {
         repo_state: cx.repo_state,
         settings: cx.settings,
         state: &state,
@@ -1717,7 +1721,7 @@ impl<S: StageDefinition> StepContent<S> {
 /// names. The caller passes a state that has each value which the step
 /// requires: what a call of `s` sees after `parse_call_options` checked it, or
 /// the recorded run state where the run is at `s`.
-pub fn step_content<S: StageDefinition>(s: S::Step, cx: &Context) -> StepContent<S> {
+pub fn step_content<S: StageDefinition>(s: S::Step, cx: &StepContext) -> StepContent<S> {
     let definition = S::step_definition(s);
     // A transition whose values leave it out gives no command.
     let next_commands: Vec<_> = definition

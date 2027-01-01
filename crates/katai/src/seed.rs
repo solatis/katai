@@ -11,8 +11,9 @@ use crate::repository_state::RepositoryState;
 use crate::setup::SetupStage;
 use crate::stage_settings::SettingDefinition;
 use crate::steps::{
-    ASKING_RULES, CallTarget, Context, Destination, Parameter, Refusal, RunState, StageDefinition,
-    StateScope, StepDefinition, StepTexts, StepTransition, not_built_definition, render_text,
+    ASKING_RULES, CallTarget, Destination, Parameter, Refusal, RunState, StageDefinition,
+    StateScope, StepContext, StepDefinition, StepTexts, StepTransition, not_built_definition,
+    render_text,
 };
 use crate::typed_key::UntypedKey;
 
@@ -137,7 +138,7 @@ impl StageDefinition for SeedStage {
 
     // `intake` is not built, so a `start` of the seed is refused with the line of
     // that step (ADR-10).
-    fn initial_step(_: &Context) -> Result<SeedStep, Refusal<Self>> {
+    fn initial_step(_: &StepContext) -> Result<SeedStep, Refusal<Self>> {
         Ok(SeedStep::Intake)
     }
 

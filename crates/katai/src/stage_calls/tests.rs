@@ -211,7 +211,7 @@ fn printed_step<S: StageDefinition>(
     // The context has no unit, because the text of a first step shows none. It
     // shows no setting either, so the settings here can differ from those that
     // the start sent.
-    let cx = Context {
+    let cx = StepContext {
         repo_state: None,
         settings: &setup_settings_given(),
         state: &parse_run_state::<S>(&sent.run_values(stage), &BTreeMap::new()).unwrap(),
@@ -1399,7 +1399,7 @@ fn refused_step_calls() -> Vec<RefusedCall> {
     };
     // The run of unit 1 is at `List`, so an error shows its commands.
     let run_values = Sent::Least.run_values(DrawnStage::Test);
-    let cx = Context {
+    let cx = StepContext {
         repo_state: None,
         settings: &setup_settings_given(),
         state: &parse_run_state::<TestStage>(&run_values, &BTreeMap::new()).unwrap(),
@@ -1549,14 +1549,14 @@ fn check_unreadable_runs(rt: &Runtime, store: &Arc<EventStore>, data: &Path) {
 /// Returns the text with which the test stage refuses a unit that has no work
 /// item for it and waits for the stage `s`.
 fn refused_waiting_for(s: WorkflowStage) -> String {
-    let cx = Context {
+    let cx = StepContext {
         repo_state: None,
         settings: &setup_settings_given(),
         state: &RunState::default(),
         capabilities: &BTreeSet::new(),
         subagent_wait_method: &SubagentWaitMethod::WakeOnEnd,
         // The refusal names the stage and not the number.
-        work_unit: Some(ContextWorkUnit {
+        work_unit: Some(StepContextWorkUnit {
             number: 1,
             current_stage: Some(s),
         }),

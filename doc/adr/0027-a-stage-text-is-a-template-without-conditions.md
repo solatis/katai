@@ -119,7 +119,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   which its template's type lacks, and a type that names a file which does
   not exist, stop the build, where the first katai found both by a test. A
   test still prints every step of every stage in each context, as the first
-  katai's tests did. A context is what a step is printed for: the
+  katai's tests did. The context of a step, `StepContext` in the code, is the set
+  of values that the step is given for one call and that does not change: the
   repository state, the settings, the run state, the unit, the capabilities of
   the calling session and how it waits for its subagents, and for a run of
   `setup` also the `start` that led to it. A change of a text then shows as a

@@ -33,6 +33,10 @@ katai also carried words of their own for what now is the step engine.
   `select`, `withdraw-approval`. `draft` is in the plan and in the
   retrospective: in both, the first version of the stage's document is
   written. `verify` is in the plan alone, and `queue` in the merge alone.
+- **A context is the set of values that something is given for one call and
+  that does not change, and the word before it says who is given it**, as
+  `StepContext` for a step. What was read in order to compute a result is an
+  input, and it is named for the result.
 
 ## Rejected alternatives
 
@@ -55,7 +59,7 @@ katai also carried words of their own for what now is the step engine.
   everywhere".
 - **"Situation"** for what a test prints a step in. Rejected by the session
   that wrote record 0010, with no decision of the owner on the word:
-  `Context` names the repository state, the run state and the capabilities
+  `StepContext` names the repository state, the run state and the capabilities
   that a step is printed for, and the code and record 0010 share one word.
 - **The names of the first katai.** Rejected by the owner with the design
   (owner, 2026-12-18), by the rule of the Decision. The three tables give
@@ -85,7 +89,7 @@ The steps:
 | `candidates`                                                                                                       | seed             | `backlog`           | The field's word for work that is not started.                                                                                                                                     |
 | `triage`                                                                                                           | seed             | `triage`            | The field's word. It stays.                                                                                                                                                        |
 | `ask`                                                                                                              | seed             | `select`            | The owner selects the work.                                                                                                                                                        |
-| `context`, `scouts`                                                                                                | seed             | `research`          | The field's word for reading before a plan. `Context` is a type of the engine.                                                                                                     |
+| `context`, `scouts`                                                                                                | seed             | `research`          | The field's word for reading before a plan. A context is what a step is given.                                                                                                     |
 | `shape`                                                                                                            | seed             | `breakdown`         | The field's word for cutting work into pieces. "Shape" meant three things.                                                                                                         |
 | `challenge` (seed), `questions` (plan)                                                                             | seed, plan       | `clarify`           | One name for one act in two stages: the field says clarification of requirements.                                                                                                  |
 | `report`                                                                                                           | seed             | `brief`             | It writes the brief.                                                                                                                                                               |

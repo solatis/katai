@@ -24,9 +24,9 @@
 use askama::Template;
 
 use super::{
-    ASKING_RULES, CallTarget, CommaFree, Context, DeferredStartTransition, Destination, FilledBy,
-    Need, OptionDeclaration, Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug,
-    StageDefinition, StateKey, StateScope, StepDefinition, StepTexts, StepTransition,
+    ASKING_RULES, CallTarget, CommaFree, DeferredStartTransition, Destination, FilledBy, Need,
+    OptionDeclaration, Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug,
+    StageDefinition, StateKey, StateScope, StepContext, StepDefinition, StepTexts, StepTransition,
     WorkUnitUpdate, format_current_stage, format_missing_setting, handover_definition,
     not_built_definition, render_text, step_named,
 };
@@ -143,7 +143,7 @@ impl<const IS_SETUP: bool> StageDefinition for PlainStage<IS_SETUP> {
         "The frame of the plain stage.".to_owned()
     }
 
-    fn initial_step(cx: &Context) -> Result<PlainStep, Refusal<Self>> {
+    fn initial_step(cx: &StepContext) -> Result<PlainStep, Refusal<Self>> {
         Ok(plain_step_of(cx.repo_state))
     }
 
@@ -439,13 +439,13 @@ fn work_item_state(i: &Slug) -> RunState {
 
 /// Returns the run's work item as the values of a transition, or `None`,
 /// which leaves the transition out, where the run has none.
-fn work_item_values(cx: &Context) -> Option<RunState> {
+fn work_item_values(cx: &StepContext) -> Option<RunState> {
     cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
 /// Returns the work items of the run in landing order, or none where its `start`
 /// gave none.
-fn work_items_of_run<'a>(cx: &'a Context) -> &'a [Slug] {
+fn work_items_of_run<'a>(cx: &'a StepContext) -> &'a [Slug] {
     cx.state
         .get(&WORK_ITEMS)
         .map_or(&[], WorkItemSlugs::as_slice)
@@ -453,14 +453,14 @@ fn work_items_of_run<'a>(cx: &'a Context) -> &'a [Slug] {
 
 /// Returns the first work item of the run as the values of a transition, or
 /// `None` where the run has none.
-fn first_work_item_values(cx: &Context) -> Option<RunState> {
+fn first_work_item_values(cx: &StepContext) -> Option<RunState> {
     work_items_of_run(cx).first().map(work_item_state)
 }
 
 /// Returns the work item after `current` in landing order, or `None` where
 /// `current` is the last. The run always has `current`, because a command that
 /// carries a work item carries one of the run's.
-fn work_item_after<'a>(cx: &'a Context, current: &Slug) -> Option<&'a Slug> {
+fn work_item_after<'a>(cx: &'a StepContext, current: &Slug) -> Option<&'a Slug> {
     let work_items = work_items_of_run(cx);
     let at = work_items.iter().position(|i| i == current)?;
     work_items.get(at + 1)
@@ -477,21 +477,21 @@ fn state_after_approval(work_item: &Slug, approved: &Slug) -> RunState {
 /// Returns the work item after the run's as the values of a transition,
 /// with the run's work item as approved, or `None` where no work item
 /// follows.
-fn next_work_item_values(cx: &Context) -> Option<RunState> {
+fn next_work_item_values(cx: &StepContext) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current).map(|next| state_after_approval(next, current))
 }
 
 /// Returns the run's work item as the values of a transition, with that
 /// work item as approved, or `None` where the run has no work item.
-fn approved_with_remarks_values(cx: &Context) -> Option<RunState> {
+fn approved_with_remarks_values(cx: &StepContext) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     Some(state_after_approval(current, current))
 }
 
 /// Returns the run's work item as the values of a transition, with that
 /// work item as approved, or `None` where another work item follows.
-fn last_approved_values(cx: &Context) -> Option<RunState> {
+fn last_approved_values(cx: &StepContext) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current)
         .is_none()
@@ -502,7 +502,7 @@ fn last_approved_values(cx: &Context) -> Option<RunState> {
 /// the work items of the run, and the owner's selection where the run has one.
 /// Returns `None` where the run has fewer than two work items, because it then
 /// has no other one to start at.
-fn start_at_values(cx: &Context) -> Option<RunState> {
+fn start_at_values(cx: &StepContext) -> Option<RunState> {
     let work_items = cx.state.get(&WORK_ITEMS)?;
     if work_items.as_slice().len() < 2 {
         return None;
@@ -520,7 +520,7 @@ fn start_at_values(cx: &Context) -> Option<RunState> {
 
 /// Returns the values of the transition to the next stage, which are empty, or
 /// `None` where the unit waits for no stage.
-fn next_stage_values(cx: &Context) -> Option<RunState> {
+fn next_stage_values(cx: &StepContext) -> Option<RunState> {
     cx.work_unit
         .and_then(|u| u.current_stage)
         .map(|_| RunState::default())
@@ -529,7 +529,7 @@ fn next_stage_values(cx: &Context) -> Option<RunState> {
 /// Says whether the run's work item has no choice yet. Each transition that
 /// leads to `Ask` passes a work item, so a run without one does not reach
 /// this guard.
-fn lacks_choice(cx: &Context) -> bool {
+fn lacks_choice(cx: &StepContext) -> bool {
     let choice = cx
         .state
         .get(&WORK_ITEM)
@@ -540,7 +540,7 @@ fn lacks_choice(cx: &Context) -> bool {
 /// Returns the step, `Preview` or `Show`, that the run showed last for its
 /// work item, or `Show`, the step that `Work` leads to, where it showed
 /// neither.
-fn last_shown(cx: &Context) -> TestStep {
+fn last_shown(cx: &StepContext) -> TestStep {
     cx.state
         .get(&WORK_ITEM)
         .and_then(|i| cx.state.get(&LAST_SHOWN).and_then(|l| l.get(i)))
@@ -553,7 +553,7 @@ fn last_shown(cx: &Context) -> TestStep {
 
 /// Returns the run's work item, which the text of a step names. Panics where
 /// the run has no work item.
-fn work_item<'a>(cx: &'a Context) -> &'a Slug {
+fn work_item<'a>(cx: &'a StepContext) -> &'a Slug {
     // Each step whose text names the work item requires the option, so a
     // call without it fails in `parse_call_options`.
     cx.state
@@ -564,13 +564,13 @@ fn work_item<'a>(cx: &'a Context) -> &'a Slug {
 /// Says whether no scope gives the order of the milestones. The test stage
 /// does nothing with the order. `Ask` asks for it so that a step exists that
 /// finds a setting missing.
-fn lacks_milestone_order(cx: &Context) -> bool {
+fn lacks_milestone_order(cx: &StepContext) -> bool {
     cx.settings.is_missing(MILESTONE_ORDER.untyped_key())
 }
 
 /// Returns the text of `Ask`: the one that asks for the order of the
 /// milestones where it is missing, and else the step's own.
-fn ask_text(cx: &Context) -> String {
+fn ask_text(cx: &StepContext) -> String {
     if lacks_milestone_order(cx) {
         format_missing_setting(MILESTONE_ORDER.untyped_key())
     } else {
@@ -623,7 +623,7 @@ fn unguarded_definition(
     name: &'static str,
     title: &'static str,
     params: &'static [Parameter],
-    own: fn(&Context) -> Vec<String>,
+    own: fn(&StepContext) -> Vec<String>,
     shared_rules: &'static [SharedRules],
     transitions: Vec<StepTransition<TestStage>>,
 ) -> StepDefinition<TestStage> {
@@ -673,7 +673,7 @@ fn list_definition() -> StepDefinition<TestStage> {
 }
 
 /// Returns the texts of `RunSubagent`: the start of one subagent, and the wait.
-fn format_run_subagent(cx: &Context) -> Vec<String> {
+fn format_run_subagent(cx: &StepContext) -> Vec<String> {
     let prompt = render_text(&SubagentTaskTemplate {
         work_item: work_item(cx),
     });
@@ -738,7 +738,7 @@ fn reply_definition() -> StepDefinition<TestStage> {
 /// Returns the refusal of a run whose `start` gave no work item, which leaves
 /// the stage nothing to work on. Where the unit waits for a stage, the text below
 /// the reason names that stage and says what the session does next.
-fn no_work_item_refusal(cx: &Context) -> Refusal<TestStage> {
+fn no_work_item_refusal(cx: &StepContext) -> Refusal<TestStage> {
     let parts: Vec<String> = std::iter::once(render_text(&NoWorkItemTemplate))
         .chain(format_current_stage(cx))
         .collect();
@@ -755,7 +755,7 @@ fn no_work_item_refusal(cx: &Context) -> Refusal<TestStage> {
 /// those of the run.
 fn work_items_with_status(
     u: &WorkUnit,
-    cx: &Context,
+    cx: &StepContext,
     new_status: fn(Option<WorkItemStatus>) -> WorkItemStatus,
 ) -> WorkItems {
     let mut work_items = u.summary().work_items;
@@ -941,7 +941,7 @@ impl StageDefinition for TestStage {
         render_text(&TestFrameTemplate)
     }
 
-    fn initial_step(cx: &Context) -> Result<TestStep, Refusal<Self>> {
+    fn initial_step(cx: &StepContext) -> Result<TestStep, Refusal<Self>> {
         if work_items_of_run(cx).is_empty() {
             Err(no_work_item_refusal(cx))
         } else {
@@ -995,7 +995,7 @@ impl StageDefinition for TestStage {
     /// unit that waits for a stage gets a planned brief, and each work item that
     /// is not reviewed gets approved, as the last step of a real stage earns a
     /// status before it hands the unit over.
-    fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &Context) -> WorkUnitUpdate {
+    fn derive_work_unit_update(s: TestStep, u: &WorkUnit, cx: &StepContext) -> WorkUnitUpdate {
         match s {
             // The guard sees the unit as it was before this call, so it asks
             // whether the unit waited for a stage then.

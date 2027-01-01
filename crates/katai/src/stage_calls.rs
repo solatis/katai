@@ -48,9 +48,9 @@ use crate::steps::format::{
     format_step, format_unreadable_run,
 };
 use crate::steps::{
-    CallError, CallTarget, Context, ContextWorkUnit, CurrentStep, NextCommand, NoNextStageTemplate,
-    NoUnfinishedRunTemplate, RecordedStepError, Refusal, RunState, SetupAloneTemplate,
-    StageDefinition, StateScope, StepCallKind, StepContent, WorkUnitFinishedTemplate,
+    CallError, CallTarget, CurrentStep, NextCommand, NoNextStageTemplate, NoUnfinishedRunTemplate,
+    RecordedStepError, Refusal, RunState, SetupAloneTemplate, StageDefinition, StateScope,
+    StepCallKind, StepContent, StepContext, StepContextWorkUnit, WorkUnitFinishedTemplate,
     WorkUnitUpdate, answer_start, answer_step, build_recorded_call, commands_to_itself,
     lacks_setup_setting, parse_call_options, parse_recorded_step, parse_target, render_text,
     run_state_for_call, step_content,
@@ -557,20 +557,20 @@ fn deferred_start_of<'a>(
 /// state, and `unit` the unit, or `None` where the call has none yet.
 /// `deferred_start` is given where the call is a `start` that leads to `setup`,
 /// and holds that `start`. It is `None` for every other call.
-fn context_of<'a, T: StageDefinition>(
+fn step_context<'a, T: StageDefinition>(
     c: &'a StageCall,
     repo_state: Option<&'a RepositoryState>,
     state: &'a RunState,
     unit: Option<&'a WorkUnit>,
     deferred_start: Option<&'a DeferredStart>,
-) -> Context<'a> {
+) -> StepContext<'a> {
     // The checks come from `repo_state` and not from the call, so that a repeat
     // names the stage that it named before. Without a state no work item counts
     // as one with passing checks, so a unit that is built and reviewed waits for
     // the build until its lessons are recorded.
     let with_passing_checks =
         repo_state.map_or_else(BTreeSet::new, find_work_items_with_passing_checks);
-    Context {
+    StepContext {
         repo_state,
         settings: &c.settings,
         state,
@@ -582,7 +582,7 @@ fn context_of<'a, T: StageDefinition>(
         work_unit: c
             .work_unit_number
             .zip(unit)
-            .map(|(number, u)| ContextWorkUnit {
+            .map(|(number, u)| StepContextWorkUnit {
                 number,
                 current_stage: current_stage(u, &with_passing_checks),
             }),
@@ -614,7 +614,7 @@ fn read_current_step<'a, S: StageDefinition>(
     unit: &WorkUnit,
 ) -> Result<RecordedStep<'a, S>, RecordedStepError> {
     let (step, state) = parse_recorded_step::<S>(recorded)?;
-    let cx = context_of::<S>(c, repo_state, &state, Some(unit), None);
+    let cx = step_context::<S>(c, repo_state, &state, Some(unit), None);
     let content = step_content(step, &cx);
     Ok(RecordedStep {
         recorded,
@@ -662,7 +662,7 @@ enum StartAnswer<S: StageDefinition> {
 
 /// Asks the step engine for the first step of a run of `T`, for the start `c`
 /// in the unit `unit`. `options` are those of the `start` of `T`. `repo_state`
-/// and `deferred_start` are as `context_of` takes them. Fails with `Refused`
+/// and `deferred_start` are as `step_context` takes them. Fails with `Refused`
 /// where the stage refuses the unit and where its first step is not built.
 fn ask_first_step<T: StageDefinition>(
     c: &StageCall,
@@ -679,7 +679,7 @@ fn ask_first_step<T: StageDefinition>(
         RunState::default(),
         options.clone(),
     );
-    let cx = context_of::<T>(c, repo_state, &state, unit, deferred_start);
+    let cx = step_context::<T>(c, repo_state, &state, unit, deferred_start);
     let step = answer_start::<T>(&cx).map_err(|r| StageCallError::Refused {
         text: format_refusal(&r, c.work_unit_number),
     })?;
@@ -699,7 +699,7 @@ fn first_step_content<T: StageDefinition>(
     unit: Option<&WorkUnit>,
     deferred_start: Option<&DeferredStart>,
 ) -> StepContent<T> {
-    let cx = context_of::<T>(c, repo_state, &first.state, unit, deferred_start);
+    let cx = step_context::<T>(c, repo_state, &first.state, unit, deferred_start);
     step_content(first.step, &cx)
 }
 
@@ -729,7 +729,7 @@ async fn begin_run(
 /// Returns the event of `first`, the first step of the run `run` of the stage
 /// `T`. `next_commands` are the commands of that step. The event says that the
 /// text has the frame, and holds what the step changes about the unit `unit`.
-/// The other parameters are as `context_of` takes them.
+/// The other parameters are as `step_context` takes them.
 fn build_first_step<T: StageDefinition>(
     c: &StageCall,
     repo_state: Option<&RepositoryState>,
@@ -739,10 +739,10 @@ fn build_first_step<T: StageDefinition>(
     unit: &WorkUnit,
     deferred_start: Option<&DeferredStart>,
 ) -> StepInvoked {
-    // A start that made its unit names no number, and `context_of` then leaves
+    // A start that made its unit names no number, and `step_context` then leaves
     // the unit out of the context, although it is given here. What the step
     // changes is derived from `unit` itself.
-    let cx = context_of::<T>(c, repo_state, &first.state, Some(unit), deferred_start);
+    let cx = step_context::<T>(c, repo_state, &first.state, Some(unit), deferred_start);
     StepInvoked {
         with_frame: true,
         ..build_step_invoked::<T>(
@@ -1055,7 +1055,7 @@ fn build_transition<S: StageDefinition>(
     repo_state: Option<&RepositoryState>,
     unit: &WorkUnit,
 ) -> (StepContent<S>, StepInvoked) {
-    let cx = context_of::<S>(c, repo_state, &a.state, Some(unit), None);
+    let cx = step_context::<S>(c, repo_state, &a.state, Some(unit), None);
     let content = step_content(a.step, &cx);
     let update = S::derive_work_unit_update(a.step, unit, &cx);
     // The event keeps only what this call read. Where `repo_state` is the state

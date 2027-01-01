@@ -8,8 +8,8 @@ use askama::Template;
 use crate::repository_state::RepositoryState;
 use crate::stage_settings::SettingDefinition;
 use crate::steps::{
-    CallTarget, Context, Parameter, Refusal, RunState, StageDefinition, StateScope, StepDefinition,
-    not_built_definition, render_text,
+    CallTarget, Parameter, Refusal, RunState, StageDefinition, StateScope, StepContext,
+    StepDefinition, not_built_definition, render_text,
 };
 use crate::typed_key::UntypedKey;
 
@@ -61,7 +61,7 @@ impl StageDefinition for SetupStage {
         render_text(&FrameTemplate)
     }
 
-    fn initial_step(_: &Context) -> Result<SetupStep, Refusal<Self>> {
+    fn initial_step(_: &StepContext) -> Result<SetupStep, Refusal<Self>> {
         Ok(SetupStep::Detect)
     }
 
