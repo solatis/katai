@@ -35,8 +35,8 @@ pub enum CheckTarget {
     Change,
 }
 
-/// What makes a check have to run (ADR-18). Nothing starts by itself: a session calls
-/// `katai check prepare`, which computes it.
+/// The rule that says when a check has to run (ADR-18). katai starts no reader. When a
+/// session calls `katai check prepare`, the command finds the checks that have to run.
 #[cfg_attr(
     not(test),
     expect(
@@ -53,7 +53,8 @@ pub enum CheckTrigger {
     AfterFindingsClosed { checks: &'static [&'static str] },
     /// Once, when the artifact `<work-item><file_suffix>` is written.
     WhenFileWritten { file_suffix: &'static str },
-    /// When something changed that no initial reader saw.
+    /// When something changed since the last reading. Such a check is a follow-up read: its
+    /// reader gets what changed, and not the whole plan or the whole change.
     WhenChangesUnread,
 }
 
@@ -105,6 +106,8 @@ impl CheckDefinition {
     /// Says whether the reader holds the change against the plan. A copy of the plan is
     /// then saved with the task, by which a later call sees that the plan changed.
     pub fn compares_change_with_plan(&self) -> bool {
+        // A check of a change with this trigger runs again when the plan changes, and only
+        // for a comparison with the plan does that matter.
         self.target == CheckTarget::Change
             && matches!(self.trigger, CheckTrigger::AfterFindingsClosed { .. })
     }
@@ -129,8 +132,8 @@ struct FollowUpReadTemplate<'a> {
 #[template(path = "shared/tasks/follow-up-read-rebased.md")]
 struct FollowUpReadRebasedTemplate;
 
-/// Returns the task for `c` of the follow-up read of a plan or of a change, which `subject`
-/// names.
+/// Returns the task of a follow-up read with the values of `c`. `subject` says what is read,
+/// "plan" or "change".
 fn format_follow_up_read(subject: &str, c: &CheckTaskContext) -> String {
     let local_note = c.local_note.map_or_else(
         || "there is none".to_owned(),
@@ -188,11 +191,13 @@ const BRANCH_POINT_KEY: &str = "Branch point: ";
 const BRANCH_BELOW_KEY: &str = "Branch below: ";
 const OTHER_WORK_ITEMS_KEY: &str = "Other work items: ";
 
-/// What stands after a branch point that can be too old.
+/// What stands after a branch point that can be too old, because git had no record of the
+/// earlier commits of one of the branches (`BranchPoint::is_guess`).
 const GUESS_MARK: &str = " (a guess)";
 /// What the line of the other work items says where there are none.
 const NO_OTHER_WORK_ITEMS: &str = "none";
-/// What the line says of a work item after its slug. Two commits stand after the first.
+/// What the line says of a work item after its slug. After the first text stands the range of
+/// its commits, as `git log` takes it: the commit before them, two dots and the last one.
 const IN_BRANCH: &str = "in branch ";
 const MERGED_INTO_UNIT_BASE: &str = "merged into the unit's base";
 const NOT_IN_BRANCH: &str = "not in branch";
@@ -203,8 +208,9 @@ const NOT_IN_BRANCH: &str = "not in branch";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StackSnapshot {
     pub branch_point: BranchPoint,
-    /// The branch that the work item lay on. It can differ from the line `Base:` of the
-    /// plan after a change of the merge order.
+    /// The branch that the work item lay on. The line `Base:` of the plan can name another
+    /// one, after the order in which the work items are merged was changed and before the
+    /// branches are rebased.
     pub branch_below: BranchName,
     pub other_work_items: Vec<OtherWorkItem>,
 }
@@ -342,7 +348,9 @@ pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
         prepared_at: next_value(PREPARED_AT_KEY)?.parse().ok()?,
         stack_snapshot: None,
     };
-    // An empty line ends the header, so the one of a plan has no more lines here.
+    // An empty line ends the header, so the one of a plan has no more lines here. The name
+    // of the check says what was read, so a header of a change that lost its last three lines
+    // is not taken for one of a plan.
     let mut rest = lines.take_while(|line| !line.is_empty()).peekable();
     if rest.peek().is_some() {
         header.stack_snapshot = Some(parse_stack_snapshot(rest)?);
@@ -487,8 +495,9 @@ pub fn write_check_task(
     write_atomic(&f.task, task.as_bytes())
 }
 
-/// Returns the file of the task file `task` whose name ends in `suffix` in the place of
-/// `-task.md`, or `None` where the name of `task` is not that of a task.
+/// Returns the path of another file of the task whose task file is `task`. Its name is that
+/// of the task file with `suffix` in the place of `-task.md`. Returns `None` where the name
+/// of `task` is not that of a task.
 fn sibling_path_of_task(task: &Path, suffix: &str) -> Option<PathBuf> {
     let stem = task.file_name()?.to_str()?.strip_suffix(TASK_SUFFIX)?;
     Some(task.with_file_name(format!("{stem}{suffix}")))
@@ -519,6 +528,8 @@ impl CheckTask {
     /// check `d`, or `None` where the check saves none.
     pub fn saved_plan_path(&self, d: &CheckDefinition) -> Option<PathBuf> {
         if d.target == CheckTarget::Plan && !d.is_follow_up_read() {
+            // Its reader reads the whole plan, so the input is the copy. The input of a check
+            // of a change is a diff, and the copy is a file of its own.
             sibling_path_of_task(&self.path, TEXT_INPUT_SUFFIX)
         } else if d.compares_change_with_plan() {
             sibling_path_of_task(&self.path, SAVED_PLAN_SUFFIX)
@@ -534,9 +545,10 @@ pub fn strip_base_line(text: &str) -> String {
     let mut is_in_header = true;
     text.split_inclusive('\n')
         .filter(|line| {
+            // The header stands above the first heading of the plan.
             is_in_header &= !line.starts_with('#');
-            // The line says where the pull request is merged and not what is built, so a
-            // plan with another one is no changed plan (ADR-18).
+            // The line names the branch that the pull request is merged into. It does not
+            // say what is built, so a plan with another line counts as the same (ADR-18).
             let key = line.split_once(':').map(|(key, _)| key);
             !(is_in_header && key == Some(PlanHeaderField::Base.word()))
         })
