@@ -12,7 +12,9 @@ A word is listed where both of these hold:
 
 An entry has the word, where it holds, one sentence on what it means, an example,
 and the words that are not used for it. "Everywhere" means the code, the
-documents, the texts of the stages and what katai prints. A change that brings in
+documents, the texts of the stages and what katai prints. "Checks" means the same
+places, but only where they are about the checks of a plan or of a change, and "code"
+means the code alone. A change that brings in
 such a word, or replaces one, edits this file in the same commit
 ([0043](adr/0043-a-glossary-defines-the-words-that-can-be-got-wrong.md)).
 
@@ -80,8 +82,9 @@ the merge order, and they are not repeated here.
 - **Reader worktree** (everywhere): a worktree at one commit and on no branch, which
   katai makes for the readers of a change.
   - Example: `page-cursor@9e01d4a`.
-- **Base branch** (everywhere): the branch that a pull request goes into, or for a
-  unit the one that the first pull request of its stack goes into.
+- **Base branch** (everywhere): the branch that a pull request goes into. The pull
+  requests of a unit build on each other, and the base branch of the unit is that of
+  the first one.
   - Example: the base branch of a work item can be the branch of the work item below
     it. The plan names it on the line `Base:`.
 
@@ -89,10 +92,12 @@ the merge order, and they are not repeated here.
 
 - **Check** (checks): one question about a plan or about a change that a reader
   answers.
-  - Example: the code audit. For the code host, a check is what the host shows on a
+  - Example: the code audit, which asks where a change breaks the rules on code. For
+    the code host, a check is what the host shows on a
     pull request, such as a run of the CI.
-- **Reader** (checks): a subagent that reads a plan, a change or a part of a codebase
-  and reports what it found, and that changes no file.
+- **Reader** (checks): a subagent that reads something, such as a plan, a change or the
+  owner's remarks, and reports what it found, and that changes no file of the
+  repository.
   - Example: the auditor.
 - **Task** (checks): the file that tells one reader what to check, with its input
   beside it, which is a copy of the plan or of the diff.
@@ -102,8 +107,9 @@ the merge order, and they are not repeated here.
   - Example: a file with three findings, or with the line `no findings`.
   - Not used: "reply", which is what the owner sends.
 - **Finding** (checks): what a reader reports in its answer as wrong or as a question.
-  Each has a number and is open until a line closes it. What the reader could not
-  break is no finding.
+  Each has a number and is open until a line closes it. A claim of
+  the plan or of the change that the reader tried to disprove and could not is no
+  finding. It stands below the heading `## Notes` of the answer.
   - Example: "5 of 21 findings open".
   - Not used: "row", which is a line of a table, and "diagnostic", which is what the
     linter reports.
@@ -116,4 +122,5 @@ the merge order, and they are not repeated here.
 - **Input** (code): what was read in order to compute a result, where the word before
   it says for what.
   - Example: a command makes its `CommandContext` from a `CommandInput`.
-  - Not used: "context", which is given to the code that computes.
+  - Not used: "context". The input is what a result is computed from, and here the
+    context is that result.
