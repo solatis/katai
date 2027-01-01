@@ -1065,8 +1065,8 @@ enum DrawnWorkUnit {
 }
 
 /// Draws one thing that happens to a work item outside a step, with what the
-/// status prints of it. A push comes with the `CheckFindingCounts` of the work item
-/// and without them.
+/// status prints of it. Some of the drawn pushes say how many findings the checks of
+/// the work item have, and some do not.
 fn drawn_activity() -> impl Strategy<Value = (WorkItemActivity, &'static str)> {
     let commit = "9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00";
     let counts = |open: u32| json!({"total": 21, "open": open});
@@ -1165,9 +1165,9 @@ async fn start_unit_with(
 }
 
 /// Makes the unit `u`, whose number is the next one of the repository with the
-/// main worktree `main_worktree`. It starts at `at`, by the session `session` of
-/// Claude Code, with a run of the test stage, which is at its first step and has
-/// the work items `work_items`. A session that starts a second unit leaves its
+/// main worktree `main_worktree`. The session `session` of Claude Code starts it at
+/// the time `at`. The unit has the work items `work_items` and a run of the test
+/// stage, which is at its first step. A session that starts a second unit leaves its
 /// first one, and katai then archives that one where it has no brief. So each
 /// unit of a test needs a session of its own.
 pub(crate) async fn make_unit_at_step(
@@ -1179,8 +1179,8 @@ pub(crate) async fn make_unit_at_step(
     work_items: Vec<WorkItem>,
 ) {
     // The test stage refuses a start without a work item, so the start has one,
-    // `a`. A start without the number of a unit makes a new unit. `a_start` makes a main
-    // worktree out of `feed`, and `main_worktree` replaces it.
+    // `a`. A start without the number of a unit makes a new unit. The name `feed` has
+    // no effect, because the main worktree that `a_start` makes from it is replaced.
     let start = StageCall {
         main_worktree: main_worktree.clone(),
         at,
