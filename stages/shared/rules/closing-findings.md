@@ -34,7 +34,8 @@ and the finding stays open.
 Go through these steps in order for each finding, and stop at the first that fits:
 
 1. The owner has decided this very case, for example that a defect is not repaired. Do
-   what they decided. The decision covers no case that is only similar, and its
+   what they decided. If that is to leave the defect, decline the finding and name the
+   decision. The decision covers no case that is only similar, and its
    exceptions stay exceptions.
 2. The finding is wrong. Decline it as refuted, and name the place that refutes it.
 3. The finding shows a security hole, lost or damaged data, a wrong result or a lost
@@ -55,7 +56,8 @@ Go through these steps in order for each finding, and stop at the first that fit
    here: decline it, however small the test is.
 7. Otherwise repair it.
 
-Steps 2, 4, 5 and 6 give the four grounds of `declined`. There is no fifth. That the
+Where the owner has decided nothing, steps 2, 4, 5 and 6 give the four grounds of
+`declined`. There is no fifth. That the
 line of the finding lies outside the change is no ground. If step 7 says to repair a
 defect there, do it in a commit of its own where one commit can hold the repair and
 there is one right way to do it. Otherwise close the finding as `ticket`.
