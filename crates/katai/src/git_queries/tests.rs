@@ -219,8 +219,13 @@ fn a_commit_keeps_its_partner_through_a_rebase() {
         [old[0].commit.clone()]
     );
 
-    // Other bytes of the same image, and another letter that is no UTF-8.
-    for (i, path, bytes) in [(2, "image", &[0, 1, 4][..]), (6, "latin", b"caf\xea\n")] {
+    // Other bytes of the same image, another letter that is no UTF-8, and a space at the end
+    // of the last line of a commit.
+    for (i, path, bytes) in [
+        (2, "image", &[0, 1, 4][..]),
+        (6, "latin", b"caf\xea\n"),
+        (6, "latin", b"caf\xe8 \n"),
+    ] {
         run(&["switch", "-q", "--detach", start.as_str()]);
         write(path, bytes);
         let changed = list(&commit(), &start);

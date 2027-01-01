@@ -659,10 +659,16 @@ pub fn list_commit_patches(
     Ok(patches
         .into_iter()
         .filter(|(_, diff)| !diff.trim_ascii().is_empty())
-        .map(|(commit, diff)| CommitPatch {
-            commit,
-            // An empty line separates two commits, and the last one has none after it.
-            normalized_diff: normalize_diff(diff.trim_ascii_end()),
+        .map(|(commit, mut diff)| {
+            // An empty line separates two commits, and the last one has none after it. A
+            // space at the end stays, because it can be all that a commit changes.
+            while diff.ends_with(b"\n") {
+                diff.pop();
+            }
+            CommitPatch {
+                commit,
+                normalized_diff: normalize_diff(&diff),
+            }
         })
         .collect())
 }
