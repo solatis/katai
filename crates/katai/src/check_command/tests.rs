@@ -780,7 +780,7 @@ fn half_a_change_is_not_prepared() {
             "a rebase without a changed file",
             |s| {
                 // The command `false` fails after the first commit, and nothing conflicts.
-                let rebase = ["rebase", "--force-rebase", "--exec", "false", "feed-other"];
+                let rebase = ["rebase", "--exec", "false", "feed-other"];
                 fail_git(&s.git, &s.worktree, &rebase);
             },
             |e| is_stopped_at(e, OperationInProgress::Rebase, &[]),
