@@ -18,7 +18,8 @@ use crate::checks::{
     write_check_task,
 };
 use crate::checks_report::{
-    CheckReason, CheckToRun, compute_checks_report, read_checks_report_input,
+    CheckReason, CheckToRun, ChecksReport, ChecksReportInput, compute_checks_report,
+    read_checks_report_input,
 };
 use crate::client::{
     ClientError, report_work_item_activity, request_work_unit_holder_check, request_work_unit_list,
@@ -467,7 +468,7 @@ pub struct PrepareChecksCall {
 #[derive(Debug)]
 pub struct PrepareChecksOutput {
     /// Which checks have to run and why, how to start each reader, how to wait for them,
-    /// and which findings of the work item are open.
+    /// which findings of the work item are open, and which readers have not answered.
     pub text: String,
     /// What went wrong after the tasks were written.
     pub warnings: Vec<String>,
@@ -653,6 +654,54 @@ fn remove_old_reader_worktrees(
         .collect()
 }
 
+/// Computes the report for the checks that `s` chooses from what was read of the work
+/// item. `named` are the checks that `s` names.
+fn compute_selected_report<'a>(
+    read: &ChecksReportInput,
+    s: &CheckSelection,
+    named: Vec<CheckToRun<'a>>,
+    definitions: &'a [CheckDefinition],
+) -> ChecksReport<'a> {
+    match *s {
+        CheckSelection::ByTrigger(target) => compute_checks_report(read, target, definitions),
+        CheckSelection::Named { .. } => {
+            let reads_change = named
+                .iter()
+                .any(|r| r.definition.target == CheckTarget::Change);
+            let target = if reads_change {
+                CheckTarget::Change
+            } else {
+                CheckTarget::Plan
+            };
+            ChecksReport {
+                // The caller decided what runs, and learns here only what is open.
+                to_run: named,
+                ..compute_checks_report(read, target, definitions)
+            }
+        }
+    }
+}
+
+/// Returns the lines that the command prints below the starts of the readers: the open
+/// findings, and each task without an answer with its age at `now`.
+fn format_checks_report(r: &ChecksReport, now: Timestamp) -> String {
+    let unanswered = r.unanswered.iter().map(|t| {
+        // The caller judges by the age whether the reader is lost, so whole minutes are
+        // enough.
+        let age = match now.duration_since(t.header.prepared_at).as_mins() {
+            ..1 => "less than a minute".to_owned(),
+            1 => "1 minute".to_owned(),
+            minutes => format!("{minutes} minutes"),
+        };
+        format!("No answer yet: {}, prepared {age} ago.", t.header.check)
+    });
+    format_open_findings(&r.tasks)
+        .into_iter()
+        .chain(unanswered)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Runs `katai check prepare`: writes the task of each check that the call names, or of
 /// each one that has to run where it names none, and returns how to start the readers and
 /// what is open. `definitions` are the checks that katai has, and a test passes its own.
@@ -678,8 +727,8 @@ pub fn prepare_checks(
     //    the number of a new task unique, and it keeps this call from removing a
     //    reader worktree that another one is about to use.
     // 4. We read the plan, the tasks that the work item has so far and the statuses of
-    //    the work items. Where the call names no check, we compute from them which ones
-    //    have to run. The wait for the lock can take long, and another call can write
+    //    the work items. From them we compute what is open and, where the call names no
+    //    check, which ones have to run. The wait for the lock can take long, and another call can write
     //    these tasks meanwhile, so nothing of it is read before. A plan whose header is
     //    wrong ends the call here, also where only the plan is checked.
     // 5. We read what the readers get, once for each target that a check has. A change
@@ -693,8 +742,9 @@ pub fn prepare_checks(
     //    still learns how to start their readers.
     // 8. We remove the reader worktrees that nobody reads any more. The new tasks
     //    are written by now, so the present one counts as in use.
-    // 9. We return the starts of the readers, the wait, and what is open in the
-    //    answers that are there.
+    // 9. We return the starts of the readers, the wait, and what was open before this
+    //    call. The report is of step 4, so the new tasks are not named as tasks that
+    //    wait for their answer: their starts stand above it.
 
     // 1. load the context and ask for the holder
     let cx = load_command_context(i).map_err(wrap_other)?;
@@ -722,15 +772,10 @@ pub fn prepare_checks(
     let work_items = read_work_items(&cx, c.work_unit_number)?;
     let read = read_checks_report_input(&unit_folder, &c.work_item, work_items, definitions)
         .map_err(wrap_other)?;
-    let to_run = match c.selection {
-        CheckSelection::ByTrigger(target) => {
-            compute_checks_report(&read, target, definitions).to_run
-        }
-        CheckSelection::Named { .. } => named,
-    };
+    let report = compute_selected_report(&read, &c.selection, named, definitions);
 
     // 5. read what the readers get
-    let inputs = read_check_inputs(&cx, &to_run, &header, &read.plan_text)?;
+    let inputs = read_check_inputs(&cx, &report.to_run, &header, &read.plan_text)?;
     let checks = checks_folder(&unit_folder);
     // The local note says how work goes in the repository, as its instruction files do.
     // No commit holds it, so the reader gets its path apart from them.
@@ -755,7 +800,7 @@ pub fn prepare_checks(
         .map_err(wrap_other)?;
     let written = write_tasks(
         &shared_values,
-        &to_run,
+        &report.to_run,
         &inputs,
         main_folder,
         reader_worktree.as_deref(),
@@ -771,9 +816,9 @@ pub fn prepare_checks(
     warnings.extend(removal);
 
     // 9. return the text
-    let parts = format_reader_starts(&cx, &to_run, &written)
+    let parts = format_reader_starts(&cx, &report.to_run, &written)
         .into_iter()
-        .chain([format_open_findings(&tasks).join("\n")]);
+        .chain([format_checks_report(&report, now)]);
     Ok(PrepareChecksOutput {
         text: join_parts(parts),
         warnings,

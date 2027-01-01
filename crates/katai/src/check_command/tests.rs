@@ -841,8 +841,8 @@ impl Scene {
 
     /// Runs `katai check prepare` for `a` without a name, and checks that it writes one
     /// task for each of `expected` and no other. The names stand in the order of
-    /// `CHECKS_OF_TESTS`.
-    fn expect_to_run(&self, target: CheckTarget, expected: &[&str]) {
+    /// `CHECKS_OF_TESTS`. Returns what the command prints.
+    fn expect_to_run(&self, target: CheckTarget, expected: &[&str]) -> String {
         let before = self.tasks();
         let (events, readers) = (self.activities().len(), self.reader_worktrees().len());
         let output = self
@@ -866,6 +866,7 @@ impl Scene {
         if expected.is_empty() {
             assert!(self.reader_worktrees().len() <= readers);
         }
+        output.text
     }
 
     /// Returns the newest task of the check `check` of `a`.
@@ -923,6 +924,18 @@ impl Scene {
     }
 }
 
+/// Checks that `text` names `expected` as the checks without an answer, each with the
+/// minutes since its task was written, and no other check.
+fn expect_unanswered(text: &str, expected: &[(&str, u32)]) {
+    // Only the age of a task holds the word.
+    let lines: Vec<&str> = text.lines().filter(|l| l.contains("minute")).collect();
+    assert_eq!(lines.len(), expected.len(), "{text}");
+    for (line, (check, minutes)) in lines.iter().zip(expected) {
+        let age = format!(" {minutes} ");
+        assert!(line.contains(check) && line.contains(&age), "{line}");
+    }
+}
+
 /// A sequence of calls and changes, with what has to run after each.
 struct TriggerRow {
     name: &'static str,
@@ -941,11 +954,32 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
     TriggerRow {
         name: "a check that was asked and not answered runs again only by its name",
         run: |s| {
-            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
-            s.expect_to_run(CheckTarget::Change, &[]);
+            // Each call is a minute after the one before.
+            let text = s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            expect_unanswered(&text, &[]);
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_unanswered(&text, &[("code-read", 1), ("tests-read", 1)]);
             s.prepare(&["code-read"]);
             assert_eq!(s.tasks().len(), 3);
-            s.expect_to_run(CheckTarget::Change, &[]);
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            let both = [("code-read", 1), ("code-read", 3), ("tests-read", 3)];
+            expect_unanswered(&text, &both);
+        },
+    },
+    TriggerRow {
+        name: "the task of a lost reader holds nothing back once another one answered",
+        run: |s| {
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.answer(&["tests-read"], "no findings\n");
+            s.prepare(&["code-read"]);
+            s.answer(&["code-read"], "1. One.\n");
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_unanswered(&text, &[]);
+            let open = s.newest_task("code-read").answer_path();
+            let open = format!("`{}`: 1\n", open.display());
+            assert!(text.contains(&open), "{open} in {text}");
+            s.close("code-read", "1: ticket");
+            s.expect_to_run(CheckTarget::Change, &["reconcile"]);
         },
     },
     TriggerRow {

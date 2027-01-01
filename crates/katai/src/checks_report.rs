@@ -131,9 +131,31 @@ pub struct CheckToRun<'a> {
     pub reasons: Vec<CheckReason>,
 }
 
-/// What has to run for one target of a work item.
+/// What has to run for one target of a work item, and what is open in all its checks.
 pub struct ChecksReport<'a> {
+    /// Only the checks of the target.
     pub to_run: Vec<CheckToRun<'a>>,
+    /// The tasks that wait for their answer, those of the plan and those of the change.
+    pub unanswered: Vec<CheckTask>,
+    /// The tasks that count, those of the plan and those of the change. Every answer of
+    /// the work item is in them.
+    pub tasks: Vec<CheckTask>,
+}
+
+/// Returns those of `tasks` that still count: each one with an answer, and each one
+/// without an answer where no later task of the same check has one. The reader of any
+/// other one was replaced, and a reader that died would otherwise hold back each check
+/// that waits for it.
+fn select_current_tasks(tasks: &[CheckTask]) -> Vec<&CheckTask> {
+    let is_replaced = |t: &CheckTask| {
+        t.answer.is_none()
+            && tasks.iter().any(|later| {
+                later.header.check == t.header.check
+                    && later.header.prepared_at > t.header.prepared_at
+                    && later.answer.is_some()
+            })
+    };
+    tasks.iter().filter(|t| !is_replaced(t)).collect()
 }
 
 /// Says whether `t` has its answer, and whether no finding in it is open. A finding that
@@ -154,8 +176,13 @@ fn has_plan_changed(w: &ChecksReportInput, t: &CheckTask) -> bool {
         .is_none_or(|saved| strip_base_line(saved) != strip_base_line(&w.plan_text))
 }
 
-/// Returns why the check `d` has to run, or `None` where it has not.
-fn find_reason(w: &ChecksReportInput, d: &CheckDefinition) -> Option<CheckReason> {
+/// Returns why the check `d` has to run, or `None` where it has not. `tasks` are the
+/// tasks of the work item that still count.
+fn find_reason(
+    w: &ChecksReportInput,
+    tasks: &[&CheckTask],
+    d: &CheckDefinition,
+) -> Option<CheckReason> {
     // After the owner's review only a rebase makes a check have to run, also where the
     // plan changed since (ADR-18). A rebase matters to one trigger alone.
     let is_after_review = matches!(
@@ -167,7 +194,7 @@ fn find_reason(w: &ChecksReportInput, d: &CheckDefinition) -> Option<CheckReason
     }
     let tasks_of = |name: &str| {
         let is_named = move |t: &&CheckTask| t.header.check.as_str() == name;
-        w.tasks.iter().filter(is_named).collect::<Vec<_>>()
+        tasks.iter().copied().filter(is_named).collect::<Vec<_>>()
     };
     let own = tasks_of(d.name);
     match d.trigger {
@@ -199,21 +226,28 @@ fn find_reason(w: &ChecksReportInput, d: &CheckDefinition) -> Option<CheckReason
     }
 }
 
-/// Computes what has to run for `target` from what was read of the work item.
+/// Computes what has to run for `target`, and what is open, from what was read of the
+/// work item.
 pub fn compute_checks_report<'a>(
     w: &ChecksReportInput,
     target: CheckTarget,
     definitions: &'a [CheckDefinition],
 ) -> ChecksReport<'a> {
+    let tasks = select_current_tasks(&w.tasks);
     let to_run = definitions
         .iter()
         .filter(|d| d.target == target)
         .filter_map(|d| {
-            find_reason(w, d).map(|reason| CheckToRun {
+            find_reason(w, &tasks, d).map(|reason| CheckToRun {
                 definition: d,
                 reasons: vec![reason],
             })
         })
         .collect();
-    ChecksReport { to_run }
+    let unanswered = tasks.iter().filter(|t| t.answer.is_none());
+    ChecksReport {
+        to_run,
+        unanswered: unanswered.copied().cloned().collect(),
+        tasks: tasks.into_iter().cloned().collect(),
+    }
 }
