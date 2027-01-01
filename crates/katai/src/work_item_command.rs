@@ -762,11 +762,27 @@ fn read_and_format_task(
     let (folder, s, head) = (&i.main_worktree, &i.stack, &c.worktree.head);
     let report = read_work_item_report(git, i, w)?;
     let branch = &c.header.branch;
-    let (point, cut_from) = find_branch_point(git, folder, s, &w.slug, head)?.ok_or_else(|| {
-        WorkItemReportError::UnrelatedBranch {
-            branch: branch.clone(),
-        }
-    })?;
+    let (point, cut_from) = match report.planned.as_ref().map(|p| &p.branch_status) {
+        // The entry of the work item stands in the same task, and prints the rebase from this
+        // commit. After a change of the merge order `find_branch_point` can give another one.
+        Some(
+            BranchStatus::NoRebaseNeeded {
+                branch_point,
+                lies_on,
+                ..
+            }
+            | BranchStatus::NeedsRebase {
+                branch_point,
+                lies_on,
+                ..
+            },
+        ) => (branch_point.clone(), lies_on.clone()),
+        _ => find_branch_point(git, folder, s, &w.slug, head)?.ok_or_else(|| {
+            WorkItemReportError::UnrelatedBranch {
+                branch: branch.clone(),
+            }
+        })?,
+    };
     let below = s.plan_headers.iter().find(|(_, h)| h.branch == cut_from);
     let below = below.map_or_else(
         || "nothing".to_owned(),

@@ -117,6 +117,8 @@ pub enum BranchStatus {
     NoRebaseNeeded {
         commit_count: u64,
         branch_point: BranchPoint,
+        /// The branch that `branch_point` is on.
+        lies_on: BranchName,
         /// The commits whose changed lines another work item has too, the oldest first. They
         /// can be old copies of that one's, and the branch then needs a rebase after all.
         /// Empty where the branch point is no guess.
@@ -130,6 +132,8 @@ pub enum BranchStatus {
         /// else the branch of the work item below.
         onto: String,
         branch_point: BranchPoint,
+        /// The branch that `branch_point` is on, or was on before that branch was rewritten.
+        lies_on: BranchName,
         /// The commits that the rebase would carry along although another work item has
         /// them, the oldest first. Empty where the branch point is no guess, and so is the
         /// next list.
@@ -317,6 +321,8 @@ fn can_be_own_commit(
 /// Where the own commits of a work item start.
 struct OldBase {
     point: BranchPoint,
+    /// The branch that `point` is on, or was on before that branch was rewritten.
+    lies_on: BranchName,
     /// The other work item that all commits after `point` may belong to.
     possible_owner: Option<Slug>,
 }
@@ -355,7 +361,8 @@ fn find_old_base(
     if let (Some(base), Some(header)) = (last_base, stack.plan_headers.get_mut(w.slug)) {
         header.base_branch = base;
     }
-    let Some((mut point, _)) = find_branch_point(git, folder, &stack, w.slug, &w.head)? else {
+    let found = find_branch_point(git, folder, &stack, w.slug, &w.head)?;
+    let Some((mut point, mut lies_on)) = found else {
         return Ok(None);
     };
 
@@ -370,6 +377,7 @@ fn find_old_base(
             point.is_guess = false;
         }
         point.commit = commit;
+        lies_on = i.stack.plan_headers[&other].branch.clone();
     }
 
     // 3. say whether it is a guess
@@ -383,6 +391,7 @@ fn find_old_base(
             || can_be_own_commit(git, i, w, &point.commit)?);
     Ok(Some(OldBase {
         point,
+        lies_on,
         possible_owner: owners.possible_owner,
     }))
 }
@@ -513,7 +522,8 @@ fn read_branch_status(
         .ok_or_else(|| WorkItemReportError::UnrelatedBranch {
             branch: header.branch.clone(),
         })?;
-    let (branch_point, possible_owner) = (old_base.point, old_base.possible_owner.as_ref());
+    let (branch_point, lies_on) = (old_base.point, old_base.lies_on);
+    let possible_owner = old_base.possible_owner.as_ref();
     let start = &branch_point.commit;
     let commit_count =
         count_commits(git, folder, &started.head, Some(start)).map_err(WorkItemReportError::Git)?;
@@ -533,6 +543,7 @@ fn read_branch_status(
         return Ok(BranchStatus::NoRebaseNeeded {
             commit_count,
             branch_point,
+            lies_on,
             foreign_commits,
         });
     }
@@ -540,6 +551,7 @@ fn read_branch_status(
         commit_count,
         onto: shorten_reference(&base.reference).to_owned(),
         branch_point,
+        lies_on,
         foreign_commits,
         dropped_commits,
     })
@@ -885,6 +897,7 @@ fn format_branch(
             commit_count,
             branch_point,
             foreign_commits,
+            ..
         } => {
             let count = format_commit_count(*commit_count);
             let start = branch_point.commit.abbreviated();
@@ -908,6 +921,7 @@ fn format_branch(
             branch_point,
             foreign_commits,
             dropped_commits,
+            ..
         } => {
             let count = format_commit_count(*commit_count);
             let start = branch_point.commit.abbreviated();

@@ -969,6 +969,35 @@ const START_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "the branch starts at the unit's base, and a needed work item has no branch",
+        run: |s| {
+            s.plan_stack();
+            let task = s.start_from("b", Some("main"));
+            expect_in(&task, &["It needs `a`, which has no branch."]);
+        },
+    },
+    SceneRow {
+        name: "the order changed, and the branch still lies where it lay",
+        run: |s| {
+            s.plan_stack();
+            s.start("a");
+            let low = commit_file(&s.git, &s.started_worktree("a"), "low.rs", "low\n");
+            s.start("b");
+            commit_file(&s.git, &s.started_worktree("b"), "up.rs", "up\n");
+            s.prepare_as("s1", "b", &["code-read"]).unwrap();
+            s.swap_order();
+            let task = s.start("b");
+            let low = low.abbreviated();
+            expect_in(
+                &task,
+                &[
+                    &format!("Below it: the work item `a`. It was cut from `low` at {low}."),
+                    &format!("`up` has 1 commit on {low}, which is not the head of `origin/main`."),
+                ],
+            );
+        },
+    },
+    SceneRow {
         name: "of two needed work items that do not lie on each other, one is missing",
         run: |s| {
             s.plan_stack();
