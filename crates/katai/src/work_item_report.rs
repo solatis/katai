@@ -227,6 +227,8 @@ struct RecordedOwners {
     /// too, or lies below and holds it. No record says on which of the two branches the head
     /// was made.
     possible_owner: Option<Slug>,
+    /// Whether each of these commits was made on the branch of the work item itself.
+    are_all_own: bool,
 }
 
 /// Reads who made the commits that `w` has after `start`.
@@ -241,7 +243,10 @@ fn read_recorded_owners(
     commits.retain(|c| !w.made_commits.contains(&c.commit));
     let is_head_unclear = commits.iter().any(|c| c.commit == w.head);
 
-    let mut owners = RecordedOwners::default();
+    let mut owners = RecordedOwners {
+        are_all_own: commits.is_empty(),
+        ..RecordedOwners::default()
+    };
     let mut last_index = None;
     for (slug, header) in &i.stack.plan_headers {
         if slug == w.slug {
@@ -334,7 +339,9 @@ fn find_old_base(
     //    item without a commit of its own it is the head.
     // 3. We call the answer a guess where git lost its record of a branch. We do the same
     //    where the answer rests on the line `Base:` alone and the order below the work item
-    //    changed, and where the record of the branches disagrees with the order.
+    //    changed, and where the record of the branches disagrees with the order. None of this
+    //    matters for a work item that was started from the unit's base, beside the others,
+    //    and whose commits were all made on its own branch.
 
     // 1. find where it lay
     let folder = &i.main_worktree;
@@ -362,11 +369,14 @@ fn find_old_base(
     }
 
     // 3. say whether it is a guess
-    point.is_guess = point.is_guess
-        || owners.possible_owner.is_some()
-        || !is_other_expected
-        || (rests_on_plan && has_order_below_changed(i, w.slug))
-        || can_be_own_commit(git, i, w, &point.commit)?;
+    let unit_base = &i.stack.unit_base_branch.commit;
+    let is_certain = owners.are_all_own && is_ancestor(git, folder, &point.commit, unit_base)?;
+    point.is_guess = !is_certain
+        && (point.is_guess
+            || owners.possible_owner.is_some()
+            || !is_other_expected
+            || (rests_on_plan && has_order_below_changed(i, w.slug))
+            || can_be_own_commit(git, i, w, &point.commit)?);
     Ok(Some(OldBase {
         point,
         possible_owner: owners.possible_owner,

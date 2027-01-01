@@ -357,6 +357,7 @@ const REBASE_ROWS: &[SceneRow] = &[
             s.git_in_worktree(&["switch", "-q", "-C", "up", "origin/main"]);
             commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
             s.write_plan_with_needs("b", "up", "low", "none");
+            expect_not_in(&s.read_entry("b"), &[GUESS]);
             s.follow_rebase("b", &s.worktree, "low", "up", &["up.rs"]);
         },
     },
