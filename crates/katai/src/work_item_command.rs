@@ -331,7 +331,7 @@ impl fmt::Display for StartWorkItemRefusal {
                 )
             }
             Self::NotAWorktree { folder } => format!(
-                "{} is there and is no worktree, so git cannot make one",
+                "{} is there and is no worktree, and katai makes none in its place",
                 folder.display()
             ),
             Self::InvalidBranchName { reason } => {
@@ -406,15 +406,15 @@ fn choose_start_point(
         Some(branch) if *branch == s.unit_base_branch.name => None,
         Some(branch) => {
             let mut others = s.plan_headers.iter().filter(|(other, _)| *other != slug);
-            let owner = others.find(|(_, h)| h.branch == *branch);
-            let (owner, _) = owner.ok_or_else(|| StartWorkItemRefusal::StartPointOutsideUnit {
+            let named = others.find(|(_, h)| h.branch == *branch);
+            let (named, _) = named.ok_or_else(|| StartWorkItemRefusal::StartPointOutsideUnit {
                 branch: branch.clone(),
             })?;
-            Some(owner)
+            Some(named)
         }
         // The last need in merge order lies on the others, unless nobody has put them on each
-        // other yet. The code of a need that is merged is on the unit's base, also while its
-        // branch is still there.
+        // other yet. The task then names those whose commits the branch lacks. The code of a
+        // need that is merged is on the unit's base, also while its branch is still there.
         None => i
             .merge_order
             .work_items
@@ -950,7 +950,6 @@ pub fn start_work_item(
         standards_folder,
         now,
     };
-    let task =
-        read_and_format_task(git, &input, &w, &context).map_err(WorkItemCommandError::Other)?;
+    let task = read_and_format_task(git, &input, &w, &context).map_err(wrap_other)?;
     Ok(StartWorkItemOutput { task, warnings })
 }
