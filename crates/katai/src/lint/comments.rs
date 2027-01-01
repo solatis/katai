@@ -198,7 +198,9 @@ impl<'a> Source<'a> {
     /// Returns the line of code that opens the body around `line`.
     fn find_enclosing(&self, line: &SourceLine) -> Option<&SourceLine> {
         self.above(line).find(|above| {
-            above.kind == LineKind::Code && !above.is_outdented && above.indent < line.indent
+            above.kind == LineKind::Code
+                && !above.has_arbitrary_indent
+                && above.indent < line.indent
         })
     }
 
@@ -211,7 +213,7 @@ impl<'a> Source<'a> {
         // The brace has a line of its own, below the one that says what it opens. Between the
         // two can stand the bounds of a Rust type, which start with `where`.
         self.above(line)
-            .filter(|above| above.kind == LineKind::Code && !above.is_outdented)
+            .filter(|above| above.kind == LineKind::Code && !above.has_arbitrary_indent)
             .find(|above| {
                 above.indent <= line.indent && !self.text(above).trim().starts_with("where")
             })
@@ -235,7 +237,9 @@ impl<'a> Source<'a> {
             return 1..file_end;
         };
         let closing = self.lines[line.number..].iter().find(|below| {
-            below.kind == LineKind::Code && !below.is_outdented && below.indent <= opening.indent
+            below.kind == LineKind::Code
+                && !below.has_arbitrary_indent
+                && below.indent <= opening.indent
         });
         opening.number..closing.map_or(file_end, |below| below.number + 1)
     }
@@ -328,7 +332,9 @@ impl<'a> Source<'a> {
     fn find_scope(&self, block: &[SourceLine]) -> Range<usize> {
         let start = block[block.len() - 1].number + 1;
         let end = self.lines[start - 1..].iter().find(|line| {
-            line.kind == LineKind::Code && !line.is_outdented && line.indent < block[0].indent
+            line.kind == LineKind::Code
+                && !line.has_arbitrary_indent
+                && line.indent < block[0].indent
         });
         start..end.map_or(self.lines.len() + 1, |line| line.number)
     }
@@ -337,7 +343,7 @@ impl<'a> Source<'a> {
     fn is_below_code(&self, block: &[SourceLine]) -> bool {
         self.above(&block[0])
             .filter(|line| line.kind == LineKind::Code)
-            .take_while(|line| line.is_outdented || line.indent >= block[0].indent)
+            .take_while(|line| line.has_arbitrary_indent || line.indent >= block[0].indent)
             .any(|line| line.indent == block[0].indent)
     }
 

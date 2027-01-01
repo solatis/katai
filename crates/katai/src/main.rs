@@ -921,12 +921,12 @@ fn shorten_path<'a>(folder: &Path, path: &'a Path) -> &'a Path {
 /// to `folder` where the file lies below it.
 fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
     let file = shorten_path(folder, &d.file).display();
-    let standard = d
+    let citation = d
         .rule
-        .standard()
+        .citation()
         .map_or_else(String::new, |(file, title)| format!(" ({file}, {title:?})"));
     // The name of a file can hold a line feed, and a diagnostic is one line.
-    escape_control_characters(&format!("{file}:{}: {}{standard}", d.line, d.message))
+    escape_control_characters(&format!("{file}:{}: {}{citation}", d.line, d.message))
 }
 
 /// Runs `katai lint` on `input`. Prints each diagnostic on standard output, and each file

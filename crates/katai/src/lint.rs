@@ -68,7 +68,7 @@ impl LintRule {
     /// Returns the rule of the standards that a diagnostic of this kind is about, as the file
     /// of `skills/katai-standards/` and the title in it. The form of a plan is no rule of the
     /// standards, so its rules have none.
-    pub fn standard(self) -> Option<(&'static str, &'static str)> {
+    pub fn citation(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::InvalidPlanHeader | Self::InvalidPlanTables | Self::EmptyPlanTableCell => None,
             Self::DeadLink | Self::BrokenAnchor => {
@@ -280,7 +280,8 @@ struct KnownRepositories<'a> {
 
 impl KnownRepositories<'_> {
     /// Returns the repository around `folder`, a full path, or `None` where there is none.
-    fn find_around(&mut self, folder: &Path) -> Result<Option<&RepositoryFiles>, LintError> {
+    /// Lists its files and keeps them where the run has not met it yet.
+    fn load_around(&mut self, folder: &Path) -> Result<Option<&RepositoryFiles>, LintError> {
         // A folder of a known repository needs no run of git. A repository inside another
         // one is in no list of the outer one.
         let position = self
@@ -336,7 +337,7 @@ fn list_named_files(
         // The check of a plan reads nothing but the plan. Its folder lies below the home
         // folder, which can be a repository itself, and to list that one takes minutes.
         if !is_plan_path(&file) {
-            known.find_around(parent_folder(&file))?;
+            known.load_around(parent_folder(&file))?;
         }
         return Ok(vec![file]);
     }
@@ -347,7 +348,7 @@ fn list_named_files(
     }
     let resolved = resolve_folder(path).map_err(LintError::File)?;
     let folder = Path::new(resolved.as_str());
-    let Some(repository) = known.find_around(folder)? else {
+    let Some(repository) = known.load_around(folder)? else {
         return Err(LintError::NotARepository(NotARepository {
             folder: folder.to_path_buf(),
         }));
@@ -410,7 +411,7 @@ fn read_change(
     base: &str,
 ) -> Result<Change, LintError> {
     let git = known.git;
-    let Some(repository) = known.find_around(folder)? else {
+    let Some(repository) = known.load_around(folder)? else {
         return Err(LintError::NotARepository(NotARepository {
             folder: folder.to_path_buf(),
         }));
@@ -568,7 +569,7 @@ fn check_file(
     let diagnostics = match kind {
         FileKind::Plan => check_plan(file, &text),
         FileKind::Document => {
-            let repository = known.find_around(parent_folder(file))?;
+            let repository = known.load_around(parent_folder(file))?;
             let root = repository.map(|r| r.root.as_path());
             let targets = collect_link_targets(file, &text, root);
             let existing = read_existing_link_targets(file, &targets, repository)?;

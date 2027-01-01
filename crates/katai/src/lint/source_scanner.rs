@@ -127,7 +127,7 @@ pub struct SourceLine {
     pub kind: LineKind,
     /// Whether the indent of this line of code says nothing of the code around it, as for
     /// `#ifdef` and for the text of a string over several lines.
-    pub is_outdented: bool,
+    pub has_arbitrary_indent: bool,
     /// The byte at which a line comment starts, also one behind code.
     pub comment_start: Option<usize>,
 }
@@ -776,7 +776,7 @@ pub fn scan_source(s: &CommentSyntax, text: &str) -> Vec<SourceLine> {
         };
         // The text of a string stands at any column, and so can the line that opens it, as
         // the argument of a macro in C.
-        let is_outdented = kind == LineKind::Code
+        let has_arbitrary_indent = kind == LineKind::Code
             && (starts_in_string
                 || ends_in_string
                 || s.outdented_lines.iter().any(|o| is_outdented_line(o, line)));
@@ -784,7 +784,7 @@ pub fn scan_source(s: &CommentSyntax, text: &str) -> Vec<SourceLine> {
             number,
             indent: measure_indent(line),
             kind,
-            is_outdented,
+            has_arbitrary_indent,
             comment_start: scan.comment_start,
         });
         open = scan.open;
