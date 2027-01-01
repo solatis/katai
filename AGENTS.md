@@ -194,8 +194,8 @@ that repository's instruction file.
   standards: it reads data that it did not create, on a service that was not
   started for it. It would otherwise have to open and merge a pull request
   in a real repository in each run, so it reads closed and merged ones that
-  exist. Three tests of the linter depart from the first of the two rules too.
-  One reads `doc/stages.md` of this repository, because it compares the form of
+  exist. Three tests of the linter depart from the first of the two rules too
+  (owner, 2027-01-01). One reads `doc/stages.md` of this repository, because it compares the form of
   a plan there with the one in the code, so that the two stay equal. One looks
   up each title of a rule that a diagnostic cites in the file of
   `skills/katai-standards/` that holds the rule, for the same reason. The third
