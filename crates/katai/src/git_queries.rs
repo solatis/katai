@@ -928,8 +928,9 @@ pub enum OperationInProgress {
 }
 
 impl OperationInProgress {
-    /// Returns the command of git that started it, which finishes it with `--continue` and
-    /// takes it back with `--abort`.
+    /// Returns the command of git that finishes it with `--continue` and takes it back with
+    /// `--abort`. After a stopped `git am`, which counts as a rebase here, git refuses both
+    /// and says that `git am` is in progress.
     pub fn git_command(self) -> &'static str {
         match self {
             Self::Rebase => "rebase",
