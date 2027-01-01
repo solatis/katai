@@ -289,10 +289,11 @@ struct RawCheckFindingCounts {
 
 /// How many findings the checks of a work item have, and how many of them are open.
 /// A finding is what a reader, the subagent that runs a check, reports in its
-/// answer. It is open until a line below the answer closes it. A line that closes
-/// it as `question` hands it to the owner, so this count keeps that finding open
-/// until a second line says what the owner's answer led to (ADR-18). There are never
-/// more open findings than findings.
+/// answer as wrong or as a question. A claim that the reader could not break is no
+/// finding and is not counted. A finding is open until a line below the answer
+/// closes it. A line that closes it as `question` hands it to the owner, so this
+/// count keeps that finding open until a second line says what the owner's answer
+/// led to (ADR-18). There are never more open findings than findings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawCheckFindingCounts")]
 pub struct CheckFindingCounts {
@@ -314,6 +315,19 @@ impl TryFrom<RawCheckFindingCounts> for CheckFindingCounts {
 }
 
 impl CheckFindingCounts {
+    /// Counts `open` findings that are open and `closed` other ones.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "`katai check prepare` is not there yet")
+    )]
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn from_open_and_closed(open: u32, closed: u32) -> Self {
+        Self {
+            total: open + closed,
+            open,
+        }
+    }
+
     pub fn total(self) -> u32 {
         self.total
     }
@@ -336,7 +350,8 @@ pub enum WorkItemActivity {
         findings: CheckFindingCounts,
     },
     /// An answer to the check `check` was submitted. `commit` is the one that its
-    /// reader read. No list of the checks exists yet, so any slug is taken.
+    /// reader read. Any slug is taken, because a log can name a check that this
+    /// katai does not have.
     CheckAnswerSubmitted {
         commit: CommitId,
         check: Slug,
