@@ -273,15 +273,45 @@ fn read_folder_location(git: &Git, folder: &Path) -> Result<Option<FolderLocatio
     parse_folder_location(folder, git.read_text(folder, LOCATION_ARGUMENTS))
 }
 
-/// What stands before the path in the first line of an entry of git's list of
-/// worktrees.
-pub const WORKTREE_PATH_PREFIX: &str = "worktree ";
+/// An entry in the output of `git worktree list --porcelain`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WorktreeEntry<'a> {
+    pub path: &'a str,
+    /// The id of the commit that is checked out, or `None` for a bare clone.
+    pub head: Option<&'a str>,
+    /// The full reference of the branch, as `refs/heads/feed`, or `None` where
+    /// the worktree is on no branch.
+    pub branch: Option<&'a str>,
+    /// Whether git would drop the entry, because its folder is gone.
+    pub is_prunable: bool,
+}
+
+/// Parses the output of `git worktree list --porcelain`. An entry whose first
+/// line is no path is passed over.
+pub fn parse_worktree_list(s: &str) -> Vec<WorktreeEntry<'_>> {
+    // An empty line ends an entry, and an entry starts with the line of its
+    // path. git prints a path as it is, so a path with a line end is cut there.
+    // Where it has an empty line, the rest of the entry is passed over.
+    s.split("\n\n")
+        .filter_map(|entry| {
+            let (first, rest) = entry.split_once('\n').unwrap_or((entry, ""));
+            let value_of = |name: &str| rest.lines().find_map(|l| l.strip_prefix(name));
+            Some(WorktreeEntry {
+                path: first.strip_prefix("worktree ")?,
+                head: value_of("HEAD "),
+                branch: value_of("branch "),
+                // git can print a reason after this word, and katai does not need it.
+                is_prunable: value_of("prunable").is_some(),
+            })
+        })
+        .collect()
+}
 
 /// The arguments that ask git for its list of worktrees.
 pub const WORKTREE_LIST_ARGUMENTS: &[&str] = &["worktree", "list", "--porcelain"];
 
 /// Asks git for its list of the worktrees of the repository that `folder`
-/// lies in, and returns the list as git prints it.
+/// lies in, as `parse_worktree_list` takes it.
 pub fn read_worktree_list(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
     let bytes = git
         .run(folder, WORKTREE_LIST_ARGUMENTS)
@@ -298,12 +328,9 @@ pub fn read_worktree_list(git: &Git, folder: &Path) -> Result<String, GitQueryEr
 /// folder is named `.git`.
 fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
     let output = read_worktree_list(git, folder)?;
-    // git prints a path as it is, so a path with a line end is cut there.
-    output
-        .split('\n')
-        .next()
-        .and_then(|line| line.strip_prefix(WORKTREE_PATH_PREFIX))
-        .map(str::to_owned)
+    parse_worktree_list(&output)
+        .first()
+        .map(|e| e.path.to_owned())
         .ok_or_else(|| GitQueryError::unexpected_output(folder, WORKTREE_LIST_ARGUMENTS, &output))
 }
 
