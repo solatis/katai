@@ -1,6 +1,10 @@
 //! What the commands of `katai check` do between the command line and their
 //! output. `main.rs` prints what they return. The commands run git themselves and
 //! not through the server, because a command has the owner's credentials (ADR-42).
+//!
+//! The initial readers are those of the checks that have to run once, and they read the
+//! whole plan or the whole change. A follow-up read is a check whose reader gets only what
+//! changed since an earlier reader.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -81,8 +85,8 @@ pub enum CheckCommandError {
         target: CheckTarget,
     },
     /// The call names a follow-up read, and there is nothing that it could read.
-    /// `last_check` is the check whose reader has read everything, or `None` where nobody
-    /// has read the work item yet.
+    /// `last_check` is the check with the earlier reading from which it would go on, or
+    /// `None` where nobody has read the work item yet.
     NothingToFollowUp {
         last_check: Option<Slug>,
     },
@@ -259,7 +263,8 @@ struct CheckInput {
     /// The commit at which the readers read the code.
     commit: CommitId,
     instruction_files: Vec<String>,
-    /// What the change lies on, or `None` for a plan.
+    /// Where the change left the branch below it and which other work items are in its branch,
+    /// or `None` for a plan.
     stack_snapshot: Option<StackSnapshot>,
 }
 
@@ -325,9 +330,9 @@ fn check_change_is_whole(
     }
 }
 
-/// Reads what the readers of the change of the work item `read` get: the diff from the
-/// commit where its branch left the branch below it, and what it lies on. `h` is the header
-/// of its plan.
+/// Reads what the readers of a change get: the diff from the commit where the branch of the
+/// work item left the branch below it, and what the change lies on. `read` is what was read
+/// of the work item for the report on its checks, and `h` is the header of its plan.
 fn read_change_input(
     git: &Git,
     main_worktree: &Path,
@@ -335,6 +340,7 @@ fn read_change_input(
     read: &ChecksReportInput,
 ) -> Result<CheckInput, CheckCommandError> {
     check_change_is_whole(git, main_worktree, &h.branch)?;
+    // Only the error counts here: it names the branch where git has none of that name.
     find_work_item_branch_commit(git, main_worktree, &h.branch)?;
     let s = &read.stack;
     let base_branch = &h.base_branch;
@@ -346,7 +352,8 @@ fn read_change_input(
         // and without this line the diff would start at the unit's base.
         find_work_item_branch_commit(git, main_worktree, base_branch)?;
     }
-    // Both branches are there, so the change is missing only where they share no commit.
+    // The branch of the work item is there, so the change is missing only where the branch
+    // shares no commit with any that it can have been cut from.
     let current = read
         .current_change
         .as_ref()
@@ -381,6 +388,8 @@ fn read_change_follow_up_text(
     read: &ChecksReportInput,
     unread: Option<&UnreadChanges>,
 ) -> Result<String, CheckCommandError> {
+    // `read_change_input` came before and refused a work item without a change, so only the
+    // earlier reading can be missing here.
     let (Some(current), Some(unread)) = (&read.current_change, unread) else {
         return Err(CheckCommandError::NothingToFollowUp { last_check: None });
     };
@@ -412,7 +421,8 @@ fn read_plan_follow_up_text(
             last_check: Some(earlier.header.check.clone()),
         });
     }
-    // Where somebody deleted the copy, the reader gets the whole plan as new.
+    // A copy of the plan was saved with the earlier task. Where somebody deleted it, the
+    // reader gets the whole plan as new.
     let saved = read.saved_plans.get(&earlier.path);
     let saved_path = saved.map(|s| s.path.as_path());
     let plan = plan_path(work_unit_folder, read.work_item.as_str());
@@ -488,12 +498,15 @@ fn read_work_items(
 ) -> Result<Vec<WorkItem>, CheckCommandError> {
     let q = WorkUnitListQuery {
         main_worktree: Some(cx.repository.main_worktree.clone()),
+        // The server checked before whether the session holds the unit. This query only looks
+        // the unit up, whatever its state.
         includes_ended: true,
     };
     request_work_unit_list(&cx.server, &q)
         .map_err(wrap_other)?
         .repositories
         .into_iter()
+        // The query names one repository, so there is at most one.
         .find_map(|mut r| r.work_units.remove(&work_unit_number))
         .ok_or_else(|| wrap_other(format!("the server has no unit {work_unit_number}")))?
         .map(|summary| summary.work_items)
@@ -605,16 +618,20 @@ struct SharedTaskValues<'a> {
     checks: &'a Path,
     call: &'a PrepareChecksCall,
     plan_text: &'a str,
-    /// What `read_follow_up_texts` returned.
+    /// What the reader of each follow-up read among the checks gets, with what it reads. The
+    /// readers of all other checks get the text of a `CheckInput`.
     follow_up_texts: &'a [(CheckTarget, String)],
+    /// Whether the work items below the change are others than at its last reading, or have
+    /// other commits.
     was_rebased_onto_changed_work_item: bool,
+    /// The owner's note on the repository, or `None` where there is none.
     local_note: Option<&'a Path>,
     prepared_at: Timestamp,
 }
 
 /// Writes the next task of the check `d`, and returns the task. Its reader reads
-/// `input_text`, which was made from `input`, and opens the code in `worktree`. The caller
-/// holds the lock of the work item.
+/// `input_text` and opens the code in `worktree`, at the commit and with the instruction
+/// files of `input`. The caller holds the lock of the work item.
 fn write_task(
     v: &SharedTaskValues,
     d: &CheckDefinition,
@@ -639,10 +656,13 @@ fn write_task(
         commit: &input.commit,
         instruction_files: &input.instruction_files,
         local_note: v.local_note,
+        // A plan lies on no other work item, so a rebase changes nothing for its reader.
         was_rebased_onto_changed_work_item: v.was_rebased_onto_changed_work_item
             && d.target == CheckTarget::Change,
     };
     let text = compose_check_task(&header, d, &task_context, &paths.task);
+    // A later call compares the copy with the plan, and the check has to run again where the
+    // two differ.
     let saved_plan = d.compares_change_with_plan().then_some(v.plan_text);
     write_check_task(&paths, input_text, saved_plan, &text)?;
     Ok(CheckTask {
@@ -676,7 +696,8 @@ fn read_check_inputs(
 
 /// Writes the next task of each of `checks`, and returns the tasks in the same order.
 /// `inputs` has what the readers of each target of these checks get. A reader of the
-/// plan opens the code in `main_worktree`, and one of the change in `reader_worktree`.
+/// plan opens the code in `main_worktree`, and one of the change in `reader_worktree`, which
+/// the caller makes where one of `checks` reads the change.
 fn write_tasks(
     v: &SharedTaskValues,
     checks: &[CheckToRun],
@@ -713,7 +734,8 @@ fn write_tasks(
 }
 
 /// Reports for each of `inputs` that its readers were given it, and that the work item
-/// has `findings`. Returns a warning for each report that failed.
+/// has `findings`, which are those of the answers so far. Returns a warning for each report
+/// that failed.
 fn report_prepared_checks(
     cx: &CommandContext,
     folder: &Path,
@@ -810,7 +832,9 @@ fn format_branch_point_guess(inputs: &[CheckInput]) -> Option<String> {
 }
 
 /// Returns the target that the report is about: the one that `s` asks for, or the change
-/// where one of the checks `named` reads it.
+/// where one of the checks `named` reads it. Where others of them read the plan, the report
+/// lacks nothing of it: its findings and open tasks are those of both targets, and only a
+/// change has lines to count.
 fn find_report_target(s: &CheckSelection, named: &[CheckToRun]) -> CheckTarget {
     match *s {
         CheckSelection::ByTrigger(target) => target,
@@ -919,8 +943,8 @@ pub fn prepare_checks(
 
     // 3. take the lock
     let worktrees = worktrees_folder(data_folder, &unit);
-    // The lock of a work item is that of the path of its worktree. The worktree of the
-    // work item itself need not be there.
+    // The lock of a work item is a file beside the path of its worktree, and the worktree
+    // itself need not be there. Each call of this command for the work item takes it.
     let _lock = acquire_lock(&worktrees.join(c.work_item.as_str())).map_err(wrap_other)?;
 
     // 4. find what has to run
@@ -950,6 +974,8 @@ pub fn prepare_checks(
 
     // 5. read what the readers get
     let inputs = read_check_inputs(&cx, &report.to_run, &header, &read)?;
+    // A follow-up read has an input too, for the commit and the instruction files. Its text
+    // is another one than that of the other checks.
     let follow_up_texts = read_follow_up_texts(
         &cx,
         &unit_folder,
