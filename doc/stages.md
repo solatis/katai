@@ -63,13 +63,20 @@ document adds these words:
   name. Where a document of the repository says where its documents live, that
   holds ([0021](adr/0021-a-folder-has-an-index-and-a-readme.md)).
 - **The linter** is the command `katai lint`. It reads a plan, a Markdown
-  document, the comments of a change or the index of a folder, and reports each
-  place that breaks a rule which a program can check, such as the form of a
-  plan's sections or the numbering of the steps in a comment. For an index:
+  document, the comments of source code or the index of a folder, and reports
+  each place that breaks a rule which a program can check, such as the form of a
+  plan's sections or the numbering of the steps in a comment. A call names files
+  and folders, as `katai lint doc/overview.md src`, and the command sees the kind
+  of each file by itself. `katai lint --diff <base>` checks what changed since the
+  branch left `<base>`, also before a commit. It exits 0 where it found nothing,
+  1 where it found something, and 2 where it could not do its work
+  ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+  For an index:
   - It reports a row without a file, and a file without a row. The rows are
     those of the first table with the columns `File`, `What` and
     `When to open`. A file of instructions without such a table is no index.
-  - Only a file that git tracks counts, and the index itself needs no row.
+  - Only a file that git tracks or would add counts, so that a new file and its
+    row can be checked before the commit, and the index itself needs no row.
   - A file of a subfolder without an index counts as a file of the nearest
     index above it.
   - A subfolder that holds only the tests of a listed file and has an index of
@@ -79,7 +86,7 @@ document adds these words:
   - It does not check the `AGENTS.md` of the root or of the documentation
     folder, because the rule on an index does not hold for these two. A file
     that has only one of these two above it needs no row.
-  - A folder without an index is no finding.
+  - A folder without an index breaks no rule.
 
 The decision records hold the reasons:
 [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)

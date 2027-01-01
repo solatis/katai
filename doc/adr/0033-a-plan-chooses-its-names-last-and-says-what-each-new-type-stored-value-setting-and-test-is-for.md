@@ -105,6 +105,8 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   not planned.
 - **A plan holds a table of its tests.** A row says the failure that the
   test finds and who meets that failure.
+- **The linter finds the two tables by their headings and columns**, which the
+  entry on a plan in `doc/stages.md` gives.
 - **Where a row of either table names something for which another piece of
   code, new or existing, has a similar name or task, the row says how the
   two differ** and why the other one does not serve.

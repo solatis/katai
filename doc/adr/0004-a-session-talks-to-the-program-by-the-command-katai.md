@@ -95,8 +95,8 @@ session runs it
 A command names a thing first and what is done to it second, as `gh`
 does (owner, 2026-12-08, who picked "Thing first"). The commands on katai
 itself, such as `katai status` and `katai serve`, name no thing. The commands
-of a session form three groups, and `katai settings set` belongs to none of them
-([0019](0019-a-setting-has-a-scope.md)). The groups are the commands on messages
+of a session form three groups. `katai settings set`
+([0019](0019-a-setting-has-a-scope.md)) and `katai lint` belong to none of them. The groups are the commands on messages
 and units, the steps with the status, and the five commands on a work item and
 its checks.
 
@@ -249,6 +249,22 @@ katai check submit-answer --work-unit <work-unit> <task>
                                                  the task has this command in full
 ```
 
+The linter checks files against the rules that a program can check. Anyone can
+run it, also outside a stage and in CI, because it needs no unit and no server:
+
+```
+katai lint <path>...                             the files at the paths, and for a folder those below it
+katai lint --diff <base>                         what changed since the branch left <base>
+```
+
+A call names paths, and the command sees by itself whether each file is a plan,
+a document, an index or source code (owner, 2027-01-01, who picked "By path, and
+it sees the kind itself"). It prints one line `file:line: what is wrong` for each
+place that breaks a rule. Of a changed document, plan or index it checks the whole
+file, and of changed source code only what the change touched (owner,
+2027-01-01). A file that it could not check is named on standard error, so that
+standard output holds the places alone.
+
 `katai work-unit list` prints a unit in flight in the same lines as
 `katai status`. It follows these rules:
 
@@ -396,6 +412,9 @@ The commands and the server work together as follows:
   panic. A call whose answer is lost on
   the way back may have done its work
   ([0026](0026-a-run-is-found-by-its-unit-and-its-status-is-in-the-events.md)).
+- `katai lint` exits 1 where it found something, and no other command has that
+  code (owner, 2027-01-01). A script can then tell a place that breaks a rule
+  from a call that failed, which exits 2.
 - A later stage's `start` without `--work-unit` is an error of the call, which
   exits 2 and changes nothing
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
@@ -527,6 +546,11 @@ The commands and the server work together as follows:
 - A refusal of a step as data, which the command turns into a text. Rejected by
   the session that planned `katai step`: the command would need the templates
   and the step engine.
+- A word per kind of input for the linter, such as one command for a plan and
+  another for a document. Rejected by the owner, who picked paths (2027-01-01):
+  a change that touches several kinds would need a call for each.
+- The exit code 2 also where the linter found something. Rejected by the owner
+  (2027-01-01): a script could not tell a diagnostic from a failure.
 - A `katai status` of four lines, where only the tests show that the session
   arrives. Rejected by the owner (2026-12-23), who picked the line with the
   session.

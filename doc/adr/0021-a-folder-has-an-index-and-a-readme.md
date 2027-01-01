@@ -116,8 +116,6 @@ Date: 2026-12-24
 - An instruction with a record stands in two places. Whoever changes the
   record has to search for its number, and no check fails where they do
   not.
-- Until the linter is built, only a review finds a row for a missing file, or
-  a file without a row.
 - Whoever adds an index to a subfolder moves the rows of its files out of
   the index above it.
 - A reader opens one more file to reach a rule.
