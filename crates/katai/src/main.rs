@@ -90,7 +90,8 @@ use crate::client::{
     request_status, request_status_correction, request_work_unit_list,
 };
 use crate::event::{
-    BriefStatus, CheckRowCounts, LessonsStatus, StatusCorrection, WorkItemActivity, WorkItemStatus,
+    BriefStatus, CheckFindingCounts, LessonsStatus, StatusCorrection, WorkItemActivity,
+    WorkItemStatus,
 };
 use crate::files::{
     FileError, KataiPaths, MainWorktreePath, RawPathOverrides, ResolvedPath,
@@ -351,30 +352,31 @@ fn print_warnings(warnings: &[String]) {
 }
 
 /// Returns what `katai status` prints of the activity `a` of a work item, as
-/// `checks prepared at 9e01d4a, 5 of 21 rows open`. `CheckRowCounts` says what a
-/// row is.
+/// `checks prepared at 9e01d4a, 5 of 21 findings open`. `CheckFindingCounts` says what a
+/// finding is.
 fn format_activity(a: &WorkItemActivity) -> String {
-    let format_rows = |r: &CheckRowCounts| format!(", {} of {} rows open", r.open(), r.total());
+    let format_findings =
+        |f: &CheckFindingCounts| format!(", {} of {} findings open", f.open(), f.total());
     match a {
         WorkItemActivity::Begun { commit } => format!("begun at {}", commit.abbreviated()),
-        WorkItemActivity::ChecksPrepared { commit, rows } => format!(
+        WorkItemActivity::ChecksPrepared { commit, findings } => format!(
             "checks prepared at {}{}",
             commit.abbreviated(),
-            format_rows(rows)
+            format_findings(findings)
         ),
         WorkItemActivity::CheckAnswerSubmitted {
             commit,
             check,
-            rows,
+            findings,
         } => format!(
             "answer to {check} submitted at {}{}",
             commit.abbreviated(),
-            format_rows(rows)
+            format_findings(findings)
         ),
-        WorkItemActivity::Pushed { commit, rows } => format!(
+        WorkItemActivity::Pushed { commit, findings } => format!(
             "pushed at {}{}",
             commit.abbreviated(),
-            rows.as_ref().map_or_else(String::new, format_rows)
+            findings.as_ref().map_or_else(String::new, format_findings)
         ),
     }
 }

@@ -21,9 +21,9 @@ session saved each answer for them.
 
 ## Decision
 
-- **A subagent's text holds a stance and the form of a row.** The stance is how
-  it thinks and what it leaves out. The form of a row is what an answer has for
-  each finding.
+- **A subagent's text holds a stance and the form of a finding.** The stance is how
+  it thinks and what it leaves out. The form of a finding is what the answer says of
+  each one.
 - **The task brings the rest**: what is read, which instruction files hold for
   it, and the command that takes the answer. The session names the place of the
   task in the prompt.

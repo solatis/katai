@@ -5,7 +5,7 @@ use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
-use super::work_item::{CheckRowCounts, CommitId, drawn_work_item};
+use super::work_item::{CheckFindingCounts, CommitId, drawn_work_item};
 pub(crate) use super::work_item::{
     WorkItem, drawn_brief_status, drawn_lessons_status, drawn_status_corrected,
     drawn_work_item_activity_recorded, drawn_work_item_status, drawn_work_items,
@@ -512,7 +512,7 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
             // correction may not.
             let is_optional = (OPTIONAL_FIELDS.contains(&field.as_str())
                 && !object.starts_with("/data/correction"))
-                || (field == "rows" && object.ends_with("/pushed"));
+                || (field == "findings" && object.ends_with("/pushed"));
             if !is_keyed_by_slug && !is_optional {
                 lines.push((
                     format!("no `{field}` in `{object}`"),
@@ -530,12 +530,12 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
                     expected,
                 ));
             }
-            // Of the counts of rows, there may be as many open rows as rows
+            // Of the counts of findings, there may be as many open findings as findings
             // and not one more.
             if field == "total" {
                 let open = value.as_u64().unwrap() + 1;
                 lines.push((
-                    format!("{open} open rows in `{object}`"),
+                    format!("{open} open findings in `{object}`"),
                     with_field(line, &object, "open", Some(Value::from(open))),
                     expected,
                 ));
@@ -1029,18 +1029,18 @@ fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
 
 /// Returns an event for each thing that can happen to a work item outside a
 /// step, each with the name of its kind and the object under `data`, both written
-/// out by hand. A push is there with counts of rows and without.
+/// out by hand. A push is there with counts of findings and without.
 fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static str); 5] {
-    // Neither a `CommitId` nor a `CheckRowCounts` can be made from its parts
+    // Neither a `CommitId` nor a `CheckFindingCounts` can be made from its parts
     // outside its module, so both are read as a line is.
     let commit: CommitId =
         serde_json::from_value("9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00".into()).unwrap();
-    let rows = |total: u32, open: u32| -> CheckRowCounts {
+    let counts = |total: u32, open: u32| -> CheckFindingCounts {
         serde_json::from_value(serde_json::json!({"total": total, "open": open})).unwrap()
     };
-    let pushed = |rows| WorkItemActivity::Pushed {
+    let pushed = |findings| WorkItemActivity::Pushed {
         commit: commit.clone(),
-        rows,
+        findings,
     };
     [
         (
@@ -1052,29 +1052,29 @@ fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static st
         (
             WorkItemActivity::ChecksPrepared {
                 commit: commit.clone(),
-                rows: rows(21, 5),
+                findings: counts(21, 5),
             },
             concat!(
                 r#"{"work_item":"retry-backoff","activity":{"checks_prepared":"#,
-                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","rows":{"total":21,"open":5}}}}"#,
+                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","findings":{"total":21,"open":5}}}}"#,
             ),
         ),
         (
             WorkItemActivity::CheckAnswerSubmitted {
                 commit: commit.clone(),
                 check: Slug::try_from("cold-read".to_owned()).unwrap(),
-                rows: rows(21, 4),
+                findings: counts(21, 4),
             },
             concat!(
                 r#"{"work_item":"retry-backoff","activity":{"check_answer_submitted":"#,
-                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","check":"cold-read","rows":{"total":21,"open":4}}}}"#,
+                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","check":"cold-read","findings":{"total":21,"open":4}}}}"#,
             ),
         ),
         (
-            pushed(Some(rows(21, 0))),
+            pushed(Some(counts(21, 0))),
             concat!(
                 r#"{"work_item":"retry-backoff","activity":{"pushed":"#,
-                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","rows":{"total":21,"open":0}}}}"#,
+                r#"{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00","findings":{"total":21,"open":0}}}}"#,
             ),
         ),
         (

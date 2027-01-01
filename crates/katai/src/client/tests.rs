@@ -1067,24 +1067,24 @@ enum DrawnWorkUnit {
 }
 
 /// Draws one thing that happens to a work item outside a step, with what the
-/// status prints of it. A push comes with the `CheckRowCounts` of the work item
+/// status prints of it. A push comes with the `CheckFindingCounts` of the work item
 /// and without them.
 fn drawn_activity() -> impl Strategy<Value = (WorkItemActivity, &'static str)> {
     let commit = "9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00";
-    let rows = |open: u32| json!({"total": 21, "open": open});
+    let counts = |open: u32| json!({"total": 21, "open": open});
     prop::sample::select(vec![
         (json!({"begun": {"commit": commit}}), "begun at 9e01d4a"),
         (
-            json!({"checks_prepared": {"commit": commit, "rows": rows(5)}}),
-            "checks prepared at 9e01d4a, 5 of 21 rows open",
+            json!({"checks_prepared": {"commit": commit, "findings": counts(5)}}),
+            "checks prepared at 9e01d4a, 5 of 21 findings open",
         ),
         (
-            json!({"check_answer_submitted": {"commit": commit, "check": "cold-read", "rows": rows(4)}}),
-            "answer to cold-read submitted at 9e01d4a, 4 of 21 rows open",
+            json!({"check_answer_submitted": {"commit": commit, "check": "cold-read", "findings": counts(4)}}),
+            "answer to cold-read submitted at 9e01d4a, 4 of 21 findings open",
         ),
         (
-            json!({"pushed": {"commit": commit, "rows": rows(0)}}),
-            "pushed at 9e01d4a, 0 of 21 rows open",
+            json!({"pushed": {"commit": commit, "findings": counts(0)}}),
+            "pushed at 9e01d4a, 0 of 21 findings open",
         ),
         (json!({"pushed": {"commit": commit}}), "pushed at 9e01d4a"),
     ])

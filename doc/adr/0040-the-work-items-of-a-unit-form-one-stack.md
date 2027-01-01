@@ -57,8 +57,7 @@ first katai, 17 of 25 pairs of such work items did.
   - No follow-up read after a rebase is due for it, and each finding of an earlier
     one is closed. Record
     [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) says how a
-    finding, which is a row of a reader's answer, is closed and when it counts as
-    open.
+    finding is closed and when it counts as open.
   - Every work item that it needs has landed.
   - It is the first of the stack, so that it lands on the unit's base and not on
     the branch of another work item.

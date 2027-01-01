@@ -91,7 +91,7 @@ be shown, and reported "initial X, cold reader thought Y, name chosen Z""
   [0030](0030-a-unit-cleans-up-what-it-finds-wrong-near-its-work.md) holds
   the cleanups and the tickets.
 - **A finding on the code that is left alone is a true finding of a check
-  of the plan whose row is closed `declined: <reason>` because no user or
+  of the plan that is closed `declined: <reason>` because no user or
   caller takes the step that its case needs** (owner, 2026-12-25: "Left
   alone unless the work is planned"). The message shows each in one plain
   line, so that the owner can overrule it. Such a finding on a test is not

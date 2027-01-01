@@ -257,18 +257,18 @@ impl CommitId {
     }
 }
 
-/// Counts of rows are refused, because `open` is more than `total`.
+/// Counts of findings are refused, because `open` is more than `total`.
 #[derive(Debug)]
-pub struct MoreOpenRowsThanRows {
+pub struct MoreOpenFindingsThanFindings {
     pub total: u32,
     pub open: u32,
 }
 
-impl fmt::Display for MoreOpenRowsThanRows {
+impl fmt::Display for MoreOpenFindingsThanFindings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{} rows of checks are open, and there are only {}",
+            "{} findings of checks are open, and there are only {}",
             self.open, self.total
         )
     }
@@ -277,38 +277,38 @@ impl fmt::Display for MoreOpenRowsThanRows {
 /// The two counts as a line of the log holds them, before they are compared.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawCheckRowCounts {
+struct RawCheckFindingCounts {
     total: u32,
     open: u32,
 }
 
-/// How many rows of checks a work item has, and how many of them are open. A
-/// row is one finding in the answer of a reader, the subagent that runs a check.
-/// It is open until a line below the answer closes it. A line that closes it as
-/// `question` hands it to the owner, so this count keeps that row open until a
-/// second line says what the owner's answer led to (ADR-18). There are never more
-/// open rows than rows.
+/// How many findings the checks of a work item have, and how many of them are open.
+/// A finding is what a reader, the subagent that runs a check, reports in its
+/// answer. It is open until a line below the answer closes it. A line that closes
+/// it as `question` hands it to the owner, so this count keeps that finding open
+/// until a second line says what the owner's answer led to (ADR-18). There are never
+/// more open findings than findings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "RawCheckRowCounts")]
-pub struct CheckRowCounts {
+#[serde(try_from = "RawCheckFindingCounts")]
+pub struct CheckFindingCounts {
     total: u32,
     open: u32,
 }
 
-impl TryFrom<RawCheckRowCounts> for CheckRowCounts {
-    type Error = MoreOpenRowsThanRows;
+impl TryFrom<RawCheckFindingCounts> for CheckFindingCounts {
+    type Error = MoreOpenFindingsThanFindings;
 
-    fn try_from(r: RawCheckRowCounts) -> Result<Self, Self::Error> {
-        let RawCheckRowCounts { total, open } = r;
+    fn try_from(r: RawCheckFindingCounts) -> Result<Self, Self::Error> {
+        let RawCheckFindingCounts { total, open } = r;
         if open <= total {
             Ok(Self { total, open })
         } else {
-            Err(MoreOpenRowsThanRows { total, open })
+            Err(MoreOpenFindingsThanFindings { total, open })
         }
     }
 }
 
-impl CheckRowCounts {
+impl CheckFindingCounts {
     pub fn total(self) -> u32 {
         self.total
     }
@@ -328,21 +328,21 @@ pub enum WorkItemActivity {
     /// check. `commit` is the one that the readers read.
     ChecksPrepared {
         commit: CommitId,
-        rows: CheckRowCounts,
+        findings: CheckFindingCounts,
     },
     /// An answer to the check `check` was submitted. `commit` is the one that its
     /// reader read. No list of the checks exists yet, so any slug is taken.
     CheckAnswerSubmitted {
         commit: CommitId,
         check: Slug,
-        rows: CheckRowCounts,
+        findings: CheckFindingCounts,
     },
-    /// Its branch was pushed, with `commit` as its head. `rows` is `None` where its checks are not
-    /// prepared yet.
+    /// Its branch was pushed, with `commit` as its head. `findings` is `None` where its
+    /// checks are not prepared yet.
     Pushed {
         commit: CommitId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        rows: Option<CheckRowCounts>,
+        findings: Option<CheckFindingCounts>,
     },
 }
 
@@ -497,32 +497,37 @@ fn drawn_commit_id() -> impl Strategy<Value = CommitId> {
         .prop_map(|t| CommitId::try_from(t).expect("the pattern draws an id of a commit"))
 }
 
-/// Draws counts of any size, with at most as many open rows as rows.
+/// Draws counts of any size, with at most as many open findings as findings.
 #[cfg(test)]
-fn drawn_check_row_counts() -> impl Strategy<Value = CheckRowCounts> {
+fn drawn_check_finding_counts() -> impl Strategy<Value = CheckFindingCounts> {
     any::<u32>()
         .prop_flat_map(|total| (Just(total), 0..=total))
-        .prop_map(|(total, open)| CheckRowCounts { total, open })
+        .prop_map(|(total, open)| CheckFindingCounts { total, open })
 }
 
 /// Draws an event that says what happened to any work item.
 #[cfg(test)]
 pub fn drawn_work_item_activity_recorded() -> impl Strategy<Value = WorkItemActivityRecorded> {
     let begun = drawn_commit_id().prop_map(|commit| WorkItemActivity::Begun { commit });
-    let prepared = (drawn_commit_id(), drawn_check_row_counts())
-        .prop_map(|(commit, rows)| WorkItemActivity::ChecksPrepared { commit, rows });
-    let submitted = (drawn_commit_id(), drawn_slug(), drawn_check_row_counts()).prop_map(
-        |(commit, check, rows)| WorkItemActivity::CheckAnswerSubmitted {
-            commit,
-            check,
-            rows,
-        },
-    );
+    let prepared = (drawn_commit_id(), drawn_check_finding_counts())
+        .prop_map(|(commit, findings)| WorkItemActivity::ChecksPrepared { commit, findings });
+    let submitted = (
+        drawn_commit_id(),
+        drawn_slug(),
+        drawn_check_finding_counts(),
+    )
+        .prop_map(
+            |(commit, check, findings)| WorkItemActivity::CheckAnswerSubmitted {
+                commit,
+                check,
+                findings,
+            },
+        );
     let pushed = (
         drawn_commit_id(),
-        prop::option::of(drawn_check_row_counts()),
+        prop::option::of(drawn_check_finding_counts()),
     )
-        .prop_map(|(commit, rows)| WorkItemActivity::Pushed { commit, rows });
+        .prop_map(|(commit, findings)| WorkItemActivity::Pushed { commit, findings });
     let activity = prop_oneof![begun, prepared, submitted, pushed];
     (drawn_work_item_slug(), activity).prop_map(|(work_item, activity)| WorkItemActivityRecorded {
         work_item,

@@ -133,6 +133,7 @@ The templates, the files and the statuses:
 | `checks/postmortem-draft.md`                                                                       | `checks/lessons-draft.md`                             | It follows the file that it drafts.                                                                                                    |
 | "owner", "user" and "person" for one human                                                         | "owner"                                               | "user" can also mean the user of the program that the owner builds (owner, 2026-12-27).                                                |
 | `asked.md`                                                                                         | `rule-changes.md`                                     | It lists the rule changes that a unit asked for.                                                                                       |
+| "finding", "row" and "stop" for what a reader reports                                              | "finding"                                             | One word for one thing. A row is a line of a table, and an answer has none.                                                            |
 | `<work-item>-audit.md`                                                                             | `<work-item>-reconcile.md`                            | What stays of that audit is the reconcile.                                                                                             |
 | "the step check", `check_steps.py`                                                                 | the linter, `katai lint`                              | It is a linter.                                                                                                                        |
 | "the entry check" of a pull request                                                                | the readiness of a pull request                       | It says whether the pull request is ready to land.                                                                                     |
@@ -145,6 +146,5 @@ The templates, the files and the statuses:
   - "the guide" for two things
   - the plan sections "Knowledge" and "Where"
   - "mark" beside "remark"
-  - "finding", "row" and "stop" for one thing
   - "reader" for a subagent and for a script
   - `Invoked:`

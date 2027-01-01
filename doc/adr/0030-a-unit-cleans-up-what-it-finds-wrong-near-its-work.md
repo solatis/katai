@@ -95,7 +95,7 @@ proposed changes. These can be things like renames, small refactorings, etc."
   commit, as a ticket, as a line in the message of `report`, or as an entry
   that the owner took out. Such an entry stays in the list with that mark, so
   that no later step repairs it after all.
-- **A row of a check is never declined because its line lies outside the
+- **A finding of a check is never declined because its line lies outside the
   change.** It becomes a cleanup or a ticket, or it is declined for another
   reason.
 
