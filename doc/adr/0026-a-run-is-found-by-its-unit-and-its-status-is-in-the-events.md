@@ -151,7 +151,7 @@ builds where everything stands from them
 - **The start of `setup` ends no run**, because the stage that led to it goes
   on after it. A unit then has two unfinished runs. For the same reason, a step
   of `setup` that offers only the command back to that stage finishes no unit.
-- **A `start` that leads to `setup` always begins a new run of `setup`.** The
+- **A `start` that leads to `setup` always starts a new run of `setup`.** The
   `start` of another stage ends an unfinished run of `setup` in its unit, as it
   ends that of any other stage. The new run holds the options of the latest
   `start`, so `setup` leads back to that one and not to an earlier one.
@@ -193,7 +193,7 @@ builds where everything stands from them
   merge that stopped before its last step is still picked up. The refusal does
   not name `--reopen`. A session reads it without the owner's word, and could
   then reopen units by its own judgement.
-- **A seed's `start` that names an archived seed unit without a brief begins
+- **A seed's `start` that names an archived seed unit without a brief starts
   a new seed run there** and takes the unit back from the archived units.
 - **A `setup` that the `start` of another stage led to runs in that stage's
   unit.**
@@ -362,8 +362,8 @@ builds where everything stands from them
   unfinished. No stage has a first step that is also its last one.
 - A `start` that names no unit makes a new unit each time, also where it is
   run again because its answer was lost. Where the first one took its unit
-  and began its run, the second one ends that run and the program archives
-  the unit. Where a crash came before the run began, the first unit stays in
+  and started its run, the second one ends that run and the program archives
+  the unit. Where a crash came before the run started, the first unit stays in
   flight with no run.
 - Two seeds in one worktree each have a unit and a run of their own, where
   the first katai's second seed overwrote the first one's run file.

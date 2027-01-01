@@ -358,7 +358,7 @@ fn format_activity(a: &WorkItemActivity) -> String {
     let format_findings =
         |f: &CheckFindingCounts| format!(", {} of {} findings open", f.open(), f.total());
     match a {
-        WorkItemActivity::Begun { commit } => format!("begun at {}", commit.abbreviated()),
+        WorkItemActivity::Started { commit } => format!("started at {}", commit.abbreviated()),
         WorkItemActivity::ChecksPrepared { commit, findings } => format!(
             "checks prepared at {}{}",
             commit.abbreviated(),

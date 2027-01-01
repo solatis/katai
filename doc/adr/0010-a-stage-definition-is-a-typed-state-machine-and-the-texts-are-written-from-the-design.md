@@ -206,7 +206,7 @@ names in record
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
   Each value that the program fills in a command is quoted for a POSIX
   shell, so that a session can copy the command as it stands.
-- **`start` is the command word that begins a run of a stage or picks it
+- **`start` is the command word that starts a run of a stage or picks it
   up** (owner, 2026-12-18). It computes the first step from the status of
   the unit, its files, its events and a review that waits.
 - **Every call whose step and options parse, and that has each option it
@@ -225,7 +225,7 @@ names in record
   another stage is refused. The `start` of the retrospective is no exception
   (owner, 2026-12-20). A refusal is no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
-  run up and begins no new one.** It writes no event that starts a run, so
+  run up and starts no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run
   state, which is the values that the run kept between its calls. So the
   step that the run picks up at is computed from the unit's events and
@@ -382,7 +382,7 @@ names in record
   exact text that the check reads, beside the check's task, because a session can
   change a plan between two checks of one step (owner, 2026-12-22). It is one of
   five commands on a work item that are no steps: `katai work-item list`,
-  `katai work-item begin`, `katai work-item push`, `katai check prepare` and
+  `katai work-item start`, `katai work-item push`, `katai check prepare` and
   `katai check submit-answer`
   ([0041](0041-each-work-item-has-a-worktree-of-its-own.md)).
 - **A stage is built for parity first**

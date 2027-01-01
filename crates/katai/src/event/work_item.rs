@@ -322,8 +322,8 @@ impl CheckFindingCounts {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkItemActivity {
-    /// Work on it began. `commit` is the head of its branch at that moment.
-    Begun { commit: CommitId },
+    /// Work on it started. `commit` is the head of its branch at that moment.
+    Started { commit: CommitId },
     /// The tasks of its checks were written, each of which tells a reader what to
     /// check. `commit` is the one that the readers read.
     ChecksPrepared {
@@ -508,7 +508,7 @@ fn drawn_check_finding_counts() -> impl Strategy<Value = CheckFindingCounts> {
 /// Draws an event that says what happened to any work item.
 #[cfg(test)]
 pub fn drawn_work_item_activity_recorded() -> impl Strategy<Value = WorkItemActivityRecorded> {
-    let begun = drawn_commit_id().prop_map(|commit| WorkItemActivity::Begun { commit });
+    let started = drawn_commit_id().prop_map(|commit| WorkItemActivity::Started { commit });
     let prepared = (drawn_commit_id(), drawn_check_finding_counts())
         .prop_map(|(commit, findings)| WorkItemActivity::ChecksPrepared { commit, findings });
     let submitted = (
@@ -528,7 +528,7 @@ pub fn drawn_work_item_activity_recorded() -> impl Strategy<Value = WorkItemActi
         prop::option::of(drawn_check_finding_counts()),
     )
         .prop_map(|(commit, findings)| WorkItemActivity::Pushed { commit, findings });
-    let activity = prop_oneof![begun, prepared, submitted, pushed];
+    let activity = prop_oneof![started, prepared, submitted, pushed];
     (drawn_work_item_slug(), activity).prop_map(|(work_item, activity)| WorkItemActivityRecorded {
         work_item,
         activity,

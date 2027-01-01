@@ -51,7 +51,7 @@ pub struct RunStarted {
     /// can build one.
     pub worktree: ResolvedPath,
     /// The `start` that led to this run, where it is a run of `setup` that the
-    /// `start` of another stage began. It is `None` for every other run, also
+    /// `start` of another stage started. It is `None` for every other run, also
     /// for one of `setup` that was started by its own name (ADR-26).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deferred_start: Option<DeferredStart>,

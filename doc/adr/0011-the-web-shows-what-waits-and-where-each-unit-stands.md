@@ -115,7 +115,7 @@ The web has these in its first version:
   called that step and the session that holds the unit, each named as that and
   with when it last called a step or posted, its documents, and its trail. Each
   work item stands there with its status and the last thing that its events hold:
-  that it was begun, that its checks were prepared, that an answer was submitted,
+  that it was started, that its checks were prepared, that an answer was submitted,
   or that it was pushed. The last step of the run does not say this, because the
   build has all work items at one step.
 - **The settings.** The address that the server binds, the address that

@@ -53,7 +53,7 @@ use crate::word_enum::WordEnum;
 pub struct PlainStage<const IS_SETUP: bool>;
 
 /// The steps of `PlainStage`. A run starts at `Only` and stays there. A start at
-/// `NotBuilt` or `Unlisted` begins no run.
+/// `NotBuilt` or `Unlisted` starts no run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlainStep {
     Only,

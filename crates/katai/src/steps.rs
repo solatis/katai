@@ -568,7 +568,7 @@ pub struct StepContext<'a> {
     /// as a `start` that makes one.
     pub work_unit: Option<StepContextWorkUnit>,
     /// The `start` that led to the run, where it is a run of `setup` that the
-    /// `start` of another stage began, and `None` for every other run.
+    /// `start` of another stage started, and `None` for every other run.
     pub deferred_start: Option<&'a DeferredStart>,
 }
 

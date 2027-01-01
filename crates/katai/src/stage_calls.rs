@@ -95,7 +95,7 @@ pub struct StageCall {
     pub working_folder: ResolvedPath,
     /// The worktree that the session works in, which may be a linked one.
     /// The frame, which is the introduction to a run above its first step,
-    /// names it, and a run that this call begins keeps it.
+    /// names it, and a run that this call starts keeps it.
     pub worktree: ResolvedPath,
     /// The name of the repository for the frame, from
     /// `RepositoryLocation::repository_display_name`.
@@ -703,10 +703,10 @@ fn first_step_content<T: StageDefinition>(
     step_content(first.step, &cx)
 }
 
-/// Begins a run of the stage named `stage` in the unit `u`, for the start `c`,
+/// Starts a run of the stage named `stage` in the unit `u`, for the start `c`,
 /// and returns its id. `deferred_start` goes into the event. `o` describes the
 /// event. Fails with the `Append` of `Turn`.
-async fn begin_run(
+async fn start_run(
     store: &EventStore,
     c: &StageCall,
     u: &WorkUnitKey,
@@ -833,14 +833,14 @@ async fn serve_stage_start<S: StageDefinition>(
     //    for the run: in flight and held by the session. The unfinished runs of
     //    other stages end, also one of `setup`, except where this is a start of
     //    `setup` (ADR-26).
-    // 7. We take the unfinished run of the stage, or begin one (ADR-10). Step 6
+    // 7. We take the unfinished run of the stage, or start one (ADR-10). Step 6
     //    ended no run of this stage, so the read model from before it still
     //    shows the unfinished one. Where the call leads to `setup`, the stage's
     //    run gets no step yet, and the command back from `setup` picks it up. A
     //    unit that this start made needs that run now. With only a run of
     //    `setup` it would count as the unit of `setup` typed alone, which refuses
     //    the command back (ADR-26).
-    // 8. Where the call leads to `setup`, we begin a run of `setup` that names
+    // 8. Where the call leads to `setup`, we start a run of `setup` that names
     //    this start. It is always a new one, because step 6 ended an older one,
     //    although the read model from before it still shows that one as
     //    unfinished.
@@ -916,10 +916,10 @@ async fn serve_stage_start<S: StageDefinition>(
         .await
         .map_err(|e| StageCallError::Turn(TurnError::Append(e)))?;
 
-    // 7. take or begin the stage's run
+    // 7. take or start the stage's run
     let own_run = match unit.unfinished_run(S::NAME) {
         Some(r) => r.id,
-        None => begin_run(store, &c, &u, S::NAME, None, &o).await?,
+        None => start_run(store, &c, &u, S::NAME, None, &o).await?,
     };
 
     // 8. record the step, for `setup` in a new run
@@ -931,7 +931,7 @@ async fn serve_stage_start<S: StageDefinition>(
         }
         StartAnswer::OfSetup(first, content, deferred_start) => {
             let setup = <S::SetupStage as StageDefinition>::NAME;
-            let run = begin_run(store, &c, &u, setup, Some(deferred_start.clone()), &o).await?;
+            let run = start_run(store, &c, &u, setup, Some(deferred_start.clone()), &o).await?;
             let commands = &content.next_commands;
             let d = Some(&deferred_start);
             let step = build_first_step(&c, setup_repo, &first, commands, run, &unit, d);
@@ -1220,10 +1220,10 @@ fn collect_work_unit_changes(
 /// that stage. Fails with a `StageCallError` where the call gets no step or a write
 /// fails, and then does not say what it had changed by then.
 ///
-/// A `start` begins a run or picks up the unfinished one, and its text has
+/// A `start` starts a run or picks up the unfinished one, and its text has
 /// the frame above the first step. The session then holds the unit, and lets
 /// go of the one that it held before. Where a setting that is settled at `setup`
-/// is missing, the `start` also begins a run of `setup` and gets the first step
+/// is missing, the `start` also starts a run of `setup` and gets the first step
 /// of that run. A call of a step brings the run to that step, or prints the run's
 /// step again where its answer was lost, and moves no unit. A call that prints a
 /// step without a command finishes the unit and ends its runs where the work of

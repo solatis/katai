@@ -58,7 +58,7 @@ They are no promise for another repository:
   | reader    | whoever builds the work item    | that of the reader's role | the reader worktree           | whoever builds the work item, from `checks/` |
 
 - **katai does not check that one agent works there**, because it sees a session and
-  none of its subagents. `katai work-item list` and `katai work-item begin` name the
+  none of its subagents. `katai work-item list` and `katai work-item start` name the
   uncommitted files and the time of the last change, and the caller judges.
 - **The developer is the subagent `katai-developer`.** It starts fresh (owner,
   2026-12-27) and owns one work item, from its commits to a pull request that can be
@@ -77,7 +77,7 @@ They are no promise for another repository:
 ### The commands and the limits
 
 - **Five commands serve whoever plans or builds**: `katai work-item list`,
-  `katai work-item begin`, `katai work-item push`, `katai check prepare` and
+  `katai work-item start`, `katai work-item push`, `katai check prepare` and
   `katai check submit-answer`. Record
   [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md) has their form.
   The session or a subagent runs them at any step. They are no steps and move no
@@ -93,7 +93,7 @@ They are no promise for another repository:
 
   | Limit                                                                                                               | Reason                                                                                                                                                         | Checked by                                                                                                                         |
   | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-  | one agent works in a worktree at a time                                                                             | two that commit there break each other's commits                                                                                                               | nobody, because katai cannot see it. `katai work-item list` and `katai work-item begin` name uncommitted files and the last change |
+  | one agent works in a worktree at a time                                                                             | two that commit there break each other's commits                                                                                                               | nobody, because katai cannot see it. `katai work-item list` and `katai work-item start` name uncommitted files and the last change |
   | no review with a check that is due, an open finding or a CI that is not green                                       | a reader that died leaves no finding, and a branch that was rebased without a conflict can still be broken                                                     | the build's `review`, and its `report` once more                                                                                   |
   | a review is shown only when its turn has come, as [0040](0040-the-work-items-of-a-unit-form-one-stack.md) says      | a pull request that is shown before its rebase changes after the approval ([0040](0040-the-work-items-of-a-unit-form-one-stack.md))                            | the build's `review` and `report`                                                                                                  |
   | a pull request lands only when it is ready to land, as [0040](0040-the-work-items-of-a-unit-form-one-stack.md) says | the code that it uses has to be on the base, and it must not land on the branch of another work item ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)) | the merge's `queue` and `land`                                                                                                     |
@@ -135,16 +135,16 @@ They are no promise for another repository:
   wrong report of a developer is found only by CI, by a reader or by the owner.
 - A first build in a new worktree starts from nothing. Where that takes long, a session
   that builds alone can switch the worktree of a finished work item to the branch of
-  the next one. A `begin` of the next one then finds its branch checked out there and
+  the next one. A `start` of the next one then finds its branch checked out there and
   makes no second worktree. Where the finished work item needs work again, its folder
-  still holds the branch of the next one. A `begin` of the finished one names that
+  still holds the branch of the next one. A `start` of the finished one names that
   branch and makes nothing, and the session switches the folder back.
 - An ignored file goes with its worktree when the merge removes it, also one that
   somebody wrote by hand, such as a `.env` (run with git 2.98.0 on 2026-12-31). git does
   not count such a file, and katai cannot tell it from the output of a build.
 - A worktree with a submodule stays after the merge, because git removes none of those
   without `--force` (read in git's manual). `report` names it.
-- The owner does not see the output of a developer, so a `begin` or a `push` that waits
+- The owner does not see the output of a developer, so a `start` or a `push` that waits
   for the owner's key can wait unseen. When the session starts a developer, it
   therefore tells the owner that the developer's commands may ask for the key. Neither
   the session nor the developer ends a command that waits: "we wait as long as

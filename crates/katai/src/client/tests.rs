@@ -1073,7 +1073,7 @@ fn drawn_activity() -> impl Strategy<Value = (WorkItemActivity, &'static str)> {
     let commit = "9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00";
     let counts = |open: u32| json!({"total": 21, "open": open});
     prop::sample::select(vec![
-        (json!({"begun": {"commit": commit}}), "begun at 9e01d4a"),
+        (json!({"started": {"commit": commit}}), "started at 9e01d4a"),
         (
             json!({"checks_prepared": {"commit": commit, "findings": counts(5)}}),
             "checks prepared at 9e01d4a, 5 of 21 findings open",

@@ -227,7 +227,7 @@ Record [0041](0041-each-work-item-has-a-worktree-of-its-own.md) has their design
 ```
 katai work-item list --work-unit <work-unit>     where each work item of the unit stands, with its
                                                  branch, in landing order; it changes nothing
-katai work-item begin --work-unit <work-unit> <work-item> [--from-branch <branch>]
+katai work-item start --work-unit <work-unit> <work-item> [--from-branch <branch>]
                                                  make its worktree and its branch where they are
                                                  missing, and print the task of building it;
                                                  --from-branch names the branch from which the new
@@ -521,7 +521,7 @@ The commands and the server work together as follows:
   words from a function and not from a template.
 - A list of changes that leaves out a started run and a new unit, because the
   introduction, the text above the first step of a run, names them. Rejected by
-  the same session: a `start` that leads to `setup` can begin two runs and its
+  the same session: a `start` that leads to `setup` can start two runs and its
   introduction names one, and no introduction says that the session holds the unit
   from then on.
 - A refusal of a step as data, which the command turns into a text. Rejected by

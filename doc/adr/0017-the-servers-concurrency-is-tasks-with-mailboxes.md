@@ -115,7 +115,7 @@ log's read model (owner, 2026-12-16: "Yes, this design").
 - **One task, the turn queue, gives each call of a stage its turn, one call at
   a time.** A call checks the read model and then writes what it checked, in
   several events. Without turns, two starts of one stage in one unit would both
-  find no run and both begin one. The task hands a turn to the next call and
+  find no run and both start one. The task hands a turn to the next call and
   waits until that call drops it. It is a part of the event store and knows
   nothing of a stage, so the calls of the stages use the event store, and the
   event store does not use them (owner, 2026-12-27). A report on a work item

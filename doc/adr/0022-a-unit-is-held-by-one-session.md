@@ -53,7 +53,7 @@ A session is the pair of an agent and the agent's own id
   names the message that it answers. The owner read that case and marked it
   "Looks good" (2026-12-08).
 - **The `start` of a stage takes the unit** (owner, 2026-12-08), where it
-  begins a run or picks one up. A `start` that is refused, or that is an
+  starts a run or picks one up. A `start` that is refused, or that is an
   error of the call, such as a later stage's `start` without `--work-unit`,
   takes nothing, and the session keeps the unit that it holds. A `start` by the
   session that already holds the unit moves nothing. A `start` that takes a unit

@@ -753,7 +753,7 @@ proptest! {
         // which `expected_content` reads.
         let mut given = GivenRun::default();
         // The run keeps the work items and the selection of the `start` that
-        // began it, and the command back to `start` shows both.
+        // started it, and the command back to `start` shows both.
         state.insert(&WORK_ITEMS, work_item_slugs(&work_items));
         given.work_items.clone_from(&work_items);
         if let Some(words) = &selection {

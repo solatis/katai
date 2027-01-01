@@ -1044,10 +1044,10 @@ fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static st
     };
     [
         (
-            WorkItemActivity::Begun {
+            WorkItemActivity::Started {
                 commit: commit.clone(),
             },
-            r#"{"work_item":"retry-backoff","activity":{"begun":{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00"}}}"#,
+            r#"{"work_item":"retry-backoff","activity":{"started":{"commit":"9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00"}}}"#,
         ),
         (
             WorkItemActivity::ChecksPrepared {

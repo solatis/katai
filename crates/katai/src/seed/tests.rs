@@ -138,7 +138,7 @@ fn a_seed_run_at_breakdown_gets_to_clarify_and_a_start_of_the_seed_is_refused_on
         ],
         deferred_start_command: None,
     };
-    // The run began before this call, so the text has no introduction to it.
+    // The run started before this call, so the text has no introduction to it.
     let printed = rt
         .block_on(call_stage::<SeedStage>(&store, c))
         .unwrap()

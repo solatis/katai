@@ -21,7 +21,7 @@
 - Two requests can pass the same check at the same moment, and both events
   are then written, also where the first one should have made the check
   refuse the second. For example, two starts of a stage both find no run, and
-  both begin one. So a command that writes what it checked runs its checks and
+  both start one. So a command that writes what it checked runs its checks and
   its writes in `EventStore::spawn_in_turn`, as `call_stage` in
   `src/stage_calls.rs`, `record_work_item_activity` in
   `src/work_item_activity.rs` and `correct_status` in

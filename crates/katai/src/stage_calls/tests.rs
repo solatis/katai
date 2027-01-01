@@ -791,7 +791,7 @@ fn check_called_unit(
     prop_assert_eq!(after.lifecycle_state, lifecycle_state);
     prop_assert_eq!(after.holder(), Some(&session_of(s.session).key()));
 
-    // The start picks the unfinished run of its stage up, and begins one only
+    // The start picks the unfinished run of its stage up, and starts one only
     // where there is none, so a stage never has two unfinished runs in a unit.
     // The run stays unfinished unless the start finishes the unit.
     let is_own = |r: &&Run| r.stage == s.stage.name();
@@ -1322,7 +1322,7 @@ async fn make_finished_unit_with_two_runs(store: &Arc<EventStore>) {
             .unwrap();
     };
     // The start of another stage ends the first run, so the next start of the
-    // test stage begins a second one.
+    // test stage starts a second one.
     start(DrawnStage::Test, None, Sent::More).await;
     start(DrawnStage::Later, Some(10), Sent::Least).await;
     start(DrawnStage::Test, Some(10), Sent::Least).await;
@@ -1678,7 +1678,7 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
 
     // A finished unit still gives the last step of the stage's last run. Only
     // `handover` is refused there, which the table covers, because a finished unit
-    // waits for no stage that its text could name. The runs of unit 10 began with a
+    // waits for no stage that its text could name. The runs of unit 10 started with a
     // `start`, and a call of the first step repeats it where it has the same
     // options. Only the second `start` gave the work item alone.
     let answer = rt.block_on(call_stage::<TestStage>(
@@ -2516,8 +2516,8 @@ proptest! {
         let start = a_test_start(number, settings(), first.0);
         let answer = rt.block_on(call_stage::<TestStage>(&store, start)).unwrap();
         let mut text = answer.text;
-        // The answer names each run that the start began. A run of the stage itself
-        // begins only where the unit has none, and only the unit of `WorkDone` has
+        // The answer names each run that the start started. A run of the stage itself
+        // starts only where the unit has none, and only the unit of `WorkDone` has
         // one. The other changes of a start do not depend on whether it leads to
         // `setup`, and the drawn test of the starts compares them.
         let leads_to_setup = !(has_base_branch && has_judge_model);
@@ -2541,7 +2541,7 @@ proptest! {
         }
 
         // Else it leads to `setup`. A second start does so too, and ends the run
-        // of `setup` that the first one began. It brings the properties of both
+        // of `setup` that the first one started. It brings the properties of both
         // stages, as a command reads them.
         prop_assert_eq!(&text, &printed_setup(data, first.1));
         if let Some((selection, shown)) = second {
@@ -2624,7 +2624,7 @@ proptest! {
 /// was cut short and run again have to leave the same. The ids of the runs are
 /// not in it, because each start gives a new run a new id. The ended runs of
 /// `setup` are not in it either, because a start that leads to `setup` ends the
-/// run of `setup` that the start before it began.
+/// run of `setup` that the start before it started.
 #[derive(Debug, PartialEq)]
 struct Outcome {
     holder: Option<AgentSessionKey>,
@@ -2675,7 +2675,7 @@ impl CutStart {
 /// events and runs it again, and checks that each run again leaves the same
 /// outcome. The text is the same too, except that it has no notice on the
 /// session `y` once the cut start had taken the unit from it. `started_runs` is
-/// how many runs the start begins.
+/// how many runs the start starts.
 fn check_cut_start(s: CutStart, started_runs: usize) {
     // The session holds a unit with an unfinished run and no brief, and starts
     // in an archived unit with an unfinished run of another stage. So the start
@@ -2766,7 +2766,7 @@ fn check_cut_start(s: CutStart, started_runs: usize) {
 #[test]
 fn a_start_cut_short_by_a_crash_ends_in_the_same_state_when_it_is_run_again_on_disk() {
     check_cut_start(CutStart::OwnStep, 1);
-    // The start also begins the run of the test stage itself.
+    // The start also starts the run of the test stage itself.
     check_cut_start(CutStart::LeadsToSetup, 2);
 }
 
@@ -2779,7 +2779,7 @@ fn count_kind(data: &Path, u: &WorkUnitKey, kind: &str) -> usize {
 }
 
 #[test]
-fn starts_at_one_moment_begin_one_run_on_disk() {
+fn starts_at_one_moment_start_one_run_on_disk() {
     // This test is an example, because its case is calls that overlap, and no
     // drawn value changes it.
     let tmp = TempDir::new().unwrap();
@@ -2816,7 +2816,7 @@ fn starts_at_one_moment_begin_one_run_on_disk() {
             });
         }
         // Each answer says that its session took the unit. Only the start that was
-        // served first began the run, so one answer alone names it.
+        // served first started the run, so one answer alone names it.
         let mut reports_of_run = 0;
         for answer in set.join_all().await {
             let StepResponse {

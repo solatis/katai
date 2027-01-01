@@ -229,7 +229,7 @@ how a file is written.
   for is left out.
 
   A work item activity recorded carries the slug of the work item and what
-  happened to it outside a step: work on it began, its checks were prepared, an
+  happened to it outside a step: work on it started, its checks were prepared, an
   answer to a check was submitted, or its branch was pushed. Each of the four
   has the commit that it concerns. No part of the program decides anything from
   this event, so a lost line does no harm.

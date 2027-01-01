@@ -88,11 +88,11 @@ pub struct Run {
     pub id: RunId,
     /// The stage's name.
     pub stage: String,
-    /// The worktree that the run was begun in. A session that picks the run up
+    /// The worktree that the run was started in. A session that picks the run up
     /// may work in another one, and no event names that worktree.
     pub worktree: ResolvedPath,
     /// The `start` of another stage that led to the run, where it is a run of
-    /// `setup` that such a `start` began.
+    /// `setup` that such a `start` started.
     pub deferred_start: Option<DeferredStart>,
     /// The step that the run is at with the values of that step, or `None`
     /// before the run's first step.
@@ -292,7 +292,7 @@ impl WorkUnit {
         // The `start` of a stage picks an unfinished run of the stage up and
         // starts no second one (ADR-26). So a stage has one at most, with two
         // exceptions. The event that starts a run can reach the disk and then
-        // fail to be read back, and the same `start` run again begins another.
+        // fail to be read back, and the same `start` run again starts another.
         // The fold checks nothing, so a log that a person edited can hold
         // several too. The one that started last is then the run.
         self.unfinished_runs().find(|r| r.stage == stage)
