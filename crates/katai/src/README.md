@@ -117,14 +117,14 @@ sentence of the rule the code departs from.
   (owner, 2026-12-29). A client that is not katai and sends a relative path gets a file below the
   working folder of the server.
 - **Six routes take the main worktree as text**: the route of `katai status`,
-  the one that lists units, the one that returns the branches of a unit, the one
+  the one that lists units, the one that lists the work items of a unit, the one
   that takes a report on a work item, the one that says whether the calling
   session holds a unit, and the one that corrects a status. They take it without
   a check that it is a resolved path. This departs from the rule
   "A value is checked once, where it enters" of `code.md`, because a path
   that names no recorded repository ends before anything is written. The status gives counts of
   zero for it, the list has no unit for it, and the other four say that the
-  server has no such unit (owner, 2026-12-28 for the branches, the report and the
+  server has no such unit (owner, 2026-12-28 for the work items, the report and the
   holder, 2026-12-29 for the list and the correction). A route that writes to a worktree
   resolves its path first, as `set_settings` in `server.rs` does.
   The write makes each missing folder, so a wrong path would otherwise make a

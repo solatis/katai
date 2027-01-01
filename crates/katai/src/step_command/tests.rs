@@ -414,7 +414,6 @@ fn a_call_asks_the_session_for_a_pull_request_and_records_its_answer_and_sends_w
 fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     let scene = make_scene(&["a"], Some(BriefStatus::Seeded));
     let data = scene.f.data_folder();
-    let before = recorded_files(data);
     // Returns the error that ended a command before its call.
     let before_call = |answer: Result<StepResponse, StepCommandError>| match answer {
         Err(StepCommandError::BeforeCall(e)) => {
@@ -433,6 +432,12 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
             &owned_options(WORK_ITEM_A_OPTIONS),
         )
     };
+
+    // The plan gives the branch of the pull request, and this one names none.
+    write_plan(data, &scene.unit, "a", None);
+    let before = recorded_files(data);
+    let wrong_plan = before_call(start_in(&scene.main, "test", Some(1))).to_string();
+    assert!(wrong_plan.contains("a-plan.md"), "{wrong_plan}");
 
     // A stage that this katai lacks, and one that no katai has.
     let not_built = before_call(start_in(&scene.main, "plan", None));
@@ -473,7 +478,7 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
     assert!(no_repository.is::<NotARepository>(), "{no_repository:?}");
 
     // To read the pull requests of a unit, the command first asks the server for
-    // the unit's branches. The server has no unit 7, so it gives a reason in their
+    // the unit's work items. The server has no unit 7, so it gives a reason in their
     // place.
     let no_unit = before_call(start_in(&scene.main, "test", Some(7)));
     let response = no_unit.downcast_ref().and_then(ClientError::error_response);

@@ -142,11 +142,6 @@ pub struct WorkItemState {
 
 /// The owner's review of the pull request of a work item. The two fields are apart, because
 /// a repaired pull request can be shown again while its approval is still withdrawn.
-// Temporary: only the tests read it until the server lists the work items of a unit.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no route answers with the reviews yet")
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkItemReview {
     /// Whether the present pull request was shown to the owner.
@@ -164,10 +159,6 @@ fn is_approval_withdrawn(statuses: &[TimedStatus<WorkItemStatus>]) -> bool {
 }
 
 impl WorkItemState {
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no route answers with the reviews yet")
-    )]
     pub fn review(&self) -> WorkItemReview {
         WorkItemReview {
             is_shown: self.is_review_shown,

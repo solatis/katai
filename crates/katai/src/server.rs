@@ -30,8 +30,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::adapter::{Capability, SubagentWaitMethod};
-use crate::branch_points::read_plan_headers;
-use crate::event::{AgentSession, StatusCorrection, WorkItemActivityRecorded};
+use crate::event::{AgentSession, StatusCorrection, WorkItem, WorkItemActivityRecorded};
 use crate::event_store::messages::{
     AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, TurnError,
     catch_task_panic, join_all_tasks, run_blocking,
@@ -42,12 +41,12 @@ use crate::files::{
     server_record_path, try_lock, work_unit_folder, write_atomic,
 };
 use crate::log::{EventOrigin, KATAI_VERSION, LogError, MissingFile, Truncation};
-use crate::plan_header::PlanReadError;
 use crate::programs::escape_control_characters;
 use crate::read_model::{
-    LoadedLogs, ReadModelError, StartReport, WorkUnitLifecycleState, WorkUnitSummary, load_logs,
+    LoadedLogs, ReadModelError, StartReport, WorkItemReview, WorkUnitLifecycleState,
+    WorkUnitSummary, load_logs,
 };
-use crate::repository_state::{BranchName, RepositoryState};
+use crate::repository_state::RepositoryState;
 use crate::setting_sources::{SettingsChangeError, SettingsFileChanges, change_settings_files};
 use crate::settings::{
     OwnerSettings, OwnerSettingsKey, SettingsFileError, host_and_port_of_url, parse_owner_settings,
@@ -133,12 +132,12 @@ pub(crate) const STEP_ROUTE: &str = "/agent/step";
 /// The route that lists units, below the prefix of its version.
 pub(crate) const WORK_UNIT_LIST_ROUTE: &str = "/agent/work-unit/list";
 
-/// The route that gives the branches of a unit, below the prefix of its version.
-pub(crate) const WORK_UNIT_BRANCHES_ROUTE: &str = "/agent/work-unit/branches";
-
 /// The route that corrects a status of a unit or of one of its work items, below
 /// the prefix of its version.
 pub(crate) const STATUS_CORRECTION_ROUTE: &str = "/agent/work-unit/status-correction";
+
+/// The route that lists the work items of a unit, below the prefix of its version.
+pub(crate) const WORK_ITEM_LIST_ROUTE: &str = "/agent/work-item/list";
 
 /// The route of a report on a work item, below the prefix of its version.
 pub(crate) const WORK_ITEM_ACTIVITY_ROUTE: &str = "/agent/work-item/activity";
@@ -204,8 +203,6 @@ enum ApiError {
     StageCall(StageCallError),
     /// The unit that the request names cannot be read.
     WorkUnit(FindWorkUnitError),
-    /// The plan of a work item cannot be read.
-    Plan(PlanReadError),
     /// A report on a work item was not recorded, or the question whether the
     /// calling session holds a unit did not get a yes.
     WorkItemActivity(WorkItemActivityError),
@@ -250,7 +247,6 @@ impl fmt::Display for ApiError {
             ),
             Self::StageCall(e) => write!(f, "{e}"),
             Self::WorkUnit(e) => write!(f, "{e}"),
-            Self::Plan(e) => write!(f, "{e}"),
             Self::WorkItemActivity(e) => write!(f, "{e}"),
             Self::StatusCorrection(e) => write!(f, "{e}"),
             Self::SettingsChange(e) => write!(f, "{e}"),
@@ -323,7 +319,6 @@ impl IntoResponse for ApiError {
             Self::SettingsChange(
                 SettingsChangeError::File(_) | SettingsChangeError::SameSettingsFile { .. },
             )
-            | Self::Plan(_)
             | Self::StageCall(StageCallError::UnreadableRun { .. } | StageCallError::Artifact(_)) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
@@ -724,7 +719,7 @@ async fn step(
     }
 }
 
-/// The query of the request for the branches of a unit and of the one that asks
+/// The query of the request for the work items of a unit and of the one that asks
 /// whether the calling session holds it.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct WorkUnitRequestQuery {
@@ -734,36 +729,37 @@ pub(crate) struct WorkUnitRequestQuery {
     pub(crate) work_unit_number: u32,
 }
 
-/// When a unit started, and the branch of each of its work items that has a
-/// plan.
+/// The work items of a unit, with what only the log knows of each.
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct WorkUnitBranchesResponse {
-    /// The command passes over a pull request that was opened before this time.
-    pub(crate) started_at: Timestamp,
-    pub(crate) branches: BTreeMap<Slug, BranchName>,
+pub(crate) struct WorkItemListResponse {
+    /// A pull request that was opened before this time belongs to earlier work.
+    pub(crate) work_unit_started_at: Timestamp,
+    /// In the order of the events.
+    pub(crate) work_items: Vec<WorkItem>,
+    /// By the slug of the work item, one for each of `work_items`.
+    pub(crate) reviews: BTreeMap<Slug, WorkItemReview>,
+    /// From it the command finds the plans and the checks.
+    pub(crate) work_unit_folder: PathBuf,
 }
 
-/// Answers with the branches that the headers of the unit's plans name. Changes
-/// nothing. Fails with `WorkUnit`, and with `Plan` for a plan that is there and
-/// cannot be read.
-async fn work_unit_branches(
+/// Answers with the work items of the unit that `q` names. Changes nothing. Fails
+/// with `WorkUnit`.
+async fn list_work_items(
     State(store): State<Arc<EventStore>>,
     Query(q): Query<WorkUnitRequestQuery>,
-) -> Result<Json<WorkUnitBranchesResponse>, ApiError> {
+) -> Result<Json<WorkItemListResponse>, ApiError> {
     let (u, unit) = find_work_unit_by_number(&store, &q.main_worktree, q.work_unit_number)
         .await
         .map_err(ApiError::WorkUnit)?;
-    let started_at = unit.start_event_id.time();
-    let folder = work_unit_folder(store.data_folder(), &u);
-    // This reads a file per work item, which must not hold a worker of the runtime
-    // (ADR-17).
-    let headers =
-        run_blocking(move || read_plan_headers(&folder, unit.work_items.iter().map(|w| &w.slug)))
-            .await
-            .map_err(ApiError::Plan)?;
-    Ok(Json(WorkUnitBranchesResponse {
-        started_at,
-        branches: headers.into_iter().map(|(w, h)| (w, h.branch)).collect(),
+    Ok(Json(WorkItemListResponse {
+        work_unit_started_at: unit.start_event_id.time(),
+        work_items: unit.summary().work_items,
+        reviews: unit
+            .work_items
+            .iter()
+            .map(|w| (w.slug.clone(), w.review()))
+            .collect(),
+        work_unit_folder: work_unit_folder(store.data_folder(), &u),
     }))
 }
 
@@ -895,8 +891,8 @@ fn v1_routes() -> Router<Arc<EventStore>> {
         .route(SETTINGS_ROUTE, post(set_settings))
         .route(STEP_ROUTE, post(step))
         .route(WORK_UNIT_LIST_ROUTE, get(list_work_units))
-        .route(WORK_UNIT_BRANCHES_ROUTE, get(work_unit_branches))
         .route(STATUS_CORRECTION_ROUTE, post(correct_work_unit_status))
+        .route(WORK_ITEM_LIST_ROUTE, get(list_work_items))
         .route(WORK_ITEM_ACTIVITY_ROUTE, post(report_work_item_activity))
         .route(WORK_UNIT_HOLDER_CHECK_ROUTE, get(check_work_unit_holder))
 }

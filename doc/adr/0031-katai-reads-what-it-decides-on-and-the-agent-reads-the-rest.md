@@ -117,8 +117,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - **The option that hands the state in belongs to the command** and is no option
   of the step. The command takes it out of the call and puts the state into the
   repository state, which it sends to the server beside the call.
-- Before the command reads, it asks the server for the branches of the unit and
-  for the time at which the unit started. That question changes nothing.
+- Before the command reads, it asks the server for the work items of the unit and
+  for the time at which the unit started, and reads the branches from the plans on
+  the disk. That question changes nothing.
 - **Where the session cannot read the pull request either**, as in a sandbox
   without a network, the request tells it to ask the owner. The run waits for
   that answer, because a guess could let a merge go on.

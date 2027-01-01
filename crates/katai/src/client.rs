@@ -26,9 +26,9 @@ use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
     SESSION_HEADER, SETTINGS_ROUTE, STATUS_CORRECTION_ROUTE, STATUS_ROUTE, STEP_ROUTE,
     ServerRecord, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest, StatusQuery,
-    StatusResponse, StepRequest, WORK_ITEM_ACTIVITY_ROUTE, WORK_UNIT_BRANCHES_ROUTE,
+    StatusResponse, StepRequest, WORK_ITEM_ACTIVITY_ROUTE, WORK_ITEM_LIST_ROUTE,
     WORK_UNIT_HOLDER_CHECK_ROUTE, WORK_UNIT_LIST_ROUTE, WorkItemActivityRequest,
-    WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
+    WorkItemListResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
 };
 use crate::session::CallingSession;
 use crate::settings::{SettingsFileError, parse_owner_settings, read_settings_file};
@@ -640,16 +640,14 @@ pub fn request_step(
     send_http_request(s, STEP_ROUTE, Some(caller), |c, url| c.post(url).json(r))
 }
 
-/// Asks the server `s` for when the unit that `q` names started and for the
-/// branches of its work items. Waits and fails as `send_http_request` does.
-/// The request names no session, because every session gets the same answer.
-pub fn request_work_unit_branches(
+/// Asks the server `s` for the work items of the unit that `q` names. Waits and
+/// fails as `send_http_request` does. The request names no session, because every
+/// session gets the same answer.
+pub fn request_work_item_list(
     s: &DiscoveredServer,
     q: &WorkUnitRequestQuery,
-) -> Result<WorkUnitBranchesResponse, ClientError> {
-    send_http_request(s, WORK_UNIT_BRANCHES_ROUTE, None, |c, url| {
-        c.get(url).query(q)
-    })
+) -> Result<WorkItemListResponse, ClientError> {
+    send_http_request(s, WORK_ITEM_LIST_ROUTE, None, |c, url| c.get(url).query(q))
 }
 
 /// Asks the server `s` whether the session `caller` holds the unit that `q`

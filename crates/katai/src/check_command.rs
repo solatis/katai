@@ -31,14 +31,14 @@ use crate::checks_report::{
     read_checks_report_input, read_unread_changes,
 };
 use crate::client::{
-    ClientError, report_work_item_activity, request_work_unit_holder_check, request_work_unit_list,
+    ClientError, report_work_item_activity, request_work_item_list, request_work_unit_holder_check,
 };
 use crate::command_context::{
     CommandContext, CommandInput, WorkUnitBaseBranchError, find_work_unit_base_branch,
     load_command_context,
 };
 use crate::commit_id::CommitId;
-use crate::event::{CheckFindingCounts, WorkItem, WorkItemActivity, WorkItemActivityRecorded};
+use crate::event::{CheckFindingCounts, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::{
     FileError, WorkUnitKey, acquire_lock, canonical_or_given, checks_folder, local_note_path,
     lock_for_edit, parent_folder, paths_eq_ignore_case, plan_path, repository_folder_name,
@@ -57,7 +57,7 @@ use crate::reader_worktrees::{
     find_unused_reader_worktrees, make_reader_worktree, remove_reader_worktrees,
 };
 use crate::repository_state::BranchName;
-use crate::server::{WorkItemActivityRequest, WorkUnitListQuery, WorkUnitRequestQuery};
+use crate::server::{WorkItemActivityRequest, WorkUnitRequestQuery};
 use crate::slug::Slug;
 use crate::steps::format::join_parts;
 use crate::subagents::{SubagentSpec, format_subagent_start, format_subagent_wait};
@@ -490,30 +490,6 @@ fn report_activity(
     report_work_item_activity(&cx.server, &r, &cx.caller)
 }
 
-/// Asks the server for the work items of the unit `work_unit_number`, each with its
-/// latest status.
-fn read_work_items(
-    cx: &CommandContext,
-    work_unit_number: u32,
-) -> Result<Vec<WorkItem>, CheckCommandError> {
-    let q = WorkUnitListQuery {
-        main_worktree: Some(cx.repository.main_worktree.clone()),
-        // The server checked before whether the session holds the unit. This query only looks
-        // the unit up, whatever its state.
-        includes_ended: true,
-    };
-    request_work_unit_list(&cx.server, &q)
-        .map_err(wrap_other)?
-        .repositories
-        .into_iter()
-        // The query names one repository, so there is at most one.
-        .find_map(|mut r| r.work_units.remove(&work_unit_number))
-        .ok_or_else(|| wrap_other(format!("the server has no unit {work_unit_number}")))?
-        .map(|summary| summary.work_items)
-        // The error of a damaged unit arrives as text.
-        .map_err(wrap_other)
-}
-
 /// Reads the work items of the unit `work_unit_number`, whose folder is
 /// `work_unit_folder`, with their plans and with what git knows of their branches.
 fn read_work_item_stack(
@@ -521,7 +497,13 @@ fn read_work_item_stack(
     work_unit_folder: &Path,
     work_unit_number: u32,
 ) -> Result<WorkItemStack, CheckCommandError> {
-    let work_items = read_work_items(cx, work_unit_number)?;
+    let q = WorkUnitRequestQuery {
+        main_worktree: cx.repository.main_worktree.clone(),
+        work_unit_number,
+    };
+    let work_items = request_work_item_list(&cx.server, &q)
+        .map_err(wrap_other)?
+        .work_items;
     let slugs = work_items.iter().map(|w| &w.slug);
     let plan_headers = read_plan_headers(work_unit_folder, slugs).map_err(wrap_other)?;
     let unit_base_branch =

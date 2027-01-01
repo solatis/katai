@@ -27,7 +27,6 @@ use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
 use crate::stage_settings::{ScopedSettingAssignment, SettingScope};
 use crate::steps::StageDefinition as _;
 use crate::steps::test_stage::{TestStage, TestStep};
-use crate::typed_key::TextSerializable as _;
 use crate::work_unit_change::{WorkUnitChange, WorkUnitChanges, format_work_unit_changes};
 use crate::{format_step_response, format_work_unit_list, status_lines};
 use jiff::Timestamp;
@@ -1434,106 +1433,6 @@ pub(crate) fn write_plan(data: &Path, u: &WorkUnitKey, work_item: &str, branch: 
     let branch_line = branch.map_or_else(String::new, |b| format!("Branch: {b}\n"));
     let text = format!("{branch_line}Base: main\nNeeds: none\nPR title: a title\n\n# Outcome\n");
     fs::write(artifacts.join(format!("{work_item}-plan.md")), text).unwrap();
-}
-
-/// The plan of a work item on the disk.
-#[derive(Clone, Debug)]
-enum DrawnPlan {
-    Missing,
-    /// The header names this branch.
-    WithBranch(String),
-    /// The header has no line for the branch.
-    WithoutBranch,
-}
-
-fn drawn_plan() -> impl Strategy<Value = DrawnPlan> {
-    prop_oneof![
-        1 => Just(DrawnPlan::Missing),
-        3 => "[a-z]{1,8}(/[a-z]{1,8})?".prop_map(DrawnPlan::WithBranch),
-        1 => Just(DrawnPlan::WithoutBranch),
-    ]
-}
-
-/// Draws a time between 2001 and 2033, to the microsecond.
-fn drawn_time() -> impl Strategy<Value = Timestamp> {
-    (1_000_000_000_000_000i64..2_000_000_000_000_000)
-        .prop_map(|t| Timestamp::from_microsecond(t).unwrap())
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
-
-    #[test]
-    fn the_branches_of_a_unit_are_those_of_its_plans(
-        plans in prop::collection::btree_map(drawn_slug(), drawn_plan(), 0..=4),
-        at in drawn_time(),
-    ) {
-        let (_tmp, f) = a_home(BIND_ANY_PORT);
-        let data = f.data_folder();
-        let worktree = TempDir::new().unwrap();
-        let c = MainWorktreePath::from_resolved(resolve_folder(worktree.path()).unwrap());
-        let u = WorkUnitKey { repository_folder_name: repository_folder_name(&c), number: 1 };
-        // The server reads every log at its start, so the unit is made before that.
-        {
-            let rt = Runtime::new().unwrap();
-            let (store, _panic_notices) = started(&rt, data);
-            let work_items = plans
-                .keys()
-                .map(|slug| WorkItem { slug: slug.clone(), ticket: None, status: None })
-                .collect();
-            rt.block_on(make_unit_at_step(&store, &c, &u, "s1", at, work_items));
-            rt.block_on(join_all_tasks(store.close()));
-        }
-        for (slug, plan) in &plans {
-            match plan {
-                DrawnPlan::Missing => {}
-                DrawnPlan::WithBranch(b) => write_plan(data, &u, slug.as_str(), Some(b)),
-                DrawnPlan::WithoutBranch => write_plan(data, &u, slug.as_str(), None),
-            }
-        }
-        let (serving, bound) = serve_on(&f);
-        let branches_of = |work_unit_number| {
-            let q = WorkUnitRequestQuery { main_worktree: c.clone(), work_unit_number };
-            request_work_unit_branches(&discovered_at(bound, REQUEST_TIMEOUT), &q)
-        };
-        // Returns the reason of a failed request, which has one line.
-        let reason_of = |e: ClientError| match e.error_response() {
-            Some(ErrorResponse::Reason(r)) if r.lines().count() == 1 => r.clone(),
-            other => panic!("{other:?} is no reason of one line"),
-        };
-
-        let wrong = plans.iter().find(|(_, p)| matches!(p, DrawnPlan::WithoutBranch));
-        match (branches_of(1), wrong) {
-            (Ok(answer), None) => {
-                let expected: BTreeMap<String, String> = plans
-                    .iter()
-                    .filter_map(|(slug, p)| match p {
-                        DrawnPlan::WithBranch(b) => Some((slug.to_string(), b.clone())),
-                        DrawnPlan::Missing | DrawnPlan::WithoutBranch => None,
-                    })
-                    .collect();
-                let given: BTreeMap<String, String> = answer
-                    .branches
-                    .iter()
-                    .map(|(slug, b)| (slug.to_string(), b.to_text()))
-                    .collect();
-                prop_assert_eq!(given, expected);
-                // The server takes the time from the id of the unit's first event,
-                // which holds it to the millisecond.
-                let to_the_millisecond =
-                    Timestamp::from_millisecond(at.as_millisecond()).unwrap();
-                prop_assert_eq!(answer.started_at, to_the_millisecond);
-            }
-            // The first wrong plan ends the request.
-            (Err(e), Some((slug, _))) => {
-                let reason = reason_of(e);
-                prop_assert!(reason.contains(&format!("{slug}-plan.md")), "{}", reason);
-            }
-            (answer, wrong) => prop_assert!(false, "{answer:?} with the wrong plan {wrong:?}"),
-        }
-        reason_of(branches_of(2).unwrap_err());
-        serving.stop_cleanly();
-    }
 }
 
 /// The ids of the sessions in the test of the reports. The first of them starts

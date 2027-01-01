@@ -9,7 +9,8 @@ use std::path::PathBuf;
 
 use jiff::Timestamp;
 
-use crate::client::{ClientError, request_step, request_work_unit_branches};
+use crate::branch_points::read_plan_headers;
+use crate::client::{ClientError, request_step, request_work_item_list};
 use crate::command_context::{CommandContext, CommandInput, load_command_context};
 use crate::programs::{Gh, escape_control_characters};
 use crate::pull_request_lookup::{
@@ -171,9 +172,10 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 /// session for it. Such a call is not sent to the server, so it changes no unit
 /// (ADR-31).
 /// Fails with `BeforeCall` where katai has no such stage, as `load_command_context`
-/// does, and where the server cannot give the branches of the unit. Fails with
-/// `InvalidPullRequestOption` for a wrong answer on a pull request, and with
-/// `Call` where the server refuses the call or the request fails.
+/// does, where the server cannot give the work items of the unit, and where the plan
+/// of one cannot be read. Fails with `InvalidPullRequestOption` for a wrong answer on
+/// a pull request, and with `Call` where the server refuses the call or the request
+/// fails.
 pub fn run_step_command(
     i: &CommandInput,
     c: Call,
@@ -187,10 +189,10 @@ pub fn run_step_command(
     // 2. We load the context of the command. Its settings say who checks a pull
     //    request, which the read of one needs to know.
     // 3. We read the properties of the repository that the stage names for this
-    //    call. For pull requests we first ask the server for the branches and the
-    //    start of the unit. A call without a unit has no pull request. Where
-    //    katai cannot read one, and the call has no answer that settles it, we
-    //    return the request to the session here.
+    //    call. For pull requests we first ask the server for the work items and the
+    //    start of the unit, and read the branches from the plans. A call without a
+    //    unit has no pull request. Where katai cannot read one, and the call has no
+    //    answer that settles it, we return the request to the session here.
     // 4. We send the call without the answers on pull requests. The server prints
     //    a step again where a call repeats the last one, and a call that differs
     //    only in such an answer has to count as a repeat too (ADR-31).
@@ -222,10 +224,19 @@ pub fn run_step_command(
                 main_worktree: location.main_worktree.clone(),
                 work_unit_number,
             };
-            request_work_unit_branches(&server, &q)
+            request_work_item_list(&server, &q)
         })
         .transpose()
         .map_err(wrap_error_before_call)?;
+    let branches = work_unit
+        .as_ref()
+        .map(|u| read_plan_headers(&u.work_unit_folder, u.work_items.iter().map(|w| &w.slug)))
+        .transpose()
+        .map_err(wrap_error_before_call)?
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(work_item, header)| (work_item, header.branch))
+        .collect();
     let ci = CiSettings {
         provider: settings.resolve(&CI_PROVIDER).copied(),
         // There is no skill where the setting is missing, and none where the owner set it
@@ -236,8 +247,8 @@ pub fn run_step_command(
         ci: &ci,
         // An older pull request from a branch of the same name does not belong to
         // the unit.
-        opened_since: u.started_at,
-        branches: &u.branches,
+        opened_since: u.work_unit_started_at,
+        branches: &branches,
         answers,
     });
     // `gh` is looked for only where a pull request is read. Where it is missing,
@@ -247,8 +258,12 @@ pub fn run_step_command(
             Ok(repo_state) => repo_state,
             Err(unreadable) => {
                 let u = work_unit.expect("only the pull requests of a unit are looked up");
-                let text =
-                    format_missing_pull_request_state(&c, &location, u.started_at, &unreadable);
+                let text = format_missing_pull_request_state(
+                    &c,
+                    &location,
+                    u.work_unit_started_at,
+                    &unreadable,
+                );
                 return Ok(StepResponse {
                     text,
                     work_unit_changes: Vec::new(),

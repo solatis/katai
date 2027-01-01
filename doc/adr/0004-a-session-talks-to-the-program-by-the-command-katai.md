@@ -331,7 +331,7 @@ The commands and the server work together as follows:
     the present one ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,
-  so no request needs a field of its own for it. The request for the branches
+  so no request needs a field of its own for it. The request for the work items
   of a unit and the one for the list of units name no session, because their
   answers are the same for every session.
   A request without both has no session, and
