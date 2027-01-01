@@ -1,7 +1,14 @@
 //! Which checks of a work item have to run, and why, and how much of its change the initial
-//! readers have not seen. The module computes it from the tasks and the answers in
-//! `checks/`, from the plan and from git, each time that a command asks. Nothing of it is
-//! stored, because a second store could disagree with those files (ADR-18).
+//! readers have not seen. The module computes it each time that a command asks, from the
+//! files of the unit, such as the tasks and the answers in `checks/`, from the statuses of
+//! the work items and from git. Nothing of it is stored, because a second store could
+//! disagree with those files (ADR-18).
+//!
+//! The initial readers are those of the checks that have to run once. They read the whole
+//! plan or the whole change. A follow-up read is the check whose reader gets only what
+//! changed since an earlier reader. Below an answer stand its closing lines, which say what
+//! was done about each finding. One that names a commit says that the commit repairs the
+//! finding, and that commit is a repair.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -30,7 +37,8 @@ use crate::slug::Slug;
 /// Why katai cannot say which checks have to run.
 #[derive(Debug)]
 pub enum ChecksReportError {
-    /// A task, an answer or the list of the artifacts could not be read.
+    /// A task, an answer, the copy of a plan, an artifact or the list of the artifacts could
+    /// not be read.
     File(FileError),
     /// The plan of the work item is missing or could not be read.
     Plan(PlanReadError),
@@ -130,9 +138,9 @@ impl ChecksReportInput {
     }
 }
 
-/// Reads what the report on `target` of `work_item` is computed from, in the folder of its
-/// unit and in the repository of `folder`. `stack` has the work items of the unit.
-/// `definitions` say which of the checks saves a plan.
+/// Reads the input of the report on the plan or the change of `work_item`, as `target` says.
+/// The unit has the folder `work_unit_folder` and the work items of `stack`, and `folder` is
+/// in its repository. `definitions` say which of the checks saves a plan.
 pub fn read_checks_report_input(
     git: &Git,
     folder: &Path,
@@ -158,6 +166,8 @@ pub fn read_checks_report_input(
             .and_then(|d| t.saved_plan_path(d));
         let Some(path) = saved else { continue };
         if let Some(bytes) = read_file(&path).map_err(ChecksReportError::File)? {
+            // katai wrote the copy as UTF-8. One that somebody damaged differs from the plan,
+            // and the check then runs again.
             let text = String::from_utf8_lossy(&bytes).into_owned();
             saved_plans.insert(t.path.clone(), SavedPlan { path, text });
         }
@@ -183,7 +193,8 @@ pub enum CheckReason {
     FileWritten,
     /// No reader has read so many commits of the work item.
     NewCommits(usize),
-    /// Something else lies below the work item than its last reader had there.
+    /// The work item was rebased, and the work items below it are not the ones that its last
+    /// reader had there, or have other commits.
     RebasedOntoChangedWorkItem,
 }
 
@@ -212,7 +223,7 @@ pub struct CheckToRun<'a> {
     pub reasons: Vec<CheckReason>,
 }
 
-/// How many lines of a change are newer than what the initial readers read.
+/// How many lines of a change are newer than what one of the initial readers read.
 pub struct ChangedLineCounts {
     pub newer: usize,
     pub total: usize,
@@ -227,7 +238,8 @@ pub struct ChecksReport<'a> {
     /// The tasks that count, those of the plan and those of the change. Every answer of
     /// the work item is in them.
     pub tasks: Vec<CheckTask>,
-    /// `None` for a plan, and where no initial reader has a task yet.
+    /// `None` for a plan, where the work item has no change, and where no initial reader has a
+    /// task yet.
     pub changed_line_counts: Option<ChangedLineCounts>,
 }
 
@@ -256,7 +268,8 @@ fn are_findings_closed(t: &CheckTask) -> bool {
         .is_some_and(|a| a.findings.iter().all(|f| f.status != FindingStatus::Open))
 }
 
-/// Says whether the plan differs from the copy that was saved with the task `t`.
+/// Says whether the plan differs from the copy that was saved with the task `t`. Another line
+/// `Base:` in the header does not count, because it does not say what is built (ADR-18).
 pub fn has_plan_changed(w: &ChecksReportInput, t: &CheckTask) -> bool {
     // Somebody can have deleted the copy. Nothing then shows that the plan is the same,
     // and a check too many does less harm than one that is missing.
@@ -309,8 +322,9 @@ fn find_earliest_initial_reading<'a>(
         .min_by_key(|t| t.header.prepared_at)
 }
 
-/// Returns the task from whose text a follow-up read of the plan of `w` goes on, or `None`
-/// where nobody has read the plan.
+/// Returns the earlier task with which a follow-up read of the plan of `w` compares: its
+/// reader gets what changed since the text of that task. Returns `None` where nobody has
+/// read the plan.
 pub fn find_earlier_plan_reading<'a>(
     w: &'a ChecksReportInput,
     definitions: &[CheckDefinition],
@@ -407,6 +421,7 @@ fn list_repairs_of_follow_up_reads(
         if repairs.iter().any(|r| r.commit == commit) {
             continue;
         }
+        // The first commit of a repository has no parent, and nothing is left out then.
         let parent = find_commit(git, folder, &format!("{}^", commit.as_str()))?;
         let without: Vec<&CommitId> = parent.iter().collect();
         let patches = list_commit_patches(git, folder, &commit, &without)?;
@@ -438,26 +453,28 @@ fn select_new_commits(current: &[CommitPatch], known: KnownCommits) -> Vec<Commi
     of_others.retain(|r| not_read.contains(&r.commit));
     all.extend(of_others);
     // The repairs of its own findings came after it. One of them can make the same edit as
-    // a commit that it read, at another place, so only the id says whether it is known.
+    // a commit that it read, at another place, so only the id says whether it is known. The
+    // id is there already where a closing line names a commit that the reader had.
     let mut of_reading = known.repairs_of_reading;
     of_reading.retain(|r| all.iter().all(|k| k.commit != r.commit));
     all.extend(of_reading);
     select_unmatched_commits(current, &all)
 }
 
-/// A rebase of the work item after which something else lies below it than its last reader
-/// had there.
+/// A rebase of the work item after which the work items below it are not the ones that its
+/// last reader had there, or have other commits.
 pub struct RebaseOntoChangedWorkItem {
     /// The work items below whose commits git could not compare, because it has removed
     /// some of them.
     pub uncompared_work_items: Vec<Slug>,
 }
 
-/// What no reader of a change has seen.
+/// What a follow-up read of a change has to read.
 pub struct UnreadChanges {
     /// The task of the reading after which the changes came.
     pub earlier_reading: CheckTask,
-    /// The oldest one comes first.
+    /// The oldest one comes first. The repairs of the findings of follow-up reads are left
+    /// out, although nobody has read them.
     pub new_commits: Vec<CommitId>,
     /// `None` where the work item was not rebased, and where a rebase only brought other
     /// work on the unit's base below it. `has_changed_below` names the one exception.
@@ -475,12 +492,13 @@ fn find_rebase_onto_changed_work_item(
 ) -> Result<Option<RebaseOntoChangedWorkItem>, GitQueryError> {
     let Some(old) = &earlier.header.stack_snapshot else {
         // Somebody took the lines on the snapshot out of the file of the task. All commits
-        // count as new then, so the reader gets each of them without the rebase.
+        // but the repairs of follow-up reads count as new then, so the reader gets them
+        // without the rebase.
         return Ok(None);
     };
     let new = &current.stack_snapshot;
-    // The work item below can have changed while this one still lies on its old commits. Its
-    // reader has read those.
+    // The work item below can have changed while this one still lies on its old commits. The
+    // reader of this one had the same old commits below it.
     if old.branch_point.commit == new.branch_point.commit {
         return Ok(None);
     }
@@ -498,8 +516,8 @@ fn find_rebase_onto_changed_work_item(
     )
 }
 
-/// Reads what no reader of the work item `w` has seen, or returns `None` where `w` has no
-/// change or nobody has read it yet.
+/// Reads what a follow-up read of the change of `w` has to read, or returns `None` where `w`
+/// has no change or nobody has read it yet.
 pub fn read_unread_changes(
     git: &Git,
     folder: &Path,
@@ -564,8 +582,8 @@ fn count_changed_lines(
     Ok(counts)
 }
 
-/// Counts the changed lines of the work item `w` and those that no initial reader has read,
-/// or returns `None` where `w` has no change or no initial reader has a task.
+/// Counts the changed lines of the work item `w` and those that not every initial reader has
+/// read, or returns `None` where `w` has no change or no initial reader has a task.
 pub fn read_changed_line_counts(
     git: &Git,
     folder: &Path,
@@ -613,7 +631,8 @@ fn select_change_follow_up_reasons(
 }
 
 /// Returns why the follow-up read of the plan of `w` has to run, or `None` where it has not.
-/// `own` are the tasks of that check, and the findings of the initial readers are closed.
+/// `own` are its tasks so far. The caller calls this only once the findings of the initial
+/// readers are closed.
 fn select_plan_follow_up_reason(
     w: &ChecksReportInput,
     tasks: &[&CheckTask],
@@ -621,8 +640,9 @@ fn select_plan_follow_up_reason(
     definitions: &[CheckDefinition],
 ) -> Option<CheckReason> {
     let reading = find_earliest_initial_reading(tasks, definitions, CheckTarget::Plan)?;
-    // One follow-up read closes a round of the initial readers. Where the plan changes after
-    // it, as by an answer of the owner, no check of the plan has to run (ADR-18).
+    // The initial readers read a plan again where the caller names them, and each such round
+    // gets one follow-up read. Where the plan changes after that read, as by an answer of
+    // the owner, no check of the plan has to run (ADR-18).
     let is_round_closed = own
         .iter()
         .any(|t| t.header.prepared_at > reading.header.prepared_at);
@@ -658,7 +678,7 @@ fn select_follow_up_reasons(
 }
 
 /// Returns why the check `d` has to run, or nothing where it has not. `tasks` are the tasks
-/// of the work item that still count, and `unread` is what no reader of its change has seen.
+/// of the work item that still count, and `unread` is what `read_unread_changes` returned.
 fn select_reasons(
     w: &ChecksReportInput,
     unread: Option<&UnreadChanges>,
@@ -688,6 +708,8 @@ fn select_reasons(
             }
             match own.iter().max_by_key(|t| t.header.prepared_at) {
                 None => Some(CheckReason::FindingsClosed),
+                // Its reader can still be at work. A plan that changed meanwhile makes the
+                // check have to run again once the answer is there.
                 Some(t) if t.answer.is_none() => None,
                 Some(t) => has_plan_changed(w, t).then_some(CheckReason::PlanChanged),
             }
