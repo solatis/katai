@@ -169,8 +169,8 @@ enum Command {
     /// Corrects the statuses of work items.
     #[command(subcommand)]
     WorkItem(WorkItemCommand),
-    /// Prepares the checks of a plan or of a change, which readers make, and takes the
-    /// answers of the readers.
+    /// Prepares the checks of a plan or of a change for the subagents that make them,
+    /// which are called readers, and takes the answers of the readers.
     #[command(subcommand)]
     Check(CheckCommand),
     /// Calls a step of a stage and prints its text. Above the text it lists each
@@ -320,13 +320,14 @@ enum WorkItemCommand {
 enum CheckCommand {
     /// Writes the task of each named check and a copy of what its reader reads, and
     /// prints how to start the readers and how to wait for them. Below that it lists
-    /// the open findings of the work item, and each line that was to close a finding
-    /// and has a form or a number that katai does not know. A reader is a
-    /// subagent that changes no file of the repository. The readers of a change get
-    /// a worktree of their own at the head of its branch. Where the worktree of the
-    /// work item has uncommitted changes, or a rebase, a merge, a cherry-pick or a
-    /// revert in progress, the command names them and prepares nothing. It runs for
-    /// the session that holds the unit, and for the subagents of that session.
+    /// the open findings of the work item. It also lists each line below an answer that
+    /// was written to close a finding and does not, because katai does not know its form
+    /// or its number. A reader is a subagent that changes no file of the repository. The
+    /// readers of a change get a worktree of their own at the head of its branch. Where a
+    /// check of the change is named, and the worktree of the work item has uncommitted
+    /// changes, or a rebase, a merge, a cherry-pick or a revert in progress, the command
+    /// says so and prepares nothing. It runs for the session that holds the unit, which
+    /// is the one that works on it now, and for the subagents of that session.
     Prepare {
         /// The number of the unit that the work item is in.
         #[arg(long)]
@@ -980,7 +981,8 @@ fn ask_for_consent(operation: InstallOperation, lines: &[String]) -> io::Result<
 
 /// Returns the git folder of the repository around the current folder, or `None`
 /// where there is none. Where the read of the repository fails, it prints a warning
-/// with the error and returns `None`, because no other setting depends on the folder.
+/// with the error and returns `None`, and the install goes on: of all the settings that
+/// it writes, only the one that gives an agent access to the git folder needs the path.
 /// The read fails in a worktree of a bare clone, for example, because git names no
 /// main worktree there.
 fn find_git_folder_for_install() -> Option<ResolvedPath> {
