@@ -120,6 +120,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - Before the command reads, it asks the server for the work items of the unit and
   for the time at which the unit started, and reads the branches from the plans on
   the disk. That question changes nothing.
+- **`katai work-item list` and `katai work-item start` print no request.** They give the
+  reason in the entry of the work item and go on, because they say the rest without the
+  host.
 - **Where the session cannot read the pull request either**, as in a sandbox
   without a network, the request tells it to ask the owner. The run waits for
   that answer, because a guess could let a merge go on.

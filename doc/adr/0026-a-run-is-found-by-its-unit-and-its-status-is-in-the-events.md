@@ -256,9 +256,8 @@ builds where everything stands from them
   them.
 - **A plan's header has the lines `Branch:`, `Base:`, `Needs:` and `PR title:`,
   and every plan needs each.** The header holds only what belongs to one work
-  item. `Needs:` holds the work items whose code this one uses, or `none`. The
-  program does not know this line yet, and record
-  [0040](0040-the-work-items-of-a-unit-form-one-stack.md) says when it does. The base is the one
+  item. `Needs:` holds the work items whose code this one uses, or `none`
+  ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)). The base is the one
   setting among the lines
   ([0019](0019-a-setting-has-a-scope.md)). The ticket of a work item is in
   the unit's events and not in the header.

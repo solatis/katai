@@ -128,7 +128,16 @@ first katai, 17 of 25 pairs of such work items did.
   target there. Each pull request then targets the unit's base. An upper one shows
   the commits of those below it until they are merged. The lines `Base:` still
   hold the order, and the conditions for the merge stay the same.
-- The program does not know the line `Needs:` yet, and it refuses a plan that has
-  it. The work item that builds `katai work-item list` adds the line to the reader
-  of a plan's header. The text of the step `draft` asks for the line only from
-  then on.
+- After a change of the order, the line `Base:` names the branch on which a work item
+  has to lie, and no longer the one on which it lies. Asked where a branch left its new
+  base, git gives a wrong commit in two cases:
+  - For the work item that goes ahead, the commit is too old. A rebase from there
+    carries the commits of the passed one along.
+  - For the one that was passed, the commit can be its own head. A rebase from there
+    drops all of its commits.
+
+  `katai work-item list` therefore starts from the branch on which the work item lay
+  when it was last pushed or given to a reader. Where neither says it, or git has lost
+  its record of a branch, the list calls the commit a guess. It then names the commits
+  that the rebase would carry along or leave out. It cannot name one that its own work
+  item has since rewritten with other lines.
