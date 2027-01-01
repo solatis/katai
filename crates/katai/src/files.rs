@@ -491,10 +491,10 @@ impl MainWorktreePath {
 
 /// Returns the path of the settings file of the repository with the main
 /// worktree `main_worktree`, `.katai/config.yaml` in it. A linked worktree has the same
-/// one, because a repository has one set of settings (ADR-19). Where
-/// `git init --separate-git-dir` makes git take another folder for the main
-/// worktree of a linked worktree (ADR-23), the settings of the main worktree
-/// are not found, and a change writes the file into that folder.
+/// one, because a repository has one set of settings (ADR-19). After
+/// `git init --separate-git-dir` that fails in a linked worktree: git then names
+/// another folder as the main worktree (ADR-23). A command that runs in the linked
+/// worktree finds no settings there, and writes changed ones into that folder.
 pub fn repository_settings_path(main_worktree: &MainWorktreePath) -> PathBuf {
     main_worktree
         .as_path()
@@ -577,7 +577,8 @@ const WORKTREES_FOLDER: &str = "worktrees";
 
 /// Returns the folder of the worktrees of the unit `u`, as
 /// `repos/feed-518cce/worktrees/unit-0041/`. It lies outside the unit's own
-/// folder, which holds only its log, its artifacts and its messages (ADR-41).
+/// folder, which is for the records of the unit, such as its log and its artifacts
+/// (ADR-41).
 pub fn worktrees_folder(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
     data_folder
         .join(REPOSITORIES_FOLDER)
@@ -1129,7 +1130,8 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
 }
 
 /// Waits for the lock of `path` and takes it. It reads nothing, so a folder may
-/// lie at `path`. A thread that still holds this lock would wait for itself.
+/// lie at `path`. `katai check prepare` passes the path of a work item's worktree, and
+/// two such calls for one work item then run one after the other. A thread that still holds this lock would wait for itself.
 /// Fails with `Io` where the folder of `path` cannot be made or synced, or the
 /// lock file cannot be opened or locked.
 pub fn acquire_lock(path: &Path) -> Result<HeldLock, FileError> {
