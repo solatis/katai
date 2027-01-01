@@ -8,9 +8,10 @@ use std::path::Path;
 use crate::event::{CommitId, WorkItem, WorkItemStatus};
 use crate::files::plan_path;
 use crate::git_queries::{
-    WorkUnitBaseBranch, count_commits, find_commit, find_fork_point, find_local_branch_commit,
-    find_merge_base, find_origin_branch_commit, has_commit, is_ancestor, list_changed_files,
-    list_commit_patches, local_branch_reference, origin_branch_reference, select_unmatched_commits,
+    CommitPatch, WorkUnitBaseBranch, count_commits, find_commit, find_fork_point,
+    find_local_branch_commit, find_merge_base, find_origin_branch_commit, has_commit, is_ancestor,
+    list_changed_files, list_commit_patches, local_branch_reference, origin_branch_reference,
+    select_unmatched_commits,
 };
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::programs::{Git, GitQueryError};
@@ -204,6 +205,23 @@ fn find_point_on_branch(
     Ok(base.map(|commit| BranchPoint { commit, is_guess }))
 }
 
+/// Returns which commits count of `branch`, the branch of the work item `slug`, for a work
+/// item that has the branches `below` below it by the lines `Base:`.
+fn choose_branch_history(
+    s: &WorkUnitStack,
+    below: &[BranchName],
+    slug: &Slug,
+    branch: &BranchName,
+) -> BranchHistory {
+    // The line `Base:` names the unit's base as soon as the work item below is merged, and
+    // the one above can still lie on its old commits.
+    if below.contains(branch) || s.merged_into_unit_base.contains(slug) {
+        BranchHistory::WithReflog
+    } else {
+        BranchHistory::AsItIs
+    }
+}
+
 /// Returns the branches, beside the unit's base, that `work_item` can have been cut from,
 /// each with the commits of it that count: those that the lines `Base:` put below it, and
 /// those of the other work items that do not lie above it.
@@ -213,13 +231,7 @@ fn list_branches_to_ask(s: &WorkUnitStack, work_item: &Slug) -> Vec<(BranchName,
         .into_iter()
         .filter_map(|w| {
             let branch = &s.plan_headers.get(&w.slug)?.branch;
-            // The line `Base:` names the unit's base as soon as the work item below is
-            // merged, and this one can still lie on its old commits.
-            let history = if s.merged_into_unit_base.contains(&w.slug) {
-                BranchHistory::WithReflog
-            } else {
-                BranchHistory::AsItIs
-            };
+            let history = choose_branch_history(s, &below, &w.slug, branch);
             (!below.contains(branch)).then(|| (branch.clone(), history))
         })
         .collect();
@@ -451,11 +463,7 @@ pub fn list_other_work_items(
             let Some(b) = find_branch_tip(git, folder, &header.branch)? else {
                 continue;
             };
-            let history = if below.contains(&header.branch) {
-                BranchHistory::WithReflog
-            } else {
-                BranchHistory::AsItIs
-            };
+            let history = choose_branch_history(s, &below, slug, &header.branch);
             find_inclusion(git, folder, s, slug, (&b, history), point)?
         };
         let order = match &inclusion {
@@ -544,6 +552,13 @@ fn find_inclusion_of<'a>(
         .map(|o| &o.inclusion)
 }
 
+/// Says whether the commits `old` and `new` of one work item differ in the lines that they
+/// change.
+fn have_other_changed_lines(old: &[CommitPatch], new: &[CommitPatch]) -> bool {
+    // A commit that was dropped is a change too.
+    !select_unmatched_commits(old, new).is_empty() || !select_unmatched_commits(new, old).is_empty()
+}
+
 /// Returns those work items that were in the branch in `old` and have commits with other
 /// changed lines in `new`.
 pub fn find_changed_work_items(
@@ -571,9 +586,7 @@ pub fn find_changed_work_items(
             (Some(old), Some(new)) => {
                 let old = list_commit_patches(git, folder, &old.to, &[&old.from])?;
                 let new = list_commit_patches(git, folder, &new.to, &[&new.from])?;
-                // A commit that was dropped is a change too.
-                !select_unmatched_commits(&old, &new).is_empty()
-                    || !select_unmatched_commits(&new, &old).is_empty()
+                have_other_changed_lines(&old, &new)
             }
             _ => true,
         };
