@@ -286,6 +286,135 @@ pub fn read_diff(
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// A commit with the lines that it takes out and adds, under the paths of their files. It
+/// has no context and no line numbers, so it stays the same when the commit is rebased
+/// without a conflict.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommitPatch {
+    pub commit: CommitId,
+    /// For comparison alone. `git apply` cannot read it. It is no text, because two lines
+    /// in an encoding other than UTF-8 would look the same as text.
+    pub normalized_diff: Vec<u8>,
+}
+
+/// What stands before the id of each commit in the list of patches. No line of a diff
+/// starts with it.
+const PATCH_COMMIT_KEY: &[u8] = b"commit ";
+
+/// Takes the lines out of the diff of one commit that change when the commit is rebased
+/// over other work.
+fn normalize_diff(diff: &[u8]) -> Vec<u8> {
+    let mut normalized = Vec::new();
+    let mut index_line: &[u8] = b"";
+    for line in diff.split_inclusive(|b| *b == b'\n') {
+        if line.starts_with(b"index ") {
+            // The line has the hashes of the whole file, before and after.
+            index_line = line;
+        } else if line.starts_with(b"Binary files ") {
+            // git prints nothing else of the content of such a file, so without the
+            // hashes two versions of it would look the same.
+            normalized.extend([index_line, line].concat());
+        } else if !line.starts_with(b"@@") && !line.starts_with(b"similarity index ") {
+            // The line `@@` has line numbers. The similarity of a renamed file is a part
+            // of the whole file, so other work on that file changes it.
+            normalized.extend(line);
+        }
+    }
+    normalized
+}
+
+/// Lists the commits that `to` has in its history and none of `without` has, the oldest
+/// first. A merge commit is passed over, and so is one that changes nothing.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the report of the checks will count the new commits"
+    )
+)]
+pub fn list_commit_patches(
+    git: &Git,
+    folder: &Path,
+    to: &CommitId,
+    without: &[&CommitId],
+) -> Result<Vec<CommitPatch>, GitQueryError> {
+    let excluded: Vec<String> = without.iter().map(|c| format!("^{}", c.as_str())).collect();
+    let arguments: Vec<&str> = [
+        "log",
+        "--reverse",
+        "--no-merges",
+        "--format=commit %H",
+        "--patch",
+        // git's own comparison of commits, `--cherry-pick`, counts the lines around a
+        // change, so other work near it would make the commit look rewritten.
+        "--unified=0",
+        "--inter-hunk-context=0",
+        "--full-index",
+        "--find-renames",
+        // The owner's own settings of git can replace the diff by the output of another
+        // program, color it, or print the signature of each commit.
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-show-signature",
+        to.as_str(),
+    ]
+    .into_iter()
+    .chain(excluded.iter().map(String::as_str))
+    .collect();
+    let output = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+
+    let mut patches: Vec<(CommitId, Vec<u8>)> = Vec::new();
+    for line in output.split_inclusive(|b| *b == b'\n') {
+        if let Some(id) = line.strip_prefix(PATCH_COMMIT_KEY) {
+            let id = String::from_utf8_lossy(id).trim_end().to_owned();
+            let commit = CommitId::try_from(id)
+                .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
+            patches.push((commit, Vec::new()));
+        } else if let Some((_, diff)) = patches.last_mut() {
+            diff.extend(line);
+        }
+    }
+    Ok(patches
+        .into_iter()
+        .filter(|(_, diff)| !diff.trim_ascii().is_empty())
+        .map(|(commit, diff)| CommitPatch {
+            commit,
+            // An empty line separates two commits, and the last one has none after it.
+            normalized_diff: normalize_diff(diff.trim_ascii_end()),
+        })
+        .collect())
+}
+
+/// Returns those of `commits` that have no partner in `others`. A partner has the same id,
+/// or else the same changed lines, and is the partner of one commit at most.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the report of the checks will count the new commits"
+    )
+)]
+pub fn select_unmatched_commits(commits: &[CommitPatch], others: &[CommitPatch]) -> Vec<CommitId> {
+    let has = |list: &[CommitPatch], commit: &CommitId| list.iter().any(|c| c.commit == *commit);
+    // The ids come first. A commit with the same lines at another place would otherwise
+    // take the partner away from the commit itself.
+    let mut free: Vec<&CommitPatch> = others.iter().filter(|o| !has(commits, &o.commit)).collect();
+    let mut unmatched = Vec::new();
+    for c in commits.iter().filter(|c| !has(others, &c.commit)) {
+        let partner = free
+            .iter()
+            .position(|o| o.normalized_diff == c.normalized_diff);
+        match partner {
+            Some(i) => {
+                free.remove(i);
+            }
+            None => unmatched.push(c.commit.clone()),
+        }
+    }
+    unmatched
+}
+
 /// An action of git in a worktree that stopped and waits to be finished or
 /// taken back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

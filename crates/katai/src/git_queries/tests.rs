@@ -133,3 +133,97 @@ proptest! {
         prop_assert_eq!(at_commit, left);
     }
 }
+
+/// Returns the text of a file of 120 lines that differ from each other and from those of
+/// every other `name`, with the line `edited` changed where there is one.
+fn numbered_lines(name: &str, edited: &[u32]) -> String {
+    (1..=120)
+        .map(|n| {
+            if edited.contains(&n) {
+                "the same edit\n".to_owned()
+            } else if name == "twins" && [10, 99].contains(&n) {
+                // The edit of either line takes out and adds the same text.
+                "the same line\n".to_owned()
+            } else {
+                format!("{name}, line {n}\n")
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_commit_keeps_its_partner_through_a_rebase() {
+    // An example test: each commit is a case in which another way to compare two commits
+    // gives the wrong answer. git's `--cherry-pick` fails on the first one, and
+    // `git patch-id` on the two that make one edit at two places and on the two images.
+    let git = Git::find().unwrap();
+    let tmp = TempDir::new().unwrap();
+    let repository = tmp.path().join("feed");
+    make_repository(&git, &repository);
+    let run = |arguments: &[&str]| run_git(&git, &repository, arguments);
+    let write = |path: &str, bytes: &[u8]| fs::write(repository.join(path), bytes).unwrap();
+    let commit = || commit_all(&git, &repository);
+    write("twins", numbered_lines("twins", &[]).as_bytes());
+    write("old-name", numbered_lines("moved", &[]).as_bytes());
+    write("image", &[0, 1, 2]);
+    write("latin", b"caf\xe9\n");
+    let start = commit();
+
+    run(&["switch", "-q", "-c", "feed"]);
+    write("twins", numbered_lines("twins", &[10]).as_bytes());
+    commit();
+    write("twins", numbered_lines("twins", &[10, 99]).as_bytes());
+    let second_twin = commit();
+    write("image", &[0, 1, 3]);
+    commit();
+    run(&["mv", "old-name", "new-name"]);
+    write("new-name", numbered_lines("moved", &[60]).as_bytes());
+    commit();
+    write("one.png", &[0, 7]);
+    commit();
+    write("two.png", &[0, 7]);
+    commit();
+    write("latin", b"caf\xe8\n");
+    let head = commit();
+    // An empty commit changes no line, so nobody has to read it.
+    commit();
+
+    // The other work is two lines away from the first edit, and it makes the renamed file
+    // longer.
+    run(&["switch", "-q", "-c", "other", start.as_str()]);
+    let near = numbered_lines("twins", &[]).replace("twins, line 12\n", "near\n");
+    write("twins", near.as_bytes());
+    let longer = format!("{}{}", "new\n".repeat(10), numbered_lines("moved", &[]));
+    write("old-name", longer.as_bytes());
+    let other = commit();
+    run(&["switch", "-q", "feed"]);
+    run(&["rebase", "-q", "other"]);
+    let rebased = find_commit(&git, &repository, "feed").unwrap().unwrap();
+
+    let list = |to: &CommitId, without: &CommitId| {
+        list_commit_patches(&git, &repository, to, &[without]).unwrap()
+    };
+    let (old, new) = (list(&head, &start), list(&rebased, &other));
+    assert_eq!((old.len(), new.len()), (7, 7));
+    assert_eq!(old.last().map(|c| &c.commit), Some(&head));
+    assert!(old.iter().zip(&new).all(|(o, n)| o.commit != n.commit));
+    assert_eq!(select_unmatched_commits(&new, &old), []);
+    assert_eq!(select_unmatched_commits(&old, &new), []);
+
+    // Each commit is the partner of one other. Where its id is there, the twin of it gets
+    // no partner.
+    let twins = &old[..2];
+    assert_eq!(select_unmatched_commits(twins, &new[..1]), [second_twin]);
+    assert_eq!(
+        select_unmatched_commits(twins, &old[1..2]),
+        [old[0].commit.clone()]
+    );
+
+    // Other bytes of the same image, and another letter that is no UTF-8.
+    for (i, path, bytes) in [(2, "image", &[0, 1, 4][..]), (6, "latin", b"caf\xea\n")] {
+        run(&["switch", "-q", "--detach", start.as_str()]);
+        write(path, bytes);
+        let changed = list(&commit(), &start);
+        assert_eq!(select_unmatched_commits(&changed, &old[i..=i]).len(), 1);
+    }
+}
