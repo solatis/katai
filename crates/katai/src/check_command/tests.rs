@@ -1570,6 +1570,30 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
         },
     },
     TriggerRow {
+        name: "the work item below returns percent, and this one still multiplies by 100",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            let share = s.commit("share.rs", "fn share() -> f64 {\n    0.25\n}\n");
+            s.rebase("up", tip.as_str(), "low");
+            s.commit(
+                "print.rs",
+                "fn percent() -> f64 {\n    share() * 100.0\n}\n",
+            );
+            s.read_change();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.commit("share.rs", "fn share() -> f64 {\n    25.0\n}\n");
+            s.rebase("up", share.as_str(), "low");
+            let input = s.expect_read_after_rebase();
+            // git calls both commits of the work item equal, so only what changed below
+            // shows the reader that the second one is wrong now.
+            let equal = input.lines().filter(|l| l.contains(" = ")).count();
+            assert_eq!(equal, 2, "{input}");
+            assert!(input.contains("-    0.25\n+    25.0\n"), "{input}");
+            assert!(input.contains("+    share() * 100.0\n"), "{input}");
+        },
+    },
+    TriggerRow {
         name: "a commit of the work item below was dropped",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
