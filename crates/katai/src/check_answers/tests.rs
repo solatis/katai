@@ -14,7 +14,8 @@ enum AnswerMistake {
     Mark(&'static str),
     /// Another heading stands above the findings.
     HeadingAbove,
-    /// The reader closes its own findings.
+    /// The heading `## Closed` stands below the findings with a closing line, which
+    /// only whoever repairs the findings may write.
     ClosedBelow,
     OpenFence,
     NotUtf8,
@@ -57,14 +58,16 @@ fn drawn_answers() -> impl Strategy<Value = Vec<DrawnAnswer>> {
 }
 
 impl DrawnAnswer {
-    /// Returns the lines of the answer below its heading, without its mistake. The
-    /// findings are numbered from `first_number`.
+    /// Returns the lines that the answer would have without its mistake. The heading
+    /// is not among them, and the findings are numbered from `first_number`.
     fn lines(&self, first_number: usize) -> Vec<String> {
         let mut lines = Vec::new();
         if self.findings.is_empty() {
             lines.push(NO_FINDINGS_LINE.to_owned());
         }
         for (number, has_fence) in (first_number..).zip(&self.findings) {
+            // The text has a second number and a second `. `, and only the number at
+            // its start may change.
             lines.push(format!("{number}. `a.rs:9`: it is wrong. 1.5 is right."));
             if *has_fence {
                 // Each quoted line would count if it stood outside the block.
@@ -143,7 +146,8 @@ enum ClosingMistake {
 struct DrawnClosing {
     /// The answer that the line stands below.
     answer: Index,
-    /// Two findings, which the line names as a range.
+    /// The two ends of the range that the line names, in any order. Where both are
+    /// one finding, the line names it by its number alone.
     range: [Index; 2],
     /// One more finding, which the line names after the range.
     other: Option<Index>,
@@ -152,13 +156,16 @@ struct DrawnClosing {
     mistake: Option<ClosingMistake>,
 }
 
-/// Draws the form of a closing line with the status that it gives.
+/// Draws what stands after the first colon of a closing line, such as `fixed 9e01d4a`, with
+/// the status that it gives.
 fn drawn_closing_form() -> impl Strategy<Value = (String, FindingStatus)> {
     let closed = |commit| FindingStatus::Closed { commit };
     prop_oneof![
         Just(("question".to_owned(), FindingStatus::AwaitingOwner)),
         Just(("ticket".to_owned(), closed(None))),
         Just(("applied in the plan".to_owned(), closed(None))),
+        // A reason can hold the signs that divide the line before it, such as the
+        // colon of `main.rs:12`.
         "[a-z:,0-9-]{1,8}( [a-z:,0-9-]{1,8}){0,3}"
             .prop_map(move |reason| (format!("declined: {reason}"), closed(None))),
         ("applied|fixed", "[0-9a-f]{7,40}")
@@ -237,6 +244,10 @@ proptest! {
         answers in drawn_answers(),
         closings in drawn_closing_lines(),
     ) {
+        // We write a file answer by answer, as the command does, with closing lines
+        // below some answers, and note beside it the status that each finding then has.
+        // At the end the whole file has to read back as we noted it.
+
         // An answer with a mistake adds nothing to the file.
         let accepted = answers.iter().filter(|a| a.mistake.is_none());
         let count: usize = accepted.map(|a| a.findings.len()).sum();
@@ -256,6 +267,8 @@ proptest! {
                     lines.extend(block.lines().map(str::to_owned));
                     first_number += answer.findings.len();
                 }
+                // An answer with a mistake has to fail with the error of that mistake,
+                // and one without a mistake must not fail.
                 (parsed, error) => prop_assert_eq!(parsed.err(), error),
             }
 
@@ -273,6 +286,7 @@ proptest! {
                 if closing.mistake.is_some() {
                     unknown.push(UnknownClosingLine { line: lines.len(), text });
                 } else {
+                    // The last line that names a finding counts, as in the program.
                     for number in closing.numbers(count) {
                         statuses[number - 1] = closing.status.clone();
                     }
