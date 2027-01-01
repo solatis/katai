@@ -16,6 +16,7 @@ use crate::event::{CheckFindingCounts, CommitId};
 use crate::files::{
     FileError, collect_file_paths, make_folder, parent_folder, read_file, write_atomic,
 };
+use crate::programs::escape_control_characters;
 use crate::settings::SubagentRole;
 use crate::slug::Slug;
 use crate::steps::format::{WORK_UNIT_OPTION, join_parts};
@@ -296,6 +297,43 @@ pub fn count_findings(tasks: &[CheckTask]) -> CheckFindingCounts {
         FindingStatus::Closed { .. } => (open, closed + 1),
     });
     CheckFindingCounts::from_open_and_closed(open, closed)
+}
+
+/// Returns the lines that name what is open in `tasks`: the count, each answer file
+/// with the numbers of its open findings, and each closing line that closes nothing.
+pub fn format_open_findings(tasks: &[CheckTask]) -> Vec<String> {
+    let counts = count_findings(tasks);
+    // The line stands also where nothing is open, because silence would look like a
+    // check that nobody made.
+    let mut lines = vec![if counts.open() == 0 {
+        "Open findings: none.".to_owned()
+    } else {
+        format!("Open findings: {} of {}.", counts.open(), counts.total())
+    }];
+    let mut unknown = Vec::new();
+    for t in tasks {
+        let Some(answer) = &t.answer else { continue };
+        let path = answer_path_of_task(&t.path).expect("the path of a task has a task's name");
+        let path = path.display();
+        let open: Vec<String> = answer
+            .findings
+            .iter()
+            .filter(|f| !matches!(f.status, FindingStatus::Closed { .. }))
+            .map(|f| f.number.to_string())
+            .collect();
+        if !open.is_empty() {
+            lines.push(format!("- `{path}`: {}", open.join(", ")));
+        }
+        unknown.extend(answer.unknown_closing_lines.iter().map(|u| {
+            let text = escape_control_characters(&u.text);
+            format!(
+                "`{path}:{}` closes nothing, because katai does not know its form or one of its numbers: {text}",
+                u.line
+            )
+        }));
+    }
+    lines.extend(unknown);
+    lines
 }
 
 /// Returns each folder above the file `path`, as `a/` and `a/b/` for

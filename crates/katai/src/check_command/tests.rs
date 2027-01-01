@@ -323,6 +323,43 @@ fn checks_prepared(commit: &CommitId, open: u32, closed: u32) -> WorkItemActivit
     }
 }
 
+/// Checks the first task of the plan of `a`, with the owner's note at `note`.
+fn check_first_plan_task(scene: &Scene, note: &Path) {
+    let task = scene.read_check_file("a-plan-read-task.md");
+    // The reader reads at the commit of `origin/main`. Neither the local `main` nor
+    // the main worktree has the instruction files.
+    assert_eq!(parse_check_task_header(&task).unwrap().commit, scene.base);
+    let input = scene.check_file("a-plan-read-input.md");
+    for named in [
+        input.display().to_string(),
+        note.display().to_string(),
+        // `c/a/b.rs` names no file of `a/`, and `d/new.rs` names the folder `d/`.
+        instruction_file_list(&["AGENTS.md", "c/README.md", "d/AGENTS.md"]),
+    ] {
+        assert!(task.contains(&named), "{named} in {task}");
+    }
+}
+
+/// Checks the first task of the change of `a`, whose head is `head`.
+fn check_first_change_task(scene: &Scene, reader_worktree: &Path, head: &CommitId) {
+    let task = scene.read_check_file("a-code-read-task.md");
+    assert_eq!(parse_check_task_header(&task).unwrap().commit, *head);
+    let input = scene.check_file("a-code-read-input.diff");
+    for named in [
+        input.display().to_string(),
+        reader_worktree.display().to_string(),
+        instruction_file_list(&["AGENTS.md", "a/AGENTS.md", "d/AGENTS.md"]),
+    ] {
+        assert!(task.contains(&named), "{named} in {task}");
+    }
+
+    // The diff has only the commits of the work item, although the branch below it
+    // has one that `origin` lacks.
+    let diff = scene.read_check_file("a-code-read-input.diff");
+    let has = |path| diff.contains(path);
+    assert!(has("d/new.rs") && has("a/b.rs") && !has("other-"), "{diff}");
+}
+
 #[test]
 fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     // One work item goes through its readings, and each call depends on what the
@@ -354,6 +391,7 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
         assert!(text.contains(subagent), "{subagent} in {text}");
         assert!(text.contains(&prompt), "{prompt} in {text}");
     }
+    assert!(text.ends_with("\nOpen findings: none.\n"), "{text}");
     assert_eq!(
         scene.activities(),
         [
@@ -362,46 +400,13 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
         ]
     );
 
-    // The reader of the plan reads at the commit of `origin/main`. Neither the local
-    // `main` nor the main worktree has the instruction files.
-    let task = scene.read_check_file("a-plan-read-task.md");
-    let header = parse_check_task_header(&task).unwrap();
-    assert_eq!(header.commit, scene.base);
-    for named in [
-        scene
-            .check_file("a-plan-read-input.md")
-            .display()
-            .to_string(),
-        note.display().to_string(),
-        // `c/a/b.rs` names no file of `a/`, and `d/new.rs` names the folder `d/`.
-        instruction_file_list(&["AGENTS.md", "c/README.md", "d/AGENTS.md"]),
-    ] {
-        assert!(task.contains(&named), "{named} in {task}");
-    }
+    check_first_plan_task(&scene, &note);
+    check_first_change_task(&scene, &first, &first_head);
+
+    // The saved text stays as it was when the plan changes.
     let plan = plan_path(&scene.unit_folder(), "a");
     fs::write(&plan, format!("{PLAN_OF_A}One more line.\n")).unwrap();
     assert_eq!(scene.read_check_file("a-plan-read-input.md"), PLAN_OF_A);
-
-    // The reader of the change gets only the commits of the work item, although the
-    // branch below it has one that `origin` lacks.
-    let task = scene.read_check_file("a-code-read-task.md");
-    assert_eq!(parse_check_task_header(&task).unwrap().commit, first_head);
-    for named in [
-        scene
-            .check_file("a-code-read-input.diff")
-            .display()
-            .to_string(),
-        first.display().to_string(),
-        instruction_file_list(&["AGENTS.md", "a/AGENTS.md", "d/AGENTS.md"]),
-    ] {
-        assert!(task.contains(&named), "{named} in {task}");
-    }
-    let diff = scene.read_check_file("a-code-read-input.diff");
-    assert!(
-        diff.contains("d/new.rs") && diff.contains("a/b.rs"),
-        "{diff}"
-    );
-    assert!(!diff.contains("other-"), "{diff}");
 
     // A second call at the same commit uses the same reader worktree.
     scene.prepare(&["code-read"]);
@@ -416,13 +421,22 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
 
     // The next head gets a reader worktree of its own. The first one stays while one
     // of its tasks waits for its answer.
-    let answer = "## Findings\n\n1. `a/b.rs:1`: it is wrong.\n";
-    fs::write(scene.check_file("a-code-read.md"), answer).unwrap();
-    let (_, warnings) = scene.prepare(&["code-read"]);
+    let answer = "## Findings\n\n1. One.\n2. Two.\n3. Three.\n\n## Closed\n\n\
+        1: ticket\n2: question\n3: done\n";
+    let answer_file = scene.check_file("a-code-read.md");
+    fs::write(&answer_file, answer).unwrap();
+    let (text, warnings) = scene.prepare(&["code-read"]);
     assert_eq!(warnings, Vec::<String>::new());
     assert_eq!(
         scene.activities().last(),
-        Some(&checks_prepared(&second_head, 1, 0))
+        Some(&checks_prepared(&second_head, 2, 1))
+    );
+    // A question waits for the owner, and `done` is no form that closes a finding.
+    let answer_file = answer_file.display();
+    let open = format!("Open findings: 2 of 3.\n- `{answer_file}`: 2, 3\n`{answer_file}:11` ");
+    assert!(
+        text.contains(&open) && text.ends_with(": 3: done\n"),
+        "{text}"
     );
     assert_eq!(scene.reader_worktrees().len(), 2);
     assert!(scene.reader_worktrees().contains(&first));

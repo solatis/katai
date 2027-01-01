@@ -8,8 +8,8 @@ use std::path::Path;
 
 use crate::checks::{
     CheckDefinition, CheckTarget, CheckTask, CheckTaskContext, CheckTaskHeader, compose_check_task,
-    count_findings, find_instruction_files, find_paths_named_in, next_check_task_paths,
-    read_check_tasks, write_check_task,
+    count_findings, find_instruction_files, find_paths_named_in, format_open_findings,
+    next_check_task_paths, read_check_tasks, write_check_task,
 };
 use crate::client::{ClientError, report_work_item_activity, request_work_unit_holder_check};
 use crate::command_context::{
@@ -314,7 +314,8 @@ pub struct PrepareChecksCall {
 /// What `katai check prepare` prints.
 #[derive(Debug)]
 pub struct PrepareChecksOutput {
-    /// How to start each reader and how to wait for them.
+    /// How to start each reader, how to wait for them, and which findings of the
+    /// work item are open.
     pub text: String,
     /// What went wrong after the tasks were written.
     pub warnings: Vec<String>,
@@ -402,7 +403,7 @@ fn remove_old_reader_worktrees(
 }
 
 /// Runs `katai check prepare`: writes the task of each named check, and returns how
-/// to start the readers. `definitions` are the checks that katai has, and a test
+/// to start the readers and what is open. `definitions` are the checks that katai has, and a test
 /// passes its own. Where it fails before its first write, there is no task and no
 /// event.
 pub fn prepare_checks(
@@ -430,7 +431,8 @@ pub fn prepare_checks(
     //    still learns how to start their readers.
     // 7. We remove the reader worktrees that nobody reads any more. The new tasks
     //    are written by now, so the present one counts as in use.
-    // 8. We return the starts of the readers and the wait.
+    // 8. We return the starts of the readers, the wait, and what is open in the
+    //    answers that are there.
 
     // 1. load the context and ask for the holder
     let cx = load_command_context(i).map_err(wrap_other)?;
@@ -538,8 +540,11 @@ pub fn prepare_checks(
         .iter()
         .map(|(d, task)| (*d, task.as_path()))
         .collect();
+    let parts = format_reader_starts(&cx, &starts)
+        .into_iter()
+        .chain([format_open_findings(&tasks).join("\n")]);
     Ok(PrepareChecksOutput {
-        text: join_parts(format_reader_starts(&cx, &starts)),
+        text: join_parts(parts),
         warnings,
     })
 }

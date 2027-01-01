@@ -318,7 +318,9 @@ enum WorkItemCommand {
 #[derive(Subcommand)]
 enum CheckCommand {
     /// Writes the task of each named check and a copy of what its reader reads, and
-    /// prints how to start the readers and how to wait for them. A reader is a
+    /// prints how to start the readers and how to wait for them. Below that it lists
+    /// the open findings of the work item, and each line that was to close a finding
+    /// and has a form or a number that katai does not know. A reader is a
     /// subagent that changes no file of the repository. The readers of a change get
     /// a worktree of their own at the head of its branch. Where the worktree of the
     /// work item has uncommitted changes, or a rebase, a merge, a cherry-pick or a
