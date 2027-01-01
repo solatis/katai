@@ -22,7 +22,7 @@ that reads and changes no file of the repository:
 What a reader reports is a finding. A pass over a plan is one run
 of the attack and the audits on it, and a plan gets a further pass where
 its design changes. The initial readers of a work item, or of a pass over a
-plan, are the readers of the checks that are due once: the attack, the
+plan, are the readers of the checks that have to run once: the attack, the
 audits and the cold reads per part of a change. A cold read of a message,
 such as that of the explanation, is not among them.
 
@@ -93,8 +93,8 @@ leaves out the findings on a name and on the form of a plan.
   answer is applied, `ticket` where the answer is to make one, and
   `declined: <reason>` where the answer leaves things as they are. An
   answer that was lost on its way would otherwise go unnoticed. For the
-  table "Check / Due" below, such a finding counts as closed by its first line, so
-  that no check waits for the owner's answer.
+  table "Check / When it has to run" below, such a finding counts as closed by its
+  first line, so that no check waits for the owner's answer.
 - **A finding on whether a piece is needed closes before the other findings on that
   piece**, among the answers that are there. Nobody waits for a reader
   because of it. Where such a finding comes later and the piece goes, its
@@ -133,9 +133,8 @@ leaves out the findings on a name and on the form of a plan.
   | merge        | `fix-failed-checks`                                      | the linter                           | the small repair of a failed check, before its push                                                 | not measurable                                                                                                                                                                                                                                                        | seconds                                                                                                       |
   | merge        | `queue`, `merge-pull-request`                            | the readiness of a pull request      | each open pull request: the review, the checks, the linter, the base                                | not measured                                                                                                                                                                                                                                                          | seconds                                                                                                       |
 
-- **The record gives the checks no order beyond what the table of what is
-  due makes a check wait for** (owner, 2026-12-27). All
-  initial readers of a change may run at once: the attack, the code audit,
+- **The record gives the checks no order beyond what the table "Check / When it
+  has to run" makes a check wait for** (owner, 2026-12-27). All initial readers of a change may run at once: the attack, the code audit,
   the tests audit and the cold reads per part. All readers of a plan may run
   at once, and so may the readers of several plans. The linter runs until it
   finds nothing and has no fixed place between the readers. The session
@@ -150,10 +149,10 @@ leaves out the findings on a name and on the form of a plan.
   attack brought in, and each of the two runs gave 8 of them. The follow-up
   read gave 6 of the 11, and the early audits gave none. This was measured
   on plans only, and not yet on a change.
-- **A check is due as this table says.** The program reports what is due as
-  a fact, and the session may ask for any other check by name.
+- **This table says when a check has to run.** The program reports it as a
+  fact, and the session may ask for any other check by name.
 
-  | Check                                                              | Due                                                                                                                                                                                                                                                                                                                                                                                             |
+  | Check                                                              | When it has to run                                                                                                                                                                                                                                                                                                                                                                              |
   | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | the attack, the two audits and the cold reads of a change          | once per work item, and once more for a repair after a withdrawn approval                                                                                                                                                                                                                                                                                                                       |
   | the reconcile                                                      | once the findings of those are closed, and again when the text of the plan is no longer the one that it read                                                                                                                                                                                                                                                                                    |
@@ -208,26 +207,26 @@ leaves out the findings on a name and on the form of a plan.
   Three rebases put it onto a changed work item: a restack, a change of the
   merge order, and the first rebase of a work item that was cut from the
   unit's base onto the one below. A rebase because only the unit's base
-  changed makes no check due, and CI tests it. A work item that was only
+  changed makes no check have to run, and CI tests it. A work item that was only
   rebased for that reason counts as not changed, so the work items that are
   put back on top of it get no check either.
-- **A change of a plan after the findings of a pass were closed, such as an
-  answer of the owner or a name that `names` chose, makes no check of the
-  plan due.** It makes the reconcile due again where code exists, because
-  the reconcile holds the code against the plan.
+- **No check of a plan has to run for a change that it gets after the findings
+  of a pass were closed, such as an answer of the owner or a name that `names`
+  chose.** Where code exists, the reconcile has to run again, because it holds
+  the code against the plan.
 - **A change of a plan's line `Base:` is no change of the plan**, because
   it does not say what is built.
 - **The linter, the cold read of the message that shows the plans, the
   read of the names and the state of CI are not in the table.** The linter
   runs until it finds nothing, the two reads belong to the message and to
   the step `names`, and CI is no reader.
-- **After the review of a pull request was shown, only a rebase onto a
-  changed work item makes a check due**, also where the text of the plan
+- **After the review of a pull request was shown, a check has to run only after
+  a rebase onto a changed work item**, also where the text of the plan
   changed since. The stages document has only the linter run again after
   such a review ([stages.md](../stages.md), "build"). A repair after a
   withdrawn approval counts as not shown. A plan review that changes
   the design is no such review. The session asks for the attack and the
-  audits of that plan again, and their follow-up read is due after them.
+  audits of that plan again, and their follow-up read has to run after them.
 - **The plan checks run again in full after a review that changes the
   design.** Such a second pass found as much as a first one: 9.0 against
   10.5 real findings per run of the attack. The session asks for them again
@@ -240,10 +239,10 @@ leaves out the findings on a name and on the form of a plan.
   in the first round and 15 in the second.
 - **Every finding is closed before the review.** A finding of the reconcile that
   only the owner can settle is one of the questions of the build's `implement`.
-  A rebase in the build after a review can make the follow-up read due again, and
-  its findings are closed before the build ends. So no work item reaches the merge
-  with an open finding. The merge can make that read due too, before the rebased work
-  items are merged: where a repair puts the branches above it back on top, and where a
+  After a rebase in the build that follows a review, the follow-up read can have to
+  run again, and its findings are closed before the build ends. So no work item
+  reaches the merge with an open finding. That read can have to run in the merge too,
+  before the rebased work items are merged: where a repair puts the branches above it back on top, and where a
   work item goes ahead of another
   ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The plan review message gets one cold read before it is shown**,
@@ -317,8 +316,8 @@ Eight alternatives were rejected after the design of the stages:
   whole unit.
 - **Every finding closed before the push**, which this record held, with the
   sentence that the merge reads no saved answer. Rejected by the session
-  that wrote this entry, because a rebase makes the follow-up read due after
-  the push, in the build and in the merge. Findings are therefore closed there too.
+  that wrote this entry, because after a rebase the follow-up read has to run
+  after the push, in the build and in the merge. Findings are therefore closed there too.
 - **Early audits of a plan with no follow-up read.** Rejected by the
   session that wrote this entry, on the measurement of 2026-12-27: 17 of 29
   findings of substance, and none of the 11 on what the closing of the

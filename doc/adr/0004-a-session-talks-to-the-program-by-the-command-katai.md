@@ -238,11 +238,11 @@ katai work-item push --work-unit <work-unit> <work-item> [--body-file <path>]
                                                  give an open one its new base; --body-file names the
                                                  file with the text of the pull request
 katai check prepare --work-unit <work-unit> <work-item> [--plan] [--check <check>]...
-                                                 write the task of each reader whose check is due and
-                                                 the text that it reads, and print how to start each;
+                                                 write the task of each reader whose check has to run
+                                                 and the text that it reads, and print how to start each;
                                                  --plan takes the checks of the plan and not those of
                                                  the code; --check names a check to prepare, also one
-                                                 that is not due
+                                                 that does not have to run
 katai check submit-answer --work-unit <work-unit> <task>
                                                  check the form of a reader's findings, which it reads
                                                  from standard input, and save them beside the task;

@@ -33,8 +33,8 @@ first katai, 17 of 25 pairs of such work items did.
   on it then has the unit's base as its base, and is the first. Where the merge
   gave the commits new hashes, as a squash does, the branch of that next one still
   holds the old commits. It is then rebased onto the fetched base and pushed
-  before it is merged. CI tests it, and no follow-up read is due, because only the
-  base moved
+  before it is merged. CI tests it, and no follow-up read has to run, because only
+  the base moved
   ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 
 ### Where the order and the needs are kept
@@ -54,8 +54,8 @@ first katai, 17 of 25 pairs of such work items did.
 
 - **A pull request is ready to be merged when all of these hold:**
   - It is reviewed and green.
-  - No follow-up read after a rebase is due for it, and each finding of an earlier
-    one is closed. Record
+  - No follow-up read after a rebase has to run for it, and each finding of an
+    earlier one is closed. Record
     [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) says how a
     finding is closed and when it counts as open.
   - Every work item that it needs is merged.
