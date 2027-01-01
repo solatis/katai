@@ -39,7 +39,8 @@ fn check_table(file: &Path, t: &Table, columns: &[&str]) -> Vec<LintDiagnostic> 
         found.push(report(t.line, LintRule::InvalidPlanTables, message));
     }
     if t.rows.is_empty() {
-        let message = format!("the table has no row, and the line `{NOTHING_TO_LIST}` says so");
+        let message =
+            format!("the table has no row, and the line `{NOTHING_TO_LIST}` belongs in its place");
         found.push(report(t.line, LintRule::InvalidPlanTables, message));
     }
     for row in &t.rows {
