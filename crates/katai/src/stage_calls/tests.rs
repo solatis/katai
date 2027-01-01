@@ -1678,9 +1678,9 @@ fn a_call_that_records_no_step_writes_nothing_on_disk() {
 
     // A finished unit still gives the last step of the stage's last run. Only
     // `handover` is refused there, which the table covers, because a finished unit
-    // waits for no stage that its text could name. The runs of unit 10 started with a
-    // `start`, and a call of the first step repeats it where it has the same
-    // options. Only the second `start` gave the work item alone.
+    // waits for no stage that its text could name. Unit 10 has two runs, and a `start`
+    // is answered with the first step. So a call of that step with the options of a
+    // `start` is a repeat of it. Only the second `start` gave the work item alone.
     let answer = rt.block_on(call_stage::<TestStage>(
         &store,
         a_step_call("s10", Some(10), "list", WORK_ITEM_A_OPTIONS),
