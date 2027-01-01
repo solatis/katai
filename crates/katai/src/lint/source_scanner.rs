@@ -8,7 +8,11 @@
 //! - A text block of YAML, after `|` or `>`, is read as code, so a line in it that starts with
 //!   `#` counts as a comment.
 //! - The tag of a heredoc in a shell script has to be in upper case, as `EOF`. `<<` in front
-//!   of another name can be an operator.
+//!   of another name can be an operator. Of two heredocs on one line only the second is known,
+//!   and of a heredoc on a line that ends inside a string nothing is.
+//! - A quote inside `@"..."` of C# is written twice, which reads as the end of the string and
+//!   the start of a plain one. So where the string goes on over further lines, they are code.
+//! - Of the words that can have a pattern of JavaScript behind them only `return` is known.
 
 use std::path::Path;
 
@@ -63,12 +67,13 @@ pub fn is_identifier_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// How a group of languages writes comments and strings, and which lines around a comment
-/// say what it belongs to.
+/// How a group of languages writes comments and strings, and what tells a comment that
+/// documents an item from one in a body.
 pub struct CommentSyntax {
     line_comment: &'static str,
     marker_place: MarkerPlace,
-    /// How a comment starts that documents an item, such as `///`. It has the whole marker.
+    /// How a comment starts that documents an item, such as `///`. Each starts with
+    /// `line_comment`, because only a line comment is held against them.
     doc_comments: &'static [&'static str],
     /// The first form that fits wins, so `"""` comes before `"`.
     strings: &'static [StringSyntax],
@@ -78,8 +83,9 @@ pub struct CommentSyntax {
     /// as `def` and `@` in Python.
     declaration_prefixes: &'static [&'static str],
     outdented_lines: &'static [OutdentedLine],
-    /// Whether code runs at the first column, as in a shell script. Elsewhere a comment there
-    /// documents the file or an item.
+    /// Whether a comment at the first column can list the steps of the file, as in a shell
+    /// script. In the other languages it is taken to document the file or an item, also where
+    /// code can run at the first column, as in JavaScript.
     pub has_top_level_statements: bool,
 }
 
@@ -134,7 +140,7 @@ pub struct SourceLine {
     pub comment_start: Option<usize>,
 }
 
-/// A string that ends on its line, unless its last character is a backslash.
+/// A string that ends on its line. Only a backslash at the end of the line lets it go on.
 const fn one_line(open: &'static str) -> StringSyntax {
     StringSyntax::Quoted {
         open,
@@ -500,9 +506,10 @@ fn measure_regex(in_front: &str, rest: &str) -> Option<usize> {
     None
 }
 
-/// Returns what opens at the start of `rest` where it has the form `s`, with the length of
-/// its first token, or `None` where it has another form. A character and a pattern end at
-/// once, so nothing is open behind them. `in_front` is the line up to there.
+/// Returns what opens at the start of `rest` where it has the form `s`, or `None` where it has
+/// another form. With it comes how far the scan goes on: behind the opening of a string, and
+/// behind the end of a character or a pattern, after which nothing is open. `in_front` is the
+/// line up to there.
 fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, Option<Open>)> {
     let before = in_front.chars().next_back();
     let text = |close: String| {
@@ -552,7 +559,8 @@ fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, O
             })
         }
         StringSyntax::Heredoc => {
-            // `<<<` is a string on the same line.
+            // `<<<` is a string on the same line. The scan comes to its second `<` too, and
+            // the character in front tells that one.
             let after = rest.strip_prefix("<<").filter(|a| !a.starts_with('<'))?;
             let after = after.strip_prefix('-').unwrap_or(after).trim_start();
             let tag = after.trim_start_matches(['\'', '"', '\\']);
@@ -564,6 +572,7 @@ fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, O
                 && !tag.contains(|c: char| c.is_ascii_lowercase());
             (is_tag && before != Some('<')).then(|| {
                 let tag = tag.to_owned();
+                // The rest of the line is code, also the tag.
                 ("<<".len(), Some(Open::Heredoc { tag }))
             })
         }
@@ -640,6 +649,7 @@ fn starts_comment(s: &CommentSyntax, before: Option<char>, rest: &str) -> bool {
             MarkerPlace::Anywhere => true,
             MarkerPlace::WordStart => before.is_none_or(char::is_whitespace),
             MarkerPlace::BeforeNoSign => {
+                // More hyphens belong to the marker, as in `---`.
                 let text = text.trim_start_matches('-');
                 !text.starts_with(|c: char| "!#$%&*+./<=>?@\\^|~:".contains(c))
             }
@@ -648,6 +658,7 @@ fn starts_comment(s: &CommentSyntax, before: Option<char>, rest: &str) -> bool {
 
 /// What a line holds, and what is open at its end.
 struct LineScan {
+    /// The text of a string that a line above opened does not count.
     has_code: bool,
     comment_start: Option<usize>,
     open: Option<Open>,
@@ -658,7 +669,8 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
     // We go through the line from one string or comment to the next.
     //
     // 1. Where something is open, we go to its end. Where it has none on this line, the line
-    //    is done. A string of one line is closed there all the same.
+    //    is done. A string of one line is closed there all the same, unless a backslash escapes
+    //    the end of the line.
     // 2. Where a block comment starts, we go behind its opening. That can start with the marker
     //    of a line comment, as `--[[` does in Lua, so we look for it first.
     // 3. A line comment takes the rest of the line.
@@ -783,7 +795,7 @@ pub fn scan_source(s: &CommentSyntax, text: &str) -> Vec<SourceLine> {
             LineKind::Comment
         };
         // The text of a string stands at any column, and so can the line that opens it, as
-        // the argument of a macro in C.
+        // the argument of a macro in C. A line that opens a heredoc is an ordinary command.
         let has_arbitrary_indent = kind == LineKind::Code
             && (starts_in_string
                 || ends_in_string
