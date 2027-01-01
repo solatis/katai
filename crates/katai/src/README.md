@@ -36,7 +36,8 @@
 - **Add a check of a plan or of a change to `CHECKS` in `checks.rs`**, and not
   to the definition of a stage. The call of `katai check prepare` names no
   stage, so the command does not find a check that only a stage lists. A check
-  of the tests is no exception: the test passes its own list to the command.
+  that only the tests use does not go into `CHECKS`. The test gives the command a list
+  of its own.
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn
   of the command, in which no other command writes, and pass both to
@@ -49,7 +50,9 @@
   names, and the session learns of it only from the next refusal. Outside the
   turn, the comparison would also show what another command changed. Exception:
   a command that changes no unit, such as `katai settings set`, prints its own
-  changes
+  changes. A command that only records what happened to a work item, such as
+  `katai check prepare`, changes no state that a `WorkUnitChange` covers, so it prints
+  none
   ([0004](../../../doc/adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 
 Each entry below departs from a rule of the standards, for the code that it
