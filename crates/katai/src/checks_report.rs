@@ -9,7 +9,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::branch_points::{
-    WorkUnitStack, find_branch_point, find_branch_reference, list_other_work_items,
+    WorkUnitStack, find_branch_point, find_branch_reference, find_changed_work_items,
+    has_changed_below, list_other_work_items, list_work_items_above,
 };
 use crate::check_answers::FindingStatus;
 use crate::checks::{
@@ -372,8 +373,8 @@ fn is_follow_up_read_of_change(t: &CheckTask, definitions: &[CheckDefinition]) -
     })
 }
 
-/// Lists the commits of the change `present`.
-fn list_present_commits(
+/// Lists the commits of the change `present`, the oldest first.
+pub fn list_present_commits(
     git: &Git,
     folder: &Path,
     present: &PresentChange,
@@ -435,12 +436,55 @@ fn list_repairs_of_follow_up_reads(
     Ok(repairs)
 }
 
+/// A rebase of the work item after which something else lies below it than its last reader
+/// had there.
+pub struct RebaseOntoChange {
+    /// The work items below whose commits git could not compare, because it has removed
+    /// some of them.
+    pub uncompared_work_items: Vec<Slug>,
+}
+
 /// What no reader of a change has seen.
 pub struct UnreadChanges {
     /// The task of the reading after which the changes came.
     pub earlier: CheckTask,
     /// The oldest one comes first.
     pub new_commits: Vec<CommitId>,
+    /// `None` where the work item was not rebased, and where a rebase only brought other
+    /// work on the unit's base below it.
+    pub rebase_onto_change: Option<RebaseOntoChange>,
+}
+
+/// Returns the rebase since the task `earlier` of the work item `w`, whose change is
+/// `present`, or `None` where nothing else lies below the work item after it.
+fn find_rebase_onto_change(
+    git: &Git,
+    folder: &Path,
+    w: &ChecksReportInput,
+    present: &PresentChange,
+    earlier: &CheckTask,
+) -> Result<Option<RebaseOntoChange>, GitQueryError> {
+    let Some(old) = &earlier.header.stack_snapshot else {
+        return Ok(None);
+    };
+    let new = &present.stack_snapshot;
+    // The work item below can have changed while this one still lies on its old commits. Its
+    // reader has read those.
+    if old.branch_point.commit == new.branch_point.commit {
+        return Ok(None);
+    }
+    let (old, new) = (&old.other_work_items, &new.other_work_items);
+    let changed = find_changed_work_items(git, folder, &w.stack, old, new)?;
+    let above = list_work_items_above(&w.stack.plan_headers, &w.work_item);
+    Ok(
+        has_changed_below(old, new, &above, &changed).then(|| RebaseOntoChange {
+            uncompared_work_items: changed
+                .into_iter()
+                .filter(|c| !c.was_compared)
+                .map(|c| c.work_item)
+                .collect(),
+        }),
+    )
 }
 
 /// Reads what no reader of the work item `w` has seen, or returns `None` where `w` has no
@@ -470,6 +514,7 @@ pub fn read_unread_changes(
     Ok(Some(UnreadChanges {
         earlier: earlier.clone(),
         new_commits: select_unmatched_commits(&list_present_commits(git, folder, present)?, &known),
+        rebase_onto_change: find_rebase_onto_change(git, folder, w, present, earlier)?,
     }))
 }
 

@@ -9,13 +9,16 @@ use crate::event::{CommitId, WorkItem, WorkItemStatus};
 use crate::files::plan_path;
 use crate::git_queries::{
     WorkUnitBaseBranch, count_commits, find_commit, find_fork_point, find_local_branch_commit,
-    find_merge_base, find_origin_branch_commit, is_ancestor, local_branch_reference,
-    origin_branch_reference,
+    find_merge_base, find_origin_branch_commit, is_ancestor, list_changed_files,
+    list_commit_patches, local_branch_reference, origin_branch_reference, select_unmatched_commits,
 };
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::programs::{Git, GitQueryError};
 use crate::repository_state::{BranchName, PullRequest, PullRequestState};
 use crate::slug::Slug;
+
+#[cfg(test)]
+mod tests;
 
 /// Reads the header of the plan of each of `work_items` from the folder of their unit. A
 /// work item without a plan is missing in the answer. Fails for a plan that is there and
@@ -466,4 +469,206 @@ pub fn list_other_work_items(
     }
     others.sort_by_key(|(order, _)| *order);
     Ok(others.into_iter().map(|(_, other)| other).collect())
+}
+
+/// The commits after `from` up to `to`.
+struct CommitRange {
+    from: CommitId,
+    to: CommitId,
+}
+
+/// Finds the commits that the work item `slug` has, where `inclusion` says what of it a
+/// branch has. `earlier_start` is the commit after which its commits started at an earlier
+/// reading. Returns `None` where git has the branch or a commit no more, and where nothing
+/// says where the commits start.
+fn find_commit_range(
+    git: &Git,
+    folder: &Path,
+    s: &WorkUnitStack,
+    slug: &Slug,
+    inclusion: Option<&WorkItemInclusion>,
+    earlier_start: Option<&CommitId>,
+) -> Result<Option<CommitRange>, GitQueryError> {
+    let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
+    if let Some(WorkItemInclusion::InBranch { from, to }) = inclusion {
+        let is_complete = is_there(from)? && is_there(to)?;
+        return Ok(is_complete.then(|| CommitRange {
+            from: from.clone(),
+            to: to.clone(),
+        }));
+    }
+    // It was merged, so its commits are those of its own branch that the unit's base has
+    // not. After a squash these are all of them.
+    let Some(header) = s.plan_headers.get(slug) else {
+        return Ok(None);
+    };
+    let Some(b) = find_branch_tip(git, folder, &header.branch)? else {
+        return Ok(None);
+    };
+    let base = find_merge_base(git, folder, &b.commit, &s.unit_base_branch.commit)?;
+    let from = if base.as_ref() == Some(&b.commit) {
+        // After a fast-forward or a merge commit the unit's base has them all, and git does
+        // not say any more where they started.
+        match earlier_start {
+            Some(start) if is_there(start)? => Some(start.clone()),
+            _ => None,
+        }
+    } else {
+        base
+    };
+    Ok(from.map(|from| CommitRange { from, to: b.commit }))
+}
+
+/// A work item whose commits are not the ones that an earlier reader had below the change.
+pub struct ChangedWorkItem {
+    pub work_item: Slug,
+    /// Whether git still has the commits of both sides. Where it has not, the work item
+    /// counts as changed, because one reading too many does less harm than one that is
+    /// missing.
+    pub was_compared: bool,
+}
+
+/// Returns the inclusion that `others` has for the work item `slug`.
+fn find_inclusion_of<'a>(
+    others: &'a [OtherWorkItem],
+    slug: &Slug,
+) -> Option<&'a WorkItemInclusion> {
+    others
+        .iter()
+        .find(|o| o.work_item == *slug)
+        .map(|o| &o.inclusion)
+}
+
+/// Returns those work items that were in the branch in `old` and have commits with other
+/// changed lines in `new`.
+pub fn find_changed_work_items(
+    git: &Git,
+    folder: &Path,
+    s: &WorkUnitStack,
+    old: &[OtherWorkItem],
+    new: &[OtherWorkItem],
+) -> Result<Vec<ChangedWorkItem>, GitQueryError> {
+    let mut changed = Vec::new();
+    for o in old {
+        let WorkItemInclusion::InBranch { from, .. } = &o.inclusion else {
+            continue;
+        };
+        let slug = &o.work_item;
+        // One that the branch does not have any more is read as a merged one.
+        // `has_changed_below` finds by itself whether the order changed.
+        let now = find_inclusion_of(new, slug);
+        if now == Some(&o.inclusion) {
+            continue;
+        }
+        let old_range = find_commit_range(git, folder, s, slug, Some(&o.inclusion), None)?;
+        let new_range = find_commit_range(git, folder, s, slug, now, Some(from))?;
+        let has_changed = match (&old_range, &new_range) {
+            (Some(old), Some(new)) => {
+                let old = list_commit_patches(git, folder, &old.to, &[&old.from])?;
+                let new = list_commit_patches(git, folder, &new.to, &[&new.from])?;
+                // A commit that was dropped is a change too.
+                !select_unmatched_commits(&old, &new).is_empty()
+                    || !select_unmatched_commits(&new, &old).is_empty()
+            }
+            _ => true,
+        };
+        if has_changed {
+            changed.push(ChangedWorkItem {
+                work_item: slug.clone(),
+                was_compared: old_range.is_some() && new_range.is_some(),
+            });
+        }
+    }
+    Ok(changed)
+}
+
+/// Says whether what lies below a work item differs from what its last reader had there.
+/// `old` is what that reader had, and `new` is what is there now. `above` are the work items
+/// that `list_work_items_above` returns today, and `changed` are those that
+/// `find_changed_work_items` returns.
+pub fn has_changed_below(
+    old: &[OtherWorkItem],
+    new: &[OtherWorkItem],
+    above: &BTreeSet<Slug>,
+    changed: &[ChangedWorkItem],
+) -> bool {
+    // We compare which work items lie below and in which order, and then the lines of each
+    // one. Other work on the unit's base changes none of these, so after a rebase onto it
+    // the answer is no.
+    //
+    // 1. We look for a change of the order: a work item that was below lies above now, one
+    //    that the reader did not have beside or below is below now, or two that are not
+    //    merged changed places.
+    // 2. We look for a work item that was there and not in the branch, and is in it or
+    //    merged now. The work item was then put onto it for the first time.
+    // 3. We look for a work item that was in the branch and has other commits now. One that
+    //    is in the branch no more was merged, because the order is the same.
+
+    let is_below = |i: &WorkItemInclusion| *i != WorkItemInclusion::NotInBranch;
+    let list_in_branch = |others: &[OtherWorkItem]| -> Vec<Slug> {
+        others
+            .iter()
+            .filter(|o| matches!(o.inclusion, WorkItemInclusion::InBranch { .. }))
+            .map(|o| o.work_item.clone())
+            .collect()
+    };
+
+    // 1. look for a change of the order
+    let (mut old_order, mut new_order) = (list_in_branch(old), list_in_branch(new));
+    let is_above_now = old_order.iter().any(|slug| above.contains(slug));
+    let is_new_below = new
+        .iter()
+        .any(|n| is_below(&n.inclusion) && find_inclusion_of(old, &n.work_item).is_none());
+    let (old_slugs, new_slugs) = (old_order.clone(), new_order.clone());
+    old_order.retain(|slug| new_slugs.contains(slug));
+    new_order.retain(|slug| old_slugs.contains(slug));
+    if is_above_now || is_new_below || old_order != new_order {
+        return true;
+    }
+
+    // 2. look for a first rebase onto one
+    let was_beside = |n: &OtherWorkItem| {
+        find_inclusion_of(old, &n.work_item) == Some(&WorkItemInclusion::NotInBranch)
+    };
+    if new.iter().any(|n| is_below(&n.inclusion) && was_beside(n)) {
+        return true;
+    }
+
+    // 3. look for one with other commits
+    !changed.is_empty()
+}
+
+/// Lists the files that the work items below a change have changed, by `old` at an earlier
+/// reading or by `new` now. Returns `None` where git cannot say it of one of them.
+pub fn list_files_changed_below(
+    git: &Git,
+    folder: &Path,
+    s: &WorkUnitStack,
+    old: &[OtherWorkItem],
+    new: &[OtherWorkItem],
+) -> Result<Option<BTreeSet<String>>, GitQueryError> {
+    let mut files = BTreeSet::new();
+    let was_merged =
+        |slug: &Slug| find_inclusion_of(old, slug) == Some(&WorkItemInclusion::MergedIntoUnitBase);
+    let sides = old
+        .iter()
+        .filter(|o| matches!(o.inclusion, WorkItemInclusion::InBranch { .. }))
+        .chain(new.iter().filter(|n| {
+            n.inclusion != WorkItemInclusion::NotInBranch && !was_merged(&n.work_item)
+        }));
+    for o in sides {
+        let earlier_start = match find_inclusion_of(old, &o.work_item) {
+            Some(WorkItemInclusion::InBranch { from, .. }) => Some(from),
+            _ => None,
+        };
+        let inclusion = Some(&o.inclusion);
+        let range = find_commit_range(git, folder, s, &o.work_item, inclusion, earlier_start)?;
+        let Some(CommitRange { from, to }) = range else {
+            return Ok(None);
+        };
+        for file in list_changed_files(git, folder, &from, &to)? {
+            files.extend(file.into_paths());
+        }
+    }
+    Ok(Some(files))
 }

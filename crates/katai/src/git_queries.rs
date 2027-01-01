@@ -1,6 +1,7 @@
 //! Reads of commits, diffs and worktrees through git. None of them changes the
 //! repository.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -292,14 +293,12 @@ pub enum ChangedFile {
 }
 
 impl ChangedFile {
-    /// Returns the path that the file has after the change, and for a deleted file the one
-    /// that it had.
-    pub fn into_path(self) -> String {
+    /// Returns each path that the file has or had: two for a renamed file, and one for any
+    /// other.
+    pub fn into_paths(self) -> Vec<String> {
         match self {
-            Self::Added { path }
-            | Self::Deleted { path }
-            | Self::Modified { path }
-            | Self::Renamed { path, .. } => path,
+            Self::Added { path } | Self::Deleted { path } | Self::Modified { path } => vec![path],
+            Self::Renamed { old_path, path } => vec![old_path, path],
         }
     }
 }
@@ -365,7 +364,21 @@ pub fn read_diff(
     from: &CommitId,
     to: &CommitId,
 ) -> Result<String, GitQueryError> {
-    let arguments = [
+    read_diff_of_paths(git, folder, from, to, &[])
+}
+
+/// Returns the diff as `read_diff` does, of the files at `paths` alone. `folder` is the top
+/// folder of a worktree. An empty list of paths means every file.
+fn read_diff_of_paths(
+    git: &Git,
+    folder: &Path,
+    from: &CommitId,
+    to: &CommitId,
+    paths: &[String],
+) -> Result<String, GitQueryError> {
+    let arguments: Vec<&str> = [
+        // git otherwise takes a `*` in a path for any text.
+        "--literal-pathspecs",
         // git otherwise writes a letter beyond ASCII in a path as an escape.
         "-c",
         "core.quotePath=false",
@@ -378,6 +391,57 @@ pub fn read_diff(
         "--find-renames",
         from.as_str(),
         to.as_str(),
+        "--",
+    ]
+    .into_iter()
+    .chain(paths.iter().map(String::as_str))
+    .collect();
+    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// How many files one run of git gets by their paths. Windows takes no command line of more
+/// than 32767 characters.
+const FILES_PER_RUN: usize = 50;
+
+/// Returns the diff as `read_diff` does, of those files alone that changed and have or had
+/// one of `paths`. `folder` is the top folder of a worktree.
+pub fn read_diff_of_files(
+    git: &Git,
+    folder: &Path,
+    from: &CommitId,
+    to: &CommitId,
+    paths: &BTreeSet<String>,
+) -> Result<String, GitQueryError> {
+    let files: Vec<Vec<String>> = list_changed_files(git, folder, from, to)?
+        .into_iter()
+        .map(ChangedFile::into_paths)
+        .filter(|of_file| of_file.iter().any(|path| paths.contains(path)))
+        .collect();
+    files
+        .chunks(FILES_PER_RUN)
+        .map(|chunk| read_diff_of_paths(git, folder, from, to, &chunk.concat()))
+        .collect()
+}
+
+/// Returns git's comparison of the commits after `old.0` up to `old.1` with those after
+/// `new.0` up to `new.1`, which pairs each commit with the one that it became in a rebase.
+pub fn read_range_diff(
+    git: &Git,
+    folder: &Path,
+    old: (&CommitId, &CommitId),
+    new: (&CommitId, &CommitId),
+) -> Result<String, GitQueryError> {
+    let [old, new] = [old, new].map(|(from, to)| format!("{}..{}", from.as_str(), to.as_str()));
+    let arguments = [
+        "-c",
+        "core.quotePath=false",
+        "range-diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        &old,
+        &new,
     ];
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())

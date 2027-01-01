@@ -369,12 +369,7 @@ fn read_change_input(
         .into_iter()
         // A renamed file changes the folder that it left too, so the instructions of
         // that folder hold as well.
-        .flat_map(|f| match f {
-            ChangedFile::Added { path }
-            | ChangedFile::Deleted { path }
-            | ChangedFile::Modified { path } => vec![path],
-            ChangedFile::Renamed { old_path, path } => vec![old_path, path],
-        })
+        .flat_map(ChangedFile::into_paths)
         .collect();
     Ok(CheckInput {
         target: CheckTarget::Change,
@@ -397,20 +392,14 @@ fn read_change_follow_up_text(
     let (Some(present), Some(unread)) = (&read.present_change, unread) else {
         return Err(CheckCommandError::NothingToFollowUp { last_check: None });
     };
-    if unread.new_commits.is_empty() {
+    if unread.new_commits.is_empty() && unread.rebase_onto_change.is_none() {
         return Err(CheckCommandError::NothingToFollowUp {
             last_check: Some(unread.earlier.header.check.clone()),
         });
     }
-    let parts = read_change_follow_up_parts(
-        git,
-        main_worktree,
-        work_unit_folder,
-        &read.work_item,
-        present,
-        unread,
-    )
-    .map_err(wrap_other)?;
+    let parts =
+        read_change_follow_up_parts(git, main_worktree, work_unit_folder, read, present, unread)
+            .map_err(wrap_other)?;
     Ok(compose_change_follow_up_input(&parts))
 }
 

@@ -5,16 +5,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 
+use crate::branch_points::{WorkUnitStack, list_files_changed_below};
 use crate::check_answers::list_unfenced_lines;
-use crate::checks_report::{ChecksReportError, PresentChange, UnreadChanges};
+use crate::checks::{CheckTask, StackSnapshot};
+use crate::checks_report::{
+    ChecksReportError, ChecksReportInput, PresentChange, RebaseOntoChange, UnreadChanges,
+    list_present_commits,
+};
 use crate::event::CommitId;
 use crate::files::{artifacts_folder, read_file};
 use crate::git_queries::{
-    ChangedFile, CommitText, FileLine, list_changed_files, read_commit_text, read_file_at_commit,
-    search_lines_at_commit,
+    ChangedFile, CommitText, FileLine, find_commit, list_changed_files, read_commit_text,
+    read_diff, read_diff_of_files, read_file_at_commit, read_range_diff, search_lines_at_commit,
 };
-use crate::programs::Git;
-use crate::slug::Slug;
+use crate::programs::{Git, GitQueryError};
 use crate::steps::format::join_parts;
 
 /// The words that stand before the name in a definition, in the languages that have such a
@@ -309,46 +313,155 @@ fn find_how_it_works(text: &str) -> Option<String> {
     Some(lines.join("\n").trim().to_owned())
 }
 
+/// A commit that the reader gets.
+struct FollowUpCommit {
+    commit: CommitId,
+    text: CommitText,
+    /// Whether no reader has read its lines. After a rebase the reader also gets those that
+    /// only have another commit below them.
+    is_new: bool,
+}
+
+/// What the reader gets beside the commits where the work item was rebased onto a changed
+/// one.
+struct RebaseParts {
+    /// The output of `git range-diff`, or `None` where git has removed the old commits.
+    range_diff: Option<String>,
+    /// The diff of what lies below the work item, from before the rebase to now, or `None`
+    /// where git has removed the old commit.
+    changed_below: Option<String>,
+    /// A sentence for each thing that git could not say.
+    gaps: Vec<String>,
+}
+
 /// The parts of what the follow-up read of a change gets.
 pub struct ChangeFollowUpParts {
-    /// Each commit that no reader has read, the oldest first.
-    new_commits: Vec<(CommitId, CommitText)>,
+    /// The oldest one comes first.
+    commits: Vec<FollowUpCommit>,
+    rebase: Option<RebaseParts>,
     found: NamedDefinitions,
     how_it_works: Option<String>,
 }
 
-/// Reads the parts for what is `unread` of the change `present` of `work_item`, which is in
-/// the repository of `folder` and whose unit has the folder `work_unit_folder`.
+/// Says what git could not tell of the rebase `r`, one sentence for each thing. `old` and
+/// `new` are what the change lay on before it and after it.
+fn list_rebase_gaps(r: &RebaseOntoChange, old: &StackSnapshot, new: &StackSnapshot) -> Vec<String> {
+    let guesses = [(old, "before"), (new, "after")]
+        .into_iter()
+        .filter(|(snapshot, _)| snapshot.branch_point.is_guess)
+        .map(|(snapshot, when)| {
+            format!(
+                "Where the work item started {when} the rebase is a guess, {}, so commits of a work item below can stand among its own.",
+                snapshot.branch_point.commit.abbreviated()
+            )
+        });
+    let uncompared = r.uncompared_work_items.iter().map(|slug| {
+        format!(
+            "git does not have all commits of the work item `{slug}` from before the rebase and after it, so nobody knows whether it changed."
+        )
+    });
+    guesses.chain(uncompared).collect()
+}
+
+/// Reads what the reader gets of the rebase `r`, which came after the reading `earlier` and
+/// led to the change `present`.
+fn read_rebase_parts(
+    git: &Git,
+    folder: &Path,
+    s: &WorkUnitStack,
+    present: &PresentChange,
+    earlier: &CheckTask,
+    r: &RebaseOntoChange,
+) -> Result<RebaseParts, GitQueryError> {
+    let snapshot = earlier.header.stack_snapshot.as_ref();
+    let old = snapshot.expect("the task of a change has a snapshot of what it lay on");
+    let new = &present.stack_snapshot;
+    let (old_point, new_point) = (&old.branch_point.commit, &new.branch_point.commit);
+    let old_head = &earlier.header.commit;
+    let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
+    let mut gaps = list_rebase_gaps(r, old, new);
+    if !is_there(old_point)? || !is_there(old_head)? {
+        gaps.push(
+            "git has removed the commits that the work item had before the rebase, so nothing is compared here."
+                .to_owned(),
+        );
+        return Ok(RebaseParts {
+            range_diff: None,
+            changed_below: None,
+            gaps,
+        });
+    }
+    let (old_others, new_others) = (&old.other_work_items, &new.other_work_items);
+    // Other work on the unit's base is left out, because the readers of this work item have
+    // nothing to say of it.
+    let files = list_files_changed_below(git, folder, s, old_others, new_others)?;
+    let changed_below = if let Some(files) = files {
+        read_diff_of_files(git, folder, old_point, new_point, &files)?
+    } else {
+        gaps.push(
+            "git cannot say which files the work items below changed, so what changed below also shows other work on the base branch."
+                .to_owned(),
+        );
+        read_diff(git, folder, old_point, new_point)?
+    };
+    Ok(RebaseParts {
+        range_diff: Some(read_range_diff(
+            git,
+            folder,
+            (old_point, old_head),
+            (new_point, &present.head),
+        )?),
+        changed_below: Some(changed_below),
+        gaps,
+    })
+}
+
+/// Reads the parts for what is `unread` of the change `present` of the work item `w`, which
+/// is in the repository of `folder` and whose unit has the folder `work_unit_folder`.
 pub fn read_change_follow_up_parts(
     git: &Git,
     folder: &Path,
     work_unit_folder: &Path,
-    work_item: &Slug,
+    w: &ChecksReportInput,
     present: &PresentChange,
     unread: &UnreadChanges,
 ) -> Result<ChangeFollowUpParts, ChecksReportError> {
-    let mut new_commits = Vec::new();
-    for commit in &unread.new_commits {
-        let text = read_commit_text(git, folder, commit).map_err(ChecksReportError::Git)?;
-        new_commits.push((commit.clone(), text));
+    let rebase = unread.rebase_onto_change.as_ref();
+    let mut commits = Vec::new();
+    for c in list_present_commits(git, folder, present).map_err(ChecksReportError::Git)? {
+        let is_new = unread.new_commits.contains(&c.commit);
+        // A commit that only has another one below it can be wrong there too.
+        if is_new || rebase.is_some() {
+            let text = read_commit_text(git, folder, &c.commit).map_err(ChecksReportError::Git)?;
+            commits.push(FollowUpCommit {
+                commit: c.commit,
+                text,
+                is_new,
+            });
+        }
     }
-    let changed_lines = new_commits
+    let rebase = rebase
+        .map(|r| read_rebase_parts(git, folder, &w.stack, present, &unread.earlier, r))
+        .transpose()
+        .map_err(ChecksReportError::Git)?;
+    let changed_lines = commits
         .iter()
-        .flat_map(|(_, c)| list_changed_lines(&c.diff));
+        .flat_map(|c| list_changed_lines(&c.text.diff));
     let names = list_names(changed_lines);
     let point = &present.stack_snapshot.branch_point.commit;
     let changed_paths = list_changed_files(git, folder, point, &present.head)
         .map_err(ChecksReportError::Git)?
         .into_iter()
-        .map(ChangedFile::into_path)
+        .flat_map(ChangedFile::into_paths)
         .collect();
     let found = read_definitions(git, folder, &present.head, &names, &changed_paths)?;
-    let review = artifacts_folder(work_unit_folder).join(format!("{work_item}-review.md"));
+    let review = artifacts_folder(work_unit_folder).join(format!("{}-review.md", w.work_item));
     let how_it_works = read_file(&review)
         .map_err(ChecksReportError::File)?
         .and_then(|bytes| find_how_it_works(&String::from_utf8_lossy(&bytes)));
     Ok(ChangeFollowUpParts {
-        new_commits,
+        commits,
+        rebase,
         found,
         how_it_works,
     })
@@ -449,36 +562,74 @@ fn format_named_definitions(n: &NamedDefinitions) -> Vec<String> {
     parts
 }
 
+/// Returns the parts of the input on a rebase.
+fn format_rebase_parts(r: &RebaseParts) -> Vec<String> {
+    let changed_below = r.changed_below.as_ref().map(|diff| {
+        format!(
+            "## What changed below the work item\n\nThis is the diff of the files of the work items below, from what lay there before the rebase to what lies there now.\n\n{}",
+            format_block("diff", diff)
+        )
+    });
+    let range_diff = r.range_diff.as_ref().map(|text| {
+        format!(
+            "## The commits before and after the rebase\n\n`git range-diff` compares them. A `=` says that the two commits have the same diff, and not that the commit is still right.\n\n{}",
+            format_block("text", text)
+        )
+    });
+    let gaps = (!r.gaps.is_empty())
+        .then(|| format!("## What git could not say\n\n{}", r.gaps.join("\n\n")));
+    changed_below
+        .into_iter()
+        .chain(range_diff)
+        .chain(gaps)
+        .collect()
+}
+
 /// Composes what the follow-up read of a change gets from its parts.
 pub fn compose_change_follow_up_input(p: &ChangeFollowUpParts) -> String {
     // What changed comes first, and the context that it needs below it.
     //
-    // 1. We write each new commit with its message, so that the reader sees what each
-    //    repair is for. The diff also shows what was taken out, because something can still
-    //    need it (ADR-18).
-    // 2. We add what the changed lines name. A repair can be wrong at a place that it does
+    // 1. We write each commit with its message, so that the reader sees what each repair is
+    //    for. The diff also shows what was taken out, because something can still need it
+    //    (ADR-18). After a rebase these are all commits of the work item, and each one that
+    //    nobody has read is marked.
+    // 2. After a rebase we add what changed below the work item, and how git compares the
+    //    commits from before with those from after it. Commits that git calls equal can be
+    //    wrong on what is below them now.
+    // 3. We add what the changed lines name. A repair can be wrong at a place that it does
     //    not change, such as a caller or a test.
-    // 3. We add how the change works by its review, where that is written, because a repair
+    // 4. We add how the change works by its review, where that is written, because a repair
     //    can make it untrue.
 
-    // 1. write the new commits
-    let mut parts = vec![
-        "## New commits\n\nNo reader has read these commits. The oldest one comes first."
-            .to_owned(),
-    ];
-    parts.extend(p.new_commits.iter().map(|(commit, c)| {
+    // 1. write the commits
+    let mut parts = vec![match &p.rebase {
+        None => "## New commits\n\nNo reader has read these commits. The oldest one comes first.",
+        Some(_) => {
+            "## Commits of the work item\n\nThe work item was rebased onto a changed one. These are all its commits, the oldest first."
+        }
+    }
+    .to_owned()];
+    parts.extend(p.commits.iter().map(|c| {
+        let mark = if p.rebase.is_some() && c.is_new {
+            ", which no reader has read"
+        } else {
+            ""
+        };
         format!(
-            "### Commit {}\n\n{}\n\n{}",
-            commit.abbreviated(),
-            format_block("text", &c.message),
-            format_block("diff", &c.diff)
+            "### Commit {}{mark}\n\n{}\n\n{}",
+            c.commit.abbreviated(),
+            format_block("text", &c.text.message),
+            format_block("diff", &c.text.diff)
         )
     }));
 
-    // 2. add what the changed lines name
+    // 2. add what the rebase changed
+    parts.extend(p.rebase.iter().flat_map(format_rebase_parts));
+
+    // 3. add what the changed lines name
     parts.extend(format_named_definitions(&p.found));
 
-    // 3. add how the change works
+    // 4. add how the change works
     if let Some(text) = &p.how_it_works {
         parts.push(format!("## {HOW_IT_WORKS}, by the review\n\n{text}"));
     }

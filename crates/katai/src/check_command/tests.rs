@@ -1110,6 +1110,16 @@ impl Scene {
         commit
     }
 
+    /// Merges the branch `low` into `main` by squash and pushes it. The worktree has `up`
+    /// checked out afterwards.
+    fn merge_low_by_squash(&self) {
+        self.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
+        self.git_in_worktree(&["merge", "-q", "--squash", "low"]);
+        commit_all(&self.git, &self.worktree);
+        self.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
+        self.git_in_worktree(&["switch", "-q", "up"]);
+    }
+
     /// Prepares a check of the change of `work_item`, and returns what its task says that
     /// the change lies on, and the diff.
     fn read_stack(&self, work_item: &str) -> (StackSnapshot, String) {
@@ -1179,11 +1189,7 @@ const STACK_ROWS: &[TriggerRow] = &[
         name: "the branch below was merged by squash",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
-            s.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
-            s.git_in_worktree(&["merge", "-q", "--squash", "low"]);
-            commit_all(&s.git, &s.worktree);
-            s.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
-            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.merge_low_by_squash();
             s.set_status("b", WorkItemStatus::Merged);
             let (snapshot, _) = s.read_stack("a");
             let b = WorkItemInclusion::MergedIntoUnitBase;
@@ -1500,6 +1506,222 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
     },
 ];
 
+impl Scene {
+    /// Has the initial readers read the change of `a` and find nothing.
+    fn read_initially(&self) {
+        self.prepare(&["code-read", "tests-read"]);
+        self.answer(&["code-read", "tests-read"], "no findings\n");
+    }
+
+    /// Puts the commits of `branch` that `upstream` has not onto `onto`. The worktree has
+    /// `up` checked out afterwards.
+    fn rebase(&self, branch: &str, upstream: &str, onto: &str) {
+        self.git_in_worktree(&["rebase", "-q", "--onto", onto, upstream, branch]);
+        self.git_in_worktree(&["switch", "-q", "up"]);
+    }
+
+    /// Checks that the change of `a` was rebased onto something that its readers did not
+    /// read it on, and that one follow-up read is enough. Returns what its reader gets.
+    fn expect_read_after_rebase(&self) -> String {
+        let input = self.read_follow_up_input("follow-up-read");
+        assert!(input.contains("## Commits of the work item"), "{input}");
+        self.answer(&["follow-up-read"], "no findings\n");
+        self.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
+        input
+    }
+
+    /// Checks that nothing is new for the readers of the change of `a`.
+    fn expect_no_read_after_rebase(&self) {
+        self.expect_nothing_to_follow_up("follow-up-read", Some("code-read"));
+    }
+}
+
+/// The rows on the rebases after which something else lies below `a`.
+const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "the work item below was rewritten",
+        run: |s| {
+            make_stack(s);
+            s.read_initially();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            let old_tip = s.head_of("low");
+            write_file(&s.worktree, "low-2.rs", "fn lower() {}\n");
+            s.git_in_worktree(&["commit", "-q", "-a", "--amend", "-m", "low"]);
+            s.push_to_main("other.rs", "low");
+            s.rebase("low", s.base.as_str(), "origin/main");
+            // `a` still lies on the old commits, which its readers have read.
+            s.expect_no_read_after_rebase();
+            s.rebase("up", old_tip.as_str(), "low");
+            let input = s.expect_read_after_rebase();
+            assert!(input.contains("-fn low() {}\n+fn lower() {}\n"), "{input}");
+            assert!(!input.contains("other.rs"), "{input}");
+            // The commit of `a` has the same lines as before.
+            assert!(input.contains("+fn up() {}\n"), "{input}");
+            assert!(!input.contains("which no reader has read"), "{input}");
+        },
+    },
+    TriggerRow {
+        name: "a commit of the work item below was dropped",
+        run: |s| {
+            let [first, tip] = make_stack(s).lower;
+            s.read_initially();
+            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
+            s.rebase("up", tip.as_str(), "low");
+            s.expect_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "the work item was read beside another one and then put onto it",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.rebase("up", tip.as_str(), "origin/main");
+            s.write_plan_header("a", "up", "main");
+            s.read_initially();
+            s.rebase("up", "origin/main", "low");
+            s.write_plan_header("a", "up", "low");
+            s.expect_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "the work item was put before the one below it",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.read_initially();
+            s.write_plan_header("a", "up", "main");
+            s.write_plan_header("b", "low", "up");
+            s.rebase("up", tip.as_str(), "origin/main");
+            s.expect_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "the work item above was put before this one",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            // `a` is the lower one here.
+            s.write_plan_header("a", "low", "main");
+            s.write_plan_header("b", "up", "low");
+            s.read_initially();
+            s.rebase("up", tip.as_str(), "origin/main");
+            s.rebase("low", "origin/main", "up");
+            s.write_plan_header("a", "low", "up");
+            s.write_plan_header("b", "up", "main");
+            s.expect_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "the two work items below changed places",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["branch", "-q", "middle", "up"]);
+            s.git_in_worktree(&["switch", "-q", "-c", "top"]);
+            s.commit("top.rs", "fn top() {}\n");
+            s.write_plan_header("b", "low", "main");
+            s.write_plan_header("c", "middle", "low");
+            s.write_plan_header("a", "top", "middle");
+            s.read_initially();
+            s.rebase("middle", tip.as_str(), "origin/main");
+            s.rebase("low", "origin/main", "middle");
+            s.rebase("top", "up", "low");
+            s.write_plan_header("c", "middle", "main");
+            s.write_plan_header("b", "low", "middle");
+            s.write_plan_header("a", "top", "low");
+            s.expect_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "a work item that was built beside this one was merged",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.rebase("up", tip.as_str(), "origin/main");
+            s.write_plan_header("a", "up", "main");
+            s.read_initially();
+            s.merge_low_by_squash();
+            s.set_status("b", WorkItemStatus::Merged);
+            s.expect_no_read_after_rebase();
+            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
+            let input = s.expect_read_after_rebase();
+            assert!(input.contains("low-1.rs"), "{input}");
+        },
+    },
+    TriggerRow {
+        name: "only one of the initial readers read again after the rebase",
+        run: |s| {
+            let [first, tip] = make_stack(s).lower;
+            s.read_initially();
+            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
+            s.rebase("up", tip.as_str(), "low");
+            s.prepare(&["code-read"]);
+            s.answer(&["code-read"], "no findings\n");
+            s.expect_read_after_rebase();
+            s.prepare(&["code-read"]);
+            s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
+        },
+    },
+    TriggerRow {
+        name: "git has removed the commits that were read",
+        run: |s| {
+            let [first, tip] = make_stack(s).lower;
+            s.read_initially();
+            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
+            s.rebase("up", tip.as_str(), "low");
+            for reader in s.reader_worktrees() {
+                let remove = ["worktree", "remove", "--force", reader.to_str().unwrap()];
+                s.git_in_worktree(&remove);
+            }
+            s.git_in_worktree(&["reflog", "expire", "--expire=now", "--all"]);
+            s.git_in_worktree(&["gc", "-q", "--prune=now"]);
+            let input = s.expect_read_after_rebase();
+            assert!(input.contains("the work item `b`"), "{input}");
+        },
+    },
+];
+
+/// The rows on the rebases after which the same work lies below `a`.
+const SAME_BELOW_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "the whole stack follows other work on the base branch",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.read_initially();
+            s.push_to_main("other.rs", "up");
+            s.rebase("low", s.base.as_str(), "origin/main");
+            s.rebase("up", tip.as_str(), "low");
+            s.expect_no_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "the work item below was merged by squash",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.read_initially();
+            s.push_to_main("other.rs", "up");
+            s.merge_low_by_squash();
+            s.expect_no_read_after_rebase();
+            s.rebase("up", tip.as_str(), "origin/main");
+            // The status is written only after the rebase.
+            s.expect_no_read_after_rebase();
+            s.set_status("b", WorkItemStatus::Merged);
+            s.write_plan_header("a", "up", "main");
+            s.expect_no_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "the work item below was merged by fast-forward",
+        run: |s| {
+            make_stack(s);
+            s.read_initially();
+            s.git_in_worktree(&["push", "-q", "origin", "low:main"]);
+            s.expect_no_read_after_rebase();
+            s.push_to_main("other.rs", "up");
+            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
+            s.expect_no_read_after_rebase();
+            s.set_status("b", WorkItemStatus::Merged);
+            s.write_plan_header("a", "up", "main");
+            s.expect_no_read_after_rebase();
+        },
+    },
+];
+
 #[test]
 fn a_check_has_to_run_as_its_trigger_says() {
     // The rows wait for git and the disk most of the time, so they run side by side.
@@ -1510,6 +1732,8 @@ fn a_check_has_to_run_as_its_trigger_says() {
             STACK_ROWS,
             LINE_COUNT_ROWS,
             FOLLOW_UP_INPUT_ROWS,
+            CHANGED_BELOW_ROWS,
+            SAME_BELOW_ROWS,
         ];
         for row in rows.into_iter().flatten() {
             let run = || {
