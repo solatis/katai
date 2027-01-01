@@ -41,7 +41,8 @@ pub struct FrameValues<'a> {
     /// `repository_folder_name` of a `WorkUnitKey` holds another name, that of
     /// the repository's folder in the data folder, such as `feed-518cce`.
     pub repository_display_name: &'a str,
-    /// The path of the local note of the repository, which may not exist.
+    /// The path of the local note, in which the owner writes how agents work in this
+    /// repository. The file may not exist.
     pub local_note_path: String,
     /// The part on the unit, or `None` for a run without a unit.
     pub work_unit: Option<WorkUnitFrameTemplate>,
