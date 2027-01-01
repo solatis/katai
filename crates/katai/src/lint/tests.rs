@@ -50,6 +50,7 @@ const PLAN_FAULTS: &[Fault] = &[
         expected: &[
             (2, LintRule::InvalidPlanHeader),
             (3, LintRule::InvalidPlanHeader),
+            // The missing title belongs above the first heading.
             (5, LintRule::InvalidPlanHeader),
         ],
     },
@@ -104,7 +105,8 @@ the [web](https://example.com/gone).
 ## Tests
 ";
 
-/// The last one has the name of a plan and is a document, because its folder is another one.
+/// The files to which the document links. `test-plan.md` ends as the name of a plan does, and is
+/// a document, because it lies outside the folder of the plans.
 const LINKED_FILES: &[&str] = &[
     "doc/my notes.md",
     "doc/adr/0021-links.md",
@@ -162,8 +164,9 @@ const GOOD_INDEX: &str = "\
 ";
 
 /// The files of the folder with their texts. `log/` needs a row, because `latest.rs` is no
-/// test, and `read/` needs none. `data/` has no index, so its file needs a row. The files of
-/// the root and of `doc/` are no indexes, also with the table of one.
+/// test. `read/` needs none, because it holds only the tests of `read.rs`. `data/` has no
+/// index, so its file needs a row. The instruction files of the root and of `doc/` are never
+/// indexes, also with the table of one.
 const INDEXED_FILES: &[(&str, &str)] = &[
     (
         "HINTS.md",
@@ -203,6 +206,7 @@ const INDEX_FAULTS: &[Fault] = &[
         name: "no row for a folder with an index",
         good: "| `log/`       | The last line | Reading the line  |\n",
         bad: "",
+        // The last row of the table.
         expected: &[(7, LintRule::MissingIndexRow)],
     },
     Fault {
@@ -253,9 +257,10 @@ const SOURCE_FAULTS: &[Fault] = &[
     },
 ];
 
-/// Sources that break no rule, each with a quirk of its language that looks like a comment or
-/// like the start of a string. Where the scanner misreads it, a number is lost or is one too
-/// many.
+/// Sources that break no rule, each with a quirk of its language. In some it looks like a
+/// comment or like the start of a string, and where the scanner misreads it, a number is lost
+/// or is one too many. In the others a numbered list documents a function or a member, so no
+/// line comes back to its numbers.
 const QUIRKY_SOURCES: &[(&str, &str)] = &[
     (
         "src/string.go",
@@ -470,6 +475,7 @@ fn damage_steps(
             let at = i.index(steps - 1);
             references[at] = format!("{}{separator}{}. start", at + 1, at + 2);
             references.remove(at + 1);
+            // The comment counts for both steps, so neither is without one.
             vec![(Place::Reference(at), InvalidCommentStepReference)]
         }
         Damage::Dropped(i) => {
@@ -493,6 +499,7 @@ fn damage_steps(
         }
         Damage::Renumbered(i) => {
             let at = i.index(steps);
+            // Two references then have one number, and the diagnostic is on the second.
             let (beside, second) = if at + 1 < steps {
                 (at + 1, at + 1)
             } else {
@@ -508,11 +515,14 @@ fn damage_steps(
 }
 
 proptest! {
-    /// It runs on texts alone, because each case would need a repository otherwise.
+    /// It runs on texts alone, because each case would need a repository otherwise. It writes a
+    /// body with a list and its references, damages both, and notes the line of each, so that
+    /// the expected diagnostics can name their lines.
     #[test]
     fn a_damaged_list_of_steps_is_found(
         (ending, marker) in proptest::sample::select(LANGUAGES),
         steps in 3usize..7,
+        // At least one for each reference: six steps, and one reference that is doubled.
         code in proptest::collection::vec(drawn_code(), 8),
         has_note in any::<bool>(),
         damage in drawn_damage(),
@@ -540,7 +550,8 @@ proptest! {
             }));
         }
         if has_note {
-            // It stands below code and its first number does not come back, so it is no list.
+            // It stands below code and its first number does not come back, so it is no list. A
+            // block with two items is no reference either.
             lines.push("    work".to_owned());
             lines.push(format!("    {marker} 1. One reason."));
             lines.push(format!("    {marker} 2. Another reason."));
@@ -565,8 +576,8 @@ proptest! {
     }
 }
 
-/// The index of `feed/` in `only_what_changed_is_reported`. It has no row for `old.rs`, which
-/// is an old fault.
+/// The index of `feed/` in `only_what_changed_is_reported`. It has no row for `old.rs`. That is
+/// an old fault: it was there before the change.
 const OLD_INDEX: &str = "\
 | File      | What       | When to open   |
 | --------- | ---------- | -------------- |
@@ -606,7 +617,10 @@ const INNER_INDEX: &str = "\
 | `a.rs` | a    | b            |
 ";
 
-/// Writes the files from before the change of `only_what_changed_is_reported`.
+/// Writes the files from before the change of `only_what_changed_is_reported`. The empty file of
+/// the root gives the instruction files their name, and the empty one of `store/first/` is no
+/// index yet. `wrong` is a source whose list has a fault, and `index_of_tests` the index of
+/// `feed/log/`.
 fn write_old_files(repository: &Path, wrong: &str, index_of_tests: &str) {
     let number_behind_code = THREE_STEPS.replace(
         "    // 3. close\n    close();\n",
@@ -638,8 +652,8 @@ fn write_old_files(repository: &Path, wrong: &str, index_of_tests: &str) {
     }
 }
 
-/// Changes the files of `only_what_changed_is_reported` on the disk. Each source has the text
-/// `THREE_STEPS`, or `wrong`, whose list has a fault.
+/// Changes the files of `only_what_changed_is_reported` on the disk. `wrong` is the source with
+/// a fault in its list that `write_old_files` wrote.
 fn change_files(repository: &Path, wrong: &str) {
     let write = |path: &str, text: &str| write_file(repository, path, text);
     // Beside an old fault, and in the comments of its list.
@@ -655,6 +669,7 @@ fn change_files(repository: &Path, wrong: &str) {
     // The whole list goes.
     let all_items = "    // 1. We open it.\n    // 2. We read it.\n    // 3. We close it.\n\n";
     write("src/list_gone.rs", &without(all_items));
+    // A number goes that stood behind code.
     let close = "    // 3. close\n    close();\n";
     let uncommented = THREE_STEPS.replace(close, "    close();\n");
     write("src/trailing_gone.rs", &uncommented);
@@ -682,8 +697,8 @@ const UNCHECKED_FILES: [&str; 4] = ["Dockerfile", "feed.zig", "latin.md", "latin
 #[test]
 fn only_what_changed_is_reported() {
     // One commit has files with old faults and files without one. The branch then changes them,
-    // first in a commit and then on the disk alone. Each file has one change, and the list of
-    // the expected diagnostics at the end names those that the change is answerable for.
+    // first in a commit and then on the disk alone. Each source has one change at most, and the
+    // list of the expected diagnostics at the end names those that the change can have caused.
 
     let git = Git::find().unwrap();
     let tmp = TempDir::new().unwrap();
@@ -705,8 +720,8 @@ fn only_what_changed_is_reported() {
     commit_all(&git, &repository);
     run_git(&git, &repository, &["checkout", "-q", "work"]);
 
-    // Committed: a file without a row, one that is gone while its row stays, and a folder that
-    // held only tests until now.
+    // Committed: a file without a row, one that is gone while its row stays, a folder that held
+    // only tests until now, and a source with an old fault that only gets another name.
     write("feed/new.rs", "");
     fs::remove_file(repository.join("feed/gone.rs")).unwrap();
     write("feed/log/line.rs", "");
@@ -749,7 +764,8 @@ fn only_what_changed_is_reported() {
     let no_reference = LintRule::UnreferencedCommentStep;
     let wrong_reference = LintRule::InvalidCommentStepReference;
     let elsewhere = [
-        // The item with the number 4 makes a gap, and no line comes back to it.
+        // The item with the number 4 makes a gap, and no line comes back to it. The comment of
+        // step 2 falls into the gap, which has its diagnostic already.
         ("src/fault_below.rs", 3, LintRule::InvalidCommentStepList),
         ("src/fault_below.rs", 3, no_reference),
         ("src/item_gone.rs", 3, LintRule::InvalidCommentStepList),
