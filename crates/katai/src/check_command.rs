@@ -131,7 +131,7 @@ impl fmt::Display for CheckCommandError {
             Self::OperationInProgress { operation, files } => {
                 write!(
                     f,
-                    "{} is in progress in the worktree of the work item, so its branch holds only a part of the change. Finish or abort it first",
+                    "{} is in progress in the worktree of the work item, so its branch does not hold the finished change. Finish or abort it first",
                     describe_operation(*operation)
                 )?;
                 if files.is_empty() {
