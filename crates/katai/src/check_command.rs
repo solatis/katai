@@ -612,12 +612,14 @@ struct SharedTaskValues<'a> {
     prepared_at: Timestamp,
 }
 
-/// Writes the next task of the check `d`, whose reader reads `input` and opens the code
-/// in `worktree`, and returns the task. The caller holds the lock of the work item.
+/// Writes the next task of the check `d`, and returns the task. Its reader reads
+/// `input_text`, which was made from `input`, and opens the code in `worktree`. The caller
+/// holds the lock of the work item.
 fn write_task(
     v: &SharedTaskValues,
     d: &CheckDefinition,
     input: &CheckInput,
+    input_text: &str,
     worktree: &Path,
 ) -> Result<CheckTask, FileError> {
     let c = v.call;
@@ -642,15 +644,6 @@ fn write_task(
     };
     let text = compose_check_task(&header, d, &task_context, &paths.task);
     let saved_plan = d.compares_change_with_plan().then_some(v.plan_text);
-    let input_text = if d.is_follow_up_read() {
-        let mut texts = v.follow_up_texts.iter();
-        let (_, text) = texts
-            .find(|(target, _)| *target == d.target)
-            .expect("what changed was read for this check");
-        text
-    } else {
-        &input.text
-    };
     write_check_task(&paths, input_text, saved_plan, &text)?;
     Ok(CheckTask {
         header,
@@ -705,7 +698,16 @@ fn write_tasks(
                     reader_worktree.expect("a check of a change has a reader worktree")
                 }
             };
-            write_task(v, d, input, worktree)
+            let input_text = if d.is_follow_up_read() {
+                let mut texts = v.follow_up_texts.iter();
+                let (_, text) = texts
+                    .find(|(target, _)| *target == d.target)
+                    .expect("what changed was read for this check");
+                text
+            } else {
+                &input.text
+            };
+            write_task(v, d, input, input_text, worktree)
         })
         .collect()
 }
