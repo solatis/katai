@@ -254,7 +254,7 @@ impl CommitId {
     }
 
     /// Returns the first seven digits, for a line that a person reads and for the
-    /// name of a reader worktree. Two commits can have the same ones, so whoever
+    /// name of the worktree that katai makes for the readers of a change. Two commits can have the same ones, so whoever
     /// looks for a commit compares the whole id.
     pub fn abbreviated(&self) -> &str {
         // git abbreviates to seven digits in a small repository.
@@ -291,9 +291,9 @@ struct RawCheckFindingCounts {
 /// A finding is what a reader, the subagent that runs a check, reports in its
 /// answer as wrong or as a question. A claim that the reader could not break is no
 /// finding and is not counted. A finding is open until a line below the answer
-/// closes it. A line that closes it as `question` hands it to the owner, so this
-/// count keeps that finding open until a second line says what the owner's answer
-/// led to (ADR-18). There are never more open findings than findings.
+/// closes it. A line with the word `question` only says that the owner decides, and the
+/// finding stays open until a second line says what the owner's answer led to (ADR-18).
+/// There are never more open findings than findings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawCheckFindingCounts")]
 pub struct CheckFindingCounts {
@@ -339,9 +339,9 @@ pub enum WorkItemActivity {
     /// Work on it started. `commit` is the head of its branch at that moment.
     Started { commit: CommitId },
     /// The tasks of its checks were written, each of which tells a reader what to
-    /// check. `commit` is the one at which the readers read the code: the head of
-    /// the branch, or for the checks of the plan the commit of the unit's base
-    /// branch.
+    /// check. The readers read the code at `commit`. For checks of the change it is the
+    /// head of the branch, and for checks of the plan the commit of the unit's base
+    /// branch. `findings` counts those of the checks that were answered before.
     ChecksPrepared {
         commit: CommitId,
         findings: CheckFindingCounts,
