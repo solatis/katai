@@ -17,7 +17,7 @@
   3. `adapter.rs`, `typed_key.rs`, `repository_location.rs`
   4. `repository_state.rs`
   5. `event.rs`
-  6. `settings.rs`, `log.rs`, `session.rs`
+  6. `settings.rs`, `log.rs`, `session.rs`, `git_queries.rs`
   7. `stage_settings.rs`, `read_model.rs`, `artifacts.rs`, `agent_files.rs`
   8. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
      `work_unit_change.rs`

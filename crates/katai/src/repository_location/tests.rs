@@ -339,8 +339,10 @@ fn each_layout_gives_its_worktree_with_its_remote_repository_and_default_branch_
             | (Err(RepositoryLocationError::InsideGitFolder { .. }), Expected::InsideGitFolder) => {
             }
             #[cfg(unix)]
-            (Err(RepositoryLocationError::UnexpectedOutput { .. }), Expected::UnexpectedOutput) => {
-            }
+            (
+                Err(RepositoryLocationError::Query(GitQueryError::UnexpectedOutput { .. })),
+                Expected::UnexpectedOutput,
+            ) => {}
             (got, _) => panic!("{name}: got {got:?}"),
         }
     }
@@ -418,14 +420,11 @@ fn each_layout_gives_its_worktree_with_its_remote_repository_and_default_branch_
     }
     point_at("refs/heads/feed");
     let got = default_branch_of("main");
-    let is_refused = matches!(got, Err(RepositoryLocationError::UnexpectedOutput { .. }));
+    let is_refused = matches!(got, Err(GitQueryError::UnexpectedOutput { .. }));
     assert!(is_refused, "got {got:?}");
     // A folder in no repository is an error, and not a missing default branch.
     let got = default_branch_of("plain");
-    assert!(
-        matches!(got, Err(RepositoryLocationError::Git(_))),
-        "got {got:?}"
-    );
+    assert!(matches!(got, Err(GitQueryError::Git(_))), "got {got:?}");
 
     // 4. read the folders in which git ends with an error
     fs::remove_dir_all(at("parent/module")).unwrap();
@@ -441,9 +440,9 @@ fn each_layout_gives_its_worktree_with_its_remote_repository_and_default_branch_
         let got = read_repository_location(&git, &at(folder));
         let is_git_error = matches!(
             got,
-            Err(RepositoryLocationError::Git(
+            Err(RepositoryLocationError::Query(GitQueryError::Git(
                 ProgramExecutionError::UnsuccessfulExit { .. }
-            ))
+            )))
         );
         assert!(is_git_error, "{name}: got {got:?}");
     }

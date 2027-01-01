@@ -16,6 +16,12 @@ mod code_host;
 mod event;
 mod event_store;
 mod files;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod git_queries;
 mod install;
 mod log;
 mod plan_header;

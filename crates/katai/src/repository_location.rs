@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use url::{Position, Url};
 
 use crate::files::{FileError, MainWorktreePath, ResolvedPath, resolve_folder};
-use crate::programs::{Git, ProgramExecutionError, escape_control_characters};
+use crate::programs::{Git, GitQueryError, ProgramExecutionError, escape_control_characters};
 use crate::url_host::{UrlHost, parse_url_host};
 
 #[cfg(test)]
@@ -136,7 +136,7 @@ impl RepositoryLocation {
 /// Why katai cannot say which worktree a folder lies in.
 #[derive(Debug)]
 pub enum RepositoryLocationError {
-    Git(ProgramExecutionError),
+    Query(GitQueryError),
     File(FileError),
     /// The repository has no main worktree, as a bare clone, or git does not
     /// know it, as for a git folder that was split off to another name than
@@ -148,19 +148,13 @@ pub enum RepositoryLocationError {
     InsideGitFolder {
         folder: PathBuf,
     },
-    /// git succeeded and printed something that katai cannot read.
-    UnexpectedOutput {
-        folder: PathBuf,
-        arguments: String,
-        output: String,
-    },
 }
 
 impl fmt::Display for RepositoryLocationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let show = |folder: &Path| escape_control_characters(&folder.display().to_string());
         match self {
-            Self::Git(e) => e.fmt(f),
+            Self::Query(e) => e.fmt(f),
             Self::File(e) => e.fmt(f),
             Self::NoMainWorktree { folder } => write!(
                 f,
@@ -172,15 +166,6 @@ impl fmt::Display for RepositoryLocationError {
                 "{} lies inside git's own folder and in no worktree",
                 show(folder)
             ),
-            Self::UnexpectedOutput {
-                folder,
-                arguments,
-                output,
-            } => write!(
-                f,
-                "cannot read what `git {arguments}` printed in {}: {output:?}",
-                show(folder)
-            ),
         }
     }
 }
@@ -188,39 +173,11 @@ impl fmt::Display for RepositoryLocationError {
 impl Error for RepositoryLocationError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Git(e) => Some(e),
+            Self::Query(e) => Some(e),
             Self::File(e) => Some(e),
-            Self::NoMainWorktree { .. }
-            | Self::InsideGitFolder { .. }
-            | Self::UnexpectedOutput { .. } => None,
+            Self::NoMainWorktree { .. } | Self::InsideGitFolder { .. } => None,
         }
     }
-}
-
-/// Builds the error for an output of git that katai cannot read.
-fn unexpected_output(folder: &Path, arguments: &[&str], output: &str) -> RepositoryLocationError {
-    RepositoryLocationError::UnexpectedOutput {
-        folder: folder.to_path_buf(),
-        arguments: arguments.join(" "),
-        output: output.to_owned(),
-    }
-}
-
-/// Runs git in `folder` and returns what it printed as text, without the
-/// last line end.
-fn read_git(
-    git: &Git,
-    folder: &Path,
-    arguments: &[&str],
-) -> Result<String, RepositoryLocationError> {
-    let bytes = git
-        .run(folder, arguments)
-        .map_err(RepositoryLocationError::Git)?;
-    // katai stores a path as UTF-8, so output that is not UTF-8 is an error.
-    let text = String::from_utf8(bytes).map_err(|e| {
-        unexpected_output(folder, arguments, &String::from_utf8_lossy(e.as_bytes()))
-    })?;
-    Ok(text.strip_suffix('\n').unwrap_or(&text).to_owned())
 }
 
 /// Where a folder of a repository lies, as git sees it. `top` is the top
@@ -265,23 +222,21 @@ const NOT_IN_A_WORK_TREE: &str = "fatal: this operation must be run in a work tr
 /// none where it lies in no repository.
 fn parse_folder_location(
     folder: &Path,
-    answer: Result<String, RepositoryLocationError>,
-) -> Result<Option<FolderLocation>, RepositoryLocationError> {
+    answer: Result<String, GitQueryError>,
+) -> Result<Option<FolderLocation>, GitQueryError> {
     let output = match answer {
         Ok(output) => output,
         // git exits with 128 for the two cases below and for every other
         // fault, so only the message tells them apart. A warning can stand
         // on a line before it. `Git` keeps the message in English.
-        Err(RepositoryLocationError::Git(ProgramExecutionError::UnsuccessfulExit {
-            stderr,
-            ..
-        })) if stderr.lines().any(|l| l.starts_with(NOT_A_REPOSITORY)) => {
+        Err(GitQueryError::Git(ProgramExecutionError::UnsuccessfulExit { stderr, .. }))
+            if stderr.lines().any(|l| l.starts_with(NOT_A_REPOSITORY)) =>
+        {
             return Ok(None);
         }
-        Err(RepositoryLocationError::Git(ProgramExecutionError::UnsuccessfulExit {
-            stderr,
-            ..
-        })) if stderr.lines().any(|l| l.starts_with(NOT_IN_A_WORK_TREE)) => {
+        Err(GitQueryError::Git(ProgramExecutionError::UnsuccessfulExit { stderr, .. }))
+            if stderr.lines().any(|l| l.starts_with(NOT_IN_A_WORK_TREE)) =>
+        {
             return Ok(Some(FolderLocation::GitFolder));
         }
         Err(e) => return Err(e),
@@ -290,7 +245,11 @@ fn parse_folder_location(
     // Another number of lines comes from a path with a line end, or from a
     // git before 2.31, which does not know `--path-format` and prints it back.
     let [top, git_folder, common_git_folder] = lines[..] else {
-        return Err(unexpected_output(folder, LOCATION_ARGUMENTS, &output));
+        return Err(GitQueryError::unexpected_output(
+            folder,
+            LOCATION_ARGUMENTS,
+            &output,
+        ));
     };
     // A linked worktree has a git folder of its own inside the common one.
     let is_main_worktree = git_folder == common_git_folder;
@@ -309,11 +268,8 @@ fn parse_folder_location(
 }
 
 /// Asks git where `folder` lies, or none where it lies in no repository.
-fn read_folder_location(
-    git: &Git,
-    folder: &Path,
-) -> Result<Option<FolderLocation>, RepositoryLocationError> {
-    parse_folder_location(folder, read_git(git, folder, LOCATION_ARGUMENTS))
+fn read_folder_location(git: &Git, folder: &Path) -> Result<Option<FolderLocation>, GitQueryError> {
+    parse_folder_location(folder, git.read_text(folder, LOCATION_ARGUMENTS))
 }
 
 /// Reads the path of the first entry in the output of `git worktree list
@@ -329,23 +285,21 @@ fn parse_first_worktree(s: &str) -> Option<&str> {
 /// worktree, or a git folder where git knows no worktree or where the
 /// repository is a submodule. For a bare clone in a folder `.git` it is the
 /// folder around that one.
-fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, RepositoryLocationError> {
+fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
     let arguments = ["worktree", "list", "--porcelain"];
-    let bytes = git
-        .run(folder, &arguments)
-        .map_err(RepositoryLocationError::Git)?;
+    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
     // A byte that is not UTF-8 becomes a replacement character, so a linked
     // worktree with such a path does not stop the read of this worktree.
     let output = String::from_utf8_lossy(&bytes);
     parse_first_worktree(&output)
         .map(str::to_owned)
-        .ok_or_else(|| unexpected_output(folder, &arguments, &output))
+        .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &output))
 }
 
 /// Asks git which worktree lies at `first`, the path of the first entry of
 /// its list, and returns its top folder, or none where git names no worktree
 /// there.
-fn read_main_worktree(git: &Git, first: &str) -> Result<Option<String>, RepositoryLocationError> {
+fn read_main_worktree(git: &Git, first: &str) -> Result<Option<String>, GitQueryError> {
     // git lists the main worktree first. For a submodule it lists the git
     // folder instead, and asked there it names the submodule's worktree.
     // Only a read from inside a git folder meets a first path that is not
@@ -371,18 +325,19 @@ const NO_SUCH_REMOTE: i32 = 2;
 fn read_remote_repository(
     git: &Git,
     folder: &Path,
-) -> Result<Option<RemoteRepository>, RepositoryLocationError> {
-    match read_git(git, folder, &["remote", "get-url", "origin"]) {
+) -> Result<Option<RemoteRepository>, GitQueryError> {
+    match git.read_text(folder, &["remote", "get-url", "origin"]) {
         // For a remote without a URL git prints its name, `origin`. That names
         // no host, so the parse gives none.
         Ok(url) => Ok(RemoteRepository::parse(&url)),
         // The URL is not UTF-8. The error holds the whole URL, which can have a
         // password in it, so we drop the error.
-        Err(RepositoryLocationError::UnexpectedOutput { .. }) => Ok(None),
-        Err(RepositoryLocationError::Git(ProgramExecutionError::UnsuccessfulExit {
-            status,
-            ..
-        })) if status.code() == Some(NO_SUCH_REMOTE) => Ok(None),
+        Err(GitQueryError::UnexpectedOutput { .. }) => Ok(None),
+        Err(GitQueryError::Git(ProgramExecutionError::UnsuccessfulExit { status, .. }))
+            if status.code() == Some(NO_SUCH_REMOTE) =>
+        {
+            Ok(None)
+        }
         Err(e) => Err(e),
     }
 }
@@ -398,22 +353,20 @@ const NO_SYMBOLIC_REF: i32 = 1;
 /// network, so it does not see that the host changed its default branch later.
 /// Fails with `UnexpectedOutput` where the clone's record names no branch of
 /// `origin`.
-pub fn read_default_branch(
-    git: &Git,
-    folder: &Path,
-) -> Result<Option<String>, RepositoryLocationError> {
+pub fn read_default_branch(git: &Git, folder: &Path) -> Result<Option<String>, GitQueryError> {
     let arguments = ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"];
-    match read_git(git, folder, &arguments) {
+    match git.read_text(folder, &arguments) {
         // Someone can point the reference outside the branches of `origin` by
         // hand. It then names no branch of the remote, so that is an error.
         Ok(reference) => reference
             .strip_prefix(ORIGIN_BRANCH_PREFIX)
             .map(|branch| Some(branch.to_owned()))
-            .ok_or_else(|| unexpected_output(folder, &arguments, &reference)),
-        Err(RepositoryLocationError::Git(ProgramExecutionError::UnsuccessfulExit {
-            status,
-            ..
-        })) if status.code() == Some(NO_SYMBOLIC_REF) => Ok(None),
+            .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &reference)),
+        Err(GitQueryError::Git(ProgramExecutionError::UnsuccessfulExit { status, .. }))
+            if status.code() == Some(NO_SYMBOLIC_REF) =>
+        {
+            Ok(None)
+        }
         Err(e) => Err(e),
     }
 }
@@ -445,12 +398,13 @@ pub fn read_repository_location(
     //    repository.
 
     // 1. ask where the folder lies
-    let Some(location) = read_folder_location(git, folder)? else {
+    let query = RepositoryLocationError::Query;
+    let Some(location) = read_folder_location(git, folder).map_err(query)? else {
         return Ok(None);
     };
 
     // 2. read the first entry of git's list
-    let first = read_first_worktree(git, folder)?;
+    let first = read_first_worktree(git, folder).map_err(query)?;
 
     // 3. find the main worktree
     let no_main_worktree = || RepositoryLocationError::NoMainWorktree {
@@ -465,14 +419,18 @@ pub fn read_repository_location(
             top,
             common_git_folder,
         } => {
-            let main_top = read_main_worktree(git, &first)?.ok_or_else(no_main_worktree)?;
+            let main_top = read_main_worktree(git, &first)
+                .map_err(query)?
+                .ok_or_else(no_main_worktree)?;
             (top, main_top, common_git_folder)
         }
         // Where git names a main worktree, the folder lies in its `.git`.
         // Where git names none, it lies in a bare clone or in a git folder
         // that was split off.
         FolderLocation::GitFolder => {
-            read_main_worktree(git, &first)?.ok_or_else(no_main_worktree)?;
+            read_main_worktree(git, &first)
+                .map_err(query)?
+                .ok_or_else(no_main_worktree)?;
             return Err(RepositoryLocationError::InsideGitFolder {
                 folder: folder.to_path_buf(),
             });
@@ -485,7 +443,7 @@ pub fn read_repository_location(
         worktree: resolve(&top)?,
         main_worktree: MainWorktreePath::from_resolved(resolve(&main_top)?),
         common_git_folder: resolve(&common_git_folder)?,
-        remote_repository: read_remote_repository(git, folder)?,
+        remote_repository: read_remote_repository(git, folder).map_err(query)?,
     }))
 }
 

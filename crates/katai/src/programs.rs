@@ -338,6 +338,55 @@ const GIT_VARIABLES: &[(&str, Option<&str>)] = &[
     ("GIT_ALTERNATE_OBJECT_DIRECTORIES", None),
 ];
 
+/// Why git gave no answer to a query, which is a read that changes nothing.
+#[derive(Debug)]
+pub enum GitQueryError {
+    Git(ProgramExecutionError),
+    /// git succeeded and printed something that katai cannot read.
+    UnexpectedOutput {
+        folder: PathBuf,
+        arguments: String,
+        output: String,
+    },
+}
+
+impl GitQueryError {
+    /// Builds the error for the output `output` of git that katai cannot read.
+    pub fn unexpected_output(folder: &Path, arguments: &[&str], output: &str) -> Self {
+        Self::UnexpectedOutput {
+            folder: folder.to_path_buf(),
+            arguments: arguments.join(" "),
+            output: output.to_owned(),
+        }
+    }
+}
+
+impl fmt::Display for GitQueryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Git(e) => e.fmt(f),
+            Self::UnexpectedOutput {
+                folder,
+                arguments,
+                output,
+            } => write!(
+                f,
+                "cannot read what `git {arguments}` printed in {}: {output:?}",
+                escape_control_characters(&folder.display().to_string())
+            ),
+        }
+    }
+}
+
+impl Error for GitQueryError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Git(e) => Some(e),
+            Self::UnexpectedOutput { .. } => None,
+        }
+    }
+}
+
 /// The `git` program of this machine.
 #[derive(Debug)]
 pub struct Git {
@@ -361,6 +410,18 @@ impl Git {
             folder,
             variables: GIT_VARIABLES,
         })
+    }
+
+    /// Runs git in `folder` as `run` does, and returns what it printed as text,
+    /// without the last line end.
+    pub fn read_text(&self, folder: &Path, arguments: &[&str]) -> Result<String, GitQueryError> {
+        let bytes = self.run(folder, arguments).map_err(GitQueryError::Git)?;
+        // katai stores a path as UTF-8, so output that is not UTF-8 is an error.
+        let text = String::from_utf8(bytes).map_err(|e| {
+            let output = String::from_utf8_lossy(e.as_bytes());
+            GitQueryError::unexpected_output(folder, arguments, &output)
+        })?;
+        Ok(text.strip_suffix('\n').unwrap_or(&text).to_owned())
     }
 }
 

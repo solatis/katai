@@ -249,6 +249,10 @@ impl From<CommitId> for String {
 }
 
 impl CommitId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     /// Returns the first seven digits, for a line that a person reads.
     pub fn abbreviated(&self) -> &str {
         // git abbreviates to seven digits in a small repository. No command
