@@ -340,7 +340,7 @@ fn read_change_input(
     read: &ChecksReportInput,
 ) -> Result<CheckInput, CheckCommandError> {
     check_change_is_whole(git, main_worktree, &h.branch)?;
-    // Only the error counts here: it names the branch where git has none of that name.
+    // Only the error counts here. It names the branch where git has none of that name.
     find_work_item_branch_commit(git, main_worktree, &h.branch)?;
     let s = &read.stack;
     let base_branch = &h.base_branch;
@@ -833,8 +833,8 @@ fn format_branch_point_guess(inputs: &[CheckInput]) -> Option<String> {
 
 /// Returns the target that the report is about: the one that `s` asks for, or the change
 /// where one of the checks `named` reads it. Where others of them read the plan, the report
-/// lacks nothing of it: its findings and open tasks are those of both targets, and only a
-/// change has lines to count.
+/// lacks nothing of it, because its findings and open tasks are those of both targets, and
+/// only a change has lines to count.
 fn find_report_target(s: &CheckSelection, named: &[CheckToRun]) -> CheckTarget {
     match *s {
         CheckSelection::ByTrigger(target) => target,
@@ -903,13 +903,10 @@ pub fn prepare_checks(
     //    make one reader worktree at the same moment both fail. The lock also keeps
     //    the number of a new task unique, and it keeps this call from removing a
     //    reader worktree that another one is about to use.
-    // 4. We read the plan, the tasks that the work item has so far, and the work items
-    //    of the unit with their statuses, plans and branches. We have git count the lines
-    //    that the initial readers have not seen, and list the commits that no reader has
-    //    seen. From all this we compute what is open and, where the call names no check,
-    //    which ones have to run. The wait for the lock can take long, and another call can
-    //    write these tasks meanwhile, so nothing of it is read before. A plan whose header
-    //    is wrong ends the call here, also where only the plan is checked.
+    // 4. We read the state of the work item and compute what is open and what has to run.
+    //    The wait for the lock can take long, and another call can write tasks meanwhile,
+    //    so nothing of this is read before. A plan whose header is wrong ends the call
+    //    here, also where only the plan is checked.
     // 5. We read what the readers get, once for each target that a check has. A change
     //    that is not committed whole ends the call here, and so does a follow-up read for
     //    which nothing is new. Where no check has to run, such a change is no error,
@@ -924,7 +921,7 @@ pub fn prepare_checks(
     //    are written by now, so the present one counts as in use.
     // 9. We return the starts of the readers, the wait, and what was open before this
     //    call. The report is of step 4, so the new tasks are not named as tasks that
-    //    wait for their answer: their starts stand above it.
+    //    wait for their answer. Their starts stand above it.
 
     // 1. load the context and ask for the holder
     let cx = load_command_context(i).map_err(wrap_other)?;
