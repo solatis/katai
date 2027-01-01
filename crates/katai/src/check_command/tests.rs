@@ -38,8 +38,8 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
-/// The task of each check of the tests, which tells the reader what to check. The
-/// header and the part on the answer, which katai adds to each task, are not in it.
+/// The task of each check that only the tests have, which tells the reader what to check.
+/// The header and the part on the answer, which katai adds to each task, are not in it.
 #[derive(Template)]
 #[template(path = "test/tasks/check.md")]
 struct CheckTemplate<'a> {
@@ -94,8 +94,9 @@ const fn plan_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinitio
 }
 
 /// The checks of the tests: an initial one of the plan, two initial ones of the change, and
-/// one of the change for each trigger that no check of katai has. The two follow-up reads
-/// are those of katai.
+/// two of the change with the other triggers that no check of katai has. `reconcile` stands
+/// for the check that compares a change with its plan. The two follow-up reads, whose
+/// readers get only what changed since an earlier reader, are those of katai.
 const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     plan_check("plan-read", CheckTrigger::Once),
     change_check("code-read", CheckTrigger::Once),
@@ -514,7 +515,7 @@ fn check_answers_are_refused(scene: &Scene) {
     let input = scene.check_file("a-code-read-2-input.diff");
     let no_header = scene.check_file("a-note-task.md");
     fs::write(&no_header, "a note\n").unwrap();
-    // The last line of its header is wrong. Without that line it would be the task of a plan.
+    // Only the last line of its header is wrong.
     let damaged = scene.check_file("a-damaged-task.md");
     let text = fs::read_to_string(&task).unwrap();
     let text = text.replace("Other work items: ", "Other work items: x ");
@@ -742,6 +743,9 @@ fn check_call_is_refused(row: &RefusedCall) {
 
 #[test]
 fn half_a_change_is_not_prepared() {
+    // A change is prepared only where all of it is committed, and where git can read it. The
+    // last two rows are calls that are refused for another reason.
+    //
     // Most rows leave a repository that the next one could not go on from, such as one
     // with a stopped rebase, so each row has a scene of its own.
     let rows = [
@@ -775,6 +779,7 @@ fn half_a_change_is_not_prepared() {
         refused_change(
             "a rebase without a changed file",
             |s| {
+                // The command `false` fails after the first commit, and nothing conflicts.
                 let rebase = ["rebase", "--force-rebase", "--exec", "false", "feed-other"];
                 fail_git(&s.git, &s.worktree, &rebase);
             },
@@ -857,7 +862,8 @@ impl Scene {
 
     /// Runs `katai check prepare` for `a` without a name, and checks that it writes one
     /// task for each of `expected` and no other. The names stand in the order of
-    /// `CHECKS_OF_TESTS`. Returns what the command prints.
+    /// `CHECKS_OF_TESTS`. It also checks that the call warns of nothing, and that it reports
+    /// an event only where it writes a task. Returns what the command prints.
     fn expect_to_run(&self, target: CheckTarget, expected: &[&str]) -> String {
         let before = self.tasks();
         let (events, readers) = (self.activities().len(), self.reader_worktrees().len());
@@ -875,8 +881,8 @@ impl Scene {
             let path = t.path.display().to_string();
             assert!(output.text.contains(&path), "{path} in {}", output.text);
         }
-        // Where nobody is about to read, there is nothing to report and no folder to
-        // read in.
+        // Where nobody is about to read, there is nothing to report and no new folder to read
+        // in. The call can remove an old one, so there can be fewer.
         let is_something = usize::from(!expected.is_empty());
         assert_eq!(self.activities().len(), events + is_something);
         if expected.is_empty() {
@@ -909,8 +915,8 @@ impl Scene {
         fs::write(&path, format!("{saved}\n## Closed\n\n{lines}\n")).unwrap();
     }
 
-    /// Brings `a` to the state in which every check of its change but the one of the
-    /// explanation has its answer, and nothing is open.
+    /// Brings `a` to the state in which the two initial checks of its change and the
+    /// reconcile have their answers, and nothing is open.
     fn read_change(&self) {
         self.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
         self.answer(&["code-read", "tests-read"], "no findings\n");
@@ -942,6 +948,7 @@ impl Scene {
             },
             reopens: false,
         };
+        // No session asks for it.
         request_status_correction(&cx.server, &r, None).unwrap();
     }
 }
@@ -1001,8 +1008,8 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             s.prepare(&["code-read"]);
             assert_eq!(s.tasks().len(), 3);
             let text = s.expect_to_run(CheckTarget::Change, &[]);
-            let both = [("code-read", 1), ("code-read", 3), ("tests-read", 3)];
-            expect_unanswered(&text, &both);
+            let all = [("code-read", 1), ("code-read", 3), ("tests-read", 3)];
+            expect_unanswered(&text, &all);
         },
     },
     TriggerRow {
@@ -1017,12 +1024,13 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             let open = s.newest_task("code-read").answer_path();
             let open = format!("`{}`: 1\n", open.display());
             assert!(text.contains(&open), "{open} in {text}");
+            // A ticket takes the finding over, which closes it without a commit.
             s.close("code-read", "1: ticket");
             s.expect_to_run(CheckTarget::Change, &["reconcile"]);
         },
     },
     TriggerRow {
-        name: "a change that is not whole is no error where nobody is to read it",
+        name: "uncommitted changes are no error where nobody is to read the change",
         run: |s| {
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
             write_file(&s.worktree, "a/b.rs", "four\n");
@@ -1066,7 +1074,8 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &[]);
             s.close("tests-read", "1: ticket");
             s.expect_to_run(CheckTarget::Change, &["reconcile"]);
-            // Nobody answered yet, so a changed plan asks for no second reader.
+            // The reader of the reconcile has not answered yet, so a changed plan asks for no
+            // second one.
             s.write_plan(&format!("{PLAN_OF_A}One more line.\n"));
             s.expect_to_run(CheckTarget::Change, &[]);
         },
@@ -1095,7 +1104,7 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
     },
 ];
 
-/// The commits of two work items that lie on each other, as `make_stack` makes them.
+/// What a test needs to know of the two work items that `make_stack` makes.
 struct Stack {
     /// The two commits of `b`.
     lower: [CommitId; 2],
@@ -1187,8 +1196,8 @@ fn lies_on(point: &CommitId, below: &str, b: WorkItemInclusion) -> StackSnapshot
     }
 }
 
-/// Returns what a task of `a` says where `a` lies on the whole of `b`, whose last commit is
-/// `tip`, and has nothing of `c`.
+/// Returns what the task of a change of `a` says of the work items below it where all
+/// commits of `b`, the last of which is `tip`, are in the branch of `a` and none of `c`.
 fn lies_on_b_beside_c(s: &Scene, tip: &CommitId) -> StackSnapshot {
     let (from, to) = (s.base.clone(), tip.clone());
     let mut snapshot = lies_on(tip, "low", WorkItemInclusion::InBranch { from, to });
@@ -1206,6 +1215,8 @@ const STACK_ROWS: &[TriggerRow] = &[
         run: |s| {
             let [_, tip] = make_stack(s).lower;
             s.git_in_worktree(&["switch", "-q", "low"]);
+            // After two rewrites the commit on which `up` lies is not the previous one of
+            // `low`, but an older one in the reflog.
             s.git_in_worktree(&["commit", "-q", "--amend", "-m", "once more"]);
             s.git_in_worktree(&["commit", "-q", "--amend", "-m", "and again"]);
             s.git_in_worktree(&["switch", "-q", "up"]);
@@ -1320,9 +1331,12 @@ const STACK_ROWS: &[TriggerRow] = &[
         run: |s| {
             let [_, tip] = make_stack(s).lower;
             s.git_in_worktree(&["push", "-q", "origin", "low:main"]);
+            // Only a reviewed work item whose head is on the base counts as merged without
+            // the status: one that has no commit yet has its head there too.
             s.set_status("b", WorkItemStatus::Reviewed);
             let (snapshot, _) = s.read_stack("a");
             let b = WorkItemInclusion::MergedIntoUnitBase;
+            // `main` and `low` are at the same commit, and the unit's base goes first.
             assert_eq!(snapshot, lies_on(&tip, "main", b));
         },
     },
@@ -1340,8 +1354,9 @@ const STACK_ROWS: &[TriggerRow] = &[
     },
 ];
 
-/// Checks that `text` counts `newer` of `total` changed lines as newer than the initial
-/// readers, or that it counts nothing where `expected` is `None`.
+/// Checks that `text` counts the first number of `expected` of the second one, which is the
+/// number of changed lines, as newer than the initial readers. Where `expected` is `None`,
+/// `text` has to count nothing.
 fn expect_line_counts(text: &str, expected: Option<[usize; 2]>) {
     let line = text.lines().find(|l| l.contains("changed lines"));
     let counts = line.map(|l| l.split(' ').filter_map(|w| w.parse().ok()).collect());
@@ -1357,6 +1372,7 @@ const LINE_COUNT_ROWS: &[TriggerRow] = &[
             let commit = |path: &str, text: &str| commit_file(&s.git, &s.worktree, path, text);
             commit("up.rs", "one\ntwo\nthree\n");
             commit("gone.rs", "gone\n");
+            // git takes it for a binary file, whose lines do not count.
             commit("image", "\0\n\n\n");
             let text = s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
             expect_line_counts(&text, None);
@@ -1399,7 +1415,8 @@ const LINE_COUNT_ROWS: &[TriggerRow] = &[
     },
 ];
 
-/// Returns what the reader of the follow-up read with the task file `task` gets.
+/// Returns the text of what changed that the reader with the task file `task` gets. The task
+/// is one of a follow-up read.
 fn read_input_of(task: &Path) -> String {
     let input = task.to_str().unwrap().replace("-task.md", "-input.md");
     fs::read_to_string(input).unwrap()
@@ -1429,15 +1446,22 @@ impl Scene {
     }
 }
 
-/// A file in which a definition stands before another one.
+/// A source file for the search of a definition that a changed line names. The reader has to
+/// get `definition` whole and nothing of `next`.
 struct DefinitionSample {
     path: &'static str,
     definition: &'static str,
+    /// The definition after it, where the first one has to end. It also names the first one,
+    /// and a line that only names a definition has to count as none.
     next: &'static str,
     /// A line that names the definition.
     call: &'static str,
 }
 
+/// Each sample has something that the search could stop at: in Rust modifiers, two
+/// definition words, a `where` and an empty line, in Python parameters on lines of their
+/// own, in Go a receiver before the name, in JavaScript a `*` before it, and in Clojure the
+/// parentheses around the definition and a name with `-` and `?`.
 const DEFINITION_SAMPLES: [DefinitionSample; 5] = [
     DefinitionSample {
         path: "page.rs",
@@ -1471,7 +1495,8 @@ const DEFINITION_SAMPLES: [DefinitionSample; 5] = [
     },
 ];
 
-/// The rows on what a follow-up read gets that the caller names.
+/// The rows on the text that the reader of a follow-up read gets. Each row prepares the
+/// read by its name.
 const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
     TriggerRow {
         name: "the reader of repairs gets what they took out and each definition that they name",
@@ -1490,7 +1515,9 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             s.commit("gone.rs", "fn gone() {\n    0;\n}\n");
             s.expect_nothing_to_follow_up("follow-up-read", None);
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
-            // A call by name does not wait until the finding is closed.
+            // The finding stays open in this row. A call by name does not wait for it: here it
+            // is refused only because nothing is new, and after the next commits it is not.
+            // The two initial tasks are of the same time, and the first one counts.
             s.answer(&["code-read"], "1. One.\n");
             s.expect_nothing_to_follow_up("follow-up-read", Some("code-read"));
 
@@ -1509,8 +1536,8 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
                 assert!(!input.contains(sample.next), "{} in {input}", sample.path);
             }
             assert!(input.contains("`not_there`"), "{input}");
-            // Three of the four stand there. The one in a file that the work item changes is
-            // among them, although its path comes last.
+            // katai shows three definitions of one name at most, and `many` has four. The one
+            // in a file that the work item changes is among them, although its path comes last.
             assert_eq!(input.matches("/many.rs:1-1`").count(), 3, "{input}");
             assert!(input.contains("`third/many.rs:1-1`"), "{input}");
             // The reader learns that there are more, and not that there is none.
@@ -1542,7 +1569,8 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             let closing_line = format!("1: fixed {}", repair.abbreviated());
             s.close("follow-up-read", &closing_line);
             s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
-            // The line names a commit that is not in the branch any more.
+            // After the rebase the line names a commit that is not in the branch any more. That
+            // `up` was taken off `low`, which is not merged, makes nothing new to read.
             s.push_to_main("other.rs", "up");
             s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", "low"]);
             s.write_plan_header("a", "up", "main");
@@ -1553,7 +1581,8 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             assert_eq!(input.matches("### Commit").count(), 1, "{input}");
             assert!(input.contains(" one\n+five\n TWO\n"), "{input}");
 
-            // The repair makes the edit of a commit that its reader read at another place.
+            // The reader read a commit that adds the line `five`. The repair of its finding adds
+            // the same line at another place.
             s.answer(&["follow-up-read"], "1. One.\n");
             let repair = s.commit("more.rs", "one\nfive\nTWO\nfive\nthree\nfour\nfive\n");
             let closing_line = format!("1: fixed {}", repair.abbreviated());
@@ -1574,6 +1603,8 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             s.write_plan(&plan("`next_page` counts from 0."));
             let check = "plan-follow-up-read";
             s.expect_nothing_to_follow_up(check, None);
+            // An initial reader counts from the moment that it has its task, because it reads
+            // the whole plan.
             s.prepare(&["plan-read"]);
             s.expect_nothing_to_follow_up(check, Some("plan-read"));
 
@@ -1736,6 +1767,9 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.write_plan_header("c", "middle", "low");
             s.write_plan_header("a", "top", "middle");
             s.read_change();
+            // `low`, `middle` and `top` lie on each other in this order, and afterwards
+            // `middle`, `low` and `top`. `up` is no work item here. It stays at the old commit
+            // of `middle`, from which the commit of `top` is taken.
             s.rebase("middle", tip.as_str(), "origin/main");
             s.rebase("low", "origin/main", "middle");
             s.rebase("top", "up", "low");
@@ -1770,6 +1804,8 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.prepare(&["code-read"]);
             s.answer(&["code-read"], "no findings\n");
             s.expect_read_after_rebase();
+            // `tests-read` still has only its old task, so the initial readers count as older
+            // than the follow-up read, also after one of them read once more.
             s.prepare(&["code-read"]);
             s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
         },
@@ -1788,6 +1824,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.git_in_worktree(&["reflog", "expire", "--expire=now", "--all"]);
             s.git_in_worktree(&["gc", "-q", "--prune=now"]);
             let input = s.expect_read_after_rebase();
+            // The input names the work item that git could not compare.
             assert!(input.contains("the work item `b`"), "{input}");
         },
     },
@@ -1839,10 +1876,10 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
     },
 ];
 
-/// The rows on when a follow-up read has to run without its name.
+/// The rows on when a follow-up read has to run in a call that names no check.
 const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
     TriggerRow {
-        name: "repairs are read once the findings are closed, and those of that read are not",
+        name: "repairs are read once the findings are closed, and repairs of a follow-up read are not",
         run: |s| {
             make_stack(s);
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
@@ -1882,6 +1919,8 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
             s.answer(&["code-read", "tests-read"], "1. One.\n");
             s.close("code-read", "1: declined: it is right");
+            // The finding waits for the owner. It is open in the report, but no check waits
+            // for it.
             s.close("tests-read", "1: question");
             s.expect_to_run(CheckTarget::Change, &["reconcile"]);
         },
