@@ -28,6 +28,10 @@ const FILES_DIFFER: i32 = 1;
 /// The start of the full reference of a local branch.
 const LOCAL_BRANCH_PREFIX: &str = "refs/heads/";
 
+/// The options that each diff of git gets. The owner's own settings of git can otherwise
+/// replace the diff by the output of another program, and color it.
+const PLAIN_DIFF_OPTIONS: [&str; 3] = ["--no-ext-diff", "--no-textconv", "--no-color"];
+
 /// Runs a query of git that prints the id of one commit, or ends with
 /// `NO_SUCH_COMMIT`.
 fn read_commit_id(
@@ -389,17 +393,11 @@ fn read_diff_of_paths(
         "-c",
         "core.quotePath=false",
         "diff",
-        // The owner's own settings of git can replace the diff by the output of
-        // another program, and color it.
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
         "--find-renames",
-        from.as_str(),
-        to.as_str(),
-        "--",
     ]
     .into_iter()
+    .chain(PLAIN_DIFF_OPTIONS)
+    .chain([from.as_str(), to.as_str(), "--"])
     .chain(paths.iter().map(String::as_str))
     .collect();
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
@@ -439,16 +437,11 @@ pub fn read_range_diff(
     new: (&CommitId, &CommitId),
 ) -> Result<String, GitQueryError> {
     let [old, new] = [old, new].map(|(from, to)| format!("{}..{}", from.as_str(), to.as_str()));
-    let arguments = [
-        "-c",
-        "core.quotePath=false",
-        "range-diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
-        &old,
-        &new,
-    ];
+    let arguments: Vec<&str> = ["-c", "core.quotePath=false", "range-diff"]
+        .into_iter()
+        .chain(PLAIN_DIFF_OPTIONS)
+        .chain([old.as_str(), new.as_str()])
+        .collect();
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
@@ -466,16 +459,11 @@ pub fn read_file_diff(
     // git knows this name for an empty file on every system.
     let old = old.map_or_else(|| "/dev/null".to_owned(), path_text);
     let new = path_text(new);
-    let arguments = [
-        "diff",
-        "--no-index",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
-        "--",
-        &old,
-        &new,
-    ];
+    let arguments: Vec<&str> = ["diff", "--no-index"]
+        .into_iter()
+        .chain(PLAIN_DIFF_OPTIONS)
+        .chain(["--", &old, &new])
+        .collect();
     let bytes = match git.run(folder, &arguments) {
         Ok(bytes) => bytes,
         // git also exits with this status where it cannot open one of the files, and then
@@ -503,7 +491,7 @@ pub fn read_commit_text(
     folder: &Path,
     commit: &CommitId,
 ) -> Result<CommitText, GitQueryError> {
-    let arguments = [
+    let arguments: Vec<&str> = [
         // git otherwise writes a letter beyond ASCII in a path as an escape.
         "-c",
         "core.quotePath=false",
@@ -512,15 +500,13 @@ pub fn read_commit_text(
         // of no file that has one.
         "--format=%B%x00",
         "--patch",
-        // The owner's own settings of git can replace the diff by the output of another
-        // program, color it, or print the signature of the commit.
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
         "--no-show-signature",
         "--find-renames",
-        commit.as_str(),
-    ];
+    ]
+    .into_iter()
+    .chain(PLAIN_DIFF_OPTIONS)
+    .chain([commit.as_str()])
+    .collect();
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
     let output = String::from_utf8_lossy(&bytes);
     let (message, diff) = output
@@ -604,7 +590,7 @@ pub struct CommitPatch {
 
 /// What stands before the id of each commit in the list of patches. No line of a diff
 /// starts with it.
-const PATCH_COMMIT_KEY: &[u8] = b"commit ";
+const PATCH_COMMIT_KEY: &str = "commit ";
 
 /// Takes the lines out of the diff of one commit that change when the commit is rebased
 /// over other work.
@@ -637,11 +623,12 @@ pub fn list_commit_patches(
     without: &[&CommitId],
 ) -> Result<Vec<CommitPatch>, GitQueryError> {
     let excluded: Vec<String> = without.iter().map(|c| format!("^{}", c.as_str())).collect();
+    let format = format!("--format={PATCH_COMMIT_KEY}%H");
     let arguments: Vec<&str> = [
         "log",
         "--reverse",
         "--no-merges",
-        "--format=commit %H",
+        &format,
         "--patch",
         // git's own comparison of commits, `--cherry-pick`, counts the lines around a
         // change, so other work near it would make the commit look rewritten.
@@ -649,22 +636,18 @@ pub fn list_commit_patches(
         "--inter-hunk-context=0",
         "--full-index",
         "--find-renames",
-        // The owner's own settings of git can replace the diff by the output of another
-        // program, color it, or print the signature of each commit.
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
         "--no-show-signature",
-        to.as_str(),
     ]
     .into_iter()
+    .chain(PLAIN_DIFF_OPTIONS)
+    .chain([to.as_str()])
     .chain(excluded.iter().map(String::as_str))
     .collect();
     let output = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
 
     let mut patches: Vec<(CommitId, Vec<u8>)> = Vec::new();
     for line in output.split_inclusive(|b| *b == b'\n') {
-        if let Some(id) = line.strip_prefix(PATCH_COMMIT_KEY) {
+        if let Some(id) = line.strip_prefix(PATCH_COMMIT_KEY.as_bytes()) {
             let id = String::from_utf8_lossy(id).trim_end().to_owned();
             let commit = CommitId::try_from(id)
                 .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
