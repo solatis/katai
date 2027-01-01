@@ -95,6 +95,8 @@ pub struct WorkItemReportInput {
     pub ci: CiSettings,
     /// The worktrees of the repository, as `list_worktrees` returns them.
     pub worktrees: Vec<Worktree>,
+    /// The folder of the unit's own worktrees, with its links resolved as in `worktrees`.
+    pub worktrees_folder: PathBuf,
     pub work_unit_folder: PathBuf,
     /// The checks that katai has.
     pub definitions: &'static [CheckDefinition],
@@ -752,7 +754,7 @@ pub fn read_work_item_report(
 
 /// Returns the command line `git -C <folder> <arguments>`, each word quoted for a shell where
 /// it needs it, because whoever reads the line runs it as it is printed.
-fn format_git_command(folder: &Path, arguments: &[&str]) -> String {
+pub fn format_git_command(folder: &Path, arguments: &[&str]) -> String {
     let folder = folder.display().to_string();
     let words = ["git", "-C", &folder]
         .into_iter()

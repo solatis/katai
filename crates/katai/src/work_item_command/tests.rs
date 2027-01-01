@@ -476,6 +476,42 @@ const WORKTREE_ROWS: &[SceneRow] = &[
             expect_open_operation(s, "cherry-pick", "origin/feed-b~1");
         },
     },
+    SceneRow {
+        name: "a work item left the unit, and its worktree is still there",
+        run: |s| {
+            s.start_stack();
+            // The folder of `left-1` was given to the branch of `a` later.
+            for (folder, arguments) in [
+                ("left-1", &["low"][..]),
+                ("left-2", &["-b", "gone", "low"]),
+                ("left-3", &["--detach", "low"]),
+            ] {
+                let path = worktrees_folder(s.paths.data_folder(), &s.unit).join(folder);
+                let path = path.to_str().unwrap();
+                let (options, start) = arguments.split_at(arguments.len() - 1);
+                let add = [&["worktree", "add", "-q"], options, &[path], start].concat();
+                run_git(&s.git, &s.main, &add);
+            }
+            let text = s.list();
+            let left: Vec<&str> = text
+                .split("\n\n")
+                .filter(|part| part.contains("left the unit"))
+                .collect();
+            let [on_branch, on_none] = left[..] else {
+                panic!("there are not two worktrees in {text}");
+            };
+            let commands = find_commands(on_branch);
+            assert_eq!(commands[0][3..5], ["worktree", "remove"]);
+            assert!(commands[0][5].ends_with("left-2"));
+            assert_eq!(commands[1][3..], ["branch", "-D", "gone"]);
+            let commands = [commands, find_commands(on_none)].concat();
+            assert_eq!(commands.len(), 3);
+            for command in commands {
+                s.run_printed(&command, &s.main);
+            }
+            expect_not_in(&s.list(), &["left the unit"]);
+        },
+    },
 ];
 
 /// The rows on the checks and the owner's review of a change.
@@ -551,7 +587,8 @@ impl Scene {
                 .find(|(name, _)| *name == branch.to_text());
             Ok(found.map(|(_, p)| p.clone()))
         };
-        let mut input = read_report_input(&cx, CHECKS_OF_TESTS, self.unit.number, read).unwrap();
+        let (data_folder, number) = (self.paths.data_folder(), self.unit.number);
+        let mut input = read_report_input(&cx, data_folder, CHECKS_OF_TESTS, number, read).unwrap();
         for slug in withdrawn {
             let review: &mut WorkItemReview =
                 input.reviews.get_mut(&Slug::parse(slug).unwrap()).unwrap();
