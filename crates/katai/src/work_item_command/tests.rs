@@ -487,11 +487,11 @@ const WORKTREE_ROWS: &[SceneRow] = &[
         name: "files are uncommitted",
         run: |s| {
             write_file(&s.worktree, "a/b.rs", "four\n");
-            set_age(s, "a/b.rs", 3);
-            expect_in(
-                &s.read_entry("a"),
-                &["1 file is uncommitted, and the last change was 3 hours ago."],
-            );
+            for (hours, age) in [(3, "3 hours"), (73, "3 days")] {
+                set_age(s, "a/b.rs", hours);
+                let line = format!("1 file is uncommitted, and the last change was {age} ago.");
+                expect_in(&s.read_entry("a"), &[&line]);
+            }
             // A deleted file has no time of its own.
             fs::remove_file(s.worktree.join("c/a/b.rs")).unwrap();
             expect_in(
@@ -783,6 +783,11 @@ const MERGED_PULL_REQUEST_ROWS: &[SceneRow] = &[
             let reference = "refs/remotes/origin/main";
             s.git_in_worktree(&["update-ref", reference, old.as_str()]);
             let pull_requests = [("low", merged)];
+            // git also answers for a commit that the clone does not have at all.
+            let missing = CommitId::try_from("1".repeat(40)).unwrap();
+            let unknown = [("low", merged_pull_request("main", &missing, 1))];
+            let entry = find_entry(&s.list_with(&unknown, &[]), "b");
+            expect_in(&entry, &["this clone does not have that merge yet"]);
             let entry = find_entry(&s.list_with(&pull_requests, &[]), "b");
             expect_in(&entry, &["this clone does not have that merge yet"]);
             expect_not_in(&entry, &["rebase"]);
@@ -796,13 +801,16 @@ const MERGED_PULL_REQUEST_ROWS: &[SceneRow] = &[
         run: |s| {
             s.start_stack();
             let head = s.head_of("up");
-            let read_entry = |low: PullRequest| {
+            let list = |low: PullRequest| {
                 let up = merged_pull_request("low", &head, 5);
-                find_entry(&s.list_with(&[("low", low), ("up", up)], &[]), "b")
+                s.list_with(&[("low", low), ("up", up)], &[])
             };
+            let read_entry = |low: PullRequest| find_entry(&list(low), "b");
             let not_on_base = "merged into `low`, and its code is not on the unit's base.";
-            let open = open_pull_request("main", ChecksState::Passed);
-            expect_in(&read_entry(open), &[not_on_base]);
+            let text = list(open_pull_request("main", ChecksState::Passed));
+            expect_in(&find_entry(&text, "b"), &[not_on_base]);
+            // No fetch of the unit's base would bring that merge.
+            expect_not_in(&find_entry(&text, "a"), &["does not have that merge"]);
             // The time says whether the merge of the other one brought this one along.
             let base = s.head_of("origin/main");
             let earlier = merged_pull_request("main", &base, 4);
