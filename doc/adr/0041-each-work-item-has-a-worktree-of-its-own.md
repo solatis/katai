@@ -53,10 +53,10 @@ They are no promise for another repository:
   Two that commit there break each other's commits, as the context shows. These
   subagents work on a work item:
 
-  | Agent     | Started by                      | Model                     | Works in                      | Who takes its result                         |
-  | --------- | ------------------------------- | ------------------------- | ----------------------------- | -------------------------------------------- |
-  | developer | the session, where it wants one | `developer_model`         | the worktree of the work item | the session, from the developer's report     |
-  | reader    | whoever builds the work item    | that of the reader's role | the reader worktree           | whoever builds the work item, from `checks/` |
+  | Agent     | Started by                      | Model                                               | Works in                      | Who takes its result                         |
+  | --------- | ------------------------------- | --------------------------------------------------- | ----------------------------- | -------------------------------------------- |
+  | developer | the session, where it wants one | `developer_model`                                   | the worktree of the work item | the session, from the developer's report     |
+  | reader    | whoever builds the work item    | that of its kind of subagent, such as `judge_model` | the reader worktree           | whoever builds the work item, from `checks/` |
 
 - **katai does not check that one agent works there**, because it sees a session and
   none of its subagents. `katai work-item list` and `katai work-item start` name the
