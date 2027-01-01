@@ -80,20 +80,23 @@ pub fn collect_link_targets(
 }
 
 /// Returns the value of the attribute `name` of an HTML tag, whose text without its angle
-/// brackets is `tag`. The value of another attribute that holds `id=5` counts as an id too,
-/// which can only hide a broken anchor.
+/// brackets is `tag`.
 fn find_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    tag.match_indices('=').find_map(|(i, _)| {
-        let key = tag[..i].split_whitespace().next_back()?;
-        if !key.eq_ignore_ascii_case(name) {
-            return None;
+    // We go from one attribute to the next, because a value can hold `id=5` too.
+    let mut rest = tag;
+    while let Some((before, after)) = rest.split_once('=') {
+        let after = after.trim_start();
+        let (value, behind) = match after.chars().next()? {
+            quote @ ('"' | '\'') => after[1..].split_once(quote)?,
+            _ => after.split_once(char::is_whitespace).unwrap_or((after, "")),
+        };
+        let key = before.split_whitespace().next_back();
+        if key.is_some_and(|key| key.eq_ignore_ascii_case(name)) {
+            return Some(value);
         }
-        let value = tag[i + 1..].trim_start();
-        match value.chars().next()? {
-            quote @ ('"' | '\'') => value[1..].split(quote).next(),
-            _ => value.split_whitespace().next(),
-        }
-    })
+        rest = behind;
+    }
+    None
 }
 
 /// Makes the id of a heading with the text `heading` as GitHub does: in lower case, with a

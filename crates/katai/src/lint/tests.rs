@@ -96,7 +96,7 @@ const GOOD_DOCUMENT: &str = "\
 
 [Notes](my%20notes.md), [a line](../src/main.rs#L1) and [a folder](/src).
 [A repository](/library) inside this one.
-<A name=\"words\"></A> The [words](#words), the [second](#tests-1) heading,
+<A title=\"name=x\" name=\"words\"></A> The [words](#words), the [second](#tests-1) heading,
 the record [0021](adr/0021-links.md), `[code](gone.md)` and
 the [web](https://example.com/gone).
 
