@@ -430,7 +430,7 @@ pub struct UnreadChanges {
     /// The oldest one comes first.
     pub new_commits: Vec<CommitId>,
     /// `None` where the work item was not rebased, and where a rebase only brought other
-    /// work on the unit's base below it.
+    /// work on the unit's base below it. `has_changed_below` names the one exception.
     pub rebase_onto_change: Option<RebaseOntoChange>,
 }
 

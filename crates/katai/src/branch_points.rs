@@ -599,7 +599,9 @@ pub fn has_changed_below(
 ) -> bool {
     // We compare which work items lie below and in which order, and then the lines of each
     // one. Other work on the unit's base changes none of these, so after a rebase onto it
-    // the answer is no.
+    // the answer is no. There is one exception. Where a work item below was rebased onto
+    // such work and then merged by a fast-forward or a merge commit, git says no more where
+    // its commits start, and the other work counts as its own (ADR-18).
     //
     // 1. We look for a change of the order: a work item that was below lies above now, one
     //    that the reader did not have beside or below is below now, or two that are not
