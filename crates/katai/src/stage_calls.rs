@@ -16,6 +16,7 @@
 //! far as the read model lacks that.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -472,6 +473,8 @@ impl fmt::Display for UnknownWorkItem {
         )
     }
 }
+
+impl Error for UnknownWorkItem {}
 
 /// Fails where `unit`, which is the unit `number`, has no work item `work_item`.
 pub(crate) fn check_work_item_exists(

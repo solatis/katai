@@ -10,35 +10,78 @@ use askama::Template;
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    WorkItemStack, find_work_items_merged_into_unit_base, read_plan_headers,
+    WorkItemStack, find_branch_point, find_branch_reference, find_branch_tip,
+    find_work_items_merged_into_unit_base, read_plan_headers,
 };
-use crate::checks::CheckDefinition;
+use crate::checks::{
+    CheckDefinition, find_instruction_files, find_paths_named_in, format_local_note,
+};
 use crate::client::request_work_item_list;
 use crate::code_host::PullRequestReadError;
 use crate::command_context::{
-    CommandContext, CommandInput, find_work_unit_base_branch, load_command_context,
+    CommandContext, CommandInput, check_session_holds_unit, find_work_unit_base_branch,
+    load_command_context, report_activity,
 };
-use crate::event::{WorkItem, WorkItemStatus};
-use crate::files::{WorkUnitKey, canonical_or_given, repository_folder_name, worktrees_folder};
+use crate::commit_id::CommitId;
+use crate::event::{WorkItem, WorkItemActivity, WorkItemStatus};
+use crate::files::{
+    WorkUnitKey, acquire_lock, artifacts_folder, canonical_or_given, local_note_path, plan_path,
+    repository_folder_name, worktrees_folder,
+};
 use crate::git_queries::{
     Worktree, compose_fetch_arguments, find_commit, find_local_branch_commit,
-    find_origin_branch_commit, list_worktrees, local_branch_reference,
+    find_origin_branch_commit, is_ancestor, list_files_at_commit, list_worktrees,
+    local_branch_reference, origin_branch_reference,
 };
-use crate::merge_order::{compute_merge_order, find_unknown_needs};
-use crate::plan_header::PlanHeader;
-use crate::programs::{Gh, Git, ProgramExecutionError, escape_control_characters};
+use crate::merge_order::{MergeOrder, compute_merge_order, find_unknown_needs};
+use crate::plan_header::{PlanHeader, read_plan_header, read_plan_text};
+use crate::programs::{Gh, Git, GitQueryError, ProgramExecutionError, escape_control_characters};
 use crate::pull_request_lookup::{CiSettings, read_pull_request_from_host};
 use crate::repository_state::{BranchName, PullRequest};
 use crate::server::WorkUnitRequestQuery;
 use crate::slug::Slug;
+use crate::stage_calls::UnknownWorkItem;
+use crate::steps::render_text;
 use crate::word_enum::WordEnum as _;
 use crate::work_item_report::{
-    WorkItemReport, WorkItemReportError, WorkItemReportInput, format_git_command,
-    format_work_item_report, is_before_approval, read_work_item_report,
+    BranchStatus, WorkItemReport, WorkItemReportError, WorkItemReportInput, format_git_command,
+    format_work_item_report, is_before_approval, read_work_item_report, shorten_reference,
 };
 
 #[cfg(test)]
 mod tests;
+
+/// Finds which of `work_items` are merged into the unit's base, and computes their merge
+/// order. Fails where the unit has no base branch.
+fn read_stack(
+    cx: &CommandContext,
+    work_items: Vec<WorkItem>,
+    plan_headers: BTreeMap<Slug, PlanHeader>,
+    pull_requests: &BTreeMap<Slug, PullRequest>,
+) -> Result<(WorkItemStack, MergeOrder), Box<dyn Error>> {
+    let unit_base_branch = find_work_unit_base_branch(cx)?;
+    let merged_into_unit_base = find_work_items_merged_into_unit_base(
+        &cx.git,
+        cx.repository.main_worktree.as_path(),
+        &work_items,
+        &plan_headers,
+        pull_requests,
+        &unit_base_branch,
+    )?;
+    let merge_order = compute_merge_order(
+        &work_items,
+        &plan_headers,
+        &merged_into_unit_base,
+        &unit_base_branch.name,
+    );
+    let stack = WorkItemStack {
+        work_items,
+        plan_headers,
+        merged_into_unit_base,
+        unit_base_branch,
+    };
+    Ok((stack, merge_order))
+}
 
 /// Reads what the reports on all work items of the unit `work_unit_number` need.
 /// `data_folder` is the folder in which katai keeps its files, and `definitions` are the
@@ -89,33 +132,14 @@ fn read_report_input(
     }
 
     // 3. find what is merged, and the order
-    let unit_base_branch = find_work_unit_base_branch(cx)?;
-    let merged_into_unit_base = find_work_items_merged_into_unit_base(
-        &cx.git,
-        main_worktree.as_path(),
-        &unit.work_items,
-        &plan_headers,
-        &pull_requests,
-        &unit_base_branch,
-    )?;
-    let merge_order = compute_merge_order(
-        &unit.work_items,
-        &plan_headers,
-        &merged_into_unit_base,
-        &unit_base_branch.name,
-    );
+    let (stack, merge_order) = read_stack(cx, unit.work_items, plan_headers, &pull_requests)?;
     let key = WorkUnitKey {
         repository_folder_name: repository_folder_name(main_worktree),
         number: work_unit_number,
     };
     Ok(WorkItemReportInput {
         main_worktree: main_worktree.as_path().to_path_buf(),
-        stack: WorkItemStack {
-            work_items: unit.work_items,
-            plan_headers,
-            merged_into_unit_base,
-            unit_base_branch,
-        },
+        stack,
         merge_order,
         pull_requests,
         unreadable_pull_requests,
@@ -126,6 +150,32 @@ fn read_report_input(
         work_unit_folder: unit.work_unit_folder,
         definitions,
     })
+}
+
+/// Does what `read_report_input` does, and reads the pull requests from the host of the
+/// repository.
+fn read_report_input_from_host(
+    cx: &CommandContext,
+    data_folder: &Path,
+    definitions: &'static [CheckDefinition],
+    work_unit_number: u32,
+) -> Result<WorkItemReportInput, Box<dyn Error>> {
+    let read_pull_request = |branch: &BranchName, started_at| {
+        read_pull_request_from_host(
+            Gh::find,
+            cx.repository.main_worktree.as_path(),
+            cx.repository.remote_repository.as_ref(),
+            branch,
+            started_at,
+        )
+    };
+    read_report_input(
+        cx,
+        data_folder,
+        definitions,
+        work_unit_number,
+        read_pull_request,
+    )
 }
 
 /// Selects the worktrees of work items that left the unit. Their folders are all that is left
@@ -223,23 +273,8 @@ pub fn list_work_items(
     now: Timestamp,
 ) -> Result<String, Box<dyn Error>> {
     let cx = load_command_context(i)?;
-    let read_pull_request = |branch: &BranchName, started_at| {
-        read_pull_request_from_host(
-            Gh::find,
-            cx.repository.main_worktree.as_path(),
-            cx.repository.remote_repository.as_ref(),
-            branch,
-            started_at,
-        )
-    };
     let data_folder = i.paths.data_folder();
-    let input = read_report_input(
-        &cx,
-        data_folder,
-        definitions,
-        work_unit_number,
-        read_pull_request,
-    )?;
+    let input = read_report_input_from_host(&cx, data_folder, definitions, work_unit_number)?;
     Ok(read_and_format_list(&cx.git, &input, now)?)
 }
 
@@ -333,7 +368,6 @@ impl fmt::Display for StartWorkItemRefusal {
 /// Returns why the work item `w` with the plan `h` must not start, or `None` where it may.
 /// git has accepted the name of its branch. `folder_exists` says whether something lies at the
 /// path of its worktree.
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
 fn find_start_refusal(
     i: &WorkItemReportInput,
     w: &WorkItem,
@@ -374,7 +408,6 @@ fn find_start_refusal(
 }
 
 /// Where a new branch starts.
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will read it")]
 enum StartPoint {
     /// At the unit's base branch, which the command fetches first.
     UnitBase,
@@ -385,7 +418,6 @@ enum StartPoint {
 /// Chooses where the new branch of the work item `slug` with the plan `h` starts.
 /// `from_branch` is the branch that the caller names. `references` has the full name of the
 /// branch of each work item whose branch exists.
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
 fn choose_start_point(
     i: &WorkItemReportInput,
     slug: &Slug,
@@ -471,7 +503,6 @@ fn wrap_other(e: impl Into<Box<dyn Error>>) -> WorkItemCommandError {
 }
 
 /// Fails with `InvalidBranchName` where git does not take the name `branch`.
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
 fn check_branch_name(
     git: &Git,
     main_worktree: &Path,
@@ -496,7 +527,6 @@ const NO_SUCH_REMOTE_BRANCH: i32 = 2;
 /// Fetches `base`, the base branch of a unit, from `origin`. Where the repository has no
 /// `origin`, or `origin` no such branch, there is nothing to fetch. `report_wait` gets the
 /// line on the wait before git starts.
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
 fn fetch_unit_base(
     git: &Git,
     main_worktree: &Path,
@@ -548,7 +578,6 @@ fn fetch_unit_base(
 /// Makes a worktree at `path` that has `branch` checked out. Where `start` is given, git first
 /// cuts the branch there, and the caller knows that the branch does not exist. A failure
 /// leaves neither a worktree nor a new branch.
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
 fn make_worktree(
     git: &Git,
     main_worktree: &Path,
@@ -586,7 +615,6 @@ fn make_worktree(
 /// The task of whoever builds a work item.
 #[derive(Template)]
 #[template(path = "build/tasks/build-work-item.md")]
-#[expect(dead_code, reason = "Temporary: `katai work-item start` will print it")]
 struct BuildTaskTemplate<'a> {
     work_item: &'a Slug,
     work_unit_number: u32,
@@ -607,4 +635,326 @@ struct BuildTaskTemplate<'a> {
     state_lines: &'a [String],
     /// The folder of the unit's documents and checks.
     artifacts: &'a str,
+}
+
+/// Refuses a start of the work item `w` with the plan `h`, or returns where its branch starts.
+/// Returns `None` where git has the branch already, also where only `origin` has it.
+/// `from_branch` is the branch that the caller names.
+fn check_start(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &WorkItem,
+    h: &PlanHeader,
+    from_branch: Option<&BranchName>,
+) -> Result<Option<StartPoint>, WorkItemCommandError> {
+    let folder = i.worktrees_folder.join(w.slug.as_str());
+    if let Some(r) = find_start_refusal(i, w, h, folder.exists()) {
+        return Err(WorkItemCommandError::Refused(r));
+    }
+    let mut references = BTreeMap::new();
+    for (slug, header) in &i.stack.plan_headers {
+        let reference =
+            find_branch_reference(git, &i.main_worktree, &header.branch).map_err(wrap_other)?;
+        references.extend(reference.map(|reference| (slug.clone(), reference)));
+    }
+    if references.contains_key(&w.slug) {
+        return Ok(None);
+    }
+    choose_start_point(i, &w.slug, h, from_branch, &references)
+        .map(Some)
+        .map_err(WorkItemCommandError::Refused)
+}
+
+/// Makes the worktree of the work item `slug` with the plan `h`, and its branch too where
+/// `start_point` says where that one starts. Makes nothing where a worktree has the branch.
+/// Returns whether it made something.
+fn make_missing_parts(
+    git: &Git,
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    h: &PlanHeader,
+    start_point: Option<StartPoint>,
+) -> Result<bool, WorkItemCommandError> {
+    let branch = &h.branch;
+    if i.worktrees
+        .iter()
+        .any(|t| t.branch.as_ref() == Some(branch))
+    {
+        return Ok(false);
+    }
+    let main_worktree = &i.main_worktree;
+    let local = find_local_branch_commit(git, main_worktree, branch).map_err(wrap_other)?;
+    let start = match start_point {
+        Some(StartPoint::UnitBase) => Some(i.stack.unit_base_branch.reference.clone()),
+        Some(StartPoint::WorkItemBranch { reference }) => Some(reference),
+        // Only `origin` has the branch, as after work on another machine.
+        None if local.is_none() => Some(origin_branch_reference(branch)),
+        None => None,
+    };
+    let folder = i.worktrees_folder.join(slug.as_str());
+    make_worktree(git, main_worktree, &folder, branch, start.as_deref()).map_err(wrap_other)?;
+    Ok(true)
+}
+
+/// Returns a line for each work item that the plan `h` needs and whose newest commits are not
+/// below `head`. What is merged into the unit's base counts as there.
+fn format_missing_needs(
+    git: &Git,
+    i: &WorkItemReportInput,
+    h: &PlanHeader,
+    head: &CommitId,
+) -> Result<Vec<String>, GitQueryError> {
+    let (folder, s) = (&i.main_worktree, &i.stack);
+    let mut lines = Vec::new();
+    for need in &h.needs {
+        if s.merged_into_unit_base.contains(need) {
+            continue;
+        }
+        let tip = match s.plan_headers.get(need) {
+            Some(header) => find_branch_tip(git, folder, &header.branch)?,
+            None => None,
+        };
+        match tip {
+            None => lines.push(format!("It needs `{need}`, which has no branch.")),
+            Some(tip) if !is_ancestor(git, folder, &tip.commit, head)? => lines.push(format!(
+                "It needs `{need}`, and the branch lacks commits of that work item."
+            )),
+            Some(_) => {}
+        }
+    }
+    Ok(lines)
+}
+
+/// Returns what the task says of the state of the work item of `r`: its entry in the list, and
+/// a question where files are uncommitted. `now` is the present time.
+fn format_state(i: &WorkItemReportInput, r: &WorkItemReport, now: Timestamp) -> Vec<String> {
+    let planned = r.planned.as_ref();
+    let worktree = planned.and_then(|p| p.worktree.as_ref());
+    let has_uncommitted = worktree.is_some_and(|t| t.uncommitted_file_count > 0);
+    let has_operation = worktree.is_some_and(|t| t.operation_in_progress.is_some());
+    let is_at_start = planned.is_some_and(|p| {
+        matches!(
+            p.branch_status,
+            BranchStatus::NoRebaseNeeded {
+                commit_count: 0,
+                ..
+            }
+        )
+    });
+    if is_at_start && !has_uncommitted && !has_operation {
+        return vec!["No commit yet.".to_owned()];
+    }
+    // The entry says something of the needed work items only where there is no branch.
+    let mut lines = format_work_item_report(i, r, &[], now);
+    if has_uncommitted {
+        lines.push(
+            "Is another agent at work there? katai cannot see one, so ask before you change a file."
+                .to_owned(),
+        );
+    }
+    lines
+}
+
+/// What the task of building a work item has that no report on it has.
+struct BuildTaskContext<'a> {
+    work_unit_number: u32,
+    header: &'a PlanHeader,
+    /// The worktree that has the branch checked out.
+    worktree: &'a Worktree,
+    local_note: Option<&'a Path>,
+    /// The folder of the standards in the calling agent, as `find_standards_folder` returns
+    /// it.
+    standards_folder: &'a str,
+    now: Timestamp,
+}
+
+/// Reads what the task of building the work item `w` says, and returns the task.
+fn read_and_format_task(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &WorkItem,
+    c: &BuildTaskContext,
+) -> Result<String, Box<dyn Error>> {
+    let (folder, s, head) = (&i.main_worktree, &i.stack, &c.worktree.head);
+    let report = read_work_item_report(git, i, w)?;
+    let branch = &c.header.branch;
+    let (point, cut_from) = find_branch_point(git, folder, s, &w.slug, head)?.ok_or_else(|| {
+        WorkItemReportError::UnrelatedBranch {
+            branch: branch.clone(),
+        }
+    })?;
+    let below = s.plan_headers.iter().find(|(_, h)| h.branch == cut_from);
+    let below = below.map_or_else(
+        || "nothing".to_owned(),
+        |(slug, _)| format!("the work item `{slug}`"),
+    );
+    let cut_from = if cut_from == s.unit_base_branch.name {
+        shorten_reference(&s.unit_base_branch.reference).to_owned()
+    } else {
+        cut_from.to_string()
+    };
+    let plan = plan_path(&i.work_unit_folder, w.slug.as_str());
+    let tracked = list_files_at_commit(git, folder, head)?;
+    let named = find_paths_named_in(&read_plan_text(&plan)?, &tracked);
+    let mut state_lines = format_state(i, &report, c.now);
+    state_lines.extend(format_missing_needs(git, i, c.header, head)?);
+    Ok(render_text(&BuildTaskTemplate {
+        work_item: &w.slug,
+        work_unit_number: c.work_unit_number,
+        worktree: &c.worktree.path.display().to_string(),
+        branch,
+        plan: &plan.display().to_string(),
+        below: &below,
+        cut_from: &cut_from,
+        cut_at: point.commit.abbreviated(),
+        instruction_files: &find_instruction_files(&tracked, &named),
+        local_note: &format_local_note(c.local_note),
+        standards_folder: c.standards_folder,
+        state_lines: &state_lines,
+        artifacts: &artifacts_folder(&i.work_unit_folder).display().to_string(),
+    }))
+}
+
+/// The call of `katai work-item start`.
+pub struct StartWorkItemCall {
+    pub work_unit_number: u32,
+    pub work_item: Slug,
+    /// Where a new branch starts, in place of the branch of the last needed work item.
+    pub from_branch: Option<BranchName>,
+}
+
+/// What `katai work-item start` prints.
+#[derive(Debug)]
+pub struct StartWorkItemOutput {
+    /// The task of whoever builds the work item.
+    pub task: String,
+    /// What went wrong although the task holds.
+    pub warnings: Vec<String>,
+}
+
+/// Runs `katai work-item start`: makes the branch and the worktree of a work item where they
+/// are missing, and returns the task of building it. `definitions` are the checks that katai
+/// has, `standards_folder` is what `find_standards_folder` returned for the calling agent, and
+/// `now` is the present time. `report_wait` gets a line before git fetches, because the fetch
+/// can wait for the owner.
+pub fn start_work_item(
+    i: &CommandInput,
+    definitions: &'static [CheckDefinition],
+    standards_folder: &str,
+    c: &StartWorkItemCall,
+    now: Timestamp,
+    report_wait: impl Fn(&str),
+) -> Result<StartWorkItemOutput, WorkItemCommandError> {
+    // We refuse everything that can be refused, then make what is missing, and then return the
+    // task. So a refused call changes nothing.
+    //
+    // 1. We ask the server whether the session holds the unit, and read the unit. The server
+    //    would refuse the event of any other session, and by then the branch would be there.
+    // 2. We refuse what must not start, and choose where a missing branch starts. This needs
+    //    the pull requests of all work items, as the list does, because a needed work item can
+    //    have reached the unit's base through the pull request of another one.
+    // 3. We fetch the unit's base where the work item lies on it or its branch starts there.
+    //    A new branch must not start from an old base, so a failure ends the call. A branch
+    //    that exists does not move here, so for that one a failure is a warning (ADR-42).
+    // 4. We take the lock of the work item, and look again. Another call can have made the
+    //    branch and the worktree while this one fetched. The fetch comes before the lock,
+    //    because it can wait for the owner, and `katai check prepare` takes the same lock.
+    // 5. We make what is still missing, and then report it. An event from before would name a
+    //    start that may fail. From here on the worktree is there, so a failed report is a
+    //    warning, and the session still gets its task.
+    // 6. We return the task, with the needed work items whose commits the branch lacks. They
+    //    are no refusal, because the session decides what it starts first.
+
+    // 1. ask for the holder and read the unit
+    let cx = load_command_context(i).map_err(wrap_other)?;
+    check_session_holds_unit(&cx, c.work_unit_number).map_err(wrap_other)?;
+    let data_folder = i.paths.data_folder();
+    let input = read_report_input_from_host(&cx, data_folder, definitions, c.work_unit_number)
+        .map_err(wrap_other)?;
+    let mut work_items = input.stack.work_items.iter();
+    let w = work_items.find(|w| w.slug == c.work_item).cloned();
+    let w = w.ok_or_else(|| {
+        wrap_other(UnknownWorkItem {
+            work_unit_number: c.work_unit_number,
+            work_item: c.work_item.clone(),
+        })
+    })?;
+    let plan = plan_path(&input.work_unit_folder, w.slug.as_str());
+    let header = read_plan_header(&plan).map_err(wrap_other)?;
+
+    // 2. refuse what must not start
+    let (git, main_worktree) = (&cx.git, input.main_worktree.clone());
+    let from_branch = c.from_branch.as_ref();
+    check_branch_name(git, &main_worktree, &header.branch)?;
+    let start_point = check_start(git, &input, &w, &header, from_branch)?;
+
+    // 3. fetch the base
+    let mut warnings = Vec::new();
+    let base = &input.stack.unit_base_branch.name;
+    if header.base_branch == *base || matches!(start_point, Some(StartPoint::UnitBase)) {
+        match fetch_unit_base(git, &main_worktree, base, report_wait) {
+            Err(e @ WorkItemCommandError::FetchFailed { .. }) if start_point.is_none() => {
+                warnings.push(format!("{e}. The task tells of the base as it was before"));
+            }
+            fetched => fetched?,
+        }
+    }
+
+    // 4. take the lock and look again
+    let unit = WorkUnitKey {
+        repository_folder_name: repository_folder_name(&cx.repository.main_worktree),
+        number: c.work_unit_number,
+    };
+    let worktrees = worktrees_folder(data_folder, &unit);
+    let _lock = acquire_lock(&worktrees.join(w.slug.as_str())).map_err(wrap_other)?;
+    let WorkItemStack {
+        work_items,
+        plan_headers,
+        ..
+    } = input.stack;
+    let (stack, merge_order) =
+        read_stack(&cx, work_items, plan_headers, &input.pull_requests).map_err(wrap_other)?;
+    let mut input = WorkItemReportInput {
+        stack,
+        merge_order,
+        worktrees: list_worktrees(git, &main_worktree).map_err(wrap_other)?,
+        // The lock made the folder, and only now its links can be resolved.
+        worktrees_folder: canonical_or_given(&worktrees),
+        ..input
+    };
+    let start_point = check_start(git, &input, &w, &header, from_branch)?;
+
+    // 5. make the branch and the worktree
+    let is_made = make_missing_parts(git, &input, &w.slug, &header, start_point)?;
+    if is_made {
+        input.worktrees = list_worktrees(git, &main_worktree).map_err(wrap_other)?;
+    }
+    let mut made = input.worktrees.iter();
+    let worktree = made.find(|t| t.branch.as_ref() == Some(&header.branch));
+    // Somebody can remove it by hand in between.
+    let worktree =
+        worktree.ok_or_else(|| wrap_other(format!("the worktree of `{}` is gone", w.slug)))?;
+    if is_made {
+        let activity = WorkItemActivity::Started {
+            commit: worktree.head.clone(),
+        };
+        let reported = report_activity(&cx, i.folder, c.work_unit_number, &w.slug, activity);
+        warnings.extend(reported.err().map(|e| {
+            format!("the worktree was made, and the log of the unit does not say so: {e}")
+        }));
+    }
+
+    // 6. return the task
+    let note = local_note_path(data_folder, &unit.repository_folder_name);
+    let context = BuildTaskContext {
+        work_unit_number: c.work_unit_number,
+        header: &header,
+        worktree,
+        local_note: note.is_file().then_some(note.as_path()),
+        standards_folder,
+        now,
+    };
+    let task =
+        read_and_format_task(git, &input, &w, &context).map_err(WorkItemCommandError::Other)?;
+    Ok(StartWorkItemOutput { task, warnings })
 }

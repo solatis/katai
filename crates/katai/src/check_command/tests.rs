@@ -403,7 +403,7 @@ impl Scene {
     }
 
     /// Returns the activities in the log of the unit.
-    fn activities(&self) -> Vec<WorkItemActivity> {
+    pub(crate) fn activities(&self) -> Vec<WorkItemActivity> {
         log_lines(self.paths.data_folder(), &self.unit)
             .iter()
             .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())

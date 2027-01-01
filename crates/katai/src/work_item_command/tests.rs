@@ -775,3 +775,515 @@ const MERGED_PULL_REQUEST_ROWS: &[SceneRow] = &[
 fn each_state_of_a_pull_request_has_its_entry() {
     run_rows(&[OPEN_PULL_REQUEST_ROWS, MERGED_PULL_REQUEST_ROWS]);
 }
+
+impl Scene {
+    /// Returns the path of the worktree that `katai work-item start` makes for `slug`.
+    fn started_worktree(&self, slug: &str) -> PathBuf {
+        canonical_or_given(&worktrees_folder(self.paths.data_folder(), &self.unit)).join(slug)
+    }
+
+    /// Runs `katai work-item start` for `slug` as the session `session`, with `from_branch`
+    /// as the value of `--from-branch`.
+    fn start_as(
+        &self,
+        session: &str,
+        slug: &str,
+        from_branch: Option<&str>,
+        report_wait: impl Fn(&str),
+    ) -> Result<StartWorkItemOutput, WorkItemCommandError> {
+        let c = StartWorkItemCall {
+            work_unit_number: self.unit.number,
+            work_item: Slug::parse(slug).unwrap(),
+            from_branch: from_branch.map(|b| BranchName::parse(b).unwrap()),
+        };
+        start_work_item(
+            &self.input_of(session),
+            CHECKS_OF_TESTS,
+            "/skills/katai-standards",
+            &c,
+            Timestamp::now(),
+            report_wait,
+        )
+    }
+
+    /// Starts `slug` as the session that holds the unit, checks that there is no warning, and
+    /// returns the task.
+    fn start_from(&self, slug: &str, from_branch: Option<&str>) -> String {
+        let output = self.start_as("s1", slug, from_branch, |_| ()).unwrap();
+        assert_eq!(output.warnings, Vec::<String>::new());
+        output.task
+    }
+
+    fn start(&self, slug: &str) -> String {
+        self.start_from(slug, None)
+    }
+
+    /// Writes the plan of `c` with the branch `third` on top of `up`, and approves it.
+    fn plan_third(&self, needs: &str) {
+        self.write_plan_with_needs("c", "third", "up", needs);
+        self.set_status("c", WorkItemStatus::Approved);
+    }
+
+    /// Returns what `katai work-item start` must leave as it is where it makes nothing: the
+    /// local branches with their heads, the worktrees with theirs, the folders beside them,
+    /// and the log of the unit.
+    fn read_all_that_start_makes(&self) -> (String, Vec<Worktree>, Vec<PathBuf>, Vec<String>) {
+        let list = ["for-each-ref", "refs/heads"];
+        let branches = self.git.read_text(&self.main, &list).unwrap();
+        let folder = worktrees_folder(self.paths.data_folder(), &self.unit);
+        let mut folders: Vec<PathBuf> = fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect();
+        folders.sort();
+        let worktrees = list_worktrees(&self.git, &self.main).unwrap();
+        let log = log_lines(self.paths.data_folder(), &self.unit);
+        (branches, worktrees, folders, log)
+    }
+
+    /// Starts `slug` as `session`, checks that the call fails and makes nothing, and returns
+    /// its error.
+    fn fail_start(
+        &self,
+        session: &str,
+        slug: &str,
+        from_branch: Option<&str>,
+    ) -> WorkItemCommandError {
+        let before = self.read_all_that_start_makes();
+        let e = self
+            .start_as(session, slug, from_branch, |_| ())
+            .unwrap_err();
+        assert_eq!(self.read_all_that_start_makes(), before);
+        e
+    }
+
+    /// Checks that a start of `slug` is refused for `expected`.
+    fn expect_refusal(
+        &self,
+        slug: &str,
+        from_branch: Option<&str>,
+        expected: &StartWorkItemRefusal,
+    ) {
+        match self.fail_start("s1", slug, from_branch) {
+            WorkItemCommandError::Refused(r) => assert_eq!(r, *expected),
+            e => panic!("{e:?}"),
+        }
+    }
+
+    /// Removes the repository that `origin` names, so that each fetch fails.
+    fn remove_origin(&self) {
+        fs::remove_dir_all(self.main.with_file_name("origin.git")).unwrap();
+    }
+}
+
+/// The rows on what `katai work-item start` makes, and on its task.
+const START_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "a first call makes the branch and the worktree, and a second one makes nothing",
+        run: |s| {
+            s.plan_stack();
+            let task = s.start("a");
+            let worktree = s.started_worktree("a");
+            assert_eq!(s.head_of("low"), s.base);
+            expect_in(
+                &task,
+                &[
+                    "a-plan.md`",
+                    "Below it: nothing.",
+                    &format!("from `origin/main` at {}.", s.base.abbreviated()),
+                    "AGENTS.md`, a rule of the repository",
+                    "the owner's note on the repository: there is none",
+                    "`/skills/katai-standards/SKILL.md`",
+                    "\n  No commit yet.\n",
+                ],
+            );
+            let started = WorkItemActivity::Started {
+                commit: s.base.clone(),
+            };
+            assert_eq!(s.activities(), [started]);
+            // A plain `git push` must not aim at the base.
+            fail_git(&s.git, &s.main, &["config", "branch.low.merge"]);
+
+            commit_file(&s.git, &worktree, "low-1.rs", "fn low() {}\n");
+            commit_file(&s.git, &worktree, "low-2.rs", "fn low() {}\n");
+            write_file(&worktree, "low-3.rs", "fn low() {}\n");
+            let before = s.read_all_that_start_makes();
+            let task = s.start("a");
+            assert_eq!(s.read_all_that_start_makes(), before);
+            expect_in(
+                &task,
+                &[
+                    "`low` has 2 commits on",
+                    "1 file is uncommitted, and the last change was",
+                    "Is another agent at work there?",
+                ],
+            );
+        },
+    },
+    SceneRow {
+        name: "the branch starts at the needed work item, or where the caller says",
+        run: |s| {
+            s.plan_stack();
+            s.plan_third("a");
+            s.start("a");
+            let low = commit_file(&s.git, &s.started_worktree("a"), "low.rs", "low\n");
+            let task = s.start("b");
+            assert_eq!(s.head_of("up"), low);
+            let cut = format!("from `low` at {}.", low.abbreviated());
+            expect_in(&task, &["Below it: the work item `a`.", &cut]);
+            expect_not_in(&task, &["It needs"]);
+
+            let up = commit_file(&s.git, &s.started_worktree("b"), "up.rs", "up\n");
+            s.start_from("c", Some("up"));
+            assert_eq!(s.head_of("third"), up);
+        },
+    },
+    SceneRow {
+        name: "the branch starts at the unit's base, and a needed work item is missing there",
+        run: |s| {
+            s.plan_stack();
+            s.start("a");
+            commit_file(&s.git, &s.started_worktree("a"), "low.rs", "low\n");
+            let task = s.start_from("b", Some("main"));
+            assert_eq!(s.head_of("up"), s.base);
+            expect_in(&task, &["It needs `a`, and the branch lacks commits"]);
+        },
+    },
+    SceneRow {
+        name: "of two needed work items that do not lie on each other, one is missing",
+        run: |s| {
+            s.plan_stack();
+            s.write_plan_with_needs("b", "up", "low", "none");
+            s.plan_third("a, b");
+            for (slug, path) in [("a", "low.rs"), ("b", "up.rs")] {
+                s.start(slug);
+                commit_file(&s.git, &s.started_worktree(slug), path, "new\n");
+            }
+            let task = s.start("c");
+            assert_eq!(s.head_of("third"), s.head_of("up"));
+            expect_in(&task, &["It needs `a`, and the branch lacks commits"]);
+            expect_not_in(&task, &["It needs `b`"]);
+        },
+    },
+    SceneRow {
+        name: "the needed work item was merged by squash, and nobody fetched",
+        run: |s| {
+            s.start_stack();
+            s.merge_low_by_squash();
+            s.set_status("a", WorkItemStatus::Merged);
+            let merged = s.head_of("origin/main");
+            let reference = "refs/remotes/origin/main";
+            s.git_in_worktree(&["update-ref", reference, s.base.as_str()]);
+            s.write_plan_with_needs("c", "third", "low", "a");
+            s.set_status("c", WorkItemStatus::Approved);
+            let task = s.start("c");
+            // The branch of `a` is still there, and the new one does not start from it.
+            assert_eq!(s.head_of("third"), merged);
+            expect_not_in(&task, &["It needs"]);
+
+            s.git_in_worktree(&["branch", "-q", "-D", "low"]);
+            s.write_plan_with_needs("b", "fourth", "main", "a");
+            s.start("b");
+            assert_eq!(s.head_of("fourth"), merged);
+        },
+    },
+    SceneRow {
+        name: "the branch is checked out in the worktree of another work item",
+        run: |s| {
+            s.plan_stack();
+            s.start("a");
+            let worktree = s.started_worktree("a");
+            run_git(&s.git, &worktree, &["switch", "-q", "-c", "up"]);
+            let before = s.read_all_that_start_makes();
+            let task = s.start("b");
+            assert_eq!(s.read_all_that_start_makes(), before);
+            let line = task.lines().find(|l| l.starts_with("- Worktree: "));
+            expect_folder(line.unwrap().split('`').nth(1).unwrap(), &worktree);
+        },
+    },
+    SceneRow {
+        name: "a rebase is open, and the work item is reviewed",
+        run: |s| {
+            s.plan_stack();
+            s.start("a");
+            s.set_status("a", WorkItemStatus::Reviewed);
+            let worktree = s.started_worktree("a");
+            commit_file(&s.git, &worktree, "a/b.rs", "one\n");
+            fail_git(&s.git, &worktree, &["rebase", "origin/feed-b"]);
+            expect_in(&s.start("a"), &["A rebase is open there.", "--continue"]);
+        },
+    },
+    SceneRow {
+        name: "only `origin` has the branch, and then somebody removes the folder",
+        run: |s| {
+            s.set_status("b", WorkItemStatus::Approved);
+            let pushed = s.head_of("origin/feed-b");
+            expect_in(&s.start("b"), &["`feed-b` has 2 commits on"]);
+            assert_eq!(s.head_of("refs/heads/feed-b"), pushed);
+            fs::remove_dir_all(s.started_worktree("b")).unwrap();
+            s.start("b");
+            assert!(s.started_worktree("b").join("k.rs").exists());
+            assert_eq!(s.activities().len(), 2);
+        },
+    },
+    SceneRow {
+        name: "`origin` does not have the unit's base",
+        run: |s| {
+            write_file(&s.main, ".katai/config.yaml", "base_branch: here\n");
+            run_git(&s.git, &s.main, &["branch", "-q", "here"]);
+            s.write_plan_with_needs("a", "low", "here", "none");
+            s.set_status("a", WorkItemStatus::Approved);
+            expect_in(&s.start("a"), &["It was cut from `here` at"]);
+            assert_eq!(s.head_of("low"), s.head_of("here"));
+        },
+    },
+    SceneRow {
+        name: "the repository has no `origin`",
+        run: |s| {
+            s.plan_stack();
+            run_git(&s.git, &s.main, &["remote", "remove", "origin"]);
+            let report_wait = |line: &str| panic!("{line}");
+            let output = s.start_as("s1", "a", None, report_wait).unwrap();
+            assert_eq!(output.warnings, Vec::<String>::new());
+            assert_eq!(s.head_of("low"), s.head_of("refs/heads/main"));
+        },
+    },
+];
+
+/// The rows on what happens while `katai work-item start` fetches, and on a fetch that fails.
+const FETCH_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "another call makes both during the fetch",
+        run: |s| {
+            s.plan_stack();
+            let other = |line: &str| {
+                expect_in(line, &["`main`", "the owner's key"]);
+                s.start("a");
+            };
+            let output = s.start_as("s1", "a", None, other).unwrap();
+            expect_in(&output.task, &["No commit yet."]);
+            assert_eq!(s.activities().len(), 1);
+        },
+    },
+    SceneRow {
+        name: "a folder appears at the path during the fetch",
+        run: |s| {
+            s.plan_stack();
+            let folder = s.started_worktree("a");
+            let other = |_: &str| write_file(&folder, "left.txt", "left\n");
+            let e = s.start_as("s1", "a", None, other).unwrap_err();
+            assert!(
+                matches!(
+                    e,
+                    WorkItemCommandError::Refused(StartWorkItemRefusal::NotAWorktree { .. })
+                ),
+                "{e:?}"
+            );
+            fail_git(&s.git, &s.main, &["rev-parse", "--verify", "low"]);
+            assert_eq!(s.activities(), []);
+        },
+    },
+    SceneRow {
+        name: "the fetch fails",
+        run: |s| {
+            s.plan_stack();
+            s.start("a");
+            s.remove_origin();
+            // The branch of `a` is there, so nothing has to start from the base.
+            let output = s.start_as("s1", "a", None, |_| ()).unwrap();
+            let [warning] = &output.warnings[..] else {
+                panic!("{:?}", output.warnings);
+            };
+            expect_in(warning, &["git did not fetch `main`: "]);
+            expect_in(&output.task, &["No commit yet."]);
+            let e = s.fail_start("s1", "b", Some("main"));
+            assert!(
+                matches!(e, WorkItemCommandError::FetchFailed { .. }),
+                "{e:?}"
+            );
+        },
+    },
+    SceneRow {
+        name: "the fetch fails because another one moved the base",
+        run: |s| {
+            s.plan_stack();
+            s.remove_origin();
+            let moved = s.head_of("origin/feed-b");
+            let other = |_: &str| {
+                let reference = "refs/remotes/origin/main";
+                run_git(&s.git, &s.main, &["update-ref", reference, moved.as_str()]);
+            };
+            let output = s.start_as("s1", "a", None, other).unwrap();
+            assert_eq!(output.warnings, Vec::<String>::new());
+            assert_eq!(s.head_of("low"), moved);
+        },
+    },
+    SceneRow {
+        name: "git cannot fill the worktree",
+        run: |s| {
+            s.plan_stack();
+            s.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
+            commit_file(
+                &s.git,
+                &s.worktree,
+                ".gitattributes",
+                "*.rs filter=broken\n",
+            );
+            s.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
+            for (key, value) in [("required", "true"), ("smudge", "false")] {
+                let key = format!("filter.broken.{key}");
+                run_git(&s.git, &s.main, &["config", &key, value]);
+            }
+            let e = s.fail_start("s1", "a", None);
+            assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
+        },
+    },
+];
+
+/// Returns the slug `text`.
+fn slug(text: &str) -> Slug {
+    Slug::parse(text).unwrap()
+}
+
+/// Returns the name `text` of a branch.
+fn branch(text: &str) -> BranchName {
+    BranchName::parse(text).unwrap()
+}
+
+/// The rows on each reason for which `katai work-item start` makes nothing.
+const REFUSAL_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "the plan is not approved yet",
+        run: |s| {
+            let refusal = |status| StartWorkItemRefusal::PlanNotApproved {
+                work_item: slug("b"),
+                status,
+            };
+            s.expect_refusal("b", None, &refusal(None));
+            s.set_status("b", WorkItemStatus::Draft);
+            s.expect_refusal("b", None, &refusal(Some(WorkItemStatus::Draft)));
+        },
+    },
+    SceneRow {
+        name: "the plan needs what the unit does not have",
+        run: |s| {
+            s.plan_stack();
+            s.write_plan_with_needs("a", "low", "main", "other");
+            let refusal = StartWorkItemRefusal::UnknownNeed {
+                work_item: slug("a"),
+                need: slug("other"),
+            };
+            s.expect_refusal("a", None, &refusal);
+        },
+    },
+    SceneRow {
+        name: "the work item to start from has no branch",
+        run: |s| {
+            s.plan_stack();
+            let refusal = StartWorkItemRefusal::MissingStartPoint {
+                work_item: slug("a"),
+                branch: Some(branch("low")),
+            };
+            s.expect_refusal("b", None, &refusal);
+            s.expect_refusal("b", Some("low"), &refusal);
+            // `c` has no plan.
+            s.write_plan_with_needs("b", "up", "low", "c");
+            let refusal = StartWorkItemRefusal::MissingStartPoint {
+                work_item: slug("c"),
+                branch: None,
+            };
+            s.expect_refusal("b", None, &refusal);
+        },
+    },
+    SceneRow {
+        name: "the branch to start from is not of the unit",
+        run: |s| {
+            s.plan_stack();
+            // The second one is the branch that the call would make.
+            for from in ["feed-other", "low"] {
+                let refusal = StartWorkItemRefusal::StartPointOutsideUnit {
+                    branch: branch(from),
+                };
+                s.expect_refusal("a", Some(from), &refusal);
+            }
+        },
+    },
+    SceneRow {
+        name: "the branch is checked out in the main worktree",
+        run: |s| {
+            s.plan_stack();
+            run_git(&s.git, &s.main, &["switch", "-q", "-c", "low"]);
+            let path = list_worktrees(&s.git, &s.main).unwrap().remove(0).path;
+            let refusal = StartWorkItemRefusal::CheckedOutElsewhere {
+                branch: branch("low"),
+                path,
+            };
+            s.expect_refusal("a", None, &refusal);
+        },
+    },
+    SceneRow {
+        name: "the worktree of the work item has another branch or none",
+        run: |s| {
+            s.plan_stack();
+            s.start("a");
+            let folder = s.started_worktree("a");
+            for (arguments, found) in [
+                (["switch", "-q", "-c", "other"], Some(branch("other"))),
+                (["switch", "-q", "--detach", "low"], None),
+            ] {
+                run_git(&s.git, &folder, &arguments);
+                let refusal = StartWorkItemRefusal::FolderHoldsAnotherBranch {
+                    folder: folder.clone(),
+                    found,
+                };
+                s.expect_refusal("a", None, &refusal);
+            }
+        },
+    },
+    SceneRow {
+        name: "a folder that is no worktree lies at the path",
+        run: |s| {
+            s.plan_stack();
+            fs::create_dir_all(s.started_worktree("a")).unwrap();
+            let folder = s.started_worktree("a");
+            s.expect_refusal("a", None, &StartWorkItemRefusal::NotAWorktree { folder });
+        },
+    },
+    SceneRow {
+        name: "git refuses the name of the branch",
+        run: |s| {
+            s.plan_stack();
+            s.write_plan_with_needs("a", "low..up", "main", "none");
+            let e = s.fail_start("s1", "a", None);
+            assert!(
+                matches!(
+                    e,
+                    WorkItemCommandError::Refused(StartWorkItemRefusal::InvalidBranchName { .. })
+                ),
+                "{e:?}"
+            );
+        },
+    },
+    SceneRow {
+        name: "the session does not hold the unit, or the work item or its plan is missing",
+        run: |s| {
+            s.plan_stack();
+            for (session, slug, reason) in [
+                ("s2", "a", "s1"),
+                ("s1", "d", "unit 1 has no work item `d`"),
+                ("s1", "c", "c-plan.md"),
+            ] {
+                let e = s.fail_start(session, slug, None);
+                assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
+                expect_in(&e.to_string(), &[reason]);
+            }
+        },
+    },
+];
+
+#[test]
+fn a_work_item_starts_where_its_needs_are_or_makes_nothing() {
+    run_rows(&[START_ROWS, FETCH_ROWS, REFUSAL_ROWS]);
+}

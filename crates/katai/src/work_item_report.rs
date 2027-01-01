@@ -147,7 +147,7 @@ pub enum BranchStatus {
 
 /// Returns the name by which a command line of git takes the branch `reference`, as
 /// `origin/main` for `refs/remotes/origin/main`.
-fn shorten_reference(reference: &str) -> &str {
+pub fn shorten_reference(reference: &str) -> &str {
     ["refs/heads/", "refs/remotes/"]
         .iter()
         .find_map(|prefix| reference.strip_prefix(prefix))

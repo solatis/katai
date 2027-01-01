@@ -118,6 +118,7 @@ use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
 use crate::repository_location::{
     RepositoryLocation, find_repository_around, read_repository_around,
 };
+use crate::repository_state::BranchName;
 use crate::server::{
     ErrorResponse, ServeError, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest,
     StatusResponse, WorkUnitListQuery, WorkUnitListResponse, start,
@@ -131,7 +132,7 @@ use crate::step_command::{
     CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
 };
 use crate::word_enum::WordEnum;
-use crate::work_item_command::list_work_items;
+use crate::work_item_command::{StartWorkItemCall, list_work_items, start_work_item};
 use crate::work_unit_change::format_work_unit_changes;
 
 /// The command line of katai.
@@ -330,6 +331,29 @@ enum WorkItemCommand {
         #[arg(long)]
         work_unit: u32,
     },
+    /// Makes the worktree and the branch of a work item where they are missing, and prints
+    /// the task of building it. A second call makes nothing, and its task says what is
+    /// committed, what is not, and what has to run. Where the line `Base:` of the plan
+    /// names the base branch of the unit, or the new branch starts there, the command
+    /// first fetches that one, and says so on standard error, because git may wait for
+    /// the owner's key. It makes nothing where the plan is not approved, and where the
+    /// branch is checked out outside the worktrees of the unit. It runs for the session
+    /// that holds the unit, and for the subagents of that session.
+    Start {
+        /// The number of the unit that the work item is in.
+        #[arg(long)]
+        work_unit: u32,
+        /// The slug of the work item, as `katai work-unit list` prints it.
+        #[arg(value_parser = parse_slug)]
+        work_item: Slug,
+        /// Starts a new branch from this one, which is the base branch of the unit or the
+        /// branch of another of its work items. Without this option the branch starts from
+        /// the last work item in merge order that the line `Needs:` of the plan names and
+        /// that is not merged, or else from the base branch of the unit. The option
+        /// changes nothing where the branch of the work item exists.
+        #[arg(long, value_name = "BRANCH", value_parser = parse_branch_name)]
+        from_branch: Option<BranchName>,
+    },
     /// Corrects a wrong status of a work item, and prints each state that it
     /// changed. A session runs it only where the owner said so in words, and never
     /// by its own judgement. Where the change leaves a unit in flight with its brief
@@ -415,6 +439,12 @@ fn build_word_parser<W: WordEnum>() -> impl TypedValueParser<Value = W> {
 /// prints its own lines.
 fn parse_slug(text: &str) -> Result<Slug, String> {
     Slug::try_from(text.to_owned()).map_err(|e| e.to_string())
+}
+
+/// Parses `text` as the name of a branch. Fails where it is none, and clap then prints its
+/// own lines.
+fn parse_branch_name(text: &str) -> Result<BranchName, String> {
+    BranchName::try_from(text.to_owned()).map_err(|e| e.to_string())
 }
 
 /// Splits `text` at its first `=` into a setting's name and its value. A value
@@ -762,20 +792,29 @@ fn select_checks(plan: bool, checks: Vec<String>) -> CheckSelection {
     })
 }
 
+/// Finds the folder of the standards in the coding agent `agent`, where `o` names the folders
+/// of katai. Fails as `path_overrides_from_options_and_variables`, `read_agent_folders` and
+/// `find_standards_folder` do.
+fn read_standards_folder(
+    o: RawPathOverrides,
+    agent: CodingAgent,
+) -> Result<String, Box<dyn Error>> {
+    let o = path_overrides_from_options_and_variables(o)?;
+    let agent_folders = read_agent_folders(agent, &o, find_user_base_folders().as_ref())?;
+    Ok(find_standards_folder(agent, &agent_folders)?)
+}
+
 /// Runs `katai check prepare` with the folders that `o` names and prints which checks
 /// have to run and how to start their readers. Fails as `read_session_and_paths`,
-/// `read_agent_folders`, `find_standards_folder` and `prepare_checks` do, and with
-/// `NoCallingSession` where no session calls.
+/// `read_standards_folder` and `prepare_checks` do, and with `NoCallingSession` where no
+/// session calls.
 fn prepare_and_print_checks(
     o: RawPathOverrides,
     c: &PrepareChecksCall,
 ) -> Result<(), Box<dyn Error>> {
     let (caller, f) = read_session_and_paths(o.clone())?;
     let caller = caller.ok_or(NoCallingSession)?;
-    let agent = caller.agent;
-    let o = path_overrides_from_options_and_variables(o)?;
-    let agent_folders = read_agent_folders(agent, &o, find_user_base_folders().as_ref())?;
-    let standards_folder = find_standards_folder(agent, &agent_folders)?;
+    let standards_folder = read_standards_folder(o, caller.agent)?;
     let input = CommandInput {
         paths: &f,
         folder: &env::current_dir()?,
@@ -822,6 +861,35 @@ fn print_work_item_list(o: RawPathOverrides, work_unit_number: u32) -> Result<()
         "{}",
         list_work_items(&input, CHECKS, work_unit_number, Timestamp::now())?
     );
+    Ok(())
+}
+
+/// Runs `katai work-item start` with the folders that `o` names, and prints the task. What
+/// goes before the task or is wrong goes to standard error, because the caller hands on
+/// standard output as it is. Fails as `read_session_and_paths`, `read_standards_folder` and
+/// `start_work_item` do, and with `NoCallingSession` where no session calls.
+fn start_work_item_and_print_task(
+    o: RawPathOverrides,
+    c: &StartWorkItemCall,
+) -> Result<(), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o.clone())?;
+    let caller = caller.ok_or(NoCallingSession)?;
+    let standards_folder = read_standards_folder(o, caller.agent)?;
+    let input = CommandInput {
+        paths: &f,
+        folder: &env::current_dir()?,
+        caller: Some(caller),
+    };
+    let output = start_work_item(
+        &input,
+        CHECKS,
+        &standards_folder,
+        c,
+        Timestamp::now(),
+        |line| eprintln!("{line}"),
+    )?;
+    print!("{}", output.task);
+    print_warnings(&output.warnings);
     Ok(())
 }
 
@@ -1265,6 +1333,18 @@ fn main() -> ExitCode {
         }) => set_status(o, work_unit, build_status_correction(&status), reopen).map(succeeded),
         Command::WorkItem(WorkItemCommand::List { work_unit }) => {
             print_work_item_list(o, work_unit).map(succeeded)
+        }
+        Command::WorkItem(WorkItemCommand::Start {
+            work_unit,
+            work_item,
+            from_branch,
+        }) => {
+            let call = StartWorkItemCall {
+                work_unit_number: work_unit,
+                work_item,
+                from_branch,
+            };
+            start_work_item_and_print_task(o, &call).map(succeeded)
         }
         Command::WorkItem(WorkItemCommand::SetStatus {
             work_unit,
