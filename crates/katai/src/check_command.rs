@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    WorkUnitStack, find_branch_tip, find_work_items_merged_into_unit_base, read_plan_headers,
+    WorkItemStack, find_branch_tip, find_work_items_merged_into_unit_base, read_plan_headers,
 };
 use crate::check_answers::{
     CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
@@ -516,11 +516,11 @@ fn read_work_items(
 
 /// Reads the work items of the unit `work_unit_number`, whose folder is
 /// `work_unit_folder`, with their plans and with what git knows of their branches.
-fn read_work_unit_stack(
+fn read_work_item_stack(
     cx: &CommandContext,
     work_unit_folder: &Path,
     work_unit_number: u32,
-) -> Result<WorkUnitStack, CheckCommandError> {
+) -> Result<WorkItemStack, CheckCommandError> {
     let work_items = read_work_items(cx, work_unit_number)?;
     let slugs = work_items.iter().map(|w| &w.slug);
     let plan_headers = read_plan_headers(work_unit_folder, slugs).map_err(wrap_other)?;
@@ -536,7 +536,7 @@ fn read_work_unit_stack(
         &unit_base_branch,
     )
     .map_err(wrap_other)?;
-    Ok(WorkUnitStack {
+    Ok(WorkItemStack {
         work_items,
         plan_headers,
         merged_into_unit_base,
@@ -946,7 +946,7 @@ pub fn prepare_checks(
 
     // 4. find what has to run
     let header = read_plan_header(&plan).map_err(wrap_other)?;
-    let stack = read_work_unit_stack(&cx, &unit_folder, c.work_unit_number)?;
+    let stack = read_work_item_stack(&cx, &unit_folder, c.work_unit_number)?;
     let target = find_report_target(&c.selection, &named);
     let main_folder = main_worktree.as_path();
     let read = read_checks_report_input(

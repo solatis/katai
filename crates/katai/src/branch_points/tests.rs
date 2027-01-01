@@ -250,9 +250,9 @@ impl StackRepository {
     }
 
     /// Returns the stack as it is now.
-    fn read_stack(&self) -> WorkUnitStack {
+    fn read_stack(&self) -> WorkItemStack {
         let slugs = ["a", "b"].map(|slug| Slug::parse(slug).unwrap());
-        WorkUnitStack {
+        WorkItemStack {
             plan_headers: read_plan_headers(&self.unit_folder, &slugs).unwrap(),
             work_items: slugs
                 .map(|slug| WorkItem {
@@ -272,7 +272,7 @@ impl StackRepository {
 
     /// Returns what of the other work item is in the branch of `a` now, as the task of a
     /// reader of `a` would say it.
-    fn list_below_upper(&self, s: &WorkUnitStack) -> Vec<OtherWorkItem> {
+    fn list_below_upper(&self, s: &WorkItemStack) -> Vec<OtherWorkItem> {
         let (git, folder) = (&self.git, &self.folder);
         let upper = Slug::parse("a").unwrap();
         let head = self.commit_of("up");

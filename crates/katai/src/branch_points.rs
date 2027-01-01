@@ -48,7 +48,7 @@ pub fn read_plan_headers<'a>(
 }
 
 /// The work items of a unit, and what is known of the branches that they go into.
-pub struct WorkUnitStack {
+pub struct WorkItemStack {
     /// All work items of the unit, each with its latest status.
     pub work_items: Vec<WorkItem>,
     /// A work item without a plan is missing here.
@@ -83,7 +83,7 @@ pub fn list_work_items_above(
 
 /// Returns the other work items of the unit that the lines `Base:` do not put above
 /// `work_item`.
-fn select_others_not_above<'a>(s: &'a WorkUnitStack, work_item: &Slug) -> Vec<&'a WorkItem> {
+fn select_others_not_above<'a>(s: &'a WorkItemStack, work_item: &Slug) -> Vec<&'a WorkItem> {
     let above = list_work_items_above(&s.plan_headers, work_item);
     s.work_items
         .iter()
@@ -93,7 +93,7 @@ fn select_others_not_above<'a>(s: &'a WorkUnitStack, work_item: &Slug) -> Vec<&'
 
 /// Returns the branches that the lines `Base:` put below `work_item`, the nearest first,
 /// without the base branch of the unit.
-fn list_base_branches(s: &WorkUnitStack, work_item: &Slug) -> Vec<BranchName> {
+fn list_base_branches(s: &WorkItemStack, work_item: &Slug) -> Vec<BranchName> {
     let header_of = |branch: &BranchName| s.plan_headers.values().find(|h| h.branch == *branch);
     let mut branches: Vec<BranchName> = Vec::new();
     let own = s.plan_headers.get(work_item);
@@ -212,7 +212,7 @@ fn find_point_on_branch(
 /// Returns which commits count of `branch`, the branch of the work item `slug`, for a work
 /// item that has the branches `below` below it by the lines `Base:`.
 fn choose_branch_history(
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     below: &[BranchName],
     slug: &Slug,
     branch: &BranchName,
@@ -231,7 +231,7 @@ fn choose_branch_history(
 /// each with the commits of it that count: those that the lines `Base:` put below it, and
 /// then those of the other work items that do not lie above it. Of two branches with equal
 /// answers `find_branch_point` takes the first, so one below goes before the others.
-fn list_branches_to_ask(s: &WorkUnitStack, work_item: &Slug) -> Vec<(BranchName, BranchHistory)> {
+fn list_branches_to_ask(s: &WorkItemStack, work_item: &Slug) -> Vec<(BranchName, BranchHistory)> {
     let below = list_base_branches(s, work_item);
     let others: Vec<_> = select_others_not_above(s, work_item)
         .into_iter()
@@ -254,7 +254,7 @@ fn list_branches_to_ask(s: &WorkUnitStack, work_item: &Slug) -> Vec<(BranchName,
 pub fn find_branch_point(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     work_item: &Slug,
     head: &CommitId,
 ) -> Result<Option<(BranchPoint, BranchName)>, GitQueryError> {
@@ -415,7 +415,7 @@ pub struct OtherWorkItem {
 fn find_inclusion(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     other: &Slug,
     (b, history): (&BranchTip, BranchHistory),
     point: &CommitId,
@@ -474,7 +474,7 @@ fn find_inclusion(
 pub fn list_other_work_items(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     work_item: &Slug,
     point: &CommitId,
 ) -> Result<Vec<OtherWorkItem>, GitQueryError> {
@@ -529,7 +529,7 @@ struct CommitRange {
 fn find_commit_range(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     slug: &Slug,
     inclusion: Option<&WorkItemInclusion>,
     earlier_start: Option<&CommitId>,
@@ -598,7 +598,7 @@ fn have_other_changed_lines(old: &[CommitPatch], new: &[CommitPatch]) -> bool {
 pub fn find_changed_work_items(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     old: &[OtherWorkItem],
     new: &[OtherWorkItem],
 ) -> Result<Vec<ChangedWorkItem>, GitQueryError> {
@@ -706,7 +706,7 @@ pub fn has_changed_below(
 pub fn list_files_changed_below(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     old: &[OtherWorkItem],
     new: &[OtherWorkItem],
 ) -> Result<Option<BTreeSet<String>>, GitQueryError> {

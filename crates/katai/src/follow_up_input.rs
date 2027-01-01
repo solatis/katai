@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 
-use crate::branch_points::{WorkUnitStack, list_files_changed_below};
+use crate::branch_points::{WorkItemStack, list_files_changed_below};
 use crate::check_answers::list_unfenced_lines;
 use crate::checks::{CheckTask, StackSnapshot};
 use crate::checks_report::{
@@ -440,7 +440,7 @@ fn list_rebase_gaps(
 fn read_rebase_parts(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     current: &CurrentChange,
     earlier: &CheckTask,
     r: &RebaseOntoChangedWorkItem,

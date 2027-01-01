@@ -16,7 +16,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::branch_points::{
-    WorkUnitStack, find_branch_point, find_branch_tip, find_changed_work_items, has_changed_below,
+    WorkItemStack, find_branch_point, find_branch_tip, find_changed_work_items, has_changed_below,
     list_other_work_items, list_work_items_above,
 };
 use crate::check_answers::FindingStatus;
@@ -78,7 +78,7 @@ pub struct CurrentChange {
 fn read_current_change(
     git: &Git,
     folder: &Path,
-    s: &WorkUnitStack,
+    s: &WorkItemStack,
     work_item: &Slug,
 ) -> Result<Option<CurrentChange>, GitQueryError> {
     let Some(header) = s.plan_headers.get(work_item) else {
@@ -113,7 +113,7 @@ pub struct SavedPlan {
 pub struct ChecksReportInput {
     pub work_item: Slug,
     /// The work items of the unit with their branches.
-    pub stack: WorkUnitStack,
+    pub stack: WorkItemStack,
     /// `None` where the report is about the plan, and where `read_current_change` finds no
     /// change.
     pub current_change: Option<CurrentChange>,
@@ -146,7 +146,7 @@ pub fn read_checks_report_input(
     folder: &Path,
     work_unit_folder: &Path,
     work_item: &Slug,
-    stack: WorkUnitStack,
+    stack: WorkItemStack,
     target: CheckTarget,
     definitions: &[CheckDefinition],
 ) -> Result<ChecksReportInput, ChecksReportError> {
