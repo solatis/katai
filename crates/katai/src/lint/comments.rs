@@ -223,8 +223,8 @@ impl<'a> Source<'a> {
     }
 
     /// Returns the lines of the outermost function around `line`, or those of the whole file
-    /// where it stands in none. They include the line that opens the body and the one below it,
-    /// which is the closing brace in most languages.
+    /// where it stands in none. They include the line that opens the body and the first line
+    /// of code behind the body, which is the closing brace in most languages.
     fn find_function(&self, line: &SourceLine) -> Range<usize> {
         let mut opening = None;
         let mut inner = line;
@@ -301,7 +301,8 @@ impl<'a> Source<'a> {
     fn list_references(&self, blocks: &[&[SourceLine]]) -> Vec<CommentStepReference<'a>> {
         let in_blocks = blocks.iter().flat_map(|block| {
             let steps = self.read_steps(block);
-            // A number further down in a comment is a part of its text.
+            // Where the first line has the number of a step, each further number below it is
+            // one too. Otherwise the numbers are a part of the text.
             let starts_with_step = steps.first().is_some_and(|(_, at)| *at == block[0].number);
             block.iter().filter(move |line| {
                 starts_with_step && steps.iter().any(|(_, at)| *at == line.number)
