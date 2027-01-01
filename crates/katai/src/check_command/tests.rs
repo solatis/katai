@@ -743,11 +743,9 @@ fn check_call_is_refused(row: &RefusedCall) {
 
 #[test]
 fn half_a_change_is_not_prepared() {
-    // A change is prepared only where all of it is committed, and where git can read it. The
-    // last two rows are calls that are refused for another reason.
-    //
-    // Most rows leave a repository that the next one could not go on from, such as one
-    // with a stopped rebase, so each row has a scene of its own.
+    // A change is prepared only where all of it is committed, and where git can read it.
+    // Most rows leave a repository that the next one could not go on from, such as one with a
+    // stopped rebase, so each row has a scene of its own.
     let rows = [
         refused_change(
             "a changed file",
@@ -825,6 +823,7 @@ fn half_a_change_is_not_prepared() {
             },
             |e| matches!(downcast_other(e), Some(GitQueryError::Git(_))),
         ),
+        // This row and the next one are calls that are refused for another reason.
         RefusedCall {
             name: "an unknown check",
             arrange: |_| (),
@@ -1333,7 +1332,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             let [_, tip] = make_stack(s).lower;
             s.git_in_worktree(&["push", "-q", "origin", "low:main"]);
             // Only a reviewed work item whose head is on the base counts as merged without
-            // the status: one that has no commit yet has its head there too.
+            // the status, because one that has no commit yet has its head there too.
             s.set_status("b", WorkItemStatus::Reviewed);
             let (snapshot, _) = s.read_stack("a");
             let b = WorkItemInclusion::MergedIntoUnitBase;
@@ -1516,7 +1515,7 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             s.commit("gone.rs", "fn gone() {\n    0;\n}\n");
             s.expect_nothing_to_follow_up("follow-up-read", None);
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
-            // The finding stays open in this row. A call by name does not wait for it: here it
+            // The finding stays open in this row. A call by name does not wait for it. Here it
             // is refused only because nothing is new, and after the next commits it is not.
             // The two initial tasks are of the same time, and the first one counts.
             s.answer(&["code-read"], "1. One.\n");
@@ -2005,7 +2004,8 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
 ];
 
 /// How many rows run side by side. Each has a server and runs git, and with all rows at once
-/// a request of another test waited for its answer until it timed out.
+/// a request of another test waited for its answer until it timed out. Nobody measured which
+/// number is the best.
 const ROWS_AT_ONCE: usize = 8;
 
 #[test]
