@@ -1008,6 +1008,7 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             s.prepare(&["code-read"]);
             assert_eq!(s.tasks().len(), 3);
             let text = s.expect_to_run(CheckTarget::Change, &[]);
+            // The tasks stand in the order of their file names, not of their age.
             let all = [("code-read", 1), ("code-read", 3), ("tests-read", 3)];
             expect_unanswered(&text, &all);
         },
@@ -1354,9 +1355,9 @@ const STACK_ROWS: &[TriggerRow] = &[
     },
 ];
 
-/// Checks that `text` counts the first number of `expected` of the second one, which is the
-/// number of changed lines, as newer than the initial readers. Where `expected` is `None`,
-/// `text` has to count nothing.
+/// Checks the line of `text` that counts the changed lines. The first number of `expected`
+/// is how many of them are newer than the initial readers, and the second one is how many
+/// there are. Where `expected` is `None`, `text` must have no such line.
 fn expect_line_counts(text: &str, expected: Option<[usize; 2]>) {
     let line = text.lines().find(|l| l.contains("changed lines"));
     let counts = line.map(|l| l.split(' ').filter_map(|w| w.parse().ok()).collect());
