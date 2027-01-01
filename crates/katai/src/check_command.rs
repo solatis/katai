@@ -1,6 +1,6 @@
 //! What the commands of `katai check` do between the command line and their
 //! output. `main.rs` prints what they return. The commands run git themselves and
-//! not through the server (ADR-42).
+//! not through the server, because a command has the owner's credentials (ADR-42).
 
 use std::error::Error;
 use std::fmt;
@@ -46,8 +46,9 @@ use crate::typed_key::TextSerializable as _;
 #[cfg(test)]
 mod tests;
 
-/// Why a command of `katai check` did nothing. Each text is one line, but that of
-/// `InvalidAnswer` has the form of an answer below its line.
+/// Why a command of `katai check` failed. Only a write that fails, which is an
+/// `Other`, can leave something behind. Each text is one line, and below the line of
+/// `InvalidAnswer` stands the form that an answer has.
 #[derive(Debug)]
 pub enum CheckCommandError {
     /// katai has no check `name`. `known` are the names of those that it has.
@@ -59,8 +60,9 @@ pub enum CheckCommandError {
     UncommittedChanges {
         files: Vec<String>,
     },
-    /// `operation` stopped in the worktree of the work item. It comes before the
-    /// changed `files`, because its way out comes first.
+    /// `operation` stopped in the worktree of the work item. `files` are the changed
+    /// files there, which can be none. A worktree with both gives this error and not
+    /// `UncommittedChanges`, because whoever ends the operation settles the files too.
     OperationInProgress {
         operation: OperationInProgress,
         files: Vec<String>,
@@ -85,7 +87,8 @@ pub enum CheckCommandError {
     /// The answer has not the form that its task gives. The reader corrects it and
     /// sends it again.
     InvalidAnswer(CheckAnswerParseError),
-    /// The server did not say that the session holds the unit. The reader has to give
+    /// The server did not say that the session holds the unit. One session at a time
+    /// holds it, and only that one may write for it (ADR-22). The reader has to give
     /// its answer in its last message, or nobody sees it.
     SubmissionRefused(ClientError),
     /// What a function that the command called returned, such as the error of a
@@ -117,6 +120,8 @@ impl fmt::Display for CheckCommandError {
                     "katai has no check `{}`. ",
                     escape_control_characters(name)
                 )?;
+                // Temporary: `CHECKS` is empty. The branch goes with the first check
+                // that is listed there.
                 if known.is_empty() {
                     write!(f, "It has none yet")
                 } else {
@@ -214,7 +219,9 @@ struct CheckInput {
 }
 
 /// Reads the plan `plan`, whose readers read the code at the commit of
-/// `unit_base_branch`.
+/// `unit_base_branch`. That holds also where the plan's own base is the branch of
+/// another work item, because that branch need not be there yet when a plan is
+/// checked.
 fn read_plan_input(
     git: &Git,
     main_worktree: &Path,
@@ -226,6 +233,8 @@ fn read_plan_input(
             file: plan.to_path_buf(),
         })
     })?;
+    // Nothing is replaced in practice: the read of the header, which comes first,
+    // refuses a plan that is not UTF-8.
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let commit = unit_base_branch.commit.clone();
     let tracked = list_files_at_commit(git, main_worktree, &commit).map_err(wrap_other)?;
@@ -255,8 +264,9 @@ fn find_work_item_branch_commit(
     })
 }
 
-/// Checks that the branch `branch` holds the whole change: that the worktree that has
-/// it has no uncommitted changes and no operation in progress.
+/// Checks that the commits of the branch `branch` are the whole change. They are not
+/// where the worktree that has the branch checked out holds uncommitted changes, or
+/// where a rebase, a merge, a cherry-pick or a revert is in progress there.
 fn check_change_is_whole(
     git: &Git,
     main_worktree: &Path,
@@ -271,8 +281,9 @@ fn check_change_is_whole(
     let status = read_worktree_status(git, &worktree.path).map_err(wrap_other)?;
     let files = status.uncommitted_files;
     match status.operation_in_progress {
-        // During a rebase the head holds only a part of the commits, and readers
-        // would report the others as missing.
+        // git moves a branch only at the end of its rebase. The branch then still has
+        // the old commits, and readers would read what is about to be replaced. After
+        // a stop in one of the others, a commit is still missing.
         Some(operation) => Err(CheckCommandError::OperationInProgress { operation, files }),
         None if files.is_empty() => Ok(()),
         None => Err(CheckCommandError::UncommittedChanges { files }),
@@ -289,8 +300,9 @@ fn read_change_input(
 ) -> Result<CheckInput, CheckCommandError> {
     check_change_is_whole(git, main_worktree, &h.branch)?;
     let head = find_work_item_branch_commit(git, main_worktree, &h.branch)?;
-    // The commit of the unit's base branch is that of `origin`. Any other base is
-    // the branch of a work item.
+    // The unit's base branch counts as `origin` has it, because nobody commits to the
+    // local one. Any other base is the branch of a work item, which counts as it is
+    // here.
     let base = if h.base_branch == unit_base_branch.name {
         unit_base_branch.commit.clone()
     } else {
@@ -308,6 +320,8 @@ fn read_change_input(
     let touched: Vec<String> = list_changed_files(git, main_worktree, &from, &head)
         .map_err(wrap_other)?
         .into_iter()
+        // A renamed file changes the folder that it left too, so the instructions of
+        // that folder hold as well.
         .flat_map(|f| match f {
             ChangedFile::Added { path }
             | ChangedFile::Deleted { path }
@@ -439,9 +453,10 @@ fn format_reader_starts(cx: &CommandContext, tasks: &[(&CheckDefinition, &Path)]
         .collect()
 }
 
-/// Removes the reader worktrees of `work_item` beside `reader_worktree` that nobody
-/// reads any more, and returns a warning for each of them that git kept. `tasks` are
-/// all tasks of `work_item`. One whose task never gets an answer stays without a
+/// Removes the reader worktrees of `work_item`, the worktrees that katai made for the
+/// readers of a change, in which nobody reads any more. `reader_worktree` is the one of
+/// the present call, and `tasks` are all tasks of `work_item`. Returns a warning for
+/// each worktree that git kept. One whose task never gets an answer stays without a
 /// warning, because its reader may still read.
 fn remove_old_reader_worktrees(
     cx: &CommandContext,
@@ -454,6 +469,8 @@ fn remove_old_reader_worktrees(
         Ok(all) => all,
         Err(e) => return vec![format!("no old reader worktree was removed: {e}")],
     };
+    // git lists resolved paths. That of `reader_worktree` is resolved, and the data
+    // folder can be reached through a link.
     let folder = parent_folder(reader_worktree);
     let unused = find_unused_reader_worktrees(&all, folder, work_item, tasks);
     remove_reader_worktrees(&cx.git, main_worktree, &unused)
@@ -466,9 +483,10 @@ fn remove_old_reader_worktrees(
 }
 
 /// Runs `katai check prepare`: writes the task of each named check, and returns how
-/// to start the readers and what is open. `definitions` are the checks that katai has, and a test
-/// passes its own. Where it fails before its first write, there is no task and no
-/// event.
+/// to start the readers and what is open. `definitions` are the checks that katai has,
+/// and a test passes its own. Where it fails before its first write, there is no task
+/// and no event. Where a later write fails, the tasks that are written stay without an
+/// event and without a reader, and the next call writes new ones.
 pub fn prepare_checks(
     i: &CommandInput,
     definitions: &[CheckDefinition],
@@ -484,14 +502,16 @@ pub fn prepare_checks(
     //    make one reader worktree at the same moment both fail. The lock also keeps
     //    the number of a new task unique, and it keeps this call from removing a
     //    reader worktree that another one is about to use.
-    // 4. We read the header of the plan and what the readers get, once for each
-    //    target that a check has. The wait for the lock can take long, and the plan
-    //    can change meanwhile, so nothing of it is read before. A change that is not
-    //    committed whole ends the call here.
+    // 4. We read the header of the plan, the tasks that the work item has so far, and
+    //    what the readers get, once for each target that a check has. The wait for the
+    //    lock can take long, and the plan can change meanwhile, so nothing of it is
+    //    read before. A plan whose header is wrong ends the call here, also where only
+    //    the plan is checked, and so does a change that is not committed whole.
     // 5. We make the reader worktree for a change, and write the input and the task
     //    of each check.
-    // 6. We report one event per target, because each has a commit of its own. From
-    //    here on the tasks are there, so a failure is a warning, and the session
+    // 6. We report one event per target, because each has a commit of its own. The
+    //    counts in it are those of the whole work item, which `katai status` shows.
+    //    From here on the tasks are there, so a failure is a warning, and the session
     //    still learns how to start their readers.
     // 7. We remove the reader worktrees that nobody reads any more. The new tasks
     //    are written by now, so the present one counts as in use.
@@ -519,6 +539,8 @@ pub fn prepare_checks(
 
     // 3. take the lock
     let worktrees = worktrees_folder(data_folder, &unit);
+    // The lock of a work item is that of the path of its worktree. The worktree of the
+    // work item itself need not be there.
     let _lock = acquire_lock(&worktrees.join(c.work_item.as_str())).map_err(wrap_other)?;
 
     // 4. read what the readers get
@@ -546,6 +568,8 @@ pub fn prepare_checks(
             &unit_base_branch,
         )?);
     }
+    // The local note says how work goes in the repository, as its instruction files do.
+    // No commit holds it, so the reader gets its path apart from them.
     let note = local_note_path(data_folder, &unit.repository_folder_name);
     let local_note = note.is_file().then_some(note.as_path());
 
@@ -625,7 +649,8 @@ pub struct SubmitAnswerOutput {
 /// in the folder `checks`.
 fn read_task_in(checks: &Path, path: &Path) -> Result<Option<CheckTask>, FileError> {
     // The command writes beside the path that it is given, so with a task in any
-    // other folder it would write there.
+    // other folder it would write there. A path that the reader typed in another case
+    // is no mistake, as everywhere in katai.
     let folder = canonical_or_given(parent_folder(path));
     if paths_eq_ignore_case(&folder, &canonical_or_given(checks)) {
         read_check_task(path.to_path_buf())
@@ -643,7 +668,8 @@ fn add_answer(file: &[u8], answer: &CheckAnswer) -> Vec<u8> {
     let gap: &[u8] = match file {
         [] => b"",
         [.., b'\n'] => b"\n",
-        // Whoever added the last closing line can have left out its line feed.
+        // Whoever closed the last finding wrote a line at the end of the file, and can
+        // have left out its line feed.
         _ => b"\n\n",
     };
     [file, gap, block.as_bytes()].concat()
@@ -684,10 +710,12 @@ pub fn submit_answer(
     // 2. We read the answer into a `CheckAnswer`, which only the right form gives. The
     //    refusal holds the form, so that the reader can send the answer again.
     // 3. We ask the server whether the session holds the unit. The refusal tells the
-    //    reader to give its answer in its last message.
+    //    reader to give its answer in its last message. It comes after the check of
+    //    the form, so that the answer in that message has the form already.
     // 4. We take the lock of the answer file, number the findings after the last one
     //    there and add the block. Two readers can answer one task at the same moment,
-    //    and without the lock one of the answers would be lost.
+    //    where the session started a second one because it took the first for lost.
+    //    Without the lock one of the answers would be lost.
     // 5. We report the event with the counts of the work item. Where that fails, the
     //    answer is saved, and we return a warning. With an error the reader would
     //    send its answer again.
