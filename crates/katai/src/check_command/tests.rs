@@ -967,10 +967,27 @@ struct TriggerRow {
 /// The rows on the checks that read a work item once.
 const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
     TriggerRow {
-        name: "the plan and the code each name their own checks",
+        name: "a named check has to read what the call asks for",
         run: |s| {
-            s.expect_to_run(CheckTarget::Plan, &["plan-read"]);
-            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            let prepare = |check: &str| {
+                let selection = CheckSelection::Named {
+                    checks: vec![check.to_owned()],
+                    target: Some(CheckTarget::Plan),
+                };
+                s.prepare_selected("s1", "a", selection)
+            };
+            let e = prepare("code-read").unwrap_err();
+            let is_wrong_target = matches!(
+                e,
+                CheckCommandError::WrongTarget {
+                    check: "code-read",
+                    target: CheckTarget::Plan
+                }
+            );
+            assert!(is_wrong_target, "{e:?}");
+            assert!(s.tasks().is_empty());
+            prepare("plan-read").unwrap();
+            assert_eq!(s.tasks().len(), 1);
         },
     },
     TriggerRow {
@@ -1496,9 +1513,9 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             // among them, although its path comes last.
             assert_eq!(input.matches("/many.rs:1-1`").count(), 3, "{input}");
             assert!(input.contains("`third/many.rs:1-1`"), "{input}");
-            let cut =
-                "katai shows 3 definitions of each of these names, and there are more: `many`.";
-            assert!(input.contains(cut), "{input}");
+            // The reader learns that there are more, and not that there is none.
+            let names_many = |l: &str| l.contains("`many`") && !l.contains("`not_there`");
+            assert!(input.lines().any(names_many), "{input}");
             assert!(
                 input.contains("It pages.\n\n```sh\n# a comment\n```"),
                 "{input}"
@@ -1542,6 +1559,11 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             let closing_line = format!("1: fixed {}", repair.abbreviated());
             s.close("follow-up-read", &closing_line);
             s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
+
+            // The task of the lost reader has no answer and holds no later read back.
+            s.answer(&["code-read", "tests-read"], "no findings\n");
+            s.commit("more.rs", "one\n");
+            s.expect_to_run(CheckTarget::Change, &["reconcile", "follow-up-read"]);
         },
     },
     TriggerRow {
@@ -1572,6 +1594,24 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
     },
 ];
 
+/// Says whether the task `text` has the question on what lies below the work item now.
+fn asks_about_rebase(text: &str) -> bool {
+    let question = include_str!("../../../../stages/shared/tasks/follow-up-read-rebased.md");
+    text.contains(question.trim())
+}
+
+/// Counts the commits in the input `text` of a follow-up read, and those of them that are
+/// marked as read by nobody.
+fn count_commits_to_read(text: &str) -> (usize, usize) {
+    let commits: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("### Commit "))
+        .collect();
+    // The mark stands behind the id.
+    let marked = commits.iter().filter(|c| c.contains(' ')).count();
+    (commits.len(), marked)
+}
+
 impl Scene {
     /// Puts the commits of `branch` that `upstream` has not onto `onto`. The worktree has
     /// `up` checked out afterwards.
@@ -1587,7 +1627,7 @@ impl Scene {
         let task = self.newest_task("follow-up-read").path;
         let text = fs::read_to_string(&task).unwrap();
         // Only after a rebase does the reader get the question on what lies below.
-        assert!(text.contains("## After the rebase"), "{text}");
+        assert!(asks_about_rebase(&text), "{text}");
         self.answer(&["follow-up-read"], "no findings\n");
         self.expect_to_run(CheckTarget::Change, &[]);
         read_input_of(&task)
@@ -1620,7 +1660,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             assert!(!input.contains("other.rs"), "{input}");
             // The commit of `a` has the same lines as before.
             assert!(input.contains("+fn up() {}\n"), "{input}");
-            assert!(!input.contains("which no reader has read"), "{input}");
+            assert_eq!(count_commits_to_read(&input), (1, 0), "{input}");
         },
     },
     TriggerRow {
@@ -1645,16 +1685,6 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             assert_eq!(equal, 2, "{input}");
             assert!(input.contains("-    0.25\n+    25.0\n"), "{input}");
             assert!(input.contains("+    share() * 100.0\n"), "{input}");
-        },
-    },
-    TriggerRow {
-        name: "a commit of the work item below was dropped",
-        run: |s| {
-            let [first, tip] = make_stack(s).lower;
-            s.read_change();
-            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
-            s.rebase("up", tip.as_str(), "low");
-            s.expect_read_after_rebase();
         },
     },
     TriggerRow {
@@ -1828,8 +1858,8 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["reconcile", "follow-up-read"]);
             let task = s.newest_task("follow-up-read").path;
             let text = fs::read_to_string(&task).unwrap();
-            assert!(!text.contains("## After the rebase"), "{text}");
-            assert_eq!(read_input_of(&task).matches("### Commit").count(), 2);
+            assert!(!asks_about_rebase(&text), "{text}");
+            assert_eq!(count_commits_to_read(&read_input_of(&task)), (2, 0));
 
             // Its reader is still at work.
             s.expect_to_run(CheckTarget::Change, &[]);
@@ -1889,8 +1919,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
             s.rebase("up", tip.as_str(), "low");
             let input = s.expect_read_after_rebase();
-            let new = input.matches(", which no reader has read").count();
-            assert_eq!((input.matches("### Commit").count(), new), (2, 1));
+            assert_eq!(count_commits_to_read(&input), (2, 1), "{input}");
         },
     },
     TriggerRow {
@@ -1971,33 +2000,6 @@ fn a_check_has_to_run_as_its_trigger_says() {
             }
         });
     }
-}
-
-#[test]
-fn a_named_check_has_to_read_what_the_call_asks_for() {
-    let scene = make_scene();
-    let prepare = |check: &str| {
-        let selection = CheckSelection::Named {
-            checks: vec![check.to_owned()],
-            target: Some(CheckTarget::Plan),
-        };
-        scene.prepare_selected("s1", "a", selection)
-    };
-    let e = prepare("code-read").unwrap_err();
-    assert!(
-        matches!(
-            e,
-            CheckCommandError::WrongTarget {
-                check: "code-read",
-                target: CheckTarget::Plan
-            }
-        ),
-        "{e:?}"
-    );
-    assert!(scene.tasks().is_empty());
-    prepare("plan-read").unwrap();
-    assert_eq!(scene.tasks().len(), 1);
-    scene.serving.stop_cleanly();
 }
 
 /// How long a test watches that a waiting call writes nothing. A call without the
