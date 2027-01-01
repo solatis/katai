@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::adapter::CodingAgent;
-use crate::checks::parse_check_task_header;
+use crate::checks::{CheckTrigger, parse_check_task_header};
 use crate::client::RequestError;
 use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::event::{CheckFindingCounts, WorkItem};
@@ -68,6 +68,7 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     CheckDefinition {
         name: "plan-read",
         target: CheckTarget::Plan,
+        trigger: CheckTrigger::Once,
         subagent: "a-plan-reader",
         role: SubagentRole::Judge,
         task: |c| format_check_task(c, "Open each file with `git show <commit>:<path>`."),
@@ -75,6 +76,7 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     CheckDefinition {
         name: "code-read",
         target: CheckTarget::Change,
+        trigger: CheckTrigger::Once,
         subagent: "a-code-reader",
         role: SubagentRole::Judge,
         task: |c| format_check_task(c, "Open each file below that folder."),

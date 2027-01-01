@@ -29,6 +29,30 @@ pub enum CheckTarget {
     Change,
 }
 
+/// What makes a check have to run (ADR-18). Nothing starts by itself: a session calls
+/// `katai check prepare`, which computes it.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the checks of the plan stage and of the build have these triggers"
+    )
+)]
+// The checks of the tests have only some of the triggers.
+#[cfg_attr(test, allow(dead_code))]
+#[derive(Clone, Copy, Debug)]
+pub enum CheckTrigger {
+    /// Once per work item. The readers of such a check are the initial readers.
+    Once,
+    /// Once the findings of `checks` are closed, and again when the text of the plan is no
+    /// longer the one that it read.
+    AfterFindingsClosed { checks: &'static [&'static str] },
+    /// Once, when the artifact `<work-item><file_suffix>` is written.
+    WhenFileWritten { file_suffix: &'static str },
+    /// When something changed that no initial reader saw.
+    WhenChangesUnread,
+}
+
 /// The values that the task of a check is filled with.
 #[cfg_attr(
     not(test),
@@ -62,6 +86,15 @@ pub struct CheckDefinition {
     /// the form of a `Slug`.
     pub name: &'static str,
     pub target: CheckTarget,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the report of the checks that have to run reads it"
+        )
+    )]
+    #[cfg_attr(test, allow(dead_code))]
+    pub trigger: CheckTrigger,
     /// The name by which a coding agent knows the subagent.
     pub subagent: &'static str,
     /// The role, whose setting gives the model and the effort.

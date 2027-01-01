@@ -1,7 +1,7 @@
 # The rules of the crate
 
 - Code may be merged before its caller where a work item of the same milestone
-  brings that caller. Two things have a caller only in a later milestone. The
+  brings that caller. Three things have a caller only in a later milestone. The
   first is the title in a plan's header. One function
   reads the whole header, and its other two fields, the branch and the base
   branch, are used already. The stage `build` will use the title. The title
@@ -10,7 +10,10 @@
   `apply_owner_settings_patch` in
   `src/settings.rs`, which changes the settings of the server, with
   `ChangeOutcome`, which says what the write of a change did. The settings page
-  will call the function and read the outcome. The module has a mark. Mark other waiting
+  will call the function and read the outcome. The module has a mark. The third is
+  three triggers of a check, `Once`, `AfterFindingsClosed` and `WhenFileWritten` of
+  `CheckTrigger` in `src/checks.rs`. The checks of the plan stage and of the build
+  will have them, and until then only checks of the tests do. Mark other waiting
   code too, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
@@ -25,6 +28,6 @@
   leftover: the compiler can take the `expect` of a module for needed although every
   item in the module is used. This departs from the rule
   "Code that nothing reaches is deleted" of `code.md` of the standards (owner,
-  2026-12-15, 2026-12-24 for the header of a plan, and 2026-12-29 for the change
-  of the server's settings). The root `AGENTS.md` says what the standards are and
+  2026-12-15, 2026-12-24 for the header of a plan, 2026-12-29 for the change of the
+  server's settings, and 2027-01-01 for the triggers of a check). The root `AGENTS.md` says what the standards are and
   where that file lies.
