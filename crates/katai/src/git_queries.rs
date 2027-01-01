@@ -85,8 +85,8 @@ pub fn find_local_branch_commit(
 }
 
 /// The branch that the whole unit goes into, such as `main`, and its commit. The
-/// `base_branch` of a plan can be another one: the branch of the work item
-/// below.
+/// plan of a work item can name another base in its header, which is the branch of a
+/// work item of the same unit that has to be merged first.
 pub struct WorkUnitBaseBranch {
     pub name: BranchName,
     /// The commit of `origin/<name>`, or of the local branch where the remote
@@ -95,7 +95,9 @@ pub struct WorkUnitBaseBranch {
 }
 
 /// Returns the newest commit that both `a` and `b` hold, or `None` where they
-/// share none.
+/// share none. Where there are several, as after each was merged into the other, it
+/// is one of them, and git does not say which. A diff from it to `b` can then also
+/// have changes that `a` holds already.
 pub fn find_merge_base(
     git: &Git,
     folder: &Path,
@@ -151,9 +153,9 @@ pub enum ChangedFile {
     },
 }
 
-/// Reads the next changed file from `fields`, which start with the letter of a
-/// status. Returns `None` for a status that katai does not know and where a
-/// path is missing.
+/// Reads the changed file that has the status `status`, such as `M` or `R087`, and
+/// takes its path or its two paths from `fields`. Returns `None` for a status that
+/// katai does not know and where a path is missing.
 fn parse_changed_file<'a>(
     status: &str,
     fields: &mut impl Iterator<Item = &'a str>,
@@ -204,7 +206,8 @@ pub fn list_changed_files(
 }
 
 /// Returns the diff from `from` to `to` as text, with renames found. Bytes that
-/// are no UTF-8 are replaced.
+/// are no UTF-8 are replaced, because a changed file can have any encoding and the
+/// diff is only for reading. The other queries return paths, which katai opens.
 pub fn read_diff(
     git: &Git,
     folder: &Path,
@@ -256,7 +259,8 @@ fn find_git_folder(git: &Git, worktree: &Path) -> Result<PathBuf, GitQueryError>
 }
 
 /// The folders in which git keeps a rebase that stopped. `git rebase --apply`
-/// makes the second one.
+/// makes the second one, and so does `git am`, which applies patches from mails. A
+/// stopped `git am` therefore counts as a rebase here.
 const REBASE_FOLDERS: [&str; 2] = ["rebase-merge", "rebase-apply"];
 
 /// Reads the file `path` in which git keeps the state of an operation, or returns
@@ -274,6 +278,8 @@ fn read_state_file(path: PathBuf) -> Result<Option<String>, GitQueryError> {
 fn find_operation_in_progress(
     git_folder: &Path,
 ) -> Result<Option<OperationInProgress>, GitQueryError> {
+    // `exists` is also false where the folder cannot be read. git has just read the
+    // status of the worktree from the same folder, so that does not happen here.
     let has = |name: &str| git_folder.join(name).exists();
     // A cherry-pick that stopped inside a rebase leaves the state of both, and
     // the rebase is not finished until both are. So the rebase comes first.
@@ -286,9 +292,11 @@ fn find_operation_in_progress(
     } else if has("REVERT_HEAD") {
         Some(OperationInProgress::Revert)
     } else if has("sequencer") {
-        // A cherry-pick or a revert of several commits that stopped between two
-        // of them leaves this folder alone, without a changed file. Each line of
-        // its file `todo` starts with the command that is left to do.
+        // A cherry-pick or a revert can name several commits. Where it stopped and
+        // somebody committed the one at which it stopped, only this folder is left,
+        // and no file is changed. Each line of its file `todo` starts with the
+        // command that is left to do. Only these two commands make the folder, so
+        // what is no revert is a cherry-pick.
         let todo = read_state_file(git_folder.join("sequencer/todo"))?;
         Some(if todo.is_some_and(|t| t.starts_with("revert")) {
             OperationInProgress::Revert
@@ -342,7 +350,9 @@ pub struct Worktree {
     pub head: CommitId,
 }
 
-/// Takes the name of a branch from its full reference, as `refs/heads/feed`.
+/// Takes the name of a branch from its full reference, as `refs/heads/feed`, which can
+/// have a line feed at its end, as in a file of git. Returns `None` for a text that is
+/// no reference of a local branch.
 fn parse_branch_reference(reference: &str) -> Option<BranchName> {
     BranchName::parse(reference.trim_end().strip_prefix(LOCAL_BRANCH_PREFIX)?)
 }
@@ -353,6 +363,8 @@ fn find_branch_in_rebase(git: &Git, worktree: &Path) -> Result<Option<BranchName
     let git_folder = find_git_folder(git, worktree)?;
     for folder in REBASE_FOLDERS {
         if let Some(head_name) = read_state_file(git_folder.join(folder).join("head-name"))? {
+            // For a rebase that started on no branch the file says `detached HEAD`,
+            // and then there is no branch to return.
             return Ok(parse_branch_reference(&head_name));
         }
     }
@@ -379,8 +391,8 @@ pub fn list_worktrees(git: &Git, folder: &Path) -> Result<Vec<Worktree>, GitQuer
             // rebase would look like a branch that nobody works on.
             None => match find_branch_in_rebase(git, &path) {
                 Ok(branch) => branch,
-                // Another call can have removed its reader worktree since git
-                // made the list.
+                // Another call of `katai check prepare` can have removed an old
+                // worktree, which it made for its readers, since git made the list.
                 Err(_) if !path.exists() => continue,
                 Err(e) => return Err(e),
             },
