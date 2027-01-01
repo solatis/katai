@@ -40,10 +40,10 @@ document adds these words:
   ([0031](adr/0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)).
 - **A restack** puts a work item back on top of the one below it, after that one
   changed.
-- **An open finding** is one that nobody has closed yet. Whoever works on the work
-  item closes each finding with a line that says what became of it. A finding that
-  only the owner can settle is closed as `question`, and counts as open until their
-  answer is applied
+- **An open finding** is one for which something is still to be done. Whoever works
+  on the work item closes each finding with a line that says what became of it. Where
+  only the owner can settle it, the line says `question`, and the finding stays open
+  until their answer is applied
   ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 - **The follow-up read** is the check that reads what changed since the other
   readers read. After a rebase onto a changed work item, it reads all commits of
@@ -246,7 +246,8 @@ and the session takes the first one that fits how the step ended. A step
 with a guard is skipped where the guard fails, and the run
 goes to the next step in the order of the table.
 
-Three templates are shared by every stage and written once:
+These templates, which a step or a command prints, are shared by every stage and
+written once:
 
 - `missing-setting`: how a step has the session settle one setting that is
   missing. The session takes a value that it is confident of and tells the owner,
@@ -335,15 +336,15 @@ tells the owner something has the one on writing. A step that has checks made
 and closes their findings has the one on closing findings, beside the others
 that it needs. Any other step has none.
 
-| Stage         | Asking and writing                                                                                  | Writing only                 | Closing findings | None                                         |
-| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------- | -------------------------------------------- |
-| setup         | `confirm`                                                                                           | none                         | none             | `detect`                                     |
-| seed          | `intake`, `backlog`, `select`, `research`, `clarify`                                                | none                         | none             | `triage`, `breakdown`, `brief`               |
-| plan          | `tickets`, `clarify`, `review`                                                                      | `report`                     | `verify`         | `rules`, `draft`, `names`, `revise`          |
-| build         | `implement`, `review`                                                                               | `report`                     | `implement`      | `revise`, `rule-change`, `withdraw-approval` |
-| retrospective | `select`                                                                                            | `report`                     | none             | `collect`, `draft`, `record`                 |
-| merge         | `queue`, `merge-pull-request`, `trigger-ci`, `close-ticket`, `close-milestone`, `fix-failed-checks` | `complete`, `wait`, `report` | none             | `remove-worktree`, `withdraw-approval`       |
-| every stage   | none                                                                                                | none                         | none             | `handover`                                   |
+| Stage         | Asking and writing                                                                                  | Writing only                 | Closing findings             | None                                         |
+| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------- | -------------------------------------------- |
+| setup         | `confirm`                                                                                           | none                         | none                         | `detect`                                     |
+| seed          | `intake`, `backlog`, `select`, `research`, `clarify`                                                | none                         | none                         | `triage`, `breakdown`, `brief`               |
+| plan          | `tickets`, `clarify`, `review`                                                                      | `report`                     | `verify`                     | `rules`, `draft`, `names`, `revise`          |
+| build         | `implement`, `review`                                                                               | `report`                     | `implement`                  | `revise`, `rule-change`, `withdraw-approval` |
+| retrospective | `select`                                                                                            | `report`                     | none                         | `collect`, `draft`, `record`                 |
+| merge         | `queue`, `merge-pull-request`, `trigger-ci`, `close-ticket`, `close-milestone`, `fix-failed-checks` | `complete`, `wait`, `report` | `queue`, `fix-failed-checks` | `remove-worktree`, `withdraw-approval`       |
+| every stage   | none                                                                                                | none                         | none                         | `handover`                                   |
 
 ### setup
 
@@ -696,8 +697,8 @@ that is ready.
   as for CI, the session decides whether going ahead is worth it, because each
   rebase costs minutes.
 - `fix-failed-checks` offers the way to `withdraw-approval` only when no reviewed
-  work item can still go ahead and be merged. Each of those is then merged, or its
-  rebase met a red CI or a fault. While the rebased ones wait for CI or for their
+  work item can still go ahead and be merged. By then each of them is merged, or its
+  rebase ended in a red CI or a fault. While the rebased ones wait for CI or for their
   follow-up read, the session takes the way to `wait`.
 - A work item that was rebased onto a changed one is ready again when its CI is
   green, no follow-up read is due and no finding of one is open. The session has the
@@ -723,7 +724,7 @@ that is ready.
   its place in the order was rebased at `fix-failed-checks` and is merged too,
   unless its rebase met a red CI or a fault. One that still waits for a reviewer
   waits with the unit. The merge that follows the repair takes up the rest.
-- `start` begins at `queue`, except where a pull request was merged and
+- `start` leads to `queue`, except where a pull request was merged and
   `complete` has not run for its work item, as the next point says.
 - `complete` has no guard, so every work item whose pull request was merged reaches it, whichever
   of the steps before it are skipped. A work item is `merged` only there. Until
@@ -853,8 +854,9 @@ step already and the step printed that call.
 | the order of the milestones                                                         | `milestone_order`                                                                                 | prose                                                                | repository                  | seed `backlog`                                                                                                                       | seed                                           |
 
 - The base branch of a work item is the branch that its pull request
-  targets. For a work item that is stacked on another it is the branch of
-  that one, until that one is merged, also where it does not need that one's code
+  targets. A work item that stands above another one in the stack has the branch of
+  that one as its base until that one is merged. This also holds where it does not
+  need the code of that one
   ([0040](adr/0040-the-work-items-of-a-unit-form-one-stack.md)). The branch
   that a unit ends in is the base branch of the unit, else of the repository.
 - The merge style is a setting of the repository. No step asks for it per
@@ -898,7 +900,7 @@ step already and the step printed that call.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | what to do with changes in a worktree that no commit holds                                                                                              | build `implement`                                                                                                        | once per worktree that has such changes; only the owner answers it                                                                                                                      |
 | a deviation that changes the design of the plan, a reason that the session would have to invent, or a fake of a subsystem that no row of the plan names | build `implement`                                                                                                        | per case, before the commit; only the owner answers it                                                                                                                                  |
-| the rows of the checks that only the owner can settle, which the session closes as `question`                                                           | build `implement`. For a finding of the follow-up read after a rebase in the merge: merge `queue` or `fix-failed-checks` | one message per work item; only the owner answers it                                                                                                                                    |
+| the findings of the checks that only the owner can settle, which the session closes as `question`                                                       | build `implement`. For a finding of the follow-up read after a rebase in the merge: merge `queue` or `fix-failed-checks` | one message per work item; only the owner answers it                                                                                                                                    |
 | a red base, an outage, a rebase that conflicts                                                                                                          | build `implement`, merge `fix-failed-checks`; for a rebase that conflicts, also merge `queue` and `merge-pull-request`   | per case                                                                                                                                                                                |
 | what to do with another reviewer's comment                                                                                                              | build `review`, merge `queue`                                                                                            | per comment before the review is shown, and in the merge per request for changes; only the owner refuses a request for changes                                                          |
 | the review of the pull request                                                                                                                          | build `review`                                                                                                           | once per pull request, again after changes that the owner asked for, and again after a repair for which the merge or the build withdrew the owner's approval; only the owner answers it |
