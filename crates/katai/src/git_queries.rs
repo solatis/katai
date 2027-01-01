@@ -168,8 +168,10 @@ pub fn find_fork_point(
 fn makes_commit(action: &str, commit: &CommitId) -> bool {
     // A rebase of a branch without a commit of its own ends on the commit that it goes onto.
     let is_rebase = action.contains("(finish): ") && !action.ends_with(commit.as_str());
-    let makers = ["commit", "cherry-pick", "revert"];
-    is_rebase || makers.iter().any(|maker| action.starts_with(maker))
+    // A merge that only moves the branch forward says `Fast-forward` in this place.
+    let is_merge = action.contains(": Merge made by ");
+    let makers = ["commit", "cherry-pick", "revert", "am: "];
+    is_rebase || is_merge || makers.iter().any(|maker| action.starts_with(maker))
 }
 
 /// Lists the commits that were made on the branch `reference`, the latest first, by git's
