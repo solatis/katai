@@ -92,8 +92,11 @@ pub fn make_reader_worktree(
     let worktrees = resolve_folder(worktrees).map_err(ReaderWorktreeError::File)?;
     let path = reader_worktree_path(Path::new(worktrees.as_str()), work_item, commit);
 
-    // A call that broke off can leave a reader worktree without a task, and it is
-    // used as it is.
+    // The reader worktree can be there from an earlier call at the same commit, or from
+    // one that broke off before it wrote a task, which is the file that tells a reader
+    // what to check. The path has only seven digits of the commit. Where another commit
+    // with the same digits has the path, git refuses below to make a second worktree
+    // there.
     let is_there = list_worktrees(git, main_worktree)
         .map_err(ReaderWorktreeError::Query)?
         .iter()
@@ -132,11 +135,11 @@ pub fn make_reader_worktree(
     Ok(path)
 }
 
-/// Returns the paths of those of `all` that are a reader worktree of `work_item`
-/// in the folder `worktrees` and that nobody reads any more: each of its tasks has an
-/// answer. `worktrees` is a resolved path, as git lists them, and `tasks` are all tasks
-/// of `work_item`. The caller holds the lock of the work item, and has written its own
-/// tasks.
+/// Finds the reader worktrees of `work_item` in which nobody reads any more, because
+/// each of their tasks has an answer, and returns their paths. `all` are the worktrees
+/// of the repository. `worktrees` is the folder in which the reader worktrees lie, as a
+/// resolved path, because git lists such paths. `tasks` are all tasks of `work_item`.
+/// The caller holds the lock of the work item, and has written its own tasks.
 pub fn find_unused_reader_worktrees(
     all: &[Worktree],
     worktrees: &Path,
