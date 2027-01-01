@@ -6,7 +6,9 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::check_answers::{CheckAnswerParseError, format_answer_block, parse_check_answer};
+use crate::check_answers::{
+    CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
+};
 use crate::checks::{
     CheckDefinition, CheckTarget, CheckTask, CheckTaskContext, CheckTaskHeader, compose_check_task,
     count_findings, find_instruction_files, find_paths_named_in, format_answer_form,
@@ -21,8 +23,8 @@ use crate::command_context::{
 use crate::event::{CommitId, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::{
     FileError, WorkUnitKey, acquire_lock, canonical_or_given, checks_folder, local_note_path,
-    parent_folder, paths_eq_ignore_case, plan_path, read_file, repository_folder_name,
-    work_unit_folder, worktrees_folder, write_atomic,
+    lock_for_edit, parent_folder, paths_eq_ignore_case, plan_path, read_file,
+    repository_folder_name, work_unit_folder, worktrees_folder,
 };
 use crate::git_queries::{
     ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_local_branch_commit,
@@ -611,6 +613,21 @@ fn read_task_in(checks: &Path, path: &Path) -> Result<Option<CheckTask>, FileErr
     }
 }
 
+/// Returns the bytes `file` of an answer file with the block of `answer` below them.
+/// Nothing that stands in the file moves, and its findings keep their numbers.
+fn add_answer(file: &[u8], answer: &CheckAnswer) -> Vec<u8> {
+    let findings = parse_answer_file(&String::from_utf8_lossy(file)).findings;
+    let last_number = findings.iter().map(|f| f.number).max().unwrap_or(0);
+    let block = format_answer_block(answer, last_number + 1);
+    let gap: &[u8] = match file {
+        [] => b"",
+        [.., b'\n'] => b"\n",
+        // Whoever added the last closing line can have left out its line feed.
+        _ => b"\n\n",
+    };
+    [file, gap, block.as_bytes()].concat()
+}
+
 /// Reports that `task`, whose folder is `checks`, got an answer. Returns the reason
 /// where the report failed.
 fn report_answer(
@@ -630,7 +647,7 @@ fn report_answer(
     Ok(())
 }
 
-/// Runs `katai check submit-answer`: writes `answer` to the answer file of the task at
+/// Runs `katai check submit-answer`: adds `answer` to the answer file of the task at
 /// `task`. Returns what it prints.
 pub fn submit_answer(
     i: &CommandInput,
@@ -647,7 +664,9 @@ pub fn submit_answer(
     //    refusal holds the form, so that the reader can send the answer again.
     // 3. We ask the server whether the session holds the unit. The refusal tells the
     //    reader to give its answer in its last message.
-    // 4. We save the answer.
+    // 4. We take the lock of the answer file, number the findings after the last one
+    //    there and add the block. Two readers can answer one task at the same moment,
+    //    and without the lock one of the answers would be lost.
     // 5. We report the event with the counts of the work item. Where that fails, the
     //    answer is saved, and we return a warning. With an error the reader would
     //    send its answer again.
@@ -673,16 +692,11 @@ pub fn submit_answer(
     check_session_holds_unit(&cx, work_unit_number)
         .map_err(CheckCommandError::SubmissionRefused)?;
 
-    // 4. save the answer
+    // 4. add the answer under the lock
     let answer_file = task.answer_path();
-    if task.answer.is_some() {
-        return Err(wrap_other(format!(
-            "the task has an answer already: {}",
-            escape_control_characters(&answer_file.display().to_string())
-        )));
-    }
-    let block = format_answer_block(&answer, 1);
-    write_atomic(&answer_file, block.as_bytes()).map_err(wrap_other)?;
+    let locked = lock_for_edit(&answer_file).map_err(wrap_other)?;
+    let text = add_answer(locked.bytes().unwrap_or_default(), &answer);
+    locked.replace(&text).map_err(wrap_other)?;
 
     // 5. report the event
     let warning = report_answer(&cx, i.folder, work_unit_number, &checks, task.header)

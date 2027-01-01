@@ -501,18 +501,22 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     let answer_file = scene.check_file("a-code-read.md");
     let saved = "## Findings\n\n1. One.\n2. Two.\n3. Three.\n";
     assert_eq!(fs::read_to_string(&answer_file).unwrap(), saved);
-    let closed = format!("{saved}\n## Closed\n\n1: ticket\n2: question\n3: done\n");
-    fs::write(&answer_file, closed).unwrap();
+    // A second answer goes below the closing lines, and its numbers go on.
+    let closed = format!("{saved}\n## Closed\n\n1: ticket\n2: question\n3: done");
+    fs::write(&answer_file, &closed).unwrap();
+    scene.submit("a-code-read-task.md", "1. Four.\n");
+    let saved = format!("{closed}\n\n## Findings\n\n4. Four.\n");
+    assert_eq!(fs::read_to_string(&answer_file).unwrap(), saved);
     check_answers_are_refused(&scene);
     let (text, warnings) = scene.prepare(&["code-read"]);
     assert_eq!(warnings, Vec::<String>::new());
     assert_eq!(
         scene.activities().last(),
-        Some(&checks_prepared(&second_head, 2, 1))
+        Some(&checks_prepared(&second_head, 3, 1))
     );
     // A question waits for the owner, and `done` is no form that closes a finding.
     let answer_file = answer_file.display();
-    let open = format!("Open findings: 2 of 3.\n- `{answer_file}`: 2, 3\n`{answer_file}:11` ");
+    let open = format!("Open findings: 3 of 4.\n- `{answer_file}`: 2, 3, 4\n`{answer_file}:11` ");
     assert!(
         text.contains(&open) && text.ends_with(": 3: done\n"),
         "{text}"
@@ -720,5 +724,30 @@ fn calls_for_one_file_wait_for_each_other() {
         let named = |p: &PathBuf| task.contains(&p.display().to_string());
         assert!(readers.iter().any(named), "{task}");
     }
+
+    // The same holds for two answers to one task and the lock of its answer file.
+    let answer_file = scene.check_file("a-code-read.md");
+    let held = acquire_lock(&answer_file).unwrap();
+    thread::scope(|threads| {
+        for answer in ["1. One.\n2. Two.\n", "1. Three.\n2. Four.\n"] {
+            let scene = &scene;
+            threads.spawn(move || scene.submit("a-code-read-task.md", answer));
+        }
+        scene.submit("a-code-read-2-task.md", "no findings\n");
+        thread::sleep(WATCHED);
+        assert!(!answer_file.exists());
+        drop(held);
+    });
+    let saved = fs::read_to_string(&answer_file).unwrap();
+    let blocks = |first: [&str; 2], second: [&str; 2]| {
+        let [a, b] = first;
+        let [c, d] = second;
+        format!("## Findings\n\n1. {a}.\n2. {b}.\n\n## Findings\n\n3. {c}.\n4. {d}.\n")
+    };
+    let (one, other) = (["One", "Two"], ["Three", "Four"]);
+    assert!(
+        [blocks(one, other), blocks(other, one)].contains(&saved),
+        "{saved}"
+    );
     scene.serving.stop_cleanly();
 }
