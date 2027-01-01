@@ -98,8 +98,8 @@ fn drawn_history() -> impl Strategy<Value = History> {
     ];
     // Half of the histories leave the lower work item as it is, and only other work comes
     // below it. They find a wrong "changed". In most histories of the other half the lower
-    // work item does change, and "changed" is right there. Two operations are the fewest that put other work below it: the
-    // work itself and the rebase onto it.
+    // work item does change, and "changed" is right there. Two operations are the fewest
+    // that put other work below it, which are the work itself and the rebase onto it.
     let operations = prop_oneof![
         prop::collection::vec(any_operation, 1..=4),
         prop::collection::vec(other_work(), 2..=4),
@@ -301,8 +301,7 @@ proptest! {
     fn a_work_item_changes_with_its_own_lines(history in drawn_history()) {
         // `commits` is the model of the lower work item, and each operation changes the
         // model and then the repository. What katai reads from the repository has to agree
-        // with the model. Each state is compared with the start, because that is what the
-        // reader of the upper work item read.
+        // with the model.
         let tmp = TempDir::new().unwrap();
         let r = StackRepository::make(tmp.path());
         let mut commits: Vec<LowerCommit> = history
@@ -340,6 +339,8 @@ proptest! {
 
             let s = r.read_stack();
             let new = r.list_below_upper(&s);
+            // Each state is compared with the start, because that is what the reader of the
+            // upper work item read.
             let changed = find_changed_work_items(&r.git, &r.folder, &s, &old, &new).unwrap();
             let above = list_work_items_above(&s.plan_headers, &Slug::parse("a").unwrap());
             // A commit that was added and dropped again leaves the lines as they were read.
