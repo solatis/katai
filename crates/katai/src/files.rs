@@ -491,10 +491,11 @@ impl MainWorktreePath {
 
 /// Returns the path of the settings file of the repository with the main
 /// worktree `main_worktree`, `.katai/config.yaml` in it. A linked worktree has the same
-/// one, because a repository has one set of settings (ADR-19). After
-/// `git init --separate-git-dir` that fails in a linked worktree: git then names
-/// another folder as the main worktree (ADR-23). A command that runs in the linked
-/// worktree finds no settings there, and writes changed ones into that folder.
+/// one, because a repository has one set of settings (ADR-19).
+/// There is one exception. In a repository that `git init --separate-git-dir` made, git
+/// tells a linked worktree that another folder is the main worktree (ADR-23). A command
+/// that runs in the linked worktree then looks for the settings in that folder, finds
+/// none, and writes changed ones there.
 pub fn repository_settings_path(main_worktree: &MainWorktreePath) -> PathBuf {
     main_worktree
         .as_path()
