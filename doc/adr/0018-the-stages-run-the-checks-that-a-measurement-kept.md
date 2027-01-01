@@ -93,7 +93,7 @@ leaves out the findings on a name and on the form of a plan.
   answer is applied, `ticket` where the answer is to make one, and
   `declined: <reason>` where the answer leaves things as they are. An
   answer that was lost on its way would otherwise go unnoticed. For the
-  table of what is due, such a finding counts as closed by its first line, so
+  table "Check / Due" below, such a finding counts as closed by its first line, so
   that no check waits for the owner's answer.
 - **A finding on whether a piece is needed closes before the other findings on that
   piece**, among the answers that are there. Nobody waits for a reader
@@ -153,15 +153,15 @@ leaves out the findings on a name and on the form of a plan.
 - **A check is due as this table says.** The program reports what is due as
   a fact, and the session may ask for any other check by name.
 
-  | Check                                                              | Due                                                                                                                                                                                                                                        |
-  | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | the attack, the two audits and the cold reads of a change          | once per work item, and once more for a repair after a withdrawn approval                                                                                                                                                                  |
-  | the reconcile                                                      | once the findings of those are closed, and again when the text of the plan is no longer the one that it read                                                                                                                               |
-  | the cold read of the explanation                                   | once, when the text of the review is written                                                                                                                                                                                               |
-  | the follow-up read, for commits that not every initial reader read | once the findings of the initial readers are closed, where a commit follows the earliest one that they read. Commits that a closing line of a follow-up read names make no further one due, because the checks would otherwise never end   |
-  | the follow-up read, for a work item that was rebased               | after each rebase onto a changed work item. A work item that was cut from the unit's base gets one when it is first rebased onto the work item below it. The read covers all commits of the work item, also those that only got a new hash |
-  | the attack and the two audits of a plan                            | once per plan, and once more for a plan that `draft` wrote again. After a review that changed the design the session asks for them again by name                                                                                           |
-  | the follow-up read of a plan                                       | once after each of these passes, when their findings are closed and the plan is not the earliest text that one of them read                                                                                                                |
+  | Check                                                              | Due                                                                                                                                                                                                                                                                       |
+  | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | the attack, the two audits and the cold reads of a change          | once per work item, and once more for a repair after a withdrawn approval                                                                                                                                                                                                 |
+  | the reconcile                                                      | once the findings of those are closed, and again when the text of the plan is no longer the one that it read                                                                                                                                                              |
+  | the cold read of the explanation                                   | once, when the text of the review is written                                                                                                                                                                                                                              |
+  | the follow-up read, for commits that not every initial reader read | once the findings of the initial readers are closed, where a commit follows the earliest one that they read. A commit that repairs a finding of a follow-up read, and that the closing line names, makes no further one due, because the checks would otherwise never end |
+  | the follow-up read, for a work item that was rebased               | after each rebase onto a changed work item. A work item that was cut from the unit's base gets one when it is first rebased onto the work item below it. The read covers all commits of the work item, also those that only got a new hash                                |
+  | the attack and the two audits of a plan                            | once per plan, and once more for a plan that `draft` wrote again. After a review that changed the design the session asks for them again by name                                                                                                                          |
+  | the follow-up read of a plan                                       | once after each of these passes, when their findings are closed and the plan is not the earliest text that one of them read                                                                                                                                               |
 
 - **The follow-up read for commits reads from the earliest commit that an
   initial reader of the work item read**, so that it covers each commit that
@@ -272,9 +272,9 @@ Five alternatives were rejected after the design of the stages:
   linter, the cold reads per part and their closing, the reconcile and the
   linter again. Rejected by the owner (owner, 2026-12-27), with the two
   sentences of the Context. What the owner gives up: each reader read the
-  repairs of the one before, which only the follow-up read does now. Late
-  audits found 8 of the 11 findings on what the closing of the attack
-  brought in, and the follow-up read 6.
+  repairs of the one before, which only the follow-up read does now. There were
+  11 findings on what the closing of the attack brought in. Late audits found 8
+  of them, and the follow-up read found 6.
 - **The session saves the answer of each reader**, which this record held.
   Rejected by the session that wrote this entry: such an answer waits until
   the session has time for it, and is lost where the session ends first. It
