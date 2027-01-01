@@ -1,14 +1,16 @@
-//! The worktrees in which the readers of a change read: how katai makes one. Such
-//! a worktree is at one commit and on no branch, and nobody works in it, so what a
-//! reader reads stays as it is while the work goes on (ADR-41).
+//! The worktrees in which the readers of a change read: how katai makes one, and
+//! when it removes one. Such a worktree is at one commit and on no branch, and
+//! nobody works in it, so what a reader reads stays as it is while the work goes on
+//! (ADR-41).
 
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::checks::CheckTask;
 use crate::event::CommitId;
 use crate::files::{FileError, make_folder, resolve_folder};
-use crate::git_queries::{list_worktrees, read_worktree_status};
+use crate::git_queries::{Worktree, list_worktrees, read_worktree_status};
 use crate::programs::{Git, GitQueryError, ProgramExecutionError, escape_control_characters};
 use crate::slug::Slug;
 
@@ -128,4 +130,52 @@ pub fn make_reader_worktree(
     git.run(main_worktree, &arguments)
         .map_err(ReaderWorktreeError::Git)?;
     Ok(path)
+}
+
+/// Returns the paths of those of `all` that are a reader worktree of `work_item`
+/// in the folder `worktrees` and that nobody reads any more. `worktrees` is a
+/// resolved path, as git lists them. `head` is the present head of the branch, and
+/// `tasks` are all tasks of `work_item`.
+pub fn find_unused_reader_worktrees(
+    all: &[Worktree],
+    worktrees: &Path,
+    work_item: &Slug,
+    head: &CommitId,
+    tasks: &[CheckTask],
+) -> Vec<PathBuf> {
+    let is_unused = |w: &&Worktree| {
+        let mut own_tasks = tasks
+            .iter()
+            .filter(|t| t.header.commit == w.head)
+            .peekable();
+        w.path == reader_worktree_path(worktrees, work_item, &w.head)
+            // The next call at the head uses this one again.
+            && w.head != *head
+            // One without a task may be of a call that broke off, so it stays.
+            && own_tasks.peek().is_some()
+            // A task without an answer still has a reader.
+            && own_tasks.all(|t| t.answer.is_some())
+    };
+    all.iter()
+        .filter(is_unused)
+        .map(|w| w.path.clone())
+        .collect()
+}
+
+/// Has git remove `worktrees`, and returns the ones that git kept, each with its
+/// reason.
+pub fn remove_reader_worktrees(
+    git: &Git,
+    main_worktree: &Path,
+    worktrees: &[PathBuf],
+) -> Vec<(PathBuf, String)> {
+    let remove = |path: &PathBuf| {
+        let path_text = path.display().to_string();
+        // git refuses to remove one in which somebody left a file. The file may be
+        // somebody's, so there is no `--force`, and the other ones still go.
+        git.run(main_worktree, &["worktree", "remove", &path_text])
+            .err()
+            .map(|e| (path.clone(), e.to_string()))
+    };
+    worktrees.iter().filter_map(remove).collect()
 }

@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 
 use askama::Template;
 
-use crate::check_answers::{NO_FINDINGS_LINE, NOTES_HEADING};
+use crate::check_answers::{CheckAnswerFile, NO_FINDINGS_LINE, NOTES_HEADING, parse_answer_file};
 use crate::event::CommitId;
-use crate::files::{FileError, collect_file_paths, make_folder, parent_folder, write_atomic};
+use crate::files::{
+    FileError, collect_file_paths, make_folder, parent_folder, read_file, write_atomic,
+};
 use crate::settings::SubagentRole;
 use crate::slug::Slug;
 use crate::steps::format::{WORK_UNIT_OPTION, join_parts};
@@ -104,6 +106,9 @@ pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
     })
 }
 
+/// The end of the name of every task file.
+const TASK_SUFFIX: &str = "-task.md";
+
 /// The files of one task of a check, which have one stem:
 /// `page-cursor-code-audit-task.md`, `page-cursor-code-audit-input.diff` and
 /// `page-cursor-code-audit.md`. The input of a plan ends in `.md`. From the
@@ -138,7 +143,7 @@ pub fn next_check_task_paths(
         .chain(later_stems)
         .map(|stem| {
             [
-                format!("{stem}-task.md"),
+                format!("{stem}{TASK_SUFFIX}"),
                 format!("{stem}-input.{input_extension}"),
                 format!("{stem}.md"),
             ]
@@ -214,6 +219,59 @@ pub fn write_check_task(f: &CheckTaskPaths, input: &str, task: &str) -> Result<(
     // file that is not there, and an input without a task is never read.
     write_atomic(&f.input, input.as_bytes())?;
     write_atomic(&f.task, task.as_bytes())
+}
+
+/// Returns the answer file of the task file `task`, or `None` where its name is
+/// not that of a task.
+pub fn answer_path_of_task(task: &Path) -> Option<PathBuf> {
+    let stem = task.file_name()?.to_str()?.strip_suffix(TASK_SUFFIX)?;
+    Some(task.with_file_name(format!("{stem}.md")))
+}
+
+/// A task of a check, read back from `checks/`.
+pub struct CheckTask {
+    pub header: CheckTaskHeader,
+    pub path: PathBuf,
+    /// `None` where no answer came yet.
+    pub answer: Option<CheckAnswerFile>,
+}
+
+/// Reads the task file `path` with its answer, or returns `None` where it is no
+/// task.
+fn read_check_task(path: PathBuf) -> Result<Option<CheckTask>, FileError> {
+    let Some(answer_path) = answer_path_of_task(&path) else {
+        return Ok(None);
+    };
+    let task = read_file(&path)?.unwrap_or_default();
+    let Some(header) = parse_check_task_header(&String::from_utf8_lossy(&task)) else {
+        return Ok(None);
+    };
+    let answer =
+        read_file(&answer_path)?.map(|bytes| parse_answer_file(&String::from_utf8_lossy(&bytes)));
+    Ok(Some(CheckTask {
+        header,
+        path,
+        answer,
+    }))
+}
+
+/// Reads the tasks of `work_item` from the folder `checks`, sorted by the path of
+/// the task. A file whose header does not read is passed over.
+pub fn read_check_tasks(checks: &Path, work_item: &Slug) -> Result<Vec<CheckTask>, FileError> {
+    let mut names = Vec::new();
+    collect_file_paths(checks, "", &mut names)?;
+    names.sort();
+    let mut tasks = Vec::new();
+    // A task lies directly in the folder.
+    for name in names.iter().filter(|n| !n.contains('/')) {
+        // The slug in the header decides, because the name of a file does not
+        // show where the slug ends: `a-b-c-task.md` can be a task of `a` or of
+        // `a-b`.
+        tasks.extend(
+            read_check_task(checks.join(name))?.filter(|t| t.header.work_item == *work_item),
+        );
+    }
+    Ok(tasks)
 }
 
 /// Returns each folder above the file `path`, as `a/` and `a/b/` for
