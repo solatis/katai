@@ -48,14 +48,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   answers in the first katai stays, by the rule of record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md).
 - **The stages share a short part of the frame, three sets of rules, one step,
-  three templates and the texts on subagents.** The frame of a stage has a
+  the texts on subagents, and each template that more than one stage needs.** The frame of a stage has a
   part that every stage shares, written once, and a part that only that stage
   has. The step
   `handover` is defined once. The templates `missing-setting` and `delegate`
-  are written once (owner, 2026-12-18 and 2026-12-23, for all of these). The
-  third template is `missing-pull-request-state`, the request to the session of
-  record
+  are written once (owner, 2026-12-18 and 2026-12-23, for all of these). So is
+  `missing-pull-request-state`, the request to the session of record
   [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md).
+  `stages/shared/AGENTS.md` lists the others that exist, such as the errors.
   The texts on how a session starts a subagent and waits for it are those of
   the component of record
   [0003](0003-katai-serves-two-agents-and-adapts-to-each.md).
