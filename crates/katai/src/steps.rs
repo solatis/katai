@@ -515,9 +515,9 @@ pub trait StageDefinition: Copy + Eq + fmt::Debug + Sized + 'static {
     ) -> RunState;
 
     /// Returns what changes about the unit `u` when a call reaches step `s`. `cx`
-    /// is the context of that call. A stage that changes the work items changes
-    /// the list in `u`. What the command read before it sent the call can be older
-    /// than that list. The program calls this once for each step that it records,
+    /// is the context of that call. A stage that changes the work items starts from
+    /// the list in `u` and not from one in `cx`, because the command made what is in
+    /// `cx` before it sent the call, and the unit can have changed since. The program calls this once for each step that it records,
     /// and not for a repeat. A stage whose steps change nothing about a unit keeps
     /// this default (ADR-26).
     fn derive_work_unit_update(_s: Self::Step, _u: &WorkUnit, _cx: &StepContext) -> WorkUnitUpdate {
@@ -551,7 +551,9 @@ pub struct StepContextWorkUnit {
 
 /// The values that the functions of the step engine, such as `answer_start` and
 /// `step_content`, are given for one call and its run. They do not change during
-/// the call. The capabilities of the calling session and its way to wait for a
+/// the call. To find the command of a next step, the step engine makes a second
+/// context whose `state` also has the values that this command would report. The
+/// capabilities of the calling session and its way to wait for a
 /// subagent decide which texts a step has.
 pub struct StepContext<'a> {
     /// The state that the call read, or the latest one that the run recorded, or
