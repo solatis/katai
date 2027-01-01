@@ -22,6 +22,7 @@ jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 # katai edits the settings file of Claude Code. The feature `cst` keeps the
 # layout and the order of a file that is the owner's.
 jsonc-parser = { version = "0.35", features = ["cst"] }
+# The linter decodes the part of a link behind `#` with it.
 percent-encoding = "2"
 # The default features are a command line and a writer of HTML, which katai does not use.
 pulldown-cmark = { version = "0.13", default-features = false }
