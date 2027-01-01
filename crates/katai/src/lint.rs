@@ -241,14 +241,18 @@ impl KnownRepositories<'_> {
 
 /// Lists the files that `path` stands for: itself where it is a file, and for a folder the
 /// files in it and below it that git tracks or would add. A named file counts also where git
-/// ignores it. Adds the repository of the files to `known`.
+/// ignores it. Adds the repository of the files to `known`, except for a named plan.
 fn list_named_files(
     known: &mut KnownRepositories<'_>,
     path: &Path,
 ) -> Result<Vec<PathBuf>, LintError> {
     if path.is_file() {
         let file = PathBuf::from(canonicalize_parent(path).map_err(LintError::File)?);
-        known.find_around(parent_folder(&file))?;
+        // The check of a plan reads nothing but the plan. Its folder lies below the home
+        // folder, which can be a repository itself, and to list that one takes minutes.
+        if !is_plan_path(&file) {
+            known.find_around(parent_folder(&file))?;
+        }
         return Ok(vec![file]);
     }
     if !path.is_dir() {
