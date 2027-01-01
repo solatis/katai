@@ -228,6 +228,8 @@ pub fn run_step_command(
         .map_err(wrap_error_before_call)?;
     let ci = CiSettings {
         provider: settings.resolve(&CI_PROVIDER).copied(),
+        // There is no skill where the setting is missing, and none where the owner set it
+        // to `none`.
         skill: settings.resolve(&CI_SKILL).cloned().flatten(),
     };
     let lookup = work_unit.as_ref().map(|u| PullRequestLookupInput {
