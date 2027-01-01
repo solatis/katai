@@ -143,6 +143,69 @@ const DOCUMENT_FAULTS: &[Fault] = &[
     },
 ];
 
+/// The index of a folder with the files of `INDEXED_FILES`, in a repository whose instruction
+/// files have the name `HINTS.md`.
+const GOOD_INDEX: &str = "\
+# feed/
+
+| File         | What          | When to open      |
+| ------------ | ------------- | ----------------- |
+| `log.rs`     | The log       | Writing a line    |
+| `log/`       | The last line | Reading the line  |
+| `read.rs`    | The reader    | Reading a feed    |
+| `data/a.csv` | A feed        | Testing the input |
+";
+
+/// The files of the folder with their texts. `log/` needs a row, because `latest.rs` is no
+/// test, and `read/` needs none. `data/` has no index, so its file needs a row.
+const INDEXED_FILES: &[(&str, &str)] = &[
+    ("HINTS.md", ""),
+    ("feed/log.rs", ""),
+    (
+        "feed/log/HINTS.md",
+        "| File | What | When to open |\n| - | - | - |\n| `latest.rs` | a | b |\n",
+    ),
+    ("feed/log/latest.rs", ""),
+    ("feed/read.rs", ""),
+    (
+        "feed/read/HINTS.md",
+        "| File | What | When to open |\n| - | - | - |\n| `tests.rs` | a | b |\n",
+    ),
+    ("feed/read/tests.rs", ""),
+    ("feed/data/a.csv", ""),
+    ("feed/ignored.md", ""),
+];
+
+const INDEX_FAULTS: &[Fault] = &[
+    Fault {
+        name: "a row for another file than the one that is there",
+        good: "`data/a.csv`",
+        bad: "`data/b.csv`",
+        expected: &[
+            (8, LintRule::DanglingIndexRow),
+            (8, LintRule::MissingIndexRow),
+        ],
+    },
+    Fault {
+        name: "no row for a folder with an index",
+        good: "| `log/`       | The last line | Reading the line  |\n",
+        bad: "",
+        expected: &[(7, LintRule::MissingIndexRow)],
+    },
+    Fault {
+        name: "a row for an ignored file",
+        good: "| `log.rs` ",
+        bad: "| `ignored.md` | a | b |\n| `log.rs` ",
+        expected: &[(5, LintRule::DanglingIndexRow)],
+    },
+    Fault {
+        name: "a table with other columns, which is no index",
+        good: "When to open",
+        bad: "Owner",
+        expected: &[],
+    },
+];
+
 /// Returns the line and the rule of each diagnostic of `report`, and checks that each is on
 /// `file`.
 fn lines_and_rules(report: &LintReport, file: &Path) -> Vec<(usize, LintRule)> {
@@ -172,11 +235,15 @@ fn each_fault_is_reported_at_its_line() {
     for file in LINKED_FILES.iter().chain([&IGNORED_FILE]) {
         write_file(&repository, file, "");
     }
+    for (file, text) in INDEXED_FILES {
+        write_file(&repository, file, text);
+    }
     write_file(&repository, ".gitignore", "ignored.md\n");
 
     let inputs = [
         ("artifacts/feed-plan.md", GOOD_PLAN, PLAN_FAULTS),
         ("doc/guide.md", GOOD_DOCUMENT, DOCUMENT_FAULTS),
+        ("feed/HINTS.md", GOOD_INDEX, INDEX_FAULTS),
     ];
     for (file, good_text, faults) in inputs {
         let lint_text = |text: &str| {

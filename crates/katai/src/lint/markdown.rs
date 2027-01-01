@@ -13,12 +13,20 @@ pub struct Heading {
     pub text: String,
 }
 
+/// A cell of a table.
+#[derive(Debug)]
+pub struct TableCell {
+    pub text: String,
+    /// The text of each piece of code in it, as `a.rs` of `` `a.rs` and its tests ``.
+    pub code_spans: Vec<String>,
+}
+
 /// A row of a table below its columns.
 #[derive(Debug)]
 pub struct TableRow {
     pub line: usize,
-    /// The text of each cell. There is one for each column, also where the row has fewer.
-    pub cells: Vec<String>,
+    /// One cell for each column, also where the row has fewer.
+    pub cells: Vec<TableCell>,
 }
 
 /// A table.
@@ -75,12 +83,21 @@ pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
     let mut blocks = Vec::new();
     // The text since the start of the heading, the paragraph or the cell that is open.
     let mut words = String::new();
+    // The pieces of code in it.
+    let mut code_spans = Vec::new();
     // The cells of the row that is open.
     let mut cells = Vec::new();
     for (event, range) in parse_events(text) {
         match event {
-            Event::Start(Tag::Heading { .. } | Tag::Paragraph | Tag::TableCell) => words.clear(),
-            Event::Text(t) | Event::Code(t) => words.push_str(&t),
+            Event::Start(Tag::Heading { .. } | Tag::Paragraph | Tag::TableCell) => {
+                words.clear();
+                code_spans.clear();
+            }
+            Event::Text(t) => words.push_str(&t),
+            Event::Code(t) => {
+                words.push_str(&t);
+                code_spans.push(t.into_string());
+            }
             Event::SoftBreak | Event::HardBreak => words.push(' '),
             Event::End(TagEnd::Heading(level)) => blocks.push(MarkdownBlock::Heading(Heading {
                 line: finder.line_of(&range),
@@ -95,14 +112,17 @@ pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
                 columns: Vec::new(),
                 rows: Vec::new(),
             })),
-            Event::End(TagEnd::TableCell) => cells.push(words.trim().to_owned()),
+            Event::End(TagEnd::TableCell) => cells.push(TableCell {
+                text: words.trim().to_owned(),
+                code_spans: std::mem::take(&mut code_spans),
+            }),
             Event::End(end @ (TagEnd::TableHead | TagEnd::TableRow)) => {
                 let Some(MarkdownBlock::Table(table)) = blocks.last_mut() else {
                     unreachable!("the parser gives a row only inside a table");
                 };
                 let cells = std::mem::take(&mut cells);
                 if end == TagEnd::TableHead {
-                    table.columns = cells;
+                    table.columns = cells.into_iter().map(|c| c.text).collect();
                 } else {
                     let line = finder.line_of(&range);
                     table.rows.push(TableRow { line, cells });

@@ -47,7 +47,7 @@ fn check_table(t: &Table, columns: &[&str]) -> Vec<(usize, LintRule, String)> {
             .columns
             .iter()
             .zip(&row.cells)
-            .filter(|(_, c)| c.is_empty());
+            .filter(|(_, c)| c.text.is_empty());
         found.extend(empty.map(|(column, _)| {
             let message = format!("the cell of the column `{column}` is empty");
             (row.line, LintRule::EmptyPlanTableCell, message)

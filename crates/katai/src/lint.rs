@@ -2,7 +2,7 @@
 //! that breaks a rule which a program can check. It needs no unit and no server, so it also
 //! runs outside a stage and in CI, and it keeps no record of what it found (ADR-18).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,8 @@ use crate::lint::document::{
     ExistingLinkTargets, LinkTarget, check_document, collect_anchor_ids, collect_link_targets,
     is_markdown,
 };
+use crate::lint::folder_index::{check_folder_index, find_index_table};
+use crate::lint::markdown::Table;
 use crate::lint::plan::check_plan;
 use crate::programs::{Git, GitQueryError, escape_control_characters};
 use crate::repository_location::{
@@ -22,6 +24,7 @@ use crate::repository_location::{
 };
 
 mod document;
+mod folder_index;
 mod markdown;
 mod plan;
 #[cfg(test)]
@@ -40,6 +43,10 @@ pub enum LintRule {
     BrokenAnchor,
     /// The text of a link to a decision record has another number than the record.
     WrongRecordNumber,
+    /// A row of a folder's index names a path that is not there.
+    DanglingIndexRow,
+    /// A file, or a subfolder with an index of its own, has no row.
+    MissingIndexRow,
 }
 
 impl LintRule {
@@ -55,6 +62,10 @@ impl LintRule {
             Self::WrongRecordNumber => Some((
                 "knowledge.md",
                 "An instruction is complete without its record",
+            )),
+            Self::DanglingIndexRow | Self::MissingIndexRow => Some((
+                "knowledge.md",
+                "An index leads to files, and a README holds the rules",
             )),
         }
     }
@@ -211,14 +222,15 @@ impl KnownRepositories<'_> {
 
 /// Lists the files that `path` stands for: itself where it is a file, and for a folder the
 /// files in it and below it that git tracks or would add. A named file counts also where git
-/// ignores it.
+/// ignores it. Adds the repository of the files to `known`.
 fn list_named_files(
     known: &mut KnownRepositories<'_>,
     path: &Path,
 ) -> Result<Vec<PathBuf>, LintError> {
     if path.is_file() {
-        let file = canonicalize_parent(path).map_err(LintError::File)?;
-        return Ok(vec![PathBuf::from(file)]);
+        let file = PathBuf::from(canonicalize_parent(path).map_err(LintError::File)?);
+        known.find_around(parent_folder(&file))?;
+        return Ok(vec![file]);
     }
     if !path.is_dir() {
         return Err(LintError::MissingPath {
@@ -289,23 +301,131 @@ fn check_file(
     }
 }
 
+/// The names of the documentation folder, below the root of a repository.
+const DOCUMENTATION_FOLDERS: [&str; 2] = ["doc", "docs"];
+
+/// Returns the names that an instruction file has in `repository`, such as `AGENTS.md`: those
+/// of the Markdown files of its root but `README.md`, which is for people. Another document
+/// of the root is among them too, and it does no harm, because only a file with the table of
+/// an index is taken for one.
+fn list_instruction_file_names(repository: &RepositoryFiles) -> BTreeSet<String> {
+    let of_root = repository
+        .files
+        .iter()
+        .filter(|file| file.parent() == Some(&repository.root) && is_markdown(file));
+    of_root
+        .filter_map(|file| file.file_name()?.to_str())
+        .filter(|name| *name != "README.md")
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Reads the index of each folder of `repository` that has one, by the folder, as the file of
+/// the index and its table. Where a folder has two, the first by name counts. The root and the
+/// documentation folder are left out, because their instruction files are no indexes.
+fn read_folder_indexes(
+    repository: &RepositoryFiles,
+    instruction_files: &BTreeSet<String>,
+) -> Result<BTreeMap<PathBuf, (PathBuf, Table)>, LintError> {
+    let documentation = DOCUMENTATION_FOLDERS.map(|name| repository.root.join(name));
+    let mut indexes = BTreeMap::new();
+    for folder in &repository.folders {
+        if *folder == repository.root || documentation.contains(folder) {
+            continue;
+        }
+        for name in instruction_files {
+            let file = folder.join(name);
+            if repository.files.contains(&file)
+                && let Some(text) = read_file_text(&file)?
+                && let Some(table) = find_index_table(&text)
+            {
+                indexes.insert(folder.clone(), (file, table));
+                break;
+            }
+        }
+    }
+    Ok(indexes)
+}
+
+/// Returns the path of `path` from `folder`, a folder above it, with forward slashes.
+fn path_from(folder: &Path, path: &Path) -> String {
+    let below = path.strip_prefix(folder).unwrap_or(path);
+    let names: Vec<_> = below.iter().map(|name| name.to_string_lossy()).collect();
+    names.join("/")
+}
+
+/// Checks each index of `repository` that stands in a folder above one of `files`. That is not
+/// only the nearest one: a first index in a subfolder asks for a row in the next index above.
+fn check_folder_indexes(
+    repository: &RepositoryFiles,
+    files: &BTreeSet<PathBuf>,
+) -> Result<Vec<LintDiagnostic>, LintError> {
+    let instruction_files = list_instruction_file_names(repository);
+    let indexes = read_folder_indexes(repository, &instruction_files)?;
+    let mut diagnostics = Vec::new();
+    for (folder, (index, table)) in &indexes {
+        if !files.iter().any(|file| file.starts_with(folder)) {
+            continue;
+        }
+        let is_below = |path: &&PathBuf| path.starts_with(folder) && *path != folder;
+        let below: Vec<String> = repository
+            .files
+            .iter()
+            .filter(is_below)
+            .map(|file| path_from(folder, file))
+            .collect();
+        let indexed_folders = indexes
+            .keys()
+            .filter(is_below)
+            .map(|f| path_from(folder, f))
+            .collect();
+        diagnostics.extend(check_folder_index(
+            index,
+            table,
+            &below,
+            &indexed_folders,
+            &instruction_files,
+        ));
+    }
+    Ok(diagnostics)
+}
+
 /// Checks the files at `paths`, which are relative to `folder` or absolute. Outside a
 /// repository a path to a file works, as to a plan in the folder of a unit, and a path to a
 /// folder is an error.
 pub fn lint(git: &Git, folder: &Path, paths: &[PathBuf]) -> Result<LintReport, LintError> {
+    // We collect the files and check each by its kind, and then the indexes above them.
+    //
+    // 1. We collect the files. Two paths can name one file, as `doc` and `doc/a.md` do, and
+    //    each file is checked once.
+    // 2. We check each file by its kind.
+    // 3. We check each index that covers one of the files, also where the index itself was not
+    //    named. A file without a row is a fault of the index, and whoever checks the file has
+    //    to see it.
+    // 4. We sort by file and line, so that two calls print the same.
+
+    // 1. collect the files
     let mut known = KnownRepositories {
         git,
         repositories: Vec::new(),
     };
-    // Two paths can name one file, as `doc` and `doc/a.md` do, and each file is checked once.
     let mut files = BTreeSet::new();
     for path in paths {
         files.extend(list_named_files(&mut known, &folder.join(path))?);
     }
+
+    // 2. check each file
     let mut diagnostics = Vec::new();
     for file in &files {
         diagnostics.extend(check_file(&mut known, file)?);
     }
+
+    // 3. check the indexes
+    for repository in &known.repositories {
+        diagnostics.extend(check_folder_indexes(repository, &files)?);
+    }
+
+    // 4. sort
     diagnostics.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     Ok(LintReport { diagnostics })
 }
