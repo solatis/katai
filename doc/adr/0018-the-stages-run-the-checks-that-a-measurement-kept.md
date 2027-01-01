@@ -159,7 +159,7 @@ leaves out the findings on a name and on the form of a plan.
   | the cold read of the explanation                                   | once, when the text of the review is written                                                                                                                                                                                                                                                                                                                                                    |
   | the follow-up read, for commits that not every initial reader read | once the findings of the initial readers are closed, where the work item has a commit that is new since the reading it starts from. After the repair of what a follow-up read found, no further one has to run, because the checks would otherwise never end. katai knows such a commit by the closing line that names it                                                                       |
   | the follow-up read, for a work item that was rebased               | after each rebase onto a changed work item, or where since the last reading a work item was merged into the unit's base that was not below this one. A work item that was cut from the unit's base gets one when it is first rebased onto the work item below it. The read covers all commits of the work item, also those that only got a new hash. A work item that nobody has read gets none |
-  | the attack and the two audits of a plan                            | once per plan, and once more for a plan that `draft` wrote again. After a review that changed the design the session asks for them again by name                                                                                                                                                                                                                                                |
+  | the attack and the two audits of a plan                            | once per plan, and once more for a plan that the step `draft` of the plan stage wrote again. After a review that changed the design the session asks for them again by name                                                                                                                                                                                                                     |
   | the follow-up read of a plan                                       | once after each of these passes, when their findings are closed and the plan is not the earliest text that one of them read                                                                                                                                                                                                                                                                     |
 
 - **The program learns what was asked and what was answered from the task and
@@ -167,11 +167,12 @@ leaves out the findings on a name and on the form of a plan.
   the time at which it was prepared, and the closing lines stand in the answer.
   Nothing of this is stored a second time, because a second store could
   disagree with the files.
-- **A follow-up read of a change starts from one earlier reading**: the last
-  follow-up read that was answered, or the earliest of the newest tasks of the
-  initial checks, whichever is later. What every initial reader has read again
-  needs no follow-up read, and one initial reader that read again says nothing
-  for the others. A follow-up read of a plan starts from the earliest of the
+- **A follow-up read of a change covers what is new since one earlier
+  reading.** katai takes the newest task of each initial check, and of these the
+  earliest. The earlier reading is that one or the last follow-up read that was
+  answered, whichever is later. What every initial reader has read again needs
+  no follow-up read, and one initial reader that read again says nothing for the
+  others. A follow-up read of a plan starts from the earliest of the
   newest tasks of the initial checks alone, because one follow-up read ends the
   pass.
 - **A commit is new where the earlier reading had none with the same changed
@@ -186,16 +187,17 @@ leaves out the findings on a name and on the form of a plan.
   the unit's base or that it was not in the branch. When the reader gets its
   task, git still knows all of this. Later the reflog, which is git's record of
   where a branch pointed before, can be gone.
-- **The commit at which a work item was cut is the latest one of its history
-  that the unit's base, or the branch of a work item that does not lie above
-  it, has or had.** For the unit's base, for the work items that the lines
-  `Base:` put below and for those that were merged, katai also asks the reflog,
-  so it finds the commit after such a branch was rewritten. Any other branch
-  counts only with the commits that it has at the time. One that lay above and
-  was moved has commits of this work item in its reflog, and the diff would
-  then lack them. Where git has no such record, katai takes the merge base,
-  and the input of the reader and the output of the command call it a guess. A
-  guess can show too much.
+- **katai finds the commit at which a work item was cut by the other
+  branches.** They are the unit's base and the branch of each work item that does
+  not lie above this one. The commit is the latest one in the history of the work
+  item that one of them has now or had before. For the unit's base, for the work
+  items that the lines `Base:` put below and for those that were merged, katai
+  also asks the reflog, so it finds the commit after such a branch was rewritten.
+  Any other branch counts only with the commits that it has at the time. One that
+  lay above and was moved has commits of this work item in its reflog, and the
+  diff would then lack them. Where git has no such record, katai takes the merge
+  base, and the input of the reader and the output of the command call it a
+  guess. A guess can show too much.
 - **A work item below counts as changed where its old or its new commits hold
   one that has no partner with the same changed lines on the other side.**
   Where a branch or a commit that the task names is gone, the read has to run,
@@ -223,8 +225,9 @@ leaves out the findings on a name and on the form of a plan.
 - **After the review of a pull request was shown, a check has to run only after
   a rebase onto a changed work item**, also where the text of the plan
   changed since. The stages document has only the linter run again after
-  such a review ([stages.md](../stages.md), "build"). A repair after a
-  withdrawn approval counts as not shown. A plan review that changes
+  such a review ([stages.md](../stages.md), "build"). After a withdrawn approval
+  the pull request counts as not shown, so the checks of the table have to run for
+  the repair. A plan review that changes
   the design is no such review. The session asks for the attack and the
   audits of that plan again, and their follow-up read has to run after them.
 - **The plan checks run again in full after a review that changes the
@@ -325,12 +328,14 @@ Eight alternatives were rejected after the design of the stages:
 - **An event for each task that names its check**, from which the program
   would learn what was asked. Rejected by the session that wrote this entry: a
   session can delete or repeat a task, and the event would not know.
-- **A search for the old base when the follow-up read is prepared**, in place
-  of the lines in the task. Rejected by the session that wrote this entry: the
-  search needs the reflog of a branch that may have been rewritten or removed
-  since.
+- **A search for what the work item lay on before its rebase when the
+  follow-up read is prepared**, in place of the lines in the earlier task that
+  record it. Rejected by the session that wrote this entry: the search needs
+  the reflog of a branch that may have been rewritten or removed since.
 - **A comparison of the work items below by the hash of their head, or by
-  git's own `--cherry-pick`.** Rejected by the session that wrote this entry.
+  git's own `--cherry-pick`**, in place of the changed lines of their commits.
+  The comparison says whether a rebase needs a follow-up read. Rejected by the
+  session that wrote this entry.
   The hash changes with every rebase, so a read would have to run after each
   rebase onto a newer base. `--cherry-pick` also compares the lines around a
   change, so other work on the base within three lines of it would count (run
