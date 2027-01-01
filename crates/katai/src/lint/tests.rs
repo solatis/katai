@@ -96,7 +96,7 @@ const GOOD_DOCUMENT: &str = "\
 
 [Notes](my%20notes.md), [a line](../src/main.rs#L1) and [a folder](/src).
 [A repository](/library) inside this one.
-<A title=\"name=x\" name=\"words\"></A> The [words](#words), the [second](#tests-1) heading,
+<A title=\"a name=x\" name=\"words\"></A> The [words](#words), the [second](#tests-1) heading,
 the record [0021](adr/0021-links.md), `[code](gone.md)` and
 the [web](https://example.com/gone).
 
@@ -105,8 +105,8 @@ the [web](https://example.com/gone).
 ## Tests
 ";
 
-/// The files to which the document links. `test-plan.md` ends as the name of a plan does, and is
-/// a document, because it lies outside the folder of the plans.
+/// Files beside the document, to most of which it links. `test-plan.md` ends as the name of a
+/// plan does, and is a document, because it lies outside the folder of the plans.
 const LINKED_FILES: &[&str] = &[
     "doc/my notes.md",
     "doc/adr/0021-links.md",
@@ -257,10 +257,10 @@ const SOURCE_FAULTS: &[Fault] = &[
     },
 ];
 
-/// Sources that break no rule, each with a quirk of its language. In some it looks like a
-/// comment or like the start of a string, and where the scanner misreads it, a number is lost
-/// or is one too many. In the others a numbered list documents a function or a member, so no
-/// line comes back to its numbers.
+/// Sources that break no rule, each with a quirk of its language. Most have something that
+/// looks like a comment, like the start of a string or like the end of a body, and where the
+/// linter misreads it, a number is lost or is one too many. In the others a numbered list
+/// documents a function or a member, so no line comes back to its numbers.
 const QUIRKY_SOURCES: &[(&str, &str)] = &[
     (
         "src/string.go",
@@ -522,8 +522,8 @@ proptest! {
     fn a_damaged_list_of_steps_is_found(
         (ending, marker) in proptest::sample::select(LANGUAGES),
         steps in 3usize..7,
-        // At least one for each reference: six steps, and one reference that is doubled.
-        code in proptest::collection::vec(drawn_code(), 8),
+        // One for each reference: six steps at most, and one reference that is doubled.
+        code in proptest::collection::vec(drawn_code(), 7),
         has_note in any::<bool>(),
         damage in drawn_damage(),
     ) {
