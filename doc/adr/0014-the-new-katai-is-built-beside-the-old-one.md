@@ -215,7 +215,7 @@ switch at parity (owner, 2026-12-15).
 - Two units with one branch name, one in each katai, meet on one branch. The new
   katai starts no work item whose branch is checked out outside the worktrees of
   its unit. The first katai builds in the worktree that holds the branch, also where
-  that is a worktree of the new one, and its commits then land among those of the
+  that is a worktree of the new one, and its commits then stand among those of the
   other unit.
 - Between the uninstall of the first katai and the second `katai install`,
   katai does not work in Codex where the owner let the uninstall take its
