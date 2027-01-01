@@ -339,7 +339,7 @@ builds where everything stands from them
   session: a line `Base: old` below a blank one would have no effect, and
   nothing would say so.
 - **A block of YAML between `---` lines as a plan's header.** Rejected by the
-  session: it is a second form for three lines of text.
+  session: it is a second form for four lines of text.
 - **Passing over an unknown key of a plan's header**, as the first katai did.
   Rejected by the session: a line such as `Reviewer:` would have no effect,
   and nothing would say so.
