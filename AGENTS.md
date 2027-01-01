@@ -194,7 +194,10 @@ that repository's instruction file.
   standards: it reads data that it did not create, on a service that was not
   started for it. It would otherwise have to open and merge a pull request
   in a real repository in each run, so it reads closed and merged ones that
-  exist. A test of anything else creates its data
+  exist. A test of the linter departs from the first of the two rules too: it
+  reads `doc/stages.md` of this repository, because it compares the form of a
+  plan there with the one in the code, so that the two stay equal. A test of
+  anything else creates its data
   ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)).
 
 - `cargo build --workspace --locked` builds every crate, and
