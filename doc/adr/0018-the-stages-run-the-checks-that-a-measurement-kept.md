@@ -187,7 +187,7 @@ leaves out the findings on a name and on the form of a plan.
   the unit's base or that it was not in the branch. When the reader gets its
   task, git still knows all of this. Later the reflog, which is git's record of
   where a branch pointed before, can be gone.
-- **katai finds the commit at which a work item was cut by the other
+- **To find the commit at which a work item was cut, katai looks at the other
   branches.** They are the unit's base and the branch of each work item that does
   not lie above this one. The commit is the latest one in the history of the work
   item that one of them has now or had before. For the unit's base, for the work
