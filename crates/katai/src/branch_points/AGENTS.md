@@ -1,8 +1,8 @@
 # crates/katai/src/branch_points/
 
 The test of the comparison in `src/branch_points.rs` that says whether something else lies
-below a work item. Where a branch left another one is tested through the command that asks
-it, in `src/check_command/tests.rs`.
+below a work item. The search for the commit at which a branch left another one has its
+tests in `src/check_command/tests.rs`, which run the command that needs the commit.
 
 | File       | What                                                                                                                 | When to open                                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |

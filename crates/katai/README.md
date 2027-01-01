@@ -11,9 +11,10 @@
   `src/settings.rs`, which changes the settings of the server, with
   `ChangeOutcome`, which says what the write of a change did. The settings page
   will call the function and read the outcome. The module has a mark. The third is
-  three triggers of a check, `Once`, `AfterFindingsClosed` and `WhenFileWritten` of
-  `CheckTrigger` in `src/checks.rs`. The checks of the plan stage and of the build
-  will have them, and until then only checks of the tests do. Mark other waiting
+  `Once`, `AfterFindingsClosed` and `WhenFileWritten` of `CheckTrigger` in
+  `src/checks.rs`. A trigger is the rule by which a check has to run. The checks of
+  the plan stage and of the build will have these three, and until then only checks of
+  the tests do. The enum has a mark. Mark other waiting
   code too, or clippy fails the build:
   - On an item that a test uses, put `expect(dead_code)` under
     `cfg_attr(not(test), ...)`, with a reason that says what it waits for.
