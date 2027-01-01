@@ -186,7 +186,7 @@ fn split_fields(output: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Lists what is on the disk in `folder` and below it, without what git ignores. `sets` says
-/// which part: `--cached` is what git tracks, and `--others` is the rest. Most of it is files.
+/// which part. `--cached` is what git tracks, and `--others` is the rest. Most of it is files.
 /// git also lists a submodule, a link to a folder and a repository inside this one. Each path
 /// is relative to `folder`.
 fn list_entries_on_disk(
@@ -439,9 +439,9 @@ pub struct ChangedLines {
     pub removed: Vec<(usize, String)>,
 }
 
-/// Reads the head of a hunk, as `@@ -3,2 +4 @@`: how many lines it takes out, the line at
+/// Reads a hunk header, as `@@ -3,2 +4 @@`. Returns how many lines it takes out, the line at
 /// which it puts others in, and how many those are. A count of one is left out.
-fn parse_hunk_head(line: &str) -> Option<(usize, usize, usize)> {
+fn parse_hunk_header(line: &str) -> Option<(usize, usize, usize)> {
     let ranges = line.strip_prefix("@@ -")?;
     let (old, rest) = ranges.split_once(" +")?;
     let (new, _) = rest.split_once(" @@")?;
@@ -468,7 +468,7 @@ pub fn read_changed_lines(
         "--literal-pathspecs",
         "diff",
         "--find-renames",
-        // Without the unchanged lines around it, the head of each hunk gives the changed
+        // Without the unchanged lines around it, the header of each hunk gives the changed
         // lines themselves. The owner's settings can join two hunks over the lines between.
         "-U0",
         "--inter-hunk-context=0",
@@ -486,7 +486,7 @@ pub fn read_changed_lines(
     let mut changed = ChangedLines::default();
     let mut lines = output.lines();
     while let Some(line) = lines.next() {
-        let Some((removed, start, added)) = parse_hunk_head(line) else {
+        let Some((removed, start, added)) = parse_hunk_header(line) else {
             continue;
         };
         // Where a hunk adds nothing, git names the line above it.
