@@ -286,7 +286,7 @@ fn each_layout_gives_its_worktree_with_its_remote_repository_and_default_branch_
         rows.push(("a name with a line end", folder, Expected::UnexpectedOutput));
     }
     // A later entry of git's list that katai cannot read does not stop the
-    // read of the first one. Windows allows no line end in a name.
+    // read of the first one.
     #[cfg(unix)]
     {
         make_unreadable_entries(&git, tmp.path());
