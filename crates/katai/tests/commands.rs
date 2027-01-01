@@ -1013,6 +1013,7 @@ fn a_session_lists_and_starts_a_work_item() {
     let started = run(&start);
     let task = printed_lines(&started);
     assert_eq!(task[0], "# Build the work item `upload-retries`");
+    assert!(started.stdout.ends_with(b"\n"), "{started:?}");
     let stderr = String::from_utf8_lossy(&started.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.contains("the owner's key"), "{stderr}");

@@ -888,7 +888,7 @@ fn start_work_item_and_print_task(
         Timestamp::now(),
         |line| eprintln!("{line}"),
     )?;
-    print!("{}", output.task);
+    println!("{}", output.task);
     print_warnings(&output.warnings);
     Ok(())
 }
