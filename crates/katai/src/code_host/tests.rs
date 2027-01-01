@@ -16,8 +16,9 @@ fn branch_name(text: &str) -> BranchName {
     BranchName::parse(text).unwrap()
 }
 
-/// What a row of the table of reads expects. A pull request has its state, its base, and
-/// the time and the commit of its merge. A failure has a check of its case.
+/// What a row of the table of reads expects. For a pull request these are its state, its base,
+/// and the time and the commit of its merge. For a failure it is a function that says whether
+/// the error is the right case.
 type ExpectedRead = Result<
     Option<(
         PullRequestState,
@@ -27,8 +28,8 @@ type ExpectedRead = Result<
     fn(&PullRequestReadError) -> bool,
 >;
 
-/// Checks that the text of `e`, the error of the row `name`, is one line. It ends with the
-/// reason of `gh` and leaves the query out.
+/// Checks that the text of `e`, the error of the row `name`, is one line. Where `gh` ran, the
+/// text has to end with its reason and leave the query out.
 fn check_reason(name: &str, e: &PullRequestReadError) {
     let text = e.to_string();
     assert_eq!(text.lines().count(), 1, "{name}: got {text}");

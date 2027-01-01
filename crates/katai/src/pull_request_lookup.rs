@@ -343,9 +343,9 @@ pub fn read_pull_request_from_host(
     branch: &BranchName,
     opened_since: Timestamp,
 ) -> Result<Option<PullRequest>, PullRequestReadError> {
-    // A caller that reads several calls this for each of them, because the error of the
-    // search cannot be copied and each work item keeps one. The search looks into a few
-    // folders and starts nothing.
+    // A caller that needs the pull requests of several branches searches for `gh` once for
+    // each. The error of the search cannot be copied, and each work item keeps one. The search
+    // looks into a few folders and starts nothing.
     let gh = find_gh().map_err(PullRequestReadError::Gh)?;
     read_pull_request(&gh, folder, repository, branch, opened_since)
 }

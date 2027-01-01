@@ -38,8 +38,9 @@ fn needs_value(needs: &[Slug], separator: &str) -> String {
     slugs.join(separator)
 }
 
-/// Draws a value that `Needs:` refuses: a good one with one more part, which is no slug,
-/// `none` or a slug of the good value. Also the empty value.
+/// Draws a value that `Needs:` refuses. It is the empty value, or a good one with one wrong
+/// part more. That part is no slug, is `none`, or repeats a slug of the good value, which a
+/// drawn `None` stands for.
 fn drawn_wrong_needs() -> impl Strategy<Value = String> {
     let wrong_part = prop_oneof![
         Just(String::new()),

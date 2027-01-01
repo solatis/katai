@@ -171,8 +171,8 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
 /// read of the repository. Where a pull request cannot be read, the text asks the
 /// session for it. Such a call is not sent to the server, so it changes no unit
 /// (ADR-31).
-/// Fails with `BeforeCall` where katai has no such stage, as `load_command_context`
-/// does, where the server cannot give the work items of the unit, and where the plan
+/// Fails with `BeforeCall` where katai has no such stage, where `load_command_context`
+/// fails, where the server cannot give the work items of the unit, and where the plan
 /// of one cannot be read. Fails with `InvalidPullRequestOption` for a wrong answer on
 /// a pull request, and with `Call` where the server refuses the call or the request
 /// fails.
