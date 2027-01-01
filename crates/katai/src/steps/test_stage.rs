@@ -843,7 +843,7 @@ impl StageDefinition for TestStage {
                         work_item: work_item(cx),
                     })]
                 },
-                NO_SHARED_RULES,
+                &[SharedRules::ClosingFindings],
                 vec![
                     StepTransition {
                         label: "the work is done",

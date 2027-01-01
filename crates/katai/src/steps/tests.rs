@@ -19,11 +19,12 @@ use super::test_stage::{
     SubagentTaskTemplate, TestStage, TestStep, WORK_ITEM, WORK_ITEMS, WorkItemSlugs, WorkTemplate,
 };
 use super::{
-    AskingRulesTemplate, CallError, CallNotOfferedTemplate, CallTarget, CommaFree, CurrentStep,
-    Destination, FilledBy, HandoverFreshSessionTemplate, HandoverTemplate, Need, NextCommand,
-    NextCommandOption, OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter,
-    PerWorkItem, RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey,
-    StateScope, StepCallKind, StepContent, StepContext, StepContextWorkUnit, StepDefinition,
+    AskingRulesTemplate, CallError, CallNotOfferedTemplate, CallTarget,
+    ClosingFindingsRulesTemplate, CommaFree, CurrentStep, Destination, FilledBy,
+    HandoverFreshSessionTemplate, HandoverTemplate, Need, NextCommand, NextCommandOption,
+    OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem,
+    RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey, StateScope,
+    StepCallKind, StepContent, StepContext, StepContextWorkUnit, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, answer_start, answer_step,
     answer_step_without_run, commands_to_itself, format_missing_setting, handover_definition,
     not_built_definition, parse_call_options, parse_run_state, parse_target, render_text,
@@ -478,7 +479,8 @@ fn expected_content(
             let work_item = work_item();
             let text = render_text(&WorkTemplate { work_item });
             let next_commands = expected_work_commands(work_item);
-            ("Work on the work item", vec![text], next_commands)
+            let rules = render_text(&ClosingFindingsRulesTemplate);
+            ("Work on the work item", vec![text, rules], next_commands)
         }
         TestStep::RunSubagent => {
             let work_item = work_item();

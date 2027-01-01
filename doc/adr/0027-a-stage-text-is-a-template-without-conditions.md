@@ -47,7 +47,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   [0020](0020-a-pull-request-gets-one-review.md). What the owner sees or
   answers in the first katai stays, by the rule of record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md).
-- **The stages share a short part of the frame, two sets of rules, one step,
+- **The stages share a short part of the frame, three sets of rules, one step,
   three templates and the texts on subagents.** The frame of a stage has a
   part that every stage shares, written once, and a part that only that stage
   has. The step
@@ -64,12 +64,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   step needs it, and into a set of rules where only some steps do.
 - **A step prints the shared rules that it needs.** One set holds the rules
   on when the agent answers itself and how it asks the owner
-  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)), and
-  the other the rules for writing to the owner. A
+  ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)),
+  one the rules for writing to the owner, and one the rules for closing the
+  findings of a check
+  ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). A
   step's definition lists the sets that the step needs, also where it needs
   none, and the step prints them below its own texts (owner, 2026-12-23). So
   a session gets a rule when it needs it, also after the start of a long
-  session was summarized away. A step that asks lists both sets, because a
+  session was summarized away. A step that asks lists the first two sets, because a
   question is a message to the owner too. The stages document shows the sets
   of every step ([stages.md](../stages.md)).
 - **A short text that a step always needs is printed by the step.** A long
@@ -238,7 +240,7 @@ says.
 - A run whose steps ask several times prints the rules for asking each time.
 - A session outside a stage gets the shared rules only once the skill on
   posting a message holds them.
-- No test finds a step that asks and does not list both sets of rules. The
+- No test finds a step that does not list a set of rules that it needs. The
   review of each stage compares its definitions with the table of the stages
   document.
 - A session reads two forms of error text: the template of a stage, and

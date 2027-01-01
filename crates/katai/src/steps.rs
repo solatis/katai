@@ -626,6 +626,10 @@ pub enum SharedRules {
     Asking,
     /// The rules for any message to the owner, such as a report.
     OwnerMessage,
+    /// The rules for closing the findings of a check: which forms a closing line has,
+    /// and which findings are repaired, declined or put to the owner (ADR-18). A step
+    /// that has checks made and closes their findings lists them.
+    ClosingFindings,
 }
 
 /// The shared rules of a step that can meet a question for the owner, or that
@@ -715,12 +719,18 @@ pub struct AskingRulesTemplate;
 #[template(path = "shared/rules/owner-message.md")]
 pub struct OwnerMessageRulesTemplate;
 
+/// The rules for closing the findings of a check.
+#[derive(Template)]
+#[template(path = "shared/rules/closing-findings.md")]
+pub struct ClosingFindingsRulesTemplate;
+
 impl SharedRules {
     /// Returns the text of the set.
     fn text(self) -> String {
         match self {
             Self::Asking => render_text(&AskingRulesTemplate),
             Self::OwnerMessage => render_text(&OwnerMessageRulesTemplate),
+            Self::ClosingFindings => render_text(&ClosingFindingsRulesTemplate),
         }
     }
 }
@@ -736,7 +746,7 @@ struct MissingSettingTemplate<'a> {
 /// Returns the text with which a step asks for the setting `s`, which a
 /// repository may give. The session finds the value or asks the owner for it
 /// (ADR-32), and keeps it for the repository (ADR-19). A step that prints the
-/// text lists both sets of shared rules, because the session may have to ask.
+/// text lists `ASKING_RULES`, because the session may have to ask.
 ///
 /// # Panics
 ///

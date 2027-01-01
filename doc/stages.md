@@ -319,26 +319,31 @@ the merge.
 
 ### The shared rules
 
-The stages share two sets of rules. One says when the session answers a question
-itself and how it asks the owner, and the other how it writes to the owner. The
-introduction to a run holds the first rule in short, for the steps that print no
-set ([0032](adr/0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
+The stages share three sets of rules. The first says when the session answers a
+question itself and how it asks the owner, the second how it writes to the owner,
+and the third how it closes the findings of a check
+([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)). The
+introduction to a run holds the rule on asking in short, for the steps that do not
+print that set
+([0032](adr/0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
 The definition of a step lists the sets that the step
 needs, and the step prints them below its own texts
 ([0027](adr/0027-a-stage-text-is-a-template-without-conditions.md)).
 A step that asks the owner anything, or that shows something and waits for
-the owner's answer, has both sets. A step that only tells the owner
-something has the rules for writing, and any other step has none.
+the owner's answer, has the sets on asking and on writing. A step that only
+tells the owner something has the one on writing. A step that has checks made
+and closes their findings has the one on closing findings, beside the others
+that it needs. Any other step has none.
 
-| Stage         | Asking and writing                                                                                  | Writing only                 | None                                          |
-| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------------------------- |
-| setup         | `confirm`                                                                                           | none                         | `detect`                                      |
-| seed          | `intake`, `backlog`, `select`, `research`, `clarify`                                                | none                         | `triage`, `breakdown`, `brief`                |
-| plan          | `tickets`, `clarify`, `review`                                                                      | `report`                     | `rules`, `draft`, `verify`, `names`, `revise` |
-| build         | `implement`, `review`                                                                               | `report`                     | `revise`, `rule-change`, `withdraw-approval`  |
-| retrospective | `select`                                                                                            | `report`                     | `collect`, `draft`, `record`                  |
-| merge         | `queue`, `merge-pull-request`, `trigger-ci`, `close-ticket`, `close-milestone`, `fix-failed-checks` | `complete`, `wait`, `report` | `remove-worktree`, `withdraw-approval`        |
-| every stage   | none                                                                                                | none                         | `handover`                                    |
+| Stage         | Asking and writing                                                                                  | Writing only                 | Closing findings | None                                         |
+| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------- | -------------------------------------------- |
+| setup         | `confirm`                                                                                           | none                         | none             | `detect`                                     |
+| seed          | `intake`, `backlog`, `select`, `research`, `clarify`                                                | none                         | none             | `triage`, `breakdown`, `brief`               |
+| plan          | `tickets`, `clarify`, `review`                                                                      | `report`                     | `verify`         | `rules`, `draft`, `names`, `revise`          |
+| build         | `implement`, `review`                                                                               | `report`                     | `implement`      | `revise`, `rule-change`, `withdraw-approval` |
+| retrospective | `select`                                                                                            | `report`                     | none             | `collect`, `draft`, `record`                 |
+| merge         | `queue`, `merge-pull-request`, `trigger-ci`, `close-ticket`, `close-milestone`, `fix-failed-checks` | `complete`, `wait`, `report` | none             | `remove-worktree`, `withdraw-approval`       |
+| every stage   | none                                                                                                | none                         | none             | `handover`                                   |
 
 ### setup
 
