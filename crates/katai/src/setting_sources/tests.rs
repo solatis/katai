@@ -388,8 +388,10 @@ proptest! {
         // One index per assignment, and more than any call has.
         order in Just((0..64).collect::<Vec<usize>>()).prop_shuffle(),
     ) {
-        // We change two drawn files by a drawn call, and check what the files
-        // hold after it.
+        // We change two drawn files by one drawn call. Then we check the owner's file,
+        // the values that katai reads from the repository's file, the lines and
+        // comments of that file, which a read of the values does not see, and at last
+        // the changes that the call returned.
 
         let tmp = tempfile::tempdir().unwrap();
         // The owner's file lies in the folder `owner`. Where the owner has no file,
