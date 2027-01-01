@@ -1197,3 +1197,36 @@ fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
     let stdout = String::from_utf8_lossy(&refused.stdout);
     assert!(stdout.contains("`katai serve`"), "{stdout}");
 }
+
+#[test]
+fn the_linter_says_by_its_exit_code_what_it_found() {
+    // No server runs, and the home lies in no repository.
+    let home = a_home();
+    let plan = Path::new("artifacts").join("feed-plan.md");
+    fs::create_dir(home.path().join("artifacts")).unwrap();
+    let lint_plan = |text: &str| {
+        fs::write(home.path().join(&plan), text).unwrap();
+        katai(home.path(), &[], &["lint", plan.to_str().unwrap()])
+    };
+
+    let good = "Branch: feed-lint\nBase: master\nPR title: feat(feed): check the feed\n";
+    let clean = lint_plan(good);
+    assert!(printed_lines(&clean).is_empty(), "{clean:?}");
+
+    let found = lint_plan(&good.replace("Base: ", "Basis: "));
+    assert_eq!(found.status.code(), Some(1), "{found:?}");
+    let stdout = String::from_utf8_lossy(&found.stdout);
+    // The unknown key is on the second line, and the missing one belongs below the last.
+    let starts = [2, 4].map(|line| format!("{}:{line}: ", plan.display()));
+    assert_eq!(stdout.lines().count(), starts.len(), "{stdout}");
+    for (line, start) in stdout.lines().zip(&starts) {
+        assert!(line.starts_with(start), "{stdout}");
+    }
+
+    // Outside a repository nothing says which files of a folder count.
+    for path in ["missing.md", "artifacts"] {
+        let failed = katai(home.path(), &[], &["lint", path]);
+        assert!(failed_with_one_line(&failed), "{failed:?}");
+    }
+    assert!(failed_in_the_parser(&katai(home.path(), &[], &["lint"])));
+}

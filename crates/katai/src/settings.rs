@@ -315,50 +315,53 @@ pub(crate) fn format_name_list(names: &[impl AsRef<str>]) -> String {
     quoted.join(", ")
 }
 
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl ParseError {
+    /// Returns the line of the error, or `None` where the YAML library gave none.
+    pub fn line(&self) -> Option<usize> {
         match self {
-            Self::NotUtf8 { line } => write!(f, "line {line}: the file is not UTF-8 text"),
             Self::NotYaml {
-                line_and_column: Some((line, column)),
-                message,
-            } => write!(
-                f,
-                "line {line}, column {column}: the file is not YAML: {message}"
-            ),
-            Self::NotYaml {
-                line_and_column: None,
-                message,
-            } => write!(f, "the file is not YAML: {message}"),
-            Self::SeveralDocuments { line } => write!(
-                f,
-                "line {line}: a second YAML document starts here, and katai reads a file with one"
-            ),
+                line_and_column, ..
+            } => line_and_column.map(|(line, _)| line),
+            Self::NotUtf8 { line }
+            | Self::SeveralDocuments { line }
+            | Self::ExpectedMapping { line, .. }
+            | Self::UnknownKey { line, .. }
+            | Self::InvalidValue { line, .. }
+            | Self::MissingKey { line, .. }
+            | Self::MalformedLine { line, .. }
+            | Self::DuplicateKey { line, .. } => Some(*line),
+        }
+    }
+
+    /// Says on one line what is wrong, without the place, for a caller that prints the
+    /// line itself.
+    pub fn message(&self) -> String {
+        match self {
+            Self::NotUtf8 { .. } => "the file is not UTF-8 text".to_owned(),
+            Self::NotYaml { message, .. } => format!("the file is not YAML: {message}"),
+            Self::SeveralDocuments { .. } => {
+                "a second YAML document starts here, and katai reads a file with one".to_owned()
+            }
             Self::ExpectedMapping {
                 section: None,
-                line,
                 known_keys,
-            } => write!(
-                f,
-                "line {line}: the file holds a list or a single value, and katai expects keys in it: {}",
+                ..
+            } => format!(
+                "the file holds a list or a single value, and katai expects keys in it: {}",
                 format_name_list(known_keys)
             ),
             Self::ExpectedMapping {
                 section: Some(section),
-                line,
                 known_keys,
-            } => write!(
-                f,
-                "line {line}: `{section}` holds something other than keys, and katai expects its keys below it: {}",
+                ..
+            } => format!(
+                "`{section}` holds something other than keys, and katai expects its keys below it: {}",
                 format_name_list(known_keys)
             ),
             Self::UnknownKey {
-                key,
-                line,
-                known_keys,
-            } => write!(
-                f,
-                "line {line}: katai does not know the key `{}`, and it knows {}",
+                key, known_keys, ..
+            } => format!(
+                "katai does not know the key `{}`, and it knows {}",
                 // A key or a value of the file can span several lines, and
                 // the error is one line.
                 escape_control_characters(key),
@@ -366,28 +369,42 @@ impl fmt::Display for ParseError {
             ),
             Self::InvalidValue {
                 key,
-                line,
                 found,
                 expected,
-            } => write!(
-                f,
-                "line {line}: `{key}` holds `{}`, and katai expects {expected}",
+                ..
+            } => format!(
+                "`{key}` holds `{}`, and katai expects {expected}",
                 escape_control_characters(found)
             ),
             // The line is the start of a section or the heading below a
             // plan's header, so the text names neither.
-            Self::MissingKey { key, line } => {
-                write!(f, "line {line}: the key `{key}` is missing here")
-            }
-            Self::MalformedLine { line, text } => write!(
-                f,
-                "line {line}: katai expects a key, a colon and a value, and the line is `{}`",
+            Self::MissingKey { key, .. } => format!("the key `{key}` is missing here"),
+            Self::MalformedLine { text, .. } => format!(
+                "katai expects a key, a colon and a value, and the line is `{}`",
                 escape_control_characters(text)
             ),
-            Self::DuplicateKey { key, line } => {
-                write!(f, "line {line}: an earlier line has the key `{key}` too")
+            Self::DuplicateKey { key, .. } => {
+                format!("an earlier line has the key `{key}` too")
             }
         }
+    }
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(line) = self.line() {
+            write!(f, "line {line}")?;
+            // Only the YAML library also gives a column.
+            if let Self::NotYaml {
+                line_and_column: Some((_, column)),
+                ..
+            } = self
+            {
+                write!(f, ", column {column}")?;
+            }
+            write!(f, ": ")?;
+        }
+        write!(f, "{}", self.message())
     }
 }
 

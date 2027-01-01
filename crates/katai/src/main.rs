@@ -25,6 +25,7 @@ mod files;
 mod follow_up_input;
 mod git_queries;
 mod install;
+mod lint;
 mod log;
 mod plan_header;
 mod programs;
@@ -99,14 +100,15 @@ use crate::event::{
 };
 use crate::files::{
     FileError, KataiPaths, MainWorktreePath, RawPathOverrides, ResolvedPath,
-    find_user_base_folders, katai_paths, path_overrides_from_options_and_variables,
+    find_user_base_folders, katai_paths, path_overrides_from_options_and_variables, resolve_folder,
 };
 use crate::install::{
     AgentSettingOutcome, AppliedAgentSettingChange, AppliedFileChange, Consent, FileOutcome,
     InstallError, InstallOperation, find_git_folder_warning, find_outdated_files_warning,
     find_serve_hint, prepare_install,
 };
-use crate::programs::escape_control_characters;
+use crate::lint::{LintDiagnostic, lint};
+use crate::programs::{Git, escape_control_characters};
 use crate::pull_request_lookup::Call;
 use crate::read_model::{UnfinishedRun, WorkUnitLifecycleState, WorkUnitSummary};
 use crate::repository_location::{
@@ -176,6 +178,16 @@ enum Command {
     /// which are called readers, and takes the answers of the readers.
     #[command(subcommand)]
     Check(CheckCommand),
+    /// Reports each place in the named files that breaks a rule which a program can
+    /// check, as one line `file:line: what is wrong`. It sees the kind of each file by
+    /// itself. It exits 0 where it found nothing, 1 where it found something and 2 where
+    /// it could not do its work. It needs no unit and no server.
+    Lint {
+        /// The files and folders to check. A folder stands for the files below it that
+        /// git tracks or would add, so it has to lie in a repository.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+    },
     /// Calls a step of a stage and prints its text. Above the text it lists each
     /// state of a unit that the call changed, such as a run that ended. A coding
     /// agent runs this command when a skill, or the text of the step before,
@@ -882,6 +894,10 @@ fn serve(o: RawPathOverrides) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// The exit code of `katai lint` where it found something. No other command has it. It
+/// differs from `FAILED`, so that a script can tell a diagnostic from a failure.
+const DIAGNOSTICS_FOUND: u8 = 1;
+
 /// The exit code of a command that returns an error, and of a call of a step
 /// that katai refuses. clap exits with the same code on a mistake of the
 /// command line.
@@ -890,6 +906,32 @@ const FAILED: u8 = 2;
 /// The exit code of a call that met a defect of katai. Rust ends a program that
 /// panicked with the same code.
 const DEFECT: u8 = 101;
+
+/// Returns the line that `katai lint` prints for the diagnostic `d`, as
+/// `doc/a.md:12: what is wrong`. The path is relative to `folder` where the file lies below
+/// it.
+fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
+    let file = d.file.strip_prefix(folder).unwrap_or(&d.file);
+    // The name of a file can hold a line feed, and a diagnostic is one line.
+    escape_control_characters(&format!("{}:{}: {}", file.display(), d.line, d.message))
+}
+
+/// Runs `katai lint` on `paths` and prints each diagnostic. Returns 0 where there is none,
+/// and `DIAGNOSTICS_FOUND` otherwise. Fails where the current folder is gone, where git is
+/// not found, and as `lint` does.
+fn run_lint(paths: &[PathBuf]) -> Result<ExitCode, Box<dyn Error>> {
+    let folder = resolve_folder(&env::current_dir()?)?;
+    let folder = Path::new(folder.as_str());
+    let report = lint(&Git::find()?, folder, paths)?;
+    for d in &report.diagnostics {
+        println!("{}", format_diagnostic(folder, d));
+    }
+    Ok(if report.diagnostics.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(DIAGNOSTICS_FOUND)
+    })
+}
 
 /// Returns what `katai step` prints for the answer `r`: a list of the states that
 /// the call changed, where it changed one, and below it the text of the step.
@@ -1185,6 +1227,7 @@ fn main() -> ExitCode {
         Command::Check(CheckCommand::SubmitAnswer { work_unit, task }) => {
             submit_answer_from_stdin(o, work_unit, &task).map(succeeded)
         }
+        Command::Lint { paths } => run_lint(&paths),
         Command::Step {
             stage,
             target,

@@ -750,11 +750,26 @@ pub fn checks_folder(work_unit_folder: &Path) -> PathBuf {
     artifacts_folder(work_unit_folder).join(CHECKS_FOLDER)
 }
 
+/// How the name of each plan ends. The slug of its work item stands before it.
+const PLAN_NAME_ENDING: &str = "-plan.md";
+
 /// Returns the path of the plan of the work item with the slug `work_item`, as
 /// `artifacts/katai-step-plan.md` in the unit's folder `work_unit_folder`. The
 /// file may not exist.
 pub fn plan_path(work_unit_folder: &Path, work_item: &str) -> PathBuf {
-    artifacts_folder(work_unit_folder).join(format!("{work_item}-plan.md"))
+    artifacts_folder(work_unit_folder).join(format!("{work_item}{PLAN_NAME_ENDING}"))
+}
+
+/// Says whether `path` has the form that `plan_path` gives a plan: a name that ends in
+/// `-plan.md`, in a folder `artifacts`. In another folder such a file is a document, as
+/// `doc/test-plan.md`.
+pub fn is_plan_path(path: &Path) -> bool {
+    let has_ending = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(PLAN_NAME_ENDING));
+    let folder_name = path.parent().and_then(Path::file_name);
+    has_ending && folder_name.is_some_and(|name| name == ARTIFACTS_FOLDER)
 }
 
 /// Adds the path of each file below `folder`, at every depth, to `found`.

@@ -184,6 +184,28 @@ fn split_fields(output: &str) -> impl Iterator<Item = &str> {
     output.split_terminator('\0')
 }
 
+/// Lists the files in `folder` and below it that git tracks or would add and that are on
+/// the disk. Each path is relative to `folder`.
+pub fn list_working_tree_files(git: &Git, folder: &Path) -> Result<Vec<String>, GitQueryError> {
+    let arguments = [
+        "ls-files",
+        // Without it git quotes a path with a letter beyond ASCII.
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        // During a merge git otherwise lists a file with a conflict once for each side.
+        "--deduplicate",
+    ];
+    let output = git.read_text(folder, &arguments)?;
+    Ok(split_fields(&output)
+        // git also lists a file that was deleted and not yet staged, a submodule, a link to a
+        // folder and a repository inside this one. None of them is a file to read.
+        .filter(|path| folder.join(path).is_file())
+        .map(str::to_owned)
+        .collect())
+}
+
 /// Lists the paths of the files at `commit`, relative to the top folder.
 pub fn list_files_at_commit(
     git: &Git,

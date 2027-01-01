@@ -22,7 +22,7 @@
      `check_answers.rs`
   8. `workflow.rs`, `plan_header.rs`, `event_store.rs`, `code_host.rs`,
      `work_unit_change.rs`
-  9. `steps.rs`, `setting_sources.rs`, `branch_points.rs`
+  9. `steps.rs`, `setting_sources.rs`, `branch_points.rs`, `lint.rs`
   10. `subagents.rs`
   11. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`, `checks.rs`
   12. `seed.rs`, `reader_worktrees.rs`, `checks_report.rs`
