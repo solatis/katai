@@ -402,6 +402,22 @@ const REBASE_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "the branch below once lay on an own commit, and git lost the record of this one",
+        run: |s| {
+            s.plan_stack();
+            s.git_in_worktree(&["switch", "-q", "-c", "low", "origin/main"]);
+            let first = commit_file(&s.git, &s.worktree, "low-1.rs", "fn low() {}\n");
+            s.git_in_worktree(&["branch", "-q", "up"]);
+            commit_file(&s.git, &s.worktree, "low-2.rs", "fn low() {}\n");
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.git_in_worktree(&["reset", "-q", "--hard", "origin/main"]);
+            s.swap_order();
+            s.git_in_worktree(&["reflog", "expire", "--expire=all", "refs/heads/low"]);
+            let left_out = format!("has them: {}.", first.abbreviated());
+            expect_in(&s.read_entry("a"), &[GUESS, &left_out]);
+        },
+    },
+    SceneRow {
         name: "the work item below was merged by squash",
         run: |s| {
             s.start_stack();

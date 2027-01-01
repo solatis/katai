@@ -158,8 +158,6 @@ pub fn shorten_reference(reference: &str) -> &str {
 struct StartedWorkItem<'a> {
     slug: &'a Slug,
     header: &'a PlanHeader,
-    /// The full name of the branch in git.
-    reference: String,
     head: CommitId,
     /// What `list_commits_made_on_branch` returned for the branch.
     made_commits: Vec<CommitId>,
@@ -291,13 +289,11 @@ fn can_be_own_commit(
         return Ok(true);
     }
     let folder = &i.main_worktree;
-    if is_ancestor(git, folder, commit, &i.stack.unit_base_branch.commit)?
-        || find_fork_point(git, folder, &w.reference, commit)?.as_ref() != Some(commit)
-    {
+    if is_ancestor(git, folder, commit, &i.stack.unit_base_branch.commit)? {
         return Ok(false);
     }
-    // The branch once pointed to it, as it does where it was cut there. Then another branch
-    // has to have made it.
+    // The record of `w` can be lost, so only the record of another branch shows that the
+    // commit was made there.
     for (slug, header) in &i.stack.plan_headers {
         if slug != w.slug
             && let Some(tip) = find_branch_tip(git, folder, &header.branch)?
@@ -496,7 +492,6 @@ fn read_branch_status(
         header,
         made_commits: list_commits_made_on_branch(git, folder, &tip.reference)
             .map_err(WorkItemReportError::Git)?,
-        reference: tip.reference,
         head: tip.commit,
     };
     let old_base = find_old_base(git, i, &started, tasks)
