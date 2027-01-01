@@ -371,23 +371,24 @@ fn is_merged_into_unit_base(
     is_head_on_unit_base: bool,
     unit_base: &BranchName,
 ) -> bool {
-    // For one that was merged into the branch of another work item,
-    // `add_merged_through_others` says whether its code came to the unit's base with that
-    // other one.
+    // A pull request that was merged into the branch of another work item does not count here.
+    // `add_merged_through_others` finds out whether its code came to the unit's base later.
     let is_pull_request_merged = pull_request
         .is_some_and(|p| p.state == PullRequestState::Merged && p.base_branch == *unit_base);
     match status {
         Some(WorkItemStatus::Merged) => true,
         // After a merge by fast-forward the status is this one until the merge stage has
-        // done what follows. A work item without a commit of its own has its head on the
-        // unit's base too, and it does not come as far as this status.
+        // done what follows. The head of a work item without a commit of its own is on the
+        // unit's base too, and such a work item does not reach this status.
         Some(WorkItemStatus::Reviewed) if is_head_on_unit_base => true,
         _ => is_pull_request_merged,
     }
 }
 
-/// Adds to `merged`, the work items whose code is on the unit's base, those whose pull
-/// request was merged into the branch of one of them before that one was merged itself.
+/// Adds to `merged` each work item whose pull request was merged into the branch of another
+/// one that is in `merged`, where that other one was merged later. `merged` are the work
+/// items whose code is on the unit's base. Where the host did not say when the other one was
+/// merged, nothing is added.
 fn add_merged_through_others(
     merged: &mut BTreeSet<Slug>,
     plan_headers: &BTreeMap<Slug, PlanHeader>,
