@@ -327,7 +327,8 @@ enum CheckCommand {
     /// line below an answer that was written to close a finding and does not, because
     /// katai does not know its form or its number. It names each check whose reader has
     /// not answered, with the age of its task, and prepares such a check again only where
-    /// `--check` names it. A reader is a subagent that changes no file of the repository.
+    /// `--check` names it. For a change it counts the changed lines that are newer than
+    /// what the first readers read. A reader is a subagent that changes no file of the repository.
     /// The readers of a change get a worktree of their own at the head of its branch.
     /// Where a check of the change is to be prepared, and the worktree of the work item
     /// has uncommitted changes, or a rebase, a merge, a cherry-pick or a revert in

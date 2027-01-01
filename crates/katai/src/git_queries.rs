@@ -186,6 +186,85 @@ pub fn list_files_at_commit(
     Ok(split_fields(&output).map(str::to_owned).collect())
 }
 
+/// Returns the bytes of the file `path` at `commit`, or `None` where the commit has no file
+/// there. `path` is relative to the top folder.
+pub fn read_file_at_commit(
+    git: &Git,
+    folder: &Path,
+    commit: &CommitId,
+    path: &str,
+) -> Result<Option<Vec<u8>>, GitQueryError> {
+    // `git show` exits with 128 for a path that is not there and for every other failure,
+    // so we ask first whether the path is there.
+    let arguments = ["ls-tree", "-z", "--full-tree", commit.as_str(), "--", path];
+    let output = git.read_text(folder, &arguments)?;
+    let Some(entry) = split_fields(&output).next() else {
+        return Ok(None);
+    };
+    let mut fields = entry.split([' ', '\t']);
+    let (Some(mode), Some(_type), Some(id)) = (fields.next(), fields.next(), fields.next()) else {
+        return Err(GitQueryError::unexpected_output(
+            folder, &arguments, &output,
+        ));
+    };
+    // A folder, a submodule and a link have an entry too, each with a mode of its own.
+    if !mode.starts_with("100") {
+        return Ok(None);
+    }
+    git.run(folder, &["cat-file", "blob", id])
+        .map(Some)
+        .map_err(GitQueryError::Git)
+}
+
+/// Returns for each line that the file `path` has at `to` and had not at `from` the commit
+/// that wrote it. A line that was written before is left out. The commit `to` has to have
+/// the file.
+pub fn list_line_commits(
+    git: &Git,
+    folder: &Path,
+    from: &CommitId,
+    to: &CommitId,
+    path: &str,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    let range = format!("{}..{}", from.as_str(), to.as_str());
+    let arguments = [
+        // The owner's settings can name commits that git passes over, and a line of such a
+        // commit would count for an older one.
+        "-c",
+        "blame.ignoreRevsFile=",
+        "blame",
+        "--line-porcelain",
+        "--no-textconv",
+        &range,
+        "--",
+        path,
+    ];
+    // The lines of the file can have any encoding.
+    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+    let output = String::from_utf8_lossy(&bytes);
+    let mut commits = Vec::new();
+    // Each line of the file has a block. It starts with the commit, and ends with the line
+    // itself after a tab. Only a line that was there at `from` has the word `boundary`.
+    let mut block: Option<(&str, bool)> = None;
+    for line in output.split('\n') {
+        match &mut block {
+            None => block = line.split(' ').next().map(|id| (id, false)),
+            Some((_, is_older)) if line == "boundary" => *is_older = true,
+            Some((id, is_older)) if line.starts_with('\t') => {
+                if !*is_older {
+                    let commit = CommitId::try_from((*id).to_owned()).map_err(|e| {
+                        GitQueryError::unexpected_output(folder, &arguments, &e.text)
+                    })?;
+                    commits.push(commit);
+                }
+                block = None;
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(commits)
+}
+
 /// A file that differs between two commits. Each path is relative to the top
 /// folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -325,13 +404,6 @@ fn normalize_diff(diff: &[u8]) -> Vec<u8> {
 
 /// Lists the commits that `to` has in its history and none of `without` has, the oldest
 /// first. A merge commit is passed over, and so is one that changes nothing.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the report of the checks will count the new commits"
-    )
-)]
 pub fn list_commit_patches(
     git: &Git,
     folder: &Path,
@@ -388,13 +460,6 @@ pub fn list_commit_patches(
 
 /// Returns those of `commits` that have no partner in `others`. A partner has the same id,
 /// or else the same changed lines, and is the partner of one commit at most.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the report of the checks will count the new commits"
-    )
-)]
 pub fn select_unmatched_commits(commits: &[CommitPatch], others: &[CommitPatch]) -> Vec<CommitId> {
     let has = |list: &[CommitPatch], commit: &CommitId| list.iter().any(|c| c.commit == *commit);
     // The ids come first. A commit with the same lines at another place would otherwise

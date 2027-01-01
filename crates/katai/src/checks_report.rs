@@ -1,21 +1,29 @@
-//! Which checks of a work item have to run, and why. The module computes it from the
-//! tasks and the answers in `checks/` and from the plan, each time that a command asks.
-//! Nothing of it is stored, because a second store could disagree with those files
-//! (ADR-18).
+//! Which checks of a work item have to run, and why, and how much of its change the initial
+//! readers have not seen. The module computes it from the tasks and the answers in
+//! `checks/`, from the plan and from git, each time that a command asks. Nothing of it is
+//! stored, because a second store could disagree with those files (ADR-18).
 
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::branch_points::WorkUnitStack;
+use crate::branch_points::{
+    WorkUnitStack, find_branch_point, find_branch_reference, list_other_work_items,
+};
 use crate::check_answers::FindingStatus;
 use crate::checks::{
-    CheckDefinition, CheckTarget, CheckTask, CheckTrigger, read_check_tasks, strip_base_line,
+    CheckDefinition, CheckTarget, CheckTask, CheckTrigger, StackSnapshot, read_check_tasks,
+    strip_base_line,
 };
-use crate::event::WorkItemStatus;
+use crate::event::{CommitId, WorkItemStatus};
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
+use crate::git_queries::{
+    ChangedFile, find_commit, list_changed_files, list_commit_patches, list_line_commits,
+    read_file_at_commit, select_unmatched_commits,
+};
 use crate::plan_header::{PlanReadError, read_plan_text};
+use crate::programs::{Git, GitQueryError};
 use crate::slug::Slug;
 
 /// Why katai cannot say which checks have to run.
@@ -25,6 +33,8 @@ pub enum ChecksReportError {
     File(FileError),
     /// The plan of the work item is missing or could not be read.
     Plan(PlanReadError),
+    /// git did not say what the change is, or what of it is new.
+    Git(GitQueryError),
 }
 
 impl fmt::Display for ChecksReportError {
@@ -32,6 +42,7 @@ impl fmt::Display for ChecksReportError {
         match self {
             Self::File(e) => e.fmt(f),
             Self::Plan(e) => e.fmt(f),
+            Self::Git(e) => e.fmt(f),
         }
     }
 }
@@ -41,8 +52,48 @@ impl Error for ChecksReportError {
         match self {
             Self::File(e) => Some(e),
             Self::Plan(e) => Some(e),
+            Self::Git(e) => Some(e),
         }
     }
+}
+
+/// The change of a work item as it is now.
+pub struct PresentChange {
+    /// The head of the branch.
+    pub head: CommitId,
+    pub stack_snapshot: StackSnapshot,
+}
+
+/// Reads the change of `work_item`, or returns `None` where it has no plan or no branch,
+/// and where the branch has no commit in common with those below it.
+fn read_present_change(
+    git: &Git,
+    folder: &Path,
+    s: &WorkUnitStack,
+    work_item: &Slug,
+) -> Result<Option<PresentChange>, GitQueryError> {
+    let Some(header) = s.plan_headers.get(work_item) else {
+        return Ok(None);
+    };
+    let Some(reference) = find_branch_reference(git, folder, &header.branch)? else {
+        return Ok(None);
+    };
+    let Some(head) = find_commit(git, folder, &reference)? else {
+        return Ok(None);
+    };
+    let point = find_branch_point(git, folder, s, work_item, &head)?;
+    let Some((branch_point, branch_below)) = point else {
+        return Ok(None);
+    };
+    let other_work_items = list_other_work_items(git, folder, s, work_item, &branch_point.commit)?;
+    Ok(Some(PresentChange {
+        head,
+        stack_snapshot: StackSnapshot {
+            branch_point,
+            branch_below,
+            other_work_items,
+        },
+    }))
 }
 
 /// What was read of one work item, from which its report is computed.
@@ -50,6 +101,9 @@ pub struct ChecksReportInput {
     pub work_item: Slug,
     /// The work items of the unit with their branches.
     pub stack: WorkUnitStack,
+    /// `None` where the report is about the plan, and where `read_present_change` finds no
+    /// change.
+    pub present_change: Option<PresentChange>,
     /// Every task of the work item, those of its plan and those of its change.
     pub tasks: Vec<CheckTask>,
     pub plan_text: String,
@@ -71,15 +125,24 @@ impl ChecksReportInput {
     }
 }
 
-/// Reads what the report of `work_item` is computed from, in the folder of its unit.
-/// `stack` has the work items of the unit. `definitions` say which of the checks saves a
-/// plan.
+/// Reads what the report on `target` of `work_item` is computed from, in the folder of its
+/// unit and in the repository of `folder`. `stack` has the work items of the unit.
+/// `definitions` say which of the checks saves a plan.
 pub fn read_checks_report_input(
+    git: &Git,
+    folder: &Path,
     work_unit_folder: &Path,
     work_item: &Slug,
     stack: WorkUnitStack,
+    target: CheckTarget,
     definitions: &[CheckDefinition],
 ) -> Result<ChecksReportInput, ChecksReportError> {
+    let present_change = match target {
+        CheckTarget::Plan => None,
+        CheckTarget::Change => {
+            read_present_change(git, folder, &stack, work_item).map_err(ChecksReportError::Git)?
+        }
+    };
     let tasks = read_check_tasks(&checks_folder(work_unit_folder), work_item)
         .map_err(ChecksReportError::File)?;
     let mut saved_plans = BTreeMap::new();
@@ -97,6 +160,7 @@ pub fn read_checks_report_input(
     Ok(ChecksReportInput {
         work_item: work_item.clone(),
         stack,
+        present_change,
         plan_text: read_plan_text(&plan_path(work_unit_folder, work_item.as_str()))
             .map_err(ChecksReportError::Plan)?,
         artifacts: list_artifacts(work_unit_folder).map_err(ChecksReportError::File)?,
@@ -133,6 +197,12 @@ pub struct CheckToRun<'a> {
     pub reasons: Vec<CheckReason>,
 }
 
+/// How many lines of a change are newer than what the initial readers read.
+pub struct ChangedLineCounts {
+    pub newer: usize,
+    pub total: usize,
+}
+
 /// What has to run for one target of a work item, and what is open in all its checks.
 pub struct ChecksReport<'a> {
     /// Only the checks of the target.
@@ -142,6 +212,8 @@ pub struct ChecksReport<'a> {
     /// The tasks that count, those of the plan and those of the change. Every answer of
     /// the work item is in them.
     pub tasks: Vec<CheckTask>,
+    /// `None` for a plan, and where no initial reader has a task yet.
+    pub changed_line_counts: Option<ChangedLineCounts>,
 }
 
 /// Returns those of `tasks` that still count: each one with an answer, and each one
@@ -228,10 +300,111 @@ fn find_reason(
     }
 }
 
+/// Returns the task of a change that was prepared before those of the other initial readers,
+/// or `None` where no initial reader has one. Of each initial check the newest task counts.
+fn find_earliest_initial_reading<'a>(
+    tasks: &[&'a CheckTask],
+    definitions: &[CheckDefinition],
+) -> Option<&'a CheckTask> {
+    // One initial reader that read again says nothing for another one that did not, so the
+    // earliest of the newest tasks counts.
+    definitions
+        .iter()
+        .filter(|d| d.target == CheckTarget::Change && matches!(d.trigger, CheckTrigger::Once))
+        .filter_map(|d| {
+            tasks
+                .iter()
+                .copied()
+                .filter(|t| t.header.check.as_str() == d.name)
+                .max_by_key(|t| t.header.prepared_at)
+        })
+        .min_by_key(|t| t.header.prepared_at)
+}
+
+/// Lists the commits of the change `present` that the reader of the task `reading` has not
+/// read, which are those without a partner of the same changed lines at that reading.
+fn list_new_commits(
+    git: &Git,
+    folder: &Path,
+    present: &PresentChange,
+    reading: &CheckTask,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    let point = &present.stack_snapshot.branch_point.commit;
+    let now = list_commit_patches(git, folder, &present.head, &[point])?;
+    let read = match &reading.header.stack_snapshot {
+        Some(snapshot) => {
+            let (head, start) = (&reading.header.commit, &snapshot.branch_point.commit);
+            let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
+            // git removes the old commits some time after a rebase. Nothing then shows
+            // what was read, so each commit counts as new.
+            if is_there(head)? && is_there(start)? {
+                list_commit_patches(git, folder, head, &[start])?
+            } else {
+                Vec::new()
+            }
+        }
+        None => Vec::new(),
+    };
+    Ok(select_unmatched_commits(&now, &read))
+}
+
+/// Counts the lines of the change `present` that are there now, and those of them that one
+/// of `new_commits` wrote.
+fn count_changed_lines(
+    git: &Git,
+    folder: &Path,
+    present: &PresentChange,
+    new_commits: &[CommitId],
+) -> Result<ChangedLineCounts, GitQueryError> {
+    let point = &present.stack_snapshot.branch_point.commit;
+    let head = &present.head;
+    let mut counts = ChangedLineCounts { newer: 0, total: 0 };
+    for file in list_changed_files(git, folder, point, head)? {
+        let path = match file {
+            ChangedFile::Added { path }
+            | ChangedFile::Modified { path }
+            | ChangedFile::Renamed { path, .. } => path,
+            // It has no line to count.
+            ChangedFile::Deleted { .. } => continue,
+        };
+        // A submodule is no file, and the lines of a binary one mean nothing.
+        let is_text =
+            read_file_at_commit(git, folder, head, &path)?.is_some_and(|bytes| !bytes.contains(&0));
+        if is_text {
+            let authors = list_line_commits(git, folder, point, head, &path)?;
+            counts.total += authors.len();
+            counts.newer += authors.iter().filter(|c| new_commits.contains(c)).count();
+        }
+    }
+    Ok(counts)
+}
+
+/// Counts the changed lines of the work item `w` and those that no initial reader has read,
+/// or returns `None` where `w` has no change or no initial reader has a task.
+pub fn read_changed_line_counts(
+    git: &Git,
+    folder: &Path,
+    w: &ChecksReportInput,
+    definitions: &[CheckDefinition],
+) -> Result<Option<ChangedLineCounts>, GitQueryError> {
+    let tasks = select_current_tasks(&w.tasks);
+    let Some(present) = &w.present_change else {
+        return Ok(None);
+    };
+    // The count starts at the initial readers also where a follow-up read came after them,
+    // because it says how much of the change only a follow-up read has seen.
+    let Some(reading) = find_earliest_initial_reading(&tasks, definitions) else {
+        return Ok(None);
+    };
+    let new_commits = list_new_commits(git, folder, present, reading)?;
+    count_changed_lines(git, folder, present, &new_commits).map(Some)
+}
+
 /// Computes what has to run for `target`, and what is open, from what was read of the
 /// work item.
 pub fn compute_checks_report<'a>(
     w: &ChecksReportInput,
+    changed_line_counts: Option<ChangedLineCounts>,
     target: CheckTarget,
     definitions: &'a [CheckDefinition],
 ) -> ChecksReport<'a> {
@@ -251,5 +424,6 @@ pub fn compute_checks_report<'a>(
         to_run,
         unanswered: unanswered.copied().cloned().collect(),
         tasks: tasks.into_iter().cloned().collect(),
+        changed_line_counts,
     }
 }

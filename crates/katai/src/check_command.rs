@@ -10,8 +10,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    WorkUnitStack, find_branch_point, find_branch_reference, find_work_items_merged_into_unit_base,
-    list_other_work_items, read_plan_headers,
+    WorkUnitStack, find_branch_reference, find_work_items_merged_into_unit_base, read_plan_headers,
 };
 use crate::check_answers::{
     CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
@@ -24,7 +23,7 @@ use crate::checks::{
 };
 use crate::checks_report::{
     CheckReason, CheckToRun, ChecksReport, ChecksReportInput, compute_checks_report,
-    read_checks_report_input,
+    read_changed_line_counts, read_checks_report_input,
 };
 use crate::client::{
     ClientError, report_work_item_activity, request_work_unit_holder_check, request_work_unit_list,
@@ -313,18 +312,18 @@ fn check_change_is_whole(
     }
 }
 
-/// Reads the change of `work_item`, whose plan has the header `h`: the head of its
-/// branch, the diff from the commit where it left the branch below it, and what it lies
-/// on.
+/// Reads what the readers of the change of the work item `read` get: the diff from the
+/// commit where its branch left the branch below it, and what it lies on. `h` is the header
+/// of its plan.
 fn read_change_input(
     git: &Git,
     main_worktree: &Path,
-    work_item: &Slug,
     h: &PlanHeader,
-    s: &WorkUnitStack,
+    read: &ChecksReportInput,
 ) -> Result<CheckInput, CheckCommandError> {
     check_change_is_whole(git, main_worktree, &h.branch)?;
-    let head = find_work_item_branch_commit(git, main_worktree, &h.branch)?;
+    find_work_item_branch_commit(git, main_worktree, &h.branch)?;
+    let s = &read.stack;
     let base_branch = &h.base_branch;
     let is_of_unit = *base_branch == s.unit_base_branch.name
         || s.plan_headers.values().any(|h| h.branch == *base_branch);
@@ -334,18 +333,17 @@ fn read_change_input(
         // and without this line the diff would start at the unit's base.
         find_work_item_branch_commit(git, main_worktree, base_branch)?;
     }
-    let (branch_point, branch_below) = find_branch_point(git, main_worktree, s, work_item, &head)
-        .map_err(wrap_other)?
+    // Both branches are there, so the change is missing only where they share no commit.
+    let present = read
+        .present_change
+        .as_ref()
         .ok_or_else(|| CheckCommandError::NoMergeBase {
             branch: h.branch.clone(),
             base_branch: base_branch.clone(),
         })?;
-    let other_work_items =
-        list_other_work_items(git, main_worktree, s, work_item, &branch_point.commit)
-            .map_err(wrap_other)?;
-    let from = &branch_point.commit;
-    let tracked = list_files_at_commit(git, main_worktree, &head).map_err(wrap_other)?;
-    let touched: Vec<String> = list_changed_files(git, main_worktree, from, &head)
+    let (head, from) = (&present.head, &present.stack_snapshot.branch_point.commit);
+    let tracked = list_files_at_commit(git, main_worktree, head).map_err(wrap_other)?;
+    let touched: Vec<String> = list_changed_files(git, main_worktree, from, head)
         .map_err(wrap_other)?
         .into_iter()
         // A renamed file changes the folder that it left too, so the instructions of
@@ -359,14 +357,10 @@ fn read_change_input(
         .collect();
     Ok(CheckInput {
         target: CheckTarget::Change,
-        text: read_diff(git, main_worktree, from, &head).map_err(wrap_other)?,
-        commit: head,
+        text: read_diff(git, main_worktree, from, head).map_err(wrap_other)?,
+        commit: head.clone(),
         instruction_files: find_instruction_files(&tracked, &touched),
-        stack_snapshot: Some(StackSnapshot {
-            branch_point,
-            branch_below,
-            other_work_items,
-        }),
+        stack_snapshot: Some(present.stack_snapshot.clone()),
     })
 }
 
@@ -583,7 +577,7 @@ fn read_check_inputs(
             CheckTarget::Plan => {
                 read_plan_input(&cx.git, main_worktree, &read.plan_text, &s.unit_base_branch)
             }
-            CheckTarget::Change => read_change_input(&cx.git, main_worktree, &read.work_item, h, s),
+            CheckTarget::Change => read_change_input(&cx.git, main_worktree, h, read),
         })
         .collect()
 }
@@ -714,36 +708,27 @@ fn format_branch_point_guess(inputs: &[CheckInput]) -> Option<String> {
     ))
 }
 
-/// Computes the report for the checks that `s` chooses from what was read of the work
-/// item. `named` are the checks that `s` names.
-fn compute_selected_report<'a>(
-    read: &ChecksReportInput,
-    s: &CheckSelection,
-    named: Vec<CheckToRun<'a>>,
-    definitions: &'a [CheckDefinition],
-) -> ChecksReport<'a> {
+/// Returns the target that the report is about: the one that `s` asks for, or the change
+/// where one of the checks `named` reads it.
+fn find_report_target(s: &CheckSelection, named: &[CheckToRun]) -> CheckTarget {
     match *s {
-        CheckSelection::ByTrigger(target) => compute_checks_report(read, target, definitions),
+        CheckSelection::ByTrigger(target) => target,
         CheckSelection::Named { .. } => {
             let reads_change = named
                 .iter()
                 .any(|r| r.definition.target == CheckTarget::Change);
-            let target = if reads_change {
+            if reads_change {
                 CheckTarget::Change
             } else {
                 CheckTarget::Plan
-            };
-            ChecksReport {
-                // The caller decided what runs, and learns here only what is open.
-                to_run: named,
-                ..compute_checks_report(read, target, definitions)
             }
         }
     }
 }
 
 /// Returns the lines that the command prints below the starts of the readers: the open
-/// findings, and each task without an answer with its age at `now`.
+/// findings, each task without an answer with its age at `now`, and how many changed
+/// lines the initial readers have not seen.
 fn format_checks_report(r: &ChecksReport, now: Timestamp) -> String {
     let unanswered = r.unanswered.iter().map(|t| {
         // The caller judges by the age whether the reader is lost, so whole minutes are
@@ -755,9 +740,16 @@ fn format_checks_report(r: &ChecksReport, now: Timestamp) -> String {
         };
         format!("No answer yet: {}, prepared {age} ago.", t.header.check)
     });
+    let counts = r.changed_line_counts.as_ref().map(|c| {
+        format!(
+            "{} of {} changed lines are newer than the initial readers.",
+            c.newer, c.total
+        )
+    });
     format_open_findings(&r.tasks)
         .into_iter()
         .chain(unanswered)
+        .chain(counts)
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -787,10 +779,12 @@ pub fn prepare_checks(
     //    the number of a new task unique, and it keeps this call from removing a
     //    reader worktree that another one is about to use.
     // 4. We read the plan, the tasks that the work item has so far, and the work items
-    //    of the unit with their statuses, plans and branches. From them we compute what is open and, where the call names no
-    //    check, which ones have to run. The wait for the lock can take long, and another call can write
-    //    these tasks meanwhile, so nothing of it is read before. A plan whose header is
-    //    wrong ends the call here, also where only the plan is checked.
+    //    of the unit with their statuses, plans and branches. We have git count the lines
+    //    that the initial readers have not seen. From all this we compute what is open
+    //    and, where the call names no check, which ones have to run. The wait for the
+    //    lock can take long, and another call can write these tasks meanwhile, so nothing
+    //    of it is read before. A plan whose header is wrong ends the call here, also
+    //    where only the plan is checked.
     // 5. We read what the readers get, once for each target that a check has. A change
     //    that is not committed whole ends the call here. Where no check has to run, such
     //    a change is no error, because nobody is about to read it.
@@ -830,9 +824,25 @@ pub fn prepare_checks(
     // 4. find what has to run
     let header = read_plan_header(&plan).map_err(wrap_other)?;
     let stack = read_work_unit_stack(&cx, &unit_folder, c.work_unit_number)?;
-    let read = read_checks_report_input(&unit_folder, &c.work_item, stack, definitions)
-        .map_err(wrap_other)?;
-    let report = compute_selected_report(&read, &c.selection, named, definitions);
+    let target = find_report_target(&c.selection, &named);
+    let main_folder = main_worktree.as_path();
+    let read = read_checks_report_input(
+        &cx.git,
+        main_folder,
+        &unit_folder,
+        &c.work_item,
+        stack,
+        target,
+        definitions,
+    )
+    .map_err(wrap_other)?;
+    let counts =
+        read_changed_line_counts(&cx.git, main_folder, &read, definitions).map_err(wrap_other)?;
+    let mut report = compute_checks_report(&read, counts, target, definitions);
+    if !named.is_empty() {
+        // The caller decided what runs, and learns from the report only what is open.
+        report.to_run = named;
+    }
 
     // 5. read what the readers get
     let inputs = read_check_inputs(&cx, &report.to_run, &header, &read)?;
@@ -849,7 +859,6 @@ pub fn prepare_checks(
     };
 
     // 6. make the reader worktree and write the tasks
-    let main_folder = main_worktree.as_path();
     let head = inputs
         .iter()
         .find(|input| input.target == CheckTarget::Change)

@@ -1268,11 +1268,75 @@ const STACK_ROWS: &[TriggerRow] = &[
     },
 ];
 
+/// Checks that `text` counts `newer` of `total` changed lines as newer than the initial
+/// readers, or that it counts nothing where `expected` is `None`.
+fn expect_line_counts(text: &str, expected: Option<[usize; 2]>) {
+    let line = text.lines().find(|l| l.contains("changed lines"));
+    let counts = line.map(|l| l.split(' ').filter_map(|w| w.parse().ok()).collect());
+    assert_eq!(counts, expected.map(Vec::from), "{text}");
+}
+
+/// The rows on how much of a change is newer than what its initial readers read.
+const LINE_COUNT_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "the lines of the repairs are newer, also after a rebase",
+        run: |s| {
+            make_stack(s);
+            let commit = |path: &str, text: &str| commit_file(&s.git, &s.worktree, path, text);
+            commit("up.rs", "one\ntwo\nthree\n");
+            commit("gone.rs", "gone\n");
+            commit("image", "\0\n\n\n");
+            let text = s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            expect_line_counts(&text, None);
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_line_counts(&text, Some([0, 4]));
+
+            // One line is changed twice and counts once. A line that is gone does not count.
+            commit("up.rs", "one\n2\nthree\nfour\n");
+            commit("up.rs", "one\nTWO\nthree\nfour\n");
+            fs::remove_file(s.worktree.join("gone.rs")).unwrap();
+            commit("image", "\0\n");
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_line_counts(&text, Some([2, 4]));
+
+            // Other work on the base is no part of the change, and each commit has another
+            // id after the rebase.
+            s.push_to_main("other.rs", "up");
+            s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", "low"]);
+            s.write_plan_header("a", "up", "main");
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_line_counts(&text, Some([2, 4]));
+        },
+    },
+    TriggerRow {
+        name: "the count starts at the initial reader that read first",
+        run: |s| {
+            make_stack(s);
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            commit_file(&s.git, &s.worktree, "more.rs", "one\ntwo\n");
+            // Only one of the two has read the new lines.
+            s.prepare(&["code-read"]);
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_line_counts(&text, Some([2, 3]));
+            s.prepare(&["tests-read"]);
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            expect_line_counts(&text, Some([0, 3]));
+            let text = s.expect_to_run(CheckTarget::Plan, &["plan-read"]);
+            expect_line_counts(&text, None);
+        },
+    },
+];
+
 #[test]
 fn a_check_has_to_run_as_its_trigger_says() {
     // The rows wait for git and the disk most of the time, so they run side by side.
     thread::scope(|threads| {
-        let rows = [INITIAL_CHECK_ROWS, LATER_CHECK_ROWS, STACK_ROWS];
+        let rows = [
+            INITIAL_CHECK_ROWS,
+            LATER_CHECK_ROWS,
+            STACK_ROWS,
+            LINE_COUNT_ROWS,
+        ];
         for row in rows.into_iter().flatten() {
             let run = || {
                 let scene = make_scene();
