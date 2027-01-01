@@ -39,8 +39,10 @@ impl WordEnum for PlanHeaderField {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanHeader {
     pub branch: BranchName,
-    /// The work item's value of the setting `BASE_BRANCH`.
-    pub base: BranchName,
+    /// The branch that the pull request goes into, which can be the branch of
+    /// the work item below. It is the work item's value of the setting
+    /// `BASE_BRANCH`.
+    pub base_branch: BranchName,
     pub pr_title: FreeText,
 }
 
@@ -50,7 +52,7 @@ pub struct PlanHeader {
 #[derive(Default)]
 struct PartialHeader {
     branch: Option<BranchName>,
-    base: Option<BranchName>,
+    base_branch: Option<BranchName>,
     pr_title: Option<FreeText>,
 }
 
@@ -64,8 +66,8 @@ impl PartialHeader {
                 self.branch.is_some()
             }
             PlanHeaderField::Base => {
-                self.base = BranchName::parse(value);
-                self.base.is_some()
+                self.base_branch = BranchName::parse(value);
+                self.base_branch.is_some()
             }
             PlanHeaderField::PrTitle => {
                 self.pr_title = FreeText::parse(value);
@@ -78,7 +80,7 @@ impl PartialHeader {
     fn complete(self) -> Option<PlanHeader> {
         Some(PlanHeader {
             branch: self.branch?,
-            base: self.base?,
+            base_branch: self.base_branch?,
             pr_title: self.pr_title?,
         })
     }

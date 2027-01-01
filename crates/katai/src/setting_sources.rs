@@ -411,7 +411,7 @@ fn owner_scope_settings(s: &OwnerSettings, coding_agent: CodingAgent) -> Layered
 /// plan gives.
 fn work_item_scope_settings(h: PlanHeader) -> LayeredSettings {
     let mut settings = LayeredSettings::default();
-    settings.insert(SettingScope::WorkItem, &BASE_BRANCH, h.base);
+    settings.insert(SettingScope::WorkItem, &BASE_BRANCH, h.base_branch);
     settings
 }
 

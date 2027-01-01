@@ -176,7 +176,7 @@ proptest! {
         good.extend_from_slice(&body);
         let header = PlanHeader {
             branch: BranchName::parse(&branch).expect("a drawn branch is a branch"),
-            base: BranchName::parse(&base).expect("a drawn base is a branch"),
+            base_branch: BranchName::parse(&base).expect("a drawn base is a branch"),
             pr_title: FreeText::parse(&title).expect("a drawn title is a text"),
         };
         // The good header gives the drawn values, whatever whitespace stands
