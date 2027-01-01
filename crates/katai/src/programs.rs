@@ -348,8 +348,9 @@ pub enum GitQueryError {
         arguments: String,
         output: String,
     },
-    /// The file `path` is there and could not be read. git keeps in it how far a rebase,
-    /// a cherry-pick or a revert came that stopped, as in `rebase-merge/head-name`.
+    /// The file `path` is there and could not be read. It is one of the files in which
+    /// git keeps what it needs to go on with a rebase, a cherry-pick or a revert that
+    /// stopped, such as `rebase-merge/head-name`, which names the branch.
     UnreadableStateFile {
         path: PathBuf,
         source: io::Error,
@@ -431,7 +432,7 @@ impl Git {
     /// without the last line end.
     pub fn read_text(&self, folder: &Path, arguments: &[&str]) -> Result<String, GitQueryError> {
         let bytes = self.run(folder, arguments).map_err(GitQueryError::Git)?;
-        // What katai reads of git as text is paths, names and ids. It keeps them as
+        // katai keeps what it reads here, such as a path or the name of a branch, as
         // UTF-8, so output that is not UTF-8 is an error.
         let text = String::from_utf8(bytes).map_err(|e| {
             let output = String::from_utf8_lossy(e.as_bytes());
