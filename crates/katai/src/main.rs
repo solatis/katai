@@ -457,10 +457,10 @@ fn format_activity(a: &WorkItemActivity) -> String {
 }
 
 /// Returns the lines of the unit `number` whose summary is `u`: one line with
-/// the stage and the step of its run, and then one indented line per work item,
-/// in merge order. The first line says so where the unit is archived or
-/// finished, as `unit 40 (finished): no run`. Where something happened to a work
-/// item outside a step, a line on the latest such thing stands below it, indented
+/// the stage and the step of its run, and then one indented line per work item, in the
+/// order in which the latest step listed them. The first line says so where the unit is
+/// archived or finished, as `unit 40 (finished): no run`. Where something happened to a
+/// work item outside a step, a line on the latest such thing stands below it, indented
 /// further.
 fn work_unit_lines(number: u32, u: &WorkUnitSummary) -> String {
     let state = match u.lifecycle_state {

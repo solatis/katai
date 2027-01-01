@@ -181,9 +181,8 @@ fn work_item_slugs(slugs: &[Slug]) -> WorkItemSlugs {
     WorkItemSlugs::parse(&slugs.join(",")).expect("a test names each work item once")
 }
 
-/// Draws the work items of a run: one to three different slugs, in a drawn
-/// merge order.
-fn drawn_merge_order() -> impl Strategy<Value = Vec<Slug>> {
+/// Draws the work items of a run: one to three different slugs, in a drawn order.
+fn drawn_work_item_order() -> impl Strategy<Value = Vec<Slug>> {
     proptest::collection::btree_set(drawn_slug(), 1..4)
         .prop_map(|slugs| slugs.into_iter().collect::<Vec<_>>())
         .prop_shuffle()
@@ -244,7 +243,7 @@ fn with_asking_rules(mut own: Vec<String>) -> Vec<String> {
 }
 
 /// What a test gave a run, as plain values that it keeps beside the run state:
-/// the work items in merge order, the owner's selection, the work item that
+/// the work items in the order of the run, the owner's selection, the work item that
 /// the run is at, and the choice and the step shown last of each work item that
 /// has one. A run as a `start` left it has only the first two.
 /// `expected_content` reads these values and not the run state. A guard and a
@@ -724,7 +723,7 @@ proptest! {
     #[test]
     fn the_step_engine_answers_each_shape_and_each_printed_command_takes_its_transition_and_others_are_refused_and_a_step_without_a_command_ends_after_its_texts(
         at in built_step(),
-        work_items in drawn_merge_order(),
+        work_items in drawn_work_item_order(),
         current in any::<proptest::sample::Index>(),
         // Says whether a run at `List` holds only what a `start` leaves it.
         as_started in any::<bool>(),
@@ -2426,7 +2425,7 @@ fn drawn_malformed_choices() -> impl Strategy<Value = String> {
 proptest! {
     #[test]
     fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope_and_one_recorded_text_that_does_not_read_is_refused(
-        work_items in prop::option::of(drawn_merge_order()),
+        work_items in prop::option::of(drawn_work_item_order()),
         work_item in prop::option::of(drawn_slug()),
         start_at in prop::option::of(drawn_slug()),
         // A selection is any text.

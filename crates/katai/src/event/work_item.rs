@@ -170,9 +170,10 @@ impl fmt::Display for DuplicateWorkItem {
     }
 }
 
-/// All work items of a unit in merge order, which is the order in which
-/// their pull requests are merged. Each slug is there once, because the read model
-/// finds a work item by its slug. Only `try_from` builds one.
+/// All work items of a unit, in the merge order that held when the list was written. The
+/// order can change after that. The lines `Base:` of the plans hold the present one, so
+/// nothing is decided from the order here (ADR-40). Each slug is there once, because the
+/// read model finds a work item by its slug. Only `try_from` builds one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<WorkItem>", into = "Vec<WorkItem>")]
 pub struct WorkItems(Vec<WorkItem>);
@@ -199,7 +200,7 @@ impl From<WorkItems> for Vec<WorkItem> {
 }
 
 impl WorkItems {
-    /// Returns the work items in merge order.
+    /// Returns the work items in the order of the list.
     pub fn as_slice(&self) -> &[WorkItem] {
         &self.0
     }

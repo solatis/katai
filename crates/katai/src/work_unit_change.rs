@@ -135,7 +135,7 @@ fn find_run_changes(before: &[Run], after: &[Run]) -> Vec<WorkUnitChange> {
 /// `before` is `None` for a unit that the command made.
 ///
 /// It leaves out the step that a run is at, because the title of the printed step
-/// names it. It also leaves out the tickets, the merge order and the artifacts,
+/// names it. It also leaves out the tickets, the order of the work items and the artifacts,
 /// because the session itself wrote them (ADR-4). The activity of a work item is
 /// left out too, because neither a call of a step nor a command that corrects a
 /// status records one.

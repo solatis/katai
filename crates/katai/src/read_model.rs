@@ -220,8 +220,8 @@ pub struct WorkUnit {
     pub lifecycle_state: WorkUnitLifecycleState,
     /// The unit's runs, in the order in which the log started them.
     pub runs: Vec<Run>,
-    /// The work items of the latest event that lists them, in merge
-    /// order.
+    /// The work items of the latest event that lists them, in the order of that list.
+    /// `WorkItems` says why this need not be the merge order.
     pub work_items: Vec<WorkItemState>,
     /// The statuses that the brief went through, the latest last.
     pub brief_statuses: Vec<TimedStatus<BriefStatus>>,
@@ -253,7 +253,7 @@ pub struct WorkUnitSummary {
     pub holder: Option<AgentSessionKey>,
     /// Whether the unit is in flight, archived or finished.
     pub lifecycle_state: WorkUnitLifecycleState,
-    /// The work items in merge order, each with its latest status.
+    /// The work items in the order of `WorkUnit::work_items`, each with its latest status.
     pub work_items: Vec<WorkItem>,
     /// The latest thing that happened to each work item outside a step. A work
     /// item without such an event is not in the map. The map stands beside the
