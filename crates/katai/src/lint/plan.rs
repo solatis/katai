@@ -26,9 +26,9 @@ pub(super) const PLAN_TABLES: [(&str, &[&str]); 2] = [
 /// The paragraph that stands in place of a table that would have no row.
 const NOTHING_TO_LIST: &str = "None.";
 
-/// Checks the table `t` of a plan, which has to have `columns`. Returns the line, the rule and
-/// the message of each diagnostic.
-fn check_table(t: &Table, columns: &[&str]) -> Vec<(usize, LintRule, String)> {
+/// Checks the table `t` of the plan at `file`, which has to have `columns`.
+fn check_table(file: &Path, t: &Table, columns: &[&str]) -> Vec<LintDiagnostic> {
+    let report = |line, rule, message| LintDiagnostic::new(file, line, rule, message);
     let mut found = Vec::new();
     if t.columns != columns {
         let message = format!(
@@ -36,11 +36,11 @@ fn check_table(t: &Table, columns: &[&str]) -> Vec<(usize, LintRule, String)> {
             format_name_list(&t.columns),
             format_name_list(columns)
         );
-        found.push((t.line, LintRule::InvalidPlanTables, message));
+        found.push(report(t.line, LintRule::InvalidPlanTables, message));
     }
     if t.rows.is_empty() {
         let message = format!("the table has no row, and the line `{NOTHING_TO_LIST}` says so");
-        found.push((t.line, LintRule::InvalidPlanTables, message));
+        found.push(report(t.line, LintRule::InvalidPlanTables, message));
     }
     for row in &t.rows {
         let empty = t
@@ -50,15 +50,16 @@ fn check_table(t: &Table, columns: &[&str]) -> Vec<(usize, LintRule, String)> {
             .filter(|(_, c)| c.text.is_empty());
         found.extend(empty.map(|(column, _)| {
             let message = format!("the cell of the column `{column}` is empty");
-            (row.line, LintRule::EmptyPlanTableCell, message)
+            report(row.line, LintRule::EmptyPlanTableCell, message)
         }));
     }
     found
 }
 
-/// Checks the tables of the plan `text`. Returns the line, the rule and the message of each
-/// diagnostic.
-fn check_tables(text: &str) -> Vec<(usize, LintRule, String)> {
+/// Checks the tables of the plan `text`, which lies at `file`.
+fn check_tables(file: &Path, text: &str) -> Vec<LintDiagnostic> {
+    let report =
+        |line, message| LintDiagnostic::new(file, line, LintRule::InvalidPlanTables, message);
     let blocks = parse_markdown_blocks(text);
     let mut found = Vec::new();
     // The place of the lowest heading so far, and its text.
@@ -73,13 +74,13 @@ fn check_tables(text: &str) -> Vec<(usize, LintRule, String)> {
         let Some((position, line)) = position else {
             let message = format!("the plan has no heading `## {heading}`");
             let last_line = text.lines().count().max(1);
-            found.push((last_line, LintRule::InvalidPlanTables, message));
+            found.push(report(last_line, message));
             continue;
         };
         match lowest {
             Some((p, above)) if position < p => {
                 let message = format!("the heading `## {heading}` belongs below `## {above}`");
-                found.push((line, LintRule::InvalidPlanTables, message));
+                found.push(report(line, message));
             }
             _ => lowest = Some((position, heading)),
         }
@@ -96,12 +97,12 @@ fn check_tables(text: &str) -> Vec<(usize, LintRule, String)> {
             _ => None,
         });
         if let Some(t) = table {
-            found.extend(check_table(t, columns));
+            found.extend(check_table(file, t, columns));
         } else if !paragraphs.any(|p| p == NOTHING_TO_LIST) {
             let message = format!(
                 "below `## {heading}` stands neither a table nor the line `{NOTHING_TO_LIST}`"
             );
-            found.push((line, LintRule::InvalidPlanTables, message));
+            found.push(report(line, message));
         }
     }
     found
@@ -114,15 +115,7 @@ pub fn check_plan(file: &Path, text: &str) -> Vec<LintDiagnostic> {
         let line = e
             .line()
             .expect("only an error of the YAML library can lack a line, and a header is no YAML");
-        (line, LintRule::InvalidPlanHeader, e.message())
+        LintDiagnostic::new(file, line, LintRule::InvalidPlanHeader, e.message())
     });
-    of_header
-        .chain(check_tables(text))
-        .map(|(line, rule, message)| LintDiagnostic {
-            file: file.to_path_buf(),
-            line,
-            rule,
-            message,
-        })
-        .collect()
+    of_header.chain(check_tables(file, text)).collect()
 }

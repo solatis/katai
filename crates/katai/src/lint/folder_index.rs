@@ -101,12 +101,7 @@ pub fn check_folder_index(
     // 4. We report each path without a row, at the end of the table.
 
     let report = |path: &str, line: usize, rule: LintRule, message: String| {
-        let diagnostic = LintDiagnostic {
-            file: index.to_path_buf(),
-            line,
-            rule,
-            message,
-        };
+        let diagnostic = LintDiagnostic::new(index, line, rule, message);
         let path = path.to_owned();
         FolderIndexDiagnostic { diagnostic, path }
     };

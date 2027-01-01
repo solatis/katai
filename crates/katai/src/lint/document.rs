@@ -175,12 +175,9 @@ pub fn check_document(
     };
     targets
         .iter()
-        .filter_map(|t| check_target(t).map(|(rule, message)| (t.link.line, rule, message)))
-        .map(|(line, rule, message)| LintDiagnostic {
-            file: file.to_path_buf(),
-            line,
-            rule,
-            message,
+        .filter_map(|t| {
+            let (rule, message) = check_target(t)?;
+            Some(LintDiagnostic::new(file, t.link.line, rule, message))
         })
         .collect()
 }

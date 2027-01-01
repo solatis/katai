@@ -103,6 +103,17 @@ pub struct LintDiagnostic {
     pub message: String,
 }
 
+impl LintDiagnostic {
+    fn new(file: &Path, line: usize, rule: LintRule, message: String) -> Self {
+        Self {
+            file: file.to_path_buf(),
+            line,
+            rule,
+            message,
+        }
+    }
+}
+
 /// What a call of the linter names.
 pub enum LintInput {
     /// Files and folders, which are relative to the folder of the call or absolute.

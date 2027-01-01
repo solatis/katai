@@ -378,17 +378,20 @@ impl<'a> Source<'a> {
     }
 }
 
-/// A line with the rule that it breaks and what is wrong there.
-type Fault = (usize, LintRule, String);
-
-/// Checks the numbers of `list` and its `references`, which are in the order of their lines.
-fn check_step_list(list: &CommentStepList, references: &[&CommentStepReference<'_>]) -> Vec<Fault> {
-    let mut faults = Vec::new();
+/// Checks the numbers of `list` in `file` and its `references`, which are in the order of their
+/// lines.
+fn check_step_list(
+    file: &Path,
+    list: &CommentStepList,
+    references: &[&CommentStepReference<'_>],
+) -> Vec<LintDiagnostic> {
+    let report = |line, rule, message| LintDiagnostic::new(file, line, rule, message);
+    let mut found = Vec::new();
     let gap = (1..)
         .zip(&list.steps)
         .find(|(expected, (number, _))| expected != number);
     if let Some((expected, (number, line))) = gap {
-        faults.push((
+        found.push(report(
             *line,
             LintRule::InvalidCommentStepList,
             format!(
@@ -416,7 +419,11 @@ fn check_step_list(list: &CommentStepList, references: &[&CommentStepReference<'
             None
         };
         if let Some(message) = message {
-            faults.push((r.line, LintRule::InvalidCommentStepReference, message));
+            found.push(report(
+                r.line,
+                LintRule::InvalidCommentStepReference,
+                message,
+            ));
         }
         highest = highest.max(number);
         seen.push(r);
@@ -424,24 +431,24 @@ fn check_step_list(list: &CommentStepList, references: &[&CommentStepReference<'
 
     if seen.is_empty() {
         // One line says it for the whole list.
-        faults.push((
+        found.push(report(
             list.steps[0].1,
             LintRule::UnreferencedCommentStep,
             "no step of this list has a comment with its number at the line where it starts"
                 .to_owned(),
         ));
-        return faults;
+        return found;
     }
     for (number, line) in &list.steps {
         if !seen.iter().any(|r| r.number == *number) {
-            faults.push((
+            found.push(report(
                 *line,
                 LintRule::UnreferencedCommentStep,
                 format!("step {number} has no comment with its number at the line where it starts"),
             ));
         }
     }
-    faults
+    found
 }
 
 /// A diagnostic on a list or a reference, with what decides whether a change is answerable
@@ -474,20 +481,6 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<Comment
     // 4. We check each list with its references. That comes last, because a step is missing
     //    only when no reference is left for it.
 
-    let report = |fault: Fault, lines: &BTreeSet<usize>, scope: &Range<usize>| {
-        let (line, rule, message) = fault;
-        CommentDiagnostic {
-            diagnostic: LintDiagnostic {
-                file: file.to_path_buf(),
-                line,
-                rule,
-                message,
-            },
-            lines: lines.clone(),
-            scope: scope.clone(),
-        }
-    };
-
     // 1. group the comment lines
     let source = Source::new(s, text);
     let blocks = source
@@ -519,19 +512,25 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<Comment
         } else if !r.is_behind_code {
             let number = r.number;
             let message = format!("no list of steps above this comment has a step {number}");
-            let fault = (r.line, LintRule::InvalidCommentStepReference, message);
-            let function = source.find_function(&source.lines[r.line - 1]);
-            diagnostics.push(report(fault, &BTreeSet::from([r.line]), &function));
+            let rule = LintRule::InvalidCommentStepReference;
+            diagnostics.push(CommentDiagnostic {
+                diagnostic: LintDiagnostic::new(file, r.line, rule, message),
+                lines: BTreeSet::from([r.line]),
+                scope: source.find_function(&source.lines[r.line - 1]),
+            });
         }
     }
 
     // 4. check each list
     for (list, references) in lists.iter().zip(&references_of_lists) {
         let lines = list.lines.clone().chain(references.iter().map(|r| r.line));
-        let lines = lines.collect();
-        let scope = list.lines.start..list.scope.end;
-        let faults = check_step_list(list, references);
-        diagnostics.extend(faults.into_iter().map(|f| report(f, &lines, &scope)));
+        let lines: BTreeSet<usize> = lines.collect();
+        let found = check_step_list(file, list, references).into_iter();
+        diagnostics.extend(found.map(|diagnostic| CommentDiagnostic {
+            diagnostic,
+            lines: lines.clone(),
+            scope: list.lines.start..list.scope.end,
+        }));
     }
     diagnostics
 }
