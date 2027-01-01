@@ -560,8 +560,8 @@ fn fetch_unit_base(
 }
 
 /// Makes a worktree at `path` that has `branch` checked out. Where `start` is given, git first
-/// cuts the branch there, and the caller knows that the branch does not exist. A failure
-/// leaves neither a worktree nor a new branch.
+/// cuts the branch there, and the caller knows that the branch does not exist. The caller also
+/// knows that no worktree is at `path`. A failure leaves neither a worktree nor a new branch.
 fn make_worktree(
     git: &Git,
     main_worktree: &Path,
@@ -583,6 +583,9 @@ fn make_worktree(
     let Err(e) = git.run(main_worktree, &arguments) else {
         return Ok(());
     };
+    // git removes a worktree that it could not fill, and keeps one after which the hook
+    // `post-checkout` failed. Where there is none left this command fails, which is no error.
+    let _ = git.run(main_worktree, &["worktree", "remove", "--force", &path]);
     // git makes the branch before the worktree, and leaves it behind where the worktree fails.
     // A branch that is not at its start was made by somebody else in between.
     if let Some(start) = start

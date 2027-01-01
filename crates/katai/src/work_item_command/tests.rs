@@ -1138,6 +1138,26 @@ const FETCH_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "the hook that git runs after it made the worktree fails",
+        run: |s| {
+            s.plan_stack();
+            let hook = "hooks/post-checkout";
+            write_file(&s.main, hook, "#!/bin/sh\nexit 1\n");
+            // On Windows a file has no such mode, and git runs every hook that is there.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = fs::Permissions::from_mode(0o755);
+                fs::set_permissions(s.main.join(hook), mode).unwrap();
+            }
+            let folder = s.main.join("hooks");
+            let folder = folder.to_str().unwrap();
+            run_git(&s.git, &s.main, &["config", "core.hooksPath", folder]);
+            let e = s.fail_start("s1", "a", None);
+            assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
+        },
+    },
+    SceneRow {
         name: "git cannot fill the worktree",
         run: |s| {
             s.plan_stack();
