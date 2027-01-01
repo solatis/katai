@@ -347,14 +347,14 @@ fn read_change_input(
         find_work_item_branch_commit(git, main_worktree, base_branch)?;
     }
     // Both branches are there, so the change is missing only where they share no commit.
-    let present = read
-        .present_change
+    let current = read
+        .current_change
         .as_ref()
         .ok_or_else(|| CheckCommandError::NoMergeBase {
             branch: h.branch.clone(),
             base_branch: base_branch.clone(),
         })?;
-    let (head, from) = (&present.head, &present.stack_snapshot.branch_point.commit);
+    let (head, from) = (&current.head, &current.stack_snapshot.branch_point.commit);
     let tracked = list_files_at_commit(git, main_worktree, head).map_err(wrap_other)?;
     let touched: Vec<String> = list_changed_files(git, main_worktree, from, head)
         .map_err(wrap_other)?
@@ -368,7 +368,7 @@ fn read_change_input(
         text: read_diff(git, main_worktree, from, head).map_err(wrap_other)?,
         commit: head.clone(),
         instruction_files: find_instruction_files(&tracked, &touched),
-        stack_snapshot: Some(present.stack_snapshot.clone()),
+        stack_snapshot: Some(current.stack_snapshot.clone()),
     })
 }
 
@@ -381,16 +381,16 @@ fn read_change_follow_up_text(
     read: &ChecksReportInput,
     unread: Option<&UnreadChanges>,
 ) -> Result<String, CheckCommandError> {
-    let (Some(present), Some(unread)) = (&read.present_change, unread) else {
+    let (Some(current), Some(unread)) = (&read.current_change, unread) else {
         return Err(CheckCommandError::NothingToFollowUp { last_check: None });
     };
-    if unread.new_commits.is_empty() && unread.rebase_onto_change.is_none() {
+    if unread.new_commits.is_empty() && unread.rebase_onto_changed_work_item.is_none() {
         return Err(CheckCommandError::NothingToFollowUp {
-            last_check: Some(unread.earlier.header.check.clone()),
+            last_check: Some(unread.earlier_reading.header.check.clone()),
         });
     }
     let parts =
-        read_change_follow_up_parts(git, main_worktree, work_unit_folder, read, present, unread)
+        read_change_follow_up_parts(git, main_worktree, work_unit_folder, read, current, unread)
             .map_err(wrap_other)?;
     Ok(compose_change_follow_up_input(&parts))
 }
@@ -434,7 +434,7 @@ fn read_follow_up_texts(
     checks
         .iter()
         .map(|r| r.definition)
-        .filter(|d| d.reads_only_what_changed())
+        .filter(|d| d.is_follow_up_read())
         .map(|d| {
             let text = match d.target {
                 CheckTarget::Plan => {
@@ -607,7 +607,7 @@ struct SharedTaskValues<'a> {
     plan_text: &'a str,
     /// What `read_follow_up_texts` returned.
     follow_up_texts: &'a [(CheckTarget, String)],
-    was_rebased_onto_change: bool,
+    was_rebased_onto_changed_work_item: bool,
     local_note: Option<&'a Path>,
     prepared_at: Timestamp,
 }
@@ -637,11 +637,12 @@ fn write_task(
         commit: &input.commit,
         instruction_files: &input.instruction_files,
         local_note: v.local_note,
-        was_rebased_onto_change: v.was_rebased_onto_change && d.target == CheckTarget::Change,
+        was_rebased_onto_changed_work_item: v.was_rebased_onto_changed_work_item
+            && d.target == CheckTarget::Change,
     };
     let text = compose_check_task(&header, d, &task_context, &paths.task);
     let saved_plan = d.compares_change_with_plan().then_some(v.plan_text);
-    let input_text = if d.reads_only_what_changed() {
+    let input_text = if d.is_follow_up_read() {
         let mut texts = v.follow_up_texts.iter();
         let (_, text) = texts
             .find(|(target, _)| *target == d.target)
@@ -964,9 +965,9 @@ pub fn prepare_checks(
         call: c,
         plan_text: &read.plan_text,
         follow_up_texts: &follow_up_texts,
-        was_rebased_onto_change: unread
+        was_rebased_onto_changed_work_item: unread
             .as_ref()
-            .is_some_and(|u| u.rebase_onto_change.is_some()),
+            .is_some_and(|u| u.rebase_onto_changed_work_item.is_some()),
         local_note: note.is_file().then_some(note.as_path()),
         prepared_at: now,
     };

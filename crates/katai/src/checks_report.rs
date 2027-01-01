@@ -59,7 +59,7 @@ impl Error for ChecksReportError {
 }
 
 /// The change of a work item as it is now.
-pub struct PresentChange {
+pub struct CurrentChange {
     /// The head of the branch.
     pub head: CommitId,
     pub stack_snapshot: StackSnapshot,
@@ -67,12 +67,12 @@ pub struct PresentChange {
 
 /// Reads the change of `work_item`, or returns `None` where it has no plan or no branch,
 /// and where the branch has no commit in common with those below it.
-fn read_present_change(
+fn read_current_change(
     git: &Git,
     folder: &Path,
     s: &WorkUnitStack,
     work_item: &Slug,
-) -> Result<Option<PresentChange>, GitQueryError> {
+) -> Result<Option<CurrentChange>, GitQueryError> {
     let Some(header) = s.plan_headers.get(work_item) else {
         return Ok(None);
     };
@@ -85,7 +85,7 @@ fn read_present_change(
         return Ok(None);
     };
     let other_work_items = list_other_work_items(git, folder, s, work_item, &branch_point.commit)?;
-    Ok(Some(PresentChange {
+    Ok(Some(CurrentChange {
         head,
         stack_snapshot: StackSnapshot {
             branch_point,
@@ -106,9 +106,9 @@ pub struct ChecksReportInput {
     pub work_item: Slug,
     /// The work items of the unit with their branches.
     pub stack: WorkUnitStack,
-    /// `None` where the report is about the plan, and where `read_present_change` finds no
+    /// `None` where the report is about the plan, and where `read_current_change` finds no
     /// change.
-    pub present_change: Option<PresentChange>,
+    pub current_change: Option<CurrentChange>,
     /// Every task of the work item, those of its plan and those of its change.
     pub tasks: Vec<CheckTask>,
     pub plan_text: String,
@@ -142,10 +142,10 @@ pub fn read_checks_report_input(
     target: CheckTarget,
     definitions: &[CheckDefinition],
 ) -> Result<ChecksReportInput, ChecksReportError> {
-    let present_change = match target {
+    let current_change = match target {
         CheckTarget::Plan => None,
         CheckTarget::Change => {
-            read_present_change(git, folder, &stack, work_item).map_err(ChecksReportError::Git)?
+            read_current_change(git, folder, &stack, work_item).map_err(ChecksReportError::Git)?
         }
     };
     let tasks = read_check_tasks(&checks_folder(work_unit_folder), work_item)
@@ -165,7 +165,7 @@ pub fn read_checks_report_input(
     Ok(ChecksReportInput {
         work_item: work_item.clone(),
         stack,
-        present_change,
+        current_change,
         plan_text: read_plan_text(&plan_path(work_unit_folder, work_item.as_str()))
             .map_err(ChecksReportError::Plan)?,
         artifacts: list_artifacts(work_unit_folder).map_err(ChecksReportError::File)?,
@@ -349,18 +349,18 @@ fn is_follow_up_read_of_change(t: &CheckTask, definitions: &[CheckDefinition]) -
     definitions.iter().any(|d| {
         d.name == t.header.check.as_str()
             && d.target == CheckTarget::Change
-            && d.reads_only_what_changed()
+            && d.is_follow_up_read()
     })
 }
 
-/// Lists the commits of the change `present`, the oldest first.
-pub fn list_present_commits(
+/// Lists the commits of the change `current`, the oldest first.
+pub fn list_current_commits(
     git: &Git,
     folder: &Path,
-    present: &PresentChange,
+    current: &CurrentChange,
 ) -> Result<Vec<CommitPatch>, GitQueryError> {
-    let point = &present.stack_snapshot.branch_point.commit;
-    list_commit_patches(git, folder, &present.head, &[point])
+    let point = &current.stack_snapshot.branch_point.commit;
+    list_commit_patches(git, folder, &current.head, &[point])
 }
 
 /// Lists the commits that the work item had when the task `reading` was written. The list is
@@ -417,7 +417,7 @@ fn list_repairs_of_follow_up_reads(
 
 /// A rebase of the work item after which something else lies below it than its last reader
 /// had there.
-pub struct RebaseOntoChange {
+pub struct RebaseOntoChangedWorkItem {
     /// The work items below whose commits git could not compare, because it has removed
     /// some of them.
     pub uncompared_work_items: Vec<Slug>,
@@ -426,27 +426,27 @@ pub struct RebaseOntoChange {
 /// What no reader of a change has seen.
 pub struct UnreadChanges {
     /// The task of the reading after which the changes came.
-    pub earlier: CheckTask,
+    pub earlier_reading: CheckTask,
     /// The oldest one comes first.
     pub new_commits: Vec<CommitId>,
     /// `None` where the work item was not rebased, and where a rebase only brought other
     /// work on the unit's base below it. `has_changed_below` names the one exception.
-    pub rebase_onto_change: Option<RebaseOntoChange>,
+    pub rebase_onto_changed_work_item: Option<RebaseOntoChangedWorkItem>,
 }
 
 /// Returns the rebase since the task `earlier` of the work item `w`, whose change is
-/// `present`, or `None` where nothing else lies below the work item after it.
-fn find_rebase_onto_change(
+/// `current`, or `None` where nothing else lies below the work item after it.
+fn find_rebase_onto_changed_work_item(
     git: &Git,
     folder: &Path,
     w: &ChecksReportInput,
-    present: &PresentChange,
+    current: &CurrentChange,
     earlier: &CheckTask,
-) -> Result<Option<RebaseOntoChange>, GitQueryError> {
+) -> Result<Option<RebaseOntoChangedWorkItem>, GitQueryError> {
     let Some(old) = &earlier.header.stack_snapshot else {
         return Ok(None);
     };
-    let new = &present.stack_snapshot;
+    let new = &current.stack_snapshot;
     // The work item below can have changed while this one still lies on its old commits. Its
     // reader has read those.
     if old.branch_point.commit == new.branch_point.commit {
@@ -456,7 +456,7 @@ fn find_rebase_onto_change(
     let changed = find_changed_work_items(git, folder, &w.stack, old, new)?;
     let above = list_work_items_above(&w.stack.plan_headers, &w.work_item);
     Ok(
-        has_changed_below(old, new, &above, &changed).then(|| RebaseOntoChange {
+        has_changed_below(old, new, &above, &changed).then(|| RebaseOntoChangedWorkItem {
             uncompared_work_items: changed
                 .into_iter()
                 .filter(|c| !c.was_compared)
@@ -475,8 +475,8 @@ pub fn read_unread_changes(
     definitions: &[CheckDefinition],
 ) -> Result<Option<UnreadChanges>, GitQueryError> {
     let tasks = select_current_tasks(&w.tasks);
-    let (Some(present), Some(earlier)) = (
-        &w.present_change,
+    let (Some(current), Some(earlier)) = (
+        &w.current_change,
         choose_earlier_reading(&tasks, definitions),
     ) else {
         return Ok(None);
@@ -499,22 +499,24 @@ pub fn read_unread_changes(
     repairs.retain(|r| known.iter().all(|k| k.commit != r.commit));
     known.extend(repairs);
     Ok(Some(UnreadChanges {
-        earlier: earlier.clone(),
-        new_commits: select_unmatched_commits(&list_present_commits(git, folder, present)?, &known),
-        rebase_onto_change: find_rebase_onto_change(git, folder, w, present, earlier)?,
+        earlier_reading: earlier.clone(),
+        new_commits: select_unmatched_commits(&list_current_commits(git, folder, current)?, &known),
+        rebase_onto_changed_work_item: find_rebase_onto_changed_work_item(
+            git, folder, w, current, earlier,
+        )?,
     }))
 }
 
-/// Counts the lines of the change `present` that are there now, and those of them that one
+/// Counts the lines of the change `current` that are there now, and those of them that one
 /// of `new_commits` wrote.
 fn count_changed_lines(
     git: &Git,
     folder: &Path,
-    present: &PresentChange,
+    current: &CurrentChange,
     new_commits: &[CommitId],
 ) -> Result<ChangedLineCounts, GitQueryError> {
-    let point = &present.stack_snapshot.branch_point.commit;
-    let head = &present.head;
+    let point = &current.stack_snapshot.branch_point.commit;
+    let head = &current.head;
     let mut counts = ChangedLineCounts { newer: 0, total: 0 };
     for file in list_changed_files(git, folder, point, head)? {
         let path = match file {
@@ -528,9 +530,12 @@ fn count_changed_lines(
         let is_text =
             read_file_at_commit(git, folder, head, &path)?.is_some_and(|bytes| !bytes.contains(&0));
         if is_text {
-            let authors = list_line_commits(git, folder, point, head, &path)?;
-            counts.total += authors.len();
-            counts.newer += authors.iter().filter(|c| new_commits.contains(c)).count();
+            let line_commits = list_line_commits(git, folder, point, head, &path)?;
+            counts.total += line_commits.len();
+            counts.newer += line_commits
+                .iter()
+                .filter(|c| new_commits.contains(c))
+                .count();
         }
     }
     Ok(counts)
@@ -545,7 +550,7 @@ pub fn read_changed_line_counts(
     definitions: &[CheckDefinition],
 ) -> Result<Option<ChangedLineCounts>, GitQueryError> {
     let tasks = select_current_tasks(&w.tasks);
-    let Some(present) = &w.present_change else {
+    let Some(current) = &w.current_change else {
         return Ok(None);
     };
     // The count starts at the initial readers also where a follow-up read came after them,
@@ -555,10 +560,10 @@ pub fn read_changed_line_counts(
         return Ok(None);
     };
     let new_commits = select_unmatched_commits(
-        &list_present_commits(git, folder, present)?,
+        &list_current_commits(git, folder, current)?,
         &list_commits_at_reading(git, folder, reading)?,
     );
-    count_changed_lines(git, folder, present, &new_commits).map(Some)
+    count_changed_lines(git, folder, current, &new_commits).map(Some)
 }
 
 /// Returns why the follow-up read of a change has to run for what is `unread`, or nothing
@@ -572,7 +577,7 @@ fn select_change_follow_up_reasons(
     // A rebase is a reason of its own. It waits for no finding, and it counts after the
     // owner's review too (ADR-18).
     let rebase = unread
-        .rebase_onto_change
+        .rebase_onto_changed_work_item
         .as_ref()
         .map(|_| CheckReason::RebasedOntoChangedWorkItem);
     // New commits wait until the findings of the initial readers are closed, and after the
@@ -643,9 +648,7 @@ fn select_reasons(
     // Once the work item is merged, nobody rebases it.
     let can_run = match w.status() {
         Some(WorkItemStatus::Merged) => false,
-        Some(WorkItemStatus::Reviewed) => {
-            d.reads_only_what_changed() && d.target == CheckTarget::Change
-        }
+        Some(WorkItemStatus::Reviewed) => d.is_follow_up_read() && d.target == CheckTarget::Change,
         _ => true,
     };
     if !can_run {

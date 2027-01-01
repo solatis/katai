@@ -76,7 +76,7 @@ pub struct CheckTaskContext<'a> {
     pub local_note: Option<&'a Path>,
     /// Whether the work item was rebased onto a changed one since its last reader read it.
     /// It is false for a plan.
-    pub was_rebased_onto_change: bool,
+    pub was_rebased_onto_changed_work_item: bool,
 }
 
 /// A check that a reader makes. It is no part of the definition of a stage, because
@@ -98,7 +98,7 @@ pub struct CheckDefinition {
 impl CheckDefinition {
     /// Says whether the reader gets what changed since an earlier reading, and not the
     /// whole plan or the whole change.
-    pub fn reads_only_what_changed(&self) -> bool {
+    pub fn is_follow_up_read(&self) -> bool {
         matches!(self.trigger, CheckTrigger::WhenChangesUnread)
     }
 
@@ -145,7 +145,7 @@ fn format_follow_up_read(subject: &str, c: &CheckTaskContext) -> String {
         instruction_files: c.instruction_files,
         local_note: &local_note,
     });
-    if c.was_rebased_onto_change {
+    if c.was_rebased_onto_changed_work_item {
         format!("{task}\n\n{}", render_text(&FollowUpReadRebasedTemplate))
     } else {
         task
@@ -389,7 +389,7 @@ pub fn next_check_task_paths(
     let mut names = Vec::new();
     collect_file_paths(checks, "", &mut names)?;
     let input_suffix = match d.target {
-        CheckTarget::Change if !d.reads_only_what_changed() => "-input.diff",
+        CheckTarget::Change if !d.is_follow_up_read() => "-input.diff",
         CheckTarget::Change | CheckTarget::Plan => TEXT_INPUT_SUFFIX,
     };
     let first_stem = format!("{work_item}-{}", d.name);
@@ -518,7 +518,7 @@ impl CheckTask {
     /// Returns the path of the copy of the plan that was saved with this task of the
     /// check `d`, or `None` where the check saves none.
     pub fn saved_plan_path(&self, d: &CheckDefinition) -> Option<PathBuf> {
-        if d.target == CheckTarget::Plan && !d.reads_only_what_changed() {
+        if d.target == CheckTarget::Plan && !d.is_follow_up_read() {
             sibling_path_of_task(&self.path, TEXT_INPUT_SUFFIX)
         } else if d.compares_change_with_plan() {
             sibling_path_of_task(&self.path, SAVED_PLAN_SUFFIX)

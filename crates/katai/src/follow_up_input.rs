@@ -9,8 +9,8 @@ use crate::branch_points::{WorkUnitStack, list_files_changed_below};
 use crate::check_answers::list_unfenced_lines;
 use crate::checks::{CheckTask, StackSnapshot};
 use crate::checks_report::{
-    ChecksReportError, ChecksReportInput, PresentChange, RebaseOntoChange, UnreadChanges,
-    list_present_commits,
+    ChecksReportError, ChecksReportInput, CurrentChange, RebaseOntoChangedWorkItem, UnreadChanges,
+    list_current_commits,
 };
 use crate::event::CommitId;
 use crate::files::{artifacts_folder, read_file};
@@ -353,7 +353,11 @@ pub struct ChangeFollowUpParts {
 
 /// Says what git could not tell of the rebase `r`, one sentence for each thing. `old` and
 /// `new` are what the change lay on before it and after it.
-fn list_rebase_gaps(r: &RebaseOntoChange, old: &StackSnapshot, new: &StackSnapshot) -> Vec<String> {
+fn list_rebase_gaps(
+    r: &RebaseOntoChangedWorkItem,
+    old: &StackSnapshot,
+    new: &StackSnapshot,
+) -> Vec<String> {
     let guesses = [(old, "before"), (new, "after")]
         .into_iter()
         .filter(|(snapshot, _)| snapshot.branch_point.is_guess)
@@ -372,18 +376,18 @@ fn list_rebase_gaps(r: &RebaseOntoChange, old: &StackSnapshot, new: &StackSnapsh
 }
 
 /// Reads what the reader gets of the rebase `r`, which came after the reading `earlier` and
-/// led to the change `present`.
+/// led to the change `current`.
 fn read_rebase_parts(
     git: &Git,
     folder: &Path,
     s: &WorkUnitStack,
-    present: &PresentChange,
+    current: &CurrentChange,
     earlier: &CheckTask,
-    r: &RebaseOntoChange,
+    r: &RebaseOntoChangedWorkItem,
 ) -> Result<RebaseParts, GitQueryError> {
     let snapshot = earlier.header.stack_snapshot.as_ref();
     let old = snapshot.expect("the task of a change has a snapshot of what it lay on");
-    let new = &present.stack_snapshot;
+    let new = &current.stack_snapshot;
     let (old_point, new_point) = (&old.branch_point.commit, &new.branch_point.commit);
     let old_head = &earlier.header.commit;
     let mut gaps = list_rebase_gaps(r, old, new);
@@ -416,26 +420,26 @@ fn read_rebase_parts(
             git,
             folder,
             (old_point, old_head),
-            (new_point, &present.head),
+            (new_point, &current.head),
         )?),
         changed_below: Some(changed_below),
         gaps,
     })
 }
 
-/// Reads the parts for what is `unread` of the change `present` of the work item `w`, which
+/// Reads the parts for what is `unread` of the change `current` of the work item `w`, which
 /// is in the repository of `folder` and whose unit has the folder `work_unit_folder`.
 pub fn read_change_follow_up_parts(
     git: &Git,
     folder: &Path,
     work_unit_folder: &Path,
     w: &ChecksReportInput,
-    present: &PresentChange,
+    current: &CurrentChange,
     unread: &UnreadChanges,
 ) -> Result<ChangeFollowUpParts, ChecksReportError> {
-    let rebase = unread.rebase_onto_change.as_ref();
+    let rebase = unread.rebase_onto_changed_work_item.as_ref();
     let mut commits = Vec::new();
-    for c in list_present_commits(git, folder, present).map_err(ChecksReportError::Git)? {
+    for c in list_current_commits(git, folder, current).map_err(ChecksReportError::Git)? {
         let is_new = unread.new_commits.contains(&c.commit);
         // A commit that only has another one below it can be wrong there too.
         if is_new || rebase.is_some() {
@@ -448,20 +452,20 @@ pub fn read_change_follow_up_parts(
         }
     }
     let rebase = rebase
-        .map(|r| read_rebase_parts(git, folder, &w.stack, present, &unread.earlier, r))
+        .map(|r| read_rebase_parts(git, folder, &w.stack, current, &unread.earlier_reading, r))
         .transpose()
         .map_err(ChecksReportError::Git)?;
     let changed_lines = commits
         .iter()
         .flat_map(|c| list_changed_lines(&c.text.diff));
     let names = list_names(changed_lines);
-    let point = &present.stack_snapshot.branch_point.commit;
-    let changed_paths = list_changed_files(git, folder, point, &present.head)
+    let point = &current.stack_snapshot.branch_point.commit;
+    let changed_paths = list_changed_files(git, folder, point, &current.head)
         .map_err(ChecksReportError::Git)?
         .into_iter()
         .flat_map(ChangedFile::into_paths)
         .collect();
-    let found = read_definitions(git, folder, &present.head, &names, &changed_paths)?;
+    let found = read_definitions(git, folder, &current.head, &names, &changed_paths)?;
     let review = artifacts_folder(work_unit_folder).join(format!("{}-review.md", w.work_item));
     let how_it_works = read_file(&review)
         .map_err(ChecksReportError::File)?
