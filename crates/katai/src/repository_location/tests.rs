@@ -546,8 +546,8 @@ proptest! {
     }
 }
 
-/// What a drawn worktree has checked out, as git prints it, with the head and
-/// the branch in it.
+/// The lines that git prints below the path of a worktree, and the head and the branch
+/// that these lines name.
 type DrawnState = (&'static str, Option<&'static str>, Option<&'static str>);
 
 /// Draws the path of an entry of `git worktree list --porcelain`, its state and
