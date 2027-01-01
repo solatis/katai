@@ -20,7 +20,7 @@ pub struct LinkTarget {
     link: MarkdownLink,
 }
 
-/// Those of the targets that the links of a document name which are there.
+/// What is there of the targets of a document's links.
 #[derive(Debug, Default)]
 pub struct ExistingLinkTargets {
     pub paths: BTreeSet<PathBuf>,
@@ -56,9 +56,9 @@ fn resolve_link(
     }
     .ok()?;
     let path = url.to_file_path().ok()?;
-    // The host gives a place in another file its meaning, such as `#L143` in `main.rs`, or in
-    // `a.md?plain=1`, which shows the source of the file. `#` and `#top` lead to the top of
-    // any page.
+    // Only the page of a Markdown file has places that its text makes. In `main.rs#L143`, and
+    // in `a.md?plain=1#L143`, which shows the source of the file, the host makes them. `#` and
+    // `#top` lead to the top of any page.
     let anchor = url
         .fragment()
         .filter(|f| is_markdown(&path) && url.query().is_none() && !matches!(*f, "" | "top"))
@@ -80,7 +80,8 @@ pub fn collect_link_targets(
 }
 
 /// Returns the value of the attribute `name` of an HTML tag, whose text without its angle
-/// brackets is `tag`.
+/// brackets is `tag`. The value of another attribute that holds `id=5` counts as an id too,
+/// which can only hide a broken anchor.
 fn find_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     tag.match_indices('=').find_map(|(i, _)| {
         let key = tag[..i].split_whitespace().next_back()?;
@@ -96,7 +97,8 @@ fn find_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// Makes the id of a heading with the text `heading` as GitHub does: in lower case, with a
-/// hyphen for each space and without punctuation, so `What's new?` gives `whats-new`.
+/// hyphen for each space and without punctuation other than `-` and `_`, so `What's new?` gives
+/// `whats-new`.
 fn format_heading_id(heading: &str) -> String {
     heading
         .to_lowercase()
@@ -146,7 +148,8 @@ fn record_number(path: &Path) -> Option<&str> {
     (folder == "adr" && number.bytes().all(|b| b.is_ascii_digit())).then_some(number)
 }
 
-/// Checks the links `targets` of the document at `file`.
+/// Checks the links `targets` of the document at `file`. A link gets one diagnostic at most,
+/// on the first of these that is wrong: its path, its anchor and the number in its text.
 pub fn check_document(
     file: &Path,
     targets: &[LinkTarget],
