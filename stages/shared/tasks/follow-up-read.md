@@ -16,16 +16,16 @@ else as context.
   - `code.md` and `tests.md` of the skill `katai-standards`
 
 If two rules contradict each other, follow the one of the repository first, then the
-owner's note, then the owner's instructions to their agent for every repository, and then
-the standards of katai.
+owner's note, then the instructions that the owner gives their agent for every repository, if
+you have them, and then the standards of katai.
 
 Ask of what changed:
 
 - Is it right? Follow each changed place to what uses it and to what it uses. Look also at
   what was taken out: does something still need it?
 - Is each changed comment and each changed statement true? Take it as a claim, and look for
-  the case that breaks it. If the text that you read has a part "How it works", do the same
-  with that part.
+  the case that breaks it. If `{{ input }}` has a part "How it works", which explains the
+  change to the owner, do the same with that part.
 
 A changed line that makes an unchanged line wrong is a finding. Name the unchanged line in
 it. Look for faults and for false statements. That a text could read better is no finding.
