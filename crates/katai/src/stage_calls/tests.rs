@@ -153,6 +153,8 @@ fn state_with_checks_of_a(checks: ChecksState) -> RepositoryState {
         state: PullRequestState::Open,
         checks,
         base_branch: BranchName::parse("main").unwrap(),
+        merged_at: None,
+        merge_commit: None,
     };
     let looked_up = PullRequestLookupResult {
         pull_request: Some(pull_request),

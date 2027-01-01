@@ -54,6 +54,10 @@ impl TextSerializable for Option<PullRequest> {
             state: PullRequestState::from_word(parts.next()?)?,
             checks: ChecksState::from_word(parts.next()?)?,
             base_branch: BranchName::parse(parts.next()?)?,
+            // No step decides anything on the merge itself, so the session is not asked
+            // for it.
+            merged_at: None,
+            merge_commit: None,
         }))
     }
 

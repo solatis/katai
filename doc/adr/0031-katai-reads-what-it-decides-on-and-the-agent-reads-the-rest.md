@@ -42,9 +42,12 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 
 - **katai reads of a code host only what the program decides on**: whether a
   pull request is open, closed or merged, how the checks of its last commit
-  stand, and which branch it targets. To find the right pull request it also
-  reads when each was opened and whether it comes from a fork, and no step gets
-  these two.
+  stand, and which branch it targets. Of a merged one it also reads when it was
+  merged and the commit of the merge. The list of the work items tells by them
+  whether the code has reached the unit's base branch, and whether the clone has
+  that merge yet. A session that hands the state in gives neither. To find the
+  right pull request katai also reads when each was opened and whether it comes
+  from a fork, and no step gets these two.
 - **katai reads them through `gh`** where that is installed and has a login for
   the host of the repository's remote `origin`. In every other case katai asks
   the session (owner, 2026-12-23). How long katai waits for `gh` is in record

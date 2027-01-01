@@ -246,6 +246,8 @@ fn drawn_lookup() -> impl Strategy<Value = (bool, PullRequestLookupResult)> {
                 state,
                 checks,
                 base_branch: BranchName::parse("main").unwrap(),
+                merged_at: None,
+                merge_commit: None,
             })
         })
     };

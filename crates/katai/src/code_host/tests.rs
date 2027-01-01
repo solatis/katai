@@ -4,6 +4,7 @@
 //! branch, only where somebody makes one.
 
 use super::*;
+use crate::commit_id::drawn_commit_id;
 use crate::programs::Git;
 use crate::repository_location::read_repository_location;
 use crate::repository_location::tests::{make_repository, run_git};
@@ -15,10 +16,30 @@ fn branch_name(text: &str) -> BranchName {
     BranchName::parse(text).unwrap()
 }
 
-/// What a row of the table of reads expects. A pull request has its state and
-/// its base. A failure has a check of its case.
-type ExpectedRead =
-    Result<Option<(PullRequestState, &'static str)>, fn(&PullRequestReadError) -> bool>;
+/// What a row of the table of reads expects. A pull request has its state, its base, and
+/// the time and the commit of its merge. A failure has a check of its case.
+type ExpectedRead = Result<
+    Option<(
+        PullRequestState,
+        &'static str,
+        Option<(&'static str, &'static str)>,
+    )>,
+    fn(&PullRequestReadError) -> bool,
+>;
+
+/// Checks that the text of `e`, the error of the row `name`, is one line. It ends with the
+/// reason of `gh` and leaves the query out.
+fn check_reason(name: &str, e: &PullRequestReadError) {
+    let text = e.to_string();
+    assert_eq!(text.lines().count(), 1, "{name}: got {text}");
+    if let PullRequestReadError::NoLogin { source, .. } = e {
+        assert!(text.ends_with(&source.reason()), "{name}: got {text}");
+    }
+    if let PullRequestReadError::Gh(source) = e {
+        assert!(text.ends_with(&source.reason()), "{name}: got {text}");
+        assert!(!text.contains("graphql"), "{name}: got {text}");
+    }
+}
 
 #[test]
 fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
@@ -34,7 +55,14 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
             katai,
             "released-checks",
             "2026-12-26T00:00:00Z",
-            Ok(Some((PullRequestState::Merged, "master"))),
+            Ok(Some((
+                PullRequestState::Merged,
+                "master",
+                Some((
+                    "2026-12-26T04:41:32Z",
+                    "fe858e0ea3573042240b85cdc13e0d218fa475ef",
+                )),
+            ))),
         ),
         (
             "both opened before the time",
@@ -48,7 +76,7 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
             katai,
             "record-leftovers",
             "1970-01-01T00:00:00Z",
-            Ok(Some((PullRequestState::Closed, "master"))),
+            Ok(Some((PullRequestState::Closed, "master", None))),
         ),
         (
             // The option `-F` of `gh` would take this name for that of a file
@@ -103,23 +131,19 @@ fn a_pull_request_on_github_is_read_and_each_failure_keeps_its_reason() {
         );
         match (read, expected) {
             (Ok(got), Ok(expected)) => assert_eq!(
-                got.map(|p| (p.state, p.base_branch)),
-                expected.map(|(state, base)| (state, branch_name(base))),
+                got.map(|p| (p.state, p.base_branch, p.merged_at.zip(p.merge_commit))),
+                expected.map(|(state, base, merge)| {
+                    let merge = merge.map(|(at, commit)| {
+                        let commit = CommitId::try_from(commit.to_owned()).unwrap();
+                        (at.parse().unwrap(), commit)
+                    });
+                    (state, branch_name(base), merge)
+                }),
                 "{name}"
             ),
             (Err(e), Err(is_expected)) => {
                 assert!(is_expected(&e), "{name}: got {e:?}");
-                let text = e.to_string();
-                assert_eq!(text.lines().count(), 1, "{name}: got {text}");
-                // The text ends with the reason of `gh` and leaves the query
-                // out.
-                if let PullRequestReadError::NoLogin { source, .. } = &e {
-                    assert!(text.ends_with(&source.reason()), "{name}: got {text}");
-                }
-                if let PullRequestReadError::Gh(source) = &e {
-                    assert!(text.ends_with(&source.reason()), "{name}: got {text}");
-                    assert!(!text.contains("graphql"), "{name}: got {text}");
-                }
+                check_reason(name, &e);
             }
             (got, _) => panic!("{name}: got {got:?}"),
         }
@@ -143,6 +167,8 @@ struct DrawnPullRequest {
     checks: (Option<&'static str>, ChecksState),
     base: String,
     is_from_fork: bool,
+    /// The time and the commit of the merge, for one that is merged.
+    merge: Option<(Timestamp, CommitId)>,
 }
 
 /// Draws a pull request with one of `states`, from a fork or not as
@@ -156,13 +182,17 @@ fn drawn_pull_request(
         prop::sample::select(CHECKS),
         "[a-z]{1,8}",
         is_from_fork,
+        (crate::event::tests::a_time(), drawn_commit_id()),
     )
-        .prop_map(|(state, checks, base, is_from_fork)| DrawnPullRequest {
-            state,
-            checks,
-            base,
-            is_from_fork,
-        })
+        .prop_map(
+            |(state, checks, base, is_from_fork, merge)| DrawnPullRequest {
+                state,
+                checks,
+                base,
+                is_from_fork,
+                merge: (state == PullRequestState::Merged).then_some(merge),
+            },
+        )
 }
 
 const ANY_STATE: &[PullRequestState] = &[
@@ -246,6 +276,8 @@ fn write_answer(is_fork: bool, newest: i64, pull_requests: &[DrawnPullRequest]) 
                 "isCrossRepository": p.is_from_fork,
                 "baseRefName": p.base,
                 "statusCheckRollup": p.checks.0.map(|word| json!({ "state": word })),
+                "mergedAt": p.merge.as_ref().map(|(at, _)| at.to_string()),
+                "mergeCommit": p.merge.as_ref().map(|(_, c)| json!({ "oid": c.as_str() })),
             })
         })
         .collect();
@@ -310,10 +342,13 @@ proptest! {
             }
             (Ok(None), ExpectedAnswer::NoPullRequest) => {}
             (Ok(Some(got)), ExpectedAnswer::Counts(p)) => {
+                let (merged_at, merge_commit) = p.merge.unzip();
                 let expected = PullRequest {
                     state: p.state,
                     checks: p.checks.1,
                     base_branch: branch_name(&p.base),
+                    merged_at,
+                    merge_commit,
                 };
                 prop_assert_eq!(got, expected);
             }
@@ -341,8 +376,11 @@ proptest! {
 
         let keys = list_keys(&answer, "");
         let pointer = key.get(&keys);
-        // `null` is a value of this key: the commit has no check.
-        prop_assume!(!(pointer.ends_with("/statusCheckRollup") && other_value == Some(Value::Null)));
+        // `null` is a value of these keys: the commit has no check, or there was no merge.
+        let takes_null = ["/statusCheckRollup", "/mergedAt", "/mergeCommit"]
+            .iter()
+            .any(|key| pointer.ends_with(key));
+        prop_assume!(!(takes_null && other_value == Some(Value::Null)));
         let (parent, name) = pointer.rsplit_once('/').unwrap();
         let fields = answer.pointer_mut(parent).unwrap().as_object_mut().unwrap();
         match other_value {

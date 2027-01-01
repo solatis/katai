@@ -366,7 +366,7 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 
 /// The fields that a line may leave out. A line of a unit's log without
 /// `work_unit` is a line of the wrong log.
-const OPTIONAL_FIELDS: [&str; 19] = [
+const OPTIONAL_FIELDS: [&str; 21] = [
     "agent",
     "brief_status",
     "cause",
@@ -377,6 +377,8 @@ const OPTIONAL_FIELDS: [&str; 19] = [
     "files",
     "lessons_status",
     "lifecycle_change",
+    "merge_commit",
+    "merged_at",
     "model",
     "pull_requests",
     "repo_state",
@@ -471,7 +473,7 @@ fn wrong_texts_of(field: &str, text: &str, wrong: &WrongTexts) -> Vec<String> {
         "sha256" => vec![format!("A{}", &text[1..])],
         // One digit is no hex digit in lower case, one is missing, or there is
         // one too many.
-        "commit" => vec![
+        "commit" | "merge_commit" => vec![
             format!("A{}", &text[1..]),
             text[1..].to_owned(),
             format!("0{text}"),
@@ -879,6 +881,8 @@ fn state_with_every_word() -> RepositoryState {
             state,
             checks,
             base_branch: main(),
+            merged_at: (state == Merged).then_some(Timestamp::UNIX_EPOCH),
+            merge_commit: (state == Merged).then(|| CommitId::try_from("0".repeat(40)).unwrap()),
         });
         let looked_up = PullRequestLookupResult {
             pull_request,
@@ -890,6 +894,14 @@ fn state_with_every_word() -> RepositoryState {
         read_at: Timestamp::UNIX_EPOCH,
         pull_requests: Some(BTreeMap::from(pull_requests)),
         default_branch: Some(Ok(Some(main()))),
+    }
+}
+
+fn state_with_a_failed_read() -> RepositoryState {
+    RepositoryState {
+        read_at: Timestamp::UNIX_EPOCH,
+        pull_requests: None,
+        default_branch: Some(Err("git failed".to_owned())),
     }
 }
 
@@ -921,11 +933,6 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         brief_status: None,
         lessons_status: None,
     };
-    let failed_read = RepositoryState {
-        read_at: Timestamp::UNIX_EPOCH,
-        pull_requests: None,
-        default_branch: Some(Err("git failed".to_owned())),
-    };
     let with_a_command_and_work_items = StepInvoked {
         commands_to_itself: vec![call],
         repo_state: Some(state_with_every_word()),
@@ -935,7 +942,7 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
         ..step.clone()
     };
     let with_an_empty_list_and_a_failed_read = StepInvoked {
-        repo_state: Some(failed_read),
+        repo_state: Some(state_with_a_failed_read()),
         work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
         brief_status: Some(BriefStatus::Planned),
         lessons_status: Some(LessonsStatus::Recorded),
@@ -972,7 +979,9 @@ fn lines_of_a_run() -> [(Event, &'static str, &'static str); 5] {
                 r#""repo_state":{"read_at":"1970-01-01T00:00:00Z","pull_requests":{"#,
                 r#""a":{"pull_request":{"state":"open","checks":"none","base_branch":"main"},"source":"katai"},"#,
                 r#""b":{"pull_request":{"state":"closed","checks":"pending","base_branch":"main"},"source":"katai"},"#,
-                r#""c":{"pull_request":{"state":"merged","checks":"passed","base_branch":"main"},"source":"katai"},"#,
+                r#""c":{"pull_request":{"state":"merged","checks":"passed","base_branch":"main","#,
+                r#""merged_at":"1970-01-01T00:00:00Z","#,
+                r#""merge_commit":"0000000000000000000000000000000000000000"},"source":"katai"},"#,
                 r#""d":{"pull_request":{"state":"open","checks":"failed","base_branch":"main"},"source":{"session":{"read_error":"no login"}}},"#,
                 r#""e":{"pull_request":null,"source":"katai"}},"default_branch":{"Ok":"main"}},"with_frame":true,"#,
                 r#""work_items":[{"slug":"a","status":"draft"},"#,

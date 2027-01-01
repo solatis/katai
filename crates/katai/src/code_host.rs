@@ -10,6 +10,7 @@ use std::path::Path;
 use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, de};
 
+use crate::commit_id::CommitId;
 use crate::programs::{Gh, ProgramExecutionError, escape_control_characters};
 use crate::repository_location::RemoteRepository;
 use crate::repository_state::{BranchName, ChecksState, PullRequest, PullRequestState};
@@ -156,6 +157,17 @@ struct AnswerPullRequest {
     /// that no longer asks for the checks would then read as "no check".
     #[serde(deserialize_with = "Option::deserialize")]
     status_check_rollup: Option<StatusCheckRollup>,
+    /// GitHub gives `null` here and in the next field where the pull request was not
+    /// merged. The attribute is there for the same reason.
+    #[serde(deserialize_with = "Option::deserialize")]
+    merged_at: Option<Timestamp>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    merge_commit: Option<MergeCommit>,
+}
+
+#[derive(Deserialize)]
+struct MergeCommit {
+    oid: CommitId,
 }
 
 /// GitHub's one state for all checks of a commit.
@@ -260,6 +272,8 @@ fn parse_pull_request_of_branch(
         state: counted.state,
         checks: convert_rollup_state(counted.status_check_rollup.map(|r| r.state)),
         base_branch: counted.base_ref_name,
+        merged_at: counted.merged_at,
+        merge_commit: counted.merge_commit.map(|c| c.oid),
     }))
 }
 
@@ -295,7 +309,8 @@ fn check_login(gh: &Gh, folder: &Path, host: &UrlHost) -> Result<(), PullRequest
 const PULL_REQUESTS_QUERY: &str = "query($owner:String!,$name:String!,$branch:String!){\
     repository(owner:$owner,name:$name){isFork \
     pullRequests(headRefName:$branch,first:100,orderBy:{field:CREATED_AT,direction:DESC}){\
-    nodes{state createdAt isCrossRepository baseRefName statusCheckRollup{state}}}}}";
+    nodes{state createdAt isCrossRepository baseRefName statusCheckRollup{state} \
+    mergedAt mergeCommit{oid}}}}}";
 
 /// Reads the pull request of the branch `branch` of `repository`, or none where
 /// the branch has none that was opened at `opened_since` or later. A caller

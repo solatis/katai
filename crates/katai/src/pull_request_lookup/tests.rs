@@ -268,6 +268,8 @@ fn a_pull_request_is_asked_for_until_the_session_hands_it_in_and_a_read_of_katai
         state: PullRequestState::Open,
         checks: ChecksState::Passed,
         base_branch: branch("main"),
+        merged_at: None,
+        merge_commit: None,
     };
     let answers = BTreeMap::from([
         (slug("parser"), Some(answer.clone())),
@@ -391,6 +393,8 @@ fn the_repository_properties_are_read_from_a_real_repository_and_a_failed_read_k
         state: PullRequestState::Open,
         checks: ChecksState::Passed,
         base_branch: branch("trunk"),
+        merged_at: None,
+        merge_commit: None,
     });
     let answers = BTreeMap::from([(slug("parser"), answer.clone())]);
     let looked_up = PullRequestLookupResult {

@@ -13,6 +13,9 @@ use jiff::Timestamp;
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::commit_id::CommitId;
+#[cfg(test)]
+use crate::commit_id::drawn_commit_id;
 use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
@@ -169,6 +172,14 @@ pub struct PullRequest {
     pub checks: ChecksState,
     /// The branch that the pull request targets.
     pub base_branch: BranchName,
+    /// When the pull request was merged. It is `None` for one that was not, and where a
+    /// session handed the state in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_at: Option<Timestamp>,
+    /// The commit that the merge left at the head of the base branch. It is `None` where
+    /// `merged_at` is, and where the host does not name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_commit: Option<CommitId>,
 }
 
 /// Who said how a pull request stands.
@@ -263,7 +274,7 @@ pub fn build_repository_state(name: &str) -> RepositoryState {
     }
 }
 
-/// Draws a pull request with any state and any checks.
+/// Draws a pull request with any state and any checks, as a session can hand it in.
 #[cfg(test)]
 pub fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
     (
@@ -277,6 +288,8 @@ pub fn drawn_pull_request() -> impl Strategy<Value = PullRequest> {
             state,
             checks,
             base_branch: BranchName::parse(&base).expect("the pattern draws a branch"),
+            merged_at: None,
+            merge_commit: None,
         })
 }
 
@@ -288,13 +301,24 @@ pub fn drawn_repository_state() -> impl Strategy<Value = RepositoryState> {
         Just(LookupSource::Katai),
         ".{0,8}".prop_map(|read_error| LookupSource::Session { read_error }),
     ];
-    let lookup =
-        (prop::option::of(drawn_pull_request()), source).prop_map(|(pull_request, source)| {
-            PullRequestLookupResult {
-                pull_request,
-                source,
-            }
+    // The fields of the merge are drawn for a pull request of any state, because an event
+    // keeps them in the same way for each.
+    let merge = (
+        prop::option::of(crate::event::tests::a_time()),
+        prop::option::of(drawn_commit_id()),
+    );
+    let pull_request =
+        (drawn_pull_request(), merge).prop_map(|(p, (merged_at, merge_commit))| PullRequest {
+            merged_at,
+            merge_commit,
+            ..p
         });
+    let lookup = (prop::option::of(pull_request), source).prop_map(|(pull_request, source)| {
+        PullRequestLookupResult {
+            pull_request,
+            source,
+        }
+    });
     // No answer of the session holds the default branch, so its name needs no
     // comma and no equals sign.
     let branch =
