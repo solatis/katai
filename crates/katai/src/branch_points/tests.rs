@@ -96,9 +96,9 @@ fn drawn_history() -> impl Strategy<Value = History> {
         1 => any::<Index>().prop_map(Operation::Drop),
         1 => any::<Index>().prop_map(Operation::Rewrite),
     ];
-    // Half of the histories leave the lower work item as it is. In the other half it mostly
-    // changes too, so a test of those alone would rarely find a "changed" that only other
-    // work brought about. Two operations are the fewest that put other work below it: the
+    // Half of the histories leave the lower work item as it is, and only other work comes
+    // below it. They find a wrong "changed". In most histories of the other half the lower
+    // work item does change, and "changed" is right there. Two operations are the fewest that put other work below it: the
     // work itself and the rebase onto it.
     let operations = prop_oneof![
         prop::collection::vec(any_operation, 1..=4),
