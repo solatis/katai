@@ -530,8 +530,8 @@ fn lines_with_a_wrong_field(line: &Value, wrong: &WrongTexts) -> Vec<WrongLine> 
                     expected,
                 ));
             }
-            // Of the counts of findings, there may be as many open findings as findings
-            // and not one more.
+            // `total` counts all findings and `open` the open ones among them, so `open`
+            // may equal `total` and may not be larger.
             if field == "total" {
                 let open = value.as_u64().unwrap() + 1;
                 lines.push((
