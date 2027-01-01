@@ -552,7 +552,7 @@ names in record
 - Each answer of the seed's `clarify` written into `brief.md` as it comes.
   Rejected by the owner (owner, 2026-12-27), who has the session keep the
   answers in its context, because `brief` follows in the same session and a
-  seed whose session was cleared begins again anyway.
+  seed whose session was cleared starts again anyway.
 
 ## Consequences
 
@@ -623,7 +623,7 @@ names in record
   The seed keeps its candidates in the run state, and its session keeps the
   owner's answers in its context until it writes the brief (owner,
   2026-12-27), as it does with its own answers. So a seed that is picked up after
-  a cleared session begins again, as in the first katai (owner, 2026-12-20).
+  a cleared session starts again, as in the first katai (owner, 2026-12-20).
   Answers that the owner gave on the web stay as replies of the unit,
   and the `start` that picks the seed up prints those that wait
   ([0029](0029-a-reply-is-delivered-at-least-once-by-the-agents-adapter.md)).
