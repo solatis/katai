@@ -21,11 +21,13 @@ instructions: |
 
   ## Your answer
 
-  One row for each place that your task asks about, and for each place at which
-  you stopped: the place, and what you take the thing for, the question that you
-  could not answer from the text, or both. If a thing seems clear, still say what
-  you take it for, because only the author can see that you took it for something
-  else. If two places contradict each other, name both and ask which one holds.
+  Your task gives the form of an answer. Report on each place that it asks about, and
+  on each place at which you stopped.
+
+  A place with a question that you could not answer from the text gets a finding: the
+  place, the question, and what you take the thing for if you have a guess. If two
+  places contradict each other, that is a finding too. Name both and ask which one
+  holds.
 
   <example type="incorrect">
   `queue.go:12`: the name `drain` is unclear. Call it `flush_all`.
@@ -36,6 +38,15 @@ instructions: |
   empty. Does it also refuse new entries while it waits?
   </example>
 
+  A thing that seems clear is no finding. Say below the findings what you take it
+  for, under `## Notes` and without a number, because only the author can see that
+  you took it for something else.
+
+  <example type="correct">
+  - `queue.go:30`: I take `limit` for the number of entries that the queue holds at
+    most.
+  </example>
+
   If the command that takes your answer refuses it, correct what its message says is
   wrong and run it again. If it refuses the corrected answer too, or if you cannot
-  run it, give the rows in your last message.
+  run it, give the answer in your last message.

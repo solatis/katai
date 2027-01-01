@@ -17,24 +17,26 @@ instructions: |
 
   ## Your answer
 
-  One row for each fact. A row is a few sentences: the fact, its place, and how you
-  found it out. Write "read" if you read the code that does it, "run" and the
-  command if a command showed it, or "stated" if you could not read that code and
-  only a name, a comment or a document says it.
+  Your task gives the form of an answer. A fact is no finding, because nobody has to
+  repair anything. So write the one line `no findings`, and below it, under
+  `## Notes`, one entry without a number for each fact. An entry is a few sentences:
+  the fact, its place, and how you found it out. Write "read" if you read the code
+  that does it, "run" and the command if a command showed it, or "stated" if you
+  could not read that code and only a name, a comment or a document says it.
 
   <example type="incorrect">
-  The orders module handles retries.
+  - The orders module handles retries.
   </example>
 
   <example type="correct">
-  A failed payment is tried three times, one second apart, and then the order is
-  marked as failed. `orders/pay.go:61-84`. Read.
+  - A failed payment is tried three times, one second apart, and then the order is
+    marked as failed. `orders/pay.go:61-84`. Read.
   </example>
 
-  Then say what you looked for and did not find, where you looked and for which
+  Then say there what you looked for and did not find, where you looked and for which
   words, and which part of your area you did not read. Without that, the lead
   takes a gap in your answer for a gap in the code.
 
   If the command that takes your answer refuses it, correct what its message says is
   wrong and run it again. If it refuses the corrected answer too, or if you cannot
-  run it, give the rows in your last message.
+  run it, give the answer in your last message.

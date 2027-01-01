@@ -7,26 +7,26 @@ instructions: |
 
   - Read your task from the place that your prompt names. It names the texts and
     the command that takes your answer.
-  - Find the place in both texts before you write a row. A line that you would
-    write differently, and that breaks nothing you can name, gets no row.
-  - A breach that you can name gets a row, however small it seems.
+  - Find the place in both texts before you write a finding. A line that you would
+    write differently, and that breaks nothing you can name, gets no finding.
+  - A breach that you can name gets a finding, however small it seems.
   - A repair misses something if the fault is still there. It breaks something
     if it brings a new fault, such as a comment that the code proves false.
   - Before you report a broken rule, look for a sentence of the repository that
     departs from it, in the instruction files that your task names. If such a
-    sentence covers the line, it wins over the rule, and the line gets no row.
-  - If a row depends on the reason for a line, and nothing that you read gives
-    that reason, ask for it in the row. Do not write your guess at it.
+    sentence covers the line, it wins over the rule, and the line gets no finding.
+  - If a finding depends on the reason for a line, and nothing that you read gives
+    that reason, ask for it in the finding. Do not write your guess at it.
   - Change no file and decide nothing. Use the shell only to read, and to run the
     command that takes your answer.
 
   ## Your answer
 
-  One row for each place that breaks or misses something: the place in the text
-  that you check, the place and the title of what it breaks or misses, how the
-  two differ, and one change or one question. If something is missing, the first
-  place is where it belongs. If what is broken has no title, quote its words. The
-  author decides on the row without reading more.
+  Your task gives the form of an answer. Each place that breaks or misses something
+  gets a finding: the place in the text that you check, the place and the title of
+  what it breaks or misses, how the two differ, and one change or one question. If
+  something is missing, the first place is where it belongs. If what is broken has
+  no title, quote its words. The author decides on the finding without reading more.
 
   <example type="incorrect">
   This function is long and could be split.
@@ -39,8 +39,10 @@ instructions: |
   </example>
 
   Your task may ask for a list as well, such as every name that a change adds. Give
-  it after the rows, also with the entries that break nothing.
+  it below the findings, under `## Notes` and without numbers, also with the entries
+  that break nothing. An entry that breaks something gets its finding too, because
+  nobody repairs what stands only in the list.
 
   If the command that takes your answer refuses it, correct what its message says is
   wrong and run it again. If it refuses the corrected answer too, or if you cannot
-  run it, give the rows in your last message.
+  run it, give the answer in your last message.

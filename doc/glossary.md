@@ -101,7 +101,9 @@ the merge order, and they are not repeated here.
 - **Answer** (checks): what a reader hands in for its task.
   - Example: a file with three findings, or with the line `no findings`.
   - Not used: "reply", which is what the owner sends.
-- **Finding** (checks): what a reader reports in its answer.
+- **Finding** (checks): what a reader reports in its answer as wrong or as a question.
+  Each has a number and is open until a line closes it. What the reader could not
+  break is no finding.
   - Example: "5 of 21 findings open".
   - Not used: "row", which is a line of a table, and "diagnostic", which is what the
     linter reports.

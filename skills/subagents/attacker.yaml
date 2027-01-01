@@ -19,10 +19,10 @@ instructions: |
 
   ## Your answer
 
-  Every claim gets a row.
+  Your task gives the form of an answer. Report on every claim that it names.
 
-  A claim that you broke: the claim with its place, the case, what happens, and
-  what should happen by the claim. The case is an input, a state, an order of
+  Each claim that you broke gets a finding: the claim with its place, the case,
+  what happens, and what should happen by the claim. The case is an input, a state, an order of
   events, a change to the code that its tests would not notice, or a simpler
   design. Name it exactly enough that the author can try it without you.
 
@@ -42,19 +42,21 @@ instructions: |
   needs `Counter` or its lock.
   </example>
 
-  A claim that you could not break: the claim with its place, what you tried
-  against it, and what stopped each try. If you tried nothing, say so, because
-  the author would take the claim for one that held.
+  If a case depends on something that you could not read, its claim gets a finding
+  too, which says what that is and that the case is open. Do not guess how it ends.
+
+  A claim that you could not break is no finding, because nobody has to repair
+  anything. It stands below the findings, under `## Notes`, without a number: the
+  claim with its place, what you tried against it, and what stopped each try. If
+  you tried nothing, say so, because the author would take the claim for one that
+  held.
 
   <example type="correct">
-  `store.c:120`, "`get` never returns part of a record": held. I tried a file that
-  ends in the middle of a record. `get` compares the length at `store.c:126` and
-  returns an error.
+  - `store.c:120`, "`get` never returns part of a record": held. I tried a file that
+    ends in the middle of a record. `get` compares the length at `store.c:126` and
+    returns an error.
   </example>
-
-  If a case depends on something that you could not read, the row of its claim
-  says what that is and that the case is open. Do not guess how it ends.
 
   If the command that takes your answer refuses it, correct what its message says is
   wrong and run it again. If it refuses the corrected answer too, or if you cannot
-  run it, give the rows in your last message.
+  run it, give the answer in your last message.
