@@ -792,29 +792,29 @@ fn select_checks(plan: bool, checks: Vec<String>) -> CheckSelection {
     })
 }
 
-/// Finds the folder of the standards in the coding agent `agent`, where `o` names the folders
-/// of katai. Fails as `path_overrides_from_options_and_variables`, `read_agent_folders` and
-/// `find_standards_folder` do.
-fn read_standards_folder(
+/// Returns the calling session, the folders of katai that `o` names, and the folder of the
+/// standards in the coding agent of the session. Fails as `read_session_and_paths`,
+/// `read_agent_folders` and `find_standards_folder` do, and with `NoCallingSession` where no
+/// session calls.
+fn read_session_with_standards(
     o: RawPathOverrides,
-    agent: CodingAgent,
-) -> Result<String, Box<dyn Error>> {
+) -> Result<(CallingSession, KataiPaths, String), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o.clone())?;
+    let caller = caller.ok_or(NoCallingSession)?;
     let o = path_overrides_from_options_and_variables(o)?;
-    let agent_folders = read_agent_folders(agent, &o, find_user_base_folders().as_ref())?;
-    Ok(find_standards_folder(agent, &agent_folders)?)
+    let agent_folders = read_agent_folders(caller.agent, &o, find_user_base_folders().as_ref())?;
+    let standards_folder = find_standards_folder(caller.agent, &agent_folders)?;
+    Ok((caller, f, standards_folder))
 }
 
 /// Runs `katai check prepare` with the folders that `o` names and prints which checks
-/// have to run and how to start their readers. Fails as `read_session_and_paths`,
-/// `read_standards_folder` and `prepare_checks` do, and with `NoCallingSession` where no
-/// session calls.
+/// have to run and how to start their readers. Fails as `read_session_with_standards` and
+/// `prepare_checks` do.
 fn prepare_and_print_checks(
     o: RawPathOverrides,
     c: &PrepareChecksCall,
 ) -> Result<(), Box<dyn Error>> {
-    let (caller, f) = read_session_and_paths(o.clone())?;
-    let caller = caller.ok_or(NoCallingSession)?;
-    let standards_folder = read_standards_folder(o, caller.agent)?;
+    let (caller, f, standards_folder) = read_session_with_standards(o)?;
     let input = CommandInput {
         paths: &f,
         folder: &env::current_dir()?,
@@ -866,15 +866,12 @@ fn print_work_item_list(o: RawPathOverrides, work_unit_number: u32) -> Result<()
 
 /// Runs `katai work-item start` with the folders that `o` names, and prints the task. What
 /// goes before the task or is wrong goes to standard error, because the caller hands on
-/// standard output as it is. Fails as `read_session_and_paths`, `read_standards_folder` and
-/// `start_work_item` do, and with `NoCallingSession` where no session calls.
+/// standard output as it is. Fails as `read_session_with_standards` and `start_work_item` do.
 fn start_work_item_and_print_task(
     o: RawPathOverrides,
     c: &StartWorkItemCall,
 ) -> Result<(), Box<dyn Error>> {
-    let (caller, f) = read_session_and_paths(o.clone())?;
-    let caller = caller.ok_or(NoCallingSession)?;
-    let standards_folder = read_standards_folder(o, caller.agent)?;
+    let (caller, f, standards_folder) = read_session_with_standards(o)?;
     let input = CommandInput {
         paths: &f,
         folder: &env::current_dir()?,
