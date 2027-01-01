@@ -145,8 +145,9 @@ that repository's instruction file.
 - A change opens its design with the end state: what the owner types and
   sees, what a session runs and receives, and what lies on disk.
 - Before you name a thing in code, in a document or in a text that katai prints,
-  look the word up in `doc/glossary.md`. A change that brings in or replaces a word
-  that the rule at the top of that file lists edits the file in the same commit.
+  look the word up in `doc/glossary.md`. The top of that file says which words it
+  lists. A change that brings in such a word, or replaces one, edits the file in the
+  same commit.
   Otherwise two words for one thing come back, and a reader looks for a difference
   that is not there
   ([0043](doc/adr/0043-a-glossary-defines-the-words-that-can-be-got-wrong.md)).
