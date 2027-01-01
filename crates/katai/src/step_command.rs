@@ -9,16 +9,17 @@ use std::path::PathBuf;
 
 use jiff::Timestamp;
 
-use crate::branch_points::read_plan_headers;
-use crate::client::{ClientError, request_step, request_work_item_list};
-use crate::command_context::{CommandContext, CommandInput, load_command_context};
+use crate::client::{ClientError, request_step};
+use crate::command_context::{
+    CommandContext, CommandInput, load_command_context, read_work_items_and_plans,
+};
 use crate::programs::{Gh, escape_control_characters};
 use crate::pull_request_lookup::{
     Call, CiSettings, PullRequestLookupInput, extract_pull_request_answers,
     format_missing_pull_request_state, format_pull_request_option_error, read_repository_state,
 };
 use crate::repository_state::RepositoryProperty;
-use crate::server::{StepRequest, WorkUnitRequestQuery};
+use crate::server::StepRequest;
 use crate::stage_calls::StepResponse;
 use crate::stage_registry::find_stage;
 use crate::steps::format::WORK_UNIT_OPTION;
@@ -205,33 +206,25 @@ pub fn run_step_command(
     })?;
 
     // 2. load the context of the command
+    let cx = load_command_context(i).map_err(wrap_error_before_call)?;
+
+    // 3. read the properties of the repository
+    let properties = stage.required_repository_properties(&c.target);
+    let (work_unit, plan_headers) = c
+        .work_unit_number
+        .filter(|_| properties.contains(&RepositoryProperty::PullRequests))
+        .map(|work_unit_number| read_work_items_and_plans(&cx, work_unit_number))
+        .transpose()
+        .map_err(wrap_error_before_call)?
+        .unzip();
     let CommandContext {
         caller,
         repository: location,
         server,
         settings,
         git,
-    } = load_command_context(i).map_err(wrap_error_before_call)?;
-
-    // 3. read the properties of the repository
-    let properties = stage.required_repository_properties(&c.target);
-    let work_unit = c
-        .work_unit_number
-        .filter(|_| properties.contains(&RepositoryProperty::PullRequests))
-        .map(|work_unit_number| {
-            let q = WorkUnitRequestQuery {
-                main_worktree: location.main_worktree.clone(),
-                work_unit_number,
-            };
-            request_work_item_list(&server, &q)
-        })
-        .transpose()
-        .map_err(wrap_error_before_call)?;
-    let branches = work_unit
-        .as_ref()
-        .map(|u| read_plan_headers(&u.work_unit_folder, u.work_items.iter().map(|w| &w.slug)))
-        .transpose()
-        .map_err(wrap_error_before_call)?
+    } = cx;
+    let branches = plan_headers
         .unwrap_or_default()
         .into_iter()
         .map(|(work_item, header)| (work_item, header.branch))

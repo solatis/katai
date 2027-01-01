@@ -100,6 +100,16 @@ pub fn local_branch_reference(name: &BranchName) -> String {
     format!("{LOCAL_BRANCH_PREFIX}{}", name.to_text())
 }
 
+/// Returns the name by which a command line of git takes the branch `reference`, as
+/// `origin/main` for `refs/remotes/origin/main`.
+pub fn shorten_reference(reference: &str) -> String {
+    if let Some(name) = reference.strip_prefix(ORIGIN_BRANCH_PREFIX) {
+        return format!("origin/{name}");
+    }
+    let name = reference.strip_prefix(LOCAL_BRANCH_PREFIX);
+    name.unwrap_or(reference).to_owned()
+}
+
 /// Returns the commit of the branch `name` of `origin` as of the last fetch, or
 /// `None` where `origin` has no such branch.
 pub fn find_origin_branch_commit(

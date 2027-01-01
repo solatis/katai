@@ -8,10 +8,12 @@ use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
-use crate::branch_points::{WorkItemStack, find_work_items_merged_into_unit_base};
+use crate::branch_points::{
+    WorkItemStack, find_work_items_merged_into_unit_base, read_plan_headers,
+};
 use crate::client::{
     ClientError, DiscoveredServer, REQUEST_TIMEOUT, discover_server, report_work_item_activity,
-    request_work_unit_holder_check,
+    request_work_item_list, request_work_unit_holder_check,
 };
 use crate::event::{WorkItem, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::KataiPaths;
@@ -23,7 +25,7 @@ use crate::plan_header::PlanHeader;
 use crate::programs::{Git, GitQueryError};
 use crate::repository_location::{RepositoryLocation, find_repository_around, read_default_branch};
 use crate::repository_state::{BranchName, NotABranchName, PullRequest};
-use crate::server::{WorkItemActivityRequest, WorkUnitRequestQuery};
+use crate::server::{WorkItemActivityRequest, WorkItemListResponse, WorkUnitRequestQuery};
 use crate::session::CallingSession;
 use crate::setting_sources::{SettingSources, load_layered_settings};
 use crate::slug::Slug;
@@ -123,6 +125,23 @@ pub fn report_activity(
         },
     };
     report_work_item_activity(&cx.server, &r, &cx.caller)
+}
+
+/// Asks the server for the work items of the unit `work_unit_number`, and reads the headers
+/// of their plans from the disk of this machine. A work item without a plan is missing among
+/// the headers. Fails as `request_work_item_list` and `read_plan_headers` do.
+pub fn read_work_items_and_plans(
+    cx: &CommandContext,
+    work_unit_number: u32,
+) -> Result<(WorkItemListResponse, BTreeMap<Slug, PlanHeader>), Box<dyn Error>> {
+    let q = WorkUnitRequestQuery {
+        main_worktree: cx.repository.main_worktree.clone(),
+        work_unit_number,
+    };
+    let unit = request_work_item_list(&cx.server, &q)?;
+    let slugs = unit.work_items.iter().map(|w| &w.slug);
+    let plan_headers = read_plan_headers(&unit.work_unit_folder, slugs)?;
+    Ok((unit, plan_headers))
 }
 
 /// Why katai cannot say which branch a unit goes into, or at which commit.

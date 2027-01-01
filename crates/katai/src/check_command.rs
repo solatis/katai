@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
-use crate::branch_points::{WorkItemStack, find_branch_tip, read_plan_headers};
+use crate::branch_points::{WorkItemStack, find_branch_tip};
 use crate::check_answers::{
     CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
 };
@@ -28,10 +28,10 @@ use crate::checks_report::{
     find_earlier_plan_reading, format_unanswered_task, has_plan_changed, read_changed_line_counts,
     read_checks_report_input, read_unread_changes,
 };
-use crate::client::{ClientError, request_work_item_list};
+use crate::client::ClientError;
 use crate::command_context::{
     CommandContext, CommandInput, check_session_holds_unit, load_command_context,
-    read_work_item_stack, report_activity,
+    read_work_item_stack, read_work_items_and_plans, report_activity,
 };
 use crate::commit_id::CommitId;
 use crate::event::{CheckFindingCounts, WorkItemActivity};
@@ -54,7 +54,6 @@ use crate::reader_worktrees::{
     find_unused_reader_worktrees, make_reader_worktree, remove_reader_worktrees,
 };
 use crate::repository_state::BranchName;
-use crate::server::WorkUnitRequestQuery;
 use crate::slug::Slug;
 use crate::steps::format::join_parts;
 use crate::subagents::{SubagentSpec, format_subagent_start, format_subagent_wait};
@@ -437,22 +436,15 @@ fn read_follow_up_texts(
         .collect()
 }
 
-/// Reads the work items of the unit `work_unit_number`, whose folder is
-/// `work_unit_folder`, with their plans and with what git knows of their branches.
+/// Reads the work items of the unit `work_unit_number` with their plans and with what git
+/// knows of their branches.
 fn read_stack_without_host(
     cx: &CommandContext,
-    work_unit_folder: &Path,
     work_unit_number: u32,
 ) -> Result<WorkItemStack, Box<dyn Error>> {
-    let q = WorkUnitRequestQuery {
-        main_worktree: cx.repository.main_worktree.clone(),
-        work_unit_number,
-    };
-    let work_items = request_work_item_list(&cx.server, &q)?.work_items;
-    let slugs = work_items.iter().map(|w| &w.slug);
-    let plan_headers = read_plan_headers(work_unit_folder, slugs)?;
+    let (unit, plan_headers) = read_work_items_and_plans(cx, work_unit_number)?;
     // This command does not ask the host, so that it works without a network.
-    read_work_item_stack(cx, work_items, plan_headers, &BTreeMap::new())
+    read_work_item_stack(cx, unit.work_items, plan_headers, &BTreeMap::new())
 }
 
 /// Returns the check `name` of `definitions`.
@@ -850,8 +842,7 @@ pub fn prepare_checks(
 
     // 4. find what has to run
     let header = read_plan_header(&plan).map_err(wrap_other)?;
-    let stack =
-        read_stack_without_host(&cx, &unit_folder, c.work_unit_number).map_err(wrap_other)?;
+    let stack = read_stack_without_host(&cx, c.work_unit_number).map_err(wrap_other)?;
     let target = find_report_target(&c.selection, &named);
     let main_folder = main_worktree.as_path();
     let read = read_checks_report_input(

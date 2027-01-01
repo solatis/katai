@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus};
+use crate::event::{BriefStatus, LessonsStatus, WorkItemStatus, is_before_approval};
 use crate::read_model::{Run, WorkItemState, WorkUnit, WorkUnitLifecycleState, latest_status};
 use crate::repository_state::{ChecksState, PullRequest, PullRequestState, RepositoryState};
 use crate::slug::Slug;
@@ -133,12 +133,9 @@ fn needs_stage(
         WorkflowStage::Plan => {
             brief == Some(BriefStatus::Seeded)
                 || u.work_items.is_empty()
-                || u.work_items.iter().any(|w| {
-                    matches!(
-                        latest_status(&w.statuses),
-                        None | Some(WorkItemStatus::Draft)
-                    )
-                })
+                || u.work_items
+                    .iter()
+                    .any(|w| is_before_approval(latest_status(&w.statuses)))
         }
         WorkflowStage::Build => needs_build(u, work_items_with_passing_checks),
         WorkflowStage::Retrospective => {

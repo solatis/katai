@@ -10,19 +10,18 @@ use askama::Template;
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    WorkItemStack, find_branch_point, find_branch_reference, find_branch_tip, read_plan_headers,
+    WorkItemStack, find_branch_point, find_branch_reference, find_branch_tip,
 };
 use crate::checks::{
     CheckDefinition, find_instruction_files, find_paths_named_in, format_local_note,
 };
-use crate::client::request_work_item_list;
 use crate::code_host::PullRequestReadError;
 use crate::command_context::{
     CommandContext, CommandInput, check_session_holds_unit, load_command_context,
-    read_work_item_stack, report_activity,
+    read_work_item_stack, read_work_items_and_plans, report_activity,
 };
 use crate::commit_id::CommitId;
-use crate::event::{WorkItem, WorkItemActivity, WorkItemStatus};
+use crate::event::{WorkItem, WorkItemActivity, WorkItemStatus, is_before_approval};
 use crate::files::{
     WorkUnitKey, acquire_lock, artifacts_folder, canonical_or_given, local_note_path, plan_path,
     repository_folder_name, worktrees_folder,
@@ -30,21 +29,20 @@ use crate::files::{
 use crate::git_queries::{
     Worktree, compose_fetch_arguments, find_commit, find_local_branch_commit,
     find_origin_branch_commit, is_ancestor, list_files_at_commit, list_worktrees,
-    local_branch_reference, origin_branch_reference, select_worktree_of_branch,
+    local_branch_reference, origin_branch_reference, select_worktree_of_branch, shorten_reference,
 };
 use crate::merge_order::{MergeOrder, compute_merge_order, find_unknown_needs};
-use crate::plan_header::{PlanHeader, read_plan_header, read_plan_text};
+use crate::plan_header::{PlanHeader, PlanReadError, read_plan_text};
 use crate::programs::{Gh, Git, GitQueryError, ProgramExecutionError, escape_control_characters};
 use crate::pull_request_lookup::{CiSettings, read_pull_request_from_host};
 use crate::repository_state::{BranchName, PullRequest};
-use crate::server::WorkUnitRequestQuery;
 use crate::slug::Slug;
 use crate::stage_calls::UnknownWorkItem;
 use crate::steps::render_text;
 use crate::word_enum::WordEnum as _;
 use crate::work_item_report::{
     BranchStatus, WorkItemReport, WorkItemReportError, WorkItemReportInput, format_git_command,
-    format_work_item_report, is_before_approval, read_work_item_report, shorten_reference,
+    format_work_item_report, read_work_item_report,
 };
 
 #[cfg(test)]
@@ -93,13 +91,7 @@ fn read_report_input(
 
     // 1. read the work items and the plans
     let main_worktree = &cx.repository.main_worktree;
-    let q = WorkUnitRequestQuery {
-        main_worktree: main_worktree.clone(),
-        work_unit_number,
-    };
-    let unit = request_work_item_list(&cx.server, &q)?;
-    let slugs = unit.work_items.iter().map(|w| &w.slug);
-    let plan_headers = read_plan_headers(&unit.work_unit_folder, slugs)?;
+    let (unit, plan_headers) = read_work_items_and_plans(cx, work_unit_number)?;
 
     // 2. read the pull requests
     let (mut pull_requests, mut unreadable_pull_requests) = (BTreeMap::new(), BTreeMap::new());
@@ -789,7 +781,7 @@ fn read_and_format_task(
         |(slug, _)| format!("the work item `{slug}`"),
     );
     let cut_from = if cut_from == s.unit_base_branch.name {
-        shorten_reference(&s.unit_base_branch.reference).to_owned()
+        shorten_reference(&s.unit_base_branch.reference)
     } else {
         cut_from.to_string()
     };
@@ -880,8 +872,11 @@ pub fn start_work_item(
             work_item: c.work_item.clone(),
         })
     })?;
-    let plan = plan_path(&input.work_unit_folder, w.slug.as_str());
-    let header = read_plan_header(&plan).map_err(wrap_other)?;
+    let header = input.stack.plan_headers.get(&w.slug).cloned();
+    let header = header.ok_or_else(|| {
+        let file = plan_path(&input.work_unit_folder, w.slug.as_str());
+        wrap_other(PlanReadError::MissingFile { file })
+    })?;
 
     // 2. refuse what must not start
     let (git, main_worktree) = (&cx.git, input.main_worktree.clone());

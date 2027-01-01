@@ -71,6 +71,11 @@ impl From<WorkItemStatus> for String {
     }
 }
 
+/// Says whether the owner has not approved the plan of a work item with the status `s` yet.
+pub fn is_before_approval(s: Option<WorkItemStatus>) -> bool {
+    matches!(s, None | Some(WorkItemStatus::Draft))
+}
+
 /// How far the brief of a unit has come (ADR-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]

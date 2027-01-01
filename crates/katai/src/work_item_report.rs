@@ -21,13 +21,13 @@ use crate::checks_report::{
 };
 use crate::code_host::PullRequestReadError;
 use crate::commit_id::CommitId;
-use crate::event::{WorkItem, WorkItemStatus};
+use crate::event::{WorkItem, WorkItemStatus, is_before_approval};
 use crate::files::{FileError, read_modification_time};
 use crate::git_queries::{
     CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
     find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
-    list_commits_made_on_branch, read_commit_time, read_worktree_status, select_unmatched_commits,
-    select_worktree_of_branch,
+    list_commits_made_on_branch, origin_branch_reference, read_commit_time, read_worktree_status,
+    select_unmatched_commits, select_worktree_of_branch, shorten_reference,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
@@ -151,15 +151,6 @@ pub enum BranchStatus {
     /// The pull request was merged into `branch`, the branch of another work item, and the
     /// code is not on the unit's base branch.
     MergedIntoOtherBranch { branch: BranchName },
-}
-
-/// Returns the name by which a command line of git takes the branch `reference`, as
-/// `origin/main` for `refs/remotes/origin/main`.
-pub fn shorten_reference(reference: &str) -> &str {
-    ["refs/heads/", "refs/remotes/"]
-        .iter()
-        .find_map(|prefix| reference.strip_prefix(prefix))
-        .unwrap_or(reference)
 }
 
 /// The work item that is asked about, with its branch.
@@ -549,7 +540,7 @@ fn read_branch_status(
     }
     Ok(BranchStatus::NeedsRebase {
         commit_count,
-        onto: shorten_reference(&base.reference).to_owned(),
+        onto: shorten_reference(&base.reference),
         branch_point,
         branch_below,
         foreign_commits,
@@ -678,14 +669,6 @@ fn read_pull_request_report(
     })))
 }
 
-/// Everything that the list says of one work item.
-pub struct WorkItemReport {
-    pub work_item: WorkItem,
-    /// `None` where the work item has no plan. Its slug and its status are then all that is
-    /// known of it.
-    pub planned: Option<PlannedWorkItemReport>,
-}
-
 /// What a `WorkItemReport` has for a work item with a plan.
 pub struct PlannedWorkItemReport {
     pub needs: Vec<Slug>,
@@ -704,9 +687,12 @@ pub struct PlannedWorkItemReport {
     pub pull_request: Result<Option<PullRequestReport>, String>,
 }
 
-/// Says whether the owner has not approved the plan of a work item with the status `s` yet.
-pub fn is_before_approval(s: Option<WorkItemStatus>) -> bool {
-    matches!(s, None | Some(WorkItemStatus::Draft))
+/// Everything that the list says of one work item.
+pub struct WorkItemReport {
+    pub work_item: WorkItem,
+    /// `None` where the work item has no plan. Its slug and its status are then all that is
+    /// known of it.
+    pub planned: Option<PlannedWorkItemReport>,
 }
 
 /// Says whether a change can have something to read in a branch with the status `s`.
@@ -855,6 +841,17 @@ fn format_rebase(
     lines
 }
 
+/// Returns the commit at which the change of a work item was last read, or `None` where no
+/// reader of it has answered.
+fn find_last_read_commit<'a>(r: &'a ChecksReport) -> Option<&'a CommitId> {
+    r.tasks
+        .iter()
+        // Only the task of a change says what its branch lay on.
+        .filter(|t| t.answer.is_some() && t.header.stack_snapshot.is_some())
+        .max_by_key(|t| t.header.prepared_at)
+        .map(|t| &t.header.commit)
+}
+
 /// Returns what the entry of the work item `needed` says to one that needs it and has no
 /// branch yet.
 fn format_needed_work_item(needed: &WorkItemReport) -> String {
@@ -977,7 +974,7 @@ fn format_worktree(t: &WorktreeReport, branch: &BranchName, now: Timestamp) -> V
         );
     }
     if t.is_behind_origin {
-        let of_origin = format!("origin/{branch}");
+        let of_origin = shorten_reference(&origin_branch_reference(branch));
         lines.push(format!(
             "It lacks commits that `{of_origin}` has. Take them before anything else, and then list the work items again:"
         ));
@@ -985,17 +982,6 @@ fn format_worktree(t: &WorktreeReport, branch: &BranchName, now: Timestamp) -> V
         lines.push(format_git_command(&t.path, &arguments));
     }
     lines
-}
-
-/// Returns the commit at which the change of a work item was last read, or `None` where no
-/// reader of it has answered.
-fn find_last_read_commit<'a>(r: &'a ChecksReport) -> Option<&'a CommitId> {
-    r.tasks
-        .iter()
-        // Only the task of a change says what its branch lay on.
-        .filter(|t| t.answer.is_some() && t.header.stack_snapshot.is_some())
-        .max_by_key(|t| t.header.prepared_at)
-        .map(|t| &t.header.commit)
 }
 
 /// Returns what the entry of a work item with the status `status` says of its checks.
