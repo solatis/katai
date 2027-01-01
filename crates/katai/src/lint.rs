@@ -242,7 +242,7 @@ fn is_data(path: &Path, bytes: &[u8]) -> bool {
             .file_name()
             .is_some_and(|name| DATA_NAMES.contains(&&*name.to_string_lossy())),
     };
-    // No text in UTF-8 has a zero byte, and nearly every image, archive and program has one.
+    // Source code has no zero byte, and nearly every image, archive and program has one.
     is_listed || bytes.contains(&0)
 }
 
@@ -407,7 +407,8 @@ fn read_existing_link_targets(
 }
 
 /// What changed in a repository since a commit. Each path is a full one. Below, a change is
-/// answerable for a diagnostic that it can have caused, and only those are reported.
+/// answerable for a diagnostic that it can have caused, and for every one on a plan, a document
+/// or an index that it touched.
 struct Change {
     root: PathBuf,
     since: CommitId,
@@ -465,8 +466,8 @@ fn read_change(
             }
         }
     }
-    // A submodule, or a link to a folder, can have changed too, and it is no file to read. It
-    // stays in `moved_paths`, because an index can have a row for it.
+    // A submodule, or a link to a folder, can have changed too, and it is no file to read. One
+    // that came or went stays in `moved_paths`, because an index can have a row for it.
     files.retain(|file, _| repository.files.contains(file));
     Ok(Change {
         root: root.clone(),
@@ -508,9 +509,9 @@ fn select_changed_folder_index_diagnostics(
     instruction_files: &BTreeSet<String>,
     c: &Change,
 ) -> Vec<LintDiagnostic> {
-    // The folders below `folder` in which an instruction file changed. The folder can have
-    // gained its index by that, and then needs one row in place of a row for each file. Or it
-    // lost the index, and then each file needs a row.
+    // The folders below `folder` in which an instruction file changed. Such a subfolder can
+    // have gained its index by that, and then needs one row in place of a row for each of its
+    // files. Or it lost its index, and then each of its files needs a row.
     let reindexed: Vec<&Path> = c
         .files
         .keys()
