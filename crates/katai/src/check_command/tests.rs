@@ -1291,6 +1291,34 @@ const STACK_ROWS: &[TriggerRow] = &[
             let (snapshot, diff) = s.read_stack("a");
             assert_eq!(snapshot, lies_on_b_beside_c(s, &tip));
             assert!(diff.contains("up.rs"), "{diff}");
+            // The lines put `side` below `up`, which has not moved yet.
+            s.write_plan_header("a", "up", "side");
+            let (snapshot, diff) = s.read_stack("a");
+            assert_eq!(snapshot.branch_point.commit, tip);
+            assert!(diff.contains("up.rs"), "{diff}");
+        },
+    },
+    TriggerRow {
+        name: "the branch below was merged by fast-forward and its status does not say so yet",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["push", "-q", "origin", "low:main"]);
+            s.set_status("b", WorkItemStatus::Reviewed);
+            let (snapshot, _) = s.read_stack("a");
+            let b = WorkItemInclusion::MergedIntoUnitBase;
+            assert_eq!(snapshot, lies_on(&tip, "main", b));
+        },
+    },
+    TriggerRow {
+        name: "somebody added a commit to the branch on the host",
+        run: |s| {
+            make_stack(s);
+            s.git_in_worktree(&["switch", "-q", "--detach", "up"]);
+            commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            s.git_in_worktree(&["push", "-q", "origin", "HEAD:refs/heads/up"]);
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            let (_, diff) = s.read_stack("a");
+            assert!(diff.contains("host.rs"), "{diff}");
         },
     },
 ];

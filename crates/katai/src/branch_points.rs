@@ -255,7 +255,9 @@ pub fn find_branch_point(
     // 2. We ask for the fork point, which git finds by the reflog. Where the reflog does
     //    not reach so far we take the merge base, which can be older, and the result is a
     //    guess. Of a branch that the lines do not put below, and that was not merged, only
-    //    the commits that it has now count.
+    //    the commits that it has now count. So do those of a branch whose reflog has the
+    //    head itself. It once lay above this work item and was moved since, and with the
+    //    head as the answer the diff would be empty.
     // 3. We take the answer with the fewest commits up to the head. Any other one is
     //    older, and would count commits of a work item below, or of the unit's base, as
     //    those of this one. Of two equal answers the first one counts, so a work item that
@@ -281,7 +283,11 @@ pub fn find_branch_point(
     // 2. ask about each branch
     let mut points = Vec::new();
     for (b, history) in branches {
-        if let Some(point) = find_point_on_branch(git, folder, &b, history, head)? {
+        let mut point = find_point_on_branch(git, folder, &b, history, head)?;
+        if point.as_ref().is_some_and(|p| p.commit == *head) {
+            point = find_point_on_branch(git, folder, &b, BranchHistory::AsItIs, head)?;
+        }
+        if let Some(point) = point {
             let distance = count_commits(git, folder, head, Some(&point.commit))?;
             points.push((distance, point, b.name));
         }
