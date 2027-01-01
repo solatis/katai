@@ -6,6 +6,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use askama::Template;
 use jiff::Timestamp;
 
 use crate::branch_points::{
@@ -580,4 +581,30 @@ fn make_worktree(
         let _ = git.run(main_worktree, &["branch", "--quiet", "-D", &name]);
     }
     Err(e)
+}
+
+/// The task of whoever builds a work item.
+#[derive(Template)]
+#[template(path = "build/tasks/build-work-item.md")]
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will print it")]
+struct BuildTaskTemplate<'a> {
+    work_item: &'a Slug,
+    work_unit_number: u32,
+    worktree: &'a str,
+    branch: &'a BranchName,
+    plan: &'a str,
+    /// What lies below the branch, as "nothing" or "the work item `feed-store`".
+    below: &'a str,
+    /// The branch on which the start of the branch lies, as `origin/main`.
+    cut_from: &'a str,
+    /// The start of the branch, abbreviated.
+    cut_at: &'a str,
+    /// The files that tell an agent how to work in the repository, by their path in it.
+    instruction_files: &'a [String],
+    local_note: &'a str,
+    standards_folder: &'a str,
+    /// The entry of the work item in the list, and what else is known of its state.
+    state_lines: &'a [String],
+    /// The folder of the unit's documents and checks.
+    artifacts: &'a str,
 }

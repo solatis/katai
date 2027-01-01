@@ -137,13 +137,19 @@ struct FollowUpReadTemplate<'a> {
 #[template(path = "shared/tasks/follow-up-read-rebased.md")]
 struct FollowUpReadRebasedTemplate;
 
+/// Returns what a task says of `local_note`, the owner's note on the repository, which is
+/// `None` where there is none.
+pub fn format_local_note(local_note: Option<&Path>) -> String {
+    local_note.map_or_else(
+        || "there is none".to_owned(),
+        |path| format!("`{}`", path.display()),
+    )
+}
+
 /// Returns the task of a follow-up read with the values of `c`. `subject` says what is read,
 /// "plan" or "change".
 fn format_follow_up_read(subject: &str, c: &CheckTaskContext) -> String {
-    let local_note = c.local_note.map_or_else(
-        || "there is none".to_owned(),
-        |path| format!("`{}`", path.display()),
-    );
+    let local_note = format_local_note(c.local_note);
     let task = render_text(&FollowUpReadTemplate {
         subject,
         work_item: c.work_item,

@@ -4,7 +4,9 @@
 use super::*;
 use crate::adapter::CodingAgent;
 use crate::branch_points::{BranchPoint, OtherWorkItem, WorkItemInclusion};
-use crate::checks::{CheckTrigger, FOLLOW_UP_READ, PLAN_FOLLOW_UP_READ, parse_check_task_header};
+use crate::checks::{
+    CheckTrigger, FOLLOW_UP_READ, PLAN_FOLLOW_UP_READ, format_local_note, parse_check_task_header,
+};
 use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::client::{RequestError, request_status_correction};
 use crate::event::{
@@ -59,10 +61,7 @@ struct CheckTemplate<'a> {
 
 /// Returns the task for `c`, whose reader opens a file as `how_to_open` says.
 fn format_check_task(c: &CheckTaskContext, how_to_open: &str) -> String {
-    let local_note = c.local_note.map_or_else(
-        || "there is none".to_owned(),
-        |p| format!("`{}`", p.display()),
-    );
+    let local_note = format_local_note(c.local_note);
     render_text(&CheckTemplate {
         work_item: c.work_item,
         input: &c.input.display().to_string(),
