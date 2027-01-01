@@ -20,7 +20,7 @@ pub struct LinkTarget {
     link: MarkdownLink,
 }
 
-/// What is there of the targets of a document's links.
+/// The link targets of a document that exist.
 #[derive(Debug, Default)]
 pub struct ExistingLinkTargets {
     pub paths: BTreeSet<PathBuf>,
@@ -56,9 +56,9 @@ fn resolve_link(
     }
     .ok()?;
     let path = url.to_file_path().ok()?;
-    // Only the page of a Markdown file has places that its text makes. In `main.rs#L143`, and
-    // in `a.md?plain=1#L143`, which shows the source of the file, the host makes them. `#` and
-    // `#top` lead to the top of any page.
+    // An anchor is checked only where it names a heading or an id in a Markdown file. In
+    // `main.rs#L143` it names a line, as in `a.md?plain=1#L143`, which shows the source of the
+    // file. `#` and `#top` lead to the top of any page.
     let anchor = url
         .fragment()
         .filter(|f| is_markdown(&path) && url.query().is_none() && !matches!(*f, "" | "top"))
