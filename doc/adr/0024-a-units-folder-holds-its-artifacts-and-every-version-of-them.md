@@ -68,8 +68,8 @@ lies in the same folder
   as its "Output" ([stages.md](../stages.md)), and may write any other file
   there. Every later stage may read and change every artifact, also one that
   an earlier stage wrote. A posted message, a kept version and the log are
-  not changed. The program tracks every file of the folder and has no list
-  of names.
+  not changed. The program tracks every artifact in the folder and has no
+  list of names.
 - **The event of a step says how every artifact stood, and not who changed
   one.** The owner or a second session can edit an artifact between two
   calls, and the program cannot tell who did (owner, 2026-12-22).
