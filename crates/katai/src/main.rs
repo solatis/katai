@@ -22,6 +22,7 @@ mod command_context;
 mod event;
 mod event_store;
 mod files;
+mod follow_up_input;
 mod git_queries;
 mod install;
 mod log;

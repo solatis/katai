@@ -19,8 +19,8 @@ use crate::checks::{
 use crate::event::{CommitId, WorkItemStatus};
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
 use crate::git_queries::{
-    ChangedFile, find_commit, list_changed_files, list_commit_patches, list_line_commits,
-    read_file_at_commit, select_unmatched_commits,
+    ChangedFile, CommitPatch, find_commit, list_changed_files, list_commit_patches,
+    list_line_commits, read_file_at_commit, select_unmatched_commits,
 };
 use crate::plan_header::{PlanReadError, read_plan_text};
 use crate::programs::{Git, GitQueryError};
@@ -321,31 +321,137 @@ fn find_earliest_initial_reading<'a>(
         .min_by_key(|t| t.header.prepared_at)
 }
 
-/// Lists the commits of the change `present` that the reader of the task `reading` has not
-/// read, which are those without a partner of the same changed lines at that reading.
-fn list_new_commits(
+/// Returns the task from whose commit a follow-up read of a change goes on, or `None` where
+/// nobody has read the change: the last follow-up read or what `find_earliest_initial_reading`
+/// returns, whichever is later.
+fn choose_earlier_reading<'a>(
+    tasks: &[&'a CheckTask],
+    definitions: &[CheckDefinition],
+) -> Option<&'a CheckTask> {
+    // An initial reader counts from the moment that it has its task, because it reads the
+    // whole change. A follow-up read counts only with its answer. Its reader can be lost,
+    // and the one that takes its place has to get the same commits.
+    let last_follow_up = tasks
+        .iter()
+        .copied()
+        .filter(|t| t.answer.is_some() && is_follow_up_read_of_change(t, definitions))
+        .max_by_key(|t| t.header.prepared_at);
+    let initial = find_earliest_initial_reading(tasks, definitions);
+    initial
+        .into_iter()
+        .chain(last_follow_up)
+        .max_by_key(|t| t.header.prepared_at)
+}
+
+/// Says whether the reader of the task `t` reads what changed in a change since an earlier
+/// reading.
+fn is_follow_up_read_of_change(t: &CheckTask, definitions: &[CheckDefinition]) -> bool {
+    definitions.iter().any(|d| {
+        d.name == t.header.check.as_str()
+            && d.target == CheckTarget::Change
+            && d.reads_only_what_changed()
+    })
+}
+
+/// Lists the commits of the change `present`.
+fn list_present_commits(
     git: &Git,
     folder: &Path,
     present: &PresentChange,
-    reading: &CheckTask,
-) -> Result<Vec<CommitId>, GitQueryError> {
+) -> Result<Vec<CommitPatch>, GitQueryError> {
     let point = &present.stack_snapshot.branch_point.commit;
-    let now = list_commit_patches(git, folder, &present.head, &[point])?;
-    let read = match &reading.header.stack_snapshot {
-        Some(snapshot) => {
-            let (head, start) = (&reading.header.commit, &snapshot.branch_point.commit);
-            let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
-            // git removes the old commits some time after a rebase. Nothing then shows
-            // what was read, so each commit counts as new.
-            if is_there(head)? && is_there(start)? {
-                list_commit_patches(git, folder, head, &[start])?
-            } else {
-                Vec::new()
-            }
-        }
-        None => Vec::new(),
+    list_commit_patches(git, folder, &present.head, &[point])
+}
+
+/// Lists the commits that the work item had when the task `reading` was written. The list is
+/// empty where git has removed them, as it does some time after a rebase.
+fn list_commits_at_reading(
+    git: &Git,
+    folder: &Path,
+    reading: &CheckTask,
+) -> Result<Vec<CommitPatch>, GitQueryError> {
+    let Some(snapshot) = &reading.header.stack_snapshot else {
+        return Ok(Vec::new());
     };
-    Ok(select_unmatched_commits(&now, &read))
+    let (head, start) = (&reading.header.commit, &snapshot.branch_point.commit);
+    let is_there = |c: &CommitId| find_commit(git, folder, c.as_str()).map(|c| c.is_some());
+    if is_there(head)? && is_there(start)? {
+        list_commit_patches(git, folder, head, &[start])
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// Lists the commits that the closing lines of the follow-up reads among `tasks` name, each
+/// one once. A commit that git has removed since is missing in the list.
+fn list_repairs_of_follow_up_reads(
+    git: &Git,
+    folder: &Path,
+    tasks: &[&CheckTask],
+    definitions: &[CheckDefinition],
+) -> Result<Vec<CommitPatch>, GitQueryError> {
+    let named = tasks
+        .iter()
+        .filter(|t| is_follow_up_read_of_change(t, definitions))
+        .filter_map(|t| t.answer.as_ref())
+        .flat_map(|a| &a.findings)
+        .filter_map(|f| match &f.status {
+            FindingStatus::Closed { commit } => commit.as_deref(),
+            FindingStatus::Open | FindingStatus::AwaitingOwner => None,
+        });
+    let mut repairs: Vec<CommitPatch> = Vec::new();
+    for name in named {
+        let Some(commit) = find_commit(git, folder, name)? else {
+            continue;
+        };
+        if repairs.iter().any(|r| r.commit == commit) {
+            continue;
+        }
+        let parent = find_commit(git, folder, &format!("{}^", commit.as_str()))?;
+        let without: Vec<&CommitId> = parent.iter().collect();
+        let patches = list_commit_patches(git, folder, &commit, &without)?;
+        // For a merge commit git also lists the commits that it brought in.
+        repairs.extend(patches.into_iter().filter(|p| p.commit == commit));
+    }
+    Ok(repairs)
+}
+
+/// What no reader of a change has seen.
+pub struct UnreadChanges {
+    /// The task of the reading after which the changes came.
+    pub earlier: CheckTask,
+    /// The oldest one comes first.
+    pub new_commits: Vec<CommitId>,
+}
+
+/// Reads what no reader of the work item `w` has seen, or returns `None` where `w` has no
+/// change or nobody has read it yet.
+pub fn read_unread_changes(
+    git: &Git,
+    folder: &Path,
+    w: &ChecksReportInput,
+    definitions: &[CheckDefinition],
+) -> Result<Option<UnreadChanges>, GitQueryError> {
+    let tasks = select_current_tasks(&w.tasks);
+    let (Some(present), Some(earlier)) = (
+        &w.present_change,
+        choose_earlier_reading(&tasks, definitions),
+    ) else {
+        return Ok(None);
+    };
+    let mut known = list_commits_at_reading(git, folder, earlier)?;
+    // The repairs of the findings of a follow-up read count as known. Otherwise each such
+    // read would make the next one have to run, and the checks would never end.
+    let mut repairs = list_repairs_of_follow_up_reads(git, folder, &tasks, definitions)?;
+    // A later follow-up read can have read a repair of an earlier one. Such a repair stands
+    // in `known` already, and a second time it would hide a new commit with the same lines.
+    let not_known = select_unmatched_commits(&repairs, &known);
+    repairs.retain(|r| not_known.contains(&r.commit));
+    known.extend(repairs);
+    Ok(Some(UnreadChanges {
+        earlier: earlier.clone(),
+        new_commits: select_unmatched_commits(&list_present_commits(git, folder, present)?, &known),
+    }))
 }
 
 /// Counts the lines of the change `present` that are there now, and those of them that one
@@ -396,7 +502,10 @@ pub fn read_changed_line_counts(
     let Some(reading) = find_earliest_initial_reading(&tasks, definitions) else {
         return Ok(None);
     };
-    let new_commits = list_new_commits(git, folder, present, reading)?;
+    let new_commits = select_unmatched_commits(
+        &list_present_commits(git, folder, present)?,
+        &list_commits_at_reading(git, folder, reading)?,
+    );
     count_changed_lines(git, folder, present, &new_commits).map(Some)
 }
 

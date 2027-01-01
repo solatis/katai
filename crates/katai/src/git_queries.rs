@@ -19,6 +19,9 @@ pub(crate) mod tests;
 /// The exit status of a query that git understood and whose answer is that
 /// there is no such commit. Another failure has another status.
 const NO_SUCH_COMMIT: i32 = 1;
+/// The exit status of a search of git that found no line. Another failure has another
+/// status.
+const NO_MATCHING_LINE: i32 = 1;
 /// The start of the full reference of a local branch.
 const LOCAL_BRANCH_PREFIX: &str = "refs/heads/";
 
@@ -286,6 +289,19 @@ pub enum ChangedFile {
     },
 }
 
+impl ChangedFile {
+    /// Returns the path that the file has after the change, and for a deleted file the one
+    /// that it had.
+    pub fn into_path(self) -> String {
+        match self {
+            Self::Added { path }
+            | Self::Deleted { path }
+            | Self::Modified { path }
+            | Self::Renamed { path, .. } => path,
+        }
+    }
+}
+
 /// Reads the changed file that has the status `status`, such as `M` or `R087`, and
 /// takes its path or its two paths from `fields`. Returns `None` for a status that
 /// katai does not know and where a path is missing.
@@ -363,6 +379,107 @@ pub fn read_diff(
     ];
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The message of a commit and its diff, as text for a reader.
+pub struct CommitText {
+    pub message: String,
+    pub diff: String,
+}
+
+/// Returns the message and the diff of `commit`, with renames found. Bytes that are no
+/// UTF-8 are replaced, as in `read_diff`.
+pub fn read_commit_text(
+    git: &Git,
+    folder: &Path,
+    commit: &CommitId,
+) -> Result<CommitText, GitQueryError> {
+    let arguments = [
+        // git otherwise writes a letter beyond ASCII in a path as an escape.
+        "-c",
+        "core.quotePath=false",
+        "show",
+        // The zero byte ends the message. A message has none, and git prints the content
+        // of no file that has one.
+        "--format=%B%x00",
+        "--patch",
+        // The owner's own settings of git can replace the diff by the output of another
+        // program, color it, or print the signature of the commit.
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-show-signature",
+        "--find-renames",
+        commit.as_str(),
+    ];
+    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+    let output = String::from_utf8_lossy(&bytes);
+    let (message, diff) = output
+        .split_once('\0')
+        .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &output))?;
+    Ok(CommitText {
+        message: message.trim_end().to_owned(),
+        diff: diff.trim_start_matches('\n').to_owned(),
+    })
+}
+
+/// A line of a file, without its number.
+pub struct FileLine {
+    /// Relative to the top folder.
+    pub path: String,
+    pub text: String,
+}
+
+/// Lists the lines of the text files at `commit` that match the extended regular expression
+/// `pattern`, in the order of git. `folder` is the top folder of a worktree.
+pub fn search_lines_at_commit(
+    git: &Git,
+    folder: &Path,
+    commit: &CommitId,
+    pattern: &str,
+) -> Result<Vec<FileLine>, GitQueryError> {
+    let arguments = [
+        "grep",
+        // It passes over the binary files.
+        "-I",
+        // A zero byte ends the path.
+        "-z",
+        "--extended-regexp",
+        // The owner's own settings of git can turn on each of these.
+        "--no-line-number",
+        "--no-column",
+        "--no-color",
+        "--no-recurse-submodules",
+        "-e",
+        pattern,
+        commit.as_str(),
+    ];
+    let bytes = match git.run(folder, &arguments) {
+        Ok(bytes) => bytes,
+        Err(ProgramExecutionError::UnsuccessfulExit { status, .. })
+            if status.code() == Some(NO_MATCHING_LINE) =>
+        {
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(GitQueryError::Git(e)),
+    };
+    let output = String::from_utf8_lossy(&bytes);
+    let parse_line = |line: &str| {
+        // The commit stands before the path, as `9e01d4a:src/main.rs` with the full id.
+        let (path, text) = line.split_once('\0')?;
+        let path = path.strip_prefix(commit.as_str())?.strip_prefix(':')?;
+        Some(FileLine {
+            path: path.to_owned(),
+            text: text.to_owned(),
+        })
+    };
+    output
+        .split_terminator('\n')
+        .map(|line| {
+            parse_line(line)
+                .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, line))
+        })
+        .collect()
 }
 
 /// A commit with the lines that it takes out and adds, under the paths of their files. It

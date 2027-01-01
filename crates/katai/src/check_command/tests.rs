@@ -81,8 +81,8 @@ const fn change_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinit
     }
 }
 
-/// The checks of the tests: one of the plan, and for the change two initial ones and
-/// one for each other trigger that a call without `--check` heeds.
+/// The checks of the tests: one of the plan, and for the change two initial ones and one
+/// for each other trigger.
 const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     CheckDefinition {
         name: "plan-read",
@@ -106,6 +106,7 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
             file_suffix: "-review.md",
         },
     ),
+    change_check("follow-up-read", CheckTrigger::WhenChangesUnread),
 ];
 
 /// A repository with unit 1, which has the work items `a`, `b` and `c`, and the server of
@@ -1327,6 +1328,145 @@ const LINE_COUNT_ROWS: &[TriggerRow] = &[
     },
 ];
 
+impl Scene {
+    /// Commits `text` as the file `path` on the branch that the worktree has checked out.
+    fn commit(&self, path: &str, text: &str) -> CommitId {
+        commit_file(&self.git, &self.worktree, path, text)
+    }
+
+    /// Prepares the follow-up read of `a` by its name, and returns what its reader gets.
+    fn read_follow_up_input(&self) -> String {
+        self.prepare(&["follow-up-read"]);
+        let task = self.newest_task("follow-up-read").path;
+        let input = task.to_str().unwrap().replace("-task.md", "-input.md");
+        fs::read_to_string(input).unwrap()
+    }
+
+    /// Checks that the follow-up read of `a` is refused, because the reader of `last_check`
+    /// has read everything, or because nobody has read anything.
+    fn expect_nothing_to_follow_up(&self, last_check: Option<&str>) {
+        let e = self.prepare_as("s1", "a", &["follow-up-read"]).unwrap_err();
+        let CheckCommandError::NothingToFollowUp { last_check: found } = e else {
+            panic!("{e:?}");
+        };
+        assert_eq!(found.as_ref().map(Slug::as_str), last_check);
+    }
+}
+
+/// A file in which a definition stands before another one.
+struct DefinitionSample {
+    path: &'static str,
+    definition: &'static str,
+    next: &'static str,
+    /// A line that names the definition.
+    call: &'static str,
+}
+
+const DEFINITION_SAMPLES: [DefinitionSample; 5] = [
+    DefinitionSample {
+        path: "page.rs",
+        definition: "pub(crate) const fn page_size<T>(t: T) -> usize\nwhere\n    T: Copy,\n{\n    let n = 1;\n\n    n\n}",
+        next: "fn after_rust() {\n    page_size(1);\n}",
+        call: "page_size(2)",
+    },
+    DefinitionSample {
+        path: "page.py",
+        definition: "async def next_page(\n    page,\n):\n    n = page\n\n    return n",
+        next: "def after_python():\n    next_page(1)",
+        call: "next_page(2)",
+    },
+    DefinitionSample {
+        path: "page.go",
+        definition: "func (p *Page) Fetch() int {\n\treturn 1\n}",
+        next: "func AfterGo() {\n\tp.Fetch()\n}",
+        call: "p.Fetch()",
+    },
+    DefinitionSample {
+        path: "page.js",
+        definition: "export async function* loadPages() {\n  yield 1;\n}",
+        next: "function afterJs() {\n  loadPages();\n}",
+        call: "loadPages()",
+    },
+    DefinitionSample {
+        path: "page.clj",
+        definition: "(deftest valid-page?-test\n  (is true))",
+        next: "(defn after-clojure []\n  (valid-page?-test))",
+        call: "(valid-page?-test)",
+    },
+];
+
+/// The rows on what a follow-up read gets that the caller names.
+const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "the reader of repairs gets what they took out and each definition that they name",
+        run: |s| {
+            make_stack(s);
+            for sample in &DEFINITION_SAMPLES {
+                let text = format!("{}\n\n{}\n", sample.definition, sample.next);
+                s.commit(sample.path, &text);
+            }
+            s.commit("gone.rs", "fn gone() {\n    0;\n}\n");
+            s.expect_nothing_to_follow_up(None);
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            // A call by name does not wait until the finding is closed.
+            s.answer(&["code-read"], "1. One.\n");
+            s.expect_nothing_to_follow_up(Some("code-read"));
+
+            fs::remove_file(s.worktree.join("gone.rs")).unwrap();
+            let calls = DEFINITION_SAMPLES.map(|sample| sample.call).join("\n");
+            s.commit("calls", &format!("{calls}\nnot_there(1)\n"));
+            let review = "# The review\n\n## How it works\n\nIt pages.\n\n```sh\n# a comment\n```\n\n## Not acted on\n\nA rest.\n";
+            write_file(&artifacts_folder(&s.unit_folder()), "a-review.md", review);
+
+            let input = s.read_follow_up_input();
+            assert!(input.contains("-fn gone() {\n-    0;\n-}\n"), "{input}");
+            for sample in &DEFINITION_SAMPLES {
+                // The block ends with the last line of the definition.
+                let block = format!("\n{}\n```", sample.definition);
+                assert!(input.contains(&block), "{} in {input}", sample.path);
+                assert!(!input.contains(sample.next), "{} in {input}", sample.path);
+            }
+            assert!(input.contains("`not_there`"), "{input}");
+            assert!(
+                input.contains("It pages.\n\n```sh\n# a comment\n```"),
+                "{input}"
+            );
+            assert!(!input.contains("A rest."), "{input}");
+            // The initial readers read these commits.
+            assert!(!input.contains("+fn up()"), "{input}");
+        },
+    },
+    TriggerRow {
+        name: "the repair of a follow-up read is not read again, and the same edit elsewhere is",
+        run: |s| {
+            make_stack(s);
+            s.commit("more.rs", "one\ntwo\nthree\nfour\n");
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.commit("more.rs", "one\nTWO\nthree\nfour\n");
+            let first = s.read_follow_up_input();
+            // The reader can be lost, so another one gets the same commit.
+            assert_eq!(s.read_follow_up_input(), first);
+            assert!(first.contains("+TWO\n"), "{first}");
+            s.answer(&["follow-up-read"], "1. One.\n");
+
+            let repair = s.commit("more.rs", "one\nTWO\nthree\nfour\nfive\n");
+            let closing_line = format!("1: fixed {}", repair.abbreviated());
+            s.close("follow-up-read", &closing_line);
+            s.expect_nothing_to_follow_up(Some("follow-up-read"));
+            // The line names a commit that is not in the branch any more.
+            s.push_to_main("other.rs", "up");
+            s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", "low"]);
+            s.write_plan_header("a", "up", "main");
+            s.expect_nothing_to_follow_up(Some("follow-up-read"));
+
+            s.commit("more.rs", "one\nfive\nTWO\nthree\nfour\nfive\n");
+            let input = s.read_follow_up_input();
+            assert_eq!(input.matches("### Commit").count(), 1, "{input}");
+            assert!(input.contains(" one\n+five\n TWO\n"), "{input}");
+        },
+    },
+];
+
 #[test]
 fn a_check_has_to_run_as_its_trigger_says() {
     // The rows wait for git and the disk most of the time, so they run side by side.
@@ -1336,6 +1476,7 @@ fn a_check_has_to_run_as_its_trigger_says() {
             LATER_CHECK_ROWS,
             STACK_ROWS,
             LINE_COUNT_ROWS,
+            FOLLOW_UP_INPUT_ROWS,
         ];
         for row in rows.into_iter().flatten() {
             let run = || {

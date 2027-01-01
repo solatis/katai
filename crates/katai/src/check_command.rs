@@ -22,8 +22,8 @@ use crate::checks::{
     read_check_tasks, write_check_task,
 };
 use crate::checks_report::{
-    CheckReason, CheckToRun, ChecksReport, ChecksReportInput, compute_checks_report,
-    read_changed_line_counts, read_checks_report_input,
+    CheckReason, CheckToRun, ChecksReport, ChecksReportInput, UnreadChanges, compute_checks_report,
+    read_changed_line_counts, read_checks_report_input, read_unread_changes,
 };
 use crate::client::{
     ClientError, report_work_item_activity, request_work_unit_holder_check, request_work_unit_list,
@@ -40,6 +40,7 @@ use crate::files::{
     lock_for_edit, parent_folder, paths_eq_ignore_case, plan_path, repository_folder_name,
     work_unit_folder, worktrees_folder,
 };
+use crate::follow_up_input::{compose_change_follow_up_input, read_change_follow_up_parts};
 use crate::git_queries::{
     ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_commit, list_changed_files,
     list_files_at_commit, list_worktrees, read_diff, read_worktree_status,
@@ -75,6 +76,12 @@ pub enum CheckCommandError {
     WrongTarget {
         check: &'static str,
         target: CheckTarget,
+    },
+    /// The call names a follow-up read, and there is nothing that it could read.
+    /// `last_check` is the check whose reader has read everything, or `None` where nobody
+    /// has read the work item yet.
+    NothingToFollowUp {
+        last_check: Option<Slug>,
     },
     /// The worktree of the work item holds changes that no commit has, in `files`.
     UncommittedChanges {
@@ -155,6 +162,16 @@ impl fmt::Display for CheckCommandError {
                 };
                 write!(f, "the check `{check}` does not read the {target}")
             }
+            Self::NothingToFollowUp { last_check: None } => write!(
+                f,
+                "nobody has read the work item yet, so a follow-up read has nothing to go on from. Prepare its first checks"
+            ),
+            Self::NothingToFollowUp {
+                last_check: Some(check),
+            } => write!(
+                f,
+                "nothing changed that is newer than what the check `{check}` read, so a follow-up read has nothing to read"
+            ),
             Self::UncommittedChanges { files } => write!(
                 f,
                 "the worktree of the work item has uncommitted changes, which no reader would see: {}. Commit or stash them first",
@@ -222,6 +239,7 @@ impl Error for CheckCommandError {
             Self::Other(e) => Some(&**e),
             Self::UnknownCheck { .. }
             | Self::WrongTarget { .. }
+            | Self::NothingToFollowUp { .. }
             | Self::NotATask { .. }
             | Self::UncommittedChanges { .. }
             | Self::OperationInProgress { .. }
@@ -362,6 +380,35 @@ fn read_change_input(
         instruction_files: find_instruction_files(&tracked, &touched),
         stack_snapshot: Some(present.stack_snapshot.clone()),
     })
+}
+
+/// Returns what a follow-up read of the change of `read` gets, or fails where `unread` has
+/// nothing to read. The unit has the folder `work_unit_folder`.
+fn read_change_follow_up_text(
+    git: &Git,
+    main_worktree: &Path,
+    work_unit_folder: &Path,
+    read: &ChecksReportInput,
+    unread: Option<&UnreadChanges>,
+) -> Result<String, CheckCommandError> {
+    let (Some(present), Some(unread)) = (&read.present_change, unread) else {
+        return Err(CheckCommandError::NothingToFollowUp { last_check: None });
+    };
+    if unread.new_commits.is_empty() {
+        return Err(CheckCommandError::NothingToFollowUp {
+            last_check: Some(unread.earlier.header.check.clone()),
+        });
+    }
+    let parts = read_change_follow_up_parts(
+        git,
+        main_worktree,
+        work_unit_folder,
+        &read.work_item,
+        present,
+        unread,
+    )
+    .map_err(wrap_other)?;
+    Ok(compose_change_follow_up_input(&parts))
 }
 
 /// Asks the server whether the session of `cx` holds the unit `work_unit_number`, and
@@ -520,6 +567,8 @@ struct SharedTaskValues<'a> {
     checks: &'a Path,
     call: &'a PrepareChecksCall,
     plan_text: &'a str,
+    /// What changed since an earlier reading, or `None` where no check of the call reads it.
+    follow_up_text: Option<&'a str>,
     local_note: Option<&'a Path>,
     prepared_at: Timestamp,
 }
@@ -552,7 +601,13 @@ fn write_task(
     };
     let text = compose_check_task(&header, d, &task_context, &paths.task);
     let saved_plan = d.compares_change_with_plan().then_some(v.plan_text);
-    write_check_task(&paths, &input.text, saved_plan, &text)?;
+    let input_text = if d.reads_only_what_changed() {
+        v.follow_up_text
+            .expect("what changed was read for this check")
+    } else {
+        &input.text
+    };
+    write_check_task(&paths, input_text, saved_plan, &text)?;
     Ok(CheckTask {
         header,
         path: paths.task,
@@ -780,14 +835,15 @@ pub fn prepare_checks(
     //    reader worktree that another one is about to use.
     // 4. We read the plan, the tasks that the work item has so far, and the work items
     //    of the unit with their statuses, plans and branches. We have git count the lines
-    //    that the initial readers have not seen. From all this we compute what is open
-    //    and, where the call names no check, which ones have to run. The wait for the
-    //    lock can take long, and another call can write these tasks meanwhile, so nothing
-    //    of it is read before. A plan whose header is wrong ends the call here, also
-    //    where only the plan is checked.
+    //    that the initial readers have not seen, and list the commits that no reader has
+    //    seen. From all this we compute what is open and, where the call names no check,
+    //    which ones have to run. The wait for the lock can take long, and another call can
+    //    write these tasks meanwhile, so nothing of it is read before. A plan whose header
+    //    is wrong ends the call here, also where only the plan is checked.
     // 5. We read what the readers get, once for each target that a check has. A change
-    //    that is not committed whole ends the call here. Where no check has to run, such
-    //    a change is no error, because nobody is about to read it.
+    //    that is not committed whole ends the call here, and so does a follow-up read for
+    //    which nothing is new. Where no check has to run, such a change is no error,
+    //    because nobody is about to read it.
     // 6. We make the reader worktree for a change, and write the input and the task
     //    of each check.
     // 7. We report one event per target, because each has a commit of its own. The
@@ -838,6 +894,8 @@ pub fn prepare_checks(
     .map_err(wrap_other)?;
     let counts =
         read_changed_line_counts(&cx.git, main_folder, &read, definitions).map_err(wrap_other)?;
+    let unread =
+        read_unread_changes(&cx.git, main_folder, &read, definitions).map_err(wrap_other)?;
     let mut report = compute_checks_report(&read, counts, target, definitions);
     if !named.is_empty() {
         // The caller decided what runs, and learns from the report only what is open.
@@ -846,6 +904,15 @@ pub fn prepare_checks(
 
     // 5. read what the readers get
     let inputs = read_check_inputs(&cx, &report.to_run, &header, &read)?;
+    let has_follow_up_read = report
+        .to_run
+        .iter()
+        .any(|r| r.definition.reads_only_what_changed());
+    let follow_up_text = has_follow_up_read
+        .then(|| {
+            read_change_follow_up_text(&cx.git, main_folder, &unit_folder, &read, unread.as_ref())
+        })
+        .transpose()?;
     let checks = checks_folder(&unit_folder);
     // The local note says how work goes in the repository, as its instruction files do.
     // No commit holds it, so the reader gets its path apart from them.
@@ -854,6 +921,7 @@ pub fn prepare_checks(
         checks: &checks,
         call: c,
         plan_text: &read.plan_text,
+        follow_up_text: follow_up_text.as_deref(),
         local_note: note.is_file().then_some(note.as_path()),
         prepared_at: now,
     };

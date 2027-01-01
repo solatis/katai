@@ -110,16 +110,16 @@ fn is_fence_end(line: &str, f: &Fence) -> bool {
 
 /// What `list_unfenced_lines` finds in a text. Each line is given with its number,
 /// from 1.
-struct UnfencedLines<'a> {
-    lines: Vec<(usize, &'a str)>,
+pub struct UnfencedLines<'a> {
+    pub lines: Vec<(usize, &'a str)>,
     /// The line at which a fenced block starts that does not end.
     open_fence: Option<usize>,
 }
 
-/// Lists the lines of `text` outside fenced blocks. The reader, which is the
-/// subagent that wrote the answer, quotes code in such blocks, and a quoted line can
-/// look like a finding or a heading.
-fn list_unfenced_lines(text: &str) -> UnfencedLines<'_> {
+/// Lists the lines of `text` outside fenced blocks. Whoever wrote the text, such as the
+/// reader of a check, quotes code in such blocks, and a quoted line can look like a finding
+/// or a heading.
+pub fn list_unfenced_lines(text: &str) -> UnfencedLines<'_> {
     let mut lines = Vec::new();
     let mut open_fence: Option<(usize, Fence)> = None;
     for (number, line) in (1..).zip(text.lines()) {

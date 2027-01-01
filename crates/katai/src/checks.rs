@@ -102,6 +102,12 @@ pub struct CheckDefinition {
 }
 
 impl CheckDefinition {
+    /// Says whether the reader gets what changed since an earlier reading, and not the
+    /// whole plan or the whole change.
+    pub fn reads_only_what_changed(&self) -> bool {
+        matches!(self.trigger, CheckTrigger::WhenChangesUnread)
+    }
+
     /// Says whether the reader holds the change against the plan. A copy of the plan is
     /// then saved with the task, by which a later call sees that the plan changed.
     pub fn compares_change_with_plan(&self) -> bool {
@@ -284,20 +290,23 @@ pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
 
 /// The end of the name of every task file.
 const TASK_SUFFIX: &str = "-task.md";
-/// The end of the name of the copy of a plan that a check of the plan reads.
-const PLAN_INPUT_SUFFIX: &str = "-input.md";
+/// The end of the name of an input in Markdown: the copy of a plan that a check of the plan
+/// reads, or what a follow-up read gets.
+const TEXT_INPUT_SUFFIX: &str = "-input.md";
 /// The end of the name of the copy of a plan that a check of a change saves.
 const SAVED_PLAN_SUFFIX: &str = "-input-plan.md";
 
 /// The files of one task of a check, which have one stem:
 /// `page-cursor-code-audit-task.md`, `page-cursor-code-audit-input.diff` and
-/// `page-cursor-code-audit.md`. The input of a plan ends in `.md`. From the
-/// second task of the check on, the stem ends in `-2`, `-3` and so on.
+/// `page-cursor-code-audit.md`. The input ends in `.md` where it is a plan or what a
+/// follow-up read gets. From the second task of the check on, the stem ends in `-2`, `-3`
+/// and so on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckTaskPaths {
     /// What the reader is told to do.
     pub task: PathBuf,
-    /// The copy of the plan or of the diff that the reader reads.
+    /// The text that the reader reads first: a copy of the plan, the diff, or what changed
+    /// since an earlier reading.
     pub input: PathBuf,
     /// The copy of the plan, as `page-cursor-reconcile-input-plan.md`. It is written only
     /// for a check that `compares_change_with_plan`.
@@ -318,8 +327,8 @@ pub fn next_check_task_paths(
     let mut names = Vec::new();
     collect_file_paths(checks, "", &mut names)?;
     let input_suffix = match d.target {
-        CheckTarget::Plan => PLAN_INPUT_SUFFIX,
-        CheckTarget::Change => "-input.diff",
+        CheckTarget::Change if !d.reads_only_what_changed() => "-input.diff",
+        CheckTarget::Change | CheckTarget::Plan => TEXT_INPUT_SUFFIX,
     };
     let first_stem = format!("{work_item}-{}", d.name);
     let later_stems = (2_u32..).map(|n| format!("{first_stem}-{n}"));
@@ -447,11 +456,8 @@ impl CheckTask {
     /// Returns the path of the copy of the plan that was saved with this task of the
     /// check `d`, or `None` where the check saves none.
     pub fn saved_plan_path(&self, d: &CheckDefinition) -> Option<PathBuf> {
-        // The input of a follow-up read is what changed in the plan, and no whole plan.
-        let reads_whole_plan =
-            d.target == CheckTarget::Plan && !matches!(d.trigger, CheckTrigger::WhenChangesUnread);
-        if reads_whole_plan {
-            sibling_path_of_task(&self.path, PLAN_INPUT_SUFFIX)
+        if d.target == CheckTarget::Plan && !d.reads_only_what_changed() {
+            sibling_path_of_task(&self.path, TEXT_INPUT_SUFFIX)
         } else if d.compares_change_with_plan() {
             sibling_path_of_task(&self.path, SAVED_PLAN_SUFFIX)
         } else {
