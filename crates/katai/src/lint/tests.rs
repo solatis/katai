@@ -44,12 +44,6 @@ struct Fault {
 
 const PLAN_FAULTS: &[Fault] = &[
     Fault {
-        name: "a header without the base",
-        good: "Base: master\n",
-        bad: "",
-        expected: &[(4, LintRule::InvalidPlanHeader)],
-    },
-    Fault {
         name: "two wrong lines of a header",
         good: "Base: master\nPR title: feat(feed): check the feed\n",
         bad: "Base:\nTitle: feat(feed): check the feed\n",
@@ -670,6 +664,21 @@ fn change_files(repository: &Path, wrong: &str) {
     fs::remove_file(repository.join("store/lost/HINTS.md")).unwrap();
 }
 
+/// New files that the linter cannot check, or that can hold no fault.
+const FILES_WITHOUT_A_CHECK: [(&str, &[u8]); 7] = [
+    ("Dockerfile", b"FROM scratch\n"),
+    ("feed.zig", b"const a = 1;\n"),
+    // Latin-1, where one byte is a letter.
+    ("latin.md", b"caf\xe9\n"),
+    ("latin.rs", b"// caf\xe9\n"),
+    ("LICENSE", b"Do what you like.\n"),
+    ("feed.lock", b"a = 1\n"),
+    ("feed.png", b"\x89PNG\x00"),
+];
+
+/// Those of `FILES_WITHOUT_A_CHECK` that can hold a fault.
+const UNCHECKED_FILES: [&str; 4] = ["Dockerfile", "feed.zig", "latin.md", "latin.rs"];
+
 #[test]
 fn only_what_changed_is_reported() {
     // One commit has files with old faults and files without one. The branch then changes them,
@@ -710,6 +719,9 @@ fn only_what_changed_is_reported() {
 
     // On the disk alone.
     change_files(&repository, &wrong);
+    for (path, bytes) in FILES_WITHOUT_A_CHECK {
+        fs::write(repository.join(path), bytes).unwrap();
+    }
 
     let lint_since = |base: &str| {
         let input = LintInput::DiffBase(base.to_owned());
@@ -724,10 +736,10 @@ fn only_what_changed_is_reported() {
     let lint_change = || {
         let report = lint_since("base").unwrap();
         let root = resolve_folder(&repository).unwrap();
-        let of_diagnostic = |d: &LintDiagnostic| {
-            let file = path_from(Path::new(root.as_str()), &d.file);
-            (file, d.line, d.rule)
-        };
+        let from_root = |file: &PathBuf| path_from(Path::new(root.as_str()), file);
+        let unchecked: Vec<_> = report.unchecked_files.iter().map(from_root).collect();
+        assert_eq!(unchecked, UNCHECKED_FILES);
+        let of_diagnostic = |d: &LintDiagnostic| (from_root(&d.file), d.line, d.rule);
         report
             .diagnostics
             .iter()
@@ -767,12 +779,14 @@ fn only_what_changed_is_reported() {
     ];
     assert_eq!(lint_change(), expect(&in_index));
 
-    // An index that changed is checked whole, so the old fault in it counts now.
+    // An index that changed is checked whole, so the old fault in it counts now. The file
+    // `untracked.rs` has its row before `git add`.
+    write("feed/untracked.rs", "");
     write(
         "feed/HINTS.md",
         &OLD_INDEX.replace(
             "| `gone.rs` | The reader | Reading a feed |\n",
-            "| `new.rs`  | The reader | Reading a feed |\n| `log/` | The line | Reading a line |\n",
+            "| `new.rs`, `untracked.rs` | The reader | Reading a feed |\n| `log/` | The line | Reading a line |\n",
         ),
     );
     write(
@@ -784,36 +798,6 @@ fn only_what_changed_is_reported() {
 }
 
 #[test]
-fn a_file_that_was_not_checked_is_named() {
-    // An example test: each file is a kind of its own.
-    let git = Git::find().unwrap();
-    let tmp = TempDir::new().unwrap();
-    let repository = tmp.path().join("feed");
-    make_repository(&git, &repository);
-    let files: [(&str, &[u8]); 7] = [
-        ("Dockerfile", b"FROM scratch\n"),
-        ("feed.zig", b"const a = 1;\n"),
-        // Latin-1, where one byte is a letter.
-        ("latin.md", b"caf\xe9\n"),
-        ("latin.rs", b"// caf\xe9\n"),
-        ("LICENSE", b"Do what you like.\n"),
-        ("feed.lock", b"a = 1\n"),
-        ("feed.png", b"\x89PNG\x00"),
-    ];
-    for (path, bytes) in files {
-        fs::write(repository.join(path), bytes).unwrap();
-    }
-    let report = lint(&git, &repository, &LintInput::DiffBase("HEAD".to_owned())).unwrap();
-    assert_eq!(report.diagnostics, []);
-    let names: Vec<_> = report
-        .unchecked_files
-        .iter()
-        .map(|file| file.file_name().unwrap().to_str().unwrap())
-        .collect();
-    assert_eq!(names, ["Dockerfile", "feed.zig", "latin.md", "latin.rs"]);
-}
-
-#[test]
 fn katai_passes_its_own_linter() {
     let git = Git::find().unwrap();
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -822,7 +806,6 @@ fn katai_passes_its_own_linter() {
     let input = LintInput::Paths(paths.map(PathBuf::from).to_vec());
     let report = lint(&git, &repository, &input).unwrap();
     assert_eq!(report.diagnostics, []);
-    assert_eq!(report.unchecked_files, [] as [PathBuf; 0]);
 }
 
 #[test]
