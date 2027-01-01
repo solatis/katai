@@ -106,8 +106,9 @@ pub struct RepositoryLocation {
     /// The folder of the main worktree. It is the same folder as `worktree` in
     /// the main worktree itself. `git init --separate-git-dir` can put the git
     /// folder at `/store/.git`, apart from the main worktree. git then takes
-    /// `/store` for the main worktree when it is asked from a linked worktree,
-    /// and so does this field (ADR-23).
+    /// `/store` for the main worktree when it is asked from a linked worktree. This
+    /// field then has `/store` too, because git does not tell there where the real one
+    /// lies (ADR-23).
     pub main_worktree: MainWorktreePath,
     /// The git folder that all worktrees of the repository share. A commit from any
     /// of them writes there. A submodule and `git init --separate-git-dir` have it
@@ -122,7 +123,7 @@ pub struct RepositoryLocation {
 }
 
 impl RepositoryLocation {
-    /// Returns the name of the repository for a session to read: its full name
+    /// Returns the name of the repository for a coding agent to read: its full name
     /// on the code host, or the name of the main worktree's folder where it has
     /// no remote repository.
     pub fn repository_display_name(&self) -> &str {
@@ -299,6 +300,7 @@ pub fn parse_worktree_list(s: &str) -> Vec<WorktreeEntry<'_>> {
                 path: first.strip_prefix("worktree ")?,
                 head: value_of("HEAD "),
                 branch: value_of("branch "),
+                // git can print a reason after this word, and katai does not need it.
                 is_prunable: value_of("prunable").is_some(),
             })
         })
@@ -321,7 +323,8 @@ pub fn read_worktree_list(git: &Git, folder: &Path) -> Result<String, GitQueryEr
 
 /// Returns the path of the first entry of git's list of the worktrees of the
 /// repository that `folder` lies in. That entry is the main worktree, or a git
-/// folder where git knows no worktree or where the repository is a submodule.
+/// folder where the repository has no main worktree, as a bare clone, or where it is a
+/// submodule.
 /// For a bare clone in a folder `.git` it is the folder around that one.
 fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
     let output = read_worktree_list(git, folder)?;
@@ -337,16 +340,16 @@ fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError
 fn read_main_worktree(git: &Git, first: &str) -> Result<Option<String>, GitQueryError> {
     // git lists the main worktree first. For a submodule it lists the git
     // folder instead, and asked there it names the submodule's worktree.
-    // Only a read from inside a git folder meets a first path that is not
-    // UTF-8. It ends with an error, because the path has a replacement
-    // character here and names no folder.
+    // `first` can be a path that is not UTF-8 only where katai was called from inside a
+    // git folder. Its bad bytes were replaced, so it names no folder, and this read
+    // ends with an error.
     match read_folder_location(git, Path::new(first))? {
         Some(FolderLocation::MainWorktree { top, .. }) => Ok(Some(top)),
         // `GitFolder` means that git names no main worktree, and `None` that
-        // the `HEAD` at the first entry is damaged. `LinkedWorktree` does
-        // not happen: the first entry is or holds the common git folder.
-        // A first path that was cut at a line end can name another folder,
-        // and there git can answer `None` or `LinkedWorktree` too.
+        // the `HEAD` at the first entry is damaged. A whole first path never gives
+        // `LinkedWorktree`, because it is or holds the common git folder. A path with a
+        // line end in it is cut there, and the rest can name any other folder, so then
+        // each of the three can come.
         Some(FolderLocation::GitFolder | FolderLocation::LinkedWorktree { .. }) | None => Ok(None),
     }
 }
