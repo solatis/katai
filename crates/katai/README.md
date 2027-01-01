@@ -30,5 +30,5 @@
   item in the module is used. This departs from the rule
   "Code that nothing reaches is deleted" of `code.md` of the standards (owner,
   2026-12-15, 2026-12-24 for the header of a plan, 2026-12-29 for the change of the
-  server's settings, and 2027-01-01 for the triggers of a check). The root `AGENTS.md` says what the standards are and
-  where that file lies.
+  server's settings, and 2027-01-01 for the triggers of a check). The root
+  `AGENTS.md` says what the standards are and where that file lies.
