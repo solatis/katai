@@ -1,10 +1,14 @@
-//! Reads of commits and diffs through git. None of them changes the
+//! Reads of commits, diffs and worktrees through git. None of them changes the
 //! repository.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use crate::event::CommitId;
 use crate::programs::{Git, GitQueryError, ProgramExecutionError};
+use crate::repository_location::{parse_worktree_list, read_worktree_list};
+use crate::repository_state::BranchName;
+use crate::typed_key::TextSerializable as _;
 
 #[cfg(test)]
 mod tests;
@@ -186,4 +190,150 @@ pub fn read_diff(
     ];
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// An action of git in a worktree that stopped and waits to be finished or
+/// taken back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperationInProgress {
+    Rebase,
+    Merge,
+    CherryPick,
+    Revert,
+}
+
+/// What a worktree holds that no commit does.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WorktreeStatus {
+    /// The paths of the changed files and of the new ones that git does not
+    /// ignore.
+    pub uncommitted_files: Vec<String>,
+    pub operation_in_progress: Option<OperationInProgress>,
+}
+
+/// Returns git's folder of the worktree `worktree`, in which git keeps the
+/// state of an operation. A linked worktree has one of its own.
+fn find_git_folder(git: &Git, worktree: &Path) -> Result<PathBuf, GitQueryError> {
+    let arguments = ["rev-parse", "--path-format=absolute", "--git-dir"];
+    git.read_text(worktree, &arguments).map(PathBuf::from)
+}
+
+/// The folders in which git keeps a rebase that stopped. `git rebase --apply`
+/// makes the second one.
+const REBASE_FOLDERS: [&str; 2] = ["rebase-merge", "rebase-apply"];
+
+/// Finds the operation that stopped in the worktree whose git folder is
+/// `git_folder`.
+fn find_operation_in_progress(git_folder: &Path) -> Option<OperationInProgress> {
+    let has = |name: &str| git_folder.join(name).exists();
+    // A cherry-pick that stopped inside a rebase leaves the state of both, and
+    // the rebase is not finished until both are. So the rebase comes first.
+    if REBASE_FOLDERS.into_iter().any(has) {
+        Some(OperationInProgress::Rebase)
+    } else if has("MERGE_HEAD") {
+        Some(OperationInProgress::Merge)
+    } else if has("CHERRY_PICK_HEAD") {
+        Some(OperationInProgress::CherryPick)
+    } else if has("REVERT_HEAD") {
+        Some(OperationInProgress::Revert)
+    } else if has("sequencer") {
+        // A cherry-pick or a revert of several commits that stopped between two
+        // of them leaves this folder alone, without a changed file. Each line of
+        // its file `todo` starts with the command that is left to do.
+        let todo = fs::read_to_string(git_folder.join("sequencer/todo"));
+        Some(if todo.is_ok_and(|t| t.starts_with("revert")) {
+            OperationInProgress::Revert
+        } else {
+            OperationInProgress::CherryPick
+        })
+    } else {
+        None
+    }
+}
+
+/// Reads what the worktree `worktree` holds that no commit does.
+pub fn read_worktree_status(git: &Git, worktree: &Path) -> Result<WorktreeStatus, GitQueryError> {
+    let arguments = [
+        "status",
+        "--porcelain",
+        "-z",
+        // Without it git names a new folder and not its files, and the owner's
+        // settings can turn new files off.
+        "--untracked-files=all",
+        // With a rename an entry would have two paths.
+        "--no-renames",
+    ];
+    let output = git.read_text(worktree, &arguments)?;
+    let uncommitted_files = split_fields(&output)
+        .map(|entry| {
+            // Two letters of a status and a space stand before the path.
+            entry
+                .get(3..)
+                .map(str::to_owned)
+                .ok_or_else(|| GitQueryError::unexpected_output(worktree, &arguments, &output))
+        })
+        .collect::<Result<_, _>>()?;
+    // A rebase that stopped at an `edit` leaves no changed file, so the files
+    // alone do not show it.
+    let operation_in_progress = find_operation_in_progress(&find_git_folder(git, worktree)?);
+    Ok(WorktreeStatus {
+        uncommitted_files,
+        operation_in_progress,
+    })
+}
+
+/// A worktree of the repository.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Worktree {
+    pub path: PathBuf,
+    /// The branch that is checked out or in a rebase there, or `None` where
+    /// there is none.
+    pub branch: Option<BranchName>,
+    pub head: CommitId,
+}
+
+/// Takes the name of a branch from its full reference, as `refs/heads/feed`.
+fn parse_branch_reference(reference: &str) -> Option<BranchName> {
+    BranchName::parse(reference.trim_end().strip_prefix("refs/heads/")?)
+}
+
+/// Returns the branch that is in a rebase in the worktree `worktree`, or `None`
+/// where there is none.
+fn find_branch_in_rebase(git: &Git, worktree: &Path) -> Result<Option<BranchName>, GitQueryError> {
+    let git_folder = find_git_folder(git, worktree)?;
+    Ok(REBASE_FOLDERS.into_iter().find_map(|folder| {
+        let head_name = fs::read_to_string(git_folder.join(folder).join("head-name")).ok()?;
+        parse_branch_reference(&head_name)
+    }))
+}
+
+/// Lists the worktrees of the repository of `folder`, the main worktree first.
+pub fn list_worktrees(git: &Git, folder: &Path) -> Result<Vec<Worktree>, GitQueryError> {
+    let output = read_worktree_list(git, folder)?;
+    let mut worktrees = Vec::new();
+    for entry in parse_worktree_list(&output) {
+        // The folder of a prunable entry is gone, and a bare clone has no head
+        // and no files.
+        let Some(head) = entry.head.filter(|_| !entry.is_prunable) else {
+            continue;
+        };
+        let head = CommitId::try_from(head.to_owned()).map_err(|e| {
+            GitQueryError::unexpected_output(folder, &["worktree", "list"], &e.text)
+        })?;
+        let path = PathBuf::from(entry.path);
+        let branch = match entry.branch {
+            Some(reference) => parse_branch_reference(reference),
+            // During a rebase git names no branch. Without this read an open
+            // rebase would look like a branch that nobody works on.
+            None => match find_branch_in_rebase(git, &path) {
+                Ok(branch) => branch,
+                // Another call can have removed its reader worktree since git
+                // made the list.
+                Err(_) if !path.exists() => continue,
+                Err(e) => return Err(e),
+            },
+        };
+        worktrees.push(Worktree { path, branch, head });
+    }
+    Ok(worktrees)
 }

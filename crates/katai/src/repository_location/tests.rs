@@ -539,36 +539,51 @@ proptest! {
     }
 }
 
-/// Draws the path of an entry of `git worktree list --porcelain`, and the
-/// text in which git prints the entry. A path may hold an accent, a space or
-/// a quote, because git prints each as it is and does not quote or escape the
-/// path.
-fn drawn_entry() -> impl Strategy<Value = (String, String)> {
-    let states = [
-        "bare\n",
-        "HEAD e69de29b\nbranch refs/heads/feed\n",
-        "HEAD e69de29b\ndetached\n",
+/// What a drawn worktree has checked out, as git prints it, with the head and
+/// the branch in it.
+type DrawnState = (&'static str, Option<&'static str>, Option<&'static str>);
+
+/// Draws the path of an entry of `git worktree list --porcelain`, its state and
+/// whether it is prunable. A path may hold an accent, a space or a quote,
+/// because git prints each as it is and does not quote or escape the path.
+fn drawn_entry() -> impl Strategy<Value = (String, DrawnState, bool)> {
+    let states: [DrawnState; 3] = [
+        ("bare\n", None, None),
+        (
+            "HEAD e69de29b\nbranch refs/heads/feed\n",
+            Some("e69de29b"),
+            Some("refs/heads/feed"),
+        ),
+        ("HEAD e69de29b\ndetached\n", Some("e69de29b"), None),
     ];
     (
         "/[a-z\u{e9} '\"]{1,12}(/[a-z\u{e9} '\"]{1,12}){0,2}",
         prop::sample::select(states.to_vec()),
-        prop::option::of("[a-z ]{1,12}"),
+        any::<bool>(),
     )
-        .prop_map(|(path, state, reason)| {
-            let mark = reason.map_or(String::new(), |r| format!("prunable {r}\n"));
-            let text = format!("worktree {path}\n{state}{mark}\n");
-            (path, text)
-        })
 }
 
 proptest! {
     #[test]
-    fn the_first_path_of_a_printed_worktree_list_reads_back(
-        (first, first_text) in drawn_entry(),
-        later in prop::collection::vec(drawn_entry(), 0..4),
+    fn a_printed_worktree_list_reads_back(
+        entries in prop::collection::vec(drawn_entry(), 1..=4),
     ) {
-        let later_text: String = later.into_iter().map(|(_, text)| text).collect();
-        let text = first_text + &later_text;
-        prop_assert_eq!(parse_first_worktree(&text), Some(first.as_str()));
+        let text: String = entries
+            .iter()
+            .flat_map(|(path, (state, ..), is_prunable)| {
+                let mark = if *is_prunable { "prunable gitdir file points to nothing\n" } else { "" };
+                ["worktree ", path, "\n", state, mark, "\n"]
+            })
+            .collect();
+        let expected: Vec<WorktreeEntry> = entries
+            .iter()
+            .map(|(path, (_, head, branch), is_prunable)| WorktreeEntry {
+                path,
+                head: *head,
+                branch: *branch,
+                is_prunable: *is_prunable,
+            })
+            .collect();
+        prop_assert_eq!(parse_worktree_list(&text), expected);
     }
 }

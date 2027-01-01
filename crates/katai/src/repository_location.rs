@@ -272,28 +272,63 @@ fn read_folder_location(git: &Git, folder: &Path) -> Result<Option<FolderLocatio
     parse_folder_location(folder, git.read_text(folder, LOCATION_ARGUMENTS))
 }
 
-/// Reads the path of the first entry in the output of `git worktree list
-/// --porcelain`, or none where the entry has another form.
-fn parse_first_worktree(s: &str) -> Option<&str> {
-    // An entry starts with the line of its path. git prints a path as it is,
-    // so a path with a line end is cut there.
-    s.split('\n').next()?.strip_prefix("worktree ")
+/// An entry in the output of `git worktree list --porcelain`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WorktreeEntry<'a> {
+    pub path: &'a str,
+    /// The id of the commit that is checked out, or `None` for a bare clone.
+    pub head: Option<&'a str>,
+    /// The full reference of the branch, as `refs/heads/feed`, or `None` where
+    /// the worktree is on no branch.
+    pub branch: Option<&'a str>,
+    /// Whether git would drop the entry, because its folder is gone.
+    pub is_prunable: bool,
 }
 
+/// Parses the output of `git worktree list --porcelain`. An entry whose first
+/// line is no path is passed over.
+pub fn parse_worktree_list(s: &str) -> Vec<WorktreeEntry<'_>> {
+    // An empty line ends an entry, and an entry starts with the line of its
+    // path. git prints a path as it is, so a path with a line end is cut there.
+    // Where it has an empty line, the rest of the entry is passed over.
+    s.split("\n\n")
+        .filter_map(|entry| {
+            let (first, rest) = entry.split_once('\n').unwrap_or((entry, ""));
+            let value_of = |name: &str| rest.lines().find_map(|l| l.strip_prefix(name));
+            Some(WorktreeEntry {
+                path: first.strip_prefix("worktree ")?,
+                head: value_of("HEAD "),
+                branch: value_of("branch "),
+                is_prunable: value_of("prunable").is_some(),
+            })
+        })
+        .collect()
+}
+
+/// The arguments that ask git for its list of worktrees.
+const WORKTREE_LIST_ARGUMENTS: &[&str] = &["worktree", "list", "--porcelain"];
+
 /// Asks git for its list of the worktrees of the repository that `folder`
-/// lies in, and returns the path of the first entry. That entry is the main
-/// worktree, or a git folder where git knows no worktree or where the
-/// repository is a submodule. For a bare clone in a folder `.git` it is the
-/// folder around that one.
-fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
-    let arguments = ["worktree", "list", "--porcelain"];
-    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+/// lies in, as `parse_worktree_list` takes it.
+pub fn read_worktree_list(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
+    let bytes = git
+        .run(folder, WORKTREE_LIST_ARGUMENTS)
+        .map_err(GitQueryError::Git)?;
     // A byte that is not UTF-8 becomes a replacement character, so a linked
-    // worktree with such a path does not stop the read of this worktree.
-    let output = String::from_utf8_lossy(&bytes);
-    parse_first_worktree(&output)
-        .map(str::to_owned)
-        .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, &output))
+    // worktree with such a path does not stop the read of the others.
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Returns the path of the first entry of git's list of the worktrees of the
+/// repository that `folder` lies in. That entry is the main worktree, or a git
+/// folder where git knows no worktree or where the repository is a submodule.
+/// For a bare clone in a folder `.git` it is the folder around that one.
+fn read_first_worktree(git: &Git, folder: &Path) -> Result<String, GitQueryError> {
+    let output = read_worktree_list(git, folder)?;
+    parse_worktree_list(&output)
+        .first()
+        .map(|e| e.path.to_owned())
+        .ok_or_else(|| GitQueryError::unexpected_output(folder, WORKTREE_LIST_ARGUMENTS, &output))
 }
 
 /// Asks git which worktree lies at `first`, the path of the first entry of
