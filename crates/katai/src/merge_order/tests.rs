@@ -19,7 +19,8 @@ struct Stack {
     /// All work items, in the order of the events.
     work_items: Vec<WorkItem>,
     merged: BTreeSet<Slug>,
-    /// The open work items with a plan, the lowest first. At least two.
+    /// The open work items with a plan, the lowest first. There are at least two, because
+    /// `Change::SharedBase` takes two of them.
     open: Vec<Slug>,
     without_plan: BTreeSet<Slug>,
     plan_headers: BTreeMap<Slug, PlanHeader>,
@@ -203,7 +204,8 @@ proptest! {
         );
         prop_assert_eq!(&found.work_items, &order);
 
-        // A wrong base can also put a work item before one that it needs.
+        // A shared base and a cycle also change the order, so a work item can then come before
+        // one that it needs.
         let mut expected = Vec::from_iter(error);
         if matches!(change, Some(Change::SharedBase(..) | Change::Cycle(_))) {
             let place = |slug: &Slug| order.iter().position(|s| s == slug);

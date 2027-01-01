@@ -1,6 +1,7 @@
 //! The order in which the work items of a unit are merged, and what is wrong with it. The
-//! plans give it: the line `Base:` of each names the branch that its work item is merged
-//! into, and the line `Needs:` the work items that have to be merged before it (ADR-40).
+//! line `Base:` of each plan gives the order, because it names the branch that the work item
+//! is merged into. The line `Needs:` names the work items that have to be merged before it,
+//! and the order is checked against it (ADR-40).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
@@ -24,7 +25,7 @@ pub enum MergeOrderError {
         work_items: Vec<Slug>,
     },
     /// The base is neither the unit's base nor the branch of a work item that is still to
-    /// be merged into it.
+    /// be merged.
     UnknownBase { work_item: Slug, base: BranchName },
     /// The bases of these work items lead into a cycle. Each of them is in the cycle or
     /// above it.
@@ -86,7 +87,7 @@ pub fn find_unknown_needs(h: &PlanHeader, work_items: &[WorkItem]) -> Vec<Slug> 
     h.needs.iter().filter(is_unknown).cloned().collect()
 }
 
-/// Moves the work items that lie on the branch `base`, directly or through others, from
+/// Moves the work items whose base is the branch `base`, and all those above them, from
 /// `unplaced` to the end of `order`, the lower ones first. Adds an error for each branch
 /// that several of them name as their base.
 fn place_work_items_above(
@@ -116,8 +117,9 @@ fn place_work_items_above(
     }
 }
 
-/// Computes the merge order from the lines `Base:` of the plans. `merged_into_unit_base`
-/// comes from `find_work_items_merged_into_unit_base`.
+/// Computes the merge order from the lines `Base:` of the plans. `work_items` has the order of
+/// the events of the unit. `merged_into_unit_base` are the work items whose code is on the
+/// unit's base, as `find_work_items_merged_into_unit_base` returns them.
 pub fn compute_merge_order(
     work_items: &[WorkItem],
     plan_headers: &BTreeMap<Slug, PlanHeader>,
@@ -129,19 +131,19 @@ pub fn compute_merge_order(
     // what is left to mend. So every work item gets a place, also where the lines are wrong.
     //
     // 1. We put the work items that are merged into the unit's base first, in the order of
-    //    the events. Their lines can name a branch that is gone, and they are no longer
-    //    part of the stack.
+    //    `work_items`. We do not follow their lines, which can name a branch that is gone.
     // 2. We start at the unit's base and take the work items that name it, then those that
     //    name their branches, and so on. Where several name one branch we take all of them,
     //    by name, and report it.
-    // 3. We do the same from each base that no work item has as its branch. Only the work
-    //    item that names it is reported, because those above it are right. Each one that is
-    //    left then has a base that is left too, so their bases lead into a cycle. We append
-    //    them by name and report them.
+    // 3. We do the same from each base that no work item has as its branch, and report the
+    //    work item that names it. Those above it can be right, so we report them only where
+    //    several name one branch. Each one that is left then has a base that is left too, so
+    //    their bases lead into a cycle. We append them by name and report them.
     // 4. We append the work items without a plan. Nothing says yet what they lie on, and
     //    that is no mistake before the plan is written.
     // 5. We report each need that is unknown or is not merged before its work item, which
-    //    only the finished order shows. A work item that is merged waits for nothing.
+    //    only the finished order shows. A need without a plan comes last and is reported
+    //    too. A work item that is merged waits for nothing.
 
     // 1. put the merged ones first
     let (merged, open): (Vec<&WorkItem>, Vec<&WorkItem>) = work_items
