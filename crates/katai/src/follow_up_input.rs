@@ -323,7 +323,7 @@ fn read_definitions(
     let found = search_lines_at_commit(git, folder, commit, &format_definition_pattern())
         .map_err(ChecksReportError::Git)?;
     let paths_by_name = group_paths_by_name(&found, names, changed_paths);
-    // `select_definitions` opens the same files.
+    // `select_definitions` needs the text of these files and of no other.
     let shown = paths_by_name
         .values()
         .flat_map(|paths| paths.iter().take(MAX_DEFINITIONS_PER_NAME));
@@ -685,8 +685,8 @@ pub fn compose_change_follow_up_input(p: &ChangeFollowUpParts) -> String {
     //
     // 1. We write each commit with its message, so that the reader sees what each repair is
     //    for. The diff also shows what was taken out, because something can still need it
-    //    (ADR-18). After a rebase we write all commits of the work item, and mark those that
-    //    nobody has read.
+    //    (ADR-18). After a rebase we write all commits of the work item, and mark those of
+    //    `UnreadChanges::new_commits`.
     // 2. After a rebase we add what changed in the code of the other work items on which this
     //    one lies, and how git compares the commits from before with those from after the
     //    rebase. Commits that git calls equal can be wrong on that code now.
