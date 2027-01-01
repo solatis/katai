@@ -577,9 +577,56 @@ fn read_feed() {
 }
 ";
 
-/// Changes the sources of `only_what_changed_is_reported`, each of which has the text
+/// The index of `store/`. Before the change `first/` has no index and `lost/` has one.
+const STORE_INDEX: &str = "\
+| File         | What | When to open |
+| ------------ | ---- | ------------ |
+| `first/a.rs` | a    | b            |
+| `lost/`      | a    | b            |
+";
+
+/// The index of `first/` and of `lost/`.
+const INNER_INDEX: &str = "\
+| File   | What | When to open |
+| ------ | ---- | ------------ |
+| `a.rs` | a    | b            |
+";
+
+/// Writes the files from before the change of `only_what_changed_is_reported`.
+fn write_old_files(repository: &Path, wrong: &str, index_of_tests: &str) {
+    let number_behind_code = THREE_STEPS.replace(
+        "    // 3. close\n    close();\n",
+        "    close(); // 3. close\n",
+    );
+    for (path, text) in [
+        ("HINTS.md", ""),
+        ("feed/HINTS.md", OLD_INDEX),
+        ("feed/old.rs", ""),
+        ("feed/gone.rs", ""),
+        ("feed/log.rs", ""),
+        ("feed/log/HINTS.md", index_of_tests),
+        ("feed/log/tests.rs", ""),
+        ("store/HINTS.md", STORE_INDEX),
+        ("store/first/HINTS.md", ""),
+        ("store/first/a.rs", ""),
+        ("store/lost/HINTS.md", INNER_INDEX),
+        ("store/lost/a.rs", ""),
+        ("src/old_fault.rs", wrong),
+        ("src/fault_below.rs", wrong),
+        ("src/middle_gone.rs", THREE_STEPS),
+        ("src/last_gone.rs", THREE_STEPS),
+        ("src/list_gone.rs", THREE_STEPS),
+        ("src/item_gone.rs", THREE_STEPS),
+        ("src/trailing_gone.rs", &number_behind_code),
+        ("src/renamed.rs", wrong),
+    ] {
+        write_file(repository, path, text);
+    }
+}
+
+/// Changes the files of `only_what_changed_is_reported` on the disk. Each source has the text
 /// `THREE_STEPS`, or `wrong`, whose list has a fault.
-fn change_sources(repository: &Path, wrong: &str) {
+fn change_files(repository: &Path, wrong: &str) {
     let write = |path: &str, text: &str| write_file(repository, path, text);
     // Beside an old fault, and in the comments of its list.
     write("src/old_fault.rs", &wrong.replace("open();", "open_it();"));
@@ -594,7 +641,13 @@ fn change_sources(repository: &Path, wrong: &str) {
     // The whole list goes.
     let all_items = "    // 1. We open it.\n    // 2. We read it.\n    // 3. We close it.\n\n";
     write("src/list_gone.rs", &without(all_items));
+    let close = "    // 3. close\n    close();\n";
+    let uncommented = THREE_STEPS.replace(close, "    close();\n");
+    write("src/trailing_gone.rs", &uncommented);
     write("src/new.rs", wrong);
+    // An index comes, and one goes.
+    write("store/first/HINTS.md", INNER_INDEX);
+    fs::remove_file(repository.join("store/lost/HINTS.md")).unwrap();
 }
 
 #[test]
@@ -612,24 +665,7 @@ fn only_what_changed_is_reported() {
     let index_of_tests = OLD_INDEX
         .replace("`log.rs`", "`tests.rs`")
         .replace("| `gone.rs` | The reader | Reading a feed |\n", "");
-    for (path, text) in [
-        ("HINTS.md", ""),
-        ("feed/HINTS.md", OLD_INDEX),
-        ("feed/old.rs", ""),
-        ("feed/gone.rs", ""),
-        ("feed/log.rs", ""),
-        ("feed/log/HINTS.md", &index_of_tests),
-        ("feed/log/tests.rs", ""),
-        ("src/old_fault.rs", &wrong),
-        ("src/fault_below.rs", &wrong),
-        ("src/middle_gone.rs", THREE_STEPS),
-        ("src/last_gone.rs", THREE_STEPS),
-        ("src/list_gone.rs", THREE_STEPS),
-        ("src/item_gone.rs", THREE_STEPS),
-        ("src/renamed.rs", &wrong),
-    ] {
-        write(path, text);
-    }
+    write_old_files(&repository, &wrong, &index_of_tests);
     commit_all(&git, &repository);
     run_git(&git, &repository, &["checkout", "-q", "-b", "base"]);
     run_git(&git, &repository, &["checkout", "-q", "-b", "work"]);
@@ -653,11 +689,20 @@ fn only_what_changed_is_reported() {
     commit_all(&git, &repository);
 
     // On the disk alone.
-    change_sources(&repository, &wrong);
+    change_files(&repository, &wrong);
 
+    let lint_since = |base: &str| {
+        let input = LintInput::DiffBase(base.to_owned());
+        lint(&git, &repository, &input)
+    };
+    // A base with a slip of the key is no clean result.
+    let failed = lint_since("bsae").unwrap_err();
+    assert!(
+        matches!(&failed, LintError::UnknownBase { base } if base == "bsae"),
+        "{failed}"
+    );
     let lint_change = || {
-        let input = LintInput::DiffBase("base".to_owned());
-        let report = lint(&git, &repository, &input).unwrap();
+        let report = lint_since("base").unwrap();
         let root = resolve_folder(&repository).unwrap();
         let of_diagnostic = |d: &LintDiagnostic| {
             let file = path_from(Path::new(root.as_str()), &d.file);
@@ -671,7 +716,7 @@ fn only_what_changed_is_reported() {
     };
     let no_reference = LintRule::UnreferencedCommentStep;
     let wrong_reference = LintRule::InvalidCommentStepReference;
-    let in_sources = [
+    let elsewhere = [
         // The item with the number 4 makes a gap, and no line comes back to it.
         ("src/fault_below.rs", 3, LintRule::InvalidCommentStepList),
         ("src/fault_below.rs", 3, no_reference),
@@ -683,9 +728,13 @@ fn only_what_changed_is_reported() {
         ("src/middle_gone.rs", 3, no_reference),
         ("src/new.rs", 3, LintRule::InvalidCommentStepList),
         ("src/new.rs", 3, no_reference),
+        ("src/trailing_gone.rs", 4, no_reference),
+        // The rows that miss are those of `first/` and of `lost/a.rs`.
+        ("store/HINTS.md", 4, LintRule::MissingIndexRow),
+        ("store/HINTS.md", 4, LintRule::MissingIndexRow),
     ];
     let expect = |in_index: &[(&str, usize, LintRule)]| -> Vec<(String, usize, LintRule)> {
-        let all = in_index.iter().chain(&in_sources);
+        let all = in_index.iter().chain(&elsewhere);
         all.map(|(file, line, rule)| ((*file).to_owned(), *line, *rule))
             .collect()
     };

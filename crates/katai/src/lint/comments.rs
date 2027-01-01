@@ -40,10 +40,7 @@ const STEP_SEPARATORS: [&str; 8] = [",", "&", "/", "+", "-", "and ", "or ", "to 
 /// them, or `None` for another line. A number of a step has a period and a space behind it, so
 /// `403 says that` has none. There are two numbers where the comment names two steps, which no
 /// comment should.
-pub fn parse_numbered_comment<'a>(
-    s: &CommentSyntax,
-    line: &'a str,
-) -> Option<(Vec<usize>, &'a str)> {
+fn parse_numbered_comment<'a>(s: &CommentSyntax, line: &'a str) -> Option<(Vec<usize>, &'a str)> {
     let text = s.strip_marker(line.trim_start())?.trim_start();
     let (first, rest) = split_number(text)?;
     let rest = rest.strip_prefix('.').unwrap_or(rest).trim_start();
@@ -55,6 +52,14 @@ pub fn parse_numbered_comment<'a>(
     }
     let (number, words) = split_step_number(text)?;
     Some((vec![number], words))
+}
+
+/// Says whether `line` has a comment with the number of a step, also one behind code.
+pub fn holds_step_number(s: &CommentSyntax, line: &str) -> bool {
+    scan_source(s, line)
+        .iter()
+        .filter_map(|scanned| scanned.comment_start)
+        .any(|start| parse_numbered_comment(s, &line[start..]).is_some())
 }
 
 /// A numbered list of the steps of a body.

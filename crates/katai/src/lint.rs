@@ -15,7 +15,7 @@ use crate::git_queries::{
     ChangedFile, ChangedLines, DiffTarget, find_commit, find_merge_base, list_changed_files,
     list_working_tree_entries, read_changed_lines,
 };
-use crate::lint::comments::{CommentDiagnostic, check_comments, parse_numbered_comment};
+use crate::lint::comments::{CommentDiagnostic, check_comments, holds_step_number};
 use crate::lint::document::{
     ExistingLinkTargets, LinkTarget, check_document, collect_anchor_ids, collect_link_targets,
     is_markdown,
@@ -476,8 +476,7 @@ fn select_changed_comment_diagnostics(
             // A number that the change took out leaves no line behind. The end of the scope
             // counts, because the last step can go right before the closing brace.
             let lost_number = c.removed.iter().any(|(at, text)| {
-                (d.scope.start..=d.scope.end).contains(at)
-                    && parse_numbered_comment(s, text).is_some()
+                (d.scope.start..=d.scope.end).contains(at) && holds_step_number(s, text)
             });
             has_changed_line || lost_number
         })
@@ -486,17 +485,34 @@ fn select_changed_comment_diagnostics(
 }
 
 /// Returns the diagnostics on the index of `folder` that the change `c` is answerable for.
+/// `instruction_files` are the names that an index has in this repository.
 fn select_changed_folder_index_diagnostics(
     all: Vec<FolderIndexDiagnostic>,
     folder: &Path,
+    instruction_files: &BTreeSet<String>,
     c: &Change,
 ) -> Vec<LintDiagnostic> {
+    // The folders below `folder` whose index the change can have made or taken away. Then one
+    // row for such a folder takes the place of the rows of its files, or the other way round.
+    let reindexed: Vec<&Path> = c
+        .files
+        .keys()
+        .chain(&c.moved_paths)
+        .filter(|file| {
+            file.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| instruction_files.contains(name))
+        })
+        .map(|file| parent_folder(file))
+        .filter(|f| *f != folder && f.starts_with(folder))
+        .collect();
     all.into_iter()
         .filter(|d| {
-            // A folder comes to need a row, or loses it, by the files in it.
             let path = folder.join(&d.path);
             c.files.contains_key(&d.diagnostic.file)
+                // A folder comes to need a row, or loses it, by the files in it.
                 || c.moved_paths.iter().any(|moved| moved.starts_with(&path))
+                || reindexed.iter().any(|f| path.starts_with(f))
         })
         .map(|d| d.diagnostic)
         .collect()
@@ -570,8 +586,9 @@ const DOCUMENTATION_FOLDERS: [&str; 2] = ["doc", "docs"];
 
 /// Returns the names that an instruction file has in `repository`, such as `AGENTS.md`: those
 /// of the Markdown files of its root but `README.md`, which is for people. Another document
-/// of the root is among them too, and it does no harm, because only a file with the table of
-/// an index is taken for one.
+/// of the root is among them too, such as `CHANGELOG.md`. It is taken for no index, because
+/// it has no table of one. But a file of that name in a folder needs no row, so one that is
+/// missing in the index there is not reported.
 fn list_instruction_file_names(repository: &RepositoryFiles) -> BTreeSet<String> {
     let of_root = repository
         .files
@@ -647,7 +664,7 @@ fn check_folder_indexes(
             |path| repository.has(&folder.join(path)),
         );
         diagnostics.extend(match change {
-            Some(c) => select_changed_folder_index_diagnostics(all, folder, c),
+            Some(c) => select_changed_folder_index_diagnostics(all, folder, &instruction_files, c),
             None => all.into_iter().map(|d| d.diagnostic).collect(),
         });
     }
