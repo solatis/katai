@@ -1202,11 +1202,12 @@ fn an_install_without_a_home_follows_the_folders_that_the_agents_use() {
 fn the_linter_says_by_its_exit_code_what_it_found() {
     // No server runs, and the home lies in no repository. The linter knows a plan by its path.
     let home = a_home();
-    let plan = Path::new("artifacts").join("feed-plan.md");
+    // katai prints a path with forward slashes on Windows too.
+    let plan = "artifacts/feed-plan.md";
     fs::create_dir(home.path().join("artifacts")).unwrap();
     let lint_plan = |text: &str| {
-        fs::write(home.path().join(&plan), text).unwrap();
-        katai(home.path(), &[], &["lint", plan.to_str().unwrap()])
+        fs::write(home.path().join(plan), text).unwrap();
+        katai(home.path(), &[], &["lint", plan])
     };
 
     let good = "Branch: feed-lint
@@ -1225,7 +1226,7 @@ None.
     let stdout = String::from_utf8_lossy(&found.stdout);
     // The unknown key is on the second line, and the missing one belongs above the first
     // heading.
-    let starts = [2, 4].map(|line| format!("{}:{line}: ", plan.display()));
+    let starts = [2, 4].map(|line| format!("{plan}:{line}: "));
     assert_eq!(stdout.lines().count(), starts.len(), "{stdout}");
     for (line, start) in stdout.lines().zip(&starts) {
         assert!(line.starts_with(start), "{stdout}");
