@@ -95,7 +95,7 @@ advisory database is read at its newest state on every run, so that a new
 advisory stops a merge (owner, 2026-12-10).
 
 The checks are required checks of the GitHub ruleset of `master`, so a push
-lands on `master` only when the checks of its last commit pass (owner,
+reaches `master` only when the checks of its last commit pass (owner,
 2026-12-10). The ruleset covers `master` alone, and no ruleset guards
 `main`, the branch of the first katai (owner, 2026-12-10). A required check
 reads only the last commit of a push, so whoever makes a commit runs the

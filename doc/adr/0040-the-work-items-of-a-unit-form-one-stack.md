@@ -11,7 +11,7 @@ owner decided then: "when multiple work items are part of the same work unit,
 they are always stacked to rule out any issues" (owner, 2026-12-23).
 
 Later the owner asked for work in parallel. Asked whether a higher pull request
-that does not need a lower one may land first, they answered "Yes" (owner,
+that does not need a lower one may be merged first, they answered "Yes" (owner,
 2026-12-27).
 
 Work items that do not need each other still conflict often. In the units of the
@@ -21,19 +21,19 @@ first katai, 17 of 25 pairs of such work items did.
 
 ### The stack
 
-- **The pull requests of a unit form one stack in landing order**, also where no
+- **The pull requests of a unit form one stack in merge order**, also where no
   work item needs another's code (owner, 2026-12-23). The first one has the base
   branch of the unit as its base, or that of the repository where the unit has
   none. Each later one has the branch of the work item below it as its base.
-- **The stack is the order in which the pull requests lie and land, and no order
+- **The stack is the order in which the pull requests lie and are merged, and no order
   of building.** A work item that needs none of those below it may be cut from the
   unit's base and built at the same time as they are. It is rebased onto the one
   below it before its review.
-- **A work item that has landed is no longer part of the stack.** The one that lay
-  on it then has the unit's base as its base, and is the first. Where the landing
+- **A work item that is merged is no longer part of the stack.** The one that lay
+  on it then has the unit's base as its base, and is the first. Where the merge
   gave the commits new hashes, as a squash does, the branch of that next one still
   holds the old commits. It is then rebased onto the fetched base and pushed
-  before it lands. CI tests it, and no follow-up read is due, because only the
+  before it is merged. CI tests it, and no follow-up read is due, because only the
   base moved
   ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
 
@@ -50,23 +50,23 @@ first katai, 17 of 25 pairs of such work items did.
   tell the need: of 38 pairs that a seed called independent, 9 were not. Of 29
   pairs that the plans called independent, all were.
 
-### What lands, and when
+### What is merged, and when
 
-- **A pull request is ready to land when all of these hold:**
+- **A pull request is ready to be merged when all of these hold:**
   - It is reviewed and green.
   - No follow-up read after a rebase is due for it, and each finding of an earlier
     one is closed. Record
     [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) says how a
     finding is closed and when it counts as open.
-  - Every work item that it needs has landed.
-  - It is the first of the stack, so that it lands on the unit's base and not on
+  - Every work item that it needs is merged.
+  - It is the first of the stack, so that it is merged into the unit's base and not into
     the branch of another work item.
 - **A pull request that is not ready holds back only those that need it**, directly
   or through another one (owner, 2026-12-27).
 - **A work item may go ahead of one that it does not need**, until one of the two
-  has landed. The session decides whether a short wait, such as one for CI, is
+  is merged. The session decides whether a short wait, such as one for CI, is
   worth the rebase. The merge's step `withdraw-approval` hands the unit back to the
-  build for a complicated repair, and nothing of the unit lands until the next merge.
+  build for a complicated repair, and nothing of the unit is merged until the next merge stage.
   So before that step, each work item that lacks only its place in the order goes
   ahead.
 - **A work item goes ahead in these steps:**
@@ -76,12 +76,12 @@ first katai, 17 of 25 pairs of such work items did.
      now below it, and so is each one that needs it.
   3. Each of them is pushed only after its rebase, and its pull request gets the
      new base with that push. With the new base alone, the pull request would show
-     the commits of the work item that was passed as its own, and land them.
+     the commits of the work item that was passed as its own, and merge them.
   4. Each of them gets a new run of CI and the follow-up read after a rebase
      ([0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md)). Its
      approval stands, as it does whenever a work item is rebased because one below it
      changed ([0020](0020-a-pull-request-gets-one-review.md)).
-  5. The work item that was passed is rebased before it is shown or lands. Each work
+  5. The work item that was passed is rebased before it is shown or merged. Each work
      item above it is rebased too, because the commits below it are new. This holds
      even for a reviewed one that needs neither of the two that changed places.
 
@@ -95,7 +95,7 @@ first katai, 17 of 25 pairs of such work items did.
 
 - **Two pull requests of a unit beside each other on the base branch.** Rejected by
   the owner (2026-12-23), for the case that the context tells.
-- **A stack that lands only from the bottom.** Rejected by the owner (2026-12-27):
+- **A stack that is merged only from the bottom.** Rejected by the owner (2026-12-27):
   one pull request that is not ready would hold back finished work that does not
   need it.
 - **A review as soon as a pull request is finished.** Rejected by the owner
@@ -126,8 +126,8 @@ first katai, 17 of 25 pairs of such work items did.
 - Where the pull requests go from a fork to another repository, the branch of a
   lower work item is not in the repository that takes them, so it cannot be a
   target there. Each pull request then targets the unit's base. An upper one shows
-  the commits of those below it until they have landed. The lines `Base:` still
-  hold the order, and the conditions for landing stay the same.
+  the commits of those below it until they are merged. The lines `Base:` still
+  hold the order, and the conditions for the merge stay the same.
 - The program does not know the line `Needs:` yet, and it refuses a plan that has
   it. The work item that builds `katai work-item list` adds the line to the reader
   of a plan's header. The text of the step `draft` asks for the line only from

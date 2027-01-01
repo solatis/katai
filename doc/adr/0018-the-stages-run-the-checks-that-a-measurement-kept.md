@@ -27,7 +27,7 @@ audits and the cold reads per part of a change. A cold read of a message,
 such as that of the explanation, is not among them.
 
 Two checks are no reader. The linter is the command `katai lint`. The
-readiness of a pull request says whether the pull request may land, from
+readiness of a pull request says whether the pull request may be merged, from
 its review, its checks, the linter and its base.
 
 In the first katai the plan stage ran the linter, an attack and two audits
@@ -127,7 +127,7 @@ leaves out the findings on a name and on the form of a plan.
   | build        | `implement`                                              | the reconcile                        | the change against its plan                                                                         | It lands each reason that the plan promised. In one unit it found two answers of the owner that disagreed.                                                                                                                                                            | Part of the first katai's audit of comments and documents, which took 4.0 minutes. It was not measured apart. |
   | build        | `implement`                                              | one cold read of the explanation     | the part "How it works" of the review, before it is shown                                           | 11 statements that the code contradicts and 65 that no snippet bears out, in 18 runs                                                                                                                                                                                  | median 2.7 min per pull request, with its repairs                                                             |
   | merge        | `fix-failed-checks`                                      | the linter                           | the small repair of a failed check, before its push                                                 | not measurable                                                                                                                                                                                                                                                        | seconds                                                                                                       |
-  | merge        | `queue`, `land`                                          | the readiness of a pull request      | each open pull request: the review, the checks, the linter, the base                                | not measured                                                                                                                                                                                                                                                          | seconds                                                                                                       |
+  | merge        | `queue`, `merge-pull-request`                            | the readiness of a pull request      | each open pull request: the review, the checks, the linter, the base                                | not measured                                                                                                                                                                                                                                                          | seconds                                                                                                       |
 
 - **The record gives the checks no order beyond what the table of what is
   due makes a check wait for** (owner, 2026-12-27). All
@@ -168,7 +168,7 @@ leaves out the findings on a name and on the form of a plan.
   because its design changed as a whole.
 - **A work item is rebased when its commits are put onto another commit.**
   Three rebases put it onto a changed work item: a restack, a change of the
-  landing order, and the first rebase of a work item that was cut from the
+  merge order, and the first rebase of a work item that was cut from the
   unit's base onto the one below. A rebase because only the unit's base
   changed makes no check due, and CI tests it. A work item that was only
   rebased for that reason counts as not changed, so the work items that are
@@ -205,7 +205,7 @@ leaves out the findings on a name and on the form of a plan.
   A rebase in the build after a review can make the follow-up read due again, and
   its findings are closed before the build ends. So no work item reaches the merge
   with an open finding. The merge can make that read due too, before the rebased work
-  items land: where a repair puts the branches above it back on top, and where a
+  items are merged: where a repair puts the branches above it back on top, and where a
   work item goes ahead of another
   ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The plan review message gets one cold read before it is shown**,

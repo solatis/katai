@@ -92,7 +92,7 @@ katai is one program, `katai`.
    for changes.
 6. **The build writes the code** of several work items at the same time, each on
    its branch, and opens a pull request for each. The pull requests of a unit lie
-   on each other in one stack, in the order in which they land. Each gets one
+   on each other in one stack, in the order in which they are merged. Each gets one
    review, which is one message. The owner sees it as soon as the pull request is
    ready and the one below it in the stack is reviewed, also while others are
    still built. One review waits at a time. The review first says how the change
@@ -103,7 +103,7 @@ katai is one program, `katai`.
    and asks the reviewer that the settings name, where they name one.
 7. **The retrospective records** the lessons of the unit, from the owner's
    remarks on its reviews.
-8. **The merge lands** each pull request of the unit that is ready, also while
+8. **The merge stage merges** each pull request of the unit that is ready, also while
    another one is not. It waits for the reviewer. Where they request changes, it
    makes those that it is confident of, and asks the owner about the others.
    Where a check fails meanwhile, it makes a small repair itself. For a repair

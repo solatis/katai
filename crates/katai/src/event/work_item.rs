@@ -33,7 +33,7 @@ pub enum WorkItemStatus {
     /// pull request was merged outside the stages. The merge stage still has to
     /// close the ticket of such a work item.
     Reviewed,
-    /// Its pull request landed, and the merge stage did what follows, such as
+    /// Its pull request was merged, and the merge stage did what follows, such as
     /// closing its ticket.
     Merged,
 }
@@ -170,8 +170,8 @@ impl fmt::Display for DuplicateWorkItem {
     }
 }
 
-/// All work items of a unit in landing order, which is the order in which
-/// their pull requests land. Each slug is there once, because the read model
+/// All work items of a unit in merge order, which is the order in which
+/// their pull requests are merged. Each slug is there once, because the read model
 /// finds a work item by its slug. Only `try_from` builds one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<WorkItem>", into = "Vec<WorkItem>")]
@@ -199,7 +199,7 @@ impl From<WorkItems> for Vec<WorkItem> {
 }
 
 impl WorkItems {
-    /// Returns the work items in landing order.
+    /// Returns the work items in merge order.
     pub fn as_slice(&self) -> &[WorkItem] {
         &self.0
     }

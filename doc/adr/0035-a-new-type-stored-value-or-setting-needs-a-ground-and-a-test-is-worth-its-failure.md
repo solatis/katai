@@ -101,7 +101,7 @@ give it.
   `code.md` changed between round 3 and the review, in the checks of the
   change. Over the five sets of runs of the new files the type went in 4 of
   15 runs. So the new files reported both needless types and no accepted
-  one in round 3 alone, and the owner had the change land with that result
+  one in round 3 alone, and the owner had the change merged with that result
   (owner, 2026-12-30).
 
 - **The replay on tests** ran on 55 recorded tests and sketches of tests,

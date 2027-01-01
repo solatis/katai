@@ -99,14 +99,14 @@ impl TextSerializable for Option<SkillName> {
     }
 }
 
-/// How a pull request lands.
+/// How a pull request is merged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MergeStyle {
     Squash,
     FastForward,
     MergeCommit,
     /// None of the other styles fits the repository. The skill of
-    /// `MERGE_SKILL` lands the pull request.
+    /// `MERGE_SKILL` merges the pull request.
     Skill,
 }
 

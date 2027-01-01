@@ -186,7 +186,7 @@ fn new_work_item(slug: Slug) -> WorkItem {
     }
 }
 
-/// The slugs of the work items of a run in landing order. That is the order in
+/// The slugs of the work items of a run in merge order. That is the order in
 /// which their pull requests are to merge, and the run works on them in the same
 /// order. The option `work-items` carries them as `a,b,c`.
 /// Each slug is there once. Only `parse` builds one.
@@ -194,7 +194,7 @@ fn new_work_item(slug: Slug) -> WorkItem {
 pub struct WorkItemSlugs(Vec<Slug>);
 
 impl WorkItemSlugs {
-    /// Returns the slugs in landing order.
+    /// Returns the slugs in merge order.
     pub fn as_slice(&self) -> &[Slug] {
         &self.0
     }
@@ -258,7 +258,7 @@ const STATE_KEYS: &[&UntypedKey<StateScope>] = &[
 #[template(path = "test/frame.md")]
 pub struct TestFrameTemplate;
 
-/// The text of `List`, with the work items in landing order.
+/// The text of `List`, with the work items in merge order.
 #[derive(Template)]
 #[template(path = "test/steps/list.md")]
 pub struct ListTemplate<'a> {
@@ -443,7 +443,7 @@ fn work_item_values(cx: &StepContext) -> Option<RunState> {
     cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
-/// Returns the work items of the run in landing order, or none where its `start`
+/// Returns the work items of the run in merge order, or none where its `start`
 /// gave none.
 fn work_items_of_run<'a>(cx: &'a StepContext) -> &'a [Slug] {
     cx.state
@@ -457,7 +457,7 @@ fn first_work_item_values(cx: &StepContext) -> Option<RunState> {
     work_items_of_run(cx).first().map(work_item_state)
 }
 
-/// Returns the work item after `current` in landing order, or `None` where
+/// Returns the work item after `current` in merge order, or `None` where
 /// `current` is the last. The run always has `current`, because a command that
 /// carries a work item carries one of the run's.
 fn work_item_after<'a>(cx: &'a StepContext, current: &Slug) -> Option<&'a Slug> {

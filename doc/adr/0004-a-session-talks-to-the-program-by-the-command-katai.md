@@ -226,7 +226,7 @@ Record [0041](0041-each-work-item-has-a-worktree-of-its-own.md) has their design
 
 ```
 katai work-item list --work-unit <work-unit>     where each work item of the unit stands, with its
-                                                 branch, in landing order; it changes nothing
+                                                 branch, in merge order; it changes nothing
 katai work-item start --work-unit <work-unit> <work-item> [--from-branch <branch>]
                                                  make its worktree and its branch where they are
                                                  missing, and print the task of building it;
@@ -309,9 +309,9 @@ The commands and the server work together as follows:
     that its session held before, so each line names its unit.
   - The step that a run is at has no line, because the title of the printed step
     names it. What the session itself wrote has none either: the ticket of a work
-    item and the landing order, which it put into the call, and the artifacts,
+    item and the merge order, which it put into the call, and the artifacts,
     which it wrote into the folder of the unit. The
-    landing order can change after the call, and the lines `Base:` of the plans hold
+    merge order can change after the call, and the lines `Base:` of the plans hold
     the present one ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)).
 - **The calling session travels in two headers**, `Katai-Agent` and
   `Katai-Session`, of a request that a command sends after its greeting,

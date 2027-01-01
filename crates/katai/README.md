@@ -1,6 +1,6 @@
 # The rules of the crate
 
-- Code may land before its caller where a work item of the same milestone
+- Code may be merged before its caller where a work item of the same milestone
   brings that caller. Five things have a caller only in a later milestone. The
   first is the title in a plan's header. One function
   reads the whole header, and its other two fields, the branch and the base
@@ -14,7 +14,7 @@
   routes need no mark either, because the router uses them. The fourth is
   `src/subagents.rs`, the texts by which a session starts a subagent and waits
   for it. The first step or command that needs a subagent will print them. They
-  land before it because the first katai already shows what a start needs, and
+  are merged before it because the first katai already shows what a start needs, and
   the stages can then all build on one form. Until
   then only the test stage does, a stage that exists in the test build alone, so
   the module has a mark. The fifth is `apply_owner_settings_patch` in

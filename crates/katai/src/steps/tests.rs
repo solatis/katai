@@ -181,7 +181,7 @@ fn work_item_slugs(slugs: &[Slug]) -> WorkItemSlugs {
 }
 
 /// Draws the work items of a run: one to three different slugs, in a drawn
-/// landing order.
+/// merge order.
 fn drawn_landing_order() -> impl Strategy<Value = Vec<Slug>> {
     proptest::collection::btree_set(drawn_slug(), 1..4)
         .prop_map(|slugs| slugs.into_iter().collect::<Vec<_>>())
@@ -243,7 +243,7 @@ fn with_asking_rules(mut own: Vec<String>) -> Vec<String> {
 }
 
 /// What a test gave a run, as plain values that it keeps beside the run state:
-/// the work items in landing order, the owner's selection, the work item that
+/// the work items in merge order, the owner's selection, the work item that
 /// the run is at, and the choice and the step shown last of each work item that
 /// has one. A run as a `start` left it has only the first two.
 /// `expected_content` reads these values and not the run state. A guard and a

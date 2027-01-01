@@ -69,9 +69,9 @@ proposed changes. These can be things like renames, small refactorings, etc."
   remark takes an entry out. No cleanup is a question of its own.
 - **Each cleanup is a commit of its own** that holds nothing else, so that a
   reviewer can read it apart from the work and it can be taken back alone. It
-  comes first in the first work item, in landing order, that changes one of
+  comes first in the first work item, in merge order, that changes one of
   its files. Where no work item changes them, it comes first in the work item
-  that lands first. So a cleanup is part of the pull request of the work and
+  that is merged first. So a cleanup is part of the pull request of the work and
   never a pull request of its own (owner, 2026-12-27), also where it changes
   what the program does.
 - **A small defect that the build finds is cleaned up too**, in a commit

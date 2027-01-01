@@ -66,7 +66,7 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   itself and reports it. It asks the owner before it refuses one, because only the
   owner overrules the stop
   ([0032](0032-the-agent-answers-what-it-can-and-asks-the-owner-the-rest.md)).
-- **A restack and a change of the landing order take no approval back.** A work
+- **A restack and a change of the merge order take no approval back.** A work
   item that is rebased onto a changed one gets a new head, stays `reviewed`, has
   its CI run again and gets the follow-up read of record
   [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md). The

@@ -247,8 +247,8 @@ names in record
   itself withdrew it. The owner takes
   the merge as "one atomic unit, ie all PRs merged are considered, not each
   individually". That is about which stage the unit waits for, and not about
-  what lands together.
-- **The merge lands each pull request that is ready**, also while another one
+  what is merged together.
+- **The merge stage merges each pull request that is ready**, also while another one
   of the unit is repaired or waits (owner, 2026-12-27: "Land what is ready").
 - **The merge makes a small repair of a failed check itself, and for a
   complicated one it withdraws the owner's approval of that pull request**
@@ -328,8 +328,8 @@ names in record
   key holds the name, the type of the value, and what its use adds: the
   scope of a value of the run state, or the definition of a setting
   ([0019](0019-a-setting-has-a-scope.md)).
-- There is no status `landed`. That a pull request is merged while its work item
-  is not yet `merged` is known from the state of the pull request, as record
+- No status says that a pull request is merged while its work item is not yet
+  `merged`. That is known from the state of the pull request, as record
   [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
   says, and from the unit's events.
 - **The codebase analysis is ported** (owner, 2026-12-15). It is the
@@ -349,7 +349,7 @@ names in record
   through git, one reads a code host, one reads a plan's header, and one decides
   where a work item stands and what the state of its pull request allows.
   Whether a reviewer asked for a change is no part of that state. The agent
-  reads it at the merge's `queue` and `land` and reports it. Each stage's
+  reads it at the merge's `queue` and `merge-pull-request` and reports it. Each stage's
   module holds what is the stage's own: its definition and its conditions.
 - **A stage hands its unit to the next stage by the one shared step
   `handover`.** Each fact that a later stage needs stands in the file of the
@@ -406,7 +406,7 @@ names in record
 - After the lessons, the build for a unit with a failed check, and the merge
   while the checks still run. Rejected by the owner (2026-12-25), who takes
   the merge as one unit.
-- Nothing lands until every pull request of the unit is ready. The base branch
+- Nothing is merged until every pull request of the unit is ready. The base branch
   would never hold half a unit, and one failure would hold back finished work.
   Rejected by the owner (owner, 2026-12-27).
 - A shorter route for a small change, which skips the plan review and runs
@@ -414,7 +414,7 @@ names in record
   owner (owner, 2026-12-27: "One route for everything"). The owner can still
   leave out a part of a unit case by case.
 - Every repair in the merge. Rejected by the owner (2026-12-25): a
-  complicated change would land without a review.
+  complicated change would be merged without a review.
 - Every repair in the build. Rejected by the owner (2026-12-25): the owner
   would review a small repair again.
 - A fixed next stage for each stage. Rejected by the owner (2026-12-25):
@@ -515,7 +515,7 @@ names in record
   the frame.
 - A block of steps that runs once per work item. Tried in the design and
   failed: a revise goes back to CI, a restack sends the work items above
-  back to CI, and the merge lands what is ready in
+  back to CI, and the merge stage merges what is ready in
   another order than the planned one.
 - A position of the run per work item, so that each work item would have a current
   step of its own. Rejected by the session that wrote this entry, because a call is

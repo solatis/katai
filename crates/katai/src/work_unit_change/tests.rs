@@ -32,7 +32,7 @@ fn drawn_fate() -> impl Strategy<Value = WorkItemFate> {
 proptest! {
     #[test]
     fn a_work_item_that_leaves_or_joins_the_unit_is_a_change(
-        // The work items of a unit stand in its landing order, which need not be the
+        // The work items of a unit stand in its merge order, which need not be the
         // order of their slugs.
         fates in prop::collection::btree_map(drawn_slug(), drawn_fate(), 0..=6)
             .prop_map(|m| m.into_iter().collect::<Vec<_>>())

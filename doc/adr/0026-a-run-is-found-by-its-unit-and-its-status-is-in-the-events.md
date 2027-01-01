@@ -96,7 +96,7 @@ builds where everything stands from them
   status that could be wrong. A mistyped number could otherwise give the unit
   of `setup` typed alone a brief, and nothing would archive that unit any more.
 - **The event of a step also carries what the step changed about the unit.**
-  It carries the whole list of the unit's work items, in the landing order of
+  It carries the whole list of the unit's work items, in the merge order of
   that moment, where it changed anything about them, and no list where it changed
   nothing (owner, 2026-12-22). The lines `Base:` of the plans hold the present
   order ([0040](0040-the-work-items-of-a-unit-form-one-stack.md)). An empty list

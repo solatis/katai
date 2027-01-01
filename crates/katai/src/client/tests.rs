@@ -1053,7 +1053,7 @@ struct DrawnWorkItem {
 /// What the test of the units makes of one unit.
 #[derive(Clone, Debug)]
 enum DrawnWorkUnit {
-    /// A run of the test stage at its first step, with work items in landing
+    /// A run of the test stage at its first step, with work items in merge
     /// order.
     AtStep(Vec<DrawnWorkItem>),
     BeforeFirstStep,
@@ -1127,7 +1127,7 @@ fn drawn_work_items() -> impl Strategy<Value = Vec<DrawnWorkItem>> {
                 })
                 .collect::<Vec<_>>()
         })
-        // The map is sorted by the slugs, and the landing order need not be.
+        // The map is sorted by the slugs, and the merge order need not be.
         .prop_shuffle()
 }
 

@@ -207,14 +207,14 @@ that repository's instruction file.
   record of this branch decides it.
 - Commit messages are one line: `type(scope): subject`, imperative and
   lowercase, with no body.
-- A change reaches the branch through a pull request, which lands by a
+- A change reaches the branch through a pull request, which is merged by a
   fast-forward: the branch takes each commit of the pull request as it is,
   with no squash and no merge commit. Where the branch moved since the
   pull request was cut, the pull request is put on top of it first. GitHub
-  has no button that does this, so the pull request lands by a push of its
+  has no button that does this, so the pull request is merged by a push of its
   last commit, and GitHub then shows it as merged. The repository's rules
   refuse a history that is not linear, a forced push and a commit without
-  a signature. Each commit lands as it was written, so each one has the
+  a signature. Each commit reaches the branch as it was written, so each one has the
   one-line form above.
 - A state that only a mistake in katai's own code can bring about is a
   defect, and a defect ends in a panic (owner, 2026-12-26). The message of

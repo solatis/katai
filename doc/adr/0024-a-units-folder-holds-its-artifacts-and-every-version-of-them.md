@@ -191,7 +191,7 @@ lies in the same folder
 - **A read that failed is kept as failed with its reason**, such as a fetch
   that the sandbox or the network refused, and no step takes it for an empty
   answer.
-- **The step that lands a pull request reads it again first**, so a run that
+- **The step that merges a pull request reads it again first**, so a run that
   ended after the merge and before its next call goes on from a pull request
   that reads as merged.
 

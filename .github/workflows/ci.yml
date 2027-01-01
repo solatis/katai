@@ -1,7 +1,7 @@
 name: ci
 
 # A pull request is checked whatever its base, so that a pull request
-# stacked on another's branch has its own run before it lands.
+# stacked on another's branch has its own run before it is merged.
 # Pushes are checked on `master`, the branch that the ruleset `default`
 # covers.
 on:

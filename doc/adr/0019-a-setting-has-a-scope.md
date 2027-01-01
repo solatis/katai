@@ -11,7 +11,7 @@ In the first katai a value of the repository was kept in the local note,
 which only the seed read, or it was asked again and kept nowhere:
 
 - The base was read from the local note by the seed only. It was asked 7
-  times for units that land on one branch, and answered the same way 7
+  times for units that are merged into one branch, and answered the same way 7
   times.
 - The merge style was asked per work item, in two stages.
 - Whether a CI checks pull requests was asked per work item and kept
@@ -277,7 +277,7 @@ which only the seed read, or it was asked again and kept nowhere:
   codebase is used "can be assumed to be in the project's own agent docs
   somewhere".
 - **A setting that lists the release lines, which are further branches such
-  as `3.14.x`.** Every work item would land on each of them, or a rule per
+  as `3.14.x`.** Every work item would be merged into each of them, or a rule per
   line would say which ones do. Rejected by the owner (owner, 2026-12-24): a
   cherry-pick is outside the scope of katai for now. The owner gives up the
   decision of 2026-12-20 that katai also backports a pull request that was

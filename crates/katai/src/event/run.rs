@@ -145,7 +145,7 @@ pub struct StepInvoked {
     /// text of this call. A repeated call of the step writes no event, and
     /// prints the frame again where this is true (ADR-26).
     pub with_frame: bool,
-    /// Every work item of the unit in landing order, where the step changed
+    /// Every work item of the unit in merge order, where the step changed
     /// anything about them, or `None` where it changed nothing. A work item
     /// that the list leaves out is no longer part of the unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]

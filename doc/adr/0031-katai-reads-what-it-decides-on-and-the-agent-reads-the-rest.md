@@ -135,7 +135,7 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - The part on tickets is built with the seed, which is its first user (owner,
   2026-12-28). A work item has no field for the link of a ticket until then.
 - The merge has a step `queue`, which lists the pull requests and says which are
-  ready, and a step `land`, which lands one. At both the agent reads whether a
+  ready, and a step `merge-pull-request`, which merges one. At both the agent reads whether a
   reviewer asked for a change. It reports the answer by the command that it picks.
 
 ## Rejected alternatives
@@ -166,7 +166,7 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   this: the agent has to read their text in any case.
 - A head without a check counted as green also where `ci_provider` names a
   service. Rejected by the owner (2026-12-28): in the moment after a push the
-  merge could land a commit before any check ran.
+  merge stage could merge a commit before any check ran.
 - No request where a skill is named and `ci_provider` has another word than
   `github` or `skill`. Rejected by the owner (2026-12-28): a failed check of that
   skill could go unnoticed before a merge.
