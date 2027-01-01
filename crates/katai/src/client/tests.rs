@@ -19,10 +19,8 @@ use crate::files::{
 use crate::log::tests::origin_at_a_fixed_time;
 use crate::read_model::tests::{CASES_ON_DISK, a_changed_line, write_log};
 use crate::repository_state::build_repository_state;
+use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
-use crate::server::{
-    WORK_ITEM_ACTIVITY_ROUTE, WORK_UNIT_HOLDER_CHECK_ROUTE, WorkItemActivityRequest, start,
-};
 use crate::slug::{Slug, drawn_slug};
 use crate::stage_calls::tests::{WORK_ITEM_A_OPTIONS, a_start, append_changed_step, files_below};
 use crate::stage_calls::{StageCall, call_stage, start_work_unit_in_repository};
@@ -1647,12 +1645,7 @@ proptest! {
                         working_folder: worktree.path().to_path_buf(),
                         event: event.clone(),
                     };
-                    let answer = send_http_request::<()>(
-                        &server,
-                        WORK_ITEM_ACTIVITY_ROUTE,
-                        Some(&caller),
-                        |c, url| c.post(url).json(&r),
-                    );
+                    let answer = report_work_item_activity(&server, &r, &caller);
                     let is_known = event.work_item.as_str() != "unknown";
                     if holder == Some(id) && is_known {
                         answer.unwrap();
@@ -1683,12 +1676,7 @@ proptest! {
             // holds the unit.
             for asking in REPORTING_SESSIONS {
                 let q = WorkUnitRequestQuery { main_worktree: c.clone(), work_unit_number: 1 };
-                let answer = send_http_request::<()>(
-                    &server,
-                    WORK_UNIT_HOLDER_CHECK_ROUTE,
-                    Some(&session(asking)),
-                    |c, url| c.get(url).query(&q),
-                );
+                let answer = request_work_unit_holder_check(&server, &q, &session(asking));
                 if holder == Some(asking) {
                     answer.unwrap();
                 } else {

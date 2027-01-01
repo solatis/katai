@@ -26,7 +26,8 @@ use crate::server::{
     AGENT_HEADER, API_V1_PREFIX, ErrorResponse, HELLO_ROUTE, HelloRequest, HelloResponse,
     SESSION_HEADER, SETTINGS_ROUTE, STATUS_CORRECTION_ROUTE, STATUS_ROUTE, STEP_ROUTE,
     ServerRecord, SetSettingsRequest, SetSettingsResponse, StatusCorrectionRequest, StatusQuery,
-    StatusResponse, StepRequest, WORK_UNIT_BRANCHES_ROUTE, WORK_UNIT_LIST_ROUTE,
+    StatusResponse, StepRequest, WORK_ITEM_ACTIVITY_ROUTE, WORK_UNIT_BRANCHES_ROUTE,
+    WORK_UNIT_HOLDER_CHECK_ROUTE, WORK_UNIT_LIST_ROUTE, WorkItemActivityRequest,
     WorkUnitBranchesResponse, WorkUnitListQuery, WorkUnitListResponse, WorkUnitRequestQuery,
 };
 use crate::session::CallingSession;
@@ -648,5 +649,39 @@ pub fn request_work_unit_branches(
 ) -> Result<WorkUnitBranchesResponse, ClientError> {
     send_http_request(s, WORK_UNIT_BRANCHES_ROUTE, None, |c, url| {
         c.get(url).query(q)
+    })
+}
+
+/// Asks the server `s` whether the session `caller` holds the unit that `q`
+/// names. Waits and fails as `send_http_request` does. A session that does not
+/// hold it gets an error whose reason names the holder.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+pub fn request_work_unit_holder_check(
+    s: &DiscoveredServer,
+    q: &WorkUnitRequestQuery,
+    caller: &CallingSession,
+) -> Result<(), ClientError> {
+    send_http_request(s, WORK_UNIT_HOLDER_CHECK_ROUTE, Some(caller), |c, url| {
+        c.get(url).query(q)
+    })
+}
+
+/// Reports to the server `s` what happened to a work item. Waits and fails as
+/// `send_http_request` does. After a `RequestFailed` without an answer the event
+/// may be in the log.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+pub fn report_work_item_activity(
+    s: &DiscoveredServer,
+    r: &WorkItemActivityRequest,
+    caller: &CallingSession,
+) -> Result<(), ClientError> {
+    send_http_request(s, WORK_ITEM_ACTIVITY_ROUTE, Some(caller), |c, url| {
+        c.post(url).json(r)
     })
 }
