@@ -11,7 +11,8 @@
 //!   of another name can be an operator. Of two heredocs on one line only the second is known,
 //!   and of a heredoc on a line that ends inside a string nothing is.
 //! - A quote inside `@"..."` of C# is written twice, which reads as the end of the string and
-//!   the start of a plain one. So where the string goes on over further lines, they are code.
+//!   the start of a plain one. So where the string goes on over further lines, `//` in them
+//!   counts as a comment.
 //! - Of the words that can have a pattern of JavaScript behind them only `return` is known.
 
 use std::path::Path;
