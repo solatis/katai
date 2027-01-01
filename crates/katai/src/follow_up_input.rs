@@ -71,6 +71,7 @@ const MODIFIERS: [&str; 21] = [
 ];
 
 /// How many definitions of one name the input shows. A name such as `new` can have hundreds.
+/// Nobody measured which number is the best.
 const MAX_DEFINITIONS_PER_NAME: usize = 3;
 
 /// Says whether `c` can stand in a name of most languages.
@@ -137,7 +138,7 @@ fn measure_indent(line: &str) -> usize {
 }
 
 /// Finds the definitions of `name` in the source text `text`, as ranges of indexes into its
-/// lines: the first line has the index 0, and the end is the line after the definition.
+/// lines. The first line has the index 0, and the end is the line after the definition.
 fn find_definitions(text: &str, name: &str) -> Vec<Range<usize>> {
     let lines: Vec<&str> = text.lines().collect();
     let find_end = |start: usize| {
@@ -494,7 +495,7 @@ pub fn read_change_follow_up_parts(
     current: &CurrentChange,
     unread: &UnreadChanges,
 ) -> Result<ChangeFollowUpParts, ChecksReportError> {
-    // We read the parts one after the other. Only the definitions need an earlier part: the
+    // We read the parts one after the other. Only the definitions need an earlier part. The
     // names that we search for stand in the changed lines of the commits.
     //
     // 1. We read the commits: the new ones, or all of them after a rebase onto a changed
