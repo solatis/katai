@@ -6,8 +6,11 @@
 //! The answers say what a reader has below the change that it reads. A reader is a subagent
 //! that reads a change for a check.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+use jiff::Timestamp;
 
 use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemStatus};
@@ -49,6 +52,7 @@ pub fn read_plan_headers<'a>(
 }
 
 /// The work items of a unit, and what is known of the branches that they go into.
+#[derive(Clone)]
 pub struct WorkItemStack {
     /// All work items of the unit, each with its latest status.
     pub work_items: Vec<WorkItem>,
@@ -367,8 +371,9 @@ fn is_merged_into_unit_base(
     is_head_on_unit_base: bool,
     unit_base: &BranchName,
 ) -> bool {
-    // A pull request that was merged into the branch of another work item has its code
-    // there and not on the unit's base.
+    // For one that was merged into the branch of another work item,
+    // `add_merged_through_others` says whether its code came to the unit's base with that
+    // other one.
     let is_pull_request_merged = pull_request
         .is_some_and(|p| p.state == PullRequestState::Merged && p.base_branch == *unit_base);
     match status {
@@ -378,6 +383,34 @@ fn is_merged_into_unit_base(
         // unit's base too, and it does not come as far as this status.
         Some(WorkItemStatus::Reviewed) if is_head_on_unit_base => true,
         _ => is_pull_request_merged,
+    }
+}
+
+/// Adds to `merged`, the work items whose code is on the unit's base, those whose pull
+/// request was merged into the branch of one of them before that one was merged itself.
+fn add_merged_through_others(
+    merged: &mut BTreeSet<Slug>,
+    plan_headers: &BTreeMap<Slug, PlanHeader>,
+    pull_requests: &BTreeMap<Slug, PullRequest>,
+) {
+    let mut by_time: Vec<(Timestamp, &Slug, &BranchName)> = pull_requests
+        .iter()
+        .filter_map(|(slug, p)| Some((p.merged_at?, slug, &p.base_branch)))
+        .collect();
+    // The code can go through several branches, each time by a later merge. With the latest
+    // merge first, the answer for the other work item is known before it is needed.
+    by_time.sort_by_key(|(at, ..)| Reverse(*at));
+    for (at, slug, base) in by_time {
+        let was_merged_later = |other: &Slug| {
+            let other_merge = pull_requests.get(other).and_then(|p| p.merged_at);
+            other_merge.is_some_and(|other_at| other_at > at)
+        };
+        let is_on_unit_base = plan_headers.iter().any(|(other, h)| {
+            h.branch == *base && merged.contains(other) && was_merged_later(other)
+        });
+        if is_on_unit_base {
+            merged.insert(slug.clone());
+        }
     }
 }
 
@@ -407,11 +440,13 @@ pub fn find_work_items_merged_into_unit_base(
             &unit_base_branch.name,
         )
     };
-    Ok(work_items
+    let mut merged: BTreeSet<Slug> = work_items
         .iter()
         .filter(is_merged)
         .map(|w| w.slug.clone())
-        .collect())
+        .collect();
+    add_merged_through_others(&mut merged, plan_headers, pull_requests);
+    Ok(merged)
 }
 
 /// Whether the work of another work item was in the branch that a reader read.

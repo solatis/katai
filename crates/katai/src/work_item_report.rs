@@ -2,17 +2,27 @@
 //! read from git and the plans at each call and never stored, so it cannot be out of date
 //! after a session ended in the middle of its work.
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
 use crate::branch_points::{
     BranchPoint, WorkItemStack, find_base_branch_tip, find_branch_point, find_branch_tip,
+    list_work_items_above,
 };
+use crate::checks::CheckTask;
+use crate::commit_id::CommitId;
 use crate::event::WorkItem;
-use crate::git_queries::count_commits;
+use crate::git_queries::{
+    CommitPatch, count_commits, find_fork_point, find_origin_branch_commit, has_commit,
+    is_ancestor, list_commit_patches, list_commits_made_on_branch, select_unmatched_commits,
+};
+use crate::merge_order::MergeOrder;
+use crate::plan_header::PlanHeader;
 use crate::programs::{Git, GitQueryError};
-use crate::repository_state::BranchName;
+use crate::repository_state::{BranchName, PullRequest, PullRequestState};
+use crate::slug::Slug;
 
 /// Why katai cannot say where a work item stands.
 #[derive(Debug)]
@@ -50,6 +60,11 @@ impl Error for WorkItemReportError {
 pub struct WorkItemReportInput {
     pub main_worktree: PathBuf,
     pub stack: WorkItemStack,
+    /// What `compute_merge_order` returned for `stack`.
+    pub merge_order: MergeOrder,
+    /// A work item is missing here where it has no pull request, and where katai could not
+    /// read it.
+    pub pull_requests: BTreeMap<Slug, PullRequest>,
 }
 
 /// How the branch of a work item stands to its base branch, which is the branch of the work
@@ -58,10 +73,15 @@ pub struct WorkItemReportInput {
 pub enum BranchStatus {
     /// The branch does not exist. The work item was not started, or its branch was deleted.
     NoBranch,
-    /// The own commits of the work item start at the newest commit of its base branch.
+    /// The branch holds the newest commit of its base branch, and no commit of a work item
+    /// that is not below it.
     NoRebaseNeeded {
         commit_count: u64,
         branch_point: BranchPoint,
+        /// The commits whose changed lines another work item has too, the oldest first. They
+        /// can be old copies of that one's, and the branch then needs a rebase after all.
+        /// Empty where the branch point is no guess.
+        foreign_commits: Vec<(CommitId, Slug)>,
     },
     /// A rebase has to move the own commits of the work item, which start after
     /// `branch_point`.
@@ -71,10 +91,23 @@ pub enum BranchStatus {
         /// else the branch of the work item below.
         onto: String,
         branch_point: BranchPoint,
+        /// The commits that the rebase would carry along although another work item has
+        /// them, the oldest first. Empty where the branch point is no guess, and so is the
+        /// next list.
+        foreign_commits: Vec<(CommitId, Slug)>,
+        /// The commits below the branch point that the unit's base lacks. The rebase leaves
+        /// them out, which is right only where they belong to another work item.
+        dropped_commits: Vec<CommitId>,
     },
+    /// The host merged a work item below, and the clone does not have that merge yet. A
+    /// rebase now would lose the code of that one.
+    BaseNotFetched { base: BranchName },
     /// The code is on the unit's base branch, whether or not the work item's own branch is
     /// still there.
     MergedIntoUnitBase,
+    /// The pull request was merged into `branch`, the branch of another work item, and the
+    /// code is not on the unit's base branch.
+    MergedIntoOtherBranch { branch: BranchName },
 }
 
 /// Returns the name by which a command line of git takes the branch `reference`, as
@@ -86,47 +119,384 @@ fn shorten_reference(reference: &str) -> &str {
         .unwrap_or(reference)
 }
 
+/// The work item that is asked about, with its branch.
+struct StartedWorkItem<'a> {
+    slug: &'a Slug,
+    header: &'a PlanHeader,
+    /// The full name of the branch in git.
+    reference: String,
+    head: CommitId,
+    /// What `list_commits_made_on_branch` returned for the branch.
+    made_commits: Vec<CommitId>,
+}
+
+/// Returns the branch that `w` lay on when it was last pushed or last read, or `None` where
+/// its branch was rewritten since and where neither happened. `tasks` are the tasks of its
+/// checks.
+fn find_last_base_branch(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &StartedWorkItem,
+    tasks: &[CheckTask],
+) -> Result<Option<BranchName>, GitQueryError> {
+    // The base branch of the pull request changes only after the rebase that puts the work
+    // item there. After that rebase and before the push it names where the work item lay
+    // before, and the branch then no longer holds what was pushed.
+    let folder = &i.main_worktree;
+    let open = i.pull_requests.get(w.slug);
+    if let Some(p) = open.filter(|p| p.state == PullRequestState::Open)
+        && let Some(pushed) = find_origin_branch_commit(git, folder, &w.header.branch)?
+        && is_ancestor(git, folder, &pushed, &w.head)?
+    {
+        return Ok(Some(p.base_branch.clone()));
+    }
+    let last_task = tasks
+        .iter()
+        .filter_map(|t| Some((&t.header, t.header.stack_snapshot.as_ref()?)))
+        .max_by_key(|(header, _)| header.prepared_at);
+    // A branch without a commit of its own can be moved and still hold what was read, so the
+    // commit has to be one that was made there. A reader can also read between a change of the
+    // order and the rebase. Its task then names the branch in the line `Base:`, and says
+    // nothing that the line does not.
+    if let Some((header, snapshot)) = last_task
+        && snapshot.branch_below != w.header.base_branch
+        && w.made_commits.contains(&header.commit)
+        && has_commit(git, folder, &header.commit)?
+        && is_ancestor(git, folder, &header.commit, &w.head)?
+    {
+        return Ok(Some(snapshot.branch_below.clone()));
+    }
+    Ok(None)
+}
+
+/// Says whether other work items come before `slug` in the merge order than in the events,
+/// or the same ones in another order.
+fn has_order_below_changed(i: &WorkItemReportInput, slug: &Slug) -> bool {
+    // A work item without a plan has no place in the merge order yet.
+    let list_before = |slugs: &mut dyn Iterator<Item = &Slug>| -> Vec<Slug> {
+        slugs
+            .take_while(|s| *s != slug)
+            .filter(|s| i.stack.plan_headers.contains_key(*s))
+            .cloned()
+            .collect()
+    };
+    let in_events = list_before(&mut i.stack.work_items.iter().map(|w| &w.slug));
+    in_events != list_before(&mut i.merge_order.work_items.iter())
+}
+
+/// What git's record of the branches says of the commits of a work item after some commit.
+#[derive(Default)]
+struct RecordedOwners {
+    /// The latest of these commits that was made on the branch of another work item, or that
+    /// is its head, with that work item. What comes before it is not of this one either.
+    last_of_other: Option<(CommitId, Slug)>,
+    /// The other work item that the head may belong to. Its branch once pointed to the head
+    /// too, or lies below and holds it. No record says on which of the two branches the head
+    /// was made.
+    possible_owner: Option<Slug>,
+}
+
+/// Reads who made the commits that `w` has after `start`.
+fn read_recorded_owners(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &StartedWorkItem,
+    start: &CommitId,
+) -> Result<RecordedOwners, GitQueryError> {
+    let folder = &i.main_worktree;
+    let mut commits = list_commit_patches(git, folder, &w.head, &[start])?;
+    commits.retain(|c| !w.made_commits.contains(&c.commit));
+    let is_head_unclear = commits.iter().any(|c| c.commit == w.head);
+
+    let mut owners = RecordedOwners::default();
+    let mut last_index = None;
+    for (slug, header) in &i.stack.plan_headers {
+        if slug == w.slug {
+            continue;
+        }
+        let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
+            continue;
+        };
+        let mut others = list_commits_made_on_branch(git, folder, &tip.reference)?;
+        // The head of the other one counts also where its record is lost. Where it is the
+        // head of this one too, nothing says whose it is.
+        others.extend((tip.commit != w.head).then(|| tip.commit.clone()));
+        let index = commits.iter().rposition(|c| others.contains(&c.commit));
+        if let Some(index) = index.filter(|index| Some(*index) > last_index) {
+            last_index = Some(index);
+            owners.last_of_other = Some((commits[index].commit.clone(), slug.clone()));
+        }
+        if !is_head_unclear {
+            continue;
+        }
+        // A branch above this one holds its head too. So that it does counts only for one that
+        // the plans put below.
+        let is_below = list_work_items_above(&i.stack.plan_headers, slug).contains(w.slug);
+        let fork_point = find_fork_point(git, folder, &tip.reference, &w.head)?;
+        if fork_point.as_ref() == Some(&w.head)
+            || (is_below && is_ancestor(git, folder, &w.head, &tip.commit)?)
+        {
+            owners.possible_owner = Some(slug.clone());
+        }
+    }
+    Ok(owners)
+}
+
+/// Says whether `commit`, which the branch of `w` holds, can be one of its own commits.
+fn can_be_own_commit(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &StartedWorkItem,
+    commit: &CommitId,
+) -> Result<bool, GitQueryError> {
+    // The branch of a work item without a commit can once have lain on a commit of `w`. git
+    // then names that commit as the one at which `w` left it, and the commits of `w` up to
+    // there would be left out.
+    if w.made_commits.contains(commit) {
+        return Ok(true);
+    }
+    let folder = &i.main_worktree;
+    if is_ancestor(git, folder, commit, &i.stack.unit_base_branch.commit)?
+        || find_fork_point(git, folder, &w.reference, commit)?.as_ref() != Some(commit)
+    {
+        return Ok(false);
+    }
+    // The branch once pointed to it, as it does where it was cut there. Then another branch
+    // has to have made it.
+    for (slug, header) in &i.stack.plan_headers {
+        if slug != w.slug
+            && let Some(tip) = find_branch_tip(git, folder, &header.branch)?
+            && list_commits_made_on_branch(git, folder, &tip.reference)?.contains(commit)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Where the own commits of a work item start.
+struct OldBase {
+    point: BranchPoint,
+    /// The other work item that all commits after `point` may belong to.
+    possible_owner: Option<Slug>,
+}
+
+/// Finds the commit at which the own commits of `w` start. Returns `None` where its branch
+/// has no commit in common with any branch that it can lie on.
+fn find_old_base(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &StartedWorkItem,
+    tasks: &[CheckTask],
+) -> Result<Option<OldBase>, GitQueryError> {
+    // `find_branch_point` starts at the branch in the line `Base:`. After a change of the
+    // merge order this line names the branch that the work item has to lie on, and the
+    // rebase needs the one that it lay on. From the new one git gives a wrong commit. For
+    // the work item that goes ahead it is too old, and the rebase would carry the commits
+    // of the passed one along. For the passed one it can be its own head, and the rebase
+    // would drop all of its commits (ADR-40).
+    //
+    // 1. We ask for the branch that the work item lay on last, and take the line `Base:`
+    //    only where nothing says it.
+    // 2. We go up to the last commit that was made on another branch. `find_branch_point`
+    //    does not see it where the order changed or that branch was rewritten. In a work
+    //    item without a commit of its own it is the head.
+    // 3. We call the answer a guess where git lost its record of a branch. We do the same
+    //    where the answer rests on the line `Base:` alone and the order below the work item
+    //    changed, and where the record of the branches disagrees with the order.
+
+    // 1. find where it lay
+    let folder = &i.main_worktree;
+    let last_base = find_last_base_branch(git, i, w, tasks)?;
+    let rests_on_plan = last_base.is_none();
+    let mut stack = i.stack.clone();
+    if let (Some(base), Some(header)) = (last_base, stack.plan_headers.get_mut(w.slug)) {
+        header.base_branch = base;
+    }
+    let Some((mut point, _)) = find_branch_point(git, folder, &stack, w.slug, &w.head)? else {
+        return Ok(None);
+    };
+
+    // 2. go up to the last commit of another one
+    let mut owners = read_recorded_owners(git, i, w, &point.commit)?;
+    let mut is_other_expected = true;
+    if let Some((commit, other)) = owners.last_of_other {
+        is_other_expected = stack.merged_into_unit_base.contains(&other)
+            || list_work_items_above(&stack.plan_headers, &other).contains(w.slug);
+        if commit == w.head {
+            owners.possible_owner = None;
+            point.is_guess = false;
+        }
+        point.commit = commit;
+    }
+
+    // 3. say whether it is a guess
+    point.is_guess = point.is_guess
+        || owners.possible_owner.is_some()
+        || !is_other_expected
+        || (rests_on_plan && has_order_below_changed(i, w.slug))
+        || can_be_own_commit(git, i, w, &point.commit)?;
+    Ok(Some(OldBase {
+        point,
+        possible_owner: owners.possible_owner,
+    }))
+}
+
+/// Finds which of `counted`, the commits that count as those of `w`, may belong to another
+/// work item, and returns each with that one. `possible_owner` is that of the `OldBase` of
+/// `w`.
+fn find_foreign_commits(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &StartedWorkItem,
+    counted: &[CommitPatch],
+    possible_owner: Option<&Slug>,
+) -> Result<Vec<(CommitId, Slug)>, GitQueryError> {
+    let (folder, s) = (&i.main_worktree, &i.stack);
+    if let Some(other) = possible_owner {
+        let all = counted.iter().map(|c| (c.commit.clone(), other.clone()));
+        return Ok(all.collect());
+    }
+    let mut owners: BTreeMap<&str, &Slug> = BTreeMap::new();
+    for (slug, header) in s.plan_headers.iter().filter(|(slug, _)| *slug != w.slug) {
+        let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
+            continue;
+        };
+        // A branch that has a head of `w` that was made there lies above `w`. It shares all
+        // commits of `w`, and none of them is its own.
+        let is_head_own = w.made_commits.contains(&w.head);
+        if is_head_own && is_ancestor(git, folder, &w.head, &tip.commit)? {
+            continue;
+        }
+        // After a merge by fast-forward the unit's base holds the commits of the other one,
+        // and this one can still have a copy from before a rebase.
+        let unit_base = &s.unit_base_branch.commit;
+        let is_merged = s.merged_into_unit_base.contains(slug);
+        let without = (!is_merged).then_some(unit_base);
+        let theirs = list_commit_patches(git, folder, &tip.commit, without.as_slice())?;
+        let unmatched = select_unmatched_commits(counted, &theirs);
+        for c in counted.iter().filter(|c| !unmatched.contains(&c.commit)) {
+            owners.entry(c.commit.as_str()).or_insert(slug);
+        }
+    }
+    Ok(counted
+        .iter()
+        .filter_map(|c| {
+            let owner = owners.get(c.commit.as_str())?;
+            Some((c.commit.clone(), (*owner).clone()))
+        })
+        .collect())
+}
+
+/// Says whether the clone lacks a merge into the unit's base that the host names.
+fn lacks_merge(git: &Git, i: &WorkItemReportInput) -> Result<bool, GitQueryError> {
+    let (folder, base) = (&i.main_worktree, &i.stack.unit_base_branch);
+    for p in i.pull_requests.values() {
+        let Some(merge) = p
+            .merge_commit
+            .as_ref()
+            .filter(|_| p.base_branch == base.name)
+        else {
+            continue;
+        };
+        if !has_commit(git, folder, merge)? || !is_ancestor(git, folder, merge, &base.commit)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Finds how the branch of the work item `w` stands to its base branch, and the rebase that
-/// it needs.
+/// it needs. `tasks` are the tasks of its checks.
 fn read_branch_status(
     git: &Git,
     i: &WorkItemReportInput,
     w: &WorkItem,
+    tasks: &[CheckTask],
 ) -> Result<BranchStatus, WorkItemReportError> {
-    // The branch of a merged work item stays until the whole unit is merged, and after a
-    // squash it would look like one that has to move.
-    if i.stack.merged_into_unit_base.contains(&w.slug) {
+    // We look whether the work item lies where it is merged, and otherwise say which rebase
+    // puts it there.
+    //
+    // 1. We stop at a work item whose pull request is merged, whatever branch it was merged
+    //    into. Its branch stays until the whole unit is merged, and after a squash it would
+    //    look like one that has to move.
+    // 2. We stop at a work item without a branch, and where the unit's base lacks a merge
+    //    that the host names. Nobody has fetched since that merge.
+    // 3. We find where its own commits start, and compare that commit with the head of its
+    //    base branch. The branch can hold that head and also the commits of a work item
+    //    that it passed in the merge order, so the head alone does not show that the work
+    //    item lies there.
+    // 4. Where the start is a guess, we look which other work item has the commits after it
+    //    and what lies before it. A session can then see a wrong rebase before it runs it.
+
+    // 1. stop at a merged one
+    let (folder, s) = (&i.main_worktree, &i.stack);
+    if s.merged_into_unit_base.contains(&w.slug) {
         return Ok(BranchStatus::MergedIntoUnitBase);
     }
-    let (folder, s) = (&i.main_worktree, &i.stack);
+    let merged = i.pull_requests.get(&w.slug);
+    if let Some(p) = merged.filter(|p| p.state == PullRequestState::Merged) {
+        let branch = p.base_branch.clone();
+        return Ok(BranchStatus::MergedIntoOtherBranch { branch });
+    }
+
+    // 2. stop where there is nothing to compare
     let Some(header) = s.plan_headers.get(&w.slug) else {
         return Ok(BranchStatus::NoBranch);
     };
     let tip = find_branch_tip(git, folder, &header.branch).map_err(WorkItemReportError::Git)?;
-    let Some(head) = tip.map(|t| t.commit) else {
+    let Some(tip) = tip else {
         return Ok(BranchStatus::NoBranch);
     };
-    let (branch_point, _) = find_branch_point(git, folder, s, &w.slug, &head)
+    let base = find_base_branch_tip(git, folder, s, &w.slug).map_err(WorkItemReportError::Git)?;
+    let is_lowest = base.reference == s.unit_base_branch.reference;
+    if is_lowest && lacks_merge(git, i).map_err(WorkItemReportError::Git)? {
+        let base = s.unit_base_branch.name.clone();
+        return Ok(BranchStatus::BaseNotFetched { base });
+    }
+
+    // 3. find where its commits start
+    let started = StartedWorkItem {
+        slug: &w.slug,
+        header,
+        made_commits: list_commits_made_on_branch(git, folder, &tip.reference)
+            .map_err(WorkItemReportError::Git)?,
+        reference: tip.reference,
+        head: tip.commit,
+    };
+    let old_base = find_old_base(git, i, &started, tasks)
         .map_err(WorkItemReportError::Git)?
         .ok_or_else(|| WorkItemReportError::UnrelatedBranch {
             branch: header.branch.clone(),
         })?;
-    let commit_count = count_commits(git, folder, &head, Some(&branch_point.commit))
-        .map_err(WorkItemReportError::Git)?;
-    let base = find_base_branch_tip(git, folder, s, &w.slug).map_err(WorkItemReportError::Git)?;
-    // The branch can hold the newest commit of its base and also the commits of a work item
-    // that it passed in the merge order. So it is compared with the branch point, which lies
-    // after those.
-    Ok(if branch_point.commit == base.commit {
-        BranchStatus::NoRebaseNeeded {
+    let (branch_point, possible_owner) = (old_base.point, old_base.possible_owner.as_ref());
+    let start = &branch_point.commit;
+    let commit_count =
+        count_commits(git, folder, &started.head, Some(start)).map_err(WorkItemReportError::Git)?;
+
+    // 4. look at a guess
+    let (mut foreign_commits, mut dropped_commits) = (Vec::new(), Vec::new());
+    if branch_point.is_guess {
+        let counted = list_commit_patches(git, folder, &started.head, &[start])
+            .map_err(WorkItemReportError::Git)?;
+        foreign_commits = find_foreign_commits(git, i, &started, &counted, possible_owner)
+            .map_err(WorkItemReportError::Git)?;
+        let below = list_commit_patches(git, folder, start, &[&s.unit_base_branch.commit])
+            .map_err(WorkItemReportError::Git)?;
+        dropped_commits = below.into_iter().map(|c| c.commit).collect();
+    }
+    if *start == base.commit {
+        return Ok(BranchStatus::NoRebaseNeeded {
             commit_count,
             branch_point,
-        }
-    } else {
-        BranchStatus::NeedsRebase {
-            commit_count,
-            onto: shorten_reference(&base.reference).to_owned(),
-            branch_point,
-        }
+            foreign_commits,
+        });
+    }
+    Ok(BranchStatus::NeedsRebase {
+        commit_count,
+        onto: shorten_reference(&base.reference).to_owned(),
+        branch_point,
+        foreign_commits,
+        dropped_commits,
     })
 }

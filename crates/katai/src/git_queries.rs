@@ -112,6 +112,7 @@ pub fn find_local_branch_commit(
 /// The branch that the whole unit goes into, such as `main`, and its commit. The
 /// plan of a work item can name another base in its header, which is the branch of a
 /// work item of the same unit that has to be merged first.
+#[derive(Clone)]
 pub struct WorkUnitBaseBranch {
     pub name: BranchName,
     /// The full name of the branch of `origin`, or of the local branch where the remote
@@ -148,6 +149,39 @@ pub fn find_fork_point(
 ) -> Result<Option<CommitId>, GitQueryError> {
     let arguments = ["merge-base", "--fork-point", reference, commit.as_str()];
     read_commit_id(git, folder, &arguments)
+}
+
+/// Says whether the action `action` of git made the commit `commit` that it left a branch on,
+/// as `commit: read the cursor` and `rebase (finish): refs/heads/cursor onto 9e01d4a...` do.
+/// Other actions put a branch on a commit that was there before.
+fn makes_commit(action: &str, commit: &CommitId) -> bool {
+    // A rebase of a branch without a commit of its own ends on the commit that it goes onto.
+    let is_rebase = action.contains("(finish): ") && !action.ends_with(commit.as_str());
+    let makers = ["commit", "cherry-pick", "revert"];
+    is_rebase || makers.iter().any(|maker| action.starts_with(maker))
+}
+
+/// Lists the commits that were made on the branch `reference`, the latest first, by git's
+/// record of what moved the branch, the reflog. `reference` is the full name of a branch
+/// that exists. A commit is missing where git lost that part of the record, and where it
+/// was made without a branch and the branch was put on it later. Of the commits that one
+/// rebase made only the last is there.
+pub fn list_commits_made_on_branch(
+    git: &Git,
+    folder: &Path,
+    reference: &str,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    let arguments = ["reflog", "show", "--format=%H %gs", reference];
+    let output = git.read_text(folder, &arguments)?;
+    let mut made = Vec::new();
+    for (id, action) in output.lines().filter_map(|line| line.split_once(' ')) {
+        let commit = CommitId::try_from(id.to_owned())
+            .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
+        if makes_commit(action, &commit) {
+            made.push(commit);
+        }
+    }
+    Ok(made)
 }
 
 /// Says whether `descendant` is `ancestor` or has it in its history.
