@@ -838,8 +838,9 @@ pub fn start_work_item(
     //    the pull requests of all work items, as the list does, because a needed work item can
     //    have reached the unit's base through the pull request of another one.
     // 3. We fetch the unit's base where the work item lies on it or its branch starts there.
-    //    A new branch must not start from an old base, so a failure ends the call. A branch
-    //    that exists does not move here, so for that one a failure is a warning (ADR-42).
+    //    A new branch must not start from an old base, so a failure then ends the call. A
+    //    branch that exists does not move here, and one that starts from another work item
+    //    takes nothing from the base, so for these a failure is a warning (ADR-42).
     // 4. We take the lock of the work item, and look again. Another call can have made the
     //    branch and the worktree while this one fetched. The fetch comes before the lock,
     //    because it can wait for the owner, and `katai check prepare` takes the same lock.
@@ -875,9 +876,10 @@ pub fn start_work_item(
     // 3. fetch the base
     let mut warnings = Vec::new();
     let base = &input.stack.unit_base_branch.name;
-    if header.base_branch == *base || matches!(start_point, Some(StartPoint::UnitBase)) {
+    let starts_at_base = matches!(start_point, Some(StartPoint::UnitBase));
+    if header.base_branch == *base || starts_at_base {
         match fetch_unit_base(git, &main_worktree, base, report_wait) {
-            Err(e @ WorkItemCommandError::FetchFailed { .. }) if start_point.is_none() => {
+            Err(e @ WorkItemCommandError::FetchFailed { .. }) if !starts_at_base => {
                 warnings.push(format!("{e}. The task tells of the base as it was before"));
             }
             fetched => fetched?,

@@ -1107,14 +1107,19 @@ const FETCH_ROWS: &[SceneRow] = &[
         run: |s| {
             s.plan_stack();
             s.start("a");
+            s.write_plan_with_needs("c", "third", "main", "none");
+            s.set_status("c", WorkItemStatus::Approved);
             s.remove_origin();
-            // The branch of `a` is there, so nothing has to start from the base.
-            let output = s.start_as("s1", "a", None, |_| ()).unwrap();
-            let [warning] = &output.warnings[..] else {
-                panic!("{:?}", output.warnings);
-            };
-            expect_in(warning, &["git did not fetch `main`: "]);
-            expect_in(&output.task, &["No commit yet."]);
+            // The branch of `a` is there, and that of `c` is to start from it, so neither has
+            // to start from the base.
+            for (slug, from_branch) in [("a", None), ("c", Some("low"))] {
+                let output = s.start_as("s1", slug, from_branch, |_| ()).unwrap();
+                let [warning] = &output.warnings[..] else {
+                    panic!("{:?}", output.warnings);
+                };
+                expect_in(warning, &["git did not fetch `main`: "]);
+                expect_in(&output.task, &["No commit yet."]);
+            }
             let e = s.fail_start("s1", "b", Some("main"));
             assert!(
                 matches!(e, WorkItemCommandError::FetchFailed { .. }),
