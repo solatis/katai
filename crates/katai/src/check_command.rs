@@ -46,8 +46,9 @@ use crate::typed_key::TextSerializable as _;
 #[cfg(test)]
 mod tests;
 
-/// Why a command of `katai check` failed. Only a write that fails, which is an
-/// `Other`, can leave something behind. Each text is one line, and below the line of
+/// Why a command of `katai check` failed. Only after a write that failed, which is an
+/// `Other`, can there be a part of the tasks or of an answer. Any failure can leave an
+/// empty lock file and its folder, which the next call uses. Each text is one line, and below the line of
 /// `InvalidAnswer` stands the form that an answer has.
 #[derive(Debug)]
 pub enum CheckCommandError {
@@ -281,9 +282,9 @@ fn check_change_is_whole(
     let status = read_worktree_status(git, &worktree.path).map_err(wrap_other)?;
     let files = status.uncommitted_files;
     match status.operation_in_progress {
-        // git moves a branch only at the end of its rebase. The branch then still has
-        // the old commits, and readers would read what is about to be replaced. After
-        // a stop in one of the others, a commit is still missing.
+        // While a rebase is stopped, the branch still has its old commits, because git
+        // moves it only at the end. Readers would read what is about to be replaced.
+        // While one of the others is stopped, the branch lacks a commit.
         Some(operation) => Err(CheckCommandError::OperationInProgress { operation, files }),
         None if files.is_empty() => Ok(()),
         None => Err(CheckCommandError::UncommittedChanges { files }),
