@@ -373,6 +373,16 @@ Eight alternatives were rejected after the design of the stages:
     a rebase git can name another of them as the one that was removed.
   - All findings of a pass over a plan were declined, and the plan changed
     later for another reason. No file says when a finding was closed.
+- katai sees that a work item was merged, and not whether the branch of another
+  one has its code, because a squash does not show in git. Where the merged one
+  was built beside the other one and not below it, the follow-up read is wrong in
+  two cases. The owner keeps both (owner, 2027-01-01: "Do nothing"), because they
+  need work items side by side, and a session can ask for the read by its name:
+  - It was merged before the other one was first read, and the other one is
+    rebased later. No read has to run, although the code below is new.
+  - The other one was rebased onto other work, and this one was merged after
+    that. One read has to run for nothing, and after the later rebase that brings
+    the code none has to run.
 - A repair of what a follow-up read found counts as a new commit once git has
   removed the commit that the closing line names.
 - Between the moment at which the review of a pull request is shown and its
