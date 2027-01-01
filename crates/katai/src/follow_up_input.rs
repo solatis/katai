@@ -1,5 +1,6 @@
-//! Composes what a follow-up read gets: what changed since an earlier reading, and around
-//! it what the changed lines speak of.
+//! Composes the text that the reader of a follow-up read gets. A follow-up read is a check of
+//! a change or a plan that other readers have read before. The text holds what changed since
+//! then, and the definitions that the changed lines name.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -77,8 +78,10 @@ fn is_identifier_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Says whether `c` can stand in a name of any language. Clojure has names such as
-/// `valid-page?`, and JavaScript has `$page`.
+/// Says whether `c` can stand in a name of most languages, or is one of the marks that some
+/// add. Clojure has names such as `valid-page?`, and JavaScript has `$page`. The rarer marks
+/// of Clojure, as in `map->page` and `swap*`, are left out, so katai does not find such a
+/// name.
 fn is_name_char(c: char) -> bool {
     is_identifier_char(c) || matches!(c, '-' | '?' | '!' | '$')
 }
@@ -94,6 +97,9 @@ fn skip_parentheses(text: &str) -> &str {
 /// Returns the name that the definition at the start of `line` defines, as `parse` for
 /// `pub(crate) const fn parse(text: &str)`, or `None` where `line` starts no definition.
 fn parse_defined_name(line: &str) -> Option<&str> {
+    // We read the line word by word and pass over the modifiers and the definition words. The
+    // first other word after a definition word is the name. Where another word comes before
+    // any definition word, the line is no definition.
     let mut rest = line.trim_start();
     // In Clojure the whole definition stands in parentheses.
     rest = rest.strip_prefix('(').unwrap_or(rest);
@@ -130,7 +136,8 @@ fn measure_indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-/// Finds the definitions of `name` in the source text `text`, as ranges of lines.
+/// Finds the definitions of `name` in the source text `text`, as ranges of indexes into its
+/// lines: the first line has the index 0, and the end is the line after the definition.
 fn find_definitions(text: &str, name: &str) -> Vec<Range<usize>> {
     let lines: Vec<&str> = text.lines().collect();
     let find_end = |start: usize| {
@@ -189,11 +196,13 @@ fn list_names<'a>(lines: impl IntoIterator<Item = &'a str>) -> ChangedNames {
     let mut names = ChangedNames::default();
     let is_name = |word: &&str| word.starts_with(|c: char| !c.is_numeric() && is_name_char(c));
     for line in lines {
-        // `a-b` is one name in Clojure and a subtraction elsewhere, so both readings count.
-        // A reading that names nothing has no definition.
+        // `a-b` is one name in Clojure and a subtraction elsewhere, so `a-b`, `a` and `b` all
+        // count. Those that are no name do no harm, because no definition of them is found.
         let whole = line.split(|c| !is_name_char(c)).filter(is_name);
         let parts = line.split(|c| !is_identifier_char(c)).filter(is_name);
         names.words.extend(whole.chain(parts).map(str::to_owned));
+        // Clojure writes the `(` of a call before the name, so a name with a `(` behind it is
+        // one of another language, and `a-b(1)` calls `b`.
         let before_parentheses = line.match_indices('(').filter_map(|(i, _)| {
             line[..i]
                 .rsplit(|c| !is_identifier_char(c))
@@ -208,12 +217,13 @@ fn list_names<'a>(lines: impl IntoIterator<Item = &'a str>) -> ChangedNames {
 /// A definition that a changed line names.
 struct Definition {
     path: String,
-    /// The lines of the file, from 0.
+    /// The indexes of its lines in the file, as `find_definitions` returns them.
     lines: Range<usize>,
     text: String,
 }
 
-/// The functions, tests and types that the changed lines name.
+/// The definitions of what the changed lines name, such as functions, tests, types and
+/// constants.
 struct NamedDefinitions {
     definitions: Vec<Definition>,
     /// The names that have more definitions than `definitions` holds.
@@ -231,8 +241,9 @@ fn format_definition_pattern() -> String {
     )
 }
 
-/// Returns for each of `names` that one of the lines `found` defines the paths of the files
-/// with such a line. Those in `changed_paths` come first.
+/// Groups the lines `found`, which can be definitions, by the name that they define. For each
+/// name of `names` the result has the paths of the files that define it, with those in
+/// `changed_paths` first. A name without a definition is missing.
 fn group_paths_by_name<'a>(
     found: &'a [FileLine],
     names: &ChangedNames,
@@ -241,6 +252,7 @@ fn group_paths_by_name<'a>(
     let mut paths_by_name: BTreeMap<&str, BTreeSet<(bool, &str)>> = BTreeMap::new();
     for FileLine { path, text } in found {
         if let Some(name) = parse_defined_name(text).filter(|name| names.words.contains(*name)) {
+            // The set sorts `false` before `true`, and so the changed files before the others.
             let is_unchanged = !changed_paths.contains(path);
             paths_by_name
                 .entry(name)
@@ -255,8 +267,9 @@ fn group_paths_by_name<'a>(
 }
 
 /// Selects the definitions that the input shows. `paths_by_name` is what
-/// `group_paths_by_name` returns, `texts` has the files by their paths, and `called` are the
-/// names that are most likely functions.
+/// `group_paths_by_name` returns, and `called` are the names that are most likely functions.
+/// `texts` has the files by their paths, and it has to have the first
+/// `MAX_DEFINITIONS_PER_NAME` files of each name.
 fn select_definitions(
     paths_by_name: &BTreeMap<&str, Vec<&str>>,
     texts: &BTreeMap<&str, String>,
@@ -310,6 +323,7 @@ fn read_definitions(
     let found = search_lines_at_commit(git, folder, commit, &format_definition_pattern())
         .map_err(ChecksReportError::Git)?;
     let paths_by_name = group_paths_by_name(&found, names, changed_paths);
+    // `select_definitions` opens the same files.
     let shown = paths_by_name
         .values()
         .flat_map(|paths| paths.iter().take(MAX_DEFINITIONS_PER_NAME));
@@ -353,6 +367,8 @@ fn find_how_it_works(text: &str) -> Option<String> {
         .iter()
         .find(|(_, (next_level, _))| *next_level <= level)
         .map_or(usize::MAX, |(number, _)| number - 1);
+    // The numbers count from 1. So `first` lines, up to the heading itself, are left out, and
+    // `end` is the number of the line before the next heading.
     let lines: Vec<&str> = text.lines().take(end).skip(first).collect();
     Some(lines.join("\n").trim().to_owned())
 }
@@ -399,6 +415,8 @@ fn list_rebase_gaps(
     old: &StackSnapshot,
     new: &StackSnapshot,
 ) -> Vec<String> {
+    // A branch point is a guess where git has no record of the earlier commits of a branch
+    // below. It can be too old then, and commits of that branch come after it.
     let guesses = [(old, "before"), (new, "after")]
         .into_iter()
         .filter(|(snapshot, _)| snapshot.branch_point.is_guess)
@@ -427,7 +445,7 @@ fn read_rebase_parts(
     r: &RebaseOntoChangedWorkItem,
 ) -> Result<RebaseParts, GitQueryError> {
     let snapshot = earlier.header.stack_snapshot.as_ref();
-    let old = snapshot.expect("the task of a change has a snapshot of what it lay on");
+    let old = snapshot.expect("a rebase is found only for a task with a snapshot");
     let new = &current.stack_snapshot;
     let (old_point, new_point) = (&old.branch_point.commit, &new.branch_point.commit);
     let old_head = &earlier.header.commit;
@@ -465,8 +483,9 @@ fn read_rebase_parts(
     })
 }
 
-/// Reads the parts for what is `unread` of the change `current` of the work item `w`, which
-/// is in the repository of `folder` and whose unit has the folder `work_unit_folder`.
+/// Reads what the follow-up read of the change `current` of the work item `w` gets. `unread`
+/// says what it has to read. `folder` is in the repository, and the unit of `w` has the
+/// folder `work_unit_folder`.
 pub fn read_change_follow_up_parts(
     git: &Git,
     folder: &Path,
@@ -475,11 +494,20 @@ pub fn read_change_follow_up_parts(
     current: &CurrentChange,
     unread: &UnreadChanges,
 ) -> Result<ChangeFollowUpParts, ChecksReportError> {
+    // We read the parts one after the other. Only the definitions need an earlier part: the
+    // names that we search for stand in the changed lines of the commits.
+    //
+    // 1. We read the commits: the new ones, or all of them after a rebase onto a changed
+    //    work item, because a commit that nobody changed can be wrong on other code.
+    // 2. We read what the rebase changed below the work item.
+    // 3. We read the definitions that the commits name.
+    // 4. We read how the change works by its review, where that is written.
+
+    // 1. read the commits
     let rebase = unread.rebase_onto_changed_work_item.as_ref();
     let mut commits = Vec::new();
     for c in list_current_commits(git, folder, current).map_err(ChecksReportError::Git)? {
         let is_new = unread.new_commits.contains(&c.commit);
-        // A commit that only has another one below it can be wrong there too.
         if is_new || rebase.is_some() {
             let text = read_commit_text(git, folder, &c.commit).map_err(ChecksReportError::Git)?;
             commits.push(FollowUpCommit {
@@ -489,14 +517,20 @@ pub fn read_change_follow_up_parts(
             });
         }
     }
+
+    // 2. read what the rebase changed
     let rebase = rebase
         .map(|r| read_rebase_parts(git, folder, &w.stack, current, &unread.earlier_reading, r))
         .transpose()
         .map_err(ChecksReportError::Git)?;
+
+    // 3. read the definitions
     let changed_lines = commits
         .iter()
         .flat_map(|c| list_changed_lines(&c.text.diff));
     let names = list_names(changed_lines);
+    // A name with many definitions most likely means the one in a file of this work item,
+    // also where an older commit than these changed the file.
     let point = &current.stack_snapshot.branch_point.commit;
     let changed_paths = list_changed_files(git, folder, point, &current.head)
         .map_err(ChecksReportError::Git)?
@@ -504,6 +538,8 @@ pub fn read_change_follow_up_parts(
         .flat_map(ChangedFile::into_paths)
         .collect();
     let found = read_definitions(git, folder, &current.head, &names, &changed_paths)?;
+
+    // 4. read how the change works
     let review = artifacts_folder(work_unit_folder).join(format!("{}-review.md", w.work_item));
     let how_it_works = read_file(&review)
         .map_err(ChecksReportError::File)?
@@ -541,8 +577,8 @@ fn list_fenced_blocks(text: &str) -> Vec<String> {
     let lines: Vec<(usize, &str)> = (1..).zip(text.lines()).collect();
     lines
         .split(|(number, _)| outside.contains(number))
-        // A line that is no part of a block leaves an empty piece, and the first and the
-        // last line of a block are its fences.
+        // A line that is no part of a block leaves an empty piece. The first and the last
+        // line of a block are its fences. One that nobody closed loses its last line here.
         .filter(|block| block.len() > 2)
         .map(|block| {
             let inside = &block[1..block.len() - 1];
@@ -649,11 +685,11 @@ pub fn compose_change_follow_up_input(p: &ChangeFollowUpParts) -> String {
     //
     // 1. We write each commit with its message, so that the reader sees what each repair is
     //    for. The diff also shows what was taken out, because something can still need it
-    //    (ADR-18). After a rebase these are all commits of the work item, and each one that
-    //    nobody has read is marked.
-    // 2. After a rebase we add what changed below the work item, and how git compares the
-    //    commits from before with those from after it. Commits that git calls equal can be
-    //    wrong on what is below them now.
+    //    (ADR-18). After a rebase we write all commits of the work item, and mark those that
+    //    nobody has read.
+    // 2. After a rebase we add what changed in the code of the other work items on which this
+    //    one lies, and how git compares the commits from before with those from after the
+    //    rebase. Commits that git calls equal can be wrong on that code now.
     // 3. We add what the changed lines name. A repair can be wrong at a place that it does
     //    not change, such as a caller or a test.
     // 4. We add how the change works by its review, where that is written, because a repair
