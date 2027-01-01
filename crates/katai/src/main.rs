@@ -11,6 +11,7 @@ mod adapter;
 mod agent_files;
 mod agent_settings;
 mod artifacts;
+mod branch_points;
 mod check_answers;
 mod check_command;
 mod checks;

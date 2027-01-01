@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::adapter::CodingAgent;
+use crate::branch_points::{BranchPoint, OtherWorkItem, WorkItemInclusion};
 use crate::checks::{CheckTrigger, parse_check_task_header};
 use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::client::{RequestError, request_status_correction};
@@ -107,7 +108,7 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     ),
 ];
 
-/// A repository with unit 1, which has the work items `a` and `b`, and the server of
+/// A repository with unit 1, which has the work items `a`, `b` and `c`, and the server of
 /// a home that is reached through a link. git lists the path of a worktree without the
 /// link, so a command that compared the two as they are would not find its worktrees.
 ///
@@ -263,7 +264,8 @@ fn make_scene() -> Scene {
     // The store tells this receiver of a task that panicked. No test here looks at it,
     // and it has a name so that it lives as long as the store.
     let (store, _panic_notices) = started(&rt, paths.data_folder());
-    let work_items = ["a", "b"]
+    // `c` has no plan, except in the row of a test that writes one.
+    let work_items = ["a", "b", "c"]
         .map(|slug| WorkItem {
             slug: Slug::parse(slug).unwrap(),
             ticket: None,
@@ -906,16 +908,16 @@ impl Scene {
         fs::write(plan_path(&self.unit_folder(), "a"), text).unwrap();
     }
 
-    /// Gives `a` the status `status`, as the owner does with `katai work-item
+    /// Gives `work_item` the status `status`, as the owner does with `katai work-item
     /// set-status`.
-    fn set_status(&self, status: WorkItemStatus) {
+    fn set_status(&self, work_item: &str, status: WorkItemStatus) {
         let cx = load_command_context(&self.input_of("s1")).unwrap();
         let r = StatusCorrectionRequest {
             main_worktree: cx.repository.main_worktree.clone(),
             work_unit_number: self.unit.number,
             working_folder: self.worktree.clone(),
             correction: StatusCorrection::WorkItem {
-                work_item: Slug::parse("a").unwrap(),
+                work_item: Slug::parse(work_item).unwrap(),
                 status,
             },
             reopens: false,
@@ -1049,8 +1051,219 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
         run: |s| {
             s.read_change();
             s.write_plan(&format!("{PLAN_OF_A}One more line.\n"));
-            s.set_status(WorkItemStatus::Reviewed);
+            s.set_status("a", WorkItemStatus::Reviewed);
             s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+];
+
+/// The commits of two work items that lie on each other, as `make_stack` makes them.
+struct Stack {
+    /// The two commits of `b`.
+    lower: [CommitId; 2],
+}
+
+/// Makes the work item `b` with the branch `low` and the work item `a` with the branch
+/// `up` on top of it:
+///
+/// ```text
+/// base (origin/main) - l1 - l2 (low) - u1 (up)
+/// ```
+///
+/// The worktree then has `up` checked out.
+fn make_stack(s: &Scene) -> Stack {
+    s.git_in_worktree(&["switch", "-q", "-c", "low", "origin/main"]);
+    let lower = ["low-1.rs", "low-2.rs"]
+        .map(|path| commit_file(&s.git, &s.worktree, path, "fn low() {}\n"));
+    s.git_in_worktree(&["switch", "-q", "-c", "up"]);
+    commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
+    s.write_plan_header("b", "low", "main");
+    s.write_plan_header("a", "up", "low");
+    Stack { lower }
+}
+
+impl Scene {
+    fn git_in_worktree(&self, arguments: &[&str]) {
+        run_git(&self.git, &self.worktree, arguments);
+    }
+
+    /// Writes a plan of `work_item` that has only the header.
+    fn write_plan_header(&self, work_item: &str, branch: &str, base: &str) {
+        let text = format!("Branch: {branch}\nBase: {base}\nPR title: a title\n");
+        fs::write(plan_path(&self.unit_folder(), work_item), text).unwrap();
+    }
+
+    /// Commits other work on `main` and pushes it. The worktree has the branch `branch`
+    /// checked out afterwards.
+    fn push_to_main(&self, path: &str, branch: &str) -> CommitId {
+        self.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
+        let commit = commit_file(&self.git, &self.worktree, path, "other\n");
+        self.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
+        self.git_in_worktree(&["switch", "-q", branch]);
+        commit
+    }
+
+    /// Prepares a check of the change of `work_item`, and returns what its task says that
+    /// the change lies on, and the diff.
+    fn read_stack(&self, work_item: &str) -> (StackSnapshot, String) {
+        self.prepare_as("s1", work_item, &["code-read"]).unwrap();
+        let slug = Slug::parse(work_item).unwrap();
+        let task = read_check_tasks(&checks_folder(&self.unit_folder()), &slug)
+            .unwrap()
+            .into_iter()
+            .max_by_key(|t| t.header.prepared_at)
+            .unwrap();
+        let input = task
+            .path
+            .to_str()
+            .unwrap()
+            .replace("-task.md", "-input.diff");
+        let diff = fs::read_to_string(input).unwrap();
+        (task.header.stack_snapshot.unwrap(), diff)
+    }
+}
+
+/// Returns what a task says of a change that left `below` at `point`, where the only other
+/// work item is `b`.
+fn lies_on(point: &CommitId, below: &str, b: WorkItemInclusion) -> StackSnapshot {
+    StackSnapshot {
+        branch_point: BranchPoint {
+            commit: point.clone(),
+            is_guess: false,
+        },
+        branch_below: BranchName::parse(below).unwrap(),
+        other_work_items: vec![OtherWorkItem {
+            work_item: Slug::parse("b").unwrap(),
+            inclusion: b,
+        }],
+    }
+}
+
+/// Returns what a task of `a` says where `a` lies on the whole of `b`, whose last commit is
+/// `tip`, and has nothing of `c`.
+fn lies_on_b_beside_c(s: &Scene, tip: &CommitId) -> StackSnapshot {
+    let (from, to) = (s.base.clone(), tip.clone());
+    let mut snapshot = lies_on(tip, "low", WorkItemInclusion::InBranch { from, to });
+    snapshot.other_work_items.push(OtherWorkItem {
+        work_item: Slug::parse("c").unwrap(),
+        inclusion: WorkItemInclusion::NotInBranch,
+    });
+    snapshot
+}
+
+/// The rows on what a task says that its change lies on.
+const STACK_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "the branch below was rewritten",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["commit", "-q", "--amend", "-m", "once more"]);
+            s.git_in_worktree(&["commit", "-q", "--amend", "-m", "and again"]);
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            let (from, to) = (s.base.clone(), tip.clone());
+            let (snapshot, diff) = s.read_stack("a");
+            let b = WorkItemInclusion::InBranch { from, to };
+            assert_eq!(snapshot, lies_on(&tip, "low", b));
+            assert!(diff.contains("up.rs") && !diff.contains("low-"), "{diff}");
+        },
+    },
+    TriggerRow {
+        name: "the branch below was merged by squash",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
+            s.git_in_worktree(&["merge", "-q", "--squash", "low"]);
+            commit_all(&s.git, &s.worktree);
+            s.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.set_status("b", WorkItemStatus::Merged);
+            let (snapshot, _) = s.read_stack("a");
+            let b = WorkItemInclusion::MergedIntoUnitBase;
+            assert_eq!(snapshot, lies_on(&tip, "low", b));
+        },
+    },
+    TriggerRow {
+        name: "the work item was started from a later base than the one below",
+        run: |s| {
+            make_stack(s);
+            let later = s.push_to_main("other.rs", "up");
+            s.git_in_worktree(&["switch", "-q", "-C", "up", "origin/main"]);
+            commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
+            let (snapshot, _) = s.read_stack("a");
+            let b = WorkItemInclusion::NotInBranch;
+            assert_eq!(snapshot, lies_on(&later, "main", b));
+        },
+    },
+    TriggerRow {
+        name: "another work item of the unit has no branch yet",
+        run: |s| {
+            make_stack(s);
+            s.write_plan_header("b", "nowhere", "main");
+            s.write_plan_header("a", "up", "main");
+            let (snapshot, _) = s.read_stack("a");
+            let expected = StackSnapshot {
+                other_work_items: Vec::new(),
+                ..lies_on(&s.base, "main", WorkItemInclusion::NotInBranch)
+            };
+            assert_eq!(snapshot, expected);
+        },
+    },
+    TriggerRow {
+        name: "the merge order was just changed and the branches have not moved",
+        run: |s| {
+            make_stack(s);
+            s.write_plan_header("a", "up", "main");
+            s.write_plan_header("b", "low", "up");
+            let (snapshot, diff) = s.read_stack("b");
+            assert_eq!(snapshot.branch_point.commit, s.base);
+            assert!(diff.contains("low-1.rs") && diff.contains("low-2.rs"));
+        },
+    },
+    TriggerRow {
+        name: "git has no record of the earlier commits of the branch below",
+        run: |s| {
+            let [older, _] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["commit", "-q", "--amend", "-m", "once more"]);
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.git_in_worktree(&["reflog", "expire", "--expire=now", "refs/heads/low"]);
+            let (snapshot, _) = s.read_stack("a");
+            let expected = BranchPoint {
+                commit: older,
+                is_guess: true,
+            };
+            assert_eq!(snapshot.branch_point, expected);
+        },
+    },
+    TriggerRow {
+        name: "two work items lie on a third one that has gone on since",
+        run: |s| {
+            // `b` is the third one, and nothing of `c` is in `a`.
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "-c", "side", "low"]);
+            commit_file(&s.git, &s.worktree, "side.rs", "fn side() {}\n");
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.write_plan_header("c", "side", "low");
+            assert_eq!(s.read_stack("a").0, lies_on_b_beside_c(s, &tip));
+        },
+    },
+    TriggerRow {
+        name: "a work item that lay above was moved beside this one",
+        run: |s| {
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "-c", "side"]);
+            commit_file(&s.git, &s.worktree, "side.rs", "fn side() {}\n");
+            let rebase = ["rebase", "-q", "--onto", "origin/main", "up"];
+            s.git_in_worktree(&rebase);
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.write_plan_header("c", "side", "main");
+            // The reflog of `side` has the head of `up`.
+            let (snapshot, diff) = s.read_stack("a");
+            assert_eq!(snapshot, lies_on_b_beside_c(s, &tip));
+            assert!(diff.contains("up.rs"), "{diff}");
         },
     },
 ];
@@ -1059,7 +1272,8 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
 fn a_check_has_to_run_as_its_trigger_says() {
     // The rows wait for git and the disk most of the time, so they run side by side.
     thread::scope(|threads| {
-        for row in INITIAL_CHECK_ROWS.iter().chain(LATER_CHECK_ROWS) {
+        let rows = [INITIAL_CHECK_ROWS, LATER_CHECK_ROWS, STACK_ROWS];
+        for row in rows.into_iter().flatten() {
             let run = || {
                 let scene = make_scene();
                 (row.run)(&scene);

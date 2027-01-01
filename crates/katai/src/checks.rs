@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use askama::Template;
 use jiff::Timestamp;
 
+use crate::branch_points::{BranchPoint, OtherWorkItem, WorkItemInclusion};
 use crate::check_answers::{
     CheckAnswerFile, FindingStatus, NO_FINDINGS_LINE, NOTES_HEADING, parse_answer_file,
 };
@@ -19,10 +20,12 @@ use crate::files::{
 };
 use crate::plan_header::PlanHeaderField;
 use crate::programs::escape_control_characters;
+use crate::repository_state::BranchName;
 use crate::settings::SubagentRole;
 use crate::slug::Slug;
 use crate::steps::format::{WORK_UNIT_OPTION, join_parts};
 use crate::steps::render_text;
+use crate::typed_key::TextSerializable as _;
 use crate::word_enum::WordEnum as _;
 
 /// The kind of thing that a check reads.
@@ -118,6 +121,114 @@ const WORK_ITEM_KEY: &str = "Work item: ";
 const CHECK_KEY: &str = "Check: ";
 const COMMIT_KEY: &str = "Commit: ";
 const PREPARED_AT_KEY: &str = "Prepared at: ";
+const BRANCH_POINT_KEY: &str = "Branch point: ";
+const BRANCH_BELOW_KEY: &str = "Branch below: ";
+const OTHER_WORK_ITEMS_KEY: &str = "Other work items: ";
+
+/// What stands after a branch point that can be too old.
+const GUESS_MARK: &str = " (a guess)";
+/// What the line of the other work items says where there are none.
+const NO_OTHER_WORK_ITEMS: &str = "none";
+/// What the line says of a work item after its slug. Two commits stand after the first.
+const IN_BRANCH: &str = "in branch ";
+const MERGED_INTO_UNIT_BASE: &str = "merged into the unit's base";
+const NOT_IN_BRANCH: &str = "not in branch";
+
+/// What a change lay on when the task of its reader was prepared. A later call compares
+/// with it, because git can have lost it by then: a branch below can be rewritten or
+/// removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StackSnapshot {
+    pub branch_point: BranchPoint,
+    /// The branch that the work item lay on. It can differ from the line `Base:` of the
+    /// plan after a change of the merge order.
+    pub branch_below: BranchName,
+    pub other_work_items: Vec<OtherWorkItem>,
+}
+
+/// Returns what the header of a task says of `o`, as `page-cursor in branch
+/// 9e01d4a..4cc2f10` with the full ids.
+fn format_other_work_item(o: &OtherWorkItem) -> String {
+    let inclusion = match &o.inclusion {
+        WorkItemInclusion::InBranch { from, to } => {
+            format!("{IN_BRANCH}{}..{}", from.as_str(), to.as_str())
+        }
+        WorkItemInclusion::MergedIntoUnitBase => MERGED_INTO_UNIT_BASE.to_owned(),
+        WorkItemInclusion::NotInBranch => NOT_IN_BRANCH.to_owned(),
+    };
+    format!("{} {inclusion}", o.work_item)
+}
+
+/// Reads what `format_other_work_item` wrote.
+fn parse_other_work_item(text: &str) -> Option<OtherWorkItem> {
+    let (slug, inclusion) = text.split_once(' ')?;
+    let inclusion = match inclusion {
+        MERGED_INTO_UNIT_BASE => WorkItemInclusion::MergedIntoUnitBase,
+        NOT_IN_BRANCH => WorkItemInclusion::NotInBranch,
+        in_branch => {
+            let (from, to) = in_branch.strip_prefix(IN_BRANCH)?.split_once("..")?;
+            WorkItemInclusion::InBranch {
+                from: from.to_owned().try_into().ok()?,
+                to: to.to_owned().try_into().ok()?,
+            }
+        }
+    };
+    Some(OtherWorkItem {
+        work_item: slug.to_owned().try_into().ok()?,
+        inclusion,
+    })
+}
+
+impl StackSnapshot {
+    /// Returns the three lines of the snapshot as the header of a task holds them.
+    fn to_text(&self) -> String {
+        let guess_mark = if self.branch_point.is_guess {
+            GUESS_MARK
+        } else {
+            ""
+        };
+        let others: Vec<String> = self
+            .other_work_items
+            .iter()
+            .map(format_other_work_item)
+            .collect();
+        let others = if others.is_empty() {
+            NO_OTHER_WORK_ITEMS.to_owned()
+        } else {
+            others.join(", ")
+        };
+        format!(
+            "{BRANCH_POINT_KEY}{}{guess_mark}\n{BRANCH_BELOW_KEY}{}\n{OTHER_WORK_ITEMS_KEY}{others}",
+            self.branch_point.commit.as_str(),
+            self.branch_below.to_text()
+        )
+    }
+}
+
+/// Reads the snapshot from `lines`, which start at its first line.
+fn parse_stack_snapshot<'a>(mut lines: impl Iterator<Item = &'a str>) -> Option<StackSnapshot> {
+    let point = lines.next()?.strip_prefix(BRANCH_POINT_KEY)?;
+    let commit = point.strip_suffix(GUESS_MARK);
+    let branch_point = BranchPoint {
+        is_guess: commit.is_some(),
+        commit: commit.unwrap_or(point).to_owned().try_into().ok()?,
+    };
+    let branch_below = BranchName::parse(lines.next()?.strip_prefix(BRANCH_BELOW_KEY)?)?;
+    let others = lines.next()?.strip_prefix(OTHER_WORK_ITEMS_KEY)?;
+    let other_work_items = if others == NO_OTHER_WORK_ITEMS {
+        Vec::new()
+    } else {
+        others
+            .split(", ")
+            .map(parse_other_work_item)
+            .collect::<Option<_>>()?
+    };
+    Some(StackSnapshot {
+        branch_point,
+        branch_below,
+        other_work_items,
+    })
+}
 
 /// The lines at the top of a task file. `katai check submit-answer` knows by them what
 /// the answer belongs to, and a later `katai check prepare` what the reader was given.
@@ -133,19 +244,25 @@ pub struct CheckTaskHeader {
     /// order of two tasks. The time of the file does not count, because a copy of the
     /// folder changes it.
     pub prepared_at: Timestamp,
+    /// What the change lay on, or `None` for a plan, which lies on nothing.
+    pub stack_snapshot: Option<StackSnapshot>,
 }
 
 impl CheckTaskHeader {
     /// Returns the header as the task file holds it.
     fn to_text(&self) -> String {
-        format!(
+        let lines = format!(
             "{UNIT_KEY}{}\n{WORK_ITEM_KEY}{}\n{CHECK_KEY}{}\n{COMMIT_KEY}{}\n{PREPARED_AT_KEY}{}",
             self.work_unit_number,
             self.work_item,
             self.check,
             self.commit.as_str(),
             self.prepared_at
-        )
+        );
+        match &self.stack_snapshot {
+            Some(snapshot) => format!("{lines}\n{}", snapshot.to_text()),
+            None => lines,
+        }
     }
 }
 
@@ -160,6 +277,8 @@ pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
         check: next_value(CHECK_KEY)?.try_into().ok()?,
         commit: next_value(COMMIT_KEY)?.try_into().ok()?,
         prepared_at: next_value(PREPARED_AT_KEY)?.parse().ok()?,
+        // An empty line ends the header, so the one of a plan has no more lines here.
+        stack_snapshot: parse_stack_snapshot(lines),
     })
 }
 

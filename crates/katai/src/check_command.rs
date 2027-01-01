@@ -2,20 +2,25 @@
 //! output. `main.rs` prints what they return. The commands run git themselves and
 //! not through the server, because a command has the owner's credentials (ADR-42).
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
+use crate::branch_points::{
+    WorkUnitStack, find_branch_point, find_branch_reference, find_work_items_merged_into_unit_base,
+    list_other_work_items, read_plan_headers,
+};
 use crate::check_answers::{
     CheckAnswer, CheckAnswerParseError, format_answer_block, parse_answer_file, parse_check_answer,
 };
 use crate::checks::{
-    CheckDefinition, CheckTarget, CheckTask, CheckTaskContext, CheckTaskHeader, compose_check_task,
-    count_findings, find_instruction_files, find_paths_named_in, format_answer_form,
-    format_open_findings, next_check_task_paths, read_check_task, read_check_tasks,
-    write_check_task,
+    CheckDefinition, CheckTarget, CheckTask, CheckTaskContext, CheckTaskHeader, StackSnapshot,
+    compose_check_task, count_findings, find_instruction_files, find_paths_named_in,
+    format_answer_form, format_open_findings, next_check_task_paths, read_check_task,
+    read_check_tasks, write_check_task,
 };
 use crate::checks_report::{
     CheckReason, CheckToRun, ChecksReport, ChecksReportInput, compute_checks_report,
@@ -37,9 +42,8 @@ use crate::files::{
     work_unit_folder, worktrees_folder,
 };
 use crate::git_queries::{
-    ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_local_branch_commit,
-    find_merge_base, find_origin_branch_commit, list_changed_files, list_files_at_commit,
-    list_worktrees, read_diff, read_worktree_status,
+    ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_commit, list_changed_files,
+    list_files_at_commit, list_worktrees, read_diff, read_worktree_status,
 };
 use crate::plan_header::{PlanHeader, read_plan_header};
 use crate::programs::{Git, escape_control_characters};
@@ -241,6 +245,8 @@ struct CheckInput {
     /// The commit at which the readers read the code.
     commit: CommitId,
     instruction_files: Vec<String>,
+    /// What the change lies on, or `None` for a plan.
+    stack_snapshot: Option<StackSnapshot>,
 }
 
 /// Returns what the readers of the plan `text` get. They read the code at the commit
@@ -261,20 +267,20 @@ fn read_plan_input(
         instruction_files: find_instruction_files(&tracked, &touched),
         text: text.to_owned(),
         commit,
+        stack_snapshot: None,
     })
 }
 
-/// Returns the commit of the branch `branch` of a work item. The local branch comes
-/// first, because the worktree of the work item moves it before any push.
+/// Returns the commit of the branch `branch` of a work item.
 fn find_work_item_branch_commit(
     git: &Git,
     main_worktree: &Path,
     branch: &BranchName,
 ) -> Result<CommitId, CheckCommandError> {
-    let local = find_local_branch_commit(git, main_worktree, branch).map_err(wrap_other)?;
-    let commit = match local {
-        Some(commit) => Some(commit),
-        None => find_origin_branch_commit(git, main_worktree, branch).map_err(wrap_other)?,
+    let reference = find_branch_reference(git, main_worktree, branch).map_err(wrap_other)?;
+    let commit = match reference {
+        Some(reference) => find_commit(git, main_worktree, &reference).map_err(wrap_other)?,
+        None => None,
     };
     commit.ok_or_else(|| CheckCommandError::MissingBranch {
         branch: branch.clone(),
@@ -307,34 +313,39 @@ fn check_change_is_whole(
     }
 }
 
-/// Reads the change of the work item whose plan has the header `h`: the head of its
-/// branch, and the diff from the commit where it left its base branch.
+/// Reads the change of `work_item`, whose plan has the header `h`: the head of its
+/// branch, the diff from the commit where it left the branch below it, and what it lies
+/// on.
 fn read_change_input(
     git: &Git,
     main_worktree: &Path,
+    work_item: &Slug,
     h: &PlanHeader,
-    unit_base_branch: &WorkUnitBaseBranch,
+    s: &WorkUnitStack,
 ) -> Result<CheckInput, CheckCommandError> {
     check_change_is_whole(git, main_worktree, &h.branch)?;
     let head = find_work_item_branch_commit(git, main_worktree, &h.branch)?;
-    // The unit's base branch counts as `origin` has it, because nobody commits to the
-    // local one. Any other base is the branch of a work item, which counts as it is
-    // here.
-    let base = if h.base_branch == unit_base_branch.name {
-        unit_base_branch.commit.clone()
-    } else {
-        find_work_item_branch_commit(git, main_worktree, &h.base_branch)?
-    };
-    // The base can have gone on since, and its own commits are no part of this
-    // change.
-    let from = find_merge_base(git, main_worktree, &base, &head)
+    let base_branch = &h.base_branch;
+    let is_of_unit = *base_branch == s.unit_base_branch.name
+        || s.plan_headers.values().any(|h| h.branch == *base_branch);
+    if !is_of_unit {
+        // The branch of a work item can be missing, because nobody started it or because
+        // it was merged. Any other name that git does not know is a mistake in the plan,
+        // and without this line the diff would start at the unit's base.
+        find_work_item_branch_commit(git, main_worktree, base_branch)?;
+    }
+    let (branch_point, branch_below) = find_branch_point(git, main_worktree, s, work_item, &head)
         .map_err(wrap_other)?
         .ok_or_else(|| CheckCommandError::NoMergeBase {
             branch: h.branch.clone(),
-            base_branch: h.base_branch.clone(),
+            base_branch: base_branch.clone(),
         })?;
+    let other_work_items =
+        list_other_work_items(git, main_worktree, s, work_item, &branch_point.commit)
+            .map_err(wrap_other)?;
+    let from = &branch_point.commit;
     let tracked = list_files_at_commit(git, main_worktree, &head).map_err(wrap_other)?;
-    let touched: Vec<String> = list_changed_files(git, main_worktree, &from, &head)
+    let touched: Vec<String> = list_changed_files(git, main_worktree, from, &head)
         .map_err(wrap_other)?
         .into_iter()
         // A renamed file changes the folder that it left too, so the instructions of
@@ -348,9 +359,14 @@ fn read_change_input(
         .collect();
     Ok(CheckInput {
         target: CheckTarget::Change,
-        text: read_diff(git, main_worktree, &from, &head).map_err(wrap_other)?,
+        text: read_diff(git, main_worktree, from, &head).map_err(wrap_other)?,
         commit: head,
         instruction_files: find_instruction_files(&tracked, &touched),
+        stack_snapshot: Some(StackSnapshot {
+            branch_point,
+            branch_below,
+            other_work_items,
+        }),
     })
 }
 
@@ -404,6 +420,36 @@ fn read_work_items(
         .map(|summary| summary.work_items)
         // The error of a damaged unit arrives as text.
         .map_err(wrap_other)
+}
+
+/// Reads the work items of the unit `work_unit_number`, whose folder is
+/// `work_unit_folder`, with their plans and with what git knows of their branches.
+fn read_work_unit_stack(
+    cx: &CommandContext,
+    work_unit_folder: &Path,
+    work_unit_number: u32,
+) -> Result<WorkUnitStack, CheckCommandError> {
+    let work_items = read_work_items(cx, work_unit_number)?;
+    let slugs = work_items.iter().map(|w| &w.slug);
+    let plan_headers = read_plan_headers(work_unit_folder, slugs).map_err(wrap_other)?;
+    let unit_base_branch =
+        find_work_unit_base_branch(cx).map_err(CheckCommandError::WorkUnitBaseBranch)?;
+    let merged_into_unit_base = find_work_items_merged_into_unit_base(
+        &cx.git,
+        cx.repository.main_worktree.as_path(),
+        &work_items,
+        &plan_headers,
+        // This command does not ask the host, so that it works without a network.
+        &BTreeMap::new(),
+        &unit_base_branch,
+    )
+    .map_err(wrap_other)?;
+    Ok(WorkUnitStack {
+        work_items,
+        plan_headers,
+        merged_into_unit_base,
+        unit_base_branch,
+    })
 }
 
 /// Returns the check `name` of `definitions`.
@@ -500,6 +546,7 @@ fn write_task(
         check: Slug::try_from(d.name.to_owned()).expect("the name of a check is a slug"),
         commit: input.commit.clone(),
         prepared_at: v.prepared_at,
+        stack_snapshot: input.stack_snapshot.clone(),
     };
     let task_context = CheckTaskContext {
         work_item: &c.work_item,
@@ -520,24 +567,23 @@ fn write_task(
 }
 
 /// Reads what the readers of `checks` get, once for each target that one of them has.
-/// `h` and `plan_text` are the header and the text of the plan of the work item.
+/// `h` is the header of the plan of the work item.
 fn read_check_inputs(
     cx: &CommandContext,
     checks: &[CheckToRun],
     h: &PlanHeader,
-    plan_text: &str,
+    read: &ChecksReportInput,
 ) -> Result<Vec<CheckInput>, CheckCommandError> {
-    let unit_base_branch =
-        find_work_unit_base_branch(cx).map_err(CheckCommandError::WorkUnitBaseBranch)?;
+    let s = &read.stack;
     let main_worktree = cx.repository.main_worktree.as_path();
     [CheckTarget::Plan, CheckTarget::Change]
         .into_iter()
         .filter(|target| checks.iter().any(|r| r.definition.target == *target))
         .map(|target| match target {
             CheckTarget::Plan => {
-                read_plan_input(&cx.git, main_worktree, plan_text, &unit_base_branch)
+                read_plan_input(&cx.git, main_worktree, &read.plan_text, &s.unit_base_branch)
             }
-            CheckTarget::Change => read_change_input(&cx.git, main_worktree, h, &unit_base_branch),
+            CheckTarget::Change => read_change_input(&cx.git, main_worktree, &read.work_item, h, s),
         })
         .collect()
 }
@@ -654,6 +700,20 @@ fn remove_old_reader_worktrees(
         .collect()
 }
 
+/// Returns a line for the change among `inputs` whose first commit is only a guess, or
+/// `None` where git knew it.
+fn format_branch_point_guess(inputs: &[CheckInput]) -> Option<String> {
+    let point = inputs
+        .iter()
+        .filter_map(|input| input.stack_snapshot.as_ref())
+        .map(|s| &s.branch_point)
+        .find(|point| point.is_guess)?;
+    Some(format!(
+        "The diff starts at {}, which is a guess: git has no record of the earlier commits of one of the branches below. The diff can show commits of another work item.",
+        point.commit.abbreviated()
+    ))
+}
+
 /// Computes the report for the checks that `s` chooses from what was read of the work
 /// item. `named` are the checks that `s` names.
 fn compute_selected_report<'a>(
@@ -726,8 +786,8 @@ pub fn prepare_checks(
     //    make one reader worktree at the same moment both fail. The lock also keeps
     //    the number of a new task unique, and it keeps this call from removing a
     //    reader worktree that another one is about to use.
-    // 4. We read the plan, the tasks that the work item has so far and the statuses of
-    //    the work items. From them we compute what is open and, where the call names no
+    // 4. We read the plan, the tasks that the work item has so far, and the work items
+    //    of the unit with their statuses, plans and branches. From them we compute what is open and, where the call names no
     //    check, which ones have to run. The wait for the lock can take long, and another call can write
     //    these tasks meanwhile, so nothing of it is read before. A plan whose header is
     //    wrong ends the call here, also where only the plan is checked.
@@ -769,13 +829,13 @@ pub fn prepare_checks(
 
     // 4. find what has to run
     let header = read_plan_header(&plan).map_err(wrap_other)?;
-    let work_items = read_work_items(&cx, c.work_unit_number)?;
-    let read = read_checks_report_input(&unit_folder, &c.work_item, work_items, definitions)
+    let stack = read_work_unit_stack(&cx, &unit_folder, c.work_unit_number)?;
+    let read = read_checks_report_input(&unit_folder, &c.work_item, stack, definitions)
         .map_err(wrap_other)?;
     let report = compute_selected_report(&read, &c.selection, named, definitions);
 
     // 5. read what the readers get
-    let inputs = read_check_inputs(&cx, &report.to_run, &header, &read.plan_text)?;
+    let inputs = read_check_inputs(&cx, &report.to_run, &header, &read)?;
     let checks = checks_folder(&unit_folder);
     // The local note says how work goes in the repository, as its instruction files do.
     // No commit holds it, so the reader gets its path apart from them.
@@ -818,6 +878,7 @@ pub fn prepare_checks(
     // 9. return the text
     let parts = format_reader_starts(&cx, &report.to_run, &written)
         .into_iter()
+        .chain(format_branch_point_guess(&inputs))
         .chain([format_checks_report(&report, now)]);
     Ok(PrepareChecksOutput {
         text: join_parts(parts),

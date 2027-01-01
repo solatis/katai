@@ -62,6 +62,16 @@ pub fn find_commit(
     read_commit_id(git, folder, &arguments)
 }
 
+/// Returns the full name that git has for the branch `name` of `origin`.
+pub fn origin_branch_reference(name: &BranchName) -> String {
+    format!("{ORIGIN_BRANCH_PREFIX}{}", name.to_text())
+}
+
+/// Returns the full name that git has for the local branch `name`.
+pub fn local_branch_reference(name: &BranchName) -> String {
+    format!("{LOCAL_BRANCH_PREFIX}{}", name.to_text())
+}
+
 /// Returns the commit of the branch `name` of `origin` as of the last fetch, or
 /// `None` where `origin` has no such branch.
 pub fn find_origin_branch_commit(
@@ -69,8 +79,7 @@ pub fn find_origin_branch_commit(
     folder: &Path,
     name: &BranchName,
 ) -> Result<Option<CommitId>, GitQueryError> {
-    let reference = format!("{ORIGIN_BRANCH_PREFIX}{}", name.to_text());
-    find_commit(git, folder, &reference)
+    find_commit(git, folder, &origin_branch_reference(name))
 }
 
 /// Returns the commit of the local branch `name`, or `None` where there is no
@@ -80,8 +89,7 @@ pub fn find_local_branch_commit(
     folder: &Path,
     name: &BranchName,
 ) -> Result<Option<CommitId>, GitQueryError> {
-    let reference = format!("{LOCAL_BRANCH_PREFIX}{}", name.to_text());
-    find_commit(git, folder, &reference)
+    find_commit(git, folder, &local_branch_reference(name))
 }
 
 /// The branch that the whole unit goes into, such as `main`, and its commit. The
@@ -89,8 +97,10 @@ pub fn find_local_branch_commit(
 /// work item of the same unit that has to be merged first.
 pub struct WorkUnitBaseBranch {
     pub name: BranchName,
-    /// The commit of `origin/<name>`, or of the local branch where the remote
-    /// has none.
+    /// The full name of the branch of `origin`, or of the local branch where the remote
+    /// has none. git keeps the earlier commits of a branch under this name.
+    pub reference: String,
+    /// The commit of `reference`.
     pub commit: CommitId,
 }
 
@@ -105,6 +115,50 @@ pub fn find_merge_base(
     b: &CommitId,
 ) -> Result<Option<CommitId>, GitQueryError> {
     read_commit_id(git, folder, &["merge-base", a.as_str(), b.as_str()])
+}
+
+/// Returns the latest commit in the history of `commit` at which the branch `reference`
+/// once was, also where that branch was rewritten since. `reference` is the full name of
+/// a branch that exists. Returns `None` where git's record of the earlier commits of the
+/// branch, its reflog, does not have that commit.
+pub fn find_fork_point(
+    git: &Git,
+    folder: &Path,
+    reference: &str,
+    commit: &CommitId,
+) -> Result<Option<CommitId>, GitQueryError> {
+    let arguments = ["merge-base", "--fork-point", reference, commit.as_str()];
+    read_commit_id(git, folder, &arguments)
+}
+
+/// Says whether `descendant` is `ancestor` or has it in its history.
+pub fn is_ancestor(
+    git: &Git,
+    folder: &Path,
+    ancestor: &CommitId,
+    descendant: &CommitId,
+) -> Result<bool, GitQueryError> {
+    let base = find_merge_base(git, folder, ancestor, descendant)?;
+    Ok(base.as_ref() == Some(ancestor))
+}
+
+/// Counts the commits that `to` has in its history, `to` among them, and `without` has
+/// not. Where `without` is `None` it counts all of them.
+pub fn count_commits(
+    git: &Git,
+    folder: &Path,
+    to: &CommitId,
+    without: Option<&CommitId>,
+) -> Result<u64, GitQueryError> {
+    let excluded = without.map(|c| format!("^{}", c.as_str()));
+    let arguments: Vec<&str> = ["rev-list", "--count", to.as_str()]
+        .into_iter()
+        .chain(excluded.as_deref())
+        .collect();
+    let output = git.read_text(folder, &arguments)?;
+    output
+        .parse()
+        .map_err(|_| GitQueryError::unexpected_output(folder, &arguments, &output))
 }
 
 /// Splits what git printed with `-z`, where a zero byte ends each field.

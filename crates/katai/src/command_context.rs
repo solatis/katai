@@ -8,7 +8,10 @@ use std::path::Path;
 
 use crate::client::{DiscoveredServer, REQUEST_TIMEOUT, discover_server};
 use crate::files::KataiPaths;
-use crate::git_queries::{WorkUnitBaseBranch, find_local_branch_commit, find_origin_branch_commit};
+use crate::git_queries::{
+    WorkUnitBaseBranch, find_local_branch_commit, find_origin_branch_commit,
+    local_branch_reference, origin_branch_reference,
+};
 use crate::programs::{Git, GitQueryError};
 use crate::repository_location::{RepositoryLocation, find_repository_around, read_default_branch};
 use crate::repository_state::{BranchName, NotABranchName};
@@ -145,13 +148,18 @@ pub fn find_work_unit_base_branch(
     // was, so the local one can be older than what the work items are cut from.
     let of_origin =
         find_origin_branch_commit(&c.git, folder, &name).map_err(WorkUnitBaseBranchError::Query)?;
-    let commit = match of_origin {
-        Some(commit) => Some(commit),
+    let found = match of_origin {
+        Some(commit) => Some((origin_branch_reference(&name), commit)),
         None => find_local_branch_commit(&c.git, folder, &name)
-            .map_err(WorkUnitBaseBranchError::Query)?,
+            .map_err(WorkUnitBaseBranchError::Query)?
+            .map(|commit| (local_branch_reference(&name), commit)),
     };
-    match commit {
-        Some(commit) => Ok(WorkUnitBaseBranch { name, commit }),
+    match found {
+        Some((reference, commit)) => Ok(WorkUnitBaseBranch {
+            name,
+            reference,
+            commit,
+        }),
         None => Err(WorkUnitBaseBranchError::NoCommit { name }),
     }
 }

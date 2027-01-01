@@ -30,6 +30,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::adapter::{Capability, SubagentWaitMethod};
+use crate::branch_points::read_plan_headers;
 use crate::event::{AgentSession, StatusCorrection, WorkItemActivityRecorded};
 use crate::event_store::messages::{
     AppendError, FailedTruncation, FindWorkUnitError, Stopped, TaskPanic, TurnError,
@@ -37,11 +38,11 @@ use crate::event_store::messages::{
 };
 use crate::event_store::{EventStore, start_event_store};
 use crate::files::{
-    FileError, HeldLock, KataiPaths, MainWorktreePath, WorkUnitKey, parent_folder, plan_path,
-    resolve_folder, server_record_path, try_lock, work_unit_folder, write_atomic,
+    FileError, HeldLock, KataiPaths, MainWorktreePath, WorkUnitKey, parent_folder, resolve_folder,
+    server_record_path, try_lock, work_unit_folder, write_atomic,
 };
 use crate::log::{EventOrigin, KATAI_VERSION, LogError, MissingFile, Truncation};
-use crate::plan_header::{PlanReadError, read_plan_header};
+use crate::plan_header::PlanReadError;
 use crate::programs::escape_control_characters;
 use crate::read_model::{
     LoadedLogs, ReadModelError, StartReport, WorkUnitLifecycleState, WorkUnitSummary, load_logs,
@@ -754,30 +755,15 @@ async fn work_unit_branches(
         .map_err(ApiError::WorkUnit)?;
     let started_at = unit.start_event_id.time();
     let folder = work_unit_folder(store.data_folder(), &u);
-    // The loop reads a file per work item, which must not hold a worker of the
-    // runtime (ADR-17).
-    let branches = run_blocking(move || {
-        let mut branches = BTreeMap::new();
-        for w in unit.work_items {
-            match read_plan_header(&plan_path(&folder, w.slug.as_str())) {
-                Ok(header) => {
-                    branches.insert(w.slug, header.branch);
-                }
-                // A work item has no branch before its plan is written, so it is
-                // left out.
-                Err(PlanReadError::MissingFile { .. }) => {}
-                // A plan with a wrong header may name a branch. Without that
-                // branch, the pull request of the work item would look missing, so
-                // the request fails.
-                Err(e) => return Err(ApiError::Plan(e)),
-            }
-        }
-        Ok(branches)
-    })
-    .await?;
+    // This reads a file per work item, which must not hold a worker of the runtime
+    // (ADR-17).
+    let headers =
+        run_blocking(move || read_plan_headers(&folder, unit.work_items.iter().map(|w| &w.slug)))
+            .await
+            .map_err(ApiError::Plan)?;
     Ok(Json(WorkUnitBranchesResponse {
         started_at,
-        branches,
+        branches: headers.into_iter().map(|(w, h)| (w, h.branch)).collect(),
     }))
 }
 

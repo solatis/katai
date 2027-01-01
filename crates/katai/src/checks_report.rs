@@ -8,11 +8,12 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::branch_points::WorkUnitStack;
 use crate::check_answers::FindingStatus;
 use crate::checks::{
     CheckDefinition, CheckTarget, CheckTask, CheckTrigger, read_check_tasks, strip_base_line,
 };
-use crate::event::{WorkItem, WorkItemStatus};
+use crate::event::WorkItemStatus;
 use crate::files::{FileError, checks_folder, list_artifacts, plan_path, read_file};
 use crate::plan_header::{PlanReadError, read_plan_text};
 use crate::slug::Slug;
@@ -47,8 +48,8 @@ impl Error for ChecksReportError {
 /// What was read of one work item, from which its report is computed.
 pub struct ChecksReportInput {
     pub work_item: Slug,
-    /// All work items of the unit, each with its latest status.
-    pub work_items: Vec<WorkItem>,
+    /// The work items of the unit with their branches.
+    pub stack: WorkUnitStack,
     /// Every task of the work item, those of its plan and those of its change.
     pub tasks: Vec<CheckTask>,
     pub plan_text: String,
@@ -62,7 +63,8 @@ pub struct ChecksReportInput {
 impl ChecksReportInput {
     /// Returns the status of the work item, or `None` before its plan is written.
     fn status(&self) -> Option<WorkItemStatus> {
-        self.work_items
+        self.stack
+            .work_items
             .iter()
             .find(|w| w.slug == self.work_item)
             .and_then(|w| w.status)
@@ -70,12 +72,12 @@ impl ChecksReportInput {
 }
 
 /// Reads what the report of `work_item` is computed from, in the folder of its unit.
-/// `work_items` are those of the unit, as the server lists them. `definitions` say which
-/// of the checks saves a plan.
+/// `stack` has the work items of the unit. `definitions` say which of the checks saves a
+/// plan.
 pub fn read_checks_report_input(
     work_unit_folder: &Path,
     work_item: &Slug,
-    work_items: Vec<WorkItem>,
+    stack: WorkUnitStack,
     definitions: &[CheckDefinition],
 ) -> Result<ChecksReportInput, ChecksReportError> {
     let tasks = read_check_tasks(&checks_folder(work_unit_folder), work_item)
@@ -94,7 +96,7 @@ pub fn read_checks_report_input(
     }
     Ok(ChecksReportInput {
         work_item: work_item.clone(),
-        work_items,
+        stack,
         plan_text: read_plan_text(&plan_path(work_unit_folder, work_item.as_str()))
             .map_err(ChecksReportError::Plan)?,
         artifacts: list_artifacts(work_unit_folder).map_err(ChecksReportError::File)?,
