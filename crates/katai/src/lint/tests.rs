@@ -241,15 +241,23 @@ fn read_feed() {
 ";
 
 /// The other faults are those of `a_damaged_list_of_steps_is_found`.
-const SOURCE_FAULTS: &[Fault] = &[Fault {
-    name: "a number that the list does not have",
-    good: "// 2. read under",
-    bad: "// 3. read under",
-    expected: &[
-        (3, LintRule::UnreferencedCommentStep),
-        (10, LintRule::InvalidCommentStepReference),
-    ],
-}];
+const SOURCE_FAULTS: &[Fault] = &[
+    Fault {
+        name: "a number that the list does not have",
+        good: "// 2. read under",
+        bad: "// 3. read under",
+        expected: &[
+            (3, LintRule::UnreferencedCommentStep),
+            (10, LintRule::InvalidCommentStepReference),
+        ],
+    },
+    Fault {
+        name: "a number below the first of the list",
+        good: "// 403 says",
+        bad: "// 0. That says",
+        expected: &[(7, LintRule::InvalidCommentStepReference)],
+    },
+];
 
 /// Sources that break no rule, each with a quirk of its language that looks like a comment or
 /// like the start of a string. Where the scanner misreads it, a number is lost or is one too
@@ -282,6 +290,22 @@ const QUIRKY_SOURCES: &[(&str, &str)] = &[
     (
         "src/members.hpp",
         "class A\n{\npublic:\n    // 1. The list of a member.\n    // 2. It is above it.\n    void a();\n};\n",
+    ),
+    (
+        "src/members.py",
+        "class A(metaclass=B):\n    # 1. The list of a member.\n    # 2. It is above it.\n    a = 1\n",
+    ),
+    (
+        "src/members.rs",
+        "impl<T> A<T>\nwhere\n    T: B,\n{\n    // 1. The list of a member.\n    // 2. It is above it.\n    fn a() {}\n}\n",
+    ),
+    (
+        "src/regex.js",
+        "function a() {\n    // 1. We open.\n    // 2. We read.\n\n    // 1. open\n    a(b / 2, /[/`]\\/\"/g);\n    // 2. read\n    return /`/;\n}\n",
+    ),
+    (
+        "src/escaped_quote.sh",
+        "# 1. We open.\n# 2. We read.\n\n# 1. open\na $'\\''\n# 2. read\nb\n",
     ),
 ];
 
@@ -379,7 +403,8 @@ enum Damage {
     None,
     ItemTaken(Index),
     WordsLost(Index),
-    TwoInOne(Index),
+    /// One comment names two steps, with this text between the two numbers.
+    TwoInOne(Index, &'static str),
     Dropped(Index),
     AllDropped,
     Doubled(Index),
@@ -389,11 +414,13 @@ enum Damage {
 }
 
 fn drawn_damage() -> impl Strategy<Value = Damage> {
+    let separator =
+        proptest::sample::select(&[". and ", ", ", " & ", "/", " + ", "-", ". or ", " to "]);
     prop_oneof![
         Just(Damage::None),
         any::<Index>().prop_map(Damage::ItemTaken),
         any::<Index>().prop_map(Damage::WordsLost),
-        any::<Index>().prop_map(Damage::TwoInOne),
+        (any::<Index>(), separator).prop_map(|(i, separator)| Damage::TwoInOne(i, separator)),
         any::<Index>().prop_map(Damage::Dropped),
         Just(Damage::AllDropped),
         any::<Index>().prop_map(Damage::Doubled),
@@ -452,9 +479,9 @@ fn damage_steps(
             references[at] = format!("{}.", at + 1);
             vec![(Place::Reference(at), InvalidCommentStepReference)]
         }
-        Damage::TwoInOne(i) => {
+        Damage::TwoInOne(i, separator) => {
             let at = i.index(steps - 1);
-            references[at] = format!("{}. and {}. start", at + 1, at + 2);
+            references[at] = format!("{}{separator}{}. start", at + 1, at + 2);
             references.remove(at + 1);
             vec![(Place::Reference(at), InvalidCommentStepReference)]
         }

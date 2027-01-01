@@ -81,7 +81,7 @@ impl CommentStepList {
 
     /// Says whether the list has the step `number`, or a gap in its place.
     fn reaches(&self, number: usize) -> bool {
-        self.steps.iter().any(|(n, _)| *n >= number)
+        number > 0 && self.steps.iter().any(|(n, _)| *n >= number)
     }
 }
 
@@ -155,7 +155,10 @@ fn opens_container(line: &str) -> bool {
         Some(rest) => rest.split_once("> ").map_or("", |(_, rest)| rest),
         None => line,
     };
-    if !line.ends_with(['{', ':']) || line.contains('=') {
+    // A value can have such a name, as in `record = {`. In parentheses stands a parameter, as
+    // in `class Feed(metaclass=Meta):`.
+    let head = line.split('(').next().unwrap_or_default();
+    if !line.ends_with(['{', ':']) || head.contains('=') {
         return false;
     }
     let mut words = line
@@ -205,9 +208,13 @@ impl<'a> Source<'a> {
         if text != "{" {
             return opens_container(text);
         }
-        // The brace has a line of its own, below the one that says what it opens.
+        // The brace has a line of its own, below the one that says what it opens. Between the
+        // two can stand the bounds of a Rust type, which start with `where`.
         self.above(line)
-            .find(|above| above.kind == LineKind::Code && !above.is_outdented)
+            .filter(|above| above.kind == LineKind::Code && !above.is_outdented)
+            .find(|above| {
+                above.indent <= line.indent && !self.text(above).trim().starts_with("where")
+            })
             .is_some_and(|above| opens_container(&format!("{} {{", self.text(above))))
     }
 

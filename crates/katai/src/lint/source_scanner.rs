@@ -46,6 +46,8 @@ enum StringSyntax {
     Backslash,
     /// A character of Erlang, as `$"` or `$\n`.
     DollarCharacter,
+    /// A pattern of JavaScript between two slashes, as `/["/]/`.
+    Regex,
 }
 
 /// A line that a formatter puts further out than the code around it.
@@ -285,7 +287,12 @@ const COMMENT_SYNTAXES: &[(&[&str], CommentSyntax)] = &[
             line_comment: "//",
             marker_place: MarkerPlace::Anywhere,
             doc_comments: &["///"],
-            strings: &[several_lines("`"), one_line("\""), one_line("'")],
+            strings: &[
+                StringSyntax::Regex,
+                several_lines("`"),
+                one_line("\""),
+                one_line("'"),
+            ],
             block_comment: C_BLOCK_COMMENT,
             declaration_prefixes: C_DECLARATION_PREFIXES,
             outdented_lines: &[OutdentedLine::Label],
@@ -323,6 +330,12 @@ const COMMENT_SYNTAXES: &[(&[&str], CommentSyntax)] = &[
                 StringSyntax::Heredoc,
                 StringSyntax::Backslash,
                 several_lines("\""),
+                StringSyntax::Quoted {
+                    open: "$'",
+                    close: "'",
+                    has_escapes: true,
+                    is_multiline: true,
+                },
                 raw("'", "'"),
             ],
             block_comment: None,
@@ -457,14 +470,38 @@ enum Open {
     },
 }
 
+/// Returns the length of the pattern of JavaScript at the start of `rest`, or `None` where
+/// there is none. `in_front` is the line up to there, and it tells a pattern from a division,
+/// which has a value in front of it.
+fn measure_regex(in_front: &str, rest: &str) -> Option<usize> {
+    let in_front = in_front.trim_end();
+    let follows_value = in_front.ends_with(|c: char| is_word(c) || ")]}\"'`".contains(c));
+    if follows_value && !in_front.ends_with("return") {
+        return None;
+    }
+    let pattern = rest.strip_prefix('/')?;
+    let mut characters = pattern.char_indices();
+    // A slash between `[` and `]` is a plain character.
+    let mut is_in_class = false;
+    while let Some((i, c)) = characters.next() {
+        match c {
+            '\\' => {
+                characters.next();
+            }
+            '[' => is_in_class = true,
+            ']' => is_in_class = false,
+            '/' if !is_in_class => return Some("/".len() + i + "/".len()),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Returns what opens at the start of `rest` where it has the form `s`, with the length of
-/// its first token, or `None` where it has another form. A character ends at once, so nothing
-/// is open behind it. `before` is the character in front.
-fn open_string(
-    s: &StringSyntax,
-    before: Option<char>,
-    rest: &str,
-) -> Option<(usize, Option<Open>)> {
+/// its first token, or `None` where it has another form. A character and a pattern end at
+/// once, so nothing is open behind them. `in_front` is the line up to there.
+fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, Option<Open>)> {
+    let before = in_front.chars().next_back();
     let text = |close: String| {
         Some(Open::Text {
             close,
@@ -546,6 +583,7 @@ fn open_string(
             let last = length_of_first(&character[backslash..]).unwrap_or(0);
             Some((1 + backslash + last, None))
         }
+        StringSyntax::Regex => measure_regex(in_front, rest).map(|length| (length, None)),
     }
 }
 
@@ -617,8 +655,9 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
     // 2. Where a block comment starts, we go behind its opening. That can start with the marker
     //    of a line comment, as `--[[` does in Lua, so we look for it first.
     // 3. A line comment takes the rest of the line.
-    // 4. Where a string or a character starts, we go behind its opening. The text of a heredoc
-    //    starts on the next line, so we keep it until this one is done.
+    // 4. Where a string starts, we go behind its opening. A character in quotes and a pattern
+    //    end on the line, so we go behind their end. The text of a heredoc starts on the next
+    //    line, so we keep it until this one is done.
     // 5. Every other character but a space is code.
 
     let mut has_code = false;
@@ -641,8 +680,7 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
             }
             continue;
         }
-        let rest = &line[at..];
-        let before = line[..at].chars().next_back();
+        let (in_front, rest) = line.split_at(at);
 
         // 2. open a block comment
         if let Some((start, close)) = s.block_comment
@@ -654,7 +692,7 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
         }
 
         // 3. stop at a line comment
-        if starts_comment(s, before, rest) {
+        if starts_comment(s, in_front.chars().next_back(), rest) {
             return LineScan {
                 has_code,
                 comment_start: Some(at),
@@ -662,8 +700,11 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
             };
         }
 
-        // 4. open a string, or pass over a character in quotes
-        let string = s.strings.iter().find_map(|f| open_string(f, before, rest));
+        // 4. open a string, or pass over a character in quotes or a pattern
+        let string = s
+            .strings
+            .iter()
+            .find_map(|f| open_string(f, in_front, rest));
         if let Some((length, opened)) = string {
             has_code = true;
             at += length;
