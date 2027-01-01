@@ -1259,10 +1259,12 @@ fn projection_calls_on_fold_before_it_publishes_the_offset_on_disk() {
 /// The paths of the drawn artifacts, each with the extension that its kept
 /// copies below `versions/` have, in the order in which an event names them.
 /// One lies two folders deep and has a folder and a name that start with a
-/// dot, one has a dot only in its folder's name, and one lies in a folder
-/// with the name of a folder of katai.
-const ARTIFACT_PATHS: [(&str, &str); 5] = [
+/// dot, one has the name of a lock file and locks nothing, one has a dot only
+/// in its folder's name, and one lies in a folder with the name of a folder of
+/// katai.
+const ARTIFACT_PATHS: [(&str, &str); 6] = [
     (".hidden/deep/.notes", ""),
+    ("Cargo.lock", ".lock"),
     ("brief.md", ".md"),
     ("checks/a-read.md", ".md"),
     ("v1.2/notes", ""),
@@ -1303,9 +1305,10 @@ impl DrawnArtifactStep {
     }
 
     /// Writes the artifacts of the step into the folder `artifacts` of the
-    /// unit whose folder is `folder`, and deletes the others.
+    /// unit whose folder is `folder`, and deletes the others. It also writes two
+    /// lock files, which are no artifacts.
     fn write(&self, folder: &Path) {
-        for ((path, _), text) in ARTIFACT_PATHS.iter().zip(&self.texts) {
+        let write_or_remove = |path: &str, text: Option<&str>| {
             let path = folder.join("artifacts").join(path);
             if let Some(text) = text {
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1313,7 +1316,17 @@ impl DrawnArtifactStep {
             } else if path.exists() {
                 fs::remove_file(&path).unwrap();
             }
+        };
+        for ((path, _), &text) in ARTIFACT_PATHS.into_iter().zip(&self.texts) {
+            write_or_remove(path, text);
+            // Outside `checks/` a lock file counts as one only beside the file
+            // that it locks.
+            if path == "brief.md" {
+                write_or_remove("brief.md.lock", text.map(|_| ""));
+            }
         }
+        // The lock of an answer is there before the answer, so it may lie alone.
+        write_or_remove("checks/a-read.md.lock", Some(""));
         // A link in the folder is no artifact, so no event may name it.
         #[cfg(unix)]
         if folder.join("artifacts").is_dir() && !folder.join("artifacts/link.md").exists() {

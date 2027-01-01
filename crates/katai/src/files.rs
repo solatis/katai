@@ -38,6 +38,8 @@ const DATA_FOLDER: &str = "data";
 /// The name of the folder of a unit's artifacts in the unit's folder. Only
 /// artifacts lie in it, and katai's own files of the unit lie beside it.
 const ARTIFACTS_FOLDER: &str = "artifacts";
+/// The name of the folder of the checks, in the folder of a unit's artifacts.
+const CHECKS_FOLDER: &str = "checks";
 /// The name of the folder of a worktree whose resolved path has no last
 /// component, as `/` or `C:\`, where a session can run too.
 const ROOT_NAME: &str = "root";
@@ -566,6 +568,26 @@ pub fn work_unit_folder(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
     work_units_folder(data_folder, &u.repository_folder_name).join(work_unit_folder_name(u.number))
 }
 
+/// The name of the folder of the worktrees of a repository's units, in the
+/// repository's folder.
+const WORKTREES_FOLDER: &str = "worktrees";
+
+/// Returns the folder of the worktrees of the unit `u`, as
+/// `repos/feed-518cce/worktrees/unit-0041/`. It lies outside the unit's own
+/// folder, which holds only its log, its artifacts and its messages (ADR-41).
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+pub fn worktrees_folder(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
+    data_folder
+        .join(REPOSITORIES_FOLDER)
+        .join(&u.repository_folder_name)
+        .join(WORKTREES_FOLDER)
+        .join(format!("unit-{}", work_unit_folder_name(u.number)))
+}
+
 /// The name of a log's file, in a unit's folder and in the data folder
 /// (ADR-5).
 const LOG_FILE: &str = "events.jsonl";
@@ -721,6 +743,17 @@ pub fn artifacts_folder(work_unit_folder: &Path) -> PathBuf {
     work_unit_folder.join(ARTIFACTS_FOLDER)
 }
 
+/// Returns the folder of the tasks and the answers of the checks of the unit
+/// whose folder is `work_unit_folder`.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+pub fn checks_folder(work_unit_folder: &Path) -> PathBuf {
+    artifacts_folder(work_unit_folder).join(CHECKS_FOLDER)
+}
+
 /// Returns the path of the plan of the work item with the slug `work_item`, as
 /// `artifacts/katai-step-plan.md` in the unit's folder `work_unit_folder`. The
 /// file may not exist.
@@ -766,21 +799,38 @@ pub(crate) fn collect_file_paths(
     Ok(())
 }
 
+/// Says whether the file at `path`, one of the sorted `paths` of the folder
+/// `artifacts`, is a lock file of katai.
+fn is_lock_file(path: &str, paths: &[String]) -> bool {
+    // An answer in `checks/` is changed under a lock whose file lies beside it
+    // (ADR-25). That file is there before the first answer, so in `checks/` each
+    // `.lock` counts. Elsewhere a `.lock` with no such file beside it is a file
+    // that a stage saved, such as a `Cargo.lock`.
+    path.strip_suffix(LOCK_SUFFIX).is_some_and(|locked| {
+        Path::new(path).starts_with(CHECKS_FOLDER)
+            || paths.binary_search_by(|p| p.as_str().cmp(locked)).is_ok()
+    })
+}
+
 /// Lists the artifacts of the unit whose folder is `work_unit_folder`: the
 /// path of each file in its folder `artifacts`, at every depth and also
-/// where a name starts with a dot. The paths are relative to that folder,
-/// have forward slashes, as `checks/a.md`, and are sorted. They are the
-/// names as the disk has them, also one that an `ArtifactPath` refuses, such
-/// as one with a colon, so that the caller can name that file. Fails with
-/// `Io` whose `doing` is `Read`, and with `PathNotUtf8` for a name that is
-/// not UTF-8.
+/// where a name starts with a dot. A lock file of katai is passed over. The
+/// paths are relative to that folder, have forward slashes, as `checks/a.md`,
+/// and are sorted. They are the names as the disk has them, also one that an
+/// `ArtifactPath` refuses, such as one with a colon, so that the caller can
+/// name that file. Fails with `Io` whose `doing` is `Read`, and with
+/// `PathNotUtf8` for a name that is not UTF-8.
 pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FileError> {
     let mut paths = Vec::new();
     collect_file_paths(&artifacts_folder(work_unit_folder), "", &mut paths)?;
     // The system lists a folder in any order, and the sort gives an event
     // its files in one order at every call.
     paths.sort();
-    Ok(paths)
+    Ok(paths
+        .iter()
+        .filter(|p| !is_lock_file(p, &paths))
+        .cloned()
+        .collect())
 }
 
 /// Syncs a folder's entries to the disk, so that a file renamed into it,
@@ -1085,6 +1135,17 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
     }
 }
 
+/// Waits for the lock of `path` and takes it. It reads nothing, so a folder may
+/// lie at `path`. A thread that still holds this lock would wait for itself.
+/// Fails with `Io` where the folder of `path` cannot be made or synced, or the
+/// lock file cannot be opened or locked.
+pub fn acquire_lock(path: &Path) -> Result<HeldLock, FileError> {
+    let (lock_file, f) = open_lock_file(path)?;
+    f.lock()
+        .map_err(io_error(Operation::TakeLock, &lock_file))?;
+    Ok(HeldLock { _file: f })
+}
+
 /// Takes the lock of the file at `path` and reads the file, to change a
 /// file that another process may change too. The file need not exist. The
 /// caller decides on the returned bytes and then replaces the file or
@@ -1093,18 +1154,9 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
 /// cannot be made or synced, the lock file cannot be opened or locked, or
 /// the file cannot be read.
 pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FileError> {
-    // 1. We open the lock file and wait for its lock. A thread that still
-    //    holds the lock of this path would wait for itself here.
-    // 2. We read the file under the lock, so that the caller decides on
-    //    what the last writer left.
-
-    // 1. open and lock the lock file
-    let (lock_file, f) = open_lock_file(path)?;
-    f.lock()
-        .map_err(io_error(Operation::TakeLock, &lock_file))?;
-    let lock = HeldLock { _file: f };
-
-    // 2. read under the lock
+    let lock = acquire_lock(path)?;
+    // We read the file under the lock, so that the caller decides on what the
+    // last writer left.
     let bytes = read_file(path)?;
     Ok(LockedFile {
         path: path.to_path_buf(),
