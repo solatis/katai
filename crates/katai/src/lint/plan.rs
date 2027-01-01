@@ -57,10 +57,9 @@ fn check_table(file: &Path, t: &Table, columns: &[&str]) -> Vec<LintDiagnostic> 
     found
 }
 
-/// Checks the tables of the plan `text`, which lies at `file`. Each table is checked by itself:
-/// its heading has to be there and below that of the table before it, and below the heading
-/// stands the table or the line `None.`. Where the heading is missing, nothing else is said of
-/// that table.
+/// Checks the tables of the plan `text`, which lies at `file`. The heading of each has to be
+/// there and below that of the table before it, and below the heading stands the table or the
+/// line `None.`. Where a heading is missing, nothing else is said of its table.
 fn check_tables(file: &Path, text: &str) -> Vec<LintDiagnostic> {
     let report =
         |line, message| LintDiagnostic::new(file, line, LintRule::InvalidPlanTables, message);
