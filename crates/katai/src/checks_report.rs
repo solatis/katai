@@ -452,9 +452,10 @@ fn select_new_commits(current: &[CommitPatch], known: KnownCommits) -> Vec<Commi
     let not_read = select_unmatched_commits(&of_others, &all);
     of_others.retain(|r| not_read.contains(&r.commit));
     all.extend(of_others);
-    // The repairs of its own findings came after it. One of them can make the same edit as
-    // a commit that it read, at another place, so only the id says whether it is known. The
-    // id is there already where a closing line names a commit that the reader had.
+    // The repairs of its own findings came after it. Such a repair can have the same changed
+    // lines as a commit that the reader read, because the same edit can be made at two
+    // places. So only the id says whether a repair is in `all` already, which it is where a
+    // closing line names a commit that the reader had.
     let mut of_reading = known.repairs_of_reading;
     of_reading.retain(|r| all.iter().all(|k| k.commit != r.commit));
     all.extend(of_reading);
