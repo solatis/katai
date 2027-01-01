@@ -564,10 +564,10 @@ fn step_context<'a, T: StageDefinition>(
     unit: Option<&'a WorkUnit>,
     deferred_start: Option<&'a DeferredStart>,
 ) -> StepContext<'a> {
-    // The checks come from `repo_state` and not from the call, so that a repeat
-    // names the stage that it named before. Without a state no work item counts
-    // as one with passing checks, so a unit that is built and reviewed waits for
-    // the build until its lessons are recorded.
+    // Which checks pass comes from `repo_state` and not from the call. A session can
+    // make the same call again, and its text then names the same stage as before.
+    // Without a state no work item counts as one whose checks pass, so a unit that is
+    // built and reviewed is said to wait for the build until its lessons are recorded.
     let with_passing_checks =
         repo_state.map_or_else(BTreeSet::new, find_work_items_with_passing_checks);
     StepContext {
