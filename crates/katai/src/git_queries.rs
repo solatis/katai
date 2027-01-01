@@ -371,7 +371,7 @@ pub fn list_changed_files(
 
 /// Returns the diff from `from` to `to` as text, with renames found. Bytes that
 /// are no UTF-8 are replaced, because a changed file can have any encoding and the
-/// diff is only for reading. The other queries return paths, which katai opens.
+/// diff is only for reading.
 pub fn read_diff(
     git: &Git,
     folder: &Path,
@@ -587,7 +587,8 @@ pub fn search_lines_at_commit(
 
 /// A commit with the lines that it takes out and adds, under the paths of their files. It
 /// has no context and no line numbers, so it stays the same when the commit is rebased
-/// without a conflict.
+/// without a conflict. There is one exception. Where the commit takes out one of several
+/// equal lines that follow each other, git can name another of them after the rebase.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommitPatch {
     pub commit: CommitId,
@@ -639,7 +640,10 @@ pub fn list_commit_patches(
         &format,
         "--patch",
         // git's own comparison of commits, `--cherry-pick`, counts the lines around a
-        // change, so other work near it would make the commit look rewritten.
+        // change, so other work near it would make the commit look rewritten. `git patch-id`
+        // gives one id to a commit that adds the same bytes as `a.png` and `b.png` and to one
+        // that adds them as `a.png` and `c.png`. Without `--verbatim` it also passes over
+        // spaces.
         "--unified=0",
         "--inter-hunk-context=0",
         // The length of an abbreviated hash grows with the repository, and the hashes of a
