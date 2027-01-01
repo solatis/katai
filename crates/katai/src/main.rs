@@ -41,6 +41,12 @@ mod plan_header;
 mod programs;
 mod pull_request_lookup;
 mod read_model;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod reader_worktrees;
 mod repository_location;
 mod repository_state;
 mod seed;

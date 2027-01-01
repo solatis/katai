@@ -253,10 +253,11 @@ impl CommitId {
         &self.0
     }
 
-    /// Returns the first seven digits, for a line that a person reads.
+    /// Returns the first seven digits, for a line that a person reads and for the
+    /// name of a reader worktree. Two commits can have the same ones, so whoever
+    /// looks for a commit compares the whole id.
     pub fn abbreviated(&self) -> &str {
-        // git abbreviates to seven digits in a small repository. No command
-        // takes this text, so two commits with one abbreviation do no harm.
+        // git abbreviates to seven digits in a small repository.
         &self.0[..7]
     }
 }

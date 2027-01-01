@@ -25,7 +25,7 @@
   9. `steps.rs`, `setting_sources.rs`
   10. `subagents.rs`
   11. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`, `checks.rs`
-  12. `seed.rs`
+  12. `seed.rs`, `reader_worktrees.rs`
   13. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
   14. `server.rs`
   15. `client.rs`
