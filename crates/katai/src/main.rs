@@ -188,7 +188,8 @@ enum Command {
         #[arg(required_unless_present = "diff", conflicts_with = "diff")]
         paths: Vec<PathBuf>,
         /// Checks what changed on this branch since it left `<base>`, also what is not
-        /// committed yet. In source code only the comments that the change touched count.
+        /// committed yet. In source code that was there before, a numbered comment counts only
+        /// if the change touched it, or added or took out a number that belongs with it.
         #[arg(long, value_name = "base")]
         diff: Option<String>,
     },
