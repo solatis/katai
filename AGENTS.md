@@ -198,8 +198,8 @@ that repository's instruction file.
   One reads `doc/stages.md` of this repository, because it compares the form of
   a plan there with the one in the code, so that the two stay equal. The other
   runs the linter on the files of this repository, so that they break none of
-  its rules. It fails for a file in `.github/`, `doc/`, `skills/`, `stages/` or
-  `crates/` that has no row in an index, also before `git add`. A test of
+  its rules. It fails for a file below a folder with an index, such as
+  `crates/katai/`, that has no row there, also before `git add`. A test of
   anything else creates its data
   ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)).
 
