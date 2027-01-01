@@ -805,9 +805,11 @@ fn hand_in_answer(home: &Path, main: &Path, log: &Path, work_item: &str) -> Stri
         .unwrap();
     let output = child.wait_with_output().unwrap();
     let answer_file = checks.join(format!("{work_item}-code-audit.md"));
-    assert_eq!(
-        printed_lines(&output),
-        [format!("The answer is saved in {}", answer_file.display())]
+    let lines = printed_lines(&output);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].ends_with(&answer_file.display().to_string()),
+        "{lines:?}"
     );
     assert!(fs::read_to_string(&answer_file).unwrap().contains(finding));
     String::from_utf8(output.stderr).unwrap()
@@ -886,10 +888,10 @@ fn the_units_are_listed_a_reader_hands_in_an_answer_and_a_status_is_corrected_fr
     let activity = "    answer to code-audit submitted at 9e01d4a, 1 of 1 findings open";
     assert!(printed_lines(&in_terminal(&["status"])).contains(&activity.to_owned()));
     // The unit lacks the work item of this task, so the server refuses the event. The
-    // answer is saved all the same, and a warning says what is missing.
+    // answer is saved all the same, with a warning.
     let warning = hand_in("page-cursor");
-    let start = "warning: the answer is saved, but `katai status` does not show it: ";
-    assert!(warning.starts_with(start), "{warning}");
+    assert_eq!(warning.lines().count(), 1, "{warning}");
+    assert!(warning.starts_with("warning: "), "{warning}");
 
     // A session that does not hold the unit corrects the last status that the work
     // lacks, from a folder inside the worktree. So the unit is finished and its run

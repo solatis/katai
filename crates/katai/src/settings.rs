@@ -834,7 +834,7 @@ pub fn parse_owner_settings(text: &str) -> Result<OwnerSettings, ParseError> {
     parse_owner_settings_yaml(text, &parse_strict_yaml(text)?)
 }
 
-/// Returns the bytes of a settings file or a plan as text. Fails with
+/// Returns the bytes of a settings file, a plan or an answer as text. Fails with
 /// `NotUtf8`.
 pub(crate) fn decode_utf8(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
     // A missing settings file, which is `None`, reads as an empty one. A

@@ -348,6 +348,12 @@ pub enum GitQueryError {
         arguments: String,
         output: String,
     },
+    /// The file `path`, in which git keeps the state of an operation, is there and
+    /// could not be read.
+    UnreadableStateFile {
+        path: PathBuf,
+        source: io::Error,
+    },
 }
 
 impl GitQueryError {
@@ -374,6 +380,11 @@ impl fmt::Display for GitQueryError {
                 "cannot read what `git {arguments}` printed in {}: {output:?}",
                 escape_control_characters(&folder.display().to_string())
             ),
+            Self::UnreadableStateFile { path, source } => write!(
+                f,
+                "cannot read git's file {}: {source}",
+                escape_control_characters(&path.display().to_string())
+            ),
         }
     }
 }
@@ -383,6 +394,7 @@ impl Error for GitQueryError {
         match self {
             Self::Git(e) => Some(e),
             Self::UnexpectedOutput { .. } => None,
+            Self::UnreadableStateFile { source, .. } => Some(source),
         }
     }
 }

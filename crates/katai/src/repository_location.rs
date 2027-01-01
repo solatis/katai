@@ -306,7 +306,7 @@ pub fn parse_worktree_list(s: &str) -> Vec<WorktreeEntry<'_>> {
 }
 
 /// The arguments that ask git for its list of worktrees.
-const WORKTREE_LIST_ARGUMENTS: &[&str] = &["worktree", "list", "--porcelain"];
+pub const WORKTREE_LIST_ARGUMENTS: &[&str] = &["worktree", "list", "--porcelain"];
 
 /// Asks git for its list of the worktrees of the repository that `folder`
 /// lies in, as `parse_worktree_list` takes it.

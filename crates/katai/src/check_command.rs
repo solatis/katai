@@ -31,7 +31,7 @@ use crate::git_queries::{
     find_merge_base, find_origin_branch_commit, list_changed_files, list_files_at_commit,
     list_worktrees, read_diff, read_worktree_status,
 };
-use crate::plan_header::{PlanHeader, read_plan_header};
+use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::programs::{Git, escape_control_characters};
 use crate::reader_worktrees::{
     find_unused_reader_worktrees, make_reader_worktree, remove_reader_worktrees,
@@ -69,6 +69,12 @@ pub enum CheckCommandError {
     /// work item or the one on the line `Base:` of its plan.
     MissingBranch {
         branch: BranchName,
+    },
+    /// The branch of the work item and its base branch share no commit, so nothing
+    /// says where the change starts.
+    NoMergeBase {
+        branch: BranchName,
+        base_branch: BranchName,
     },
     WorkUnitBaseBranch(WorkUnitBaseBranchError),
     /// The file `path` is no task of the unit `work_unit_number`.
@@ -143,6 +149,15 @@ impl fmt::Display for CheckCommandError {
                 "there is no branch `{}`, neither a local one nor one of `origin`",
                 branch.to_text()
             ),
+            Self::NoMergeBase {
+                branch,
+                base_branch,
+            } => write!(
+                f,
+                "the branch `{}` shares no commit with its base branch `{}`",
+                branch.to_text(),
+                base_branch.to_text()
+            ),
             Self::WorkUnitBaseBranch(e) => e.fmt(f),
             Self::NotATask {
                 path,
@@ -177,7 +192,8 @@ impl Error for CheckCommandError {
             | Self::NotATask { .. }
             | Self::UncommittedChanges { .. }
             | Self::OperationInProgress { .. }
-            | Self::MissingBranch { .. } => None,
+            | Self::MissingBranch { .. }
+            | Self::NoMergeBase { .. } => None,
         }
     }
 }
@@ -205,7 +221,11 @@ fn read_plan_input(
     plan: &Path,
     unit_base_branch: &WorkUnitBaseBranch,
 ) -> Result<CheckInput, CheckCommandError> {
-    let bytes = read_file(plan).map_err(wrap_other)?.unwrap_or_default();
+    let bytes = read_file(plan).map_err(wrap_other)?.ok_or_else(|| {
+        wrap_other(PlanReadError::MissingFile {
+            file: plan.to_path_buf(),
+        })
+    })?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let commit = unit_base_branch.commit.clone();
     let tracked = list_files_at_commit(git, main_worktree, &commit).map_err(wrap_other)?;
@@ -280,12 +300,9 @@ fn read_change_input(
     // change.
     let from = find_merge_base(git, main_worktree, &base, &head)
         .map_err(wrap_other)?
-        .ok_or_else(|| {
-            wrap_other(format!(
-                "the branch `{}` shares no commit with its base branch `{}`",
-                h.branch.to_text(),
-                h.base_branch.to_text()
-            ))
+        .ok_or_else(|| CheckCommandError::NoMergeBase {
+            branch: h.branch.clone(),
+            base_branch: h.base_branch.clone(),
         })?;
     let tracked = list_files_at_commit(git, main_worktree, &head).map_err(wrap_other)?;
     let touched: Vec<String> = list_changed_files(git, main_worktree, &from, &head)

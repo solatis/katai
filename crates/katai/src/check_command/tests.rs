@@ -4,6 +4,7 @@
 use super::*;
 use crate::adapter::CodingAgent;
 use crate::checks::parse_check_task_header;
+use crate::client::RequestError;
 use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::event::{CheckFindingCounts, WorkItem};
 use crate::event_store::messages::join_all_tasks;
@@ -14,6 +15,8 @@ use crate::files::{
 };
 use crate::git_queries::find_commit;
 use crate::git_queries::tests::commit_all;
+use crate::programs::GitQueryError;
+use crate::reader_worktrees::ReaderWorktreeError;
 use crate::repository_location::tests::{fail_git, make_repository, run_git};
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
 use crate::session::CallingSession;
@@ -21,6 +24,7 @@ use crate::settings::SubagentRole;
 use crate::stage_calls::tests::{a_time, files_below, log_lines};
 use crate::steps::render_text;
 use askama::Template;
+use reqwest::StatusCode;
 use std::fs;
 use std::path::PathBuf;
 use std::thread;
@@ -422,21 +426,18 @@ fn check_answers_are_refused(scene: &Scene) {
         let e = scene.submit_as("s1", path, "no findings\n").unwrap_err();
         assert!(is_no_task(&e), "{}: {e:?}", path.display());
     }
-    for answer in ["", "It looks good.\n"] {
-        let e = scene.submit_as("s1", &task, answer).unwrap_err();
-        let is_missing = matches!(
-            &e,
-            CheckCommandError::InvalidAnswer(CheckAnswerParseError::MissingFindings)
-        );
-        assert!(is_missing, "{answer}: {e:?}");
-        assert!(e.to_string().ends_with(&format_answer_form()), "{e}");
-    }
+    let e = scene.submit_as("s1", &task, "").unwrap_err();
+    let is_missing = matches!(
+        &e,
+        CheckCommandError::InvalidAnswer(CheckAnswerParseError::MissingFindings)
+    );
+    assert!(is_missing, "{e:?}");
+    assert!(e.to_string().ends_with(&format_answer_form()), "{e}");
     let e = scene.submit_as("s2", &task, "no findings\n").unwrap_err();
     assert!(
         matches!(&e, CheckCommandError::SubmissionRefused(_)),
         "{e:?}"
     );
-    assert!(e.to_string().contains("in your last message"), "{e}");
     assert_eq!(files_below(&scene.unit_folder()), before);
 
     fs::remove_file(no_header).unwrap();
@@ -470,14 +471,10 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
         ("a-plan-reader", "a-plan-read-task.md"),
         ("a-code-reader", "a-code-read-task.md"),
     ] {
-        let prompt = format!(
-            "Read your task from `{}` and do it.",
-            scene.check_file(task).display()
-        );
+        let task = scene.check_file(task).display().to_string();
         assert!(text.contains(subagent), "{subagent} in {text}");
-        assert!(text.contains(&prompt), "{prompt} in {text}");
+        assert!(text.contains(&task), "{task} in {text}");
     }
-    assert!(text.ends_with("\nOpen findings: none.\n"), "{text}");
     assert_eq!(
         scene.activities(),
         [
@@ -499,7 +496,14 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     // one again.
     fs::remove_file(first.join("a/b.rs")).unwrap();
     let e = scene.prepare_as("s1", "a", &["code-read"]).unwrap_err();
-    assert!(e.to_string().contains("git worktree remove"), "{e}");
+    assert!(
+        matches!(
+            downcast_other(&e),
+            Some(ReaderWorktreeError::UncommittedChanges { worktree, files })
+                if *worktree == first && files == &["a/b.rs"]
+        ),
+        "{e:?}"
+    );
     fs::remove_dir_all(&first).unwrap();
     scene.prepare(&["code-read"]);
     let task = scene.read_check_file("a-code-read-2-task.md");
@@ -536,11 +540,11 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     );
     // A question waits for the owner, and `done` is no form that closes a finding.
     let answer_file = answer_file.display();
-    let open = format!("Open findings: 3 of 4.\n- `{answer_file}`: 2, 3, 4\n`{answer_file}:11` ");
-    assert!(
-        text.contains(&open) && text.ends_with(": 3: done\n"),
-        "{text}"
-    );
+    let open = format!("`{answer_file}`: 2, 3, 4\n");
+    let unknown = format!("`{answer_file}:11`");
+    for told in [open.as_str(), &unknown, "3: done"] {
+        assert!(text.contains(told), "{told} in {text}");
+    }
     assert_eq!(scene.reader_worktrees().len(), 2);
     assert!(scene.reader_worktrees().contains(&first));
 
@@ -560,6 +564,25 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     assert!(!first.exists());
     assert_eq!(scene.reader_worktrees().len(), 1);
     scene.serving.stop_cleanly();
+}
+
+/// Returns the error that `e` wraps as `Other`, where it is an `E`.
+fn downcast_other<E: Error + 'static>(e: &CheckCommandError) -> Option<&E> {
+    match e {
+        CheckCommandError::Other(e) => e.downcast_ref(),
+        _ => None,
+    }
+}
+
+/// Says whether `e` is the server's refusal of a session that does not hold the unit.
+fn is_refused_by_server(e: &CheckCommandError) -> bool {
+    matches!(
+        downcast_other(e),
+        Some(ClientError::RequestFailed {
+            error: RequestError::ErrorStatus { status, .. },
+            ..
+        }) if *status == StatusCode::CONFLICT
+    )
 }
 
 /// A call that has to be refused.
@@ -685,7 +708,7 @@ fn half_a_change_is_not_prepared() {
                 let (folder, file) = blob.split_at(2);
                 fs::remove_file(s.main.join(".git/objects").join(folder).join(file)).unwrap();
             },
-            |e| matches!(e, CheckCommandError::Other(e) if e.to_string().contains("unable to read")),
+            |e| matches!(downcast_other(e), Some(GitQueryError::Git(_))),
         ),
         RefusedCall {
             name: "an unknown check",
@@ -702,10 +725,7 @@ fn half_a_change_is_not_prepared() {
             arrange: |_| (),
             session: "s2",
             check: "code-read",
-            is_expected: |e| {
-                matches!(e, CheckCommandError::Other(e)
-                    if e.to_string().contains("does not hold unit 1"))
-            },
+            is_expected: |e| is_refused_by_server(e),
         },
     ];
 

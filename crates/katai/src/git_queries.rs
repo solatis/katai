@@ -2,11 +2,14 @@
 //! repository.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::event::CommitId;
 use crate::programs::{Git, GitQueryError, ProgramExecutionError};
-use crate::repository_location::{ORIGIN_BRANCH_PREFIX, parse_worktree_list, read_worktree_list};
+use crate::repository_location::{
+    ORIGIN_BRANCH_PREFIX, WORKTREE_LIST_ARGUMENTS, parse_worktree_list, read_worktree_list,
+};
 use crate::repository_state::BranchName;
 use crate::typed_key::TextSerializable as _;
 
@@ -256,13 +259,25 @@ fn find_git_folder(git: &Git, worktree: &Path) -> Result<PathBuf, GitQueryError>
 /// makes the second one.
 const REBASE_FOLDERS: [&str; 2] = ["rebase-merge", "rebase-apply"];
 
+/// Reads the file `path` in which git keeps the state of an operation, or returns
+/// `None` where it is not there.
+fn read_state_file(path: PathBuf) -> Result<Option<String>, GitQueryError> {
+    match fs::read(&path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(GitQueryError::UnreadableStateFile { path, source }),
+    }
+}
+
 /// Finds the operation that stopped in the worktree whose git folder is
 /// `git_folder`.
-fn find_operation_in_progress(git_folder: &Path) -> Option<OperationInProgress> {
+fn find_operation_in_progress(
+    git_folder: &Path,
+) -> Result<Option<OperationInProgress>, GitQueryError> {
     let has = |name: &str| git_folder.join(name).exists();
     // A cherry-pick that stopped inside a rebase leaves the state of both, and
     // the rebase is not finished until both are. So the rebase comes first.
-    if REBASE_FOLDERS.into_iter().any(has) {
+    let operation = if REBASE_FOLDERS.into_iter().any(has) {
         Some(OperationInProgress::Rebase)
     } else if has("MERGE_HEAD") {
         Some(OperationInProgress::Merge)
@@ -274,15 +289,16 @@ fn find_operation_in_progress(git_folder: &Path) -> Option<OperationInProgress> 
         // A cherry-pick or a revert of several commits that stopped between two
         // of them leaves this folder alone, without a changed file. Each line of
         // its file `todo` starts with the command that is left to do.
-        let todo = fs::read_to_string(git_folder.join("sequencer/todo"));
-        Some(if todo.is_ok_and(|t| t.starts_with("revert")) {
+        let todo = read_state_file(git_folder.join("sequencer/todo"))?;
+        Some(if todo.is_some_and(|t| t.starts_with("revert")) {
             OperationInProgress::Revert
         } else {
             OperationInProgress::CherryPick
         })
     } else {
         None
-    }
+    };
+    Ok(operation)
 }
 
 /// Reads what the worktree `worktree` holds that no commit does.
@@ -309,7 +325,7 @@ pub fn read_worktree_status(git: &Git, worktree: &Path) -> Result<WorktreeStatus
         .collect::<Result<_, _>>()?;
     // A rebase that stopped at an `edit` leaves no changed file, so the files
     // alone do not show it.
-    let operation_in_progress = find_operation_in_progress(&find_git_folder(git, worktree)?);
+    let operation_in_progress = find_operation_in_progress(&find_git_folder(git, worktree)?)?;
     Ok(WorktreeStatus {
         uncommitted_files,
         operation_in_progress,
@@ -335,10 +351,12 @@ fn parse_branch_reference(reference: &str) -> Option<BranchName> {
 /// where there is none.
 fn find_branch_in_rebase(git: &Git, worktree: &Path) -> Result<Option<BranchName>, GitQueryError> {
     let git_folder = find_git_folder(git, worktree)?;
-    Ok(REBASE_FOLDERS.into_iter().find_map(|folder| {
-        let head_name = fs::read_to_string(git_folder.join(folder).join("head-name")).ok()?;
-        parse_branch_reference(&head_name)
-    }))
+    for folder in REBASE_FOLDERS {
+        if let Some(head_name) = read_state_file(git_folder.join(folder).join("head-name"))? {
+            return Ok(parse_branch_reference(&head_name));
+        }
+    }
+    Ok(None)
 }
 
 /// Lists the worktrees of the repository of `folder`, the main worktree first.
@@ -352,7 +370,7 @@ pub fn list_worktrees(git: &Git, folder: &Path) -> Result<Vec<Worktree>, GitQuer
             continue;
         };
         let head = CommitId::try_from(head.to_owned()).map_err(|e| {
-            GitQueryError::unexpected_output(folder, &["worktree", "list"], &e.text)
+            GitQueryError::unexpected_output(folder, WORKTREE_LIST_ARGUMENTS, &e.text)
         })?;
         let path = PathBuf::from(entry.path);
         let branch = match entry.branch {

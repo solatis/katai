@@ -31,6 +31,7 @@ use std::fmt;
 use std::ops::RangeInclusive;
 
 use crate::programs::escape_control_characters;
+use crate::settings::{ParseError, decode_utf8};
 
 #[cfg(test)]
 mod tests;
@@ -351,11 +352,9 @@ fn is_list_entry(line: &str) -> bool {
 
 /// Checks the form of the answer `bytes`.
 pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseError> {
-    let text = str::from_utf8(bytes).map_err(|e| {
-        let valid = &bytes[..e.valid_up_to()];
-        CheckAnswerParseError::NotUtf8 {
-            line: valid.split(|b| *b == b'\n').count(),
-        }
+    let text = decode_utf8(Some(bytes)).map_err(|e| match e {
+        ParseError::NotUtf8 { line } => CheckAnswerParseError::NotUtf8 { line },
+        e => unreachable!("the decoding of a text fails only with `NotUtf8`, and not with: {e}"),
     })?;
     let UnfencedLines { lines, open_fence } = list_unfenced_lines(text);
     if let Some(line) = open_fence {
