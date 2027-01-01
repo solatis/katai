@@ -27,6 +27,11 @@ mod document;
 mod folder_index;
 mod markdown;
 mod plan;
+#[expect(
+    dead_code,
+    reason = "the check of the numbers in comments reads the lines of a source file"
+)]
+mod source_scanner;
 #[cfg(test)]
 mod tests;
 
