@@ -34,7 +34,7 @@ mod document;
 mod folder_index;
 pub mod markdown;
 mod plan;
-mod source_scanner;
+pub mod source_scanner;
 #[cfg(test)]
 mod tests;
 

@@ -58,7 +58,8 @@ enum OutdentedLine {
     Preprocessor,
 }
 
-fn is_word(c: char) -> bool {
+/// Says whether `c` can stand in a name of most languages.
+pub fn is_identifier_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
@@ -100,7 +101,9 @@ impl CommentSyntax {
         self.declaration_prefixes.iter().any(|prefix| {
             line.strip_prefix(prefix)
                 // `default` does not start with the word `def`.
-                .is_some_and(|rest| !(prefix.ends_with(is_word) && rest.starts_with(is_word)))
+                .is_some_and(|rest| {
+                    !(prefix.ends_with(is_identifier_char) && rest.starts_with(is_identifier_char))
+                })
         })
     }
 }
@@ -121,8 +124,7 @@ pub enum LineKind {
 pub struct SourceLine {
     /// From 1.
     pub number: usize,
-    /// The column of its first character. A tab goes to the next multiple of four, because
-    /// only the comparison of two lines matters.
+    /// What `measure_indent` returns for it.
     pub indent: usize,
     pub kind: LineKind,
     /// Whether the indent of this line of code says nothing of the code around it, as for
@@ -475,7 +477,8 @@ enum Open {
 /// which has a value in front of it.
 fn measure_regex(in_front: &str, rest: &str) -> Option<usize> {
     let in_front = in_front.trim_end();
-    let follows_value = in_front.ends_with(|c: char| is_word(c) || ")]}\"'`".contains(c));
+    let follows_value =
+        in_front.ends_with(|c: char| is_identifier_char(c) || ")]}\"'`".contains(c));
     if follows_value && !in_front.ends_with("return") {
         return None;
     }
@@ -525,7 +528,9 @@ fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, O
             (open.len(), Some(opened))
         }),
         // The `r` of `var"` ends a name and opens nothing.
-        StringSyntax::RustRaw | StringSyntax::CppRaw if before.is_some_and(is_word) => None,
+        StringSyntax::RustRaw | StringSyntax::CppRaw if before.is_some_and(is_identifier_char) => {
+            None
+        }
         StringSyntax::RustRaw => {
             let after_r = rest
                 .strip_prefix(['b', 'c'])
@@ -551,7 +556,9 @@ fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, O
             let after = rest.strip_prefix("<<").filter(|a| !a.starts_with('<'))?;
             let after = after.strip_prefix(['-', '~']).unwrap_or(after).trim_start();
             let tag = after.trim_start_matches(['\'', '"', '\\']);
-            let end = tag.find(|c: char| !is_word(c)).unwrap_or(tag.len());
+            let end = tag
+                .find(|c: char| !is_identifier_char(c))
+                .unwrap_or(tag.len());
             let tag = &tag[..end];
             let is_tag = tag.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
                 && !tag.contains(|c: char| c.is_ascii_lowercase());
@@ -731,8 +738,9 @@ fn scan_line(s: &CommentSyntax, line: &str, mut open: Option<Open>) -> LineScan 
     }
 }
 
-/// Returns the column of the first character of `line` that is no space.
-fn measure_indent(line: &str) -> usize {
+/// Returns the column of the first character of `line` that is no space. A tab goes to the next
+/// multiple of four, because only the comparison of two lines matters.
+pub fn measure_indent(line: &str) -> usize {
     line.chars()
         .take_while(|c| c.is_whitespace())
         .fold(0, |column, c| {
@@ -750,7 +758,7 @@ fn is_outdented_line(o: &OutdentedLine, line: &str) -> bool {
     match o {
         OutdentedLine::Label => line.strip_suffix(':').is_some_and(|name| {
             let name = name.trim_end();
-            !name.is_empty() && name.chars().all(is_word)
+            !name.is_empty() && name.chars().all(is_identifier_char)
         }),
         OutdentedLine::Preprocessor => line.starts_with('#'),
     }

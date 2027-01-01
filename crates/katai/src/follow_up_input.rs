@@ -21,6 +21,7 @@ use crate::git_queries::{
     search_lines_at_commit,
 };
 use crate::lint::markdown::{MarkdownBlock, parse_markdown_blocks};
+use crate::lint::source_scanner::{is_identifier_char, measure_indent};
 use crate::programs::{Git, GitQueryError};
 use crate::steps::format::join_parts;
 
@@ -76,11 +77,6 @@ const MODIFIERS: [&str; 21] = [
 /// Nobody measured which number is the best.
 const MAX_DEFINITIONS_PER_NAME: usize = 3;
 
-/// Says whether `c` can stand in a name of most languages.
-fn is_identifier_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
 /// Says whether `c` can stand in a name of most languages, or is one of the marks that some
 /// add. Clojure has names such as `valid-page?`, and JavaScript has `$page`. The rarer marks
 /// of Clojure, as in `map->page` and `swap*`, are left out, so katai does not find such a
@@ -132,11 +128,6 @@ fn parse_defined_name(line: &str) -> Option<&str> {
             return None;
         }
     }
-}
-
-/// Returns how far `line` is indented.
-fn measure_indent(line: &str) -> usize {
-    line.len() - line.trim_start().len()
 }
 
 /// Finds the definitions of `name` in the source text `text`, as ranges of indexes into its
