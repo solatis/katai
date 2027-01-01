@@ -1087,3 +1087,12 @@ pub fn list_worktrees(git: &Git, folder: &Path) -> Result<Vec<Worktree>, GitQuer
     }
     Ok(worktrees)
 }
+
+/// Returns the worktree of `worktrees` in which `branch` is checked out or in a rebase, or
+/// `None` where there is none.
+pub fn select_worktree_of_branch<'a>(
+    worktrees: &'a [Worktree],
+    branch: &BranchName,
+) -> Option<&'a Worktree> {
+    worktrees.iter().find(|t| t.branch.as_ref() == Some(branch))
+}

@@ -27,6 +27,7 @@ use crate::git_queries::{
     CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
     find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
     list_commits_made_on_branch, read_commit_time, read_worktree_status, select_unmatched_commits,
+    select_worktree_of_branch,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
@@ -583,7 +584,7 @@ fn read_worktree_report(
     worktrees: &[Worktree],
     branch: &BranchName,
 ) -> Result<Option<WorktreeReport>, WorkItemReportError> {
-    let Some(t) = worktrees.iter().find(|t| t.branch.as_ref() == Some(branch)) else {
+    let Some(t) = select_worktree_of_branch(worktrees, branch) else {
         return Ok(None);
     };
     let status = read_worktree_status(git, &t.path).map_err(WorkItemReportError::Git)?;

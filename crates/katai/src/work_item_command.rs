@@ -30,7 +30,7 @@ use crate::files::{
 use crate::git_queries::{
     Worktree, compose_fetch_arguments, find_commit, find_local_branch_commit,
     find_origin_branch_commit, is_ancestor, list_files_at_commit, list_worktrees,
-    local_branch_reference, origin_branch_reference,
+    local_branch_reference, origin_branch_reference, select_worktree_of_branch,
 };
 use crate::merge_order::{MergeOrder, compute_merge_order, find_unknown_needs};
 use crate::plan_header::{PlanHeader, read_plan_header, read_plan_text};
@@ -374,8 +374,7 @@ fn find_start_refusal(
             need,
         });
     }
-    let mut worktrees = i.worktrees.iter();
-    if let Some(t) = worktrees.find(|t| t.branch.as_ref() == Some(&h.branch)) {
+    if let Some(t) = select_worktree_of_branch(&i.worktrees, &h.branch) {
         // The worktree of another work item of the unit is no refusal. The session can switch
         // the one of a finished work item to the next branch and keep its build folder.
         let is_of_unit = t.path.parent() == Some(&i.worktrees_folder);
@@ -661,10 +660,7 @@ fn make_missing_parts(
     start_point: Option<StartPoint>,
 ) -> Result<bool, WorkItemCommandError> {
     let branch = &h.branch;
-    if i.worktrees
-        .iter()
-        .any(|t| t.branch.as_ref() == Some(branch))
-    {
+    if select_worktree_of_branch(&i.worktrees, branch).is_some() {
         return Ok(false);
     }
     let main_worktree = &i.main_worktree;
@@ -915,11 +911,9 @@ pub fn start_work_item(
     if is_made {
         input.worktrees = list_worktrees(git, &main_worktree).map_err(wrap_other)?;
     }
-    let mut made = input.worktrees.iter();
-    let worktree = made.find(|t| t.branch.as_ref() == Some(&header.branch));
     // Somebody can remove it by hand in between.
-    let worktree =
-        worktree.ok_or_else(|| wrap_other(format!("the worktree of `{}` is gone", w.slug)))?;
+    let worktree = select_worktree_of_branch(&input.worktrees, &header.branch)
+        .ok_or_else(|| wrap_other(format!("the worktree of `{}` is gone", w.slug)))?;
     if is_made {
         let activity = WorkItemActivity::Started {
             commit: worktree.head.clone(),

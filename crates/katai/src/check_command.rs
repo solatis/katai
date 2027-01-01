@@ -46,6 +46,7 @@ use crate::follow_up_input::{
 use crate::git_queries::{
     ChangedFile, DiffTarget, OperationInProgress, WorkUnitBaseBranch, list_changed_files,
     list_files_at_commit, list_worktrees, read_diff, read_file_diff, read_worktree_status,
+    select_worktree_of_branch,
 };
 use crate::plan_header::{PlanHeader, read_plan_header};
 use crate::programs::{Git, escape_control_characters};
@@ -291,7 +292,7 @@ fn check_change_is_whole(
     let worktrees = list_worktrees(git, main_worktree).map_err(wrap_other)?;
     // The folder that has the branch checked out or in a rebase is the one whose
     // state counts. Where none has it, nothing uncommitted can belong to it.
-    let Some(worktree) = worktrees.iter().find(|w| w.branch.as_ref() == Some(branch)) else {
+    let Some(worktree) = select_worktree_of_branch(&worktrees, branch) else {
         return Ok(());
     };
     let status = read_worktree_status(git, &worktree.path).map_err(wrap_other)?;
