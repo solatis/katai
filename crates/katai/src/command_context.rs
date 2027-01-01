@@ -21,6 +21,7 @@ use crate::typed_key::TextSerializable as _;
 /// the system.
 pub struct CommandInput<'a> {
     pub paths: &'a KataiPaths,
+    /// The folder that the command was typed in, which can lie deep in a worktree.
     pub folder: &'a Path,
     pub caller: Option<CallingSession>,
 }
@@ -50,9 +51,10 @@ impl fmt::Display for NoCallingSession {
 
 impl Error for NoCallingSession {}
 
-/// Finds the session, the repository, the server, the settings and git, in this
-/// order, and fails with the first that is missing. The settings are those of
-/// the owner and of the repository.
+/// Finds the session, the repository, the server and the settings, in this order,
+/// and fails with the first that is missing. A missing git is an error of the
+/// repository, which is read through it. The settings are those of the owner and of
+/// the repository.
 pub fn load_command_context(i: &CommandInput) -> Result<CommandContext, Box<dyn Error>> {
     let caller = i.caller.clone().ok_or(NoCallingSession)?;
     let repository = find_repository_around(i.folder)?;
@@ -61,6 +63,8 @@ pub fn load_command_context(i: &CommandInput) -> Result<CommandContext, Box<dyn 
         coding_agent: caller.agent,
         owner_settings_file: i.paths.owner_settings_file(),
         main_worktree: &repository.main_worktree,
+        // Temporary: a unit may have a value of its own, such as its base branch, and
+        // no command stores one yet. The command that does passes its values here.
         work_unit_settings: LayeredSettings::default(),
         plan_file: None,
     })?;
@@ -122,8 +126,9 @@ impl Error for WorkUnitBaseBranchError {
 }
 
 /// Finds the base branch of the unit from the settings and the repository of
-/// `c`: the setting `base_branch`, or else the default branch of `origin`. It
-/// fetches nothing, so the commit is as old as the last fetch.
+/// `c`: the setting `base_branch`, or else the default branch of `origin`. Its
+/// commit is the one on `origin` as of the last fetch, because this fetches nothing,
+/// or that of the local branch where `origin` has none.
 pub fn find_work_unit_base_branch(
     c: &CommandContext,
 ) -> Result<WorkUnitBaseBranch, WorkUnitBaseBranchError> {
