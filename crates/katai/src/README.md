@@ -23,7 +23,7 @@
      `work_unit_change.rs`
   9. `steps.rs`, `setting_sources.rs`
   10. `subagents.rs`
-  11. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`
+  11. `stage_calls.rs`, `setup.rs`, `pull_request_lookup.rs`, `checks.rs`
   12. `seed.rs`
   13. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
   14. `server.rs`
@@ -32,6 +32,10 @@
   17. `step_command.rs`, `install.rs`
   18. `main.rs`
 
+- **Add a check of a plan or of a change to `CHECKS` in `checks.rs`**, and not
+  to the definition of a stage. The call of `katai check prepare` names no
+  stage, so the command does not find a check that only a stage lists. A check
+  of the tests is no exception: the test passes its own list to the command.
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn
   of the command, in which no other command writes, and pass both to

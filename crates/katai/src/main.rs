@@ -11,6 +11,12 @@ mod adapter;
 mod agent_files;
 mod agent_settings;
 mod artifacts;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod checks;
 mod client;
 mod code_host;
 mod command_context;
