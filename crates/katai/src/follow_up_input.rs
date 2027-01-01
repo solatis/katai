@@ -593,10 +593,11 @@ fn format_named_definitions(n: &NamedDefinitions) -> Vec<String> {
     let mut parts = Vec::new();
     if !n.definitions.is_empty() {
         parts.push(
-            "## What the changed lines name\n\nThese are the functions, tests and types as they are now. katai finds the end of each one by its indentation, so one with a text of several lines in it can be cut off. Open the file where the end is missing."
+            "## What the changed lines name\n\nThese are the definitions as they are now. katai finds where a definition ends by its indentation, so a definition that holds a text of several lines can be cut off. If the end of one is missing, open the file."
                 .to_owned(),
         );
         parts.extend(n.definitions.iter().map(|d| {
+            // The index after the last line is the number of the last line, counted from 1.
             let (first, last) = (d.lines.start + 1, d.lines.end);
             format!(
                 "`{}:{first}-{last}`\n\n{}",
